@@ -25,11 +25,11 @@ const FieldTable &Sound::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Sound &>(n).X3DSoundNode::getDescription());
+              nodeCast<const Sound>(n).X3DSoundNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DSoundNode::setDescription(
+          nodeCast<Sound>(n).X3DSoundNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -38,9 +38,8 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Sound &>(n).X3DSoundNode::getDescription(),
-              &typeid(SFString)};
+          return {&nodeCast<const Sound>(n).X3DSoundNode::getDescription(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -49,11 +48,11 @@ const FieldTable &Sound::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getChildren());
+          return std::any(nodeCast<const Sound>(n).getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setChildren(std::any_cast<MFNode>(v));
+          nodeCast<Sound>(n).setChildren(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -61,8 +60,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getChildren(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const Sound>(n).getChildren(), &typeid(MFNode)};
         },
 
         X3DVersion{4, 1}});
@@ -71,11 +69,11 @@ const FieldTable &Sound::fields() const {
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getDirection());
+          return std::any(nodeCast<const Sound>(n).getDirection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setDirection(std::any_cast<SFVec3f>(v));
+          nodeCast<Sound>(n).setDirection(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -83,8 +81,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getDirection(),
-                  &typeid(SFVec3f)};
+          return {&nodeCast<const Sound>(n).getDirection(), &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -93,13 +90,11 @@ const FieldTable &Sound::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Sound &>(n).X3DSoundNode::getEnabled());
+          return std::any(nodeCast<const Sound>(n).X3DSoundNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DSoundNode::setEnabled(
-              std::any_cast<SFBool>(v));
+          nodeCast<Sound>(n).X3DSoundNode::setEnabled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -107,7 +102,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DSoundNode::getEnabled(),
+          return {&nodeCast<const Sound>(n).X3DSoundNode::getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -117,12 +112,11 @@ const FieldTable &Sound::fields() const {
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getIntensity());
+          return std::any(nodeCast<const Sound>(n).getIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setIntensityUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Sound>(n).setIntensityUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -130,8 +124,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getIntensity(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Sound>(n).getIntensity(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -140,11 +133,11 @@ const FieldTable &Sound::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Sound>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -152,8 +145,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getIS(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Sound>(n).X3DNode::getIS(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -162,11 +154,11 @@ const FieldTable &Sound::fields() const {
         "location", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getLocation());
+          return std::any(nodeCast<const Sound>(n).getLocation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setLocation(std::any_cast<SFVec3f>(v));
+          nodeCast<Sound>(n).setLocation(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -174,8 +166,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getLocation(),
-                  &typeid(SFVec3f)};
+          return {&nodeCast<const Sound>(n).getLocation(), &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -184,12 +175,11 @@ const FieldTable &Sound::fields() const {
         "maxBack", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getMaxBack());
+          return std::any(nodeCast<const Sound>(n).getMaxBack());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setMaxBackUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Sound>(n).setMaxBackUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -197,8 +187,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getMaxBack(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Sound>(n).getMaxBack(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -207,12 +196,11 @@ const FieldTable &Sound::fields() const {
         "maxFront", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getMaxFront());
+          return std::any(nodeCast<const Sound>(n).getMaxFront());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setMaxFrontUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Sound>(n).setMaxFrontUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -220,8 +208,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getMaxFront(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Sound>(n).getMaxFront(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -230,13 +217,11 @@ const FieldTable &Sound::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Sound &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<Sound>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -244,7 +229,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Sound>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -254,12 +239,11 @@ const FieldTable &Sound::fields() const {
         "minBack", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getMinBack());
+          return std::any(nodeCast<const Sound>(n).getMinBack());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setMinBackUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Sound>(n).setMinBackUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -267,8 +251,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getMinBack(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Sound>(n).getMinBack(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -277,12 +260,11 @@ const FieldTable &Sound::fields() const {
         "minFront", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getMinFront());
+          return std::any(nodeCast<const Sound>(n).getMinFront());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setMinFrontUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Sound>(n).setMinFrontUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -290,8 +272,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getMinFront(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Sound>(n).getMinFront(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -300,12 +281,11 @@ const FieldTable &Sound::fields() const {
         "priority", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getPriority());
+          return std::any(nodeCast<const Sound>(n).getPriority());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setPriorityUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Sound>(n).setPriorityUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -313,8 +293,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getPriority(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Sound>(n).getPriority(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -323,11 +302,11 @@ const FieldTable &Sound::fields() const {
         "source", X3DFieldType::SFNode, AccessType::InputOutput, "source",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getSource());
+          return std::any(nodeCast<const Sound>(n).getSource());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setSource(std::any_cast<SFNode>(v));
+          nodeCast<Sound>(n).setSource(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -335,7 +314,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getSource(), &typeid(SFNode)};
+          return {&nodeCast<const Sound>(n).getSource(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -344,12 +323,11 @@ const FieldTable &Sound::fields() const {
         "spatialize", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).getSpatialize());
+          return std::any(nodeCast<const Sound>(n).getSpatialize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).setSpatializeUnchecked(
-              std::any_cast<SFBool>(v));
+          nodeCast<Sound>(n).setSpatializeUnchecked(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -357,8 +335,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).getSpatialize(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const Sound>(n).getSpatialize(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -367,11 +344,11 @@ const FieldTable &Sound::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
+          nodeCast<Sound>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -379,7 +356,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Sound>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -389,11 +366,11 @@ const FieldTable &Sound::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
+          nodeCast<Sound>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -401,7 +378,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Sound>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -411,12 +388,11 @@ const FieldTable &Sound::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<Sound>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -424,7 +400,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Sound>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -434,11 +410,11 @@ const FieldTable &Sound::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setId(std::any_cast<SFString>(v));
+          nodeCast<Sound>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -446,7 +422,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getId(),
+          return {&nodeCast<const Sound>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -456,12 +432,11 @@ const FieldTable &Sound::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Sound &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Sound>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Sound &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Sound>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -469,7 +444,7 @@ const FieldTable &Sound::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Sound &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Sound>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

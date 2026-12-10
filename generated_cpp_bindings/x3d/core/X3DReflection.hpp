@@ -3,7 +3,10 @@
 #pragma once
 
 #include <any>
+#include <atomic>
 #include <compare>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <span>
@@ -114,6 +117,32 @@ struct FieldView {
     const void* data = nullptr;
     const std::type_info* type = nullptr;
 };
+
+/**
+ * @brief The reflection accessors' downcast from a node base to its generated
+ *        class `T`.
+ * @details Equivalent to `dynamic_cast<T&>(n)`. Node classes inherit their
+ *          bases virtually, so that cast walks the RTTI graph on every field
+ *          read. When `n`'s dynamic type is exactly `T`, the distance between
+ *          the two subobjects is fixed for the type, so it is measured once
+ *          and reused. Any other dynamic type (an extension subclass) still
+ *          takes the dynamic_cast, and so does a mismatched node, which throws
+ *          std::bad_cast as before.
+ */
+template <class T, class N> T& nodeCast(N& n) {
+    using Byte = std::conditional_t<std::is_const_v<T>, const char, char>;
+    static std::atomic<std::ptrdiff_t> offset{PTRDIFF_MIN};
+    if (typeid(n) == typeid(T)) {
+        std::ptrdiff_t delta = offset.load(std::memory_order_relaxed);
+        if (delta == PTRDIFF_MIN) {
+            delta = reinterpret_cast<Byte*>(&dynamic_cast<T&>(n)) -
+                    reinterpret_cast<Byte*>(&n);
+            offset.store(delta, std::memory_order_relaxed);
+        }
+        return *reinterpret_cast<T*>(reinterpret_cast<Byte*>(&n) + delta);
+    }
+    return dynamic_cast<T&>(n);
+}
 
 /**
  * @brief A field accessor: a plain function pointer for captureless callables

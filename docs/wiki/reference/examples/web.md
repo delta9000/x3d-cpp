@@ -15,7 +15,8 @@ related:
 Source: `examples/web/`. The [C ABI](../../how-to/use-x3d-cpp-from-c.md) compiled to
 WebAssembly with Emscripten, a page-script API over it, and two renderers of
 the render feed: a three.js viewer and a WebGPU renderer that writes WGSL for
-the X3D lighting model. Neither is part of `mise run ci`.
+the X3D lighting model. Neither is part of `mise run ci`; CI runs the WebGPU
+pixel models on `main` and nightly (`examples-webgpu-pixels`, [gates](../gates.md)).
 
 ## Files
 
@@ -158,7 +159,7 @@ server keeps them for later scenes. `server.mjs` serves
 `X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
-`mise run web-webgpu` runs the pixel models the renderer covers. On
+`mise run web-webgpu` runs the pixel models the renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). On
 2026-12-10, at 8 seeds × 25 cases each, every model below had 0 differing
 cases (LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also
 at 20 seeds):

@@ -19,12 +19,12 @@ const FieldTable &ScalarChaser::fields() const {
         "duration", X3DFieldType::SFTime, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ScalarChaser &>(n)
-                              .X3DChaserNode::getDuration());
+          return std::any(
+              nodeCast<const ScalarChaser>(n).X3DChaserNode::getDuration());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DChaserNode::setDurationUnchecked(
+          nodeCast<ScalarChaser>(n).X3DChaserNode::setDurationUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -33,8 +33,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n)
-                       .X3DChaserNode::getDuration(),
+          return {&nodeCast<const ScalarChaser>(n).X3DChaserNode::getDuration(),
                   &typeid(SFTime)};
         },
 
@@ -46,11 +45,11 @@ const FieldTable &ScalarChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ScalarChaser &>(n).getInitialDestination());
+              nodeCast<const ScalarChaser>(n).getInitialDestination());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).setInitialDestinationUnchecked(
+          nodeCast<ScalarChaser>(n).setInitialDestinationUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -59,9 +58,8 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ScalarChaser &>(n).getInitialDestination(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const ScalarChaser>(n).getInitialDestination(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -70,12 +68,11 @@ const FieldTable &ScalarChaser::fields() const {
         "initialValue", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).getInitialValue());
+          return std::any(nodeCast<const ScalarChaser>(n).getInitialValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).setInitialValueUnchecked(
+          nodeCast<ScalarChaser>(n).setInitialValueUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -84,7 +81,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).getInitialValue(),
+          return {&nodeCast<const ScalarChaser>(n).getInitialValue(),
                   &typeid(SFFloat)};
         },
 
@@ -94,13 +91,11 @@ const FieldTable &ScalarChaser::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ScalarChaser>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ScalarChaser>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -108,7 +103,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -118,12 +113,12 @@ const FieldTable &ScalarChaser::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ScalarChaser &>(n)
-                              .X3DFollowerNode::getIsActive());
+          return std::any(
+              nodeCast<const ScalarChaser>(n).X3DFollowerNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DFollowerNode::emitIsActive(
+          nodeCast<ScalarChaser>(n).X3DFollowerNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -132,9 +127,9 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n)
-                       .X3DFollowerNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ScalarChaser>(n).X3DFollowerNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -144,11 +139,11 @@ const FieldTable &ScalarChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getMetadata());
+              nodeCast<const ScalarChaser>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setMetadata(
+          nodeCast<ScalarChaser>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -157,7 +152,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -169,25 +164,7 @@ const FieldTable &ScalarChaser::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<ScalarChaser &>(n).onSet_destination(
-                                std::any_cast<SFFloat>(v));
-                          },
-
-                          nullptr, nullptr
-
-                          ,
-
-                          nullptr,
-
-                          X3DVersion{3, 2}});
-
-    t.push_back(FieldInfo{"set_value", X3DFieldType::SFFloat,
-                          AccessType::InputOnly, "",
-
-                          nullptr,
-
-                          [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<ScalarChaser &>(n).onSet_value(
+                            nodeCast<ScalarChaser>(n).onSet_destination(
                                 std::any_cast<SFFloat>(v));
                           },
 
@@ -200,15 +177,31 @@ const FieldTable &ScalarChaser::fields() const {
                           X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
+        "set_value", X3DFieldType::SFFloat, AccessType::InputOnly, "",
+
+        nullptr,
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ScalarChaser>(n).onSet_value(std::any_cast<SFFloat>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        nullptr,
+
+        X3DVersion{3, 2}});
+
+    t.push_back(FieldInfo{
         "value_changed", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).getValue_changed());
+          return std::any(nodeCast<const ScalarChaser>(n).getValue_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).emitValue_changed(
+          nodeCast<ScalarChaser>(n).emitValue_changed(
               std::any_cast<SFFloat>(v));
         },
 
@@ -217,7 +210,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).getValue_changed(),
+          return {&nodeCast<const ScalarChaser>(n).getValue_changed(),
                   &typeid(SFFloat)};
         },
 
@@ -227,13 +220,11 @@ const FieldTable &ScalarChaser::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ScalarChaser>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<ScalarChaser>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -241,7 +232,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -251,13 +242,11 @@ const FieldTable &ScalarChaser::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ScalarChaser>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<ScalarChaser>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -265,7 +254,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -275,12 +264,11 @@ const FieldTable &ScalarChaser::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const ScalarChaser>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setClass_(
+          nodeCast<ScalarChaser>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -289,7 +277,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -299,13 +287,11 @@ const FieldTable &ScalarChaser::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ScalarChaser>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<ScalarChaser>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -313,7 +299,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getId(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -323,12 +309,11 @@ const FieldTable &ScalarChaser::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScalarChaser &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const ScalarChaser>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScalarChaser &>(n).X3DNode::setStyle(
+          nodeCast<ScalarChaser>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -337,7 +322,7 @@ const FieldTable &ScalarChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScalarChaser &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ScalarChaser>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

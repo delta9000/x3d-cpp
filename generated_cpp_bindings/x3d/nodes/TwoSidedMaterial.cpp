@@ -22,11 +22,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getAmbientIntensity());
+              nodeCast<const TwoSidedMaterial>(n).getAmbientIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setAmbientIntensityUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setAmbientIntensityUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -35,9 +35,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).getAmbientIntensity(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const TwoSidedMaterial>(n).getAmbientIntensity(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -47,12 +46,12 @@ const FieldTable &TwoSidedMaterial::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TwoSidedMaterial &>(n)
-                              .getBackAmbientIntensity());
+          return std::any(
+              nodeCast<const TwoSidedMaterial>(n).getBackAmbientIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setBackAmbientIntensityUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setBackAmbientIntensityUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -61,9 +60,9 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n)
-                       .getBackAmbientIntensity(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const TwoSidedMaterial>(n).getBackAmbientIntensity(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -73,11 +72,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getBackDiffuseColor());
+              nodeCast<const TwoSidedMaterial>(n).getBackDiffuseColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setBackDiffuseColorUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setBackDiffuseColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -86,9 +85,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).getBackDiffuseColor(),
-              &typeid(SFColor)};
+          return {&nodeCast<const TwoSidedMaterial>(n).getBackDiffuseColor(),
+                  &typeid(SFColor)};
         },
 
         X3DVersion{3, 2}});
@@ -98,11 +96,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getBackEmissiveColor());
+              nodeCast<const TwoSidedMaterial>(n).getBackEmissiveColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setBackEmissiveColorUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setBackEmissiveColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -111,9 +109,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).getBackEmissiveColor(),
-              &typeid(SFColor)};
+          return {&nodeCast<const TwoSidedMaterial>(n).getBackEmissiveColor(),
+                  &typeid(SFColor)};
         },
 
         X3DVersion{3, 2}});
@@ -123,11 +120,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getBackShininess());
+              nodeCast<const TwoSidedMaterial>(n).getBackShininess());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setBackShininessUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setBackShininessUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -136,7 +133,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).getBackShininess(),
+          return {&nodeCast<const TwoSidedMaterial>(n).getBackShininess(),
                   &typeid(SFFloat)};
         },
 
@@ -147,11 +144,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getBackSpecularColor());
+              nodeCast<const TwoSidedMaterial>(n).getBackSpecularColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setBackSpecularColorUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setBackSpecularColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -160,9 +157,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).getBackSpecularColor(),
-              &typeid(SFColor)};
+          return {&nodeCast<const TwoSidedMaterial>(n).getBackSpecularColor(),
+                  &typeid(SFColor)};
         },
 
         X3DVersion{3, 2}});
@@ -172,11 +168,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getBackTransparency());
+              nodeCast<const TwoSidedMaterial>(n).getBackTransparency());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setBackTransparencyUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setBackTransparencyUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -185,9 +181,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).getBackTransparency(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const TwoSidedMaterial>(n).getBackTransparency(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -197,11 +192,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getDiffuseColor());
+              nodeCast<const TwoSidedMaterial>(n).getDiffuseColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setDiffuseColorUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setDiffuseColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -210,7 +205,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).getDiffuseColor(),
+          return {&nodeCast<const TwoSidedMaterial>(n).getDiffuseColor(),
                   &typeid(SFColor)};
         },
 
@@ -221,11 +216,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getEmissiveColor());
+              nodeCast<const TwoSidedMaterial>(n).getEmissiveColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setEmissiveColorUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setEmissiveColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -234,7 +229,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).getEmissiveColor(),
+          return {&nodeCast<const TwoSidedMaterial>(n).getEmissiveColor(),
                   &typeid(SFColor)};
         },
 
@@ -244,12 +239,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const TwoSidedMaterial>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setIS(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -258,7 +252,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -269,11 +263,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getMetadata());
+              nodeCast<const TwoSidedMaterial>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setMetadata(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -282,9 +276,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -294,11 +287,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getSeparateBackColor());
+              nodeCast<const TwoSidedMaterial>(n).getSeparateBackColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setSeparateBackColor(
+          nodeCast<TwoSidedMaterial>(n).setSeparateBackColor(
               std::any_cast<SFBool>(v));
         },
 
@@ -307,9 +300,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).getSeparateBackColor(),
-              &typeid(SFBool)};
+          return {&nodeCast<const TwoSidedMaterial>(n).getSeparateBackColor(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -318,12 +310,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
         "shininess", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getShininess());
+          return std::any(nodeCast<const TwoSidedMaterial>(n).getShininess());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setShininessUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setShininessUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -332,7 +323,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).getShininess(),
+          return {&nodeCast<const TwoSidedMaterial>(n).getShininess(),
                   &typeid(SFFloat)};
         },
 
@@ -343,11 +334,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getSpecularColor());
+              nodeCast<const TwoSidedMaterial>(n).getSpecularColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setSpecularColorUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setSpecularColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -356,7 +347,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).getSpecularColor(),
+          return {&nodeCast<const TwoSidedMaterial>(n).getSpecularColor(),
                   &typeid(SFColor)};
         },
 
@@ -367,11 +358,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).getTransparency());
+              nodeCast<const TwoSidedMaterial>(n).getTransparency());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).setTransparencyUnchecked(
+          nodeCast<TwoSidedMaterial>(n).setTransparencyUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -380,7 +371,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).getTransparency(),
+          return {&nodeCast<const TwoSidedMaterial>(n).getTransparency(),
                   &typeid(SFFloat)};
         },
 
@@ -391,11 +382,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getDEF());
+              nodeCast<const TwoSidedMaterial>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setDEF(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -404,7 +395,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -415,11 +406,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getUSE());
+              nodeCast<const TwoSidedMaterial>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setUSE(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -428,7 +419,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -439,11 +430,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getClass_());
+              nodeCast<const TwoSidedMaterial>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setClass_(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -452,9 +443,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -463,12 +453,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getId());
+          return std::any(nodeCast<const TwoSidedMaterial>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setId(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -477,7 +466,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getId(),
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -488,11 +477,11 @@ const FieldTable &TwoSidedMaterial::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getStyle());
+              nodeCast<const TwoSidedMaterial>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TwoSidedMaterial &>(n).X3DNode::setStyle(
+          nodeCast<TwoSidedMaterial>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -501,9 +490,8 @@ const FieldTable &TwoSidedMaterial::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TwoSidedMaterial &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const TwoSidedMaterial>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

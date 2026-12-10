@@ -21,13 +21,11 @@ const FieldTable &WindPhysicsModel::fields() const {
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).getDirection());
+          return std::any(nodeCast<const WindPhysicsModel>(n).getDirection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).setDirection(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<WindPhysicsModel>(n).setDirection(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -35,7 +33,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).getDirection(),
+          return {&nodeCast<const WindPhysicsModel>(n).getDirection(),
                   &typeid(SFVec3f)};
         },
 
@@ -45,14 +43,13 @@ const FieldTable &WindPhysicsModel::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const WindPhysicsModel &>(n)
+          return std::any(nodeCast<const WindPhysicsModel>(n)
                               .X3DParticlePhysicsModelNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n)
-              .X3DParticlePhysicsModelNode::setEnabled(
-                  std::any_cast<SFBool>(v));
+          nodeCast<WindPhysicsModel>(n).X3DParticlePhysicsModelNode::setEnabled(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -60,7 +57,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n)
+          return {&nodeCast<const WindPhysicsModel>(n)
                        .X3DParticlePhysicsModelNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -71,12 +68,11 @@ const FieldTable &WindPhysicsModel::fields() const {
         "gustiness", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).getGustiness());
+          return std::any(nodeCast<const WindPhysicsModel>(n).getGustiness());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).setGustinessUnchecked(
+          nodeCast<WindPhysicsModel>(n).setGustinessUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -85,7 +81,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).getGustiness(),
+          return {&nodeCast<const WindPhysicsModel>(n).getGustiness(),
                   &typeid(SFFloat)};
         },
 
@@ -95,12 +91,11 @@ const FieldTable &WindPhysicsModel::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const WindPhysicsModel>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setIS(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -109,7 +104,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getIS(),
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -120,11 +115,11 @@ const FieldTable &WindPhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getMetadata());
+              nodeCast<const WindPhysicsModel>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setMetadata(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -133,9 +128,8 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -144,11 +138,11 @@ const FieldTable &WindPhysicsModel::fields() const {
         "speed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const WindPhysicsModel &>(n).getSpeed());
+          return std::any(nodeCast<const WindPhysicsModel>(n).getSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).setSpeedUnchecked(
+          nodeCast<WindPhysicsModel>(n).setSpeedUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -157,7 +151,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).getSpeed(),
+          return {&nodeCast<const WindPhysicsModel>(n).getSpeed(),
                   &typeid(SFFloat)};
         },
 
@@ -167,12 +161,11 @@ const FieldTable &WindPhysicsModel::fields() const {
         "turbulence", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).getTurbulence());
+          return std::any(nodeCast<const WindPhysicsModel>(n).getTurbulence());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).setTurbulenceUnchecked(
+          nodeCast<WindPhysicsModel>(n).setTurbulenceUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -181,7 +174,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).getTurbulence(),
+          return {&nodeCast<const WindPhysicsModel>(n).getTurbulence(),
                   &typeid(SFFloat)};
         },
 
@@ -192,11 +185,11 @@ const FieldTable &WindPhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getDEF());
+              nodeCast<const WindPhysicsModel>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setDEF(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -205,7 +198,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -216,11 +209,11 @@ const FieldTable &WindPhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getUSE());
+              nodeCast<const WindPhysicsModel>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setUSE(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -229,7 +222,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -240,11 +233,11 @@ const FieldTable &WindPhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getClass_());
+              nodeCast<const WindPhysicsModel>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setClass_(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -253,9 +246,8 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -264,12 +256,11 @@ const FieldTable &WindPhysicsModel::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getId());
+          return std::any(nodeCast<const WindPhysicsModel>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setId(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -278,7 +269,7 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getId(),
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -289,11 +280,11 @@ const FieldTable &WindPhysicsModel::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getStyle());
+              nodeCast<const WindPhysicsModel>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<WindPhysicsModel &>(n).X3DNode::setStyle(
+          nodeCast<WindPhysicsModel>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -302,9 +293,8 @@ const FieldTable &WindPhysicsModel::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const WindPhysicsModel &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const WindPhysicsModel>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

@@ -85,6 +85,9 @@ makeStbTextureResolver(x3d::runtime::extract::AssetResolver fetch) {
     TexturePixels px;
     px.width = static_cast<std::uint32_t>(w);
     px.height = static_cast<std::uint32_t>(h);
+    // §18.2.2: grey, grey + alpha, RGB or RGBA, as the file stores it.
+    if (channels_in_file >= 1 && channels_in_file <= 4)
+      px.components = static_cast<std::uint32_t>(channels_in_file);
     const std::size_t n = static_cast<std::size_t>(w) *
                           static_cast<std::size_t>(h) * 4u;
     px.rgba.assign(data, data + n);

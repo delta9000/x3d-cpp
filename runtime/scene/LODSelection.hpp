@@ -4,12 +4,14 @@
 #include "GeometryBounds.hpp"
 #include "Mat4.hpp"
 #include "RenderItem.hpp"
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/Switch.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <typeinfo>
 #include <unordered_map>
 #include <vector>
 
@@ -41,7 +43,9 @@ inline int lodChildIndex(const x3d::nodes::LOD &lod, const Mat4 &world,
   const auto &children = lod.getChildren();
   if (children.empty()) return -1;
   const auto eye = world.inverse().transformPoint(eyeWorld);
-  const int level = lodSelectLevel(lod, lodDistance(eye, lod.getCenter()));
+  const double distance = lodDistance(eye, lod.getCenter());
+  int level = 0;
+  for (float r : lod.getRange()) { if (distance >= static_cast<double>(r)) ++level; else break; }
   return std::min(level, static_cast<int>(children.size()) - 1);
 }
 
@@ -62,6 +66,13 @@ inline int activeLodChildIndex(const x3d::nodes::LOD &lod, const Mat4 &world,
 inline std::shared_ptr<x3d::nodes::X3DNode> traversedChild(const x3d::nodes::X3DNode &node,
     const Mat4 &world, const x3d::core::SFVec3f &eyeWorld,
     const ForcedLodLevels *levels = nullptr, const extract::PathKey &path = {}) {
+  // The typed accessors read the stored list in place (no MFNode copy).
+  if (typeid(node) == typeid(x3d::nodes::LOD)) {
+    const auto &lod = x3d::core::nodeCast<const x3d::nodes::LOD>(node);
+    const auto &kids = lod.getChildren();
+    const int choice = activeLodChildIndex(lod, world, eyeWorld, levels, path);
+    return choice >= 0 && choice < static_cast<int>(kids.size()) ? kids[choice] : nullptr;
+  }
   const auto kids = geombounds::getField<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(
       node, "children", {});
   if (kids.empty()) return {};

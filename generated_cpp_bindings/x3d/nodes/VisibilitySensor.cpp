@@ -21,13 +21,11 @@ const FieldTable &VisibilitySensor::fields() const {
         "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).getCenter());
+          return std::any(nodeCast<const VisibilitySensor>(n).getCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).setCenter(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<VisibilitySensor>(n).setCenter(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -35,7 +33,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).getCenter(),
+          return {&nodeCast<const VisibilitySensor>(n).getCenter(),
                   &typeid(SFVec3f)};
         },
 
@@ -45,12 +43,12 @@ const FieldTable &VisibilitySensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VisibilitySensor &>(n)
+          return std::any(nodeCast<const VisibilitySensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<VisibilitySensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -59,7 +57,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n)
+          return {&nodeCast<const VisibilitySensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -70,12 +68,12 @@ const FieldTable &VisibilitySensor::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VisibilitySensor &>(n)
-                              .X3DSensorNode::getEnabled());
+          return std::any(
+              nodeCast<const VisibilitySensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<VisibilitySensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -84,9 +82,9 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n)
-                       .X3DSensorNode::getEnabled(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const VisibilitySensor>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -95,13 +93,11 @@ const FieldTable &VisibilitySensor::fields() const {
         "enterTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).getEnterTime());
+          return std::any(nodeCast<const VisibilitySensor>(n).getEnterTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).emitEnterTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<VisibilitySensor>(n).emitEnterTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -109,7 +105,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).getEnterTime(),
+          return {&nodeCast<const VisibilitySensor>(n).getEnterTime(),
                   &typeid(SFTime)};
         },
 
@@ -119,13 +115,11 @@ const FieldTable &VisibilitySensor::fields() const {
         "exitTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).getExitTime());
+          return std::any(nodeCast<const VisibilitySensor>(n).getExitTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).emitExitTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<VisibilitySensor>(n).emitExitTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -133,7 +127,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).getExitTime(),
+          return {&nodeCast<const VisibilitySensor>(n).getExitTime(),
                   &typeid(SFTime)};
         },
 
@@ -143,12 +137,11 @@ const FieldTable &VisibilitySensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const VisibilitySensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setIS(
+          nodeCast<VisibilitySensor>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -157,7 +150,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -167,12 +160,12 @@ const FieldTable &VisibilitySensor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VisibilitySensor &>(n)
-                              .X3DSensorNode::getIsActive());
+          return std::any(
+              nodeCast<const VisibilitySensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<VisibilitySensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -181,9 +174,9 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const VisibilitySensor>(n).X3DSensorNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -193,11 +186,11 @@ const FieldTable &VisibilitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getMetadata());
+              nodeCast<const VisibilitySensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setMetadata(
+          nodeCast<VisibilitySensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -206,9 +199,8 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const VisibilitySensor &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -217,12 +209,12 @@ const FieldTable &VisibilitySensor::fields() const {
         FieldInfo{"size", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const VisibilitySensor &>(n)
+                    return std::any(nodeCast<const VisibilitySensor>(n)
                                         .X3DEnvironmentalSensorNode::getSize());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<VisibilitySensor &>(n)
+                    nodeCast<VisibilitySensor>(n)
                         .X3DEnvironmentalSensorNode::setSizeUnchecked(
                             std::any_cast<SFVec3f>(v));
                   },
@@ -232,7 +224,7 @@ const FieldTable &VisibilitySensor::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const VisibilitySensor &>(n)
+                    return {&nodeCast<const VisibilitySensor>(n)
                                  .X3DEnvironmentalSensorNode::getSize(),
                             &typeid(SFVec3f)};
                   },
@@ -244,11 +236,11 @@ const FieldTable &VisibilitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getDEF());
+              nodeCast<const VisibilitySensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setDEF(
+          nodeCast<VisibilitySensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -257,7 +249,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -268,11 +260,11 @@ const FieldTable &VisibilitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getUSE());
+              nodeCast<const VisibilitySensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setUSE(
+          nodeCast<VisibilitySensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -281,7 +273,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -292,11 +284,11 @@ const FieldTable &VisibilitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getClass_());
+              nodeCast<const VisibilitySensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setClass_(
+          nodeCast<VisibilitySensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -305,9 +297,8 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const VisibilitySensor &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -316,12 +307,11 @@ const FieldTable &VisibilitySensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const VisibilitySensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setId(
+          nodeCast<VisibilitySensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -330,7 +320,7 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VisibilitySensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -341,11 +331,11 @@ const FieldTable &VisibilitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VisibilitySensor &>(n).X3DNode::getStyle());
+              nodeCast<const VisibilitySensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VisibilitySensor &>(n).X3DNode::setStyle(
+          nodeCast<VisibilitySensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -354,9 +344,8 @@ const FieldTable &VisibilitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const VisibilitySensor &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const VisibilitySensor>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

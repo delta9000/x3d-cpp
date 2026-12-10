@@ -74,11 +74,11 @@ const FieldTable &X3DNode::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getIS());
+          return std::any(nodeCast<const X3DNode>(n).getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setIS(std::any_cast<SFNode>(v));
+          nodeCast<X3DNode>(n).setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -86,7 +86,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getIS(), &typeid(SFNode)};
+          return {&nodeCast<const X3DNode>(n).getIS(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -95,11 +95,11 @@ const FieldTable &X3DNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getMetadata());
+          return std::any(nodeCast<const X3DNode>(n).getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setMetadata(std::any_cast<SFNode>(v));
+          nodeCast<X3DNode>(n).setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -107,8 +107,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getMetadata(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const X3DNode>(n).getMetadata(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -117,11 +116,11 @@ const FieldTable &X3DNode::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getDEF());
+          return std::any(nodeCast<const X3DNode>(n).getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setDEF(std::any_cast<SFString>(v));
+          nodeCast<X3DNode>(n).setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -129,8 +128,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getDEF(),
-                  &typeid(SFString)};
+          return {&nodeCast<const X3DNode>(n).getDEF(), &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -139,11 +137,11 @@ const FieldTable &X3DNode::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getUSE());
+          return std::any(nodeCast<const X3DNode>(n).getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setUSE(std::any_cast<SFString>(v));
+          nodeCast<X3DNode>(n).setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -151,8 +149,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getUSE(),
-                  &typeid(SFString)};
+          return {&nodeCast<const X3DNode>(n).getUSE(), &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -161,11 +158,11 @@ const FieldTable &X3DNode::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getClass_());
+          return std::any(nodeCast<const X3DNode>(n).getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setClass_(std::any_cast<SFString>(v));
+          nodeCast<X3DNode>(n).setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -173,8 +170,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getClass_(),
-                  &typeid(SFString)};
+          return {&nodeCast<const X3DNode>(n).getClass_(), &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -183,11 +179,11 @@ const FieldTable &X3DNode::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getId());
+          return std::any(nodeCast<const X3DNode>(n).getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setId(std::any_cast<SFString>(v));
+          nodeCast<X3DNode>(n).setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -195,7 +191,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getId(), &typeid(SFString)};
+          return {&nodeCast<const X3DNode>(n).getId(), &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -204,11 +200,11 @@ const FieldTable &X3DNode::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNode &>(n).getStyle());
+          return std::any(nodeCast<const X3DNode>(n).getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNode &>(n).setStyle(std::any_cast<SFString>(v));
+          nodeCast<X3DNode>(n).setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -216,8 +212,7 @@ const FieldTable &X3DNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNode &>(n).getStyle(),
-                  &typeid(SFString)};
+          return {&nodeCast<const X3DNode>(n).getStyle(), &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

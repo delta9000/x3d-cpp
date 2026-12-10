@@ -19,13 +19,11 @@ const FieldTable &KeySensor::fields() const {
         "actionKeyPress", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const KeySensor &>(n).getActionKeyPress());
+          return std::any(nodeCast<const KeySensor>(n).getActionKeyPress());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitActionKeyPress(
-              std::any_cast<SFInt32>(v));
+          nodeCast<KeySensor>(n).emitActionKeyPress(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getActionKeyPress(),
+          return {&nodeCast<const KeySensor>(n).getActionKeyPress(),
                   &typeid(SFInt32)};
         },
 
@@ -43,12 +41,11 @@ const FieldTable &KeySensor::fields() const {
         "actionKeyRelease", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const KeySensor &>(n).getActionKeyRelease());
+          return std::any(nodeCast<const KeySensor>(n).getActionKeyRelease());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitActionKeyRelease(
+          nodeCast<KeySensor>(n).emitActionKeyRelease(
               std::any_cast<SFInt32>(v));
         },
 
@@ -57,7 +54,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getActionKeyRelease(),
+          return {&nodeCast<const KeySensor>(n).getActionKeyRelease(),
                   &typeid(SFInt32)};
         },
 
@@ -67,11 +64,11 @@ const FieldTable &KeySensor::fields() const {
         "altKey", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).getAltKey());
+          return std::any(nodeCast<const KeySensor>(n).getAltKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitAltKey(std::any_cast<SFBool>(v));
+          nodeCast<KeySensor>(n).emitAltKey(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -79,8 +76,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getAltKey(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const KeySensor>(n).getAltKey(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -89,11 +85,11 @@ const FieldTable &KeySensor::fields() const {
         "controlKey", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).getControlKey());
+          return std::any(nodeCast<const KeySensor>(n).getControlKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitControlKey(std::any_cast<SFBool>(v));
+          nodeCast<KeySensor>(n).emitControlKey(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -101,7 +97,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getControlKey(),
+          return {&nodeCast<const KeySensor>(n).getControlKey(),
                   &typeid(SFBool)};
         },
 
@@ -111,12 +107,12 @@ const FieldTable &KeySensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n)
-                              .X3DSensorNode::getDescription());
+          return std::any(
+              nodeCast<const KeySensor>(n).X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<KeySensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -125,8 +121,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n)
-                       .X3DSensorNode::getDescription(),
+          return {&nodeCast<const KeySensor>(n).X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
 
@@ -137,11 +132,11 @@ const FieldTable &KeySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const KeySensor &>(n).X3DSensorNode::getEnabled());
+              nodeCast<const KeySensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<KeySensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -150,9 +145,8 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const KeySensor &>(n).X3DSensorNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const KeySensor>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -161,11 +155,11 @@ const FieldTable &KeySensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<KeySensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -173,7 +167,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -184,11 +178,11 @@ const FieldTable &KeySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const KeySensor &>(n).X3DSensorNode::getIsActive());
+              nodeCast<const KeySensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<KeySensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -197,9 +191,8 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const KeySensor &>(n).X3DSensorNode::getIsActive(),
-              &typeid(SFBool)};
+          return {&nodeCast<const KeySensor>(n).X3DSensorNode::getIsActive(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -208,11 +201,11 @@ const FieldTable &KeySensor::fields() const {
         "keyPress", X3DFieldType::SFString, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).getKeyPress());
+          return std::any(nodeCast<const KeySensor>(n).getKeyPress());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitKeyPress(std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).emitKeyPress(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -220,7 +213,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getKeyPress(),
+          return {&nodeCast<const KeySensor>(n).getKeyPress(),
                   &typeid(SFString)};
         },
 
@@ -230,12 +223,11 @@ const FieldTable &KeySensor::fields() const {
         "keyRelease", X3DFieldType::SFString, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).getKeyRelease());
+          return std::any(nodeCast<const KeySensor>(n).getKeyRelease());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitKeyRelease(
-              std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).emitKeyRelease(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -243,7 +235,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getKeyRelease(),
+          return {&nodeCast<const KeySensor>(n).getKeyRelease(),
                   &typeid(SFString)};
         },
 
@@ -253,13 +245,11 @@ const FieldTable &KeySensor::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const KeySensor &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<KeySensor>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -267,7 +257,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -277,11 +267,11 @@ const FieldTable &KeySensor::fields() const {
         "shiftKey", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).getShiftKey());
+          return std::any(nodeCast<const KeySensor>(n).getShiftKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).emitShiftKey(std::any_cast<SFBool>(v));
+          nodeCast<KeySensor>(n).emitShiftKey(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -289,8 +279,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).getShiftKey(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const KeySensor>(n).getShiftKey(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -299,12 +288,11 @@ const FieldTable &KeySensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -312,7 +300,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -322,12 +310,11 @@ const FieldTable &KeySensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -335,7 +322,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -345,13 +332,11 @@ const FieldTable &KeySensor::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const KeySensor &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -359,7 +344,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -369,12 +354,11 @@ const FieldTable &KeySensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const KeySensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -382,7 +366,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -392,13 +376,11 @@ const FieldTable &KeySensor::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const KeySensor &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const KeySensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<KeySensor &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<KeySensor>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -406,7 +388,7 @@ const FieldTable &KeySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const KeySensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const KeySensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

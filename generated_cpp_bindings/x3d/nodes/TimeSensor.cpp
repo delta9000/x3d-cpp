@@ -19,13 +19,11 @@ const FieldTable &TimeSensor::fields() const {
         "cycleComplete", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).getCycleComplete());
+          return std::any(nodeCast<const TimeSensor>(n).getCycleComplete());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).emitCycleComplete(
-              std::any_cast<SFBool>(v));
+          nodeCast<TimeSensor>(n).emitCycleComplete(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getCycleComplete(),
+          return {&nodeCast<const TimeSensor>(n).getCycleComplete(),
                   &typeid(SFBool)};
         },
 
@@ -43,12 +41,11 @@ const FieldTable &TimeSensor::fields() const {
         "cycleCompleteTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).getCycleCompleteTime());
+          return std::any(nodeCast<const TimeSensor>(n).getCycleCompleteTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).emitCycleCompleteTime(
+          nodeCast<TimeSensor>(n).emitCycleCompleteTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -57,7 +54,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getCycleCompleteTime(),
+          return {&nodeCast<const TimeSensor>(n).getCycleCompleteTime(),
                   &typeid(SFTime)};
         },
 
@@ -67,12 +64,11 @@ const FieldTable &TimeSensor::fields() const {
         "cycleCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n).getCycleCount());
+          return std::any(nodeCast<const TimeSensor>(n).getCycleCount());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).emitCycleCount(
-              std::any_cast<SFInt32>(v));
+          nodeCast<TimeSensor>(n).emitCycleCount(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -80,7 +76,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getCycleCount(),
+          return {&nodeCast<const TimeSensor>(n).getCycleCount(),
                   &typeid(SFInt32)};
         },
 
@@ -90,12 +86,11 @@ const FieldTable &TimeSensor::fields() const {
         "cycleInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).getCycleInterval());
+          return std::any(nodeCast<const TimeSensor>(n).getCycleInterval());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).setCycleIntervalUnchecked(
+          nodeCast<TimeSensor>(n).setCycleIntervalUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -104,7 +99,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getCycleInterval(),
+          return {&nodeCast<const TimeSensor>(n).getCycleInterval(),
                   &typeid(SFTime)};
         },
 
@@ -114,11 +109,11 @@ const FieldTable &TimeSensor::fields() const {
         "cycleTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n).getCycleTime());
+          return std::any(nodeCast<const TimeSensor>(n).getCycleTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).emitCycleTime(std::any_cast<SFTime>(v));
+          nodeCast<TimeSensor>(n).emitCycleTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -126,7 +121,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getCycleTime(),
+          return {&nodeCast<const TimeSensor>(n).getCycleTime(),
                   &typeid(SFTime)};
         },
 
@@ -136,12 +131,12 @@ const FieldTable &TimeSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
+          return std::any(nodeCast<const TimeSensor>(n)
                               .X3DTimeDependentNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::setDescription(
+          nodeCast<TimeSensor>(n).X3DTimeDependentNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -150,7 +145,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
+          return {&nodeCast<const TimeSensor>(n)
                        .X3DTimeDependentNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -161,12 +156,12 @@ const FieldTable &TimeSensor::fields() const {
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
+          return std::any(nodeCast<const TimeSensor>(n)
                               .X3DTimeDependentNode::getElapsedTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::emitElapsedTime(
+          nodeCast<TimeSensor>(n).X3DTimeDependentNode::emitElapsedTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -175,7 +170,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
+          return {&nodeCast<const TimeSensor>(n)
                        .X3DTimeDependentNode::getElapsedTime(),
                   &typeid(SFTime)};
         },
@@ -187,11 +182,11 @@ const FieldTable &TimeSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TimeSensor &>(n).X3DSensorNode::getEnabled());
+              nodeCast<const TimeSensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<TimeSensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -200,9 +195,8 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TimeSensor &>(n).X3DSensorNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const TimeSensor>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -211,12 +205,11 @@ const FieldTable &TimeSensor::fields() const {
         "fraction_changed", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).getFraction_changed());
+          return std::any(nodeCast<const TimeSensor>(n).getFraction_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).emitFraction_changed(
+          nodeCast<TimeSensor>(n).emitFraction_changed(
               std::any_cast<SFFloat>(v));
         },
 
@@ -225,7 +218,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getFraction_changed(),
+          return {&nodeCast<const TimeSensor>(n).getFraction_changed(),
                   &typeid(SFFloat)};
         },
 
@@ -235,12 +228,11 @@ const FieldTable &TimeSensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<TimeSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -248,71 +240,71 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
-                              .X3DTimeDependentNode::getIsActive());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const TimeSensor>(n)
+                                        .X3DTimeDependentNode::getIsActive());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::emitIsActive(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<TimeSensor>(n).X3DTimeDependentNode::emitIsActive(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
-                       .X3DTimeDependentNode::getIsActive(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const TimeSensor>(n)
+                                 .X3DTimeDependentNode::getIsActive(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
-                              .X3DTimeDependentNode::getIsPaused());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const TimeSensor>(n)
+                                        .X3DTimeDependentNode::getIsPaused());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::emitIsPaused(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<TimeSensor>(n).X3DTimeDependentNode::emitIsPaused(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
-                       .X3DTimeDependentNode::getIsPaused(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const TimeSensor>(n)
+                                 .X3DTimeDependentNode::getIsPaused(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "loop", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n).getLoop());
+          return std::any(nodeCast<const TimeSensor>(n).getLoop());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).setLoop(std::any_cast<SFBool>(v));
+          nodeCast<TimeSensor>(n).setLoop(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -320,8 +312,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getLoop(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const TimeSensor>(n).getLoop(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -330,12 +321,11 @@ const FieldTable &TimeSensor::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setMetadata(
+          nodeCast<TimeSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -344,7 +334,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -354,12 +344,12 @@ const FieldTable &TimeSensor::fields() const {
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
+          return std::any(nodeCast<const TimeSensor>(n)
                               .X3DTimeDependentNode::getPauseTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::setPauseTime(
+          nodeCast<TimeSensor>(n).X3DTimeDependentNode::setPauseTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -368,7 +358,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
+          return {&nodeCast<const TimeSensor>(n)
                        .X3DTimeDependentNode::getPauseTime(),
                   &typeid(SFTime)};
         },
@@ -379,12 +369,12 @@ const FieldTable &TimeSensor::fields() const {
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
+          return std::any(nodeCast<const TimeSensor>(n)
                               .X3DTimeDependentNode::getResumeTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::setResumeTime(
+          nodeCast<TimeSensor>(n).X3DTimeDependentNode::setResumeTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -393,7 +383,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
+          return {&nodeCast<const TimeSensor>(n)
                        .X3DTimeDependentNode::getResumeTime(),
                   &typeid(SFTime)};
         },
@@ -404,12 +394,12 @@ const FieldTable &TimeSensor::fields() const {
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
+          return std::any(nodeCast<const TimeSensor>(n)
                               .X3DTimeDependentNode::getStartTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::setStartTime(
+          nodeCast<TimeSensor>(n).X3DTimeDependentNode::setStartTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -418,47 +408,47 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
+          return {&nodeCast<const TimeSensor>(n)
                        .X3DTimeDependentNode::getStartTime(),
                   &typeid(SFTime)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n)
-                              .X3DTimeDependentNode::getStopTime());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const TimeSensor>(n)
+                                        .X3DTimeDependentNode::getStopTime());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DTimeDependentNode::setStopTime(
-              std::any_cast<SFTime>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<TimeSensor>(n).X3DTimeDependentNode::setStopTime(
+                        std::any_cast<SFTime>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n)
-                       .X3DTimeDependentNode::getStopTime(),
-                  &typeid(SFTime)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const TimeSensor>(n)
+                                 .X3DTimeDependentNode::getStopTime(),
+                            &typeid(SFTime)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "time", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n).getTime());
+          return std::any(nodeCast<const TimeSensor>(n).getTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).emitTime(std::any_cast<SFTime>(v));
+          nodeCast<TimeSensor>(n).emitTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -466,8 +456,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).getTime(),
-                  &typeid(SFTime)};
+          return {&nodeCast<const TimeSensor>(n).getTime(), &typeid(SFTime)};
         },
 
         X3DVersion{3, 0}});
@@ -476,13 +465,11 @@ const FieldTable &TimeSensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeSensor>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -490,7 +477,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -500,13 +487,11 @@ const FieldTable &TimeSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeSensor>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -514,7 +499,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -524,12 +509,11 @@ const FieldTable &TimeSensor::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setClass_(
+          nodeCast<TimeSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -538,7 +522,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -548,12 +532,11 @@ const FieldTable &TimeSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TimeSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeSensor>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -561,7 +544,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -571,13 +554,11 @@ const FieldTable &TimeSensor::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeSensor &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const TimeSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeSensor &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeSensor>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -585,7 +566,7 @@ const FieldTable &TimeSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const TimeSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

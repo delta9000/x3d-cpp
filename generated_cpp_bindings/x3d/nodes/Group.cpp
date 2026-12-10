@@ -15,35 +15,34 @@ const FieldTable &Group::fields() const {
   static const FieldTable table = [] {
     FieldTable t;
 
-    t.push_back(
-        FieldInfo{"addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-                  "addChildren",
+    t.push_back(FieldInfo{"addChildren", X3DFieldType::MFNode,
+                          AccessType::InputOnly, "addChildren",
 
-                  nullptr,
+                          nullptr,
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<Group &>(n).X3DGroupingNode::onAddChildren(
-                        std::any_cast<MFNode>(v));
-                  },
+                          [](X3DNode &n, const std::any &v) {
+                            nodeCast<Group>(n).X3DGroupingNode::onAddChildren(
+                                std::any_cast<MFNode>(v));
+                          },
 
-                  nullptr, nullptr
+                          nullptr, nullptr
 
-                  ,
+                          ,
 
-                  nullptr,
+                          nullptr,
 
-                  X3DVersion{3, 0}});
+                          X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Group &>(n).X3DGroupingNode::getBboxCenter());
+              nodeCast<const Group>(n).X3DGroupingNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DGroupingNode::setBboxCenterUnchecked(
+          nodeCast<Group>(n).X3DGroupingNode::setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -52,9 +51,8 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Group &>(n).X3DGroupingNode::getBboxCenter(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const Group>(n).X3DGroupingNode::getBboxCenter(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -64,11 +62,11 @@ const FieldTable &Group::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Group &>(n).X3DGroupingNode::getBboxDisplay());
+              nodeCast<const Group>(n).X3DGroupingNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DGroupingNode::setBboxDisplay(
+          nodeCast<Group>(n).X3DGroupingNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -77,9 +75,8 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Group &>(n).X3DGroupingNode::getBboxDisplay(),
-              &typeid(SFBool)};
+          return {&nodeCast<const Group>(n).X3DGroupingNode::getBboxDisplay(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -89,11 +86,11 @@ const FieldTable &Group::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Group &>(n).X3DGroupingNode::getBboxSize());
+              nodeCast<const Group>(n).X3DGroupingNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DGroupingNode::setBboxSizeUnchecked(
+          nodeCast<Group>(n).X3DGroupingNode::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -102,9 +99,8 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Group &>(n).X3DGroupingNode::getBboxSize(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const Group>(n).X3DGroupingNode::getBboxSize(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -114,11 +110,11 @@ const FieldTable &Group::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Group &>(n).X3DGroupingNode::getChildren());
+              nodeCast<const Group>(n).X3DGroupingNode::getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DGroupingNode::setChildren(
+          nodeCast<Group>(n).X3DGroupingNode::setChildren(
               std::any_cast<MFNode>(v));
         },
 
@@ -127,9 +123,8 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Group &>(n).X3DGroupingNode::getChildren(),
-              &typeid(MFNode)};
+          return {&nodeCast<const Group>(n).X3DGroupingNode::getChildren(),
+                  &typeid(MFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -138,11 +133,11 @@ const FieldTable &Group::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Group &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Group>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Group>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -150,8 +145,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getIS(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Group>(n).X3DNode::getIS(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -160,13 +154,11 @@ const FieldTable &Group::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Group &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Group>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<Group>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -174,7 +166,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Group>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -187,7 +179,7 @@ const FieldTable &Group::fields() const {
                   nullptr,
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<Group &>(n).X3DGroupingNode::onRemoveChildren(
+                    nodeCast<Group>(n).X3DGroupingNode::onRemoveChildren(
                         std::any_cast<MFNode>(v));
                   },
 
@@ -204,11 +196,11 @@ const FieldTable &Group::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Group &>(n).X3DGroupingNode::getVisible());
+              nodeCast<const Group>(n).X3DGroupingNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DGroupingNode::setVisible(
+          nodeCast<Group>(n).X3DGroupingNode::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -217,7 +209,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DGroupingNode::getVisible(),
+          return {&nodeCast<const Group>(n).X3DGroupingNode::getVisible(),
                   &typeid(SFBool)};
         },
 
@@ -227,11 +219,11 @@ const FieldTable &Group::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Group &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Group>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
+          nodeCast<Group>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -239,7 +231,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Group>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -249,11 +241,11 @@ const FieldTable &Group::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Group &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Group>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
+          nodeCast<Group>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -261,7 +253,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Group>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -271,12 +263,11 @@ const FieldTable &Group::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Group &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Group>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<Group>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -284,7 +275,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Group>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -294,11 +285,11 @@ const FieldTable &Group::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Group &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Group>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setId(std::any_cast<SFString>(v));
+          nodeCast<Group>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -306,7 +297,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getId(),
+          return {&nodeCast<const Group>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -316,12 +307,11 @@ const FieldTable &Group::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Group &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Group>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Group &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Group>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -329,7 +319,7 @@ const FieldTable &Group::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Group &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Group>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

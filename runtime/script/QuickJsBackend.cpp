@@ -1119,13 +1119,32 @@ JSValue node_get_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
   return out;
 }
 
+// Throw `message` as the ISO/IEC 19777-1 6.4 exception object its SAI token
+// names (BrowserServices.hpp saiErrorFor), else as a TypeError.
+void throwScriptError(JSContext *ctx, const std::string &message) {
+  if (const browser::SaiError *kind = browser::saiErrorFor(message)) {
+    JsValue global(ctx, JS_GetGlobalObject(ctx));
+    JsValue ctor(ctx, JS_GetPropertyStr(ctx, global.get(), kind->object));
+    JsValue codes(ctx, JS_GetPropertyStr(ctx, global.get(), "X3DException"));
+    if (JS_IsConstructor(ctx, ctor.get()) && JS_IsObject(codes.get())) {
+      JsValue text(ctx, JS_NewString(ctx, message.c_str()));
+      JsValue code(ctx, JS_GetPropertyStr(ctx, codes.get(), kind->code));
+      JSValue args[2] = {text.get(), code.get()};
+      JSValue error = JS_CallConstructor(ctx, ctor.get(), 2, args);
+      if (!JS_IsException(error)) JS_Throw(ctx, error);
+      return;
+    }
+  }
+  JS_ThrowTypeError(ctx, "%s", message.c_str());
+}
+
 int node_set_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
                       JSValueConst value, JSValueConst /*receiver*/,
                       int /*flags*/) {
   SaiContext *sai = saiOf(ctx);
   SFNode node = extractNode(ctx, obj);
   if (!sai || !node) {
-    JS_ThrowTypeError(ctx, "SFNode: INVALID_NODE (disposed node)");
+    throwScriptError(ctx, "SFNode: DISPOSED node");
     return -1;
   }
   const char *name = JS_AtomToCString(ctx, atom);
@@ -1134,13 +1153,13 @@ int node_set_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
   try {
     auto info = sai->fieldInfo(*node, name);
     if (!info) {
-      JS_ThrowTypeError(ctx, "SFNode: INVALID_FIELD '%s' on %s", name,
-                        node->nodeTypeName().c_str());
+      throwScriptError(ctx, std::string("SFNode: INVALID_FIELD '") + name + "' on " +
+                                node->nodeTypeName());
       rc = -1;
     } else if (info->access != AccessType::InputOnly &&
                info->access != AccessType::InputOutput) {
-      JS_ThrowTypeError(ctx, "SFNode: field '%s' is not writable at run time",
-                        name);
+      throwScriptError(ctx, std::string("SFNode: INVALID_ACCESS_TYPE: field '") + name +
+                                "' is not writable at run time");
       rc = -1;
     } else {
       std::any boxed = toValue(ctx, value, info->type);
@@ -1151,7 +1170,7 @@ int node_set_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
       }
     }
   } catch (const std::exception &e) {
-    JS_ThrowTypeError(ctx, "SFNode: %s", e.what());
+    throwScriptError(ctx, std::string("SFNode: ") + e.what());
     rc = -1;
   }
   JS_FreeCString(ctx, name);

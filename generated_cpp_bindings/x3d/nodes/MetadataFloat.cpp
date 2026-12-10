@@ -19,13 +19,11 @@ const FieldTable &MetadataFloat::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const MetadataFloat>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<MetadataFloat>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).X3DNode::getIS(),
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -44,11 +42,11 @@ const FieldTable &MetadataFloat::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getMetadata());
+              nodeCast<const MetadataFloat>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setMetadata(
+          nodeCast<MetadataFloat>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -57,48 +55,22 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const MetadataFloat &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"name", X3DFieldType::SFString, AccessType::InputOutput, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const MetadataFloat &>(n)
-                                        .X3DMetadataObject::getName());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<MetadataFloat &>(n).X3DMetadataObject::setName(
-                        std::any_cast<SFString>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const MetadataFloat &>(n)
-                                 .X3DMetadataObject::getName(),
-                            &typeid(SFString)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "reference", X3DFieldType::SFString, AccessType::InputOutput, "",
+        "name", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MetadataFloat &>(n)
-                              .X3DMetadataObject::getReference());
+          return std::any(
+              nodeCast<const MetadataFloat>(n).X3DMetadataObject::getName());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DMetadataObject::setReference(
+          nodeCast<MetadataFloat>(n).X3DMetadataObject::setName(
               std::any_cast<SFString>(v));
         },
 
@@ -107,7 +79,32 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n)
+          return {
+              &nodeCast<const MetadataFloat>(n).X3DMetadataObject::getName(),
+              &typeid(SFString)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "reference", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const MetadataFloat>(n)
+                              .X3DMetadataObject::getReference());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<MetadataFloat>(n).X3DMetadataObject::setReference(
+              std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const MetadataFloat>(n)
                        .X3DMetadataObject::getReference(),
                   &typeid(SFString)};
         },
@@ -118,11 +115,11 @@ const FieldTable &MetadataFloat::fields() const {
         "value", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MetadataFloat &>(n).getValue());
+          return std::any(nodeCast<const MetadataFloat>(n).getValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).setValue(std::any_cast<MFFloat>(v));
+          nodeCast<MetadataFloat>(n).setValue(std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -130,7 +127,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).getValue(),
+          return {&nodeCast<const MetadataFloat>(n).getValue(),
                   &typeid(MFFloat)};
         },
 
@@ -140,12 +137,11 @@ const FieldTable &MetadataFloat::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const MetadataFloat>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setDEF(
+          nodeCast<MetadataFloat>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -154,7 +150,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -164,12 +160,11 @@ const FieldTable &MetadataFloat::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const MetadataFloat>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setUSE(
+          nodeCast<MetadataFloat>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -178,7 +173,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -189,11 +184,11 @@ const FieldTable &MetadataFloat::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getClass_());
+              nodeCast<const MetadataFloat>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setClass_(
+          nodeCast<MetadataFloat>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -202,7 +197,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -212,13 +207,11 @@ const FieldTable &MetadataFloat::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getId());
+          return std::any(nodeCast<const MetadataFloat>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<MetadataFloat>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -226,7 +219,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).X3DNode::getId(),
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -236,12 +229,11 @@ const FieldTable &MetadataFloat::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MetadataFloat &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const MetadataFloat>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MetadataFloat &>(n).X3DNode::setStyle(
+          nodeCast<MetadataFloat>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -250,7 +242,7 @@ const FieldTable &MetadataFloat::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MetadataFloat &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const MetadataFloat>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

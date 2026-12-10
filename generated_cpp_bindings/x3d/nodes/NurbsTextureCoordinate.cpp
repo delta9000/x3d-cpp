@@ -23,12 +23,12 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         "controlPoint", X3DFieldType::MFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsTextureCoordinate &>(n)
-                              .getControlPoint());
+          return std::any(
+              nodeCast<const NurbsTextureCoordinate>(n).getControlPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setControlPoint(
+          nodeCast<NurbsTextureCoordinate>(n).setControlPoint(
               std::any_cast<MFVec2f>(v));
         },
 
@@ -37,8 +37,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n)
-                       .getControlPoint(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getControlPoint(),
                   &typeid(MFVec2f)};
         },
 
@@ -49,11 +48,35 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).X3DNode::getIS());
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setIS(
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -63,33 +86,8 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const NurbsTextureCoordinate &>(n).X3DNode::getIS(),
+              &nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getMetadata(),
               &typeid(SFNode)};
-        },
-
-        X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsTextureCoordinate &>(n)
-                              .X3DNode::getMetadata());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -99,11 +97,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getUDimension());
+              nodeCast<const NurbsTextureCoordinate>(n).getUDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setUDimensionUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setUDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -112,9 +110,8 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const NurbsTextureCoordinate &>(n).getUDimension(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getUDimension(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -123,12 +120,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         "uKnot", X3DFieldType::MFDouble, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getUKnot());
+          return std::any(nodeCast<const NurbsTextureCoordinate>(n).getUKnot());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setUKnotUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setUKnotUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -137,7 +133,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n).getUKnot(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getUKnot(),
                   &typeid(MFDouble)};
         },
 
@@ -148,11 +144,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getUOrder());
+              nodeCast<const NurbsTextureCoordinate>(n).getUOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setUOrderUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setUOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -161,7 +157,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n).getUOrder(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getUOrder(),
                   &typeid(SFInt32)};
         },
 
@@ -172,11 +168,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getVDimension());
+              nodeCast<const NurbsTextureCoordinate>(n).getVDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setVDimensionUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setVDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -185,9 +181,8 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const NurbsTextureCoordinate &>(n).getVDimension(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getVDimension(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -196,12 +191,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         "vKnot", X3DFieldType::MFDouble, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getVKnot());
+          return std::any(nodeCast<const NurbsTextureCoordinate>(n).getVKnot());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setVKnotUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setVKnotUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -210,7 +204,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n).getVKnot(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getVKnot(),
                   &typeid(MFDouble)};
         },
 
@@ -221,11 +215,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getVOrder());
+              nodeCast<const NurbsTextureCoordinate>(n).getVOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setVOrderUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setVOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -234,7 +228,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n).getVOrder(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getVOrder(),
                   &typeid(SFInt32)};
         },
 
@@ -245,11 +239,11 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).getWeight());
+              nodeCast<const NurbsTextureCoordinate>(n).getWeight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setWeightUnchecked(
+          nodeCast<NurbsTextureCoordinate>(n).setWeightUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -258,7 +252,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n).getWeight(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).getWeight(),
                   &typeid(MFDouble)};
         },
 
@@ -268,12 +262,12 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsTextureCoordinate &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setDEF(
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -282,8 +276,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n)
-                       .X3DNode::getDEF(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -293,12 +286,12 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsTextureCoordinate &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setUSE(
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -307,8 +300,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n)
-                       .X3DNode::getUSE(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -318,37 +310,12 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsTextureCoordinate &>(n)
-                              .X3DNode::getClass_());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
-        },
-
-        X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "id", X3DFieldType::SFString, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsTextureCoordinate &>(n).X3DNode::getId());
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setId(
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -358,22 +325,22 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const NurbsTextureCoordinate &>(n).X3DNode::getId(),
+              &nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getClass_(),
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
-        "style", X3DFieldType::SFString, AccessType::InputOutput, "",
+        "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsTextureCoordinate &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).X3DNode::setStyle(
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -382,9 +349,33 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsTextureCoordinate &>(n)
-                       .X3DNode::getStyle(),
+          return {&nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getId(),
                   &typeid(SFString)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "style", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getStyle());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<NurbsTextureCoordinate>(n).X3DNode::setStyle(
+              std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {
+              &nodeCast<const NurbsTextureCoordinate>(n).X3DNode::getStyle(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

@@ -105,22 +105,22 @@ const FieldTable& {{ class_name }}::fields() const {
             "{{ field.container_field_default }}",
             {% if field.is_readable %}
             [](const X3DNode& n) -> std::any {
-                return std::any(dynamic_cast<const {{ class_name }}&>(n).{{ field.getter_call }}());
+                return std::any(nodeCast<const {{ class_name }}>(n).{{ field.getter_call }}());
             },
             {% else %}
             nullptr,
             {% endif %}
             {% if field.has_data_setter %}
             [](X3DNode& n, const std::any& v) {
-                dynamic_cast<{{ class_name }}&>(n).{{ field.reader_setter_call }}(std::any_cast<{{ field.cpp_type }}>(v));
+                nodeCast<{{ class_name }}>(n).{{ field.reader_setter_call }}(std::any_cast<{{ field.cpp_type }}>(v));
             },
             {% elif field.is_event %}
             [](X3DNode& n, const std::any& v) {
-                dynamic_cast<{{ class_name }}&>(n).{{ field.handler_call }}(std::any_cast<{{ field.cpp_type }}>(v));
+                nodeCast<{{ class_name }}>(n).{{ field.handler_call }}(std::any_cast<{{ field.cpp_type }}>(v));
             },
             {% elif field.is_readonly %}
             [](X3DNode& n, const std::any& v) {
-                dynamic_cast<{{ class_name }}&>(n).{{ field.emitter_call }}(std::any_cast<{{ field.cpp_type }}>(v));
+                nodeCast<{{ class_name }}>(n).{{ field.emitter_call }}(std::any_cast<{{ field.cpp_type }}>(v));
             },
             {% else %}
             nullptr,
@@ -129,7 +129,7 @@ const FieldTable& {{ class_name }}::fields() const {
             {% if field.is_readable %}
             [](const X3DNode& n) -> std::string {
                 {% if field.runtime_field_type == "MFEnum" %}
-                const auto& vec = dynamic_cast<const {{ class_name }}&>(n).{{ field.getter_call }}();
+                const auto& vec = nodeCast<const {{ class_name }}>(n).{{ field.getter_call }}();
                 std::string out;
                 for (std::size_t i = 0; i < vec.size(); ++i) {
                     if (i) out += ' ';
@@ -137,7 +137,7 @@ const FieldTable& {{ class_name }}::fields() const {
                 }
                 return out;
                 {% else %}
-                return to_string(dynamic_cast<const {{ class_name }}&>(n).{{ field.getter_call }}());
+                return to_string(nodeCast<const {{ class_name }}>(n).{{ field.getter_call }}());
                 {% endif %}
             },
             {% else %}
@@ -151,10 +151,10 @@ const FieldTable& {{ class_name }}::fields() const {
                     {{ field.enum_cpp_name }} ev;
                     if (from_string(tok, ev)) vec.push_back(ev);
                 }
-                dynamic_cast<{{ class_name }}&>(n).{{ field.reader_setter_call }}(std::move(vec));
+                nodeCast<{{ class_name }}>(n).{{ field.reader_setter_call }}(std::move(vec));
                 {% else %}
                 {{ field.enum_cpp_name }} ev;
-                if (from_string(s, ev)) dynamic_cast<{{ class_name }}&>(n).{{ field.reader_setter_call }}(ev);
+                if (from_string(s, ev)) nodeCast<{{ class_name }}>(n).{{ field.reader_setter_call }}(ev);
                 {% endif %}
             }
             {% else %}
@@ -167,7 +167,7 @@ const FieldTable& {{ class_name }}::fields() const {
             ,
             {% if field.is_readable %}
             [](const X3DNode& n) -> FieldView {
-                return {&dynamic_cast<const {{ class_name }}&>(n).{{ field.getter_call }}(),
+                return {&nodeCast<const {{ class_name }}>(n).{{ field.getter_call }}(),
                         &typeid({{ field.cpp_type }})};
             },
             {% else %}

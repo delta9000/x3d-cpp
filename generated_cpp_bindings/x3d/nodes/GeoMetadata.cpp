@@ -21,12 +21,12 @@ const FieldTable &GeoMetadata::fields() const {
         "autoRefresh", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoMetadata &>(n)
-                              .X3DUrlObject::getAutoRefresh());
+          return std::any(
+              nodeCast<const GeoMetadata>(n).X3DUrlObject::getAutoRefresh());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DUrlObject::setAutoRefreshUnchecked(
+          nodeCast<GeoMetadata>(n).X3DUrlObject::setAutoRefreshUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -35,9 +35,9 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n)
-                       .X3DUrlObject::getAutoRefresh(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const GeoMetadata>(n).X3DUrlObject::getAutoRefresh(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{4, 0}});
@@ -47,12 +47,12 @@ const FieldTable &GeoMetadata::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoMetadata &>(n)
+          return std::any(nodeCast<const GeoMetadata>(n)
                               .X3DUrlObject::getAutoRefreshTimeLimit());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n)
+          nodeCast<GeoMetadata>(n)
               .X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
                   std::any_cast<SFTime>(v));
         },
@@ -62,7 +62,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n)
+          return {&nodeCast<const GeoMetadata>(n)
                        .X3DUrlObject::getAutoRefreshTimeLimit(),
                   &typeid(SFTime)};
         },
@@ -73,11 +73,11 @@ const FieldTable &GeoMetadata::fields() const {
         "data", X3DFieldType::MFNode, AccessType::InputOutput, "data",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoMetadata &>(n).getData());
+          return std::any(nodeCast<const GeoMetadata>(n).getData());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).setData(std::any_cast<MFNode>(v));
+          nodeCast<GeoMetadata>(n).setData(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -85,8 +85,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).getData(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const GeoMetadata>(n).getData(), &typeid(MFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -95,12 +94,12 @@ const FieldTable &GeoMetadata::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoMetadata &>(n)
-                              .X3DUrlObject::getDescription());
+          return std::any(
+              nodeCast<const GeoMetadata>(n).X3DUrlObject::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DUrlObject::setDescription(
+          nodeCast<GeoMetadata>(n).X3DUrlObject::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -109,9 +108,9 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n)
-                       .X3DUrlObject::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const GeoMetadata>(n).X3DUrlObject::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -120,13 +119,11 @@ const FieldTable &GeoMetadata::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const GeoMetadata>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<GeoMetadata>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -134,7 +131,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getIS(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -145,11 +142,11 @@ const FieldTable &GeoMetadata::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DUrlObject::getLoad());
+              nodeCast<const GeoMetadata>(n).X3DUrlObject::getLoad());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DUrlObject::setLoad(
+          nodeCast<GeoMetadata>(n).X3DUrlObject::setLoad(
               std::any_cast<SFBool>(v));
         },
 
@@ -158,7 +155,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DUrlObject::getLoad(),
+          return {&nodeCast<const GeoMetadata>(n).X3DUrlObject::getLoad(),
                   &typeid(SFBool)};
         },
 
@@ -169,11 +166,11 @@ const FieldTable &GeoMetadata::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getMetadata());
+              nodeCast<const GeoMetadata>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setMetadata(
+          nodeCast<GeoMetadata>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -182,7 +179,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -192,11 +189,11 @@ const FieldTable &GeoMetadata::fields() const {
         "summary", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoMetadata &>(n).getSummary());
+          return std::any(nodeCast<const GeoMetadata>(n).getSummary());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).setSummary(std::any_cast<MFString>(v));
+          nodeCast<GeoMetadata>(n).setSummary(std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -204,7 +201,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).getSummary(),
+          return {&nodeCast<const GeoMetadata>(n).getSummary(),
                   &typeid(MFString)};
         },
 
@@ -215,11 +212,11 @@ const FieldTable &GeoMetadata::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DUrlObject::getUrl());
+              nodeCast<const GeoMetadata>(n).X3DUrlObject::getUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DUrlObject::setUrl(
+          nodeCast<GeoMetadata>(n).X3DUrlObject::setUrl(
               std::any_cast<MFString>(v));
         },
 
@@ -228,7 +225,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DUrlObject::getUrl(),
+          return {&nodeCast<const GeoMetadata>(n).X3DUrlObject::getUrl(),
                   &typeid(MFString)};
         },
 
@@ -238,13 +235,11 @@ const FieldTable &GeoMetadata::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const GeoMetadata>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<GeoMetadata>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -252,7 +247,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -262,13 +257,11 @@ const FieldTable &GeoMetadata::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const GeoMetadata>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<GeoMetadata>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -276,7 +269,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -286,12 +279,11 @@ const FieldTable &GeoMetadata::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const GeoMetadata>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setClass_(
+          nodeCast<GeoMetadata>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -300,7 +292,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -310,13 +302,11 @@ const FieldTable &GeoMetadata::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getId());
+          return std::any(nodeCast<const GeoMetadata>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<GeoMetadata>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -324,7 +314,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getId(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -334,12 +324,11 @@ const FieldTable &GeoMetadata::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoMetadata &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const GeoMetadata>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoMetadata &>(n).X3DNode::setStyle(
+          nodeCast<GeoMetadata>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -348,7 +337,7 @@ const FieldTable &GeoMetadata::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoMetadata &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const GeoMetadata>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

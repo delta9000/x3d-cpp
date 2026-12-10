@@ -23,13 +23,11 @@ const FieldTable &GeoProximitySensor::fields() const {
         "center", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).getCenter());
+          return std::any(nodeCast<const GeoProximitySensor>(n).getCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).setCenter(
-              std::any_cast<SFVec3d>(v));
+          nodeCast<GeoProximitySensor>(n).setCenter(std::any_cast<SFVec3d>(v));
         },
 
         nullptr, nullptr
@@ -37,7 +35,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).getCenter(),
+          return {&nodeCast<const GeoProximitySensor>(n).getCenter(),
                   &typeid(SFVec3d)};
         },
 
@@ -48,12 +46,12 @@ const FieldTable &GeoProximitySensor::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
+          return std::any(nodeCast<const GeoProximitySensor>(n)
                               .getCenterOfRotation_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).emitCenterOfRotation_changed(
+          nodeCast<GeoProximitySensor>(n).emitCenterOfRotation_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -62,7 +60,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
+          return {&nodeCast<const GeoProximitySensor>(n)
                        .getCenterOfRotation_changed(),
                   &typeid(SFVec3f)};
         },
@@ -73,12 +71,12 @@ const FieldTable &GeoProximitySensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
+          return std::any(nodeCast<const GeoProximitySensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<GeoProximitySensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -87,48 +85,47 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
+          return {&nodeCast<const GeoProximitySensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
-                              .X3DSensorNode::getEnabled());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const GeoProximitySensor>(n)
+                                        .X3DSensorNode::getEnabled());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DSensorNode::setEnabled(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<GeoProximitySensor>(n).X3DSensorNode::setEnabled(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
-                       .X3DSensorNode::getEnabled(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const GeoProximitySensor>(n)
+                                 .X3DSensorNode::getEnabled(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "enterTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).getEnterTime());
+          return std::any(nodeCast<const GeoProximitySensor>(n).getEnterTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).emitEnterTime(
+          nodeCast<GeoProximitySensor>(n).emitEnterTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -137,7 +134,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).getEnterTime(),
+          return {&nodeCast<const GeoProximitySensor>(n).getEnterTime(),
                   &typeid(SFTime)};
         },
 
@@ -147,12 +144,11 @@ const FieldTable &GeoProximitySensor::fields() const {
         "exitTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).getExitTime());
+          return std::any(nodeCast<const GeoProximitySensor>(n).getExitTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).emitExitTime(
+          nodeCast<GeoProximitySensor>(n).emitExitTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -161,7 +157,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).getExitTime(),
+          return {&nodeCast<const GeoProximitySensor>(n).getExitTime(),
                   &typeid(SFTime)};
         },
 
@@ -171,12 +167,11 @@ const FieldTable &GeoProximitySensor::fields() const {
         "geoCenter", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).getGeoCenter());
+          return std::any(nodeCast<const GeoProximitySensor>(n).getGeoCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).setGeoCenter(
+          nodeCast<GeoProximitySensor>(n).setGeoCenter(
               std::any_cast<SFVec3d>(v));
         },
 
@@ -185,7 +180,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).getGeoCenter(),
+          return {&nodeCast<const GeoProximitySensor>(n).getGeoCenter(),
                   &typeid(SFVec3d)};
         },
 
@@ -195,12 +190,12 @@ const FieldTable &GeoProximitySensor::fields() const {
         "geoCoord_changed", X3DFieldType::SFVec3d, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
-                              .getGeoCoord_changed());
+          return std::any(
+              nodeCast<const GeoProximitySensor>(n).getGeoCoord_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).emitGeoCoord_changed(
+          nodeCast<GeoProximitySensor>(n).emitGeoCoord_changed(
               std::any_cast<SFVec3d>(v));
         },
 
@@ -209,8 +204,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
-                       .getGeoCoord_changed(),
+          return {&nodeCast<const GeoProximitySensor>(n).getGeoCoord_changed(),
                   &typeid(SFVec3d)};
         },
 
@@ -221,12 +215,11 @@ const FieldTable &GeoProximitySensor::fields() const {
         "geoOrigin",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).getGeoOrigin());
+          return std::any(nodeCast<const GeoProximitySensor>(n).getGeoOrigin());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).setGeoOriginUnchecked(
+          nodeCast<GeoProximitySensor>(n).setGeoOriginUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -235,7 +228,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).getGeoOrigin(),
+          return {&nodeCast<const GeoProximitySensor>(n).getGeoOrigin(),
                   &typeid(SFNode)};
         },
 
@@ -245,12 +238,11 @@ const FieldTable &GeoProximitySensor::fields() const {
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).getGeoSystem());
+          return std::any(nodeCast<const GeoProximitySensor>(n).getGeoSystem());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).setGeoSystemUnchecked(
+          nodeCast<GeoProximitySensor>(n).setGeoSystemUnchecked(
               std::any_cast<MFString>(v));
         },
 
@@ -259,7 +251,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).getGeoSystem(),
+          return {&nodeCast<const GeoProximitySensor>(n).getGeoSystem(),
                   &typeid(MFString)};
         },
 
@@ -270,11 +262,11 @@ const FieldTable &GeoProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getIS());
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setIS(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -283,47 +275,47 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
-                              .X3DSensorNode::getIsActive());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const GeoProximitySensor>(n)
+                                        .X3DSensorNode::getIsActive());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DSensorNode::emitIsActive(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<GeoProximitySensor>(n).X3DSensorNode::emitIsActive(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const GeoProximitySensor>(n)
+                                 .X3DSensorNode::getIsActive(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setMetadata(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -332,8 +324,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -344,12 +335,12 @@ const FieldTable &GeoProximitySensor::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
-                              .getOrientation_changed());
+          return std::any(
+              nodeCast<const GeoProximitySensor>(n).getOrientation_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).emitOrientation_changed(
+          nodeCast<GeoProximitySensor>(n).emitOrientation_changed(
               std::any_cast<SFRotation>(v));
         },
 
@@ -358,9 +349,9 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
-                       .getOrientation_changed(),
-                  &typeid(SFRotation)};
+          return {
+              &nodeCast<const GeoProximitySensor>(n).getOrientation_changed(),
+              &typeid(SFRotation)};
         },
 
         X3DVersion{3, 2}});
@@ -369,12 +360,12 @@ const FieldTable &GeoProximitySensor::fields() const {
         "position_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoProximitySensor &>(n)
-                              .getPosition_changed());
+          return std::any(
+              nodeCast<const GeoProximitySensor>(n).getPosition_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).emitPosition_changed(
+          nodeCast<GeoProximitySensor>(n).emitPosition_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -383,8 +374,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n)
-                       .getPosition_changed(),
+          return {&nodeCast<const GeoProximitySensor>(n).getPosition_changed(),
                   &typeid(SFVec3f)};
         },
 
@@ -394,12 +384,12 @@ const FieldTable &GeoProximitySensor::fields() const {
         FieldInfo{"size", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const GeoProximitySensor &>(n)
+                    return std::any(nodeCast<const GeoProximitySensor>(n)
                                         .X3DEnvironmentalSensorNode::getSize());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<GeoProximitySensor &>(n)
+                    nodeCast<GeoProximitySensor>(n)
                         .X3DEnvironmentalSensorNode::setSizeUnchecked(
                             std::any_cast<SFVec3f>(v));
                   },
@@ -409,7 +399,7 @@ const FieldTable &GeoProximitySensor::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const GeoProximitySensor &>(n)
+                    return {&nodeCast<const GeoProximitySensor>(n)
                                  .X3DEnvironmentalSensorNode::getSize(),
                             &typeid(SFVec3f)};
                   },
@@ -421,11 +411,11 @@ const FieldTable &GeoProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getDEF());
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setDEF(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -434,9 +424,8 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -446,11 +435,11 @@ const FieldTable &GeoProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getUSE());
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setUSE(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -459,9 +448,8 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -471,11 +459,11 @@ const FieldTable &GeoProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getClass_());
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setClass_(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -484,9 +472,8 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -496,11 +483,11 @@ const FieldTable &GeoProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getId());
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setId(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -509,7 +496,7 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -520,11 +507,11 @@ const FieldTable &GeoProximitySensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getStyle());
+              nodeCast<const GeoProximitySensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoProximitySensor &>(n).X3DNode::setStyle(
+          nodeCast<GeoProximitySensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -533,9 +520,8 @@ const FieldTable &GeoProximitySensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoProximitySensor &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const GeoProximitySensor>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

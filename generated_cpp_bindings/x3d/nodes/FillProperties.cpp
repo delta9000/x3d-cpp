@@ -19,11 +19,11 @@ const FieldTable &FillProperties::fields() const {
         "filled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const FillProperties &>(n).getFilled());
+          return std::any(nodeCast<const FillProperties>(n).getFilled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).setFilled(std::any_cast<SFBool>(v));
+          nodeCast<FillProperties>(n).setFilled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -31,7 +31,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).getFilled(),
+          return {&nodeCast<const FillProperties>(n).getFilled(),
                   &typeid(SFBool)};
         },
 
@@ -41,12 +41,11 @@ const FieldTable &FillProperties::fields() const {
         "hatchColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FillProperties &>(n).getHatchColor());
+          return std::any(nodeCast<const FillProperties>(n).getHatchColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).setHatchColorUnchecked(
+          nodeCast<FillProperties>(n).setHatchColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -55,7 +54,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).getHatchColor(),
+          return {&nodeCast<const FillProperties>(n).getHatchColor(),
                   &typeid(SFColor)};
         },
 
@@ -65,12 +64,11 @@ const FieldTable &FillProperties::fields() const {
         "hatched", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const FillProperties &>(n).getHatched());
+          return std::any(nodeCast<const FillProperties>(n).getHatched());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).setHatched(
-              std::any_cast<SFBool>(v));
+          nodeCast<FillProperties>(n).setHatched(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -78,7 +76,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).getHatched(),
+          return {&nodeCast<const FillProperties>(n).getHatched(),
                   &typeid(SFBool)};
         },
 
@@ -88,12 +86,11 @@ const FieldTable &FillProperties::fields() const {
         "hatchStyle", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FillProperties &>(n).getHatchStyle());
+          return std::any(nodeCast<const FillProperties>(n).getHatchStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).setHatchStyleUnchecked(
+          nodeCast<FillProperties>(n).setHatchStyleUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -102,7 +99,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).getHatchStyle(),
+          return {&nodeCast<const FillProperties>(n).getHatchStyle(),
                   &typeid(SFInt32)};
         },
 
@@ -112,13 +109,11 @@ const FieldTable &FillProperties::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const FillProperties>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<FillProperties>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -126,7 +121,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).X3DNode::getIS(),
+          return {&nodeCast<const FillProperties>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -137,11 +132,11 @@ const FieldTable &FillProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getMetadata());
+              nodeCast<const FillProperties>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setMetadata(
+          nodeCast<FillProperties>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -150,9 +145,8 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const FillProperties &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const FillProperties>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -161,12 +155,11 @@ const FieldTable &FillProperties::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const FillProperties>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setDEF(
+          nodeCast<FillProperties>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -175,7 +168,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const FillProperties>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -185,12 +178,11 @@ const FieldTable &FillProperties::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const FillProperties>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setUSE(
+          nodeCast<FillProperties>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -199,7 +191,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const FillProperties>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -210,11 +202,11 @@ const FieldTable &FillProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getClass_());
+              nodeCast<const FillProperties>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setClass_(
+          nodeCast<FillProperties>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -223,7 +215,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const FillProperties>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -233,12 +225,11 @@ const FieldTable &FillProperties::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getId());
+          return std::any(nodeCast<const FillProperties>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setId(
+          nodeCast<FillProperties>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -247,7 +238,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).X3DNode::getId(),
+          return {&nodeCast<const FillProperties>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -258,11 +249,11 @@ const FieldTable &FillProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const FillProperties &>(n).X3DNode::getStyle());
+              nodeCast<const FillProperties>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FillProperties &>(n).X3DNode::setStyle(
+          nodeCast<FillProperties>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -271,7 +262,7 @@ const FieldTable &FillProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const FillProperties &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const FillProperties>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

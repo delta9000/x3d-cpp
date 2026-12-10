@@ -28,12 +28,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "controlPoint",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .getControlPoint());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).getControlPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setControlPoint(
+          nodeCast<NurbsSurfaceInterpolator>(n).setControlPoint(
               std::any_cast<SFNode>(v));
         },
 
@@ -42,9 +42,9 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .getControlPoint(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const NurbsSurfaceInterpolator>(n).getControlPoint(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -53,12 +53,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .X3DNode::getIS());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setIS(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -67,8 +67,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .X3DNode::getIS(),
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -78,12 +77,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
+          return std::any(nodeCast<const NurbsSurfaceInterpolator>(n)
                               .X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setMetadata(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -92,7 +91,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n)
                        .X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
@@ -103,12 +102,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "normal_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .getNormal_changed());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).getNormal_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).emitNormal_changed(
+          nodeCast<NurbsSurfaceInterpolator>(n).emitNormal_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -117,9 +116,9 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .getNormal_changed(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const NurbsSurfaceInterpolator>(n).getNormal_changed(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -128,12 +127,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "position_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
+          return std::any(nodeCast<const NurbsSurfaceInterpolator>(n)
                               .getPosition_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).emitPosition_changed(
+          nodeCast<NurbsSurfaceInterpolator>(n).emitPosition_changed(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -142,7 +141,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n)
                        .getPosition_changed(),
                   &typeid(SFVec3f)};
         },
@@ -155,7 +154,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).onSet_fraction(
+          nodeCast<NurbsSurfaceInterpolator>(n).onSet_fraction(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -171,12 +170,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "uDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .getUDimension());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).getUDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setUDimensionUnchecked(
+          nodeCast<NurbsSurfaceInterpolator>(n).setUDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -185,8 +184,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .getUDimension(),
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getUDimension(),
                   &typeid(SFInt32)};
         },
 
@@ -197,11 +195,11 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsSurfaceInterpolator &>(n).getUKnot());
+              nodeCast<const NurbsSurfaceInterpolator>(n).getUKnot());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setUKnotUnchecked(
+          nodeCast<NurbsSurfaceInterpolator>(n).setUKnotUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -210,7 +208,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n).getUKnot(),
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getUKnot(),
                   &typeid(MFDouble)};
         },
 
@@ -221,11 +219,11 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsSurfaceInterpolator &>(n).getUOrder());
+              nodeCast<const NurbsSurfaceInterpolator>(n).getUOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setUOrderUnchecked(
+          nodeCast<NurbsSurfaceInterpolator>(n).setUOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -234,9 +232,8 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const NurbsSurfaceInterpolator &>(n).getUOrder(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getUOrder(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -245,12 +242,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "vDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .getVDimension());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).getVDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setVDimensionUnchecked(
+          nodeCast<NurbsSurfaceInterpolator>(n).setVDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -259,8 +256,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .getVDimension(),
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getVDimension(),
                   &typeid(SFInt32)};
         },
 
@@ -271,11 +267,11 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsSurfaceInterpolator &>(n).getVKnot());
+              nodeCast<const NurbsSurfaceInterpolator>(n).getVKnot());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setVKnotUnchecked(
+          nodeCast<NurbsSurfaceInterpolator>(n).setVKnotUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -284,7 +280,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n).getVKnot(),
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getVKnot(),
                   &typeid(MFDouble)};
         },
 
@@ -295,11 +291,11 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsSurfaceInterpolator &>(n).getVOrder());
+              nodeCast<const NurbsSurfaceInterpolator>(n).getVOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setVOrderUnchecked(
+          nodeCast<NurbsSurfaceInterpolator>(n).setVOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -308,9 +304,8 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const NurbsSurfaceInterpolator &>(n).getVOrder(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getVOrder(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -320,11 +315,11 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsSurfaceInterpolator &>(n).getWeight());
+              nodeCast<const NurbsSurfaceInterpolator>(n).getWeight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).setWeight(
+          nodeCast<NurbsSurfaceInterpolator>(n).setWeight(
               std::any_cast<MFDouble>(v));
         },
 
@@ -333,9 +328,8 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const NurbsSurfaceInterpolator &>(n).getWeight(),
-              &typeid(MFDouble)};
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).getWeight(),
+                  &typeid(MFDouble)};
         },
 
         X3DVersion{3, 0}});
@@ -344,12 +338,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setDEF(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -358,9 +352,9 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .X3DNode::getDEF(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getDEF(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -369,12 +363,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setUSE(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -383,9 +377,9 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .X3DNode::getUSE(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getUSE(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -394,12 +388,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .X3DNode::getClass_());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setClass_(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -408,9 +402,9 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getClass_(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -419,12 +413,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .X3DNode::getId());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setId(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -433,8 +427,7 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .X3DNode::getId(),
+          return {&nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -444,12 +437,12 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSurfaceInterpolator &>(n).X3DNode::setStyle(
+          nodeCast<NurbsSurfaceInterpolator>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -458,9 +451,9 @@ const FieldTable &NurbsSurfaceInterpolator::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSurfaceInterpolator &>(n)
-                       .X3DNode::getStyle(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const NurbsSurfaceInterpolator>(n).X3DNode::getStyle(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

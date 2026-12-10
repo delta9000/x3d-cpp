@@ -19,12 +19,12 @@ const FieldTable &ColorChaser::fields() const {
         "duration", X3DFieldType::SFTime, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ColorChaser &>(n)
-                              .X3DChaserNode::getDuration());
+          return std::any(
+              nodeCast<const ColorChaser>(n).X3DChaserNode::getDuration());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DChaserNode::setDurationUnchecked(
+          nodeCast<ColorChaser>(n).X3DChaserNode::setDurationUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -33,8 +33,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n)
-                       .X3DChaserNode::getDuration(),
+          return {&nodeCast<const ColorChaser>(n).X3DChaserNode::getDuration(),
                   &typeid(SFTime)};
         },
 
@@ -46,11 +45,11 @@ const FieldTable &ColorChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ColorChaser &>(n).getInitialDestination());
+              nodeCast<const ColorChaser>(n).getInitialDestination());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).setInitialDestinationUnchecked(
+          nodeCast<ColorChaser>(n).setInitialDestinationUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -59,7 +58,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).getInitialDestination(),
+          return {&nodeCast<const ColorChaser>(n).getInitialDestination(),
                   &typeid(SFColor)};
         },
 
@@ -69,12 +68,11 @@ const FieldTable &ColorChaser::fields() const {
         "initialValue", X3DFieldType::SFColor, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).getInitialValue());
+          return std::any(nodeCast<const ColorChaser>(n).getInitialValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).setInitialValueUnchecked(
+          nodeCast<ColorChaser>(n).setInitialValueUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -83,7 +81,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).getInitialValue(),
+          return {&nodeCast<const ColorChaser>(n).getInitialValue(),
                   &typeid(SFColor)};
         },
 
@@ -93,13 +91,11 @@ const FieldTable &ColorChaser::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ColorChaser>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ColorChaser>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -107,7 +103,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -117,12 +113,12 @@ const FieldTable &ColorChaser::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ColorChaser &>(n)
-                              .X3DFollowerNode::getIsActive());
+          return std::any(
+              nodeCast<const ColorChaser>(n).X3DFollowerNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DFollowerNode::emitIsActive(
+          nodeCast<ColorChaser>(n).X3DFollowerNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -131,9 +127,9 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n)
-                       .X3DFollowerNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ColorChaser>(n).X3DFollowerNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 3}});
@@ -143,11 +139,11 @@ const FieldTable &ColorChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getMetadata());
+              nodeCast<const ColorChaser>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setMetadata(
+          nodeCast<ColorChaser>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -156,29 +152,28 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
 
-    t.push_back(FieldInfo{"set_destination", X3DFieldType::SFColor,
-                          AccessType::InputOnly, "",
+    t.push_back(FieldInfo{
+        "set_destination", X3DFieldType::SFColor, AccessType::InputOnly, "",
 
-                          nullptr,
+        nullptr,
 
-                          [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<ColorChaser &>(n).onSet_destination(
-                                std::any_cast<SFColor>(v));
-                          },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ColorChaser>(n).onSet_destination(std::any_cast<SFColor>(v));
+        },
 
-                          nullptr, nullptr
+        nullptr, nullptr
 
-                          ,
+        ,
 
-                          nullptr,
+        nullptr,
 
-                          X3DVersion{3, 3}});
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "set_value", X3DFieldType::SFColor, AccessType::InputOnly, "",
@@ -186,7 +181,7 @@ const FieldTable &ColorChaser::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).onSet_value(std::any_cast<SFColor>(v));
+          nodeCast<ColorChaser>(n).onSet_value(std::any_cast<SFColor>(v));
         },
 
         nullptr, nullptr
@@ -201,13 +196,11 @@ const FieldTable &ColorChaser::fields() const {
         "value_changed", X3DFieldType::SFColor, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).getValue_changed());
+          return std::any(nodeCast<const ColorChaser>(n).getValue_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).emitValue_changed(
-              std::any_cast<SFColor>(v));
+          nodeCast<ColorChaser>(n).emitValue_changed(std::any_cast<SFColor>(v));
         },
 
         nullptr, nullptr
@@ -215,7 +208,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).getValue_changed(),
+          return {&nodeCast<const ColorChaser>(n).getValue_changed(),
                   &typeid(SFColor)};
         },
 
@@ -225,13 +218,11 @@ const FieldTable &ColorChaser::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ColorChaser>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<ColorChaser>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -239,7 +230,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -249,13 +240,11 @@ const FieldTable &ColorChaser::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ColorChaser>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<ColorChaser>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -263,7 +252,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -273,12 +262,11 @@ const FieldTable &ColorChaser::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const ColorChaser>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setClass_(
+          nodeCast<ColorChaser>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -287,7 +275,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -297,13 +285,11 @@ const FieldTable &ColorChaser::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ColorChaser>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<ColorChaser>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -311,7 +297,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getId(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -321,12 +307,11 @@ const FieldTable &ColorChaser::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ColorChaser &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const ColorChaser>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ColorChaser &>(n).X3DNode::setStyle(
+          nodeCast<ColorChaser>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -335,7 +320,7 @@ const FieldTable &ColorChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ColorChaser &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ColorChaser>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

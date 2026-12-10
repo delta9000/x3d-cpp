@@ -19,14 +19,13 @@ const FieldTable &GaussianSplats::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .X3DBoundedObject::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n)
-              .X3DBoundedObject::setBboxCenterUnchecked(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<GaussianSplats>(n).X3DBoundedObject::setBboxCenterUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -34,7 +33,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .X3DBoundedObject::getBboxCenter(),
                   &typeid(SFVec3f)};
         },
@@ -45,12 +44,12 @@ const FieldTable &GaussianSplats::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .X3DBoundedObject::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DBoundedObject::setBboxDisplay(
+          nodeCast<GaussianSplats>(n).X3DBoundedObject::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -59,7 +58,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .X3DBoundedObject::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -70,14 +69,13 @@ const FieldTable &GaussianSplats::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .X3DBoundedObject::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n)
-              .X3DBoundedObject::setBboxSizeUnchecked(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<GaussianSplats>(n).X3DBoundedObject::setBboxSizeUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -85,7 +83,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .X3DBoundedObject::getBboxSize(),
                   &typeid(SFVec3f)};
         },
@@ -96,13 +94,11 @@ const FieldTable &GaussianSplats::fields() const {
         "castShadow", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).getCastShadow());
+          return std::any(nodeCast<const GaussianSplats>(n).getCastShadow());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setCastShadow(
-              std::any_cast<SFBool>(v));
+          nodeCast<GaussianSplats>(n).setCastShadow(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -110,7 +106,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getCastShadow(),
+          return {&nodeCast<const GaussianSplats>(n).getCastShadow(),
                   &typeid(SFBool)};
         },
 
@@ -120,30 +116,28 @@ const FieldTable &GaussianSplats::fields() const {
         "colorSpace", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).getColorSpace());
+          return std::any(nodeCast<const GaussianSplats>(n).getColorSpace());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setColorSpace(
+          nodeCast<GaussianSplats>(n).setColorSpace(
               std::any_cast<ColorSpaceChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(
-              dynamic_cast<const GaussianSplats &>(n).getColorSpace());
+          return to_string(nodeCast<const GaussianSplats>(n).getColorSpace());
         },
 
         [](X3DNode &n, const std::string &s) {
           ColorSpaceChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<GaussianSplats &>(n).setColorSpace(ev);
+            nodeCast<GaussianSplats>(n).setColorSpace(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getColorSpace(),
+          return {&nodeCast<const GaussianSplats>(n).getColorSpace(),
                   &typeid(ColorSpaceChoices)};
         },
 
@@ -154,13 +148,11 @@ const FieldTable &GaussianSplats::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const GaussianSplats>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<GaussianSplats>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -168,7 +160,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).X3DNode::getIS(),
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -179,11 +171,11 @@ const FieldTable &GaussianSplats::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getMetadata());
+              nodeCast<const GaussianSplats>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setMetadata(
+          nodeCast<GaussianSplats>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -192,9 +184,8 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GaussianSplats &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 1}});
@@ -203,13 +194,11 @@ const FieldTable &GaussianSplats::fields() const {
         "opacities", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).getOpacities());
+          return std::any(nodeCast<const GaussianSplats>(n).getOpacities());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setOpacities(
-              std::any_cast<MFFloat>(v));
+          nodeCast<GaussianSplats>(n).setOpacities(std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -217,7 +206,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getOpacities(),
+          return {&nodeCast<const GaussianSplats>(n).getOpacities(),
                   &typeid(MFFloat)};
         },
 
@@ -227,12 +216,11 @@ const FieldTable &GaussianSplats::fields() const {
         "orientations", X3DFieldType::MFQuaternion, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).getOrientations());
+          return std::any(nodeCast<const GaussianSplats>(n).getOrientations());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setOrientations(
+          nodeCast<GaussianSplats>(n).setOrientations(
               std::any_cast<MFQuaternion>(v));
         },
 
@@ -241,7 +229,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getOrientations(),
+          return {&nodeCast<const GaussianSplats>(n).getOrientations(),
                   &typeid(MFQuaternion)};
         },
 
@@ -251,12 +239,11 @@ const FieldTable &GaussianSplats::fields() const {
         "pointerEvents", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).getPointerEvents());
+          return std::any(nodeCast<const GaussianSplats>(n).getPointerEvents());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setPointerEvents(
+          nodeCast<GaussianSplats>(n).setPointerEvents(
               std::any_cast<SFBool>(v));
         },
 
@@ -265,7 +252,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getPointerEvents(),
+          return {&nodeCast<const GaussianSplats>(n).getPointerEvents(),
                   &typeid(SFBool)};
         },
 
@@ -275,13 +262,11 @@ const FieldTable &GaussianSplats::fields() const {
         "positions", X3DFieldType::MFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).getPositions());
+          return std::any(nodeCast<const GaussianSplats>(n).getPositions());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setPositions(
-              std::any_cast<MFVec3f>(v));
+          nodeCast<GaussianSplats>(n).setPositions(std::any_cast<MFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -289,7 +274,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getPositions(),
+          return {&nodeCast<const GaussianSplats>(n).getPositions(),
                   &typeid(MFVec3f)};
         },
 
@@ -299,12 +284,11 @@ const FieldTable &GaussianSplats::fields() const {
         "scales", X3DFieldType::MFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n).getScales());
+          return std::any(nodeCast<const GaussianSplats>(n).getScales());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setScales(
-              std::any_cast<MFVec3f>(v));
+          nodeCast<GaussianSplats>(n).setScales(std::any_cast<MFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -312,7 +296,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).getScales(),
+          return {&nodeCast<const GaussianSplats>(n).getScales(),
                   &typeid(MFVec3f)};
         },
 
@@ -323,12 +307,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree0Coef0());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree0Coef0(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree0Coef0(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -337,7 +321,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree0Coef0(),
                   &typeid(MFVec3f)};
         },
@@ -349,12 +333,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree1Coef0());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree1Coef0(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree1Coef0(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -363,7 +347,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree1Coef0(),
                   &typeid(MFVec3f)};
         },
@@ -375,12 +359,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree1Coef1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree1Coef1(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree1Coef1(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -389,7 +373,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree1Coef1(),
                   &typeid(MFVec3f)};
         },
@@ -401,12 +385,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree1Coef2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree1Coef2(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree1Coef2(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -415,7 +399,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree1Coef2(),
                   &typeid(MFVec3f)};
         },
@@ -427,12 +411,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree2Coef0());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree2Coef0(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree2Coef0(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -441,7 +425,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree2Coef0(),
                   &typeid(MFVec3f)};
         },
@@ -453,12 +437,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree2Coef1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree2Coef1(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree2Coef1(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -467,7 +451,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree2Coef1(),
                   &typeid(MFVec3f)};
         },
@@ -479,12 +463,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree2Coef2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree2Coef2(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree2Coef2(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -493,7 +477,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree2Coef2(),
                   &typeid(MFVec3f)};
         },
@@ -505,12 +489,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree2Coef3());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree2Coef3(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree2Coef3(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -519,7 +503,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree2Coef3(),
                   &typeid(MFVec3f)};
         },
@@ -531,12 +515,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree2Coef4());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree2Coef4(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree2Coef4(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -545,7 +529,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree2Coef4(),
                   &typeid(MFVec3f)};
         },
@@ -557,12 +541,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef0());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef0(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef0(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -571,7 +555,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef0(),
                   &typeid(MFVec3f)};
         },
@@ -583,12 +567,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef1(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef1(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -597,7 +581,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef1(),
                   &typeid(MFVec3f)};
         },
@@ -609,12 +593,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef2(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef2(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -623,7 +607,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef2(),
                   &typeid(MFVec3f)};
         },
@@ -635,12 +619,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef3());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef3(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef3(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -649,7 +633,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef3(),
                   &typeid(MFVec3f)};
         },
@@ -661,12 +645,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef4());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef4(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef4(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -675,7 +659,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef4(),
                   &typeid(MFVec3f)};
         },
@@ -687,12 +671,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef5());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef5(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef5(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -701,7 +685,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef5(),
                   &typeid(MFVec3f)};
         },
@@ -713,12 +697,12 @@ const FieldTable &GaussianSplats::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
+          return std::any(nodeCast<const GaussianSplats>(n)
                               .getSphericalHarmonicsDegree3Coef6());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).setSphericalHarmonicsDegree3Coef6(
+          nodeCast<GaussianSplats>(n).setSphericalHarmonicsDegree3Coef6(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -727,7 +711,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
+          return {&nodeCast<const GaussianSplats>(n)
                        .getSphericalHarmonicsDegree3Coef6(),
                   &typeid(MFVec3f)};
         },
@@ -738,12 +722,12 @@ const FieldTable &GaussianSplats::fields() const {
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GaussianSplats &>(n)
-                              .X3DBoundedObject::getVisible());
+          return std::any(
+              nodeCast<const GaussianSplats>(n).X3DBoundedObject::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DBoundedObject::setVisible(
+          nodeCast<GaussianSplats>(n).X3DBoundedObject::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -752,9 +736,9 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n)
-                       .X3DBoundedObject::getVisible(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const GaussianSplats>(n).X3DBoundedObject::getVisible(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 1}});
@@ -763,12 +747,11 @@ const FieldTable &GaussianSplats::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const GaussianSplats>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setDEF(
+          nodeCast<GaussianSplats>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -777,7 +760,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -787,12 +770,11 @@ const FieldTable &GaussianSplats::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const GaussianSplats>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setUSE(
+          nodeCast<GaussianSplats>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -801,7 +783,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -812,11 +794,11 @@ const FieldTable &GaussianSplats::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getClass_());
+              nodeCast<const GaussianSplats>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setClass_(
+          nodeCast<GaussianSplats>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -825,7 +807,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -835,12 +817,11 @@ const FieldTable &GaussianSplats::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getId());
+          return std::any(nodeCast<const GaussianSplats>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setId(
+          nodeCast<GaussianSplats>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -849,7 +830,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).X3DNode::getId(),
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -860,11 +841,11 @@ const FieldTable &GaussianSplats::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GaussianSplats &>(n).X3DNode::getStyle());
+              nodeCast<const GaussianSplats>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GaussianSplats &>(n).X3DNode::setStyle(
+          nodeCast<GaussianSplats>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -873,7 +854,7 @@ const FieldTable &GaussianSplats::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GaussianSplats &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const GaussianSplats>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

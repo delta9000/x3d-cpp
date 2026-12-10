@@ -19,11 +19,11 @@ const FieldTable &MotorJoint::fields() const {
         "autoCalc", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAutoCalc());
+          return std::any(nodeCast<const MotorJoint>(n).getAutoCalc());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAutoCalcUnchecked(
+          nodeCast<MotorJoint>(n).setAutoCalcUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -32,7 +32,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAutoCalc(),
+          return {&nodeCast<const MotorJoint>(n).getAutoCalc(),
                   &typeid(SFBool)};
         },
 
@@ -42,12 +42,11 @@ const FieldTable &MotorJoint::fields() const {
         "axis1Angle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAxis1Angle());
+          return std::any(nodeCast<const MotorJoint>(n).getAxis1Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAxis1Angle(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setAxis1Angle(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -55,7 +54,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAxis1Angle(),
+          return {&nodeCast<const MotorJoint>(n).getAxis1Angle(),
                   &typeid(SFFloat)};
         },
 
@@ -65,12 +64,11 @@ const FieldTable &MotorJoint::fields() const {
         "axis1Torque", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAxis1Torque());
+          return std::any(nodeCast<const MotorJoint>(n).getAxis1Torque());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAxis1Torque(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setAxis1Torque(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -78,7 +76,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAxis1Torque(),
+          return {&nodeCast<const MotorJoint>(n).getAxis1Torque(),
                   &typeid(SFFloat)};
         },
 
@@ -88,12 +86,11 @@ const FieldTable &MotorJoint::fields() const {
         "axis2Angle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAxis2Angle());
+          return std::any(nodeCast<const MotorJoint>(n).getAxis2Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAxis2Angle(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setAxis2Angle(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -101,7 +98,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAxis2Angle(),
+          return {&nodeCast<const MotorJoint>(n).getAxis2Angle(),
                   &typeid(SFFloat)};
         },
 
@@ -111,12 +108,11 @@ const FieldTable &MotorJoint::fields() const {
         "axis2Torque", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAxis2Torque());
+          return std::any(nodeCast<const MotorJoint>(n).getAxis2Torque());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAxis2Torque(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setAxis2Torque(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -124,7 +120,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAxis2Torque(),
+          return {&nodeCast<const MotorJoint>(n).getAxis2Torque(),
                   &typeid(SFFloat)};
         },
 
@@ -134,12 +130,11 @@ const FieldTable &MotorJoint::fields() const {
         "axis3Angle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAxis3Angle());
+          return std::any(nodeCast<const MotorJoint>(n).getAxis3Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAxis3Angle(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setAxis3Angle(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -147,7 +142,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAxis3Angle(),
+          return {&nodeCast<const MotorJoint>(n).getAxis3Angle(),
                   &typeid(SFFloat)};
         },
 
@@ -157,12 +152,11 @@ const FieldTable &MotorJoint::fields() const {
         "axis3Torque", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getAxis3Torque());
+          return std::any(nodeCast<const MotorJoint>(n).getAxis3Torque());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setAxis3Torque(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setAxis3Torque(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -170,7 +164,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getAxis3Torque(),
+          return {&nodeCast<const MotorJoint>(n).getAxis3Torque(),
                   &typeid(SFFloat)};
         },
 
@@ -180,12 +174,12 @@ const FieldTable &MotorJoint::fields() const {
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n)
-                              .X3DRigidJointNode::getBody1());
+          return std::any(
+              nodeCast<const MotorJoint>(n).X3DRigidJointNode::getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DRigidJointNode::setBody1(
+          nodeCast<MotorJoint>(n).X3DRigidJointNode::setBody1(
               std::any_cast<SFNode>(v));
         },
 
@@ -194,8 +188,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n)
-                       .X3DRigidJointNode::getBody1(),
+          return {&nodeCast<const MotorJoint>(n).X3DRigidJointNode::getBody1(),
                   &typeid(SFNode)};
         },
 
@@ -205,12 +198,12 @@ const FieldTable &MotorJoint::fields() const {
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n)
-                              .X3DRigidJointNode::getBody2());
+          return std::any(
+              nodeCast<const MotorJoint>(n).X3DRigidJointNode::getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DRigidJointNode::setBody2(
+          nodeCast<MotorJoint>(n).X3DRigidJointNode::setBody2(
               std::any_cast<SFNode>(v));
         },
 
@@ -219,8 +212,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n)
-                       .X3DRigidJointNode::getBody2(),
+          return {&nodeCast<const MotorJoint>(n).X3DRigidJointNode::getBody2(),
                   &typeid(SFNode)};
         },
 
@@ -230,11 +222,11 @@ const FieldTable &MotorJoint::fields() const {
         "enabledAxes", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getEnabledAxes());
+          return std::any(nodeCast<const MotorJoint>(n).getEnabledAxes());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setEnabledAxesUnchecked(
+          nodeCast<MotorJoint>(n).setEnabledAxesUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -243,7 +235,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getEnabledAxes(),
+          return {&nodeCast<const MotorJoint>(n).getEnabledAxes(),
                   &typeid(SFInt32)};
         },
 
@@ -253,12 +245,12 @@ const FieldTable &MotorJoint::fields() const {
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n)
+          return std::any(nodeCast<const MotorJoint>(n)
                               .X3DRigidJointNode::getForceOutput());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DRigidJointNode::setForceOutput(
+          nodeCast<MotorJoint>(n).X3DRigidJointNode::setForceOutput(
               std::any_cast<MFString>(v));
         },
 
@@ -267,7 +259,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n)
+          return {&nodeCast<const MotorJoint>(n)
                        .X3DRigidJointNode::getForceOutput(),
                   &typeid(MFString)};
         },
@@ -278,12 +270,11 @@ const FieldTable &MotorJoint::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<MotorJoint>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -291,7 +282,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getIS(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -301,12 +292,11 @@ const FieldTable &MotorJoint::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setMetadata(
+          nodeCast<MotorJoint>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -315,7 +305,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -325,12 +315,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor1Angle", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getMotor1Angle());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor1Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).emitMotor1Angle(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).emitMotor1Angle(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -338,7 +327,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor1Angle(),
+          return {&nodeCast<const MotorJoint>(n).getMotor1Angle(),
                   &typeid(SFFloat)};
         },
 
@@ -348,12 +337,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor1AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).getMotor1AngleRate());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor1AngleRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).emitMotor1AngleRate(
+          nodeCast<MotorJoint>(n).emitMotor1AngleRate(
               std::any_cast<SFFloat>(v));
         },
 
@@ -362,7 +350,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor1AngleRate(),
+          return {&nodeCast<const MotorJoint>(n).getMotor1AngleRate(),
                   &typeid(SFFloat)};
         },
 
@@ -372,12 +360,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor1Axis", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getMotor1Axis());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor1Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setMotor1Axis(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<MotorJoint>(n).setMotor1Axis(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -385,7 +372,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor1Axis(),
+          return {&nodeCast<const MotorJoint>(n).getMotor1Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -395,12 +382,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor2Angle", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getMotor2Angle());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor2Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).emitMotor2Angle(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).emitMotor2Angle(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -408,7 +394,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor2Angle(),
+          return {&nodeCast<const MotorJoint>(n).getMotor2Angle(),
                   &typeid(SFFloat)};
         },
 
@@ -418,12 +404,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor2AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).getMotor2AngleRate());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor2AngleRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).emitMotor2AngleRate(
+          nodeCast<MotorJoint>(n).emitMotor2AngleRate(
               std::any_cast<SFFloat>(v));
         },
 
@@ -432,7 +417,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor2AngleRate(),
+          return {&nodeCast<const MotorJoint>(n).getMotor2AngleRate(),
                   &typeid(SFFloat)};
         },
 
@@ -442,12 +427,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor2Axis", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getMotor2Axis());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor2Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setMotor2Axis(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<MotorJoint>(n).setMotor2Axis(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -455,7 +439,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor2Axis(),
+          return {&nodeCast<const MotorJoint>(n).getMotor2Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -465,12 +449,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor3Angle", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getMotor3Angle());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor3Angle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).emitMotor3Angle(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).emitMotor3Angle(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -478,7 +461,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor3Angle(),
+          return {&nodeCast<const MotorJoint>(n).getMotor3Angle(),
                   &typeid(SFFloat)};
         },
 
@@ -488,12 +471,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor3AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).getMotor3AngleRate());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor3AngleRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).emitMotor3AngleRate(
+          nodeCast<MotorJoint>(n).emitMotor3AngleRate(
               std::any_cast<SFFloat>(v));
         },
 
@@ -502,7 +484,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor3AngleRate(),
+          return {&nodeCast<const MotorJoint>(n).getMotor3AngleRate(),
                   &typeid(SFFloat)};
         },
 
@@ -512,12 +494,11 @@ const FieldTable &MotorJoint::fields() const {
         "motor3Axis", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getMotor3Axis());
+          return std::any(nodeCast<const MotorJoint>(n).getMotor3Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setMotor3Axis(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<MotorJoint>(n).setMotor3Axis(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -525,7 +506,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getMotor3Axis(),
+          return {&nodeCast<const MotorJoint>(n).getMotor3Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -535,12 +516,11 @@ const FieldTable &MotorJoint::fields() const {
         "stop1Bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getStop1Bounce());
+          return std::any(nodeCast<const MotorJoint>(n).getStop1Bounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setStop1Bounce(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setStop1Bounce(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -548,7 +528,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getStop1Bounce(),
+          return {&nodeCast<const MotorJoint>(n).getStop1Bounce(),
                   &typeid(SFFloat)};
         },
 
@@ -560,11 +540,11 @@ const FieldTable &MotorJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MotorJoint &>(n).getStop1ErrorCorrection());
+              nodeCast<const MotorJoint>(n).getStop1ErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setStop1ErrorCorrection(
+          nodeCast<MotorJoint>(n).setStop1ErrorCorrection(
               std::any_cast<SFFloat>(v));
         },
 
@@ -573,9 +553,8 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const MotorJoint &>(n).getStop1ErrorCorrection(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const MotorJoint>(n).getStop1ErrorCorrection(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -584,12 +563,11 @@ const FieldTable &MotorJoint::fields() const {
         "stop2Bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getStop2Bounce());
+          return std::any(nodeCast<const MotorJoint>(n).getStop2Bounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setStop2Bounce(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setStop2Bounce(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -597,7 +575,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getStop2Bounce(),
+          return {&nodeCast<const MotorJoint>(n).getStop2Bounce(),
                   &typeid(SFFloat)};
         },
 
@@ -609,11 +587,11 @@ const FieldTable &MotorJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MotorJoint &>(n).getStop2ErrorCorrection());
+              nodeCast<const MotorJoint>(n).getStop2ErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setStop2ErrorCorrection(
+          nodeCast<MotorJoint>(n).setStop2ErrorCorrection(
               std::any_cast<SFFloat>(v));
         },
 
@@ -622,9 +600,8 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const MotorJoint &>(n).getStop2ErrorCorrection(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const MotorJoint>(n).getStop2ErrorCorrection(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -633,12 +610,11 @@ const FieldTable &MotorJoint::fields() const {
         "stop3Bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).getStop3Bounce());
+          return std::any(nodeCast<const MotorJoint>(n).getStop3Bounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setStop3Bounce(
-              std::any_cast<SFFloat>(v));
+          nodeCast<MotorJoint>(n).setStop3Bounce(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -646,7 +622,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).getStop3Bounce(),
+          return {&nodeCast<const MotorJoint>(n).getStop3Bounce(),
                   &typeid(SFFloat)};
         },
 
@@ -658,11 +634,11 @@ const FieldTable &MotorJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const MotorJoint &>(n).getStop3ErrorCorrection());
+              nodeCast<const MotorJoint>(n).getStop3ErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).setStop3ErrorCorrection(
+          nodeCast<MotorJoint>(n).setStop3ErrorCorrection(
               std::any_cast<SFFloat>(v));
         },
 
@@ -671,9 +647,8 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const MotorJoint &>(n).getStop3ErrorCorrection(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const MotorJoint>(n).getStop3ErrorCorrection(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -682,13 +657,11 @@ const FieldTable &MotorJoint::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<MotorJoint>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -696,7 +669,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -706,13 +679,11 @@ const FieldTable &MotorJoint::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<MotorJoint>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -720,7 +691,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -730,12 +701,11 @@ const FieldTable &MotorJoint::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setClass_(
+          nodeCast<MotorJoint>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -744,7 +714,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -754,12 +724,11 @@ const FieldTable &MotorJoint::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const MotorJoint &>(n).X3DNode::getId());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<MotorJoint>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -767,7 +736,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getId(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -777,13 +746,11 @@ const FieldTable &MotorJoint::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const MotorJoint &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const MotorJoint>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MotorJoint &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<MotorJoint>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -791,7 +758,7 @@ const FieldTable &MotorJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const MotorJoint &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const MotorJoint>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

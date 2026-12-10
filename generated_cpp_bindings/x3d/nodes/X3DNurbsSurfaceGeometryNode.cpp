@@ -29,12 +29,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "controlPoint",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .getControlPoint());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getControlPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setControlPoint(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setControlPoint(
               std::any_cast<SFNode>(v));
         },
 
@@ -43,9 +43,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .getControlPoint(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getControlPoint(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -54,12 +54,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .X3DNode::getIS());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setIS(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -68,9 +68,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .X3DNode::getIS(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getIS(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -79,12 +79,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return std::any(nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                               .X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -93,7 +93,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                        .X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
@@ -105,11 +105,11 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getSolid());
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getSolid());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setSolidUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setSolidUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -118,9 +118,8 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getSolid(),
-              &typeid(SFBool)};
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getSolid(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -129,12 +128,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .getTexCoord());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getTexCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setTexCoord(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setTexCoord(
               std::any_cast<SFNode>(v));
         },
 
@@ -143,8 +142,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .getTexCoord(),
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getTexCoord(),
                   &typeid(SFNode)};
         },
 
@@ -154,12 +152,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "uClosed", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .getUClosed());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUClosed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setUClosedUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setUClosedUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -168,8 +166,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .getUClosed(),
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUClosed(),
                   &typeid(SFBool)};
         },
 
@@ -179,12 +176,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "uDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .getUDimension());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setUDimensionUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setUDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -193,9 +190,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .getUDimension(),
-                  &typeid(SFInt32)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUDimension(),
+              &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -205,11 +202,11 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getUKnot());
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUKnot());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setUKnotUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setUKnotUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -218,9 +215,8 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getUKnot(),
-              &typeid(MFDouble)};
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUKnot(),
+                  &typeid(MFDouble)};
         },
 
         X3DVersion{3, 0}});
@@ -230,11 +226,11 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getUOrder());
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setUOrderUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setUOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -243,9 +239,8 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getUOrder(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getUOrder(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -254,12 +249,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "uTessellation", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return std::any(nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                               .getUTessellation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setUTessellation(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setUTessellation(
               std::any_cast<SFInt32>(v));
         },
 
@@ -268,7 +263,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                        .getUTessellation(),
                   &typeid(SFInt32)};
         },
@@ -279,12 +274,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "vClosed", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .getVClosed());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVClosed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setVClosedUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setVClosedUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -293,8 +288,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .getVClosed(),
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVClosed(),
                   &typeid(SFBool)};
         },
 
@@ -304,12 +298,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "vDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .getVDimension());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setVDimensionUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setVDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -318,9 +312,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .getVDimension(),
-                  &typeid(SFInt32)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVDimension(),
+              &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -330,11 +324,11 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getVKnot());
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVKnot());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setVKnotUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setVKnotUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -343,9 +337,8 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getVKnot(),
-              &typeid(MFDouble)};
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVKnot(),
+                  &typeid(MFDouble)};
         },
 
         X3DVersion{3, 0}});
@@ -355,11 +348,11 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getVOrder());
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setVOrderUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setVOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -368,9 +361,8 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getVOrder(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getVOrder(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -379,12 +371,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "vTessellation", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return std::any(nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                               .getVTessellation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setVTessellation(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setVTessellation(
               std::any_cast<SFInt32>(v));
         },
 
@@ -393,7 +385,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                        .getVTessellation(),
                   &typeid(SFInt32)};
         },
@@ -405,11 +397,11 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getWeight());
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getWeight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setWeightUnchecked(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).setWeightUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -418,9 +410,8 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n).getWeight(),
-              &typeid(MFDouble)};
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n).getWeight(),
+                  &typeid(MFDouble)};
         },
 
         X3DVersion{3, 0}});
@@ -429,12 +420,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -443,9 +434,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .X3DNode::getDEF(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getDEF(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -454,12 +445,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -468,9 +459,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .X3DNode::getUSE(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getUSE(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -479,12 +470,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return std::any(nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                               .X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -493,7 +484,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                        .X3DNode::getClass_(),
                   &typeid(SFString)};
         },
@@ -504,12 +495,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                              .X3DNode::getId());
+          return std::any(
+              nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setId(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -518,9 +509,9 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
-                       .X3DNode::getId(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DNurbsSurfaceGeometryNode>(n).X3DNode::getId(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -529,12 +520,12 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return std::any(nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                               .X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DNurbsSurfaceGeometryNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -543,7 +534,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNurbsSurfaceGeometryNode &>(n)
+          return {&nodeCast<const X3DNurbsSurfaceGeometryNode>(n)
                        .X3DNode::getStyle(),
                   &typeid(SFString)};
         },

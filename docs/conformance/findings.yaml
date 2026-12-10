@@ -374,6 +374,17 @@
   status: closed
   summary: Visibility radius uses local (unscaled) size, ignoring ancestor scale.
   note: The sensor box is transformed to world by worldTransformAny (full ancestor matrix, scale included) before the frustum test.
+- id: ENV-MULTIVIEW-FRUSTA
+  nodes: [VisibilitySensor]
+  clause: "22.4.3"
+  severity: minor
+  status: open
+  summary: VisibilitySensor tests one symmetric frustum (bound Viewpoint fieldOfView plus the host's ViewVolume aspect); a stereo, CAVE or off-axis host cannot supply its real view volumes.
+  note: >-
+    A box visible only through a side wall of a CAVE, or only in one eye's
+    off-axis frustum, reads as not visible. Closure plan: ViewVolume accepts a
+    list of world-space view-projection matrices from the host and the sensor
+    is visible when its box meets any of them.
 
 # ── Architecture follow-ons ───────────────────────────────────────────────────
 - id: PIV-1
@@ -8058,3 +8069,100 @@
     the Inline or a getNode call returns, and its fields (url, load) are reachable only through the
     restore record. X_ITE keeps the Inline in the children field. Keeping the Inline node and hanging
     the content under it needs the expansion redesigned.
+
+- id: SCRIPT-INIT-TIMESTAMP-EQUAL
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.3"
+  severity: minor
+  status: fixed
+  summary: "The cascade of the events initialize() sent at load was stamped now(), so a host whose first tick ran at the load time gave a Script's initialize() event and its first-tick event the same timestamp instead of a smaller one."
+  note: >-
+    ScriptSystem::attachTo drains that cascade through X3DExecutionContext::processBeforeNow, which
+    stamps it, eventsProcessed and the handlers' timestamp argument std::nextafter(now(), -inf).
+    Found by the 2026-12-10 random spec sample. Tests: browser_services_test.cpp initialize()
+    timestamps precede a first tick at the same time (both engines); scene
+    Scripting/initialize-timestamps-precede-a-first-tick-at-load-time.
+
+- id: SCRIPT-X3DEXCEPTION
+  nodes: [Script]
+  component: Scripting
+  clause: "ISO/IEC 19777-1 6.4; 19775-1 9.2.3"
+  severity: minor
+  status: fixed
+  summary: "ECMAScript Scripts had no X3DException object: the SAI error constants were undefined and every service error was a plain Error or TypeError."
+  note: >-
+    kBrowserPrelude defines a frozen X3DException with the 19 SAI_* constants (1 to 19 in clause
+    order) and the 6.4 exception objects (Error subclasses carrying `code`). Browser and currentScene
+    errors are translated from the SAI token in their message; node-handle field errors in both
+    engines are thrown through throwScriptError with the same table (saiErrorFor). directOutput
+    refusals and JavaScript argument errors stay TypeError. Found by the 2026-12-10 random spec
+    sample. Tests: browser_services_test.cpp X3DException constants and exception objects (both
+    engines); scene Scripting/x3dexception-constants-and-exception-objects.
+
+- id: ALPHA-AUTO-TEXTURE-ALPHA
+  nodes: [Appearance, ImageTexture, PixelTexture, ColorRGBA]
+  component: Shape
+  clause: "12.4.2; 17.2.2; 18.2.2"
+  severity: major
+  status: fixed
+  fields: [Appearance.alphaMode]
+  summary: "With alphaMode AUTO (the default) a surface blended only when transparency was above 0, so a PNG or PixelTexture with an alpha channel, or RGBA vertex colours, drew opaque in the CPU reference renderer, the PoC renderer and glTF export."
+  note: >-
+    MaterialDesc::blended(vertexAlpha) now also blends AUTO when a colour texture (Appearance
+    texture, diffuseTexture, baseTexture, an UnlitMaterial's emissiveTexture, or a MultiTexture stage)
+    carries alpha (alphaTexture: 2 or 4 inline components, a decoded image's components, or any
+    pixel alpha below 255 when the decoder gave none) or the mesh has RGBA colours. The stb seam sets
+    TexturePixels::components. A URL texture not yet decoded counts as opaque until it is. The web
+    viewer's renderers (examples/web) still decide on transparency alone. Found by the 2026-12-10
+    random spec sample. Test: material_system_test.cpp alphaMode tokens.
+
+- id: LINETYPE-REFERENCE-RENDERER
+  nodes: [LineProperties]
+  component: Shape
+  clause: "12.4.4"
+  severity: minor
+  status: fixed
+  fields: [LineProperties.linetype]
+  summary: "LineProperties.linetype reached MaterialDesc::line but the CPU reference renderer drew every line solid; 12.4.4 requires linetypes 1 to 5."
+  note: >-
+    Rasterizer::drawLines dashes lines with Table 12.3 linetypes 2 to 5 (runs in pixels times the
+    line width, continuing along a polyline) when applied is TRUE; other values draw solid, as
+    12.4.4 requires for an unsupported linetype. The WebGPU and PoC renderers still draw solid.
+    Found by the 2026-12-10 random spec sample. Test: linepoint_style_test.cpp linetypes.
+
+- id: COLOR-INTERP-HUE-SHORTER-ARC
+  nodes: [ColorInterpolator, ParticleSystem]
+  component: Interpolation
+  clause: "19.4.1"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "19.4.1 says only that the interpolation is linear in HSV space; the runtime takes the hue the shorter way round the circle, so red to blue passes magenta, not green."
+  note: >-
+    Hue is an angle, and the literal linear reading of 0 to 240 degrees crosses green; the runtime
+    reads the hue as an angle (2026-12-10 random spec sample, statement B217).
+
+- id: MOTOR-AUTOCALC-ANGLE-INFO
+  nodes: [MotorJoint]
+  component: RigidBodyPhysics
+  clause: "37.4.9"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "With autoCalc FALSE, an axisNAngle event sets the reported motorNAngle and does not turn the bodies; torques still drive them."
+  note: >-
+    37.4.9 says external events "provide" the angles instead of the motor calculating them. The
+    runtime reads that as the ODE user-mode AMotor: the angle is information for the motor, not a
+    target. 2026-12-10 random spec sample, statement B689.
+
+- id: SILHOUETTE-EDGECOLOR-TEXT
+  nodes: [SilhouetteEnhancementVolumeStyle]
+  component: VolumeRendering
+  clause: "41.4.11"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "41.4.11 repeats the EdgeEnhancement sentence that perpendicular voxels take the edgeColor, but SilhouetteEnhancementVolumeStyle has no edgeColor field and its equation changes only opacity; the runtime follows the equation."
+  note: >-
+    Spec text erratum, reported by the 2026-12-10 random spec sample (statement B1162).

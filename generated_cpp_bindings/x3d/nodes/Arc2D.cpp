@@ -19,12 +19,11 @@ const FieldTable &Arc2D::fields() const {
         "endAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).getEndAngle());
+          return std::any(nodeCast<const Arc2D>(n).getEndAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).setEndAngleUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Arc2D>(n).setEndAngleUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -32,8 +31,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).getEndAngle(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Arc2D>(n).getEndAngle(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -42,11 +40,11 @@ const FieldTable &Arc2D::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Arc2D>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -54,8 +52,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getIS(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Arc2D>(n).X3DNode::getIS(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -64,13 +61,11 @@ const FieldTable &Arc2D::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Arc2D &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<Arc2D>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -78,7 +73,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Arc2D>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -88,12 +83,11 @@ const FieldTable &Arc2D::fields() const {
         "radius", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).getRadius());
+          return std::any(nodeCast<const Arc2D>(n).getRadius());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).setRadiusUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Arc2D>(n).setRadiusUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -101,8 +95,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).getRadius(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Arc2D>(n).getRadius(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -111,12 +104,11 @@ const FieldTable &Arc2D::fields() const {
         "startAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).getStartAngle());
+          return std::any(nodeCast<const Arc2D>(n).getStartAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).setStartAngleUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Arc2D>(n).setStartAngleUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -124,8 +116,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).getStartAngle(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Arc2D>(n).getStartAngle(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -134,11 +125,11 @@ const FieldTable &Arc2D::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
+          nodeCast<Arc2D>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -146,7 +137,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Arc2D>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -156,11 +147,11 @@ const FieldTable &Arc2D::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
+          nodeCast<Arc2D>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -168,7 +159,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Arc2D>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -178,12 +169,11 @@ const FieldTable &Arc2D::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<Arc2D>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -191,7 +181,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Arc2D>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -201,11 +191,11 @@ const FieldTable &Arc2D::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setId(std::any_cast<SFString>(v));
+          nodeCast<Arc2D>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -213,7 +203,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getId(),
+          return {&nodeCast<const Arc2D>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -223,12 +213,11 @@ const FieldTable &Arc2D::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Arc2D &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Arc2D>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Arc2D &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Arc2D>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -236,7 +225,7 @@ const FieldTable &Arc2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Arc2D &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Arc2D>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

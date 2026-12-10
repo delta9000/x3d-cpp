@@ -195,7 +195,7 @@ python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp bu
 description = "Check the WebGPU renderer against the pixel models in headless Chromium (SwiftShader). Needs `mise run web` and Node with playwright. Not part of ci."
 run = """
 set -euo pipefail
-uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds 8 \
+uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds "${X3D_WEBGPU_SEEDS:-8}" \
   --models LitFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals
 """
 

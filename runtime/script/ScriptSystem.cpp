@@ -26,12 +26,12 @@ std::size_t ScriptSystem::attachTo(const std::shared_ptr<ScriptSystem> &system, 
   for (const auto &node : found)
     if (ctx.sceneNodeRef(node.get()) == node) system->attach(node.get(), ctx);
   // §29.2.3: the events initialize() sends have timestamps less than any other
-  // event of the Script, so they are delivered now, in a cascade of their own,
-  // and not in the first tick's, where an event of that tick to the same
-  // field would be dropped as a second event in one timestamp.
+  // event of the Script, so they are delivered now, in a cascade of their own
+  // stamped just before now() (the first tick may come at now() itself), and
+  // not in the first tick's, where an event of that tick to the same field
+  // would be dropped as a second event in one timestamp.
   if (!found.empty()) {
-    ctx.process();
-    system->runEventsProcessed(ctx);
+    ctx.processBeforeNow([&] { system->runEventsProcessed(ctx); });
   }
   return found.size();
 }

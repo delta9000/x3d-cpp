@@ -8,6 +8,7 @@
 #include "GeoNodes.hpp"
 #include "DirtyTracker.hpp"
 #include "Mat4.hpp"
+#include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
@@ -73,8 +74,18 @@ public:
   /// Unindexed nodes return identity; others inherit their nearest Transform ancestor.
   /// Read live local matrices along the parent index so mid-tick writes are visible.
   /// This avoids selecting a non-Transform reference path for TransformSensor targets.
-  Mat4 worldTransformAny(const X3DNode *n) const {
+  /// With `dirty`, a non-geo Transform that `dirty` does not mark as written
+  /// since the last propagate() reuses its cached local matrix (TRS writes
+  /// always mark DirtyLocalTransform); geo frames also read a GeoOrigin and
+  /// always recompute.
+  Mat4 worldTransformAny(const X3DNode *n, const DirtyTracker *dirty = nullptr) const {
     if (!n) return Mat4::identity();
+    const auto local = [&](const X3DNode *a) {
+      if (dirty && !(dirty->flags(a) & (DirtyLocalTransform | DirtyField)) &&
+          !hasNodeKind(a, kKindGeoLocation | kKindGeoTransform))
+        if (const Mat4 *cached = cachedLocal(a)) return *cached;
+      return localMatrix(a, geoProjection());
+    };
     const X3DNode *root = nullptr;
     if (isTransform(n)) {
       if (!parent_.contains(n)) return Mat4::identity();
@@ -85,10 +96,10 @@ public:
       root = it->second;
     }
     // Accumulate live local matrices through the indexed Transform ancestors.
-    Mat4 m = localMatrix(root, geoProjection());
+    Mat4 m = local(root);
     for (const X3DNode *a = parentOf(root); a; a = parentOf(a)) {
       if (!isTransform(a)) break; // parent_ only stores Transform parents
-      m = localMatrix(a, geoProjection()) * m;
+      m = local(a) * m;
     }
     return m;
   }
@@ -192,13 +203,13 @@ public:
   // reflection. Public so BoundsSystem/PickSystem/LightSystem can reuse it.
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection) {
     localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
-    const std::string type = n->nodeTypeName();
-    if (type == "GeoLocation") {
+    const std::uint32_t kind = nodeKind(n);
+    if (kind & kKindGeoLocation) {
       Mat4 frame;
       return geo::tangentFrameOf(*n, geo::fieldOf<SFVec3d>(*n, "geoCoords", {0,0,0}), frame, projection)
                  ? frame : Mat4::identity(); // §25.3.3: east/up/south at geoCoords
     }
-    if (type == "GeoTransform") {
+    if (kind & kKindGeoTransform) {
       Mat4 frame;
       if (!geo::tangentFrameOf(*n, geo::fieldOf<SFVec3d>(*n, "geoCenter", {0,0,0}), frame, projection))
         return Mat4::identity();
@@ -207,7 +218,7 @@ public:
                                      getVec(n, "scale"), {0,0,0},
                                      getRot(n, "scaleOrientation")) * frame.inverse();
     }
-    if (type == "EspduTransform") {
+    if (kind & kKindEspduTransform) {
       // §28.2.3: authored geoCoords place the entity's frame on the globe
       // (as GeoLocation); the Transform fields act within it.
       const SFVec3d coords = geo::fieldOf<SFVec3d>(*n, "geoCoords", {0, 0, 0});
@@ -218,7 +229,7 @@ public:
         return frame * trs;
       return trs;
     }
-    if (type == "CollidableShape" || type == "CollidableOffset")
+    if (kind & kKindCollidable)
       // §37.3.1: translation and rotation place the collidable; no scale.
       return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), {1, 1, 1},
                              {0, 0, 0}, {0, 0, 1, 0});
@@ -232,15 +243,7 @@ public:
   // (translation/rotation/scale/center/scaleOrientation) and participates in
   // the transform hierarchy. Public so callers can share a single definition.
   // Billboard rotation is applied by the view-dependent path walkers.
-  static bool isTransform(const X3DNode *n) {
-    if (!n) return false;
-    const std::string t = n->nodeTypeName();
-    return t == "Transform" || t == "HAnimHumanoid" || t == "HAnimJoint" ||
-           t == "HAnimSite" || // 19774-1 §6.5: Site has its own coordinate system
-           t == "CADPart" || t == "GeoLocation" || t == "GeoTransform" ||
-           t == "EspduTransform" || // §28.3.3: a Transform for a DIS entity
-           t == "CollidableShape" || t == "CollidableOffset"; // §37.3.1
-  }
+  static bool isTransform(const X3DNode *n) { return hasNodeKind(n, kKindTransform); }
 
 private:
   const X3DNode *parentOf(const X3DNode *n) const {
@@ -248,7 +251,7 @@ private:
     return it == parent_.end() ? nullptr : it->second;
   }
 
-  static SFVec3f getVec(const X3DNode *n, const std::string &name) {
+  static SFVec3f getVec(const X3DNode *n, const char *name) {
     for (const auto &f : n->fields())
       if (f.x3dName == name) {
         FieldRef<SFVec3f> v(*n, f);
@@ -256,7 +259,7 @@ private:
       }
     return SFVec3f{0, 0, 0};
   }
-  static SFRotation getRot(const X3DNode *n, const std::string &name) {
+  static SFRotation getRot(const X3DNode *n, const char *name) {
     for (const auto &f : n->fields())
       if (f.x3dName == name) {
         FieldRef<SFRotation> v(*n, f);

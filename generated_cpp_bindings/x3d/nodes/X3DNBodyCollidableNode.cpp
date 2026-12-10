@@ -24,11 +24,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getBboxCenter());
+              nodeCast<const X3DNBodyCollidableNode>(n).getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setBboxCenterUnchecked(
+          nodeCast<X3DNBodyCollidableNode>(n).setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -37,9 +37,8 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).getBboxCenter(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getBboxCenter(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -49,11 +48,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getBboxDisplay());
+              nodeCast<const X3DNBodyCollidableNode>(n).getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setBboxDisplay(
+          nodeCast<X3DNBodyCollidableNode>(n).setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -62,9 +61,8 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).getBboxDisplay(),
-              &typeid(SFBool)};
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getBboxDisplay(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -74,11 +72,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getBboxSize());
+              nodeCast<const X3DNBodyCollidableNode>(n).getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setBboxSizeUnchecked(
+          nodeCast<X3DNBodyCollidableNode>(n).setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -87,9 +85,8 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).getBboxSize(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getBboxSize(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -99,11 +96,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getEnabled());
+              nodeCast<const X3DNBodyCollidableNode>(n).getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setEnabled(
+          nodeCast<X3DNBodyCollidableNode>(n).setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -112,7 +109,7 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n).getEnabled(),
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -123,11 +120,35 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).X3DNode::getIS());
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setIS(
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{3, 2}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -137,33 +158,8 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).X3DNode::getIS(),
+              &nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getMetadata(),
               &typeid(SFNode)};
-        },
-
-        X3DVersion{3, 2}});
-
-    t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                              .X3DNode::getMetadata());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -173,11 +169,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getRotation());
+              nodeCast<const X3DNBodyCollidableNode>(n).getRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setRotation(
+          nodeCast<X3DNBodyCollidableNode>(n).setRotation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -186,9 +182,8 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).getRotation(),
-              &typeid(SFRotation)};
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getRotation(),
+                  &typeid(SFRotation)};
         },
 
         X3DVersion{3, 2}});
@@ -198,11 +193,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getTranslation());
+              nodeCast<const X3DNBodyCollidableNode>(n).getTranslation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setTranslation(
+          nodeCast<X3DNBodyCollidableNode>(n).setTranslation(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -211,9 +206,8 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).getTranslation(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getTranslation(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -223,11 +217,11 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).getVisible());
+              nodeCast<const X3DNBodyCollidableNode>(n).getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).setVisible(
+          nodeCast<X3DNBodyCollidableNode>(n).setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -236,7 +230,7 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n).getVisible(),
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).getVisible(),
                   &typeid(SFBool)};
         },
 
@@ -246,12 +240,12 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -260,8 +254,7 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                       .X3DNode::getDEF(),
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -271,12 +264,12 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -285,8 +278,7 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                       .X3DNode::getUSE(),
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -296,37 +288,12 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                              .X3DNode::getClass_());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
-        },
-
-        X3DVersion{3, 2}});
-
-    t.push_back(FieldInfo{
-        "id", X3DFieldType::SFString, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DNBodyCollidableNode &>(n).X3DNode::getId());
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setId(
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -336,22 +303,22 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const X3DNBodyCollidableNode &>(n).X3DNode::getId(),
+              &nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getClass_(),
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
-        "style", X3DFieldType::SFString, AccessType::InputOutput, "",
+        "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNBodyCollidableNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -360,9 +327,33 @@ const FieldTable &X3DNBodyCollidableNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DNBodyCollidableNode &>(n)
-                       .X3DNode::getStyle(),
+          return {&nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getId(),
                   &typeid(SFString)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "style", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getStyle());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<X3DNBodyCollidableNode>(n).X3DNode::setStyle(
+              std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {
+              &nodeCast<const X3DNBodyCollidableNode>(n).X3DNode::getStyle(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

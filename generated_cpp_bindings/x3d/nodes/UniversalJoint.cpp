@@ -19,13 +19,11 @@ const FieldTable &UniversalJoint::fields() const {
         "anchorPoint", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getAnchorPoint());
+          return std::any(nodeCast<const UniversalJoint>(n).getAnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setAnchorPoint(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<UniversalJoint>(n).setAnchorPoint(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getAnchorPoint(),
+          return {&nodeCast<const UniversalJoint>(n).getAnchorPoint(),
                   &typeid(SFVec3f)};
         },
 
@@ -43,11 +41,11 @@ const FieldTable &UniversalJoint::fields() const {
         "axis1", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n).getAxis1());
+          return std::any(nodeCast<const UniversalJoint>(n).getAxis1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setAxis1(std::any_cast<SFVec3f>(v));
+          nodeCast<UniversalJoint>(n).setAxis1(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -55,7 +53,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getAxis1(),
+          return {&nodeCast<const UniversalJoint>(n).getAxis1(),
                   &typeid(SFVec3f)};
         },
 
@@ -65,11 +63,11 @@ const FieldTable &UniversalJoint::fields() const {
         "axis2", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n).getAxis2());
+          return std::any(nodeCast<const UniversalJoint>(n).getAxis2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setAxis2(std::any_cast<SFVec3f>(v));
+          nodeCast<UniversalJoint>(n).setAxis2(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -77,7 +75,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getAxis2(),
+          return {&nodeCast<const UniversalJoint>(n).getAxis2(),
                   &typeid(SFVec3f)};
         },
 
@@ -87,12 +85,12 @@ const FieldTable &UniversalJoint::fields() const {
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n)
-                              .X3DRigidJointNode::getBody1());
+          return std::any(
+              nodeCast<const UniversalJoint>(n).X3DRigidJointNode::getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DRigidJointNode::setBody1(
+          nodeCast<UniversalJoint>(n).X3DRigidJointNode::setBody1(
               std::any_cast<SFNode>(v));
         },
 
@@ -101,9 +99,9 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n)
-                       .X3DRigidJointNode::getBody1(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const UniversalJoint>(n).X3DRigidJointNode::getBody1(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -113,11 +111,11 @@ const FieldTable &UniversalJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getBody1AnchorPoint());
+              nodeCast<const UniversalJoint>(n).getBody1AnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).emitBody1AnchorPoint(
+          nodeCast<UniversalJoint>(n).emitBody1AnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -126,9 +124,8 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const UniversalJoint &>(n).getBody1AnchorPoint(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const UniversalJoint>(n).getBody1AnchorPoint(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -137,13 +134,11 @@ const FieldTable &UniversalJoint::fields() const {
         "body1Axis", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getBody1Axis());
+          return std::any(nodeCast<const UniversalJoint>(n).getBody1Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).emitBody1Axis(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<UniversalJoint>(n).emitBody1Axis(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -151,7 +146,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getBody1Axis(),
+          return {&nodeCast<const UniversalJoint>(n).getBody1Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -161,12 +156,12 @@ const FieldTable &UniversalJoint::fields() const {
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n)
-                              .X3DRigidJointNode::getBody2());
+          return std::any(
+              nodeCast<const UniversalJoint>(n).X3DRigidJointNode::getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DRigidJointNode::setBody2(
+          nodeCast<UniversalJoint>(n).X3DRigidJointNode::setBody2(
               std::any_cast<SFNode>(v));
         },
 
@@ -175,9 +170,9 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n)
-                       .X3DRigidJointNode::getBody2(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const UniversalJoint>(n).X3DRigidJointNode::getBody2(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -187,11 +182,11 @@ const FieldTable &UniversalJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getBody2AnchorPoint());
+              nodeCast<const UniversalJoint>(n).getBody2AnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).emitBody2AnchorPoint(
+          nodeCast<UniversalJoint>(n).emitBody2AnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -200,9 +195,8 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const UniversalJoint &>(n).getBody2AnchorPoint(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const UniversalJoint>(n).getBody2AnchorPoint(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -211,13 +205,11 @@ const FieldTable &UniversalJoint::fields() const {
         "body2Axis", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getBody2Axis());
+          return std::any(nodeCast<const UniversalJoint>(n).getBody2Axis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).emitBody2Axis(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<UniversalJoint>(n).emitBody2Axis(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -225,7 +217,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getBody2Axis(),
+          return {&nodeCast<const UniversalJoint>(n).getBody2Axis(),
                   &typeid(SFVec3f)};
         },
 
@@ -235,12 +227,12 @@ const FieldTable &UniversalJoint::fields() const {
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n)
+          return std::any(nodeCast<const UniversalJoint>(n)
                               .X3DRigidJointNode::getForceOutput());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DRigidJointNode::setForceOutput(
+          nodeCast<UniversalJoint>(n).X3DRigidJointNode::setForceOutput(
               std::any_cast<MFString>(v));
         },
 
@@ -249,7 +241,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n)
+          return {&nodeCast<const UniversalJoint>(n)
                        .X3DRigidJointNode::getForceOutput(),
                   &typeid(MFString)};
         },
@@ -260,13 +252,11 @@ const FieldTable &UniversalJoint::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const UniversalJoint>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<UniversalJoint>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -274,7 +264,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).X3DNode::getIS(),
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -285,11 +275,11 @@ const FieldTable &UniversalJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getMetadata());
+              nodeCast<const UniversalJoint>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setMetadata(
+          nodeCast<UniversalJoint>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -298,9 +288,8 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const UniversalJoint &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -309,12 +298,11 @@ const FieldTable &UniversalJoint::fields() const {
         "stop1Bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getStop1Bounce());
+          return std::any(nodeCast<const UniversalJoint>(n).getStop1Bounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setStop1BounceUnchecked(
+          nodeCast<UniversalJoint>(n).setStop1BounceUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -323,7 +311,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getStop1Bounce(),
+          return {&nodeCast<const UniversalJoint>(n).getStop1Bounce(),
                   &typeid(SFFloat)};
         },
 
@@ -334,12 +322,12 @@ const FieldTable &UniversalJoint::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n)
-                              .getStop1ErrorCorrection());
+          return std::any(
+              nodeCast<const UniversalJoint>(n).getStop1ErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setStop1ErrorCorrectionUnchecked(
+          nodeCast<UniversalJoint>(n).setStop1ErrorCorrectionUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -348,8 +336,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n)
-                       .getStop1ErrorCorrection(),
+          return {&nodeCast<const UniversalJoint>(n).getStop1ErrorCorrection(),
                   &typeid(SFFloat)};
         },
 
@@ -359,12 +346,11 @@ const FieldTable &UniversalJoint::fields() const {
         "stop2Bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).getStop2Bounce());
+          return std::any(nodeCast<const UniversalJoint>(n).getStop2Bounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setStop2BounceUnchecked(
+          nodeCast<UniversalJoint>(n).setStop2BounceUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -373,7 +359,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).getStop2Bounce(),
+          return {&nodeCast<const UniversalJoint>(n).getStop2Bounce(),
                   &typeid(SFFloat)};
         },
 
@@ -384,12 +370,12 @@ const FieldTable &UniversalJoint::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const UniversalJoint &>(n)
-                              .getStop2ErrorCorrection());
+          return std::any(
+              nodeCast<const UniversalJoint>(n).getStop2ErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).setStop2ErrorCorrectionUnchecked(
+          nodeCast<UniversalJoint>(n).setStop2ErrorCorrectionUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -398,8 +384,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n)
-                       .getStop2ErrorCorrection(),
+          return {&nodeCast<const UniversalJoint>(n).getStop2ErrorCorrection(),
                   &typeid(SFFloat)};
         },
 
@@ -409,12 +394,11 @@ const FieldTable &UniversalJoint::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const UniversalJoint>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setDEF(
+          nodeCast<UniversalJoint>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -423,7 +407,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -433,12 +417,11 @@ const FieldTable &UniversalJoint::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const UniversalJoint>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setUSE(
+          nodeCast<UniversalJoint>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -447,7 +430,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -458,11 +441,11 @@ const FieldTable &UniversalJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getClass_());
+              nodeCast<const UniversalJoint>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setClass_(
+          nodeCast<UniversalJoint>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -471,7 +454,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -481,12 +464,11 @@ const FieldTable &UniversalJoint::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getId());
+          return std::any(nodeCast<const UniversalJoint>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setId(
+          nodeCast<UniversalJoint>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -495,7 +477,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).X3DNode::getId(),
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -506,11 +488,11 @@ const FieldTable &UniversalJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const UniversalJoint &>(n).X3DNode::getStyle());
+              nodeCast<const UniversalJoint>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<UniversalJoint &>(n).X3DNode::setStyle(
+          nodeCast<UniversalJoint>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -519,7 +501,7 @@ const FieldTable &UniversalJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const UniversalJoint &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const UniversalJoint>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

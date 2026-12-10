@@ -21,12 +21,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<VolumePickSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -35,7 +35,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -46,12 +46,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
-                              .X3DSensorNode::getEnabled());
+          return std::any(
+              nodeCast<const VolumePickSensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DSensorNode::setEnabled(
+          nodeCast<VolumePickSensor>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -60,9 +60,9 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
-                       .X3DSensorNode::getEnabled(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const VolumePickSensor>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -72,12 +72,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getIntersectionType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n)
+          nodeCast<VolumePickSensor>(n)
               .X3DPickSensorNode::setIntersectionTypeUnchecked(
                   std::any_cast<SFString>(v));
         },
@@ -87,7 +87,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getIntersectionType(),
                   &typeid(SFString)};
         },
@@ -98,12 +98,11 @@ const FieldTable &VolumePickSensor::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const VolumePickSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setIS(
+          nodeCast<VolumePickSensor>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -112,7 +111,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -122,12 +121,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
-                              .X3DSensorNode::getIsActive());
+          return std::any(
+              nodeCast<const VolumePickSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<VolumePickSensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -136,9 +135,9 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const VolumePickSensor>(n).X3DSensorNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -147,32 +146,31 @@ const FieldTable &VolumePickSensor::fields() const {
         "matchCriterion", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getMatchCriterion());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n)
-              .X3DPickSensorNode::setMatchCriterion(
-                  std::any_cast<PickSensorMatchCriterionChoices>(v));
+          nodeCast<VolumePickSensor>(n).X3DPickSensorNode::setMatchCriterion(
+              std::any_cast<PickSensorMatchCriterionChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const VolumePickSensor &>(n)
+          return to_string(nodeCast<const VolumePickSensor>(n)
                                .X3DPickSensorNode::getMatchCriterion());
         },
 
         [](X3DNode &n, const std::string &s) {
           PickSensorMatchCriterionChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<VolumePickSensor &>(n)
-                .X3DPickSensorNode::setMatchCriterion(ev);
+            nodeCast<VolumePickSensor>(n).X3DPickSensorNode::setMatchCriterion(
+                ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getMatchCriterion(),
                   &typeid(PickSensorMatchCriterionChoices)};
         },
@@ -186,11 +184,11 @@ const FieldTable &VolumePickSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const VolumePickSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setMetadata(
+          nodeCast<VolumePickSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -199,9 +197,8 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const VolumePickSensor &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -210,12 +207,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "objectType", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getObjectType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DPickSensorNode::setObjectType(
+          nodeCast<VolumePickSensor>(n).X3DPickSensorNode::setObjectType(
               std::any_cast<MFString>(v));
         },
 
@@ -224,7 +221,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getObjectType(),
                   &typeid(MFString)};
         },
@@ -236,13 +233,13 @@ const FieldTable &VolumePickSensor::fields() const {
         "pickedGeometry",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getPickedGeometry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n)
-              .X3DPickSensorNode::emitPickedGeometry(std::any_cast<MFNode>(v));
+          nodeCast<VolumePickSensor>(n).X3DPickSensorNode::emitPickedGeometry(
+              std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -250,7 +247,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getPickedGeometry(),
                   &typeid(MFNode)};
         },
@@ -262,13 +259,13 @@ const FieldTable &VolumePickSensor::fields() const {
         "pickingGeometry",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getPickingGeometry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n)
-              .X3DPickSensorNode::setPickingGeometry(std::any_cast<SFNode>(v));
+          nodeCast<VolumePickSensor>(n).X3DPickSensorNode::setPickingGeometry(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -276,7 +273,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getPickingGeometry(),
                   &typeid(SFNode)};
         },
@@ -288,12 +285,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "pickTarget",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getPickTarget());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DPickSensorNode::setPickTarget(
+          nodeCast<VolumePickSensor>(n).X3DPickSensorNode::setPickTarget(
               std::any_cast<MFNode>(v));
         },
 
@@ -302,7 +299,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getPickTarget(),
                   &typeid(MFNode)};
         },
@@ -313,12 +310,12 @@ const FieldTable &VolumePickSensor::fields() const {
         "sortOrder", X3DFieldType::SFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const VolumePickSensor &>(n)
+          return std::any(nodeCast<const VolumePickSensor>(n)
                               .X3DPickSensorNode::getSortOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n)
+          nodeCast<VolumePickSensor>(n)
               .X3DPickSensorNode::setSortOrderUnchecked(
                   std::any_cast<SFString>(v));
         },
@@ -328,7 +325,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n)
+          return {&nodeCast<const VolumePickSensor>(n)
                        .X3DPickSensorNode::getSortOrder(),
                   &typeid(SFString)};
         },
@@ -340,11 +337,11 @@ const FieldTable &VolumePickSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getDEF());
+              nodeCast<const VolumePickSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setDEF(
+          nodeCast<VolumePickSensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -353,7 +350,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -364,11 +361,11 @@ const FieldTable &VolumePickSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getUSE());
+              nodeCast<const VolumePickSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setUSE(
+          nodeCast<VolumePickSensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -377,7 +374,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -388,11 +385,11 @@ const FieldTable &VolumePickSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getClass_());
+              nodeCast<const VolumePickSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setClass_(
+          nodeCast<VolumePickSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -401,9 +398,8 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const VolumePickSensor &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -412,12 +408,11 @@ const FieldTable &VolumePickSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const VolumePickSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setId(
+          nodeCast<VolumePickSensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -426,7 +421,7 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const VolumePickSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -437,11 +432,11 @@ const FieldTable &VolumePickSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const VolumePickSensor &>(n).X3DNode::getStyle());
+              nodeCast<const VolumePickSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumePickSensor &>(n).X3DNode::setStyle(
+          nodeCast<VolumePickSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -450,9 +445,8 @@ const FieldTable &VolumePickSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const VolumePickSensor &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const VolumePickSensor>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

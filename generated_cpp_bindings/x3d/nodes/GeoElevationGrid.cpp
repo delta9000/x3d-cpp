@@ -28,11 +28,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoElevationGrid &>(n).getCcw());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getCcw());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setCcwUnchecked(
+          nodeCast<GeoElevationGrid>(n).setCcwUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -41,7 +41,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getCcw(),
+          return {&nodeCast<const GeoElevationGrid>(n).getCcw(),
                   &typeid(SFBool)};
         },
 
@@ -51,12 +51,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "color", X3DFieldType::SFNode, AccessType::InputOutput, "color",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoElevationGrid &>(n).getColor());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setColor(
-              std::any_cast<SFNode>(v));
+          nodeCast<GeoElevationGrid>(n).setColor(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -64,7 +63,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getColor(),
+          return {&nodeCast<const GeoElevationGrid>(n).getColor(),
                   &typeid(SFNode)};
         },
 
@@ -75,11 +74,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getColorPerVertex());
+              nodeCast<const GeoElevationGrid>(n).getColorPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setColorPerVertexUnchecked(
+          nodeCast<GeoElevationGrid>(n).setColorPerVertexUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -88,9 +87,8 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoElevationGrid &>(n).getColorPerVertex(),
-              &typeid(SFBool)};
+          return {&nodeCast<const GeoElevationGrid>(n).getColorPerVertex(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -99,12 +97,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "creaseAngle", X3DFieldType::SFDouble, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getCreaseAngle());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getCreaseAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setCreaseAngleUnchecked(
+          nodeCast<GeoElevationGrid>(n).setCreaseAngleUnchecked(
               std::any_cast<SFDouble>(v));
         },
 
@@ -113,7 +110,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getCreaseAngle(),
+          return {&nodeCast<const GeoElevationGrid>(n).getCreaseAngle(),
                   &typeid(SFDouble)};
         },
 
@@ -124,11 +121,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getGeoGridOrigin());
+              nodeCast<const GeoElevationGrid>(n).getGeoGridOrigin());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setGeoGridOriginUnchecked(
+          nodeCast<GeoElevationGrid>(n).setGeoGridOriginUnchecked(
               std::any_cast<SFVec3d>(v));
         },
 
@@ -137,7 +134,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getGeoGridOrigin(),
+          return {&nodeCast<const GeoElevationGrid>(n).getGeoGridOrigin(),
                   &typeid(SFVec3d)};
         },
 
@@ -148,12 +145,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "geoOrigin",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getGeoOrigin());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getGeoOrigin());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setGeoOriginUnchecked(
+          nodeCast<GeoElevationGrid>(n).setGeoOriginUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -162,7 +158,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getGeoOrigin(),
+          return {&nodeCast<const GeoElevationGrid>(n).getGeoOrigin(),
                   &typeid(SFNode)};
         },
 
@@ -172,12 +168,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getGeoSystem());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getGeoSystem());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setGeoSystemUnchecked(
+          nodeCast<GeoElevationGrid>(n).setGeoSystemUnchecked(
               std::any_cast<MFString>(v));
         },
 
@@ -186,7 +181,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getGeoSystem(),
+          return {&nodeCast<const GeoElevationGrid>(n).getGeoSystem(),
                   &typeid(MFString)};
         },
 
@@ -196,12 +191,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "height", X3DFieldType::MFDouble, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getHeight());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getHeight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setHeightUnchecked(
+          nodeCast<GeoElevationGrid>(n).setHeightUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -210,7 +204,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getHeight(),
+          return {&nodeCast<const GeoElevationGrid>(n).getHeight(),
                   &typeid(MFDouble)};
         },
 
@@ -220,12 +214,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const GeoElevationGrid>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setIS(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -234,7 +227,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getIS(),
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -245,11 +238,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getMetadata());
+              nodeCast<const GeoElevationGrid>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setMetadata(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -258,9 +251,8 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -269,13 +261,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "normal", X3DFieldType::SFNode, AccessType::InputOutput, "normal",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getNormal());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getNormal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setNormal(
-              std::any_cast<SFNode>(v));
+          nodeCast<GeoElevationGrid>(n).setNormal(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -283,7 +273,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getNormal(),
+          return {&nodeCast<const GeoElevationGrid>(n).getNormal(),
                   &typeid(SFNode)};
         },
 
@@ -294,11 +284,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getNormalPerVertex());
+              nodeCast<const GeoElevationGrid>(n).getNormalPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setNormalPerVertexUnchecked(
+          nodeCast<GeoElevationGrid>(n).setNormalPerVertexUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -307,9 +297,8 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoElevationGrid &>(n).getNormalPerVertex(),
-              &typeid(SFBool)};
+          return {&nodeCast<const GeoElevationGrid>(n).getNormalPerVertex(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -320,7 +309,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<GeoElevationGrid &>(n).onSet_height(
+                            nodeCast<GeoElevationGrid>(n).onSet_height(
                                 std::any_cast<MFDouble>(v));
                           },
 
@@ -336,11 +325,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeoElevationGrid &>(n).getSolid());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getSolid());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setSolidUnchecked(
+          nodeCast<GeoElevationGrid>(n).setSolidUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -349,7 +338,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getSolid(),
+          return {&nodeCast<const GeoElevationGrid>(n).getSolid(),
                   &typeid(SFBool)};
         },
 
@@ -359,13 +348,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getTexCoord());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getTexCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setTexCoord(
-              std::any_cast<SFNode>(v));
+          nodeCast<GeoElevationGrid>(n).setTexCoord(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -373,7 +360,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getTexCoord(),
+          return {&nodeCast<const GeoElevationGrid>(n).getTexCoord(),
                   &typeid(SFNode)};
         },
 
@@ -383,12 +370,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "xDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getXDimension());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getXDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setXDimensionUnchecked(
+          nodeCast<GeoElevationGrid>(n).setXDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -397,7 +383,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getXDimension(),
+          return {&nodeCast<const GeoElevationGrid>(n).getXDimension(),
                   &typeid(SFInt32)};
         },
 
@@ -407,12 +393,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "xSpacing", X3DFieldType::SFDouble, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getXSpacing());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getXSpacing());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setXSpacingUnchecked(
+          nodeCast<GeoElevationGrid>(n).setXSpacingUnchecked(
               std::any_cast<SFDouble>(v));
         },
 
@@ -421,7 +406,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getXSpacing(),
+          return {&nodeCast<const GeoElevationGrid>(n).getXSpacing(),
                   &typeid(SFDouble)};
         },
 
@@ -431,12 +416,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "yScale", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getYScale());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getYScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setYScaleUnchecked(
+          nodeCast<GeoElevationGrid>(n).setYScaleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -445,7 +429,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getYScale(),
+          return {&nodeCast<const GeoElevationGrid>(n).getYScale(),
                   &typeid(SFFloat)};
         },
 
@@ -455,12 +439,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "zDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getZDimension());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getZDimension());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setZDimensionUnchecked(
+          nodeCast<GeoElevationGrid>(n).setZDimensionUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -469,7 +452,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getZDimension(),
+          return {&nodeCast<const GeoElevationGrid>(n).getZDimension(),
                   &typeid(SFInt32)};
         },
 
@@ -479,12 +462,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "zSpacing", X3DFieldType::SFDouble, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).getZSpacing());
+          return std::any(nodeCast<const GeoElevationGrid>(n).getZSpacing());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).setZSpacingUnchecked(
+          nodeCast<GeoElevationGrid>(n).setZSpacingUnchecked(
               std::any_cast<SFDouble>(v));
         },
 
@@ -493,7 +475,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).getZSpacing(),
+          return {&nodeCast<const GeoElevationGrid>(n).getZSpacing(),
                   &typeid(SFDouble)};
         },
 
@@ -504,11 +486,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getDEF());
+              nodeCast<const GeoElevationGrid>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setDEF(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -517,7 +499,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -528,11 +510,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getUSE());
+              nodeCast<const GeoElevationGrid>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setUSE(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -541,7 +523,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -552,11 +534,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getClass_());
+              nodeCast<const GeoElevationGrid>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setClass_(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -565,9 +547,8 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -576,12 +557,11 @@ const FieldTable &GeoElevationGrid::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getId());
+          return std::any(nodeCast<const GeoElevationGrid>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setId(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -590,7 +570,7 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getId(),
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -601,11 +581,11 @@ const FieldTable &GeoElevationGrid::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getStyle());
+              nodeCast<const GeoElevationGrid>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoElevationGrid &>(n).X3DNode::setStyle(
+          nodeCast<GeoElevationGrid>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -614,9 +594,8 @@ const FieldTable &GeoElevationGrid::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const GeoElevationGrid &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const GeoElevationGrid>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

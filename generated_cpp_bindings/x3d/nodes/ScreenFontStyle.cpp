@@ -19,12 +19,12 @@ const FieldTable &ScreenFontStyle::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ScreenFontStyle &>(n)
-                              .X3DFontStyleNode::getClass_());
+          return std::any(
+              nodeCast<const ScreenFontStyle>(n).X3DFontStyleNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).X3DFontStyleNode::setClass_(
+          nodeCast<ScreenFontStyle>(n).X3DFontStyleNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -33,9 +33,9 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n)
-                       .X3DFontStyleNode::getClass_(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const ScreenFontStyle>(n).X3DFontStyleNode::getClass_(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -44,12 +44,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "family", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ScreenFontStyle &>(n).getFamily());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getFamily());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setFamily(
-              std::any_cast<MFString>(v));
+          nodeCast<ScreenFontStyle>(n).setFamily(std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -57,7 +56,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getFamily(),
+          return {&nodeCast<const ScreenFontStyle>(n).getFamily(),
                   &typeid(MFString)};
         },
 
@@ -67,13 +66,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "horizontal", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getHorizontal());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getHorizontal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setHorizontal(
-              std::any_cast<SFBool>(v));
+          nodeCast<ScreenFontStyle>(n).setHorizontal(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -81,78 +78,74 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getHorizontal(),
+          return {&nodeCast<const ScreenFontStyle>(n).getHorizontal(),
                   &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"id", X3DFieldType::SFString, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ScreenFontStyle &>(n)
-                                        .X3DFontStyleNode::getId());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ScreenFontStyle>(n).X3DFontStyleNode::getId());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ScreenFontStyle &>(n).X3DFontStyleNode::setId(
-                        std::any_cast<SFString>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ScreenFontStyle>(n).X3DFontStyleNode::setId(
+              std::any_cast<SFString>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ScreenFontStyle &>(n)
-                                 .X3DFontStyleNode::getId(),
-                            &typeid(SFString)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ScreenFontStyle>(n).X3DFontStyleNode::getId(),
+                  &typeid(SFString)};
+        },
 
-                  X3DVersion{4, 0}});
+        X3DVersion{4, 0}});
 
-    t.push_back(
-        FieldInfo{"IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
+    t.push_back(FieldInfo{
+        "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ScreenFontStyle &>(n)
-                                        .X3DFontStyleNode::getIS());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ScreenFontStyle>(n).X3DFontStyleNode::getIS());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ScreenFontStyle &>(n).X3DFontStyleNode::setIS(
-                        std::any_cast<SFNode>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ScreenFontStyle>(n).X3DFontStyleNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ScreenFontStyle &>(n)
-                                 .X3DFontStyleNode::getIS(),
-                            &typeid(SFNode)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ScreenFontStyle>(n).X3DFontStyleNode::getIS(),
+                  &typeid(SFNode)};
+        },
 
-                  X3DVersion{3, 2}});
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "justify", X3DFieldType::MFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getJustify());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getJustify());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setJustify(
+          nodeCast<ScreenFontStyle>(n).setJustify(
               std::any_cast<std::vector<JustifyChoices>>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          const auto &vec =
-              dynamic_cast<const ScreenFontStyle &>(n).getJustify();
+          const auto &vec = nodeCast<const ScreenFontStyle>(n).getJustify();
           std::string out;
           for (std::size_t i = 0; i < vec.size(); ++i) {
             if (i)
@@ -169,13 +162,13 @@ const FieldTable &ScreenFontStyle::fields() const {
             if (from_string(tok, ev))
               vec.push_back(ev);
           }
-          dynamic_cast<ScreenFontStyle &>(n).setJustify(std::move(vec));
+          nodeCast<ScreenFontStyle>(n).setJustify(std::move(vec));
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getJustify(),
+          return {&nodeCast<const ScreenFontStyle>(n).getJustify(),
                   &typeid(std::vector<JustifyChoices>)};
         },
 
@@ -186,13 +179,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "language", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getLanguage());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getLanguage());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setLanguage(
-              std::any_cast<SFString>(v));
+          nodeCast<ScreenFontStyle>(n).setLanguage(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -200,7 +191,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getLanguage(),
+          return {&nodeCast<const ScreenFontStyle>(n).getLanguage(),
                   &typeid(SFString)};
         },
 
@@ -210,13 +201,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "leftToRight", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getLeftToRight());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getLeftToRight());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setLeftToRight(
-              std::any_cast<SFBool>(v));
+          nodeCast<ScreenFontStyle>(n).setLeftToRight(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -224,7 +213,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getLeftToRight(),
+          return {&nodeCast<const ScreenFontStyle>(n).getLeftToRight(),
                   &typeid(SFBool)};
         },
 
@@ -234,12 +223,12 @@ const FieldTable &ScreenFontStyle::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ScreenFontStyle &>(n)
+          return std::any(nodeCast<const ScreenFontStyle>(n)
                               .X3DFontStyleNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).X3DFontStyleNode::setMetadata(
+          nodeCast<ScreenFontStyle>(n).X3DFontStyleNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -248,7 +237,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n)
+          return {&nodeCast<const ScreenFontStyle>(n)
                        .X3DFontStyleNode::getMetadata(),
                   &typeid(SFNode)};
         },
@@ -259,12 +248,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "pointSize", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getPointSize());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getPointSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setPointSizeUnchecked(
+          nodeCast<ScreenFontStyle>(n).setPointSizeUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -273,7 +261,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getPointSize(),
+          return {&nodeCast<const ScreenFontStyle>(n).getPointSize(),
                   &typeid(SFFloat)};
         },
 
@@ -283,12 +271,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "spacing", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getSpacing());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getSpacing());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setSpacingUnchecked(
+          nodeCast<ScreenFontStyle>(n).setSpacingUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -297,7 +284,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getSpacing(),
+          return {&nodeCast<const ScreenFontStyle>(n).getSpacing(),
                   &typeid(SFFloat)};
         },
 
@@ -307,28 +294,28 @@ const FieldTable &ScreenFontStyle::fields() const {
         "style", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ScreenFontStyle &>(n).getStyle());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setStyle(
+          nodeCast<ScreenFontStyle>(n).setStyle(
               std::any_cast<FontStyleChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const ScreenFontStyle &>(n).getStyle());
+          return to_string(nodeCast<const ScreenFontStyle>(n).getStyle());
         },
 
         [](X3DNode &n, const std::string &s) {
           FontStyleChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<ScreenFontStyle &>(n).setStyle(ev);
+            nodeCast<ScreenFontStyle>(n).setStyle(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getStyle(),
+          return {&nodeCast<const ScreenFontStyle>(n).getStyle(),
                   &typeid(FontStyleChoices)};
         },
 
@@ -339,13 +326,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "topToBottom", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).getTopToBottom());
+          return std::any(nodeCast<const ScreenFontStyle>(n).getTopToBottom());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setTopToBottom(
-              std::any_cast<SFBool>(v));
+          nodeCast<ScreenFontStyle>(n).setTopToBottom(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -353,7 +338,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).getTopToBottom(),
+          return {&nodeCast<const ScreenFontStyle>(n).getTopToBottom(),
                   &typeid(SFBool)};
         },
 
@@ -363,12 +348,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ScreenFontStyle>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).X3DNode::setDEF(
+          nodeCast<ScreenFontStyle>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -377,7 +361,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ScreenFontStyle>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -387,12 +371,11 @@ const FieldTable &ScreenFontStyle::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ScreenFontStyle &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ScreenFontStyle>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).X3DNode::setUSE(
+          nodeCast<ScreenFontStyle>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -401,7 +384,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ScreenFontStyle &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ScreenFontStyle>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 

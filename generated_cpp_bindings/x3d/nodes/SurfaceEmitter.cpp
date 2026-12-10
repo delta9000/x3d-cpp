@@ -21,13 +21,11 @@ const FieldTable &SurfaceEmitter::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const SurfaceEmitter>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<SurfaceEmitter>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -35,48 +33,47 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getIS(),
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"mass", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "mass", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const SurfaceEmitter &>(n)
-                                        .X3DParticleEmitterNode::getMass());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const SurfaceEmitter>(n)
+                              .X3DParticleEmitterNode::getMass());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<SurfaceEmitter &>(n)
-                        .X3DParticleEmitterNode::setMassUnchecked(
-                            std::any_cast<SFFloat>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<SurfaceEmitter>(n).X3DParticleEmitterNode::setMassUnchecked(
+              std::any_cast<SFFloat>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const SurfaceEmitter &>(n)
-                                 .X3DParticleEmitterNode::getMass(),
-                            &typeid(SFFloat)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const SurfaceEmitter>(n)
+                       .X3DParticleEmitterNode::getMass(),
+                  &typeid(SFFloat)};
+        },
 
-                  X3DVersion{3, 2}});
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getMetadata());
+              nodeCast<const SurfaceEmitter>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setMetadata(
+          nodeCast<SurfaceEmitter>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -85,50 +82,23 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "on", X3DFieldType::SFBool, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SurfaceEmitter &>(n)
-                              .X3DParticleEmitterNode::getOn());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DParticleEmitterNode::setOn(
-              std::any_cast<SFBool>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n)
-                       .X3DParticleEmitterNode::getOn(),
-                  &typeid(SFBool)};
-        },
-
-        X3DVersion{4, 0}});
-
     t.push_back(
-        FieldInfo{"speed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+        FieldInfo{"on", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const SurfaceEmitter &>(n)
-                                        .X3DParticleEmitterNode::getSpeed());
+                    return std::any(nodeCast<const SurfaceEmitter>(n)
+                                        .X3DParticleEmitterNode::getOn());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<SurfaceEmitter &>(n)
-                        .X3DParticleEmitterNode::setSpeedUnchecked(
-                            std::any_cast<SFFloat>(v));
+                    nodeCast<SurfaceEmitter>(n).X3DParticleEmitterNode::setOn(
+                        std::any_cast<SFBool>(v));
                   },
 
                   nullptr, nullptr
@@ -136,22 +106,47 @@ const FieldTable &SurfaceEmitter::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const SurfaceEmitter &>(n)
-                                 .X3DParticleEmitterNode::getSpeed(),
-                            &typeid(SFFloat)};
+                    return {&nodeCast<const SurfaceEmitter>(n)
+                                 .X3DParticleEmitterNode::getOn(),
+                            &typeid(SFBool)};
                   },
 
-                  X3DVersion{3, 2}});
+                  X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "speed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const SurfaceEmitter>(n)
+                              .X3DParticleEmitterNode::getSpeed());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<SurfaceEmitter>(n).X3DParticleEmitterNode::setSpeedUnchecked(
+              std::any_cast<SFFloat>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const SurfaceEmitter>(n)
+                       .X3DParticleEmitterNode::getSpeed(),
+                  &typeid(SFFloat)};
+        },
+
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "surface", X3DFieldType::SFNode, AccessType::InitializeOnly, "surface",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SurfaceEmitter &>(n).getSurface());
+          return std::any(nodeCast<const SurfaceEmitter>(n).getSurface());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).setSurfaceUnchecked(
+          nodeCast<SurfaceEmitter>(n).setSurfaceUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -160,7 +155,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).getSurface(),
+          return {&nodeCast<const SurfaceEmitter>(n).getSurface(),
                   &typeid(SFNode)};
         },
 
@@ -170,12 +165,12 @@ const FieldTable &SurfaceEmitter::fields() const {
         "surfaceArea", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SurfaceEmitter &>(n)
+          return std::any(nodeCast<const SurfaceEmitter>(n)
                               .X3DParticleEmitterNode::getSurfaceArea());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n)
+          nodeCast<SurfaceEmitter>(n)
               .X3DParticleEmitterNode::setSurfaceAreaUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -185,7 +180,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n)
+          return {&nodeCast<const SurfaceEmitter>(n)
                        .X3DParticleEmitterNode::getSurfaceArea(),
                   &typeid(SFFloat)};
         },
@@ -196,12 +191,12 @@ const FieldTable &SurfaceEmitter::fields() const {
         "variation", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SurfaceEmitter &>(n)
+          return std::any(nodeCast<const SurfaceEmitter>(n)
                               .X3DParticleEmitterNode::getVariation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n)
+          nodeCast<SurfaceEmitter>(n)
               .X3DParticleEmitterNode::setVariationUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -211,7 +206,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n)
+          return {&nodeCast<const SurfaceEmitter>(n)
                        .X3DParticleEmitterNode::getVariation(),
                   &typeid(SFFloat)};
         },
@@ -222,12 +217,11 @@ const FieldTable &SurfaceEmitter::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const SurfaceEmitter>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setDEF(
+          nodeCast<SurfaceEmitter>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -236,7 +230,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -246,12 +240,11 @@ const FieldTable &SurfaceEmitter::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const SurfaceEmitter>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setUSE(
+          nodeCast<SurfaceEmitter>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -260,7 +253,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -271,11 +264,11 @@ const FieldTable &SurfaceEmitter::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getClass_());
+              nodeCast<const SurfaceEmitter>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setClass_(
+          nodeCast<SurfaceEmitter>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -284,7 +277,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -294,12 +287,11 @@ const FieldTable &SurfaceEmitter::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getId());
+          return std::any(nodeCast<const SurfaceEmitter>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setId(
+          nodeCast<SurfaceEmitter>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -308,7 +300,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getId(),
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -319,11 +311,11 @@ const FieldTable &SurfaceEmitter::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getStyle());
+              nodeCast<const SurfaceEmitter>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SurfaceEmitter &>(n).X3DNode::setStyle(
+          nodeCast<SurfaceEmitter>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -332,7 +324,7 @@ const FieldTable &SurfaceEmitter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SurfaceEmitter &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const SurfaceEmitter>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

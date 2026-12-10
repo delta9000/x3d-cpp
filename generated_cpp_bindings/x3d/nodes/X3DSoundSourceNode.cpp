@@ -21,13 +21,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::setDescription(std::any_cast<SFString>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::setDescription(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -35,7 +35,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -46,13 +46,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getElapsedTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::emitElapsedTime(std::any_cast<SFTime>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::emitElapsedTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -60,7 +60,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getElapsedTime(),
                   &typeid(SFTime)};
         },
@@ -71,13 +71,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).getEnabled());
+          return std::any(nodeCast<const X3DSoundSourceNode>(n).getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).setEnabled(
-              std::any_cast<SFBool>(v));
+          nodeCast<X3DSoundSourceNode>(n).setEnabled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -85,7 +83,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n).getEnabled(),
+          return {&nodeCast<const X3DSoundSourceNode>(n).getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -95,13 +93,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).getGain());
+          return std::any(nodeCast<const X3DSoundSourceNode>(n).getGain());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).setGain(
-              std::any_cast<SFFloat>(v));
+          nodeCast<X3DSoundSourceNode>(n).setGain(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -109,7 +105,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n).getGain(),
+          return {&nodeCast<const X3DSoundSourceNode>(n).getGain(),
                   &typeid(SFFloat)};
         },
 
@@ -120,11 +116,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getIS());
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setIS(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -133,7 +129,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getIS(),
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -143,13 +139,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::emitIsActive(std::any_cast<SFBool>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -157,7 +153,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -168,13 +164,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getIsPaused());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::emitIsPaused(std::any_cast<SFBool>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::emitIsPaused(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -182,7 +178,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getIsPaused(),
                   &typeid(SFBool)};
         },
@@ -193,12 +189,12 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -207,8 +203,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -218,13 +213,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getPauseTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::setPauseTime(std::any_cast<SFTime>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::setPauseTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -232,7 +227,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getPauseTime(),
                   &typeid(SFTime)};
         },
@@ -243,13 +238,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getResumeTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::setResumeTime(std::any_cast<SFTime>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::setResumeTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -257,7 +252,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getResumeTime(),
                   &typeid(SFTime)};
         },
@@ -268,13 +263,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getStartTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::setStartTime(std::any_cast<SFTime>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::setStartTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -282,7 +277,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getStartTime(),
                   &typeid(SFTime)};
         },
@@ -293,13 +288,13 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DSoundSourceNode &>(n)
+          return std::any(nodeCast<const X3DSoundSourceNode>(n)
                               .X3DTimeDependentNode::getStopTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n)
-              .X3DTimeDependentNode::setStopTime(std::any_cast<SFTime>(v));
+          nodeCast<X3DSoundSourceNode>(n).X3DTimeDependentNode::setStopTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -307,7 +302,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n)
+          return {&nodeCast<const X3DSoundSourceNode>(n)
                        .X3DTimeDependentNode::getStopTime(),
                   &typeid(SFTime)};
         },
@@ -319,11 +314,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getDEF());
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -332,9 +327,8 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -344,11 +338,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getUSE());
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -357,9 +351,8 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -369,11 +362,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getClass_());
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -382,9 +375,8 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -394,11 +386,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getId());
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setId(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -407,7 +399,7 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getId(),
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -418,11 +410,11 @@ const FieldTable &X3DSoundSourceNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getStyle());
+              nodeCast<const X3DSoundSourceNode>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DSoundSourceNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DSoundSourceNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -431,9 +423,8 @@ const FieldTable &X3DSoundSourceNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DSoundSourceNode &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DSoundSourceNode>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

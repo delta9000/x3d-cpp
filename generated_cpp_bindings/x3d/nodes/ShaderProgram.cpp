@@ -21,13 +21,13 @@ const FieldTable &ShaderProgram::fields() const {
         "autoRefresh", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ShaderProgram &>(n)
-                              .X3DUrlObject::getAutoRefresh());
+          return std::any(
+              nodeCast<const ShaderProgram>(n).X3DUrlObject::getAutoRefresh());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n)
-              .X3DUrlObject::setAutoRefreshUnchecked(std::any_cast<SFTime>(v));
+          nodeCast<ShaderProgram>(n).X3DUrlObject::setAutoRefreshUnchecked(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -35,9 +35,9 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n)
-                       .X3DUrlObject::getAutoRefresh(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const ShaderProgram>(n).X3DUrlObject::getAutoRefresh(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{4, 0}});
@@ -47,12 +47,12 @@ const FieldTable &ShaderProgram::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ShaderProgram &>(n)
+          return std::any(nodeCast<const ShaderProgram>(n)
                               .X3DUrlObject::getAutoRefreshTimeLimit());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n)
+          nodeCast<ShaderProgram>(n)
               .X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
                   std::any_cast<SFTime>(v));
         },
@@ -62,7 +62,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n)
+          return {&nodeCast<const ShaderProgram>(n)
                        .X3DUrlObject::getAutoRefreshTimeLimit(),
                   &typeid(SFTime)};
         },
@@ -73,12 +73,12 @@ const FieldTable &ShaderProgram::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ShaderProgram &>(n)
-                              .X3DUrlObject::getDescription());
+          return std::any(
+              nodeCast<const ShaderProgram>(n).X3DUrlObject::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DUrlObject::setDescription(
+          nodeCast<ShaderProgram>(n).X3DUrlObject::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -87,9 +87,9 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n)
-                       .X3DUrlObject::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const ShaderProgram>(n).X3DUrlObject::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -98,11 +98,11 @@ const FieldTable &ShaderProgram::fields() const {
         "field", X3DFieldType::MFNode, AccessType::InputOutput, "field",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ShaderProgram &>(n).getField());
+          return std::any(nodeCast<const ShaderProgram>(n).getField());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).setField(std::any_cast<MFNode>(v));
+          nodeCast<ShaderProgram>(n).setField(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -110,7 +110,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).getField(),
+          return {&nodeCast<const ShaderProgram>(n).getField(),
                   &typeid(MFNode)};
         },
 
@@ -120,13 +120,11 @@ const FieldTable &ShaderProgram::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ShaderProgram>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ShaderProgram>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -134,7 +132,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -145,11 +143,11 @@ const FieldTable &ShaderProgram::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DUrlObject::getLoad());
+              nodeCast<const ShaderProgram>(n).X3DUrlObject::getLoad());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DUrlObject::setLoad(
+          nodeCast<ShaderProgram>(n).X3DUrlObject::setLoad(
               std::any_cast<SFBool>(v));
         },
 
@@ -158,9 +156,8 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ShaderProgram &>(n).X3DUrlObject::getLoad(),
-              &typeid(SFBool)};
+          return {&nodeCast<const ShaderProgram>(n).X3DUrlObject::getLoad(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -170,11 +167,11 @@ const FieldTable &ShaderProgram::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getMetadata());
+              nodeCast<const ShaderProgram>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setMetadata(
+          nodeCast<ShaderProgram>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -183,9 +180,8 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ShaderProgram &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -194,13 +190,11 @@ const FieldTable &ShaderProgram::fields() const {
         "sourceCode", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ShaderProgram &>(n).getSourceCode());
+          return std::any(nodeCast<const ShaderProgram>(n).getSourceCode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).setSourceCode(
-              std::any_cast<SFString>(v));
+          nodeCast<ShaderProgram>(n).setSourceCode(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -208,7 +202,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).getSourceCode(),
+          return {&nodeCast<const ShaderProgram>(n).getSourceCode(),
                   &typeid(SFString)};
         },
 
@@ -218,11 +212,11 @@ const FieldTable &ShaderProgram::fields() const {
         "type", X3DFieldType::SFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ShaderProgram &>(n).getType());
+          return std::any(nodeCast<const ShaderProgram>(n).getType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).setTypeUnchecked(
+          nodeCast<ShaderProgram>(n).setTypeUnchecked(
               std::any_cast<SFString>(v));
         },
 
@@ -231,7 +225,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).getType(),
+          return {&nodeCast<const ShaderProgram>(n).getType(),
                   &typeid(SFString)};
         },
 
@@ -242,11 +236,11 @@ const FieldTable &ShaderProgram::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DUrlObject::getUrl());
+              nodeCast<const ShaderProgram>(n).X3DUrlObject::getUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DUrlObject::setUrl(
+          nodeCast<ShaderProgram>(n).X3DUrlObject::setUrl(
               std::any_cast<MFString>(v));
         },
 
@@ -255,9 +249,8 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ShaderProgram &>(n).X3DUrlObject::getUrl(),
-              &typeid(MFString)};
+          return {&nodeCast<const ShaderProgram>(n).X3DUrlObject::getUrl(),
+                  &typeid(MFString)};
         },
 
         X3DVersion{3, 1}});
@@ -266,12 +259,11 @@ const FieldTable &ShaderProgram::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ShaderProgram>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setDEF(
+          nodeCast<ShaderProgram>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -280,7 +272,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -290,12 +282,11 @@ const FieldTable &ShaderProgram::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ShaderProgram>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setUSE(
+          nodeCast<ShaderProgram>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -304,7 +295,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -315,11 +306,11 @@ const FieldTable &ShaderProgram::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getClass_());
+              nodeCast<const ShaderProgram>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setClass_(
+          nodeCast<ShaderProgram>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -328,7 +319,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -338,13 +329,11 @@ const FieldTable &ShaderProgram::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ShaderProgram>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<ShaderProgram>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -352,7 +341,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).X3DNode::getId(),
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -362,12 +351,11 @@ const FieldTable &ShaderProgram::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ShaderProgram &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const ShaderProgram>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ShaderProgram &>(n).X3DNode::setStyle(
+          nodeCast<ShaderProgram>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -376,7 +364,7 @@ const FieldTable &ShaderProgram::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ShaderProgram &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ShaderProgram>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

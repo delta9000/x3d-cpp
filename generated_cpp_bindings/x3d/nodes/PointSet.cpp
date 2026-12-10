@@ -27,11 +27,11 @@ const FieldTable &PointSet::fields() const {
         "attrib", X3DFieldType::MFNode, AccessType::InputOutput, "attrib",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).getAttrib());
+          return std::any(nodeCast<const PointSet>(n).getAttrib());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).setAttrib(std::any_cast<MFNode>(v));
+          nodeCast<PointSet>(n).setAttrib(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -39,8 +39,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).getAttrib(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const PointSet>(n).getAttrib(), &typeid(MFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -49,11 +48,11 @@ const FieldTable &PointSet::fields() const {
         "color", X3DFieldType::SFNode, AccessType::InputOutput, "color",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).getColor());
+          return std::any(nodeCast<const PointSet>(n).getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).setColor(std::any_cast<SFNode>(v));
+          nodeCast<PointSet>(n).setColor(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -61,8 +60,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).getColor(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const PointSet>(n).getColor(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -71,11 +69,11 @@ const FieldTable &PointSet::fields() const {
         "coord", X3DFieldType::SFNode, AccessType::InputOutput, "coord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).getCoord());
+          return std::any(nodeCast<const PointSet>(n).getCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).setCoord(std::any_cast<SFNode>(v));
+          nodeCast<PointSet>(n).setCoord(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -83,8 +81,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).getCoord(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const PointSet>(n).getCoord(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -93,11 +90,11 @@ const FieldTable &PointSet::fields() const {
         "fogCoord", X3DFieldType::SFNode, AccessType::InputOutput, "fogCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).getFogCoord());
+          return std::any(nodeCast<const PointSet>(n).getFogCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).setFogCoord(std::any_cast<SFNode>(v));
+          nodeCast<PointSet>(n).setFogCoord(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -105,8 +102,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).getFogCoord(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const PointSet>(n).getFogCoord(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -115,11 +111,11 @@ const FieldTable &PointSet::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<PointSet>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -127,7 +123,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getIS(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -137,13 +133,11 @@ const FieldTable &PointSet::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PointSet &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<PointSet>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -151,7 +145,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -161,11 +155,11 @@ const FieldTable &PointSet::fields() const {
         "normal", X3DFieldType::SFNode, AccessType::InputOutput, "normal",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).getNormal());
+          return std::any(nodeCast<const PointSet>(n).getNormal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).setNormal(std::any_cast<SFNode>(v));
+          nodeCast<PointSet>(n).setNormal(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -173,8 +167,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).getNormal(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const PointSet>(n).getNormal(), &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -183,12 +176,11 @@ const FieldTable &PointSet::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<PointSet>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -196,7 +188,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -206,12 +198,11 @@ const FieldTable &PointSet::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<PointSet>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -219,7 +210,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -229,13 +220,11 @@ const FieldTable &PointSet::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PointSet &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<PointSet>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -243,7 +232,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -253,12 +242,11 @@ const FieldTable &PointSet::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PointSet &>(n).X3DNode::getId());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<PointSet>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -266,7 +254,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getId(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -276,13 +264,11 @@ const FieldTable &PointSet::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PointSet &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const PointSet>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PointSet &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<PointSet>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -290,7 +276,7 @@ const FieldTable &PointSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PointSet &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const PointSet>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

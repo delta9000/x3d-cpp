@@ -202,6 +202,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   // one ordering here that is real: attachStandardRuntime walks the scene the
   // buildSceneGraph pass just sanitized, and a System added after the first
   // tick() misses that tick's update.
+  const detail::SceneNodeListScope nodeList(doc_.scene, ctx_); // one scene walk for every attach
   if (options.standardRuntime) {
     auto resolver = std::move(options.protoResolver);
     if (!resolver && options.assetResolver)

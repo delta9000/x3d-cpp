@@ -103,7 +103,8 @@ public:
   void update(double now, X3DExecutionContext &ctx) override {
     (void)now;
     for (auto &[node, last] : lodLevel_) {
-      if (dynamic_cast<const x3d::nodes::GeoLOD *>(node) != nullptr) {
+      const std::uint32_t kind = nodeKind(node);
+      if (kind & kKindGeoLOD) {
         // URL-backed GeoLODs are driven by InlineRuntimeSystem, which waits for
         // the requested tile set before changing the displayed level.
         if (!geombounds::getField<MFString>(*node, "rootUrl", {}).empty() ||
@@ -124,12 +125,13 @@ public:
         }
         continue;
       }
-      const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
-      if (!lod || lod->getForceTransitions()) continue;
+      if (!(kind & kKindLOD)) continue;
+      const auto *lod = &x3d::core::nodeCast<const x3d::nodes::LOD>(*node);
+      if (lod->getForceTransitions()) continue;
       // The node announces its primary placement. Read the current ancestor
       // fields during the cascade, before the cached world matrices propagate.
       const Mat4 world = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node)
-                                                         : ctx.worldTransformAny(node);
+                                                         : ctx.worldTransformTracked(node);
       const int lvl = lodChildIndex(*lod, world, ctx.cameraWorldPosition(ctx.layerOf(node)));
       if (lvl < 0) {
         last = -1; // No child is activated.

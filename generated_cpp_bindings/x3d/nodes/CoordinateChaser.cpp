@@ -21,13 +21,13 @@ const FieldTable &CoordinateChaser::fields() const {
         "duration", X3DFieldType::SFTime, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CoordinateChaser &>(n)
-                              .X3DChaserNode::getDuration());
+          return std::any(
+              nodeCast<const CoordinateChaser>(n).X3DChaserNode::getDuration());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n)
-              .X3DChaserNode::setDurationUnchecked(std::any_cast<SFTime>(v));
+          nodeCast<CoordinateChaser>(n).X3DChaserNode::setDurationUnchecked(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -35,9 +35,9 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n)
-                       .X3DChaserNode::getDuration(),
-                  &typeid(SFTime)};
+          return {
+              &nodeCast<const CoordinateChaser>(n).X3DChaserNode::getDuration(),
+              &typeid(SFTime)};
         },
 
         X3DVersion{3, 3}});
@@ -47,12 +47,12 @@ const FieldTable &CoordinateChaser::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CoordinateChaser &>(n)
-                              .getInitialDestination());
+          return std::any(
+              nodeCast<const CoordinateChaser>(n).getInitialDestination());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).setInitialDestinationUnchecked(
+          nodeCast<CoordinateChaser>(n).setInitialDestinationUnchecked(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -61,8 +61,7 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n)
-                       .getInitialDestination(),
+          return {&nodeCast<const CoordinateChaser>(n).getInitialDestination(),
                   &typeid(MFVec3f)};
         },
 
@@ -73,11 +72,11 @@ const FieldTable &CoordinateChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).getInitialValue());
+              nodeCast<const CoordinateChaser>(n).getInitialValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).setInitialValueUnchecked(
+          nodeCast<CoordinateChaser>(n).setInitialValueUnchecked(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -86,7 +85,7 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n).getInitialValue(),
+          return {&nodeCast<const CoordinateChaser>(n).getInitialValue(),
                   &typeid(MFVec3f)};
         },
 
@@ -96,12 +95,11 @@ const FieldTable &CoordinateChaser::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const CoordinateChaser>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setIS(
+          nodeCast<CoordinateChaser>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -110,47 +108,47 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n).X3DNode::getIS(),
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
 
-    t.push_back(FieldInfo{
-        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CoordinateChaser &>(n)
-                              .X3DFollowerNode::getIsActive());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const CoordinateChaser>(n)
+                                        .X3DFollowerNode::getIsActive());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DFollowerNode::emitIsActive(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<CoordinateChaser>(n).X3DFollowerNode::emitIsActive(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n)
-                       .X3DFollowerNode::getIsActive(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const CoordinateChaser>(n)
+                                 .X3DFollowerNode::getIsActive(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 3}});
+                  X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getMetadata());
+              nodeCast<const CoordinateChaser>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setMetadata(
+          nodeCast<CoordinateChaser>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -159,38 +157,19 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CoordinateChaser &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
 
-    t.push_back(FieldInfo{
-        "set_destination", X3DFieldType::MFVec3f, AccessType::InputOnly, "",
-
-        nullptr,
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).onSet_destination(
-              std::any_cast<MFVec3f>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        nullptr,
-
-        X3DVersion{3, 3}});
-
-    t.push_back(FieldInfo{"set_value", X3DFieldType::MFVec3f,
+    t.push_back(FieldInfo{"set_destination", X3DFieldType::MFVec3f,
                           AccessType::InputOnly, "",
 
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<CoordinateChaser &>(n).onSet_value(
+                            nodeCast<CoordinateChaser>(n).onSet_destination(
                                 std::any_cast<MFVec3f>(v));
                           },
 
@@ -203,15 +182,32 @@ const FieldTable &CoordinateChaser::fields() const {
                           X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
+        "set_value", X3DFieldType::MFVec3f, AccessType::InputOnly, "",
+
+        nullptr,
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<CoordinateChaser>(n).onSet_value(std::any_cast<MFVec3f>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        nullptr,
+
+        X3DVersion{3, 3}});
+
+    t.push_back(FieldInfo{
         "value_changed", X3DFieldType::MFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).getValue_changed());
+              nodeCast<const CoordinateChaser>(n).getValue_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).emitValue_changed(
+          nodeCast<CoordinateChaser>(n).emitValue_changed(
               std::any_cast<MFVec3f>(v));
         },
 
@@ -220,7 +216,7 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n).getValue_changed(),
+          return {&nodeCast<const CoordinateChaser>(n).getValue_changed(),
                   &typeid(MFVec3f)};
         },
 
@@ -231,11 +227,11 @@ const FieldTable &CoordinateChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getDEF());
+              nodeCast<const CoordinateChaser>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setDEF(
+          nodeCast<CoordinateChaser>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -244,7 +240,7 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -255,11 +251,11 @@ const FieldTable &CoordinateChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getUSE());
+              nodeCast<const CoordinateChaser>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setUSE(
+          nodeCast<CoordinateChaser>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -268,7 +264,7 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -279,11 +275,11 @@ const FieldTable &CoordinateChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getClass_());
+              nodeCast<const CoordinateChaser>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setClass_(
+          nodeCast<CoordinateChaser>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -292,9 +288,8 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CoordinateChaser &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -303,12 +298,11 @@ const FieldTable &CoordinateChaser::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getId());
+          return std::any(nodeCast<const CoordinateChaser>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setId(
+          nodeCast<CoordinateChaser>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -317,7 +311,7 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CoordinateChaser &>(n).X3DNode::getId(),
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -328,11 +322,11 @@ const FieldTable &CoordinateChaser::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CoordinateChaser &>(n).X3DNode::getStyle());
+              nodeCast<const CoordinateChaser>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CoordinateChaser &>(n).X3DNode::setStyle(
+          nodeCast<CoordinateChaser>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -341,9 +335,8 @@ const FieldTable &CoordinateChaser::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CoordinateChaser &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const CoordinateChaser>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

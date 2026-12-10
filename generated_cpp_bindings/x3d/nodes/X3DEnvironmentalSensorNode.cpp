@@ -23,13 +23,13 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return std::any(nodeCast<const X3DEnvironmentalSensorNode>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n)
-              .X3DSensorNode::setDescription(std::any_cast<SFString>(v));
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DSensorNode::setDescription(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -37,7 +37,7 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -48,13 +48,13 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return std::any(nodeCast<const X3DEnvironmentalSensorNode>(n)
                               .X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n)
-              .X3DSensorNode::setEnabled(std::any_cast<SFBool>(v));
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DSensorNode::setEnabled(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -62,7 +62,7 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n)
                        .X3DSensorNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -73,12 +73,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                              .X3DNode::getIS());
+          return std::any(
+              nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setIS(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -87,9 +87,9 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                       .X3DNode::getIS(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getIS(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -98,13 +98,13 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return std::any(nodeCast<const X3DEnvironmentalSensorNode>(n)
                               .X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n)
-              .X3DSensorNode::emitIsActive(std::any_cast<SFBool>(v));
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DSensorNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -112,7 +112,7 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n)
                        .X3DSensorNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -123,12 +123,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return std::any(nodeCast<const X3DEnvironmentalSensorNode>(n)
                               .X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -137,7 +137,7 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n)
                        .X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
@@ -149,11 +149,11 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DEnvironmentalSensorNode &>(n).getSize());
+              nodeCast<const X3DEnvironmentalSensorNode>(n).getSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).setSizeUnchecked(
+          nodeCast<X3DEnvironmentalSensorNode>(n).setSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -162,9 +162,8 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DEnvironmentalSensorNode &>(n).getSize(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n).getSize(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -173,12 +172,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -187,9 +186,9 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                       .X3DNode::getDEF(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getDEF(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -198,12 +197,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -212,9 +211,9 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                       .X3DNode::getUSE(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getUSE(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -223,12 +222,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return std::any(nodeCast<const X3DEnvironmentalSensorNode>(n)
                               .X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -237,7 +236,7 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n)
                        .X3DNode::getClass_(),
                   &typeid(SFString)};
         },
@@ -248,12 +247,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                              .X3DNode::getId());
+          return std::any(
+              nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setId(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -262,9 +261,9 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
-                       .X3DNode::getId(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DEnvironmentalSensorNode>(n).X3DNode::getId(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -273,12 +272,12 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return std::any(nodeCast<const X3DEnvironmentalSensorNode>(n)
                               .X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DEnvironmentalSensorNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DEnvironmentalSensorNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -287,7 +286,7 @@ const FieldTable &X3DEnvironmentalSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DEnvironmentalSensorNode &>(n)
+          return {&nodeCast<const X3DEnvironmentalSensorNode>(n)
                        .X3DNode::getStyle(),
                   &typeid(SFString)};
         },

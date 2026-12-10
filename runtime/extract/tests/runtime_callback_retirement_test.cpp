@@ -488,11 +488,13 @@ TEST_CASE("Runtime retirement: low-level teardown never traverses released node 
     context->buildSceneGraph(scene);
     attachStandardRuntime(scene, *context);
   }
-  // No further runtime calls are permitted once low-level scene storage dies.
-  // Teardown itself needs no node traversal and the weak leases retain neither.
+  // The context owns the nodes its systems enrolled until it detaches them,
+  // so teardown after the Scene is gone never meets freed node storage.
+  CHECK_FALSE(weakViewpoint.expired());
+  CHECK_FALSE(weakFollower.expired());
+  CHECK_NOTHROW(context.reset());
   CHECK(weakViewpoint.expired());
   CHECK(weakFollower.expired());
-  CHECK_NOTHROW(context.reset());
 }
 
 namespace {

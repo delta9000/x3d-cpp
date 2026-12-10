@@ -19,12 +19,11 @@ const FieldTable &BallJoint::fields() const {
         "anchorPoint", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BallJoint &>(n).getAnchorPoint());
+          return std::any(nodeCast<const BallJoint>(n).getAnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).setAnchorPoint(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<BallJoint>(n).setAnchorPoint(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -32,7 +31,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).getAnchorPoint(),
+          return {&nodeCast<const BallJoint>(n).getAnchorPoint(),
                   &typeid(SFVec3f)};
         },
 
@@ -43,11 +42,11 @@ const FieldTable &BallJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BallJoint &>(n).X3DRigidJointNode::getBody1());
+              nodeCast<const BallJoint>(n).X3DRigidJointNode::getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DRigidJointNode::setBody1(
+          nodeCast<BallJoint>(n).X3DRigidJointNode::setBody1(
               std::any_cast<SFNode>(v));
         },
 
@@ -56,9 +55,8 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const BallJoint &>(n).X3DRigidJointNode::getBody1(),
-              &typeid(SFNode)};
+          return {&nodeCast<const BallJoint>(n).X3DRigidJointNode::getBody1(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -67,12 +65,11 @@ const FieldTable &BallJoint::fields() const {
         "body1AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BallJoint &>(n).getBody1AnchorPoint());
+          return std::any(nodeCast<const BallJoint>(n).getBody1AnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).emitBody1AnchorPoint(
+          nodeCast<BallJoint>(n).emitBody1AnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -81,7 +78,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).getBody1AnchorPoint(),
+          return {&nodeCast<const BallJoint>(n).getBody1AnchorPoint(),
                   &typeid(SFVec3f)};
         },
 
@@ -92,11 +89,11 @@ const FieldTable &BallJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BallJoint &>(n).X3DRigidJointNode::getBody2());
+              nodeCast<const BallJoint>(n).X3DRigidJointNode::getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DRigidJointNode::setBody2(
+          nodeCast<BallJoint>(n).X3DRigidJointNode::setBody2(
               std::any_cast<SFNode>(v));
         },
 
@@ -105,9 +102,8 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const BallJoint &>(n).X3DRigidJointNode::getBody2(),
-              &typeid(SFNode)};
+          return {&nodeCast<const BallJoint>(n).X3DRigidJointNode::getBody2(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -116,12 +112,11 @@ const FieldTable &BallJoint::fields() const {
         "body2AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BallJoint &>(n).getBody2AnchorPoint());
+          return std::any(nodeCast<const BallJoint>(n).getBody2AnchorPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).emitBody2AnchorPoint(
+          nodeCast<BallJoint>(n).emitBody2AnchorPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -130,7 +125,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).getBody2AnchorPoint(),
+          return {&nodeCast<const BallJoint>(n).getBody2AnchorPoint(),
                   &typeid(SFVec3f)};
         },
 
@@ -140,12 +135,12 @@ const FieldTable &BallJoint::fields() const {
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BallJoint &>(n)
-                              .X3DRigidJointNode::getForceOutput());
+          return std::any(
+              nodeCast<const BallJoint>(n).X3DRigidJointNode::getForceOutput());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DRigidJointNode::setForceOutput(
+          nodeCast<BallJoint>(n).X3DRigidJointNode::setForceOutput(
               std::any_cast<MFString>(v));
         },
 
@@ -154,9 +149,9 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n)
-                       .X3DRigidJointNode::getForceOutput(),
-                  &typeid(MFString)};
+          return {
+              &nodeCast<const BallJoint>(n).X3DRigidJointNode::getForceOutput(),
+              &typeid(MFString)};
         },
 
         X3DVersion{3, 2}});
@@ -165,11 +160,11 @@ const FieldTable &BallJoint::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BallJoint &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<BallJoint>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -177,7 +172,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getIS(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -187,13 +182,11 @@ const FieldTable &BallJoint::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BallJoint &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<BallJoint>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -201,7 +194,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -211,12 +204,11 @@ const FieldTable &BallJoint::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BallJoint &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<BallJoint>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -224,7 +216,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -234,12 +226,11 @@ const FieldTable &BallJoint::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BallJoint &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<BallJoint>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -247,7 +238,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -257,13 +248,11 @@ const FieldTable &BallJoint::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BallJoint &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<BallJoint>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -271,7 +260,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -281,12 +270,11 @@ const FieldTable &BallJoint::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BallJoint &>(n).X3DNode::getId());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<BallJoint>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -294,7 +282,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getId(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -304,13 +292,11 @@ const FieldTable &BallJoint::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BallJoint &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const BallJoint>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BallJoint &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<BallJoint>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -318,7 +304,7 @@ const FieldTable &BallJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BallJoint &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const BallJoint>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

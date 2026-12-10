@@ -1158,6 +1158,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Spec sample probe gaps.** Events a Script's `initialize()` sends are stamped
+  before a first tick at the load time. ECMAScript Scripts get `X3DException` and
+  the ISO/IEC 19777-1 exception objects, which Browser, scene and node-field
+  errors are thrown as. `alphaMode` AUTO blends a surface whose colour texture
+  has an alpha channel or whose vertex colours are RGBA, in the CPU reference
+  renderer, the PoC renderer and glTF export, and the stb seam reports each
+  image's channel count. The CPU reference renderer draws LineProperties
+  linetypes 1 to 5.
+- **Node lifetime across system detach.** The execution context owns each
+  scene node until its systems detach it, so a node dropped by a direct
+  generated setter, or a `Scene` destroyed before its context, no longer
+  leaves systems holding freed node pointers.
 - **Sound graph meter events.** Channel counts and destination activity are
   delivered in graph enrollment order.
 - **ECMAScript direct field writes.** Duktape forwards vector component

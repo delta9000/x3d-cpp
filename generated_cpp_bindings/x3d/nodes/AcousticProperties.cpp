@@ -22,11 +22,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).getAbsorption());
+              nodeCast<const AcousticProperties>(n).getAbsorption());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).setAbsorptionUnchecked(
+          nodeCast<AcousticProperties>(n).setAbsorptionUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -35,7 +35,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).getAbsorption(),
+          return {&nodeCast<const AcousticProperties>(n).getAbsorption(),
                   &typeid(SFFloat)};
         },
 
@@ -46,11 +46,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).getDescription());
+              nodeCast<const AcousticProperties>(n).getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).setDescription(
+          nodeCast<AcousticProperties>(n).setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -59,7 +59,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).getDescription(),
+          return {&nodeCast<const AcousticProperties>(n).getDescription(),
                   &typeid(SFString)};
         },
 
@@ -69,12 +69,11 @@ const FieldTable &AcousticProperties::fields() const {
         "diffuse", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const AcousticProperties &>(n).getDiffuse());
+          return std::any(nodeCast<const AcousticProperties>(n).getDiffuse());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).setDiffuseUnchecked(
+          nodeCast<AcousticProperties>(n).setDiffuseUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -83,7 +82,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).getDiffuse(),
+          return {&nodeCast<const AcousticProperties>(n).getDiffuse(),
                   &typeid(SFFloat)};
         },
 
@@ -93,13 +92,11 @@ const FieldTable &AcousticProperties::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const AcousticProperties &>(n).getEnabled());
+          return std::any(nodeCast<const AcousticProperties>(n).getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).setEnabled(
-              std::any_cast<SFBool>(v));
+          nodeCast<AcousticProperties>(n).setEnabled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -107,7 +104,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).getEnabled(),
+          return {&nodeCast<const AcousticProperties>(n).getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -118,11 +115,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).X3DNode::getIS());
+              nodeCast<const AcousticProperties>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setIS(
+          nodeCast<AcousticProperties>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -131,7 +128,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).X3DNode::getIS(),
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -141,12 +138,12 @@ const FieldTable &AcousticProperties::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const AcousticProperties &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const AcousticProperties>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setMetadata(
+          nodeCast<AcousticProperties>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -155,8 +152,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -167,11 +163,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).getRefraction());
+              nodeCast<const AcousticProperties>(n).getRefraction());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).setRefractionUnchecked(
+          nodeCast<AcousticProperties>(n).setRefractionUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -180,7 +176,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).getRefraction(),
+          return {&nodeCast<const AcousticProperties>(n).getRefraction(),
                   &typeid(SFFloat)};
         },
 
@@ -190,12 +186,11 @@ const FieldTable &AcousticProperties::fields() const {
         "specular", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const AcousticProperties &>(n).getSpecular());
+          return std::any(nodeCast<const AcousticProperties>(n).getSpecular());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).setSpecularUnchecked(
+          nodeCast<AcousticProperties>(n).setSpecularUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -204,7 +199,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).getSpecular(),
+          return {&nodeCast<const AcousticProperties>(n).getSpecular(),
                   &typeid(SFFloat)};
         },
 
@@ -215,11 +210,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).X3DNode::getDEF());
+              nodeCast<const AcousticProperties>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setDEF(
+          nodeCast<AcousticProperties>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -228,9 +223,8 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const AcousticProperties &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -240,11 +234,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).X3DNode::getUSE());
+              nodeCast<const AcousticProperties>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setUSE(
+          nodeCast<AcousticProperties>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -253,9 +247,8 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const AcousticProperties &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -265,11 +258,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).X3DNode::getClass_());
+              nodeCast<const AcousticProperties>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setClass_(
+          nodeCast<AcousticProperties>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -278,9 +271,8 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const AcousticProperties &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -290,11 +282,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).X3DNode::getId());
+              nodeCast<const AcousticProperties>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setId(
+          nodeCast<AcousticProperties>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -303,7 +295,7 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const AcousticProperties &>(n).X3DNode::getId(),
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -314,11 +306,11 @@ const FieldTable &AcousticProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const AcousticProperties &>(n).X3DNode::getStyle());
+              nodeCast<const AcousticProperties>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<AcousticProperties &>(n).X3DNode::setStyle(
+          nodeCast<AcousticProperties>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -327,9 +319,8 @@ const FieldTable &AcousticProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const AcousticProperties &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const AcousticProperties>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

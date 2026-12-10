@@ -1145,6 +1145,63 @@ TEST_CASE("browser services: initialize() events come before the first tick's") 
   }
 }
 
+TEST_CASE("browser services: initialize() timestamps precede a first tick at the same time") {
+  // §29.2.3: the events initialize() sends have timestamps less than any other
+  // event of the Script, also when the host's first tick comes at now() itself.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<TimeSensor DEF='C' loop='true'/><Transform DEF='T'/>"
+        "<Script DEF='A'><field name='tick' type='SFTime' accessType='inputOnly'/>"
+        "<field name='out' type='SFInt32' accessType='outputOnly'/><![CDATA[ecmascript:"
+        " var sent = false; function initialize() { out = 1; }"
+        " function tick(v, ts) { if (!sent) { sent = true; out = 2; } }]]></Script>"
+        "<Script DEF='B'><field name='inp' type='SFInt32' accessType='inputOnly'/>"
+        "<field name='v' type='SFVec3f' accessType='outputOnly'/><![CDATA[ecmascript:"
+        " var first = NaN; function inp(value, ts) { if (value == 1) first = ts;"
+        " else v = new SFVec3f(first < ts ? 1 : 0, ts, 0); }]]></Script>"
+        "<ROUTE fromNode='C' fromField='time' toNode='A' toField='tick'/>"
+        "<ROUTE fromNode='A' fromField='out' toNode='B' toField='inp'/>"
+        "<ROUTE fromNode='B' fromField='v' toNode='T' toField='translation'/>");
+    session->tick(session->context().now());
+    CHECK(translation(*session) == core::SFVec3f{1, 0, 0});
+  }
+}
+
+TEST_CASE("browser services: X3DException constants and exception objects") {
+  // ISO/IEC 19777-1 6.4: every SAI error is an integer constant of
+  // X3DException, and a failing service throws the named exception object.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function initialize() {"
+        " var X = X3DException, names = ['SAI_BROWSER_UNAVAILABLE', 'SAI_DISPOSED',"
+        "  'SAI_INVALID_NAME', 'SAI_INVALID_NODE', 'SAI_INVALID_FIELD', 'SAI_NODE_IN_USE',"
+        "  'SAI_URL_UNAVAILABLE'], ints = true;"
+        " for (var i = 0; i < names.length; i++)"
+        "  ints = ints && typeof X[names[i]] == 'number' && X[names[i]] % 1 == 0;"
+        " X.SAI_INVALID_NODE = 99; ints = ints && X.SAI_INVALID_NODE != 99;"
+        " var name = 0, field = 0, access = 0, capability = 0, other = 0;"
+        " try { Browser.currentScene.getNamedNode('missing'); } catch (e) {"
+        "  name = e instanceof InvalidNodeException && e instanceof Error &&"
+        "   e.code === X.SAI_INVALID_NAME && e.name == 'InvalidNodeException' ? 1 : 2; }"
+        " var t = Browser.currentScene.getNamedNode('T');"
+        " try { t.missing = 1; t.missing; field = 3; } catch (e) {"
+        "  field = e instanceof InvalidFieldException && e.code === X.SAI_INVALID_FIELD ? 1 : 2; }"
+        " try { t.bboxSize = new SFVec3f(1, 1, 1); access = 3; } catch (e) {"
+        "  access = e instanceof InvalidFieldException &&"
+        "   e.code === X.SAI_INVALID_ACCESS_TYPE ? 1 : 2; }"
+        " try { Browser.getComponent('Core', 99); } catch (e) {"
+        "  capability = e instanceof InvalidInsufficientCapabilityException &&"
+        "   e.code === X.SAI_INSUFFICIENT_CAPABILITY ? 1 : 2; }"
+        " try { throw new InvalidURLException('mine'); } catch (e) {"
+        "  other = e.code === X.SAI_INVALID_URL && e.message == 'mine' ? 1 : 2; }"
+        " out = (ints ? 'ints ' : 'no-ints ') + [name, field, access, capability, other].join(' ');"
+        "}"));
+    CHECK(title(*session) == "ints 1 1 1 1 1");
+  }
+}
+
 TEST_CASE("browser services: a Script that removes nodes as the session starts") {
   // An initialize() that removes a subtree holding another Script must not
   // leave the start-up walk on freed nodes; the removed Script never starts.

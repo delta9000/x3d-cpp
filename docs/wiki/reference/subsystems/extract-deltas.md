@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural and scoped replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-06
+updated: 2026-12-10
 related:
   - extract.md
   - ../native-host-contract.md
@@ -54,8 +54,11 @@ Selection deltas are decided in
 
 - `delta()` checks recorded LOD selections in each placement's current world
   frame, including selections whose branch emits no mesh.
-- Switch and LOD selection changes use a bounded active-scene walk retaining
-  path IDs and immutable mesh caches.
+- Switch and LOD selection changes re-walk only the switched placements'
+  subtrees, retaining path IDs and immutable mesh caches. A scene with lights,
+  LocalFogs, RenderedTextures, ClipPlanes, layout nodes, H-Anim nodes or DIS
+  PDU visuals uses a bounded active-scene walk instead, as does
+  `MeshBuildOptions::scopedSelectionRefresh = false`.
 - The add/remove lists contain the active-set difference; unaffected
   placements retain their IDs and mesh references.
 - Dependencies are rebuilt for active paths, so nested selections and DEF/USE
@@ -73,7 +76,7 @@ Selection deltas are decided in
 - Scoped light/fog index changes republish only records whose indices change;
   surviving external packed items receive geometry updates because the
   resolver is called again.
-- The walk also re-derives every surviving record's material, textures, shader
+- The active-scene walk also re-derives every surviving record's material, textures, shader
   and skin binding: a record whose payload differs (for example, a texture
   that finished resolving) is listed in `updatedMaterial` (`updatedSkinPose`
   for the skin binding).

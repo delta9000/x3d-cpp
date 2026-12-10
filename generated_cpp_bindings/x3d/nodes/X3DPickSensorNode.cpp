@@ -27,12 +27,12 @@ const FieldTable &X3DPickSensorNode::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DPickSensorNode &>(n)
+          return std::any(nodeCast<const X3DPickSensorNode>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DSensorNode::setDescription(
+          nodeCast<X3DPickSensorNode>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -41,7 +41,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n)
+          return {&nodeCast<const X3DPickSensorNode>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -52,12 +52,12 @@ const FieldTable &X3DPickSensorNode::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DPickSensorNode &>(n)
-                              .X3DSensorNode::getEnabled());
+          return std::any(
+              nodeCast<const X3DPickSensorNode>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DSensorNode::setEnabled(
+          nodeCast<X3DPickSensorNode>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -66,9 +66,9 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n)
-                       .X3DSensorNode::getEnabled(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const X3DPickSensorNode>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -79,11 +79,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getIntersectionType());
+              nodeCast<const X3DPickSensorNode>(n).getIntersectionType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).setIntersectionTypeUnchecked(
+          nodeCast<X3DPickSensorNode>(n).setIntersectionTypeUnchecked(
               std::any_cast<SFString>(v));
         },
 
@@ -92,9 +92,8 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DPickSensorNode &>(n).getIntersectionType(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DPickSensorNode>(n).getIntersectionType(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -104,11 +103,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getIS());
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setIS(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -117,67 +116,66 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getIS(),
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DPickSensorNode &>(n)
-                              .X3DSensorNode::getIsActive());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const X3DPickSensorNode>(n)
+                                        .X3DSensorNode::getIsActive());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DSensorNode::emitIsActive(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<X3DPickSensorNode>(n).X3DSensorNode::emitIsActive(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const X3DPickSensorNode>(n)
+                                 .X3DSensorNode::getIsActive(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "matchCriterion", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getMatchCriterion());
+              nodeCast<const X3DPickSensorNode>(n).getMatchCriterion());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).setMatchCriterion(
+          nodeCast<X3DPickSensorNode>(n).setMatchCriterion(
               std::any_cast<PickSensorMatchCriterionChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const X3DPickSensorNode &>(n).getMatchCriterion());
+              nodeCast<const X3DPickSensorNode>(n).getMatchCriterion());
         },
 
         [](X3DNode &n, const std::string &s) {
           PickSensorMatchCriterionChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<X3DPickSensorNode &>(n).setMatchCriterion(ev);
+            nodeCast<X3DPickSensorNode>(n).setMatchCriterion(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DPickSensorNode &>(n).getMatchCriterion(),
-              &typeid(PickSensorMatchCriterionChoices)};
+          return {&nodeCast<const X3DPickSensorNode>(n).getMatchCriterion(),
+                  &typeid(PickSensorMatchCriterionChoices)};
         },
 
         X3DVersion{3, 2},
@@ -188,12 +186,12 @@ const FieldTable &X3DPickSensorNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DPickSensorNode &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -202,8 +200,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -213,12 +210,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
         "objectType", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getObjectType());
+          return std::any(nodeCast<const X3DPickSensorNode>(n).getObjectType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).setObjectType(
+          nodeCast<X3DPickSensorNode>(n).setObjectType(
               std::any_cast<MFString>(v));
         },
 
@@ -227,7 +223,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).getObjectType(),
+          return {&nodeCast<const X3DPickSensorNode>(n).getObjectType(),
                   &typeid(MFString)};
         },
 
@@ -239,11 +235,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getPickedGeometry());
+              nodeCast<const X3DPickSensorNode>(n).getPickedGeometry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).emitPickedGeometry(
+          nodeCast<X3DPickSensorNode>(n).emitPickedGeometry(
               std::any_cast<MFNode>(v));
         },
 
@@ -252,9 +248,8 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DPickSensorNode &>(n).getPickedGeometry(),
-              &typeid(MFNode)};
+          return {&nodeCast<const X3DPickSensorNode>(n).getPickedGeometry(),
+                  &typeid(MFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -265,11 +260,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getPickingGeometry());
+              nodeCast<const X3DPickSensorNode>(n).getPickingGeometry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).setPickingGeometry(
+          nodeCast<X3DPickSensorNode>(n).setPickingGeometry(
               std::any_cast<SFNode>(v));
         },
 
@@ -278,9 +273,8 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DPickSensorNode &>(n).getPickingGeometry(),
-              &typeid(SFNode)};
+          return {&nodeCast<const X3DPickSensorNode>(n).getPickingGeometry(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -290,12 +284,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
         "pickTarget",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getPickTarget());
+          return std::any(nodeCast<const X3DPickSensorNode>(n).getPickTarget());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).setPickTarget(
+          nodeCast<X3DPickSensorNode>(n).setPickTarget(
               std::any_cast<MFNode>(v));
         },
 
@@ -304,7 +297,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).getPickTarget(),
+          return {&nodeCast<const X3DPickSensorNode>(n).getPickTarget(),
                   &typeid(MFNode)};
         },
 
@@ -314,12 +307,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
         "sortOrder", X3DFieldType::SFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).getSortOrder());
+          return std::any(nodeCast<const X3DPickSensorNode>(n).getSortOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).setSortOrderUnchecked(
+          nodeCast<X3DPickSensorNode>(n).setSortOrderUnchecked(
               std::any_cast<SFString>(v));
         },
 
@@ -328,7 +320,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).getSortOrder(),
+          return {&nodeCast<const X3DPickSensorNode>(n).getSortOrder(),
                   &typeid(SFString)};
         },
 
@@ -339,11 +331,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getDEF());
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -352,7 +344,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -363,11 +355,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getUSE());
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -376,7 +368,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -387,11 +379,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getClass_());
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -400,9 +392,8 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -412,11 +403,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getId());
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setId(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -425,7 +416,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getId(),
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -436,11 +427,11 @@ const FieldTable &X3DPickSensorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getStyle());
+              nodeCast<const X3DPickSensorNode>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPickSensorNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DPickSensorNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -449,9 +440,8 @@ const FieldTable &X3DPickSensorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DPickSensorNode &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DPickSensorNode>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

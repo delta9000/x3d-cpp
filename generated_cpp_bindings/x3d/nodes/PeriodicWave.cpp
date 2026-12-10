@@ -19,12 +19,12 @@ const FieldTable &PeriodicWave::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PeriodicWave &>(n)
-                              .X3DSoundNode::getDescription());
+          return std::any(
+              nodeCast<const PeriodicWave>(n).X3DSoundNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DSoundNode::setDescription(
+          nodeCast<PeriodicWave>(n).X3DSoundNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -33,9 +33,9 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n)
-                       .X3DSoundNode::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const PeriodicWave>(n).X3DSoundNode::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -45,11 +45,11 @@ const FieldTable &PeriodicWave::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DSoundNode::getEnabled());
+              nodeCast<const PeriodicWave>(n).X3DSoundNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DSoundNode::setEnabled(
+          nodeCast<PeriodicWave>(n).X3DSoundNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -58,9 +58,8 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PeriodicWave &>(n).X3DSoundNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const PeriodicWave>(n).X3DSoundNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -69,13 +68,11 @@ const FieldTable &PeriodicWave::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const PeriodicWave>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<PeriodicWave>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -83,7 +80,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getIS(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -94,11 +91,11 @@ const FieldTable &PeriodicWave::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getMetadata());
+              nodeCast<const PeriodicWave>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setMetadata(
+          nodeCast<PeriodicWave>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -107,7 +104,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -117,13 +114,11 @@ const FieldTable &PeriodicWave::fields() const {
         "optionsImag", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).getOptionsImag());
+          return std::any(nodeCast<const PeriodicWave>(n).getOptionsImag());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).setOptionsImag(
-              std::any_cast<MFFloat>(v));
+          nodeCast<PeriodicWave>(n).setOptionsImag(std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -131,7 +126,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).getOptionsImag(),
+          return {&nodeCast<const PeriodicWave>(n).getOptionsImag(),
                   &typeid(MFFloat)};
         },
 
@@ -141,13 +136,11 @@ const FieldTable &PeriodicWave::fields() const {
         "optionsReal", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).getOptionsReal());
+          return std::any(nodeCast<const PeriodicWave>(n).getOptionsReal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).setOptionsReal(
-              std::any_cast<MFFloat>(v));
+          nodeCast<PeriodicWave>(n).setOptionsReal(std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -155,56 +148,54 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).getOptionsReal(),
+          return {&nodeCast<const PeriodicWave>(n).getOptionsReal(),
                   &typeid(MFFloat)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "type", X3DFieldType::SFEnum, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"type", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PeriodicWave &>(n).getType());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const PeriodicWave>(n).getType());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).setType(
-              std::any_cast<PeriodicWaveTypeChoices>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<PeriodicWave>(n).setType(
+                        std::any_cast<PeriodicWaveTypeChoices>(v));
+                  },
 
-        [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const PeriodicWave &>(n).getType());
-        },
+                  [](const X3DNode &n) -> std::string {
+                    return to_string(nodeCast<const PeriodicWave>(n).getType());
+                  },
 
-        [](X3DNode &n, const std::string &s) {
-          PeriodicWaveTypeChoices ev;
-          if (from_string(s, ev))
-            dynamic_cast<PeriodicWave &>(n).setType(ev);
-        }
+                  [](X3DNode &n, const std::string &s) {
+                    PeriodicWaveTypeChoices ev;
+                    if (from_string(s, ev))
+                      nodeCast<PeriodicWave>(n).setType(ev);
+                  }
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).getType(),
-                  &typeid(PeriodicWaveTypeChoices)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const PeriodicWave>(n).getType(),
+                            &typeid(PeriodicWaveTypeChoices)};
+                  },
 
-        X3DVersion{4, 0},
-        std::span<const char *const>(
-            EnumTokens<PeriodicWaveTypeChoices>::values)});
+                  X3DVersion{4, 0},
+                  std::span<const char *const>(
+                      EnumTokens<PeriodicWaveTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const PeriodicWave>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<PeriodicWave>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -212,7 +203,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -222,13 +213,11 @@ const FieldTable &PeriodicWave::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const PeriodicWave>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<PeriodicWave>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -236,7 +225,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -246,12 +235,11 @@ const FieldTable &PeriodicWave::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const PeriodicWave>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setClass_(
+          nodeCast<PeriodicWave>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -260,7 +248,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -270,13 +258,11 @@ const FieldTable &PeriodicWave::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getId());
+          return std::any(nodeCast<const PeriodicWave>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<PeriodicWave>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -284,7 +270,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getId(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -294,12 +280,11 @@ const FieldTable &PeriodicWave::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PeriodicWave &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const PeriodicWave>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PeriodicWave &>(n).X3DNode::setStyle(
+          nodeCast<PeriodicWave>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -308,7 +293,7 @@ const FieldTable &PeriodicWave::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PeriodicWave &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const PeriodicWave>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

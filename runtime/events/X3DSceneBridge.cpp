@@ -318,8 +318,44 @@ void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
   for (const auto &p : scene.protoPeerNodes) walk(p.get());
 }
 
+namespace {
+thread_local SceneNodeListScope *activeNodeList = nullptr;
+}
+
+SceneNodeListScope::SceneNodeListScope(const Scene &scene, const X3DExecutionContext &ctx)
+    : scene_(scene), ctx_(ctx), previous_(activeNodeList) {
+  activeNodeList = this;
+}
+
+SceneNodeListScope::~SceneNodeListScope() { activeNodeList = previous_; }
+
+const std::vector<X3DNode *> *SceneNodeListScope::nodes(const Scene &scene,
+                                                        const X3DExecutionContext &ctx) {
+  if (&scene != &scene_ || &ctx != &ctx_) return nullptr;
+  if (previous_ && &previous_->scene_ == &scene && &previous_->ctx_ == &ctx)
+    return previous_->nodes(scene, ctx); // a nested scope shares the outer list
+  if (!valid_ || revision_ != ctx.sceneTopologyRevision() ||
+      roots_ != scene.rootNodes.size() || peers_ != scene.protoPeerNodes.size()) {
+    nodes_.clear();
+    forEachNode(scene, [this](X3DNode *node) { nodes_.push_back(node); });
+    revision_ = ctx.sceneTopologyRevision();
+    roots_ = scene.rootNodes.size();
+    peers_ = scene.protoPeerNodes.size();
+    valid_ = true;
+  }
+  return &nodes_;
+}
+
 void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
                      const std::function<void(X3DNode *)> &f) {
+  if (activeNodeList)
+    if (const auto *nodes = activeNodeList->nodes(scene, ctx)) {
+      // Copied: an attach may run a nested pass that retakes the list.
+      const std::vector<X3DNode *> visit = *nodes;
+      for (X3DNode *node : visit)
+        if (!ctx.isStaticDescendant(node)) f(node);
+      return;
+    }
   forEachNode(scene, [&](X3DNode *node) {
     if (!ctx.isStaticDescendant(node)) f(node);
   });
@@ -453,6 +489,8 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                            std::string baseUrl,
                            extract::ShaderOptions shaderOptions,
                            extract::AssetResolverWithBase assetResolverWithBase) {
+  // About forty systems each look at every live node; walk the scene once.
+  const detail::SceneNodeListScope nodeList(scene, ctx);
   auto tss = std::make_shared<TimeSensorSystem>();        // §8 Time — the clock
   detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { tss->attach(n, ctx); });
   ctx.addSystem(tss);

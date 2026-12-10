@@ -32,6 +32,7 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 | `cpp`, `ext`, `import`, `cpp-fuzz`, `proj-swap`, `install-static` | yes (on `cpp`) | yes | yes |
 | `physics`, `examples-gate` | yes (on `physics` / `examples`) | yes | yes |
 | `examples-gl-pixels` (500-case GL pixel models) | no | yes | yes |
+| `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | yes | yes |
 | `cpp-san` (ASan + UBSan behavior suite) | no | yes | yes |
 | `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | yes | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | yes |
@@ -42,6 +43,7 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 | `install-static` | The installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`) |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The full 500-case GL pixel model tests (`-L gl_pixel_models`: `x3d_poc_spec_pixels_gl`, `x3d_poc_spec_texture_pixels_gl`, `x3d_poc_spec_layout_pixels_gl`) |
+| `examples-webgpu-pixels` | `mise run web` and `mise run web-webgpu` at 4 seeds × 25 cases: the [WebGPU renderer](examples/web.md) against 21 pixel models in headless Chromium (emsdk and Playwright pinned in the job) |
 
 A new push to a pull request cancels that pull request's older run. Runs on
 `main`, nightly and dispatch runs are never cancelled, so every merge gets a

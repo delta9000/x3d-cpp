@@ -19,13 +19,11 @@ const FieldTable &Polypoint2D::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Polypoint2D>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<Polypoint2D>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getIS(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -44,11 +42,11 @@ const FieldTable &Polypoint2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getMetadata());
+              nodeCast<const Polypoint2D>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setMetadata(
+          nodeCast<Polypoint2D>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -57,7 +55,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -67,11 +65,11 @@ const FieldTable &Polypoint2D::fields() const {
         "point", X3DFieldType::MFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Polypoint2D &>(n).getPoint());
+          return std::any(nodeCast<const Polypoint2D>(n).getPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).setPoint(std::any_cast<MFVec2f>(v));
+          nodeCast<Polypoint2D>(n).setPoint(std::any_cast<MFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -79,8 +77,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).getPoint(),
-                  &typeid(MFVec2f)};
+          return {&nodeCast<const Polypoint2D>(n).getPoint(), &typeid(MFVec2f)};
         },
 
         X3DVersion{3, 0}});
@@ -89,13 +86,11 @@ const FieldTable &Polypoint2D::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Polypoint2D>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<Polypoint2D>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -103,7 +98,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -113,13 +108,11 @@ const FieldTable &Polypoint2D::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Polypoint2D>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<Polypoint2D>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -127,7 +120,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -137,12 +130,11 @@ const FieldTable &Polypoint2D::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Polypoint2D>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setClass_(
+          nodeCast<Polypoint2D>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -151,7 +143,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -161,13 +153,11 @@ const FieldTable &Polypoint2D::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Polypoint2D>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<Polypoint2D>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -175,7 +165,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getId(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -185,12 +175,11 @@ const FieldTable &Polypoint2D::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Polypoint2D &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Polypoint2D>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Polypoint2D &>(n).X3DNode::setStyle(
+          nodeCast<Polypoint2D>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -199,7 +188,7 @@ const FieldTable &Polypoint2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Polypoint2D &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Polypoint2D>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

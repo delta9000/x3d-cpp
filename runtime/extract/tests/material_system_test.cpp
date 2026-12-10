@@ -412,6 +412,45 @@ TEST_CASE("material system: alphaMode tokens, and which modes blend") {
   setF(mat, "transparency", std::any(0.0f));
   CHECK(mode("BLEND").blended());
   CHECK(!mode("AUTO").blended());
+  // AUTO blends when the final alpha can be below 1 (17.2.2): RGBA vertex
+  // colours, or a colour texture with an alpha channel (18.2.2).
+  CHECK(mode("AUTO").blended(/*vertexAlpha=*/true));
+  CHECK(!mode("OPAQUE").blended(/*vertexAlpha=*/true));
+  auto pixels = [&](int components) {
+    auto tex = createX3DNode("PixelTexture");
+    SFImage image{1, 1, components, std::vector<unsigned char>(components, 128)};
+    setF(tex, "image", std::any(image));
+    setF(app, "texture", std::any(std::shared_ptr<X3DNode>(tex)));
+    return mode("AUTO");
+  };
+  CHECK(!pixels(1).blended());
+  CHECK(pixels(2).blended());
+  CHECK(!pixels(3).blended());
+  CHECK(pixels(4).blended());
+  CHECK(pixels(4).alphaTexture());
+  // A decoded URL image: its components when the decoder gave them, else any
+  // pixel alpha below 255. A texture not yet decoded carries none.
+  TextureRef url;
+  url.source = TextureRef::Source::Url;
+  CHECK(!MaterialDesc::carriesAlpha(url));
+  TexturePixels decoded;
+  decoded.width = decoded.height = 1;
+  decoded.rgba = {255, 255, 255, 255};
+  decoded.components = 2;
+  url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
+  CHECK(MaterialDesc::carriesAlpha(url));
+  decoded.components = 0;
+  url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
+  CHECK(!MaterialDesc::carriesAlpha(url));
+  decoded.rgba[3] = 10;
+  url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
+  CHECK(MaterialDesc::carriesAlpha(url));
+  // A normal map's alpha does not reach the final alpha.
+  MaterialDesc normalOnly;
+  TextureRef normal = url;
+  normal.slot = TextureRef::Slot::Normal;
+  normalOnly.textures.push_back(normal);
+  CHECK(!normalOnly.blended());
 }
 
 TEST_CASE("material system: a backMaterial shares the Appearance's alpha fields") {

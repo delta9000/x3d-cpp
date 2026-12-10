@@ -23,12 +23,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "attack", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getAttack());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getAttack());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).setAttackUnchecked(
+          nodeCast<DynamicsCompressor>(n).setAttackUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -37,7 +36,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getAttack(),
+          return {&nodeCast<const DynamicsCompressor>(n).getAttack(),
                   &typeid(SFTime)};
         },
 
@@ -47,12 +46,12 @@ const FieldTable &DynamicsCompressor::fields() const {
         "channelCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DSoundProcessingNode::getChannelCount());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
+          nodeCast<DynamicsCompressor>(n)
               .X3DSoundProcessingNode::emitChannelCount(
                   std::any_cast<SFInt32>(v));
         },
@@ -62,7 +61,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DSoundProcessingNode::getChannelCount(),
                   &typeid(SFInt32)};
         },
@@ -73,32 +72,32 @@ const FieldTable &DynamicsCompressor::fields() const {
         "channelCountMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DSoundProcessingNode::getChannelCountMode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
+          nodeCast<DynamicsCompressor>(n)
               .X3DSoundProcessingNode::setChannelCountMode(
                   std::any_cast<ChannelCountModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const DynamicsCompressor &>(n)
+          return to_string(nodeCast<const DynamicsCompressor>(n)
                                .X3DSoundProcessingNode::getChannelCountMode());
         },
 
         [](X3DNode &n, const std::string &s) {
           ChannelCountModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<DynamicsCompressor &>(n)
+            nodeCast<DynamicsCompressor>(n)
                 .X3DSoundProcessingNode::setChannelCountMode(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DSoundProcessingNode::getChannelCountMode(),
                   &typeid(ChannelCountModeChoices)};
         },
@@ -113,33 +112,33 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n)
+              nodeCast<const DynamicsCompressor>(n)
                   .X3DSoundProcessingNode::getChannelInterpretation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
+          nodeCast<DynamicsCompressor>(n)
               .X3DSoundProcessingNode::setChannelInterpretation(
                   std::any_cast<ChannelInterpretationChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const DynamicsCompressor &>(n)
+              nodeCast<const DynamicsCompressor>(n)
                   .X3DSoundProcessingNode::getChannelInterpretation());
         },
 
         [](X3DNode &n, const std::string &s) {
           ChannelInterpretationChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<DynamicsCompressor &>(n)
+            nodeCast<DynamicsCompressor>(n)
                 .X3DSoundProcessingNode::setChannelInterpretation(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DSoundProcessingNode::getChannelInterpretation(),
                   &typeid(ChannelInterpretationChoices)};
         },
@@ -152,13 +151,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getChildren());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).setChildren(
-              std::any_cast<MFNode>(v));
+          nodeCast<DynamicsCompressor>(n).setChildren(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -166,7 +163,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getChildren(),
+          return {&nodeCast<const DynamicsCompressor>(n).getChildren(),
                   &typeid(MFNode)};
         },
 
@@ -176,13 +173,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::setDescription(std::any_cast<SFString>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::setDescription(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -190,7 +187,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -201,13 +198,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getElapsedTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::emitElapsedTime(std::any_cast<SFTime>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::emitElapsedTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -215,7 +212,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getElapsedTime(),
                   &typeid(SFTime)};
         },
@@ -226,13 +223,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DSoundProcessingNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DSoundProcessingNode::setEnabled(std::any_cast<SFBool>(v));
+          nodeCast<DynamicsCompressor>(n).X3DSoundProcessingNode::setEnabled(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -240,7 +237,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DSoundProcessingNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -251,12 +248,12 @@ const FieldTable &DynamicsCompressor::fields() const {
         "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DSoundProcessingNode::getGain());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DSoundProcessingNode::setGain(
+          nodeCast<DynamicsCompressor>(n).X3DSoundProcessingNode::setGain(
               std::any_cast<SFFloat>(v));
         },
 
@@ -265,7 +262,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DSoundProcessingNode::getGain(),
                   &typeid(SFFloat)};
         },
@@ -277,11 +274,11 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getIS());
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setIS(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -290,7 +287,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -300,13 +297,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::emitIsActive(std::any_cast<SFBool>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -314,7 +311,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -325,13 +322,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getIsPaused());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::emitIsPaused(std::any_cast<SFBool>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::emitIsPaused(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -339,7 +336,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getIsPaused(),
                   &typeid(SFBool)};
         },
@@ -350,12 +347,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "knee", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getKnee());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getKnee());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).setKneeUnchecked(
+          nodeCast<DynamicsCompressor>(n).setKneeUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -364,7 +360,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getKnee(),
+          return {&nodeCast<const DynamicsCompressor>(n).getKnee(),
                   &typeid(SFFloat)};
         },
 
@@ -374,12 +370,12 @@ const FieldTable &DynamicsCompressor::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setMetadata(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -388,8 +384,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -399,13 +394,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getPauseTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::setPauseTime(std::any_cast<SFTime>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::setPauseTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -413,7 +408,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getPauseTime(),
                   &typeid(SFTime)};
         },
@@ -424,12 +419,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "ratio", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getRatio());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getRatio());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).setRatioUnchecked(
+          nodeCast<DynamicsCompressor>(n).setRatioUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -438,7 +432,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getRatio(),
+          return {&nodeCast<const DynamicsCompressor>(n).getRatio(),
                   &typeid(SFFloat)};
         },
 
@@ -448,12 +442,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "reduction", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getReduction());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getReduction());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).emitReduction(
+          nodeCast<DynamicsCompressor>(n).emitReduction(
               std::any_cast<SFFloat>(v));
         },
 
@@ -462,7 +455,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getReduction(),
+          return {&nodeCast<const DynamicsCompressor>(n).getReduction(),
                   &typeid(SFFloat)};
         },
 
@@ -472,12 +465,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "release", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getRelease());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getRelease());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).setReleaseUnchecked(
+          nodeCast<DynamicsCompressor>(n).setReleaseUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -486,7 +478,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getRelease(),
+          return {&nodeCast<const DynamicsCompressor>(n).getRelease(),
                   &typeid(SFTime)};
         },
 
@@ -496,13 +488,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getResumeTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::setResumeTime(std::any_cast<SFTime>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::setResumeTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -510,7 +502,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getResumeTime(),
                   &typeid(SFTime)};
         },
@@ -521,13 +513,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getStartTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::setStartTime(std::any_cast<SFTime>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::setStartTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -535,7 +527,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getStartTime(),
                   &typeid(SFTime)};
         },
@@ -546,13 +538,13 @@ const FieldTable &DynamicsCompressor::fields() const {
         "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+          return std::any(nodeCast<const DynamicsCompressor>(n)
                               .X3DTimeDependentNode::getStopTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n)
-              .X3DTimeDependentNode::setStopTime(std::any_cast<SFTime>(v));
+          nodeCast<DynamicsCompressor>(n).X3DTimeDependentNode::setStopTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -560,7 +552,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n)
+          return {&nodeCast<const DynamicsCompressor>(n)
                        .X3DTimeDependentNode::getStopTime(),
                   &typeid(SFTime)};
         },
@@ -571,12 +563,12 @@ const FieldTable &DynamicsCompressor::fields() const {
         FieldInfo{"tailTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const DynamicsCompressor &>(n)
+                    return std::any(nodeCast<const DynamicsCompressor>(n)
                                         .X3DSoundProcessingNode::getTailTime());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<DynamicsCompressor &>(n)
+                    nodeCast<DynamicsCompressor>(n)
                         .X3DSoundProcessingNode::setTailTimeUnchecked(
                             std::any_cast<SFTime>(v));
                   },
@@ -586,7 +578,7 @@ const FieldTable &DynamicsCompressor::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const DynamicsCompressor &>(n)
+                    return {&nodeCast<const DynamicsCompressor>(n)
                                  .X3DSoundProcessingNode::getTailTime(),
                             &typeid(SFTime)};
                   },
@@ -597,12 +589,11 @@ const FieldTable &DynamicsCompressor::fields() const {
         "threshold", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).getThreshold());
+          return std::any(nodeCast<const DynamicsCompressor>(n).getThreshold());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).setThresholdUnchecked(
+          nodeCast<DynamicsCompressor>(n).setThresholdUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -611,7 +602,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).getThreshold(),
+          return {&nodeCast<const DynamicsCompressor>(n).getThreshold(),
                   &typeid(SFFloat)};
         },
 
@@ -622,11 +613,11 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getDEF());
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setDEF(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -635,9 +626,8 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -647,11 +637,11 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getUSE());
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setUSE(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -660,9 +650,8 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -672,11 +661,11 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getClass_());
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setClass_(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -685,9 +674,8 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -697,11 +685,11 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getId());
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setId(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -710,7 +698,7 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getId(),
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -721,11 +709,11 @@ const FieldTable &DynamicsCompressor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getStyle());
+              nodeCast<const DynamicsCompressor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DynamicsCompressor &>(n).X3DNode::setStyle(
+          nodeCast<DynamicsCompressor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -734,9 +722,8 @@ const FieldTable &DynamicsCompressor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DynamicsCompressor &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const DynamicsCompressor>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

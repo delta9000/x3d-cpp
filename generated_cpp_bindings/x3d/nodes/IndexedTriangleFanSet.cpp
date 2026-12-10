@@ -23,13 +23,13 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "attrib", X3DFieldType::MFNode, AccessType::InputOutput, "attrib",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getAttrib());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
-              .X3DComposedGeometryNode::setAttrib(std::any_cast<MFNode>(v));
+          nodeCast<IndexedTriangleFanSet>(n).X3DComposedGeometryNode::setAttrib(
+              std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -37,50 +37,50 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getAttrib(),
                   &typeid(MFNode)};
         },
 
         X3DVersion{3, 1}});
 
-    t.push_back(FieldInfo{
-        "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
+    t.push_back(
+        FieldInfo{"ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
-                              .X3DComposedGeometryNode::getCcw());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const IndexedTriangleFanSet>(n)
+                                        .X3DComposedGeometryNode::getCcw());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
-              .X3DComposedGeometryNode::setCcwUnchecked(
-                  std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<IndexedTriangleFanSet>(n)
+                        .X3DComposedGeometryNode::setCcwUnchecked(
+                            std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
-                       .X3DComposedGeometryNode::getCcw(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const IndexedTriangleFanSet>(n)
+                                 .X3DComposedGeometryNode::getCcw(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFNode, AccessType::InputOutput, "color",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
-              .X3DComposedGeometryNode::setColor(std::any_cast<SFNode>(v));
+          nodeCast<IndexedTriangleFanSet>(n).X3DComposedGeometryNode::setColor(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -88,7 +88,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getColor(),
                   &typeid(SFNode)};
         },
@@ -99,12 +99,12 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "colorPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getColorPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
+          nodeCast<IndexedTriangleFanSet>(n)
               .X3DComposedGeometryNode::setColorPerVertexUnchecked(
                   std::any_cast<SFBool>(v));
         },
@@ -114,7 +114,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getColorPerVertex(),
                   &typeid(SFBool)};
         },
@@ -125,13 +125,13 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "coord", X3DFieldType::SFNode, AccessType::InputOutput, "coord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
-              .X3DComposedGeometryNode::setCoord(std::any_cast<SFNode>(v));
+          nodeCast<IndexedTriangleFanSet>(n).X3DComposedGeometryNode::setCoord(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -139,7 +139,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getCoord(),
                   &typeid(SFNode)};
         },
@@ -150,12 +150,12 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "fogCoord", X3DFieldType::SFNode, AccessType::InputOutput, "fogCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getFogCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
+          nodeCast<IndexedTriangleFanSet>(n)
               .X3DComposedGeometryNode::setFogCoord(std::any_cast<SFNode>(v));
         },
 
@@ -164,7 +164,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getFogCoord(),
                   &typeid(SFNode)};
         },
@@ -175,12 +175,11 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "index", X3DFieldType::MFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const IndexedTriangleFanSet &>(n).getIndex());
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n).getIndex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).setIndexUnchecked(
+          nodeCast<IndexedTriangleFanSet>(n).setIndexUnchecked(
               std::any_cast<MFInt32>(v));
         },
 
@@ -189,7 +188,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n).getIndex(),
+          return {&nodeCast<const IndexedTriangleFanSet>(n).getIndex(),
                   &typeid(MFInt32)};
         },
 
@@ -200,11 +199,35 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getIS());
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setIS(
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -214,33 +237,8 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getIS(),
+              &nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getMetadata(),
               &typeid(SFNode)};
-        },
-
-        X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
-                              .X3DNode::getMetadata());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -249,13 +247,13 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "normal", X3DFieldType::SFNode, AccessType::InputOutput, "normal",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getNormal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
-              .X3DComposedGeometryNode::setNormal(std::any_cast<SFNode>(v));
+          nodeCast<IndexedTriangleFanSet>(n).X3DComposedGeometryNode::setNormal(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -263,7 +261,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getNormal(),
                   &typeid(SFNode)};
         },
@@ -274,12 +272,12 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "normalPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getNormalPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
+          nodeCast<IndexedTriangleFanSet>(n)
               .X3DComposedGeometryNode::setNormalPerVertexUnchecked(
                   std::any_cast<SFBool>(v));
         },
@@ -289,67 +287,67 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getNormalPerVertex(),
                   &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"set_index", X3DFieldType::MFInt32, AccessType::InputOnly, "",
+    t.push_back(FieldInfo{"set_index", X3DFieldType::MFInt32,
+                          AccessType::InputOnly, "",
 
-                  nullptr,
+                          nullptr,
+
+                          [](X3DNode &n, const std::any &v) {
+                            nodeCast<IndexedTriangleFanSet>(n).onSet_index(
+                                std::any_cast<MFInt32>(v));
+                          },
+
+                          nullptr, nullptr
+
+                          ,
+
+                          nullptr,
+
+                          X3DVersion{3, 0}});
+
+    t.push_back(
+        FieldInfo{"solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
+
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const IndexedTriangleFanSet>(n)
+                                        .X3DComposedGeometryNode::getSolid());
+                  },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<IndexedTriangleFanSet &>(n).onSet_index(
-                        std::any_cast<MFInt32>(v));
+                    nodeCast<IndexedTriangleFanSet>(n)
+                        .X3DComposedGeometryNode::setSolidUnchecked(
+                            std::any_cast<SFBool>(v));
                   },
 
                   nullptr, nullptr
 
                   ,
 
-                  nullptr,
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const IndexedTriangleFanSet>(n)
+                                 .X3DComposedGeometryNode::getSolid(),
+                            &typeid(SFBool)};
+                  },
 
                   X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
-                              .X3DComposedGeometryNode::getSolid());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
-              .X3DComposedGeometryNode::setSolidUnchecked(
-                  std::any_cast<SFBool>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
-                       .X3DComposedGeometryNode::getSolid(),
-                  &typeid(SFBool)};
-        },
-
-        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "tangent", X3DFieldType::SFNode, AccessType::InputOutput, "tangent",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getTangent());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
+          nodeCast<IndexedTriangleFanSet>(n)
               .X3DComposedGeometryNode::setTangent(std::any_cast<SFNode>(v));
         },
 
@@ -358,7 +356,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getTangent(),
                   &typeid(SFNode)};
         },
@@ -369,12 +367,12 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return std::any(nodeCast<const IndexedTriangleFanSet>(n)
                               .X3DComposedGeometryNode::getTexCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n)
+          nodeCast<IndexedTriangleFanSet>(n)
               .X3DComposedGeometryNode::setTexCoord(std::any_cast<SFNode>(v));
         },
 
@@ -383,7 +381,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
+          return {&nodeCast<const IndexedTriangleFanSet>(n)
                        .X3DComposedGeometryNode::getTexCoord(),
                   &typeid(SFNode)};
         },
@@ -395,11 +393,11 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getDEF());
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setDEF(
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -408,9 +406,8 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -420,11 +417,35 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getUSE());
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setUSE(
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setUSE(
+              std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getClass_());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -434,33 +455,8 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getUSE(),
+              &nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getClass_(),
               &typeid(SFString)};
-        },
-
-        X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
-                              .X3DNode::getClass_());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -470,11 +466,11 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getId());
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setId(
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -483,9 +479,8 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const IndexedTriangleFanSet &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -494,12 +489,12 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const IndexedTriangleFanSet &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<IndexedTriangleFanSet &>(n).X3DNode::setStyle(
+          nodeCast<IndexedTriangleFanSet>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -508,8 +503,7 @@ const FieldTable &IndexedTriangleFanSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const IndexedTriangleFanSet &>(n)
-                       .X3DNode::getStyle(),
+          return {&nodeCast<const IndexedTriangleFanSet>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

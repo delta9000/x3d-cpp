@@ -27,13 +27,13 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
+          return std::any(nodeCast<const GeneratedCubeMapTexture>(n)
                               .X3DTextureNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n)
-              .X3DTextureNode::setDescription(std::any_cast<SFString>(v));
+          nodeCast<GeneratedCubeMapTexture>(n).X3DTextureNode::setDescription(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -41,7 +41,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
+          return {&nodeCast<const GeneratedCubeMapTexture>(n)
                        .X3DTextureNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -52,12 +52,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                              .X3DNode::getIS());
+          return std::any(
+              nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setIS(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -66,8 +66,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                       .X3DNode::getIS(),
+          return {&nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -77,12 +76,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
+          return std::any(nodeCast<const GeneratedCubeMapTexture>(n)
                               .X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setMetadata(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -91,7 +90,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
+          return {&nodeCast<const GeneratedCubeMapTexture>(n)
                        .X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
@@ -102,12 +101,11 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "size", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const GeneratedCubeMapTexture &>(n).getSize());
+          return std::any(nodeCast<const GeneratedCubeMapTexture>(n).getSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).setSizeUnchecked(
+          nodeCast<GeneratedCubeMapTexture>(n).setSizeUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -116,7 +114,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n).getSize(),
+          return {&nodeCast<const GeneratedCubeMapTexture>(n).getSize(),
                   &typeid(SFInt32)};
         },
 
@@ -127,13 +125,13 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "textureProperties",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
+          return std::any(nodeCast<const GeneratedCubeMapTexture>(n)
                               .getTextureProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n)
-              .setTexturePropertiesUnchecked(std::any_cast<SFNode>(v));
+          nodeCast<GeneratedCubeMapTexture>(n).setTexturePropertiesUnchecked(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -141,7 +139,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
+          return {&nodeCast<const GeneratedCubeMapTexture>(n)
                        .getTextureProperties(),
                   &typeid(SFNode)};
         },
@@ -153,29 +151,29 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const GeneratedCubeMapTexture &>(n).getUpdate());
+              nodeCast<const GeneratedCubeMapTexture>(n).getUpdate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).setUpdate(
+          nodeCast<GeneratedCubeMapTexture>(n).setUpdate(
               std::any_cast<GeneratedCubeMapTextureUpdateChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const GeneratedCubeMapTexture &>(n).getUpdate());
+              nodeCast<const GeneratedCubeMapTexture>(n).getUpdate());
         },
 
         [](X3DNode &n, const std::string &s) {
           GeneratedCubeMapTextureUpdateChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<GeneratedCubeMapTexture &>(n).setUpdate(ev);
+            nodeCast<GeneratedCubeMapTexture>(n).setUpdate(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n).getUpdate(),
+          return {&nodeCast<const GeneratedCubeMapTexture>(n).getUpdate(),
                   &typeid(GeneratedCubeMapTextureUpdateChoices)};
         },
 
@@ -187,12 +185,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setDEF(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -201,8 +199,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                       .X3DNode::getDEF(),
+          return {&nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -212,12 +209,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setUSE(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -226,8 +223,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                       .X3DNode::getUSE(),
+          return {&nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -237,12 +233,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                              .X3DNode::getClass_());
+          return std::any(
+              nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setClass_(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -251,9 +247,9 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getClass_(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 1}});
@@ -262,12 +258,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                              .X3DNode::getId());
+          return std::any(
+              nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setId(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -276,8 +272,7 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                       .X3DNode::getId(),
+          return {&nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -287,12 +282,12 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeneratedCubeMapTexture &>(n).X3DNode::setStyle(
+          nodeCast<GeneratedCubeMapTexture>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -301,9 +296,9 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const GeneratedCubeMapTexture &>(n)
-                       .X3DNode::getStyle(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const GeneratedCubeMapTexture>(n).X3DNode::getStyle(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

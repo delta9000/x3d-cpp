@@ -1,0 +1,237 @@
+// CAVE-shaped SDK benchmark: load cost, then a host frame loop with tracker
+// pose pushes faster than the frame rate, a wand pointer ray, and one
+// tick + delta per frame. Prints one JSON object. See
+// docs/wiki/how-to/measure-tick-phases.md (CAVE benchmark).
+#include "x3d/sdk.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
+#endif
+
+namespace sdk = x3d::sdk;
+namespace rt = x3d::runtime;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+double msSince(Clock::time_point t) {
+  return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
+}
+
+long peakRssKb() {
+#if defined(__unix__) || defined(__APPLE__)
+  rusage u{};
+  getrusage(RUSAGE_SELF, &u);
+#if defined(__APPLE__)
+  return u.ru_maxrss / 1024;
+#else
+  return u.ru_maxrss;
+#endif
+#else
+  return 0;
+#endif
+}
+
+struct Stats {
+  std::vector<double> v;
+  void add(double x) { v.push_back(x); }
+  double pct(double p) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    const std::size_t i = std::min(v.size() - 1, std::size_t(p * double(v.size() - 1) + 0.5));
+    return v[i];
+  }
+  double mean() const {
+    double s = 0;
+    for (double x : v) s += x;
+    return v.empty() ? 0 : s / double(v.size());
+  }
+  std::string json() {
+    char buf[160];
+    std::snprintf(buf, sizeof buf, "{\"mean\":%.4f,\"p50\":%.4f,\"p95\":%.4f,\"p99\":%.4f,\"max\":%.4f}",
+                  mean(), pct(0.5), pct(0.95), pct(0.99), pct(1.0));
+    return buf;
+  }
+};
+
+struct Options {
+  std::string file;
+  int frames = 600;
+  double frameHz = 90;
+  double trackerHz = 1000;
+  float walk = 0.0f;    // metres the head walks along -Z over the run
+  bool wand = true;     // pointer ray present, sweeping
+  bool pressEvery = true; // press the wand trigger for 1 s of every 3 s
+  bool pick = true;     // also time the host's own pick + pointingSensors per frame
+  int warmup = 30;
+};
+
+[[noreturn]] void usage() {
+  std::cerr << "usage: x3d_cave_bench FILE [--frames N] [--hz F] [--tracker-hz T]\n"
+               "                      [--walk METRES] [--no-wand] [--no-press] [--no-pick]\n";
+  std::exit(2);
+}
+
+double num(const char *s) {
+  char *end = nullptr;
+  const double d = std::strtod(s, &end);
+  if (!end || *end || !std::isfinite(d)) usage();
+  return d;
+}
+
+// The room's origin sits at the bound Viewpoint (as a CAVE host aligns it), so
+// the tracked head starts at the authored eye point.
+rt::Mat4 g_room = rt::Mat4::identity();
+
+rt::Mat4 headPose(double t, float walkPerSec) {
+  // Standing sway: a few cm of position noise and a slow look-around, plus the
+  // configured walk along the room's -Z (drives LOD and proximity changes).
+  const float x = 0.03f * float(std::sin(t * 1.7)) + 0.002f * float(std::sin(t * 97.0));
+  const float y = 0.02f * float(std::sin(t * 1.1));
+  const float z = -walkPerSec * float(t) + 0.002f * float(std::cos(t * 83.0));
+  const float yaw = 0.4f * float(std::sin(t * 0.5));
+  rt::Mat4 m = rt::Mat4::rotation(rt::SFRotation{0, 1, 0, yaw});
+  m = rt::Mat4::translation({x, y, z}) * m;
+  return g_room * m;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  if (argc < 2) usage();
+  Options o;
+  o.file = argv[1];
+  for (int i = 2; i < argc; ++i) {
+    const std::string a = argv[i];
+    auto next = [&]() -> const char * { if (i + 1 >= argc) usage(); return argv[++i]; };
+    if (a == "--frames") o.frames = int(num(next()));
+    else if (a == "--hz") o.frameHz = num(next());
+    else if (a == "--tracker-hz") o.trackerHz = num(next());
+    else if (a == "--walk") o.walk = float(num(next()));
+    else if (a == "--no-wand") o.wand = false;
+    else if (a == "--no-press") o.pressEvery = false;
+    else if (a == "--no-pick") o.pick = false;
+    else usage();
+  }
+  if (o.frames < 1 || o.frameHz <= 0 || o.trackerHz <= 0) usage();
+
+  try {
+    auto t = Clock::now();
+    auto document = sdk::parseFile(o.file);
+    const double parseMs = msSince(t);
+    const long rssParse = peakRssKb();
+
+    sdk::SessionOptions opts;
+    opts.interaction.pointingSensors = true;
+    opts.interaction.anchors = true;
+    t = Clock::now();
+    auto session = sdk::RuntimeSession::create(std::move(document), std::move(opts));
+    const double createMs = msSince(t);
+
+    auto &ctx = session->context();
+    g_room = ctx.boundViewpointWorldPose();
+    const float walkPerSec = o.walk > 0 ? float(o.walk / (o.frames / o.frameHz)) : 0.0f;
+    ctx.setViewerWorldPose(headPose(0, walkPerSec));
+    t = Clock::now();
+    auto snapshot = session->fullSnapshot();
+    const double snapshotMs = msSince(t);
+    const long rssLoaded = peakRssKb();
+    std::size_t items = snapshot.added.size();
+
+    // First tick after load is usually the most expensive (sensors, bindings).
+    t = Clock::now();
+    session->tick(0.0);
+    (void)session->delta();
+    const double firstTickMs = msSince(t);
+
+    Stats poseUs, tick, deltaMs, frame, pickMs, phaseCascade, phaseXform, phaseBounds, phasePost;
+    std::size_t added = 0, removed = 0, xformUpd = 0, geomUpd = 0, matUpd = 0, picks = 0, hits = 0;
+    const int pushesPerFrame = std::max(1, int(std::lround(o.trackerHz / o.frameHz)));
+    const int total = o.frames + o.warmup;
+    for (int f = 1; f <= total; ++f) {
+      const double now = f / o.frameHz;
+      const bool measured = f > o.warmup;
+      // Tracker pushes between frames: the host writes the newest pose each time.
+      auto tp = Clock::now();
+      for (int k = pushesPerFrame - 1; k >= 0; --k) {
+        const double ts = now - k / o.trackerHz;
+        ctx.setViewerWorldPose(headPose(ts, walkPerSec));
+        if (o.wand) {
+          const float a = float(std::sin(ts * 0.9)) * 0.6f, b = float(std::cos(ts * 0.7)) * 0.4f;
+          const rt::Mat4 head = headPose(ts, walkPerSec);
+          const rt::SFVec3f origin = head.transformPoint({0.2f, -0.4f, -0.3f});
+          ctx.setPointer(rt::Ray{origin, rt::SFVec3f{a, b, -1.0f}});
+        }
+      }
+      if (o.wand) {
+        ctx.setPointerPresent(true);
+        ctx.setPointerButton(o.pressEvery && std::fmod(now, 3.0) < 1.0);
+      }
+      const double pushMs = msSince(tp);
+
+      sdk::X3DExecutionContext::TickTimings phases;
+      auto tt = Clock::now();
+      session->tick(now, &phases);
+      const double tickMs = msSince(tt);
+      tt = Clock::now();
+      auto d = session->delta();
+      const double dMs = msSince(tt);
+      double pMs = 0;
+      if (o.pick && o.wand) {
+        // The host's own query, as a wand-event handler issues it.
+        tt = Clock::now();
+        const float a = float(std::sin(now * 0.9)) * 0.6f, b = float(std::cos(now * 0.7)) * 0.4f;
+        const rt::Mat4 head = headPose(now, walkPerSec);
+        auto hit = ctx.pick(rt::Ray{head.transformPoint({0.2f, -0.4f, -0.3f}), rt::SFVec3f{a, b, -1.0f}});
+        if (hit.hit) { ++hits; (void)session->pointingSensors(hit); }
+        pMs = msSince(tt);
+      }
+      items = items + d.added.size() - d.removed.size();
+      if (!measured) continue;
+      poseUs.add(pushMs * 1000.0 / pushesPerFrame);
+      tick.add(tickMs);
+      deltaMs.add(dMs);
+      frame.add(pushMs + tickMs + dMs);
+      if (o.pick && o.wand) { pickMs.add(pMs); ++picks; }
+      phaseCascade.add(phases.systemsAndCascadeMs);
+      phasePost.add(phases.postCascadeMs);
+      phaseXform.add(phases.transformsMs);
+      phaseBounds.add(phases.boundsMs);
+      added += d.added.size(); removed += d.removed.size();
+      xformUpd += d.updatedTransform.size(); geomUpd += d.updatedGeometry.size();
+      matUpd += d.updatedMaterial.size();
+    }
+    const double budget = 1000.0 / o.frameHz;
+    std::printf("{\"file\":\"%s\",\"frames\":%d,\"hz\":%.1f,\"tracker_hz\":%.1f,\"walk_m\":%.2f,\n"
+                " \"load\":{\"parse_ms\":%.2f,\"create_ms\":%.2f,\"snapshot_ms\":%.2f,\"first_tick_ms\":%.2f,"
+                "\"items\":%zu,\"rss_parse_mb\":%.1f,\"rss_loaded_mb\":%.1f},\n",
+                o.file.c_str(), o.frames, o.frameHz, o.trackerHz, o.walk, parseMs, createMs,
+                snapshotMs, firstTickMs, snapshot.added.size(), rssParse / 1024.0, rssLoaded / 1024.0);
+    std::printf(" \"frame_budget_ms\":%.3f,\n \"pose_push_us\":%s,\n \"tick_ms\":%s,\n \"delta_ms\":%s,\n"
+                " \"tracker_to_feed_ms\":%s,\n \"host_pick_ms\":%s,\n",
+                budget, poseUs.json().c_str(), tick.json().c_str(), deltaMs.json().c_str(),
+                frame.json().c_str(), pickMs.json().c_str());
+    std::printf(" \"phases_ms\":{\"systems_cascade\":%s,\"post_cascade\":%s,\"transforms\":%s,\"bounds\":%s},\n",
+                phaseCascade.json().c_str(), phasePost.json().c_str(), phaseXform.json().c_str(),
+                phaseBounds.json().c_str());
+    std::printf(" \"delta_totals\":{\"added\":%zu,\"removed\":%zu,\"transform\":%zu,\"geometry\":%zu,"
+                "\"material\":%zu},\"pick_hits\":%zu,\"picks\":%zu,\"rss_end_mb\":%.1f}\n",
+                added, removed, xformUpd, geomUpd, matUpd, hits, picks, peakRssKb() / 1024.0);
+  } catch (const std::exception &e) {
+    std::cerr << "error: " << e.what() << '\n';
+    return 1;
+  }
+  return 0;
+}

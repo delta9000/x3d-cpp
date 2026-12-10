@@ -382,9 +382,97 @@ const Op *findOp(std::string_view name) {
 
 // ES5.1, run once per script with Browser[kNativeName] installed. A string
 // argument where the services take MFString is wrapped in a one-entry list.
-const char *const kBrowserPrelude = R"JS((function (B) {
-  var call = B.__x3dBrowserCall;
+// ISO/IEC 19777-1 6.4: X3DException holds one integer constant per SAI error
+// (numbered in clause order from 1), and each error is thrown as the named
+// exception object, an Error with `code` set to that constant. A service error
+// raised by the native layer names its SAI error in its message
+// (`getNamedNode: INVALID_NAME 'x'`); translate() maps that token to the object
+// with the table saiErrorFor() also holds.
+const char *const kBrowserPrelude = R"JS((function (G, B) {
+  var names = ['SAI_BROWSER_UNAVAILABLE', 'SAI_CONNECTION_ERROR', 'SAI_DISPOSED',
+    'SAI_IMPORTED_NODE', 'SAI_INSUFFICIENT_CAPABILITY', 'SAI_INVALID_ACCESS_TYPE',
+    'SAI_INVALID_BROWSER', 'SAI_INVALID_DOCUMENT', 'SAI_INVALID_EXECUTION_CONTEXT',
+    'SAI_INVALID_NAME', 'SAI_INVALID_NODE', 'SAI_INVALID_FIELD',
+    'SAI_INVALID_OPERATION_TIMING', 'SAI_INVALID_URL', 'SAI_INVALID_X3D',
+    'SAI_NODE_NOT_AVAILABLE', 'SAI_NODE_IN_USE', 'SAI_NOT_SHARED', 'SAI_URL_UNAVAILABLE'];
+  var X = {};
+  for (var i = 0; i < names.length; i++)
+    Object.defineProperty(X, names[i], { value: i + 1, enumerable: true });
+  Object.freeze(X);
+  Object.defineProperty(G, 'X3DException', { value: X, configurable: false });
+  function define(name, code, base) {
+    var C = function (message, c) {
+      if (!(this instanceof C)) return new C(message, c);
+      this.message = message === undefined ? '' : String(message);
+      this.code = c === undefined ? code : c;
+    };
+    C.prototype = Object.create(base.prototype);
+    C.prototype.constructor = C;
+    C.prototype.name = name;
+    Object.defineProperty(G, name, { value: C, configurable: false });
+    return C;
+  }
+  var E = {};
+  E.NoSuchBrowser = define('NoSuchBrowserException', X.SAI_BROWSER_UNAVAILABLE, Error);
+  E.Connection = define('ConnectionException', X.SAI_CONNECTION_ERROR, Error);
+  E.Browser = define('InvalidBrowserException', X.SAI_INVALID_BROWSER, Error);
+  E.Node = define('InvalidNodeException', X.SAI_INVALID_NODE, Error);
+  E.Imported = define('InvalidImportedNodeException', X.SAI_IMPORTED_NODE, Error);
+  E.Capability = define('InvalidInsufficientCapabilityException',
+                        X.SAI_INSUFFICIENT_CAPABILITY, Error);
+  E.Field = define('InvalidFieldException', X.SAI_INVALID_FIELD, Error);
+  E.EventIn = define('InvalidEventInException', X.SAI_INVALID_ACCESS_TYPE, E.Field);
+  E.EventOut = define('InvalidEventOutException', X.SAI_INVALID_ACCESS_TYPE, E.Field);
+  E.Document = define('InvalidDocumentException', X.SAI_INVALID_DOCUMENT, Error);
+  E.Context = define('InvalidExecutionContextException', X.SAI_INVALID_EXECUTION_CONTEXT, Error);
+  E.Timing = define('InvalidOperationTimingException', X.SAI_INVALID_OPERATION_TIMING, Error);
+  E.Url = define('InvalidURLException', X.SAI_INVALID_URL, Error);
+  E.X3D = define('InvalidX3DException', X.SAI_INVALID_X3D, Error);
+  E.Unavailable = define('NodeUnavailableException', X.SAI_NODE_NOT_AVAILABLE, Error);
+  E.InUse = define('NodeInUseException', X.SAI_NODE_IN_USE, Error);
+  E.NotShared = define('BrowserNotSharedException', X.SAI_NOT_SHARED, Error);
+  E.UrlUnavailable = define('URLUnavailableException', X.SAI_URL_UNAVAILABLE, Error);
+  // Message token -> [object, code]. NOT_SUPPORTED (a profile, component or
+  // service this browser lacks) is SAI_INSUFFICIENT_CAPABILITY.
+  var tokens = [['DISPOSED', E.Node, X.SAI_DISPOSED],
+    ['INVALID_NAME', E.Node, X.SAI_INVALID_NAME], ['INVALID_NODE', E.Node, X.SAI_INVALID_NODE],
+    ['INVALID_FIELD', E.Field, X.SAI_INVALID_FIELD],
+    ['INVALID_ACCESS_TYPE', E.Field, X.SAI_INVALID_ACCESS_TYPE],
+    ['INVALID_URL', E.Url, X.SAI_INVALID_URL], ['INVALID_X3D', E.X3D, X.SAI_INVALID_X3D],
+    ['INVALID_OPERATION_TIMING', E.Timing, X.SAI_INVALID_OPERATION_TIMING],
+    ['IMPORTED_NODE', E.Imported, X.SAI_IMPORTED_NODE],
+    ['NODE_IN_USE', E.InUse, X.SAI_NODE_IN_USE],
+    ['NOT_SUPPORTED', E.Capability, X.SAI_INSUFFICIENT_CAPABILITY]];
+  function translate(e) {
+    if (!e || typeof e.code === 'number') return e;
+    var m = String(e.message === undefined ? e : e.message);
+    for (var i = 0; i < tokens.length; i++)
+      if (m.indexOf(tokens[i][0]) >= 0) return new tokens[i][1](m, tokens[i][2]);
+    return e;
+  }
+  function guarded(f) {
+    return function () {
+      try { return f.apply(this, arguments); } catch (e) { throw translate(e); }
+    };
+  }
+  B.__x3dGuard = function (o) {
+    var keys = Object.getOwnPropertyNames(o);
+    for (var i = 0; i < keys.length; i++) {
+      var d = Object.getOwnPropertyDescriptor(o, keys[i]);
+      if (d && typeof d.value === 'function' && d.writable)
+        o[keys[i]] = guarded(d.value);
+    }
+  };
+  B.__x3dCapability = function (m) { return new E.Capability(m); };
+  B.__x3dGuarded = guarded;
+})((function () { return this; })(), Browser);
+(function (B) {
+  var call = B.__x3dGuarded(B.__x3dBrowserCall), guard = B.__x3dGuard;
+  var capability = B.__x3dCapability;
   delete B.__x3dBrowserCall;
+  delete B.__x3dGuard;
+  delete B.__x3dCapability;
+  delete B.__x3dGuarded;
   function list(v) { return typeof v === 'string' ? new MFString(v) : v; }
   function nodes(v) { return v && v.rootNodes && v.rootNodes !== v ? v.rootNodes : v; }
   function getter(o, name, fn) {
@@ -450,10 +538,10 @@ const char *const kBrowserPrelude = R"JS((function (B) {
     for (var i = 0; i < all.length; i++)
       if (all[i].name === String(name)) {
         if (level !== undefined && Number(level) > all[i].level)
-          throw new Error('getComponent: NOT_SUPPORTED ' + name + ' level ' + level);
+          throw capability('getComponent: NOT_SUPPORTED ' + name + ' level ' + level);
         return level === undefined ? all[i] : component(all[i].name + ':' + Number(level));
       }
-    throw new Error('getComponent: NOT_SUPPORTED component ' + name);
+    throw capability('getComponent: NOT_SUPPORTED component ' + name);
   };
   getter(B, 'supportedProfiles', function () { return B.getSupportedProfiles(); });
   getter(B, 'supportedComponents', function () { return B.getSupportedComponents(); });
@@ -485,6 +573,8 @@ const char *const kBrowserPrelude = R"JS((function (B) {
   scene.addMetaData = scene.setMetaData;
   scene.removeMetaData = function (name) { call('meta.remove', String(name)); };
   getter(B, 'currentScene', function () { return scene; });
+  guard(B);
+  guard(scene);
 })(Browser);
 )JS";
 

@@ -28,12 +28,12 @@ const FieldTable &ParticleSystem::fields() const {
         "appearance",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n)
-                              .X3DShapeNode::getAppearance());
+          return std::any(
+              nodeCast<const ParticleSystem>(n).X3DShapeNode::getAppearance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DShapeNode::setAppearance(
+          nodeCast<ParticleSystem>(n).X3DShapeNode::setAppearance(
               std::any_cast<SFNode>(v));
         },
 
@@ -42,9 +42,9 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n)
-                       .X3DShapeNode::getAppearance(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const ParticleSystem>(n).X3DShapeNode::getAppearance(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -53,62 +53,12 @@ const FieldTable &ParticleSystem::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n)
-                              .X3DShapeNode::getBboxCenter());
+          return std::any(
+              nodeCast<const ParticleSystem>(n).X3DShapeNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n)
-              .X3DShapeNode::setBboxCenterUnchecked(std::any_cast<SFVec3f>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n)
-                       .X3DShapeNode::getBboxCenter(),
-                  &typeid(SFVec3f)};
-        },
-
-        X3DVersion{3, 2}});
-
-    t.push_back(FieldInfo{
-        "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n)
-                              .X3DShapeNode::getBboxDisplay());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DShapeNode::setBboxDisplay(
-              std::any_cast<SFBool>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n)
-                       .X3DShapeNode::getBboxDisplay(),
-                  &typeid(SFBool)};
-        },
-
-        X3DVersion{4, 0}});
-
-    t.push_back(FieldInfo{
-        "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n)
-                              .X3DShapeNode::getBboxSize());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DShapeNode::setBboxSizeUnchecked(
+          nodeCast<ParticleSystem>(n).X3DShapeNode::setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -117,23 +67,23 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n)
-                       .X3DShapeNode::getBboxSize(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const ParticleSystem>(n).X3DShapeNode::getBboxCenter(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
-        "castShadow", X3DFieldType::SFBool, AccessType::InputOutput, "",
+        "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n)
-                              .X3DShapeNode::getCastShadow());
+          return std::any(
+              nodeCast<const ParticleSystem>(n).X3DShapeNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DShapeNode::setCastShadow(
+          nodeCast<ParticleSystem>(n).X3DShapeNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -142,9 +92,59 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n)
-                       .X3DShapeNode::getCastShadow(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const ParticleSystem>(n).X3DShapeNode::getBboxDisplay(),
+              &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ParticleSystem>(n).X3DShapeNode::getBboxSize());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ParticleSystem>(n).X3DShapeNode::setBboxSizeUnchecked(
+              std::any_cast<SFVec3f>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {
+              &nodeCast<const ParticleSystem>(n).X3DShapeNode::getBboxSize(),
+              &typeid(SFVec3f)};
+        },
+
+        X3DVersion{3, 2}});
+
+    t.push_back(FieldInfo{
+        "castShadow", X3DFieldType::SFBool, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ParticleSystem>(n).X3DShapeNode::getCastShadow());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ParticleSystem>(n).X3DShapeNode::setCastShadow(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {
+              &nodeCast<const ParticleSystem>(n).X3DShapeNode::getCastShadow(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -153,11 +153,11 @@ const FieldTable &ParticleSystem::fields() const {
         "color", X3DFieldType::SFNode, AccessType::InitializeOnly, "color",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n).getColor());
+          return std::any(nodeCast<const ParticleSystem>(n).getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setColorUnchecked(
+          nodeCast<ParticleSystem>(n).setColorUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -166,7 +166,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getColor(),
+          return {&nodeCast<const ParticleSystem>(n).getColor(),
                   &typeid(SFNode)};
         },
 
@@ -176,12 +176,11 @@ const FieldTable &ParticleSystem::fields() const {
         "colorKey", X3DFieldType::MFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getColorKey());
+          return std::any(nodeCast<const ParticleSystem>(n).getColorKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setColorKeyUnchecked(
+          nodeCast<ParticleSystem>(n).setColorKeyUnchecked(
               std::any_cast<MFFloat>(v));
         },
 
@@ -190,7 +189,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getColorKey(),
+          return {&nodeCast<const ParticleSystem>(n).getColorKey(),
                   &typeid(MFFloat)};
         },
 
@@ -201,11 +200,11 @@ const FieldTable &ParticleSystem::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getCreateParticles());
+              nodeCast<const ParticleSystem>(n).getCreateParticles());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setCreateParticles(
+          nodeCast<ParticleSystem>(n).setCreateParticles(
               std::any_cast<SFBool>(v));
         },
 
@@ -214,7 +213,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getCreateParticles(),
+          return {&nodeCast<const ParticleSystem>(n).getCreateParticles(),
                   &typeid(SFBool)};
         },
 
@@ -224,11 +223,11 @@ const FieldTable &ParticleSystem::fields() const {
         "emitter", X3DFieldType::SFNode, AccessType::InitializeOnly, "emitter",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n).getEmitter());
+          return std::any(nodeCast<const ParticleSystem>(n).getEmitter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setEmitterUnchecked(
+          nodeCast<ParticleSystem>(n).setEmitterUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -237,7 +236,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getEmitter(),
+          return {&nodeCast<const ParticleSystem>(n).getEmitter(),
                   &typeid(SFNode)};
         },
 
@@ -247,12 +246,11 @@ const FieldTable &ParticleSystem::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n).getEnabled());
+          return std::any(nodeCast<const ParticleSystem>(n).getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setEnabled(
-              std::any_cast<SFBool>(v));
+          nodeCast<ParticleSystem>(n).setEnabled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -260,7 +258,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getEnabled(),
+          return {&nodeCast<const ParticleSystem>(n).getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -270,13 +268,11 @@ const FieldTable &ParticleSystem::fields() const {
         "geometry", X3DFieldType::SFNode, AccessType::InputOutput, "geometry",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getGeometry());
+          return std::any(nodeCast<const ParticleSystem>(n).getGeometry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setGeometry(
-              std::any_cast<SFNode>(v));
+          nodeCast<ParticleSystem>(n).setGeometry(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -284,7 +280,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getGeometry(),
+          return {&nodeCast<const ParticleSystem>(n).getGeometry(),
                   &typeid(SFNode)};
         },
 
@@ -294,12 +290,11 @@ const FieldTable &ParticleSystem::fields() const {
         "geometryType", X3DFieldType::SFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getGeometryType());
+          return std::any(nodeCast<const ParticleSystem>(n).getGeometryType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setGeometryTypeUnchecked(
+          nodeCast<ParticleSystem>(n).setGeometryTypeUnchecked(
               std::any_cast<SFString>(v));
         },
 
@@ -308,7 +303,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getGeometryType(),
+          return {&nodeCast<const ParticleSystem>(n).getGeometryType(),
                   &typeid(SFString)};
         },
 
@@ -318,13 +313,11 @@ const FieldTable &ParticleSystem::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const ParticleSystem>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<ParticleSystem>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -332,7 +325,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).X3DNode::getIS(),
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -342,13 +335,11 @@ const FieldTable &ParticleSystem::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getIsActive());
+          return std::any(nodeCast<const ParticleSystem>(n).getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).emitIsActive(
-              std::any_cast<SFBool>(v));
+          nodeCast<ParticleSystem>(n).emitIsActive(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -356,7 +347,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getIsActive(),
+          return {&nodeCast<const ParticleSystem>(n).getIsActive(),
                   &typeid(SFBool)};
         },
 
@@ -367,11 +358,11 @@ const FieldTable &ParticleSystem::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getLifetimeVariation());
+              nodeCast<const ParticleSystem>(n).getLifetimeVariation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setLifetimeVariationUnchecked(
+          nodeCast<ParticleSystem>(n).setLifetimeVariationUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -380,9 +371,8 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ParticleSystem &>(n).getLifetimeVariation(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const ParticleSystem>(n).getLifetimeVariation(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -391,12 +381,11 @@ const FieldTable &ParticleSystem::fields() const {
         "maxParticles", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getMaxParticles());
+          return std::any(nodeCast<const ParticleSystem>(n).getMaxParticles());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setMaxParticlesUnchecked(
+          nodeCast<ParticleSystem>(n).setMaxParticlesUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -405,7 +394,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getMaxParticles(),
+          return {&nodeCast<const ParticleSystem>(n).getMaxParticles(),
                   &typeid(SFInt32)};
         },
 
@@ -416,11 +405,11 @@ const FieldTable &ParticleSystem::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getMetadata());
+              nodeCast<const ParticleSystem>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setMetadata(
+          nodeCast<ParticleSystem>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -429,9 +418,8 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ParticleSystem &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -441,11 +429,11 @@ const FieldTable &ParticleSystem::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getParticleLifetime());
+              nodeCast<const ParticleSystem>(n).getParticleLifetime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setParticleLifetimeUnchecked(
+          nodeCast<ParticleSystem>(n).setParticleLifetimeUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -454,9 +442,8 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ParticleSystem &>(n).getParticleLifetime(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const ParticleSystem>(n).getParticleLifetime(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -465,12 +452,11 @@ const FieldTable &ParticleSystem::fields() const {
         "particleSize", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getParticleSize());
+          return std::any(nodeCast<const ParticleSystem>(n).getParticleSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setParticleSizeUnchecked(
+          nodeCast<ParticleSystem>(n).setParticleSizeUnchecked(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -479,7 +465,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getParticleSize(),
+          return {&nodeCast<const ParticleSystem>(n).getParticleSize(),
                   &typeid(SFVec2f)};
         },
 
@@ -489,11 +475,11 @@ const FieldTable &ParticleSystem::fields() const {
         "physics", X3DFieldType::MFNode, AccessType::InitializeOnly, "physics",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ParticleSystem &>(n).getPhysics());
+          return std::any(nodeCast<const ParticleSystem>(n).getPhysics());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setPhysicsUnchecked(
+          nodeCast<ParticleSystem>(n).setPhysicsUnchecked(
               std::any_cast<MFNode>(v));
         },
 
@@ -502,7 +488,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getPhysics(),
+          return {&nodeCast<const ParticleSystem>(n).getPhysics(),
                   &typeid(MFNode)};
         },
 
@@ -513,12 +499,11 @@ const FieldTable &ParticleSystem::fields() const {
         "texCoord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getTexCoord());
+          return std::any(nodeCast<const ParticleSystem>(n).getTexCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setTexCoordUnchecked(
+          nodeCast<ParticleSystem>(n).setTexCoordUnchecked(
               std::any_cast<SFNode>(v));
         },
 
@@ -527,7 +512,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getTexCoord(),
+          return {&nodeCast<const ParticleSystem>(n).getTexCoord(),
                   &typeid(SFNode)};
         },
 
@@ -537,12 +522,11 @@ const FieldTable &ParticleSystem::fields() const {
         "texCoordKey", X3DFieldType::MFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).getTexCoordKey());
+          return std::any(nodeCast<const ParticleSystem>(n).getTexCoordKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).setTexCoordKeyUnchecked(
+          nodeCast<ParticleSystem>(n).setTexCoordKeyUnchecked(
               std::any_cast<MFFloat>(v));
         },
 
@@ -551,47 +535,45 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).getTexCoordKey(),
+          return {&nodeCast<const ParticleSystem>(n).getTexCoordKey(),
                   &typeid(MFFloat)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(
-        FieldInfo{"visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ParticleSystem &>(n)
-                                        .X3DShapeNode::getVisible());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ParticleSystem>(n).X3DShapeNode::getVisible());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ParticleSystem &>(n).X3DShapeNode::setVisible(
-                        std::any_cast<SFBool>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ParticleSystem>(n).X3DShapeNode::setVisible(
+              std::any_cast<SFBool>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ParticleSystem &>(n)
-                                 .X3DShapeNode::getVisible(),
-                            &typeid(SFBool)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ParticleSystem>(n).X3DShapeNode::getVisible(),
+                  &typeid(SFBool)};
+        },
 
-                  X3DVersion{4, 0}});
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const ParticleSystem>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setDEF(
+          nodeCast<ParticleSystem>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -600,7 +582,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -610,12 +592,11 @@ const FieldTable &ParticleSystem::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const ParticleSystem>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setUSE(
+          nodeCast<ParticleSystem>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -624,7 +605,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -635,11 +616,11 @@ const FieldTable &ParticleSystem::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getClass_());
+              nodeCast<const ParticleSystem>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setClass_(
+          nodeCast<ParticleSystem>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -648,7 +629,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -658,12 +639,11 @@ const FieldTable &ParticleSystem::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getId());
+          return std::any(nodeCast<const ParticleSystem>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setId(
+          nodeCast<ParticleSystem>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -672,7 +652,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).X3DNode::getId(),
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -683,11 +663,11 @@ const FieldTable &ParticleSystem::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ParticleSystem &>(n).X3DNode::getStyle());
+              nodeCast<const ParticleSystem>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ParticleSystem &>(n).X3DNode::setStyle(
+          nodeCast<ParticleSystem>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -696,7 +676,7 @@ const FieldTable &ParticleSystem::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ParticleSystem &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const ParticleSystem>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 
