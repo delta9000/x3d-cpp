@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -166,6 +167,40 @@ TEST_CASE("C feed: a LayoutLayer's rectangle clips its items (36.4.3)") {
     }
   }
   CHECK(x3d_session_item_clip(s.session, s.items[0], nullptr) == X3D_ERR_ARGUMENT);
+}
+
+TEST_CASE("C feed: the surface size scales ScreenGroup content (36.4.4)") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint position='0 0 10'/>
+    <ScreenGroup><Shape><Box size='10 10 10'/></Shape></ScreenGroup>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  const auto scale = [&] {
+    float m[16] = {};
+    REQUIRE(x3d_session_item_transform(s.session, s.items[0], m) == X3D_OK);
+    return m[0];
+  };
+  const float before = scale();
+  REQUIRE(before > 0);
+  REQUIRE(x3d_session_set_surface(s.session, 1600, 1200, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 0) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_render_changes changes{};
+  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  CHECK(std::count(changes.updated_transform.data,
+                   changes.updated_transform.data + changes.updated_transform.count,
+                   s.items[0]) == 1);
+  x3d_delta_free(delta);
+  // One unit is one pixel: twice the pixels across the same view halves the unit.
+  CHECK(scale() == doctest::Approx(before / 2));
+
+  CHECK(x3d_session_set_surface(s.session, 0, 600, 0) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_surface(s.session, 800, 65537, 0) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_surface(s.session, 800, 600, -1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_surface(s.session, 800, 600, std::numeric_limits<float>::infinity()) ==
+        X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_surface(nullptr, 800, 600, 0) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {

@@ -723,6 +723,14 @@ X3D_C_API x3d_status x3d_session_layer(const x3d_session *session, size_t index,
 /* The layer's bound Background, Fog and headlight, as x3d_session_environment. */
 X3D_C_API x3d_status x3d_session_layer_environment(const x3d_session *session, size_t index,
                                                   x3d_environment **out);
+/* The drawing surface in pixels (§36 Layout PIXEL units, ScreenGroup and
+ * ScreenFontStyle are measured against it), and the pixels in one point (1/72
+ * inch) for ScreenFontStyle.pointSize; 0 keeps the default 96/72. Call it when
+ * the target size or pixel density changes; the next tick re-publishes the
+ * affected placements. Default 800 x 600. A width or height of 0 or above
+ * 65536, or a negative or non-finite density, is X3D_ERR_ARGUMENT. */
+X3D_C_API x3d_status x3d_session_set_surface(x3d_session *session, uint32_t width,
+                                            uint32_t height, float pixels_per_point);
 
 typedef struct x3d_projectors x3d_projectors;
 typedef uint32_t x3d_projector_type;

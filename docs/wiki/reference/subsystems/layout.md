@@ -24,7 +24,7 @@ pointing-sensor outputs agree. See [ADR-0081](../../explanation/decisions/0081-l
 
 | Node | Rule | What the SDK does |
 |---|---|---|
-| Surface | §36.2.2 PIXEL | The host calls `X3DExecutionContext::setSurface({width, height, pixelsPerPoint})`. A region's pixel size is the surface times its composed viewport fractions. Default 800 x 600, 96/72 pixels a point. |
+| Surface | §36.2.2 PIXEL | The host calls `X3DExecutionContext::setSurface({width, height, pixelsPerPoint})`, or `x3d_session_set_surface` through the C ABI. A region's pixel size is the surface times its composed viewport fractions. Default 800 x 600, 96/72 pixels a point. |
 | Layout | §36.4.1 `size`, `sizeUnits` | The rectangle is `size` times the parent rectangle (FRACTION) or times one pixel (PIXEL). The outermost parent is the viewport region. |
 | Layout | §36.4.1 `align` | LEFT/RIGHT and BOTTOM/TOP move the rectangle to that edge of the parent; CENTER keeps it centred. A missing vertical value is CENTER. |
 | Layout | §36.4.1 `offset`, `offsetUnits` | The rectangle moves by `offset` times the parent (FRACTION) or pixels (PIXEL). |
