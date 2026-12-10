@@ -479,7 +479,7 @@ export class X3DBrowser extends EventTarget {
         return { positions: f32(m.positions, 3), normals: f32(m.normals, 3), texcoords: f32(m.texcoords, 2),
           colors: f32(m.colors, 4), tangents: f32(m.tangents, 4),
           indices: m.index_count ? M.HEAPU32.slice(m.indices >> 2, (m.indices >> 2) + m.index_count) : null,
-          topology: m.topology, ccw: !!m.ccw, solid: !!m.solid, glyph: !!m.glyph_mesh };
+          topology: m.topology, ccw: !!m.ccw, solid: !!m.solid, glyph: !!m.glyph_mesh, colorAlpha: !!m.color_alpha };
       } finally { b.fn.x3d_mesh_free(mp); }
     });
   }
@@ -555,7 +555,7 @@ function readTexture(br, a, ptr) {
   const n = t.width * t.height * Math.max(1, t.depth) * 4;
   return { slot: t.slot, source: t.source, urls, baseURL: b.str(t.base_url), texcoordSet: t.texcoord_set,
     repeatS: !!t.repeat_s, repeatT: !!t.repeat_t, width: t.width, height: t.height, depth: t.depth,
-    rgba: t.rgba && n ? br.M.HEAPU8.slice(t.rgba, t.rgba + n) : null, stageCount: t.stage_count };
+    rgba: t.rgba && n ? br.M.HEAPU8.slice(t.rgba, t.rgba + n) : null, components: t.components, stageCount: t.stage_count };
 }
 
 function readMaterial(br, a, mp) {
@@ -568,5 +568,5 @@ function readMaterial(br, a, mp) {
     shininess: m.shininess, baseColor: m.base_color, metallic: m.metallic, roughness: m.roughness,
     occlusionStrength: m.occlusion_strength, normalScale: m.normal_scale,
     emissive: m.emissive, transparency: m.transparency, alphaMode: m.alpha_mode, alphaCutoff: m.alpha_cutoff,
-    doubleSided: !!m.double_sided, textures };
+    doubleSided: !!m.double_sided, lineApplied: !!m.line_applied, lineType: m.line_type, linewidthScale: m.linewidth_scale, textures };
 }

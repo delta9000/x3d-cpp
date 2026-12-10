@@ -121,7 +121,7 @@ export class X3DThreeView {
     else if (g.mesh.topology === C.X3D_LINES) obj = new THREE.LineSegments(g.geo, new THREE.LineBasicMaterial({ vertexColors: hasColor }));
     else obj = new THREE.Mesh(g.geo, new THREE.MeshPhongMaterial({ vertexColors: hasColor }));
     obj.matrixAutoUpdate = false;
-    obj.userData.solid = g.mesh.solid; obj.userData.ccw = g.mesh.ccw;
+    obj.userData.solid = g.mesh.solid; obj.userData.ccw = g.mesh.ccw; obj.userData.colorAlpha = g.mesh.colorAlpha;
     this._setTransform(id, obj); this._applyMaterial(id, obj);
     this.scene.add(obj); this.items.set(id, { obj, key });
   }
@@ -154,9 +154,32 @@ export class X3DThreeView {
     const map = tex ? this._texture(tex) : null;
     if (material.map !== map) { material.map = map; material.needsUpdate = true; }
     material.opacity = 1 - m.transparency;
-    material.transparent = material.opacity < 1 || m.alphaMode === C.X3D_ALPHA_BLEND;
+    // MaterialDesc::blended(): AUTO also blends RGBA vertex colours and a colour texture with alpha.
+    const unlitSlot = t => unlit && t.slot === C.X3D_TEXTURE_EMISSIVE;
+    const texAlpha = m.textures.some(t => (t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_DIFFUSE || unlitSlot(t)) && this._textureAlpha(t));
+    material.transparent = m.alphaMode === C.X3D_ALPHA_BLEND ||
+      (m.alphaMode === C.X3D_ALPHA_AUTO && (material.opacity < 1 || (hasColor && obj.userData.colorAlpha) || texAlpha));
     material.alphaTest = m.alphaMode === C.X3D_ALPHA_MASK ? m.alphaCutoff : 0;
     material.depthWrite = !material.transparent;
+  }
+  // §18.2.2: an image carries alpha when it has 2 or 4 components; a page-decoded image, whose channel
+  // count the browser does not report, when any pixel alpha is below 255 (known once it has loaded).
+  _textureAlpha(t) {
+    if (t.rgba) {
+      if (t.components >= 1 && t.components <= 4) return t.components === 2 || t.components === 4;
+      for (let i = 3; i < t.rgba.length; i += 4) if (t.rgba[i] !== 255) return true;
+      return false;
+    }
+    if (!t.urls.length || t.source !== C.X3D_TEXTURE_URL) return false;
+    return !!this.textures.get(new URL(t.urls[0], t.baseURL || this.browser.baseURL || document.baseURI).href)?.userData.alpha;
+  }
+  _imageAlpha(tex) {
+    const img = tex.image; if (!img || !img.width) return;
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < px.length; i += 4) if (px[i] !== 255) { tex.userData.alpha = true; break; }
+    if (tex.userData.alpha) for (const id of this.items.keys()) this._applyMaterial(id, this.items.get(id).obj);
   }
   // ImageTexture and MovieTexture urls load in the page; PixelTexture arrives as RGBA.
   _texture(t) {
@@ -171,7 +194,7 @@ export class X3DThreeView {
     if (!t.urls.length || t.source !== C.X3D_TEXTURE_URL) return null;
     const url = new URL(t.urls[0], t.baseURL || this.browser.baseURL || document.baseURI).href;
     if (!this.textures.has(url)) {
-      const tex = new THREE.TextureLoader().load(url, () => { tex.needsUpdate = true; },
+      const tex = new THREE.TextureLoader().load(url, () => { tex.needsUpdate = true; this._imageAlpha(tex); },
         undefined, () => this._fallbackTexture(t, tex, 1));
       tex.flipY = true; this.textures.set(url, tex);
     }
@@ -180,7 +203,7 @@ export class X3DThreeView {
   _fallbackTexture(t, tex, i) {
     if (i >= t.urls.length) return;
     const url = new URL(t.urls[i], t.baseURL || this.browser.baseURL || document.baseURI).href;
-    new THREE.ImageLoader().load(url, img => { tex.image = img; tex.needsUpdate = true; }, undefined, () => this._fallbackTexture(t, tex, i + 1));
+    new THREE.ImageLoader().load(url, img => { tex.image = img; tex.needsUpdate = true; this._imageAlpha(tex); }, undefined, () => this._fallbackTexture(t, tex, i + 1));
   }
   _wrap(tex, t) {
     tex.wrapS = t.repeatS ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;

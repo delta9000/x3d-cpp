@@ -448,6 +448,28 @@ fn linearToSRGB(c : vec3f) -> vec3f {
 // max(|dx|, |dy|) steps rounded to pixel centres; a point lands on the rounded centre.
 @group(3) @binding(0) var<storage, read> verts : array<f32>;
 @group(3) @binding(1) var<storage, read> indices : array<u32>;
+// §12.4.4 linetype: (linetype, run unit, then each segment's pattern offset in pixels), as Rasterizer drawLines
+// carries the pattern along a chain of segments; linetype 1 draws solid.
+@group(3) @binding(2) var<storage, read> dash : array<f32>;
+// Rasterizer linetypeOn: Table 12.3 runs in units of the line width.
+fn linetypeOn(lt : u32, along : f32, unit : f32) -> bool {
+  var runs = array<f32, 6>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0); var n = 0;
+  switch lt {
+    case 2u: { runs = array<f32, 6>(8.0, 4.0, 0.0, 0.0, 0.0, 0.0); n = 2; }
+    case 3u: { runs = array<f32, 6>(2.0, 3.0, 0.0, 0.0, 0.0, 0.0); n = 2; }
+    case 4u: { runs = array<f32, 6>(8.0, 3.0, 2.0, 3.0, 0.0, 0.0); n = 4; }
+    case 5u: { runs = array<f32, 6>(8.0, 3.0, 2.0, 3.0, 2.0, 3.0); n = 6; }
+    default: { return true; }
+  }
+  var period = 0.0;
+  for (var i = 0; i < n; i++) { period += runs[i] * unit; }
+  var at = max(0.0, along) - floor(max(0.0, along) / period) * period;
+  for (var i = 0; i < n; i++) {
+    if (at < runs[i] * unit) { return i % 2 == 0; }
+    at -= runs[i] * unit;
+  }
+  return true;
+}
 struct Prim { clip : vec4f, posEye : vec3f, normalEye : vec3f, color : vec4f, fog : f32, world : vec3f };
 fn primVertex(i : u32) -> Prim {
   let o = i * ${STRIDE}u;
@@ -499,6 +521,8 @@ fn lerpPrim(a : Prim, b : Prim, t : f32) -> Prim {
   let steps = max(1u, u32(ceil(max(abs(sb.x - sa.x), abs(sb.y - sa.y)))));
   if (step > steps) { return culled(); }
   let t = f32(step) / f32(steps);
+  let lt = u32(dash[0]);
+  if (lt > 1u && !linetypeOn(lt, dash[2u + seg] + t * length(sb.xy - sa.xy), dash[1])) { return culled(); }
   let pz = sa.z + (sb.z - sa.z) * t;
   if (pz < 0.0 || pz > 1.0) { return culled(); }
   return primOut(vec2f(lround(sa.x + (sb.x - sa.x) * t), lround(sa.y + (sb.y - sa.y) * t)), pz, fa, fb, t);
@@ -1338,6 +1362,27 @@ const transpose = m => { const o = new Float32Array(16);
 const xformPoint = (m, p) => [0, 1, 2].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
 const xformDir = (m, d) => [0, 1, 2].map(r => m[r] * d[0] + m[4 + r] * d[1] + m[8 + r] * d[2]);
 
+// §18.2.2 whether a decoded image carries alpha, as the CPU decoders report it: a PNG by its colour
+// type (grey+alpha, RGBA) or a tRNS chunk, a JPEG never; any other format by a pixel alpha below 255.
+function imageAlpha(bytes, rgba) {
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length > 33 && png.every((v, i) => bytes[i] === v)) {
+    const type = bytes[25];
+    if (type === 4 || type === 6) return true;
+    for (let o = 8; o + 8 <= bytes.length;) {
+      const len = (bytes[o] << 24 | bytes[o + 1] << 16 | bytes[o + 2] << 8 | bytes[o + 3]) >>> 0;
+      const tag = String.fromCharCode(bytes[o + 4], bytes[o + 5], bytes[o + 6], bytes[o + 7]);
+      if (tag === 'tRNS') return true;
+      if (tag === 'IDAT' || tag === 'IEND') return false;
+      o += 12 + len;
+    }
+    return false;
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return false;
+  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 255) return true;
+  return false;
+}
+
 export async function requestDevice() {
   if (!navigator.gpu) throw new Error('WebGPU is not available');
   const adapter = await navigator.gpu.requestAdapter();
@@ -1362,7 +1407,7 @@ export class X3DWebGPUView {
       const texLayout = device.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
         ...Array.from({ length: SLOTS }, (_, i) => ({ binding: i + 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }))] });
-      const primLayout = device.createBindGroupLayout({ entries: [0, 1].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
+      const primLayout = device.createBindGroupLayout({ entries: [0, 1, 2].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
       shared = { module: device.createShaderModule({ code: WGSL }), frameLayout, itemLayout, texLayout, primLayout,
         primPipelineLayout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout, primLayout] }),
         layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout] }), pipelines: new Map() };
@@ -1428,11 +1473,13 @@ export class X3DWebGPUView {
       SHARED.set(device, shared);
     }
     this.shared = shared;
-    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = [];
+    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = []; this.dashPool = [];
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
-    this.pending = new Set();
+    this.solidDash = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(this.solidDash, 0, new Float32Array([1, 1, 0, 0]));
+    this.pending = new Set(); this.decoded = new Map();
     this.projectors = []; this.projectorAtlas = this.white;
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
@@ -1457,7 +1504,8 @@ export class X3DWebGPUView {
     for (const b of [...this.framePool, ...this.bgPool, ...this.splatPool]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
     for (const g of this.meshes.values()) { g.vb.destroy(); g.ib?.destroy(); }
-    this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy();
+    this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
+    for (const b of this.dashPool) b.destroy();
   }
 
   _ensureItemBuffer(n) {
@@ -1766,13 +1814,15 @@ export class X3DWebGPUView {
       if (m.indices) { ib = d.createBuffer({ size: Math.max(16, m.indices.byteLength), usage: GPUBufferUsage.INDEX | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         d.queue.writeBuffer(ib, 0, m.indices); }
       const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? d.createBindGroup({ layout: this.shared.primLayout,
-        entries: [{ binding: 0, resource: { buffer: vb } }, { binding: 1, resource: { buffer: ib } }] }) : null;
+        entries: [{ binding: 0, resource: { buffer: vb } }, { binding: 1, resource: { buffer: ib } }, { binding: 2, resource: { buffer: this.solidDash } }] }) : null;
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < m.vertices.length; i += STRIDE) for (let k = 0; k < 3; k++) {
         lo[k] = Math.min(lo[k], m.vertices[i + k]); hi[k] = Math.max(hi[k], m.vertices[i + k]); }
       const centroid = [0, 0, 0], n = m.vertices.length / STRIDE;
       for (let i = 0; i < m.vertices.length; i += STRIDE) for (let k = 0; k < 3; k++) centroid[k] += m.vertices[i + k] / n;
-      g = { ...m, vertices: null, indices: null, vb, ib, lo, hi, centroid, primGroup };
+      // Lines keep their positions and indices: a linetype pattern is laid along them on the host each frame.
+      const lines = m.topology === C.X3D_LINES && m.indices;
+      g = { ...m, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, lo, hi, centroid, primGroup };
       this.meshes.set(key, g);
     }
     return g;
@@ -1852,12 +1902,25 @@ export class X3DWebGPUView {
   }
 
   // Decode an ImageTexture url the SDK has no pixels for: RGBA8, bottom row first, no colour conversion.
-  async _decodeURL(urls, base) {
+  // Decoded images by url list and base, shared by every item and rebuild that names them.
+  _decodeURL(urls, base) {
+    const key = JSON.stringify([urls, base || '']);
+    let p = this.decoded.get(key);
+    if (!p) {
+      this.decoded.set(key, p = this._fetchImage(urls, base));
+      p.then(img => { p.image = img; });
+    }
+    return p;
+  }
+  /** The decoded image of a url list once it has arrived (null when it failed), else undefined. */
+  _decodedNow(urls, base) { return this.decoded.get(JSON.stringify([urls, base || '']))?.image; }
+  async _fetchImage(urls, base) {
     for (const u of urls) {
       try {
         const res = await fetch(new URL(u, base || document.baseURI));
         if (!res.ok) continue;
-        const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+        const blob = await res.blob(), head = new Uint8Array(await blob.arrayBuffer());
+        const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
         const d = this.device, t = d.createTexture({ size: [bmp.width, bmp.height], format: 'rgba8unorm',
           usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
         d.queue.copyExternalImageToTexture({ source: bmp, flipY: false }, { texture: t, premultipliedAlpha: false }, [bmp.width, bmp.height]);
@@ -1869,7 +1932,7 @@ export class X3DWebGPUView {
         const src = new Uint8Array(buf.getMappedRange()), rgba = new Uint8Array(bmp.width * bmp.height * 4);
         for (let y = 0; y < bmp.height; y++) rgba.set(src.subarray(y * row, y * row + bmp.width * 4), y * bmp.width * 4);
         buf.unmap(); buf.destroy(); t.destroy();
-        return { width: bmp.width, height: bmp.height, rgba };
+        return { width: bmp.width, height: bmp.height, rgba, alpha: imageAlpha(head, rgba) };
       } catch { /* next url */ }
     }
     return null;
@@ -1918,7 +1981,7 @@ export class X3DWebGPUView {
             if (volume) volume.repeat = [t.repeat_s, t.repeat_t, t.repeat_r];
           }
           const P = t.tex_coord_gen_parameter ? Array.from(M.HEAPF32.subarray(t.tex_coord_gen_parameter >> 2, (t.tex_coord_gen_parameter >> 2) + t.tex_coord_gen_parameter_count)) : [];
-          list.push({ slot: t.slot, source: t.source, channel: t.texcoord_set, ...image(t), faces, volume,
+          list.push({ slot: t.slot, source: t.source, channel: t.texcoord_set, ...image(t), components: t.components, faces, volume,
             genMode: t.has_tex_coord_gen ? (t.tex_coord_gen_mode || 1) : 0, genParams: P,
             genXform: Array.from(t.generated_transform), m3d: Array.from(t.texture3d_matrix),
             wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)],
@@ -1947,7 +2010,14 @@ export class X3DWebGPUView {
       [C.X3D_TEXTURE_OCCLUSION]: 7, [C.X3D_TEXTURE_AMBIENT]: 8, [C.X3D_TEXTURE_SHININESS]: 9 };
     for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_EMISSIVE)) slots[k] = t; }
     const buf = this.device.createBuffer({ size: TEXS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const entry = { texBuffer: buf, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault };
+    const entry = { texBuffer: buf, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault, alpha: false };
+    // MaterialDesc::alphaTexture(): a colour stage with 2 or 4 components (or, unreported, a pixel alpha below 255).
+    for (const t of stages) {
+      if (t.faces || t.volume || !t.rgba) continue;
+      if (t.components >= 1 && t.components <= 4) entry.alpha ||= t.components === 2 || t.components === 4;
+      else for (let i = 3; i < t.rgba.length && !entry.alpha; i += 4) entry.alpha = t.rgba[i] !== 255;
+    }
+    const isStage = k => k < stages.length;
     const write = () => {
       const data = new ArrayBuffer(TEXS_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
       slots.forEach((t, k) => {
@@ -2001,9 +2071,16 @@ export class X3DWebGPUView {
         return;
       }
       if (t.rgba && t.width && t.height) entry.texViews[k] = this._uploadTexture(t, mip);
-      else if (t.source === C.X3D_TEXTURE_URL && t.urls.length) {
+      else if (t.source === C.X3D_TEXTURE_URL && t.urls.length && this._decodedNow(t.urls, t.base) !== undefined) {
+        const img = this._decodedNow(t.urls, t.base);
+        if (img) { entry.texViews[k] = this._uploadTexture({ ...img }, mip); if (isStage(k) && img.alpha) entry.alpha = true; }
+      } else if (t.source === C.X3D_TEXTURE_URL && t.urls.length) {
         const p = this._decodeURL(t.urls, t.base).then(img => {
-          if (img && !this.destroyed && !entry.released) { entry.texViews[k] = this._uploadTexture({ ...img }, mip); write(); }
+          if (img && !this.destroyed && !entry.released) {
+            entry.texViews[k] = this._uploadTexture({ ...img }, mip);
+            if (isStage(k) && img.alpha) entry.alpha = true;
+            write();
+          }
         }).finally(() => this.pending.delete(p));
         this.pending.add(p);
       }
@@ -2138,8 +2215,16 @@ export class X3DWebGPUView {
     const br = this.browser, d = br.delta(full);
     if (full) { for (const it of this.items.values()) this._releaseTextures(it.tex); this.items.clear(); }
     for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseTextures(it.tex); this.items.delete(id); }
-    const touched = new Set([...d.added, ...d.geometry, ...d.transform, ...d.material, ...d.skin]);
+    const touched = new Set([...d.added, ...d.geometry, ...d.material, ...d.skin]);
     if (d.lights) for (const id of this.items.keys()) touched.add(id);
+    // A moved mesh keeps its mesh, material and textures: re-read only its placement.
+    for (const id of d.transform) {
+      const it = this.items.get(id);
+      if (touched.has(id)) continue;
+      if (!it || it.splats || it.volume || it.clipCount) { touched.add(id); continue; }
+      it.model = br.itemTransform(id);
+      it.clip = br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); });
+    }
     for (const id of touched) {
       const info = br.b.scoped(a => { const s = a.struct('x3d_item_info');
         br._check(br.b.fn.x3d_session_item_info(br.session, id, s)); return br.b.read('x3d_item_info', s); });
@@ -2289,9 +2374,52 @@ export class X3DWebGPUView {
     this.device.queue.writeBuffer(this.itemBuf, slot * ITEM_BYTES, buf);
   }
 
-  _blended(m) {
+  // §12.4.4 a dashed line (LineProperties applied, linetype 2-5): each segment's pattern offset, as Rasterizer
+  // drawLines accumulates it: the clipped screen length of the segments before it in its chain, a chain
+  // restarting where a segment does not begin at the previous one's end. Null for anything drawn solid.
+  _dashGroup(it, view, region, n) {
+    const g = it.mesh, m = it.material;
+    if (g.topology !== C.X3D_LINES || !g.primGroup || !g.indices || !m.lineApplied || !(m.lineType >= 2 && m.lineType <= 5)) return null;
+    const mvp = mul(this._projection(region.width / region.height), mul(view, it.model));
+    const V = g.vertices, I = g.indices, segs = Math.floor(I.length / 2), data = new Float32Array(2 + segs);
+    data[0] = m.lineType; data[1] = Math.max(1, m.linewidthScale > 0 ? m.linewidthScale : 1);
+    const clipOf = i => { const o = i * STRIDE, x = V[o], y = V[o + 1], z = V[o + 2];
+      return [0, 1, 2, 3].map(r => mvp[r] * x + mvp[4 + r] * y + mvp[8 + r] * z + mvp[12 + r]); };
+    let along = 0;
+    for (let s = 0; s < segs; s++) {
+      if (s === 0 || I[2 * s] !== I[2 * s - 1]) along = 0;
+      data[2 + s] = along;
+      const a = clipOf(I[2 * s]), b = clipOf(I[2 * s + 1]);
+      let enter = 0, leave = 1;
+      for (let k = 0; k < 6; k++) {                 // vsLine: x, y against w; z against [0, w]
+        const axis = k >> 1, sg = k & 1 ? 1 : -1;
+        const da = axis < 2 ? a[3] + sg * a[axis] : sg < 0 ? a[2] : a[3] - a[2];
+        const db = axis < 2 ? b[3] + sg * b[axis] : sg < 0 ? b[2] : b[3] - b[2];
+        if (da < 0 && db < 0) leave = -1;
+        else if (da < 0) enter = Math.max(enter, da / (da - db));
+        else if (db < 0) leave = Math.min(leave, da / (da - db));
+      }
+      if (enter > leave) continue;
+      const pa = a.map((v, k) => v + (b[k] - v) * enter), pb = a.map((v, k) => v + (b[k] - v) * leave);
+      if (!(pa[3] > 0 && pb[3] > 0)) continue;
+      const sx = c => (c[0] / c[3] * 0.5 + 0.5) * region.width, sy = c => (c[1] / c[3] * 0.5 + 0.5) * region.height;
+      along += Math.hypot(sx(pb) - sx(pa), sy(pb) - sy(pa));
+    }
+    let buf = this.dashPool[n];
+    if (!buf || buf.size < data.byteLength) {
+      buf?.destroy();
+      buf = this.dashPool[n] = this.device.createBuffer({ size: Math.max(16, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    }
+    this.device.queue.writeBuffer(buf, 0, data);
+    return this.device.createBindGroup({ layout: this.shared.primLayout, entries: [{ binding: 0, resource: { buffer: g.vb } },
+      { binding: 1, resource: { buffer: g.ib } }, { binding: 2, resource: { buffer: buf } }] });
+  }
+
+  // MaterialDesc::blended(): BLEND, or AUTO with transparency, RGBA vertex colours or a colour texture with alpha.
+  _blended(it) {
+    const m = it.material;
     if (m.alphaMode === C.X3D_ALPHA_BLEND) return true;
-    return m.alphaMode === C.X3D_ALPHA_AUTO && m.transparency > 0;
+    return m.alphaMode === C.X3D_ALPHA_AUTO && (m.transparency > 0 || it.mesh.hasColors === 2 || !!it.tex.alpha);
   }
 
   /** Encode one frame into `colorView` (and a matching depth view) of size w x h. */
@@ -2303,7 +2431,7 @@ export class X3DWebGPUView {
     // Per layer (back to front): clear its depth, draw its Background, then its opaque and blended
     // items, each projected into its own viewport and scissored by its Layout clip.
     const plan = [];
-    let slot = 0, frames = 0, bgs = 0;
+    let slot = 0, frames = 0, bgs = 0, dashes = 0;
     const layered = this.layers.length !== 1 || this.layers[0].ordinal !== 0;
     for (const L of this.layers) {
       const region = viewportRegion(L.viewport, w, h);
@@ -2316,7 +2444,7 @@ export class X3DWebGPUView {
         step.bg = this._writeBackground(L, view, this._projection(region.width / region.height), this._pooled(this.bgPool, bgs++, BG_BYTES));
       const mine = items.filter(it => it.layer === L.ordinal);
       const opaque = [], blended = [], splats = [], volumes = [];
-      for (const it of mine) (it.splats ? splats : it.volume ? volumes : this._blended(it.material) ? blended : opaque).push(it);
+      for (const it of mine) (it.splats ? splats : it.volume ? volumes : this._blended(it) ? blended : opaque).push(it);
       // VolumeRender.hpp: back to front by eye depth of the placement origin; a disabled VolumeData style draws nothing.
       step.volumes = [];
       const proj = this._projection(region.width / region.height), viewProj = mul(proj, view);
@@ -2363,7 +2491,8 @@ export class X3DWebGPUView {
         const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y), x1 = Math.min(r.x + r.width, c.x + c.width), y1 = Math.min(r.y + r.height, c.y + c.height);
         if (x1 <= x0 || y1 <= y0) continue;
         this._writeItem(slot, it);
-        step.draws.push({ it, slot: slot++, frame: g, scissor: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
+        const prim = this._dashGroup(it, view, r, dashes++);
+        step.draws.push({ it, slot: slot++, frame: g, prim, scissor: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
       }
       plan.push(step);
     }
@@ -2377,16 +2506,16 @@ export class X3DWebGPUView {
       pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
       pass.setPipeline(this.shared.clearPipeline(this.format)); pass.draw(3);
       if (step.bg) { pass.setPipeline(this.shared.bgPipeline(this.format)); pass.setBindGroup(0, step.bg); pass.draw(3); }
-      for (const { it, slot: i, frame, scissor } of step.draws) {
+      for (const { it, slot: i, frame, scissor, prim } of step.draws) {
         const g = it.mesh, r = frame.region;
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
         pass.setBindGroup(0, frame.group);
-        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, this._blended(it.material)));
+        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, this._blended(it)));
         pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
         pass.setBindGroup(2, it.tex.texGroup);
         if (g.topology !== C.X3D_TRIANGLES) {
           if (!g.primGroup) continue;                 // cpu_raster draws only indexed lines and points
-          pass.setBindGroup(3, g.primGroup);
+          pass.setBindGroup(3, prim || g.primGroup);
           // one instance per segment, one vertex per possible step (the longest walk spans the viewport)
           if (g.topology === C.X3D_LINES) pass.draw(Math.max(r.width, r.height) + 2, Math.floor(g.count / 2));
           else pass.draw(g.count);
