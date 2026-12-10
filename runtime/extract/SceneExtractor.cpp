@@ -1140,7 +1140,7 @@ Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
       result.unionWith(ctx.localBounds(node).transformed(here));
       return false;
     }
-    const auto geometry = geombounds::getNode(*node, "geometry");
+    const auto geometry = geombounds::sfGeometry(*node);
     const bool directSkinGeometry = inSkin && recognizedGeometryType(node->nodeTypeName()) &&
         std::none_of(path.begin(), path.end() - 1, [](const X3DNode *ancestor) {
           return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr;
@@ -1213,7 +1213,7 @@ std::vector<BoundingBoxDisplayDesc> SceneExtractor::boundingBoxDisplays() const 
       return meshBounds(*record.mesh);
     }
 
-    const auto geometry = geombounds::getNode(*node, "geometry");
+    const auto geometry = geombounds::sfGeometry(*node);
     const X3DNode *geom = geometry.get();
     const bool directSkinGeometry = inSkin && recognizedGeometryType(node->nodeTypeName()) &&
         std::none_of(path.begin(), path.end() - 1, [](const X3DNode *ancestor) {

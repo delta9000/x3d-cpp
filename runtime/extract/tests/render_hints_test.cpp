@@ -220,3 +220,36 @@ TEST_CASE("DIS radio PDUs: geoCoords place the visual on the globe") {
   CHECK(std::fabs(at.y) < 1.0f);
   CHECK(std::fabs(at.z) < 1.0f);
 }
+
+TEST_CASE("bounds and picking skip MFNode geometry fields (RigidBody, NurbsSet)") {
+  // RigidBody.geometry and NurbsSet.geometry are MFNode. The bounds, pick and
+  // collision walks read a placement's geometry as Shape.geometry (SFNode) and
+  // must not take these fields for it.
+  auto body = createX3DNode("RigidBody");
+  setF(body, "geometry", std::any(std::vector<std::shared_ptr<X3DNode>>{createX3DNode("CollidableShape")}));
+  auto collection = createX3DNode("RigidBodyCollection");
+  setF(collection, "bodies", std::any(std::vector<std::shared_ptr<X3DNode>>{body}));
+  auto set = createX3DNode("NurbsSet");
+  setF(set, "geometry", std::any(std::vector<std::shared_ptr<X3DNode>>{createX3DNode("NurbsPatchSurface")}));
+  auto group = createX3DNode("Group");
+  setF(group, "bboxDisplay", std::any(SFBool{true}));
+  addChild(group, set);
+  addChild(group, boxShape({2, 2, 2}));
+
+  Scene scene;
+  scene.addRootNode(collection);
+  scene.addRootNode(group);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor ex(ctx, scene);
+  ex.fullSnapshot();
+
+  const Aabb bounds = ctx.visibleSceneBounds();
+  REQUIRE_FALSE(bounds.empty);
+  CHECK(feq(bounds.size().x, 2.0f));
+  const auto boxes = ex.boundingBoxDisplays();
+  REQUIRE(boxes.size() == 1);
+  CHECK(feq(boxes[0].size.x, 2.0f));
+  // Picking and avatar collision walk the same placements.
+  CHECK(ctx.pick(Ray{{0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, -1.0f}}).hit);
+}
