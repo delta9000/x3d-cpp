@@ -395,3 +395,60 @@ TEST_CASE("X3D 4.0 material textures keep independent roles and the primary Appe
     }));
   }
 }
+
+TEST_CASE("Normal-map inputs preserve mirrored UVs and follow shape, light and view edits") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile="Full" version="4.0"><Scene>
+      <Viewpoint DEF="View" position="2 3 7"/>
+      <Transform DEF="Placement" translation="1 2 3" scale="2 3 1"
+                 rotation="0 0 1 1.57079632679">
+        <DirectionalLight direction="1 0 0"/>
+        <Shape><Appearance>
+          <PhysicalMaterial normalTextureMapping="normal">
+            <PixelTexture containerField="normalTexture" image="1 1 3 0x80ffa0"/>
+          </PhysicalMaterial>
+          <TextureTransform DEF="Mirror" mapping="normal" scale="1 -1"/>
+        </Appearance><IndexedFaceSet coordIndex="0 1 2 -1">
+          <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+          <Normal vector="0 0 1 0 0 1 0 0 1"/>
+          <TextureCoordinate mapping="normal" point="0 0 1 0 0 1"/>
+        </IndexedFaceSet></Shape>
+      </Transform>
+    </Scene></X3D>
+  )"));
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  auto &ex = session->extractor();
+  const auto check = [&](RenderItemId id, bool mirrored, SFVec3f eye, SFVec3f direction) {
+    const auto &item = ex.item(id);
+    REQUIRE(item.mesh->positions.size() == 3);
+    REQUIRE(item.mesh->normals.size() == 3);
+    REQUIRE(item.material.textures.size() == 1);
+    const auto &ref = item.material.textures.front();
+    CHECK(ref.slot == TextureRef::Slot::Normal);
+    const auto &uv = item.mesh->texcoordSets.at(ref.channel);
+    REQUIRE(uv.size() == 3);
+    CHECK(uv == std::vector<SFVec2f>{{0, 0}, {1, 0}, {0, mirrored ? -1.0f : 1.0f}});
+    const auto light = ex.lightFrame();
+    REQUIRE(light->lightsOf(id).size() == 1);
+    const auto actual = light->lights[light->lightsOf(id).front()].worldDirection;
+    CHECK(vec3::length(vec3::sub(actual, direction)) == doctest::Approx(0).epsilon(1e-6));
+    CHECK(vec3::length(ex.camera().viewMatrix.transformPoint(eye)) == doctest::Approx(0).epsilon(1e-6));
+    const auto tangent = item.worldTransform.transformDirection({1, 0, 0});
+    CHECK(vec3::length(vec3::sub(tangent, vec3::scale(direction, 2))) ==
+          doctest::Approx(0).epsilon(1e-6));
+    CHECK(item.mesh->normals.front() == SFVec3f{0, 0, 1});
+  };
+  const auto id = initial.added.front();
+  check(id, true, {2, 3, 7}, {0, 1, 0});
+  auto &ctx = session->context();
+  ctx.postEvent(session->scene().resolve("Mirror").get(), "scale", SFVec2f{1, 1});
+  ctx.postEvent(session->scene().resolve("View").get(), "position", SFVec3f{4, 3, 7});
+  ctx.postEvent(session->scene().resolve("Placement").get(), "rotation", SFRotation{0, 0, 1, 0});
+  session->tick(1);
+  const auto changed = session->delta();
+  CHECK(changed.cameraChanged);
+  CHECK(changed.lightsChanged);
+  CHECK(changed.updatedGeometry == std::vector<RenderItemId>{id});
+  check(id, false, {4, 3, 7}, {1, 0, 0});
+}

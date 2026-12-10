@@ -132,10 +132,11 @@ bool resolveLight(int i, vec3 posEye, out vec3 L, out float atten) {
 
 
 // Fog (§24.4.2 / §17 Table 17.5)
-// visibilityRange is already world-scaled by the extractor; 0 disables fog.
+// Fragment distance and visibility range use the same scaled fog frame.
 uniform vec3  uFogColor;
 uniform int   uFogType;            // 0 = LINEAR, 1 = EXPONENTIAL.
 uniform float uFogVisibilityRange;
+uniform mat3 uEyeToFogDistance;
 
 // GGX BRDF helpers
 
@@ -171,15 +172,16 @@ vec3 linearToSRGB(vec3 lin) {
 
 in float vFogDepth; // §24.4.3 FogCoordinate depth; < 0 = none.
 
-// §17 fog: fogInterpolant(d) then blend with the fog colour. d = eye-space
+// §17 fog: fogInterpolant(d) then blend with the fog colour. d = fog-frame
 // distance to the viewer, V = visibilityRange. LINEAR f = (V-d)/V (d<V else 0);
 // EXPONENTIAL f = exp(-d/(V-d)) (d<V else 0). result = f*color + (1-f)*fogColor.
-vec3 applyFog(vec3 color, float d) {
+vec3 applyFog(vec3 color, vec3 posEye) {
     float V = uFogVisibilityRange;
     if (V <= 0.0) return color;       // fog disabled.
     // §24.4.3 FogCoordinate: the authored depth (interpolated, in [0,1])
     // replaces the distance-derived one, whatever the fog type.
     if (vFogDepth >= 0.0) return mix(color, uFogColor, min(vFogDepth, 1.0));
+    float d = length(uEyeToFogDistance * posEye);
     float f = 0.0;                    // d >= V => fully fogged.
     if (d < V)
         f = (uFogType == 1) ? exp(-d / (V - d)) : (V - d) / V;
@@ -250,7 +252,9 @@ void main() {
         if (abs(det) > 1e-6) {
             vec3 T = normalize((dPdx * dUVdy.y - dPdy * dUVdx.y) / det);
             T = normalize(T - dot(T, Ngeo) * Ngeo);
+            vec3 uvBitangent = (dPdy * dUVdx.x - dPdx * dUVdy.x) / det;
             vec3 B = cross(Ngeo, T);
+            if (dot(B, uvBitangent) < 0.0) B = -B;
             N = normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);
         }
     }
@@ -323,7 +327,7 @@ void main() {
     vec3 color = linearToSRGB(emissive + reflected * ao);
 
     // §17: fog is the final step, applied to the output (display) colour.
-    color = applyFog(hatch ? uHatchColor : color, length(vPosEye));
+    color = applyFog(hatch ? uHatchColor : color, vPosEye);
 
     FragColor = vec4(color, alpha);
 }

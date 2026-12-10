@@ -6449,6 +6449,32 @@
     plane expression to each side. The model takes the normal to point outward,
     so a sample on the positive side survives. The sampled pixels avoid the plane itself.
 
+- id: FOG-AFFINE-DISTANCE
+  nodes: [Fog, LocalFog, FogCoordinate]
+  component: EnvironmentalEffects
+  clause: "17.2.2.3, 24.4.2, 24.4.3, 24.4.4"
+  severity: minor
+  status: fixed
+  fields: [Fog.visibilityRange, LocalFog.visibilityRange, FogCoordinate.depth]
+  summary: Both reference renderers measure the viewer-to-fragment displacement in the selected fog frame.
+  note: >-
+    Invertible placements export the inverse ancestor frame scaled to match the
+    existing range units. Viewer-to-fragment displacement cancels translations.
+    Singular placements retain the existing mean-scale approximation.
+
+- id: NORMAL-MAP-MIRRORED-V
+  nodes: [Material, PhysicalMaterial, TextureTransform]
+  component: Shape
+  clause: "12.3.4, 17.2.2.3"
+  severity: minor
+  status: fixed
+  fields: [Material.normalTexture, PhysicalMaterial.normalTexture, TextureTransform.scale]
+  summary: Both lit material models preserve V direction when the normal texture coordinates are mirrored.
+  note: >-
+    The shaders use the UV derivatives to choose the sign of the orthogonal
+    bitangent. The SDK preserves the selected mapped coordinates and the
+    texture-independent geometric normal.
+
 - id: LOCAL-FOG-ZERO-RANGE
   nodes: [LocalFog, Fog]
   component: EnvironmentalEffects

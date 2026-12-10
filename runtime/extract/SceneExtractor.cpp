@@ -991,7 +991,7 @@ FogDesc SceneExtractor::fogOf(const X3DNode *n, const Mat4 &world) const {
                                        : FogDesc::Type::Linear;
     f.visibilityRange =
         geombounds::getField<float>(*n, "visibilityRange", 0.0f);
-    f.visibilityRange *= LocalFogSystem::worldScale(world);
+    LocalFogSystem::resolveDistanceFrame(world, f.visibilityRange, f.worldToFogDistance);
   }
   return f;
 }
@@ -1604,16 +1604,10 @@ RenderDelta SceneExtractor::replacementSnapshot() {
   // Inside delta() every flag compares against the previous delta's values.
   // fogChanged also covers the LocalFog list (snapshotLocalFogs()), which only
   // a replacement can change.
-  const auto sameLocalFog = [](const LocalFogDesc &a, const LocalFogDesc &b) {
-    return a.color == b.color && a.fogType == b.fogType &&
-           a.visibilityRange == b.visibilityRange && a.scopeRoot == b.scopeRoot &&
-           a.scopePath == b.scopePath;
-  };
   changed.lightsChanged = oldLights != publishedLights_;
   changed.cameraChanged = !oldCamera || !deltaCamera_->sameValue(*oldCamera);
   changed.fogChanged = !oldFog || !deltaFog_->sameValue(*oldFog) ||
-      !std::equal(oldLocalFogs.begin(), oldLocalFogs.end(), localFogs_.begin(),
-                  localFogs_.end(), sameLocalFog);
+      oldLocalFogs != localFogs_;
   changed.backgroundChanged = oldBackgroundRevision != deltaBackgroundRevision_;
   changed.removed.assign(oldIds.begin(), oldIds.end());
   std::sort(changed.removed.begin(), changed.removed.end());

@@ -2008,6 +2008,7 @@ int main(int argc, char **argv) {
   const GLint uFogColor       = phongProg ? glGetUniformLocation(phongProg, "uFogColor") : -1;
   const GLint uFogType        = phongProg ? glGetUniformLocation(phongProg, "uFogType") : -1;
   const GLint uFogRange       = phongProg ? glGetUniformLocation(phongProg, "uFogVisibilityRange") : -1;
+  const GLint uFogFrame = phongProg ? glGetUniformLocation(phongProg, "uEyeToFogDistance") : -1;
 
   // X3D 4.1 GaussianSplats: instanced screen quads (splat.vert / splat.frag)
   // fed with the SDK's sorted screen-space splats each frame.
@@ -2141,6 +2142,7 @@ int main(int argc, char **argv) {
   const GLint uUnlitFogColor = unlitProg ? glGetUniformLocation(unlitProg, "uFogColor") : -1;
   const GLint uUnlitFogType  = unlitProg ? glGetUniformLocation(unlitProg, "uFogType") : -1;
   const GLint uUnlitFogRange = unlitProg ? glGetUniformLocation(unlitProg, "uFogVisibilityRange") : -1;
+  const GLint uUnlitFogFrame = unlitProg ? glGetUniformLocation(unlitProg, "uEyeToFogDistance") : -1;
   // §12.4.8 PointProperties → gl_PointSize (unlit.vert).
   const GLint uUnlitPointScale = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeScale") : -1;
   const GLint uUnlitPointAtten = unlitProg ? glGetUniformLocation(unlitProg, "uPointAttenuation") : -1;
@@ -2242,6 +2244,7 @@ int main(int argc, char **argv) {
   const GLint uPbrFogColor     = pbrProg ? glGetUniformLocation(pbrProg, "uFogColor") : -1;
   const GLint uPbrFogType      = pbrProg ? glGetUniformLocation(pbrProg, "uFogType") : -1;
   const GLint uPbrFogRange     = pbrProg ? glGetUniformLocation(pbrProg, "uFogVisibilityRange") : -1;
+  const GLint uPbrFogFrame = pbrProg ? glGetUniformLocation(pbrProg, "uEyeToFogDistance") : -1;
   // PBR texture slots (unit 0=baseColor, 1=normal, 2=emissive, 3=metallicRoughness, 4=occlusion).
   const GLint uPbrBaseColorTex = pbrProg ? glGetUniformLocation(pbrProg, "uBaseColorTex") : -1;
   const GLint uPbrNormalTex    = pbrProg ? glGetUniformLocation(pbrProg, "uNormalTex") : -1;
@@ -3321,27 +3324,36 @@ int main(int argc, char **argv) {
                        specularLinear);
         };
 
-        // §24.4.2: the bound Fog, world-scaled by the extractor. visibilityRange
-        // 0 disables fog (the shaders no-op). §24.4.3: an item inside a
+        // §24.4.2: the selected range and fragment distance use the same fog
+        // frame. §24.4.4: an item inside a
         // LocalFog's grouping scope is fogged by that LocalFog instead (the
         // extractor tags the nearest enabled one), so fog is uploaded per draw.
         const ex::FogDesc &fogDesc = pass.layer.fog;
+        const Mat4 eyeToWorldForFog = view.inverse();
         auto uploadFog = [&](const ex::RenderItem &item, GLint locColor, GLint locType,
-                             GLint locRange) {
+                             GLint locRange, GLint locFrame) {
           SFColor color = fogDesc.color;
           ex::FogDesc::Type type = fogDesc.fogType;
           float range = fogDesc.visibilityRange;
+          const Mat4 *frame = &fogDesc.worldToFogDistance;
           const auto &locals = extractor.snapshotLocalFogs();
           if (item.localFog >= 0 && item.localFog < static_cast<int>(locals.size())) {
             const ex::LocalFogDesc &lf = locals[item.localFog];
             color = lf.color;
             type = lf.fogType;
             range = lf.visibilityRange;
+            frame = &lf.worldToFogDistance;
           }
           if (locColor >= 0) glUniform3f(locColor, color.r, color.g, color.b);
           if (locType >= 0)
             glUniform1i(locType, type == ex::FogDesc::Type::Exponential ? 1 : 0);
           if (locRange >= 0) glUniform1f(locRange, range);
+          if (locFrame >= 0) {
+            const Mat4 eyeToFog = *frame * eyeToWorldForFog;
+            const auto &m = eyeToFog.m;
+            const float linear[] = {m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]};
+            glUniformMatrix3fv(locFrame, 1, GL_FALSE, linear);
+          }
         };
 
         // Helper: per-draw culling from mesh winding/solidity.
@@ -3452,7 +3464,7 @@ int main(int argc, char **argv) {
               boundProg = unlitProg;
             }
             glUniformMatrix4fv(uUnlitModel, 1, GL_FALSE, it.worldTransform.m.data());
-            uploadFog(it, uUnlitFogColor, uUnlitFogType, uUnlitFogRange);
+            uploadFog(it, uUnlitFogColor, uUnlitFogType, uUnlitFogRange, uUnlitFogFrame);
             glUniform4f(uUnlitBaseColor, c.r, c.g, c.b, c.a);
             glUniform1i(uUnlitHasColors, vertexColorMode(g));
             if (uUnlitAlphaMode >= 0) glUniform1i(uUnlitAlphaMode, static_cast<int>(mat.alphaMode));
@@ -3503,7 +3515,7 @@ int main(int argc, char **argv) {
             }
             // Per-path model + eye-space normal matrix.
             glUniformMatrix4fv(uModel, 1, GL_FALSE, it.worldTransform.m.data());
-            uploadFog(it, uFogColor, uFogType, uFogRange);
+            uploadFog(it, uFogColor, uFogType, uFogRange, uFogFrame);
             uploadLightScope(phongProg, it);
             uploadEnvironment(phongProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
@@ -3607,7 +3619,7 @@ int main(int argc, char **argv) {
               boundProg = pbrProg;
             }
             glUniformMatrix4fv(uPbrModel, 1, GL_FALSE, it.worldTransform.m.data());
-            uploadFog(it, uPbrFogColor, uPbrFogType, uPbrFogRange);
+            uploadFog(it, uPbrFogColor, uPbrFogType, uPbrFogRange, uPbrFogFrame);
             uploadLightScope(pbrProg, it);
             uploadEnvironment(pbrProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);

@@ -86,15 +86,13 @@ struct EyeLight {
   std::shared_ptr<const EnvironmentEyeLight> environment;
 };
 
-// The bound Fog reduced to what the fragment shaders consume (§24.4.2). The
-// viewer distance passed to applyFog is the eye-space length of the fragment
-// position; `visibilityRange` is already in world units (the extractor scaled
-// the node-local field by the Fog's world scale). visibilityRange <= 0 disables
-// fog (no blending).
+// The selected Fog or LocalFog. Transform the eye-space displacement into
+// the scaled fog frame before comparing it with visibilityRange.
 struct FogParams {
   glsl::vec3 color{1, 1, 1};
   int type = 0; // 0 = LINEAR, 1 = EXPONENTIAL.
   float visibilityRange = 0.0f;
+  x3d::runtime::Mat4 eyeToFogDistance = x3d::runtime::Mat4::identity();
 };
 
 namespace detail {
@@ -118,8 +116,11 @@ inline glsl::vec3 applyFog(const glsl::vec3 &color, float d,
 // visibilityRange stays disabled.
 inline glsl::vec3 applyFog(const glsl::vec3 &color, const FragmentInput &f,
                            const FogParams &fog) {
-  if (f.fogDepth < 0.0f) return applyFog(color, glsl::length(f.posEye), fog);
   if (fog.visibilityRange <= 0.0f) return color;
+  if (f.fogDepth < 0.0f) {
+    const auto offset = fog.eyeToFogDistance.transformDirection(f.posEye.toSF());
+    return applyFog(color, glsl::length(glsl::vec3(offset)), fog);
+  }
   const float depth = std::min(f.fogDepth, 1.0f);
   return color * (1.0f - depth) + fog.color * depth;
 }
@@ -601,7 +602,10 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
   glsl::vec3 T = glsl::normalize(
       (f.dPosEyeDx * dUVdy.y - f.dPosEyeDy * dUVdx.y) / det);
   T = glsl::normalize(T - glsl::dot(T, Ngeo) * Ngeo); // Gram-Schmidt.
+  const glsl::vec3 uvBitangent =
+      (f.dPosEyeDy * dUVdx.x - f.dPosEyeDx * dUVdy.x) / det;
   glsl::vec3 B = glsl::cross(Ngeo, T);
+  if (glsl::dot(B, uvBitangent) < 0.0f) B = -B;
   return glsl::normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);
 }
 

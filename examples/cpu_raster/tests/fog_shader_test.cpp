@@ -6,6 +6,9 @@
 #include "RenderItem.hpp"
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/Rasterizer.hpp"
+#include "cpuraster/SceneRender.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -108,6 +111,44 @@ int main() {
     FragmentShader fs = makePbrShader(m, {}, /*hasColors=*/false, fog);
     g::vec4 o; fs(far, o);
     CHECK(o.x > 0.9f && o.z < 0.1f);
+  }
+
+  // The same world displacement reaches a different fraction of the range
+  // along the short and long axes. Authored depth still takes precedence.
+  for (bool local : {false, true}) {
+    const auto sample = [local](bool longAxis, bool explicitDepth, float range) {
+      const std::string scale = longAxis ? "1 1 4" : "4 4 1";
+      const std::string fog = std::string("<") + (local ? "LocalFog" : "Fog") +
+          " color='0 0 1' visibilityRange='" + std::to_string(range) + "'/>";
+      const std::string shape =
+          "<Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>"
+          "<IndexedFaceSet coordIndex='0 1 2 3 -1'>"
+          "<Coordinate point='-1 -1 0.5 1 -1 0.5 1 1 0.5 -1 1 0.5'/>" +
+          std::string(explicitDepth ? "<FogCoordinate depth='0.25'/>" : "") +
+          "</IndexedFaceSet></Shape>";
+      const std::string inverseScale = longAxis ? "1 1 0.25" : "0.25 0.25 1";
+      const std::string inverseTranslation = longAxis ? "-3 -2 -0.25" : "-0.75 -0.5 -1";
+      const std::string scopedShape = "<Transform translation='" + inverseTranslation +
+          "' scale='" + inverseScale + "'>" + shape + "</Transform>";
+      const std::string scene = "<X3D profile='Full' version='4.0'><Scene>"
+          "<Viewpoint position='0 0 5'/>" +
+          std::string(local ? "<Fog color='0 1 0' visibilityRange='1'/>" : "") +
+          "<Transform translation='3 2 1' scale='" + scale + "'>" + fog + (local ? scopedShape : "") + "</Transform>" + (local ? "" : shape) + "</Scene></X3D>";
+      auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(scene));
+      session->fullSnapshot();
+      RenderOptions options;
+      options.width = options.height = 32;
+      return renderScene(session->context(), session->extractor(), options).colorAt(16, 16);
+    };
+    const auto far = sample(false, false, 3);
+    CHECK(feq(far.x, 0) && feq(far.z, 1));
+    const auto near = sample(true, false, 3);
+    CHECK(std::abs(near.x - 0.625f) < 0.01f);
+    CHECK(std::abs(near.z - 0.375f) < 0.01f);
+    const auto authored = sample(false, true, 3);
+    CHECK(feq(authored.x, 0.75f, 1.0f / 255) && feq(authored.z, 0.25f, 1.0f / 255));
+    const auto clear = sample(false, true, 0);
+    CHECK(feq(clear.x, 1) && feq(clear.z, 0));
   }
 
   if (failures == 0) std::printf("fog_shader_test: OK\n");

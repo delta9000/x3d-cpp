@@ -121,3 +121,48 @@ TEST_CASE("Propagation ray queries return the collision proxy surface and its ma
   ctx.tick(2.0);
   CHECK_FALSE(ctx.collide(ray, 10.0f).hit);
 }
+
+TEST_CASE("Shape extraction requires a visual placement with attached geometry") {
+  const auto shape = makeTriShape();
+  const auto empty = createX3DNode("Shape");
+  const auto appearance = createX3DNode("Appearance");
+  const auto material = createX3DNode("UnlitMaterial");
+  setF(material, "emissiveColor", SFColor{0.25f, 0.5f, 0.75f});
+  setF(appearance, "material", SFNode{material});
+  setF(shape, "appearance", SFNode{appearance});
+  setF(empty, "appearance", SFNode{appearance});
+
+  const auto left = createX3DNode("Transform");
+  const auto right = createX3DNode("Transform");
+  setF(left, "translation", SFVec3f{-4, 0, 0});
+  setF(right, "translation", SFVec3f{4, 0, 0});
+  setF(left, "children", MFNode{shape, empty});
+  setF(right, "children", MFNode{shape});
+  const auto collision = createX3DNode("Collision");
+  setF(collision, "proxy", SFNode{shape});
+  const auto stray = createX3DNode("Box");
+
+  Scene scene;
+  scene.rootNodes = {left, right, collision, stray};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 2);
+  for (const auto id : snapshot.added) {
+    const auto &item = ex.item(id);
+    CHECK(item.path.back() == shape.get());
+    const auto *root = item.path.front();
+    REQUIRE((root == left.get() || root == right.get()));
+    CHECK(item.worldTransform.transformPoint({}).x ==
+          doctest::Approx(root == left.get() ? -4 : 4));
+    CHECK(item.material.model == extract::MaterialModel::Unlit);
+    CHECK(item.material.emissive == SFColor{0.25f, 0.5f, 0.75f});
+  }
+  CHECK(ex.item(snapshot.added.front()).geometry == ex.item(snapshot.added.back()).geometry);
+  ctx.postEvent(shape.get(), "geometry", SFNode{});
+  ctx.tick(1);
+  const auto removed = ex.delta();
+  CHECK(removed.added.empty());
+  CHECK(removed.removed.size() == 2);
+}

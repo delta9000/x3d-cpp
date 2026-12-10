@@ -261,6 +261,36 @@ int main() {
     CHECK(none.y > 0.99f);
   }
 
+  // A +V normal texture points along the texture's V tangent. A
+  // V-mirrored mapping reverses that tangent but leaves U and N intact.
+  {
+    ex::MaterialDesc material;
+    material.phong.diffuse = {0.8f, 0.8f, 0.8f};
+    material.physical.baseColor = {0.8f, 0.8f, 0.8f};
+    material.physical.roughness = 1.0f;
+    auto normal = inlineRef(ex::TextureRef::Slot::Normal, 128);
+    normal.inlinePixels.data = {128, 255, 160, 255};
+    material.textures.push_back(normal);
+    EyeLight light;
+    light.dirEye = g::normalize(g::vec3{0, -1, -0.5f});
+    FragmentInput sample = frontFrag();
+    sample.dPosEyeDx = {1, 0, 0};
+    sample.dPosEyeDy = {0, 1, 0};
+    sample.dTexDx = {1, 0};
+    for (const auto model : {ex::MaterialModel::Phong, ex::MaterialModel::Physical}) {
+      material.model = model;
+      const auto shader = model == ex::MaterialModel::Phong
+          ? makePhongShader(material, {light}, false)
+          : makePbrShader(material, {light}, false);
+      g::vec4 regular, mirrored;
+      sample.dTexDy = {0, 1};
+      CHECK(shader(sample, regular));
+      sample.dTexDy = {0, -1};
+      CHECK(shader(sample, mirrored));
+      CHECK(regular.x > mirrored.x + 0.1f);
+    }
+  }
+
   if (failures) { std::fprintf(stderr, "material_shader_test: %d failure(s)\n", failures); return 1; }
   std::printf("material_shader_test: OK\n");
   return 0;
