@@ -6,6 +6,7 @@
 #include "OpenNodeScope.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DRuntime.hpp"
+#include "X3DVersionFit.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
@@ -196,9 +197,12 @@ void checkPrototypeFieldNames(std::span<const runtime::ProtoField> fields,
     checkPrototypeFieldName(field.name, prototype, nodeType, syntax, warnings);
 }
 
-ScriptFieldNames::ScriptFieldNames(const x3d::nodes::X3DNode &node) : node_(node) {
-  if (node_.nodeTypeName() == "Script")
-    for (const auto &field : node_.fields())
+ScriptFieldNames::ScriptFieldNames(const x3d::nodes::X3DNode &node, const std::string &version)
+    : node_(node) {
+  if (node_.nodeTypeName() != "Script") return;
+  const auto edition = runtime::parseX3DVersion(version);
+  for (const auto &field : node_.fields())
+    if (!edition || field.since <= *edition)
       addFieldNames(names_, field.x3dName, field.access);
 }
 

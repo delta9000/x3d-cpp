@@ -503,30 +503,50 @@ private:
 };
 
 /**
- * Returns a copy of the generated field table followed by this owner's author fields.
- * Use it for author-field lookup; generated-only consumers can use node.fields().
+ * Returns the generated fields and this owner's author fields.
+ * In an older Script, an authored field can have the same name as a field
+ * introduced in a later X3D edition. Its authored declaration owns that name.
  */
 inline FieldTable effectiveFields(const X3DNode &node,
                                   const DynamicFieldStore &store) {
   FieldTable table = node.fields();  // copy of the static table
   std::vector<FieldInfo> author = store.authorFields(node);
+  if (!author.empty() && node.nodeTypeName() == "Script") {
+    std::erase_if(table, [&](const FieldInfo &generated) {
+      return generated.since > core::X3DVersion{3, 0} &&
+             std::ranges::any_of(author, [&](const FieldInfo &declared) {
+               return declared.x3dName == generated.x3dName;
+             });
+    });
+  }
   table.insert(table.end(), std::make_move_iterator(author.begin()),
                std::make_move_iterator(author.end()));
   return table;
 }
 
 /**
- * Returns the first field, in effectiveFields() order, for which `match` is true,
- * or nothing. Unlike effectiveFields() it reads the generated table in place and
- * copies only the matching entry, so per-event lookups do not copy every field.
+ * Returns the first matching generated or authored field, preferring an authored
+ * Script declaration when the generated interface also has that name.
+ * The generated table is read in place to keep per-event lookups inexpensive.
  */
 template <class Match>
   requires std::is_invocable_r_v<bool, Match &, const FieldInfo &>
 std::optional<FieldInfo> findEffectiveField(const X3DNode &node,
                                             const DynamicFieldStore &store,
                                             Match &&match) {
-  for (const FieldInfo &info : node.fields())
-    if (match(info)) return info;
+  for (const FieldInfo &info : node.fields()) {
+    if (!match(info)) continue;
+    if (node.nodeTypeName() == "Script" && info.since > core::X3DVersion{3, 0}) {
+      auto author = store.authorFields(node);
+      for (FieldInfo &declared : author)
+        if (match(declared)) return std::move(declared);
+      if (std::ranges::any_of(author, [&](const FieldInfo &declared) {
+            return declared.x3dName == info.x3dName;
+          }))
+        continue;
+    }
+    return info;
+  }
   for (FieldInfo &info : store.authorFields(node))
     if (match(info)) return std::move(info);
   return std::nullopt;

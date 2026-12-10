@@ -54,6 +54,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
     sceneObj = root->member("Scene");
   }
 
+  documentVersion_ = doc.version;
   if (sceneObj && sceneObj->isObject())
     readScene(*sceneObj, doc.scene);
 
@@ -631,7 +632,7 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
   // 1) Author field declarations.
   std::vector<runtime::AuthorFieldDecl> decls;
   std::vector<runtime::ProtoField> fields;
-  build::ScriptFieldNames names(*node);
+  build::ScriptFieldNames names(*node, documentVersion_);
   readJsonInterfaceFields(body, fields, scene, currentProtoBody, &names);
   for (auto &f : fields) {
     if (f.name.empty())

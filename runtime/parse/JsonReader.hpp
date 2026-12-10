@@ -38,6 +38,7 @@ private:
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
   build::AuthoredNames authoredNames_;
+  std::string documentVersion_;
   bool capturingProtoFieldValue_ = false;
   void readHead(const json::Value &head, runtime::Head &out);
   void readScene(const json::Value &scene, runtime::Scene &out);

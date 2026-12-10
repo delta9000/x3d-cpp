@@ -79,6 +79,7 @@ private:
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
   build::AuthoredNames authoredNames_;
+  std::string documentVersion_;
   static std::vector<std::string> splitOnSpace(std::string_view line);
   static void parseHeaderLine(const std::vector<std::string> &parts,
                                runtime::X3DDocument &doc);

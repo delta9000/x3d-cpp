@@ -8,6 +8,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Preserve author-declared Script fields in older X3D documents when their names
+  became built-in fields in a later edition.
+
 - Resume deferred EXTERNPROTO instances during session ticks, including instances
   in mounted Inline content and active PROTO bodies. Enable deferred loading
   through the C API.

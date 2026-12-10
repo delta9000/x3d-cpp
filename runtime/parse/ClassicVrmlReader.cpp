@@ -85,6 +85,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
       : doc.version.starts_with("4.") ? Syntax::Classic4 : Syntax::Classic3;
 
   // Only a `#` line is a header; headerless content starts on its first line.
+  documentVersion_ = doc.version;
   VrmlTokenizer tok(src, /*firstLineIsHeader=*/!header.empty() && header.front() == '#');
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
@@ -601,7 +602,7 @@ void ClassicVrmlReader::parseNodeBody(
     const std::string &nodeType, runtime::ProtoBody *currentProtoBody,
     const std::shared_ptr<X3DNode> &nodeShared) {
   const FieldTable &table = node.fields();
-  build::ScriptFieldNames names(node);
+  build::ScriptFieldNames names(node, documentVersion_);
   for (;;) {
     const VrmlToken &t = tok.peek();
     if (t.atEnd())

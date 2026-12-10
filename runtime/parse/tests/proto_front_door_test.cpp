@@ -802,6 +802,69 @@ TEST_CASE("front door diagnoses Script interface names before merging declaratio
   }
 }
 
+TEST_CASE("older Script fields can use names introduced by X3D 4.0") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='3.2'><Scene>
+        <Script DEF='Main'><field accessType='initializeOnly' type='SFString'
+          name='description' value='authored'/></Script>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"3.2","Scene":{"-children":[
+        {"Script":{"@DEF":"Main","field":[{"@accessType":"initializeOnly","@type":"SFString",
+          "@name":"description","@value":"authored"}]}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V3.2 utf8
+        PROFILE Full
+        DEF Main Script { initializeOnly SFString description "authored" }
+      )"},
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    std::string source = entry.source;
+    const auto old = x3d::codec::parseDocument(source, entry.encoding);
+    const auto script = old.scene.resolve("Main");
+    REQUIRE(script);
+    const auto field = x3d::runtime::findEffectiveField(*script, *old.scene.authorFields, "description");
+    REQUIRE(field);
+    CHECK(field->access == x3d::core::AccessType::InitializeOnly);
+    CHECK(std::any_cast<std::string>(field->get(*script)) == "authored");
+    const auto fields = x3d::runtime::effectiveFields(*script, *old.scene.authorFields);
+    CHECK(std::ranges::count(fields, "description", &x3d::core::FieldInfo::x3dName) == 1);
+
+    source.replace(source.find("3.2"), 3, "4.0");
+    const auto current = x3d::codec::parseDocument(source, entry.encoding);
+    const auto report = x3d::runtime::validate(current);
+    CHECK(std::ranges::any_of(report.diagnostics, [](const auto &d) {
+      return d.category == x3d::runtime::DiagnosticCategory::Syntax &&
+             d.message.find("Script interface field 'description' conflicts") != std::string::npos;
+    }));
+  }
+}
+
+TEST_CASE("legacy Script declarations remain the target of prototype IS") {
+  const auto doc = x3d::codec::parseDocument(R"(<X3D profile='Full' version='3.2'><Scene>
+    <ProtoDeclare name='Legacy'><ProtoInterface>
+      <field name='label' type='SFString' accessType='initializeOnly' value='bound'/>
+    </ProtoInterface><ProtoBody>
+      <Script><field name='description' type='SFString' accessType='initializeOnly'/>
+        <IS><connect nodeField='description' protoField='label'/></IS></Script>
+    </ProtoBody></ProtoDeclare>
+    <ProtoInstance name='Legacy' DEF='Expanded'/>
+  </Scene></X3D>)", x3d::codec::Encoding::XML);
+  const auto script = doc.scene.rootNodes.at(0);
+  REQUIRE(script->nodeTypeName() == "Script");
+  const auto field = x3d::runtime::findEffectiveField(*script, *doc.scene.authorFields, "description");
+  REQUIRE(field);
+  CHECK(std::any_cast<std::string>(field->get(*script)) == "bound");
+  const auto report = x3d::runtime::validate(doc);
+  CHECK(std::ranges::none_of(report.diagnostics, [](const auto &d) {
+    return d.message.find("Script.description") != std::string::npos;
+  }));
+}
+
 TEST_CASE("VRML97 allows repeated DEFs and USE selects the closest declaration") {
   const auto doc = x3d::codec::parseDocument(R"(#VRML V2.0 utf8
     DEF Main Group { children [
