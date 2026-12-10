@@ -358,14 +358,16 @@ class NurbsSweptSurface(Swept):
                 f'{section}{trajectory}</{self.node}>')
 
     def param(self, q):
-        # Along +X the world-up reading has the section's U axis along
-        # -Z and V axis along +Y. Recover the profile parameter by projection.
-        profile = (0, self.slope, -self.height)
+        # §27.4.10 calls the node the NURBS equivalent of Extrusion: the section
+        # lies in the Extrusion SCP (§13.3.5). A collinear +X spine rotates +Y
+        # onto +X, so the section's x runs along -Y and its y (the SCP z)
+        # along +Z. Recover the profile parameter by projection.
+        profile = (0, -self.height, self.slope)
         return q[0] / self.width, xm.dot(q, profile) / xm.dot(profile, profile)
 
     def at(self, u, v):
-        return ((u * self.width, v * self.slope, -v * self.height),
-                (0, self.slope, -self.height), (self.width, 0, 0))
+        return ((u * self.width, -v * self.height, v * self.slope),
+                (0, -self.height, self.slope), (self.width, 0, 0))
 
 
 class NurbsSwungSurface(Swept):

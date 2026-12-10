@@ -128,6 +128,23 @@ TEST_CASE("interpolator: position2d") {
   CHECK_MESSAGE((feq(v.x, 4) && feq(v.y, 8)), ("position2D f=1 -> (4,8)"));
 }
 
+// ColorInterpolator: an achromatic key has no hue (19.4.1 interpolates in HSV).
+TEST_CASE("interpolator: color towards white or black keeps the chromatic hue") {
+  // Yellow (hue 60) to white (saturation 0): every step is a yellow tint, R == G.
+  for (float t : {0.25f, 0.5f, 0.75f}) {
+    const SFColor c = lerpColorHsv(SFColor{1, 1, 0}, SFColor{1, 1, 1}, t);
+    CHECK(feq(c.r, 1));
+    CHECK(feq(c.g, 1));
+    CHECK(feq(c.b, t));
+    const SFColor d = lerpColorHsv(SFColor{0.5f, 0.5f, 0.5f}, SFColor{0, 0, 1}, t);
+    CHECK(feq(d.r, d.g)); // grey to blue passes through no red or green hue
+  }
+  // Blue to black stays on the blue hue: R == G, and the value halves.
+  const SFColor k = lerpColorHsv(SFColor{0, 0, 1}, SFColor{0, 0, 0}, 0.5f);
+  CHECK(feq(k.r, k.g));
+  CHECK(feq(k.b, 0.5f));
+}
+
 // ColorInterpolator (HSV)
 TEST_CASE("interpolator: color") {
   auto interp = std::make_shared<ColorInterpolator>();

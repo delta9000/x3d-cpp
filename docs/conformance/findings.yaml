@@ -1817,6 +1817,22 @@
   status: fixed
   summary: "NurbsSweptSurface, NurbsSwungSurface, and NurbsTrimmedSurface extract as triangle meshes."
   note: "Trimmed surfaces retain the region bounded by oriented Contour2D segments. Curved trims use sampled chords. Picking uses the retained triangles and their texture coordinates."
+- id: NRB-SWEPT-SCP
+  nodes: [NurbsSweptSurface]
+  component: NURBS
+  clause: "27.4.10, 13.3.5"
+  severity: major
+  status: fixed
+  fields: [NurbsSweptSurface.crossSectionCurve, NurbsSweptSurface.trajectoryCurve]
+  summary: "NurbsSweptSurface switched its section frame where the trajectory tangent crossed 0.9 in y, tearing a bent tube; the section now lies in the Extrusion SCP."
+  note: >-
+    27.4.10 calls the node the NURBS equivalent of Extrusion. The mesh placed the cross section in a
+    frame built from world up, which jumped to +X as the tangent neared Y, so a trajectory bending
+    from horizontal to vertical left a twisted seam. The tessellated cross section and trajectory
+    now go through the Extrusion tessellation without caps (13.3.5 SCP, section x along SCP x and
+    section y along SCP z, smooth normals), which is also how X_ITE builds the node. The clause also
+    says the cross section is "in the yz-plane", which does not match Extrusion's XZ section plane;
+    the Extrusion reading is the one with a defined frame.
 - id: NRB-2
   nodes: [NurbsOrientationInterpolator, NurbsPositionInterpolator, NurbsSurfaceInterpolator]
   component: NURBS
@@ -8004,3 +8020,32 @@
     claim owns the next input. Tests exercise both node orders,
     explicit handoff, default-enabled insertion, owner removal and
     the same input path through the C binding.
+
+- id: COLOR-INTERP-ACHROMATIC-HUE
+  nodes: [ColorInterpolator, ParticleSystem]
+  component: Interpolation
+  clause: "19.4.1"
+  severity: minor
+  status: fixed
+  summary: "ColorInterpolator blended the hue of a grey, white or black key (hue 0, red) with the other key's hue, so yellow towards white passed through orange; an achromatic key now takes the other key's hue."
+  note: >-
+    19.4.1 interpolates in HSV, and a key with zero saturation has no defined hue. lerpColorHsv took
+    the rgb-to-hsv hue 0 for such a key, so a yellow-to-white ramp gave (1, 0.98, 0.02) instead of
+    (1, 1, 0.02) half way. The achromatic end now borrows the chromatic end's hue, which is what
+    X_ITE does; the same function drives ParticleSystem colorRamp and glTF colour export. Found by
+    comparing Web3D archive animations. Test: interpolator_test.cpp.
+
+- id: INLINE-CHILDREN-GROUP
+  nodes: [Inline]
+  component: Networking
+  clause: "9.4.2, 4.4.2"
+  severity: minor
+  status: open
+  summary: "A loaded Inline is replaced in its parent's children by the Group holding its content, so Scripts, X3DRC and the C ABI read a Group where the scene author placed an Inline."
+  note: >-
+    expandInlines splices the loaded content into the parent through replaceInParent (ADR-0017), and
+    InlineRuntimeSystem restores the Inline only when it unloads. An Inline whose load failed stays in
+    place. Rendering and events are unaffected; what differs is the node a children field, a USE of
+    the Inline or a getNode call returns, and its fields (url, load) are reachable only through the
+    restore record. X_ITE keeps the Inline in the children field. Keeping the Inline node and hanging
+    the content under it needs the expansion redesigned.

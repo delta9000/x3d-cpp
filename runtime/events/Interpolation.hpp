@@ -165,10 +165,15 @@ inline SFColor hsvToRgb(const Hsv &in) {
 
 /**
  * @brief Interpolate two RGB colors in HSV, lerping hue along the shorter arc.
+ * An achromatic end (saturation 0) takes the hue of the other end.
  */
 inline SFColor lerpColorHsv(const SFColor &a, const SFColor &b, float t) {
   Hsv ha = rgbToHsv(a);
   Hsv hb = rgbToHsv(b);
+  // A grey, white or black end has no hue: take the other end's, so blending
+  // towards white or black does not sweep through unrelated hues.
+  if (ha.s <= 0.0f) ha.h = hb.h;
+  if (hb.s <= 0.0f) hb.h = ha.h;
 
   // Shorter hue arc.
   float dh = hb.h - ha.h;
