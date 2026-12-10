@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>x3d-cpp WebGPU offscreen renderer</title>
+<script type="module">
+import { loadRuntime } from './x3d.js';
+import { X3DWebGPUView, requestDevice, renderToPixels } from './x3d-webgpu.js';
+const runtime = await loadRuntime();
+const device = await requestDevice();
+device.addEventListener('uncapturederror', e => console.error('webgpu:', e.error.message));
+// Render one scene: a fresh browser per call, tick 0, full snapshot, one frame.
+window.renderScene = async (text, baseURL, w, h) => {
+  const browser = runtime.createBrowser();
+  browser.interactive = false;      // a still render: no avatar collision, as x3d_cpu_raster
+  try {
+    await browser.loadString(text, baseURL, baseURL);
+    browser.tick(0);
+    // Inline and texture bytes arrive asynchronously; tick again until none are pending.
+    for (let i = 0, seen = -1; i < 8 && browser.resources().length !== seen; i++) {
+      seen = browser.resources().length; await browser.resourcesSettled(); browser.tick(0);
+    }
+    const view = new X3DWebGPUView(device, browser);
+    view.sync(true);
+    const px = await renderToPixels(view, w, h);
+    view.destroy();
+    let s = ''; for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode(...px.subarray(i, i + 0x8000));
+    return btoa(s);
+  } finally { browser.unload(); }
+};
+window.rendererReady = true;
+</script>

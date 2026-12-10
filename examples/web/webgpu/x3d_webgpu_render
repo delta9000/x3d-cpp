@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Renderer contract of the pixel models: x3d_webgpu_render scene.x3d -o out.ppm -w W -H H.
+Talks to the persistent WebGPU render server (server.mjs), starting it when it is not running."""
+import os, sys, time, socket, subprocess, urllib.request, urllib.parse, pathlib
+HERE = pathlib.Path(__file__).resolve().parent
+PORT = int(os.environ.get("X3D_WEBGPU_PORT", "8790"))
+args = sys.argv[1:]
+scene, out, w, h = None, "out.ppm", 64, 64
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "-o": out = args[i + 1]; i += 2
+    elif a == "-w": w = int(args[i + 1]); i += 2
+    elif a == "-H": h = int(args[i + 1]); i += 2
+    else: scene = a; i += 1
+
+def up():
+    try:
+        socket.create_connection(("127.0.0.1", PORT), 0.2).close(); return True
+    except OSError: return False
+
+if not up():
+    lock = pathlib.Path(f"/tmp/x3d_webgpu_{PORT}.lock")
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL); os.close(fd)
+        log = open(f"/tmp/x3d_webgpu_{PORT}.log", "a")
+        subprocess.Popen(["node", str(HERE / "server.mjs")], stdout=log, stderr=log, start_new_session=True)
+    except FileExistsError:
+        pass
+    for _ in range(600):
+        if up(): break
+        time.sleep(0.1)
+    time.sleep(0.5)
+scene_path = pathlib.Path(scene).resolve()
+base = f"http://localhost:{PORT}/fs{urllib.parse.quote(str(scene_path.parent))}/"
+q = urllib.parse.urlencode({"w": w, "h": h, "base": base})
+for attempt in range(100):
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/render?{q}", data=scene_path.read_bytes(), method="POST")
+        with urllib.request.urlopen(req, timeout=110) as r: data = r.read(); break
+    except urllib.error.HTTPError as e:
+        sys.stderr.write(e.read().decode(errors="replace")); sys.exit(1)
+    except (ConnectionError, urllib.error.URLError):
+        time.sleep(0.2)
+else:
+    sys.stderr.write("render server unreachable\n"); sys.exit(1)
+if out.endswith(".ppm"):
+    pathlib.Path(out).write_bytes(data)
+else:
+    sys.stderr.write("only .ppm output\n"); sys.exit(2)

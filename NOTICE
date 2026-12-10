@@ -102,6 +102,10 @@ binaries you distribute that link it.
                      soft contacts.)
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
   quickjs-ng        github.com/quickjs-ng/quickjs           MIT          (-DX3D_CPP_BUILD_QUICKJS=ON)
+  Emscripten        emscripten.org                           MIT / UIUC   (examples/web, `mise run web`;
+                    its JavaScript runtime is emitted into x3d_viewer.js)
+  three.js          threejs.org                              MIT          (examples/web viewer page; loaded
+                    from jsDelivr by the page's import map, not bundled)
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)
                     (IEEE 1278.1 v6 PDU codec for the DIS UDP backend,
                      runtime/io/dis/; fetched v1.2.0, OpenDIS6 only.)

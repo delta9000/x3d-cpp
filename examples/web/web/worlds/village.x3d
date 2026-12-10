@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="title" content="Inline village"/>
+    <meta name="description" content="Houses and trees fetched as separate files: Inline, nested Inline relative to its own file, EXTERNPROTO, and an Inline that loads on click."/>
+  </head>
+  <Scene>
+    <ExternProtoDeclare name="Tree" url='"village/protos.x3d#Tree"'>
+      <field name="height" type="SFFloat" accessType="initializeOnly"/>
+      <field name="leaves" type="SFColor" accessType="initializeOnly"/>
+    </ExternProtoDeclare>
+    <NavigationInfo type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.55 0.72 0.92" groundColor="0.3 0.42 0.25"/>
+    <Viewpoint description="Village" position="0 6 18" orientation="1 0 0 -0.3" centerOfRotation="0 0 0"/>
+    <DirectionalLight direction="-0.5 -0.8 -0.4"/>
+    <Shape>
+      <Appearance><Material diffuseColor="0.35 0.55 0.3"/></Appearance>
+      <Box size="24 0.2 16"/>
+    </Shape>
+    <Transform translation="-5 0.1 0"><Inline url='"village/house.x3d"'/></Transform>
+    <Transform translation="0 0.1 -3"><Inline url='"village/house.x3d"'/></Transform>
+    <Transform translation="5 0.1 0" rotation="0 1 0 -0.6"><Inline url='"village/house.x3d"'/></Transform>
+    <Transform translation="-8 0.1 5"><ProtoInstance name="Tree"><fieldValue name="height" value="3"/><fieldValue name="leaves" value="0.15 0.5 0.2"/></ProtoInstance></Transform>
+    <Transform translation="8 0.1 5"><ProtoInstance name="Tree"><fieldValue name="height" value="4"/><fieldValue name="leaves" value="0.25 0.6 0.15"/></ProtoInstance></Transform>
+    <Transform translation="2 0.1 4"><ProtoInstance name="Tree"><fieldValue name="height" value="2.5"/><fieldValue name="leaves" value="0.6 0.45 0.1"/></ProtoInstance></Transform>
+    <!-- Click the well to load (and unload) the windmill. -->
+    <Transform translation="-1.5 0.1 5">
+      <TouchSensor DEF="WellTouch" description="Load the windmill"/>
+      <Shape>
+        <Appearance><Material diffuseColor="0.5 0.5 0.55"/></Appearance>
+        <Cylinder radius="0.6" height="0.8"/>
+      </Shape>
+    </Transform>
+    <BooleanToggle DEF="WindmillToggle"/>
+    <Transform translation="0 0.1 -9"><Inline DEF="Windmill" load="false" url='"village/windmill.x3d"'/></Transform>
+    <ROUTE fromNode="WellTouch" fromField="isActive" toNode="WindmillToggle" toField="set_boolean"/>
+    <ROUTE fromNode="WindmillToggle" fromField="toggle" toNode="Windmill" toField="load"/>
+  </Scene>
+</X3D>
