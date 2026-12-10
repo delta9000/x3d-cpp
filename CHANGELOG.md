@@ -1166,6 +1166,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   renderer, the PoC renderer and glTF export, and the stb seam reports each
   image's channel count. The CPU reference renderer draws LineProperties
   linetypes 1 to 5.
+- **Node lifetime across system detach.** The execution context owns each
+  scene node until its systems detach it, so a node dropped by a direct
+  generated setter, or a `Scene` destroyed before its context, no longer
+  leaves systems holding freed node pointers.
 - **Sound graph meter events.** Channel counts and destination activity are
   delivered in graph enrollment order.
 - **ECMAScript direct field writes.** Duktape forwards vector component

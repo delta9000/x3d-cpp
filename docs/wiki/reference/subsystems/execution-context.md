@@ -127,6 +127,13 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
 - A node removed during a tick or a cascade drain is kept alive until its
   systems detach after the drain, even when the edit (such as
   `removeRootNode`) dropped its last owner.
+- The context owns every scene node from `buildSceneGraph` (or its later
+  attach) until its systems detach it, or until the context is destroyed.
+  Systems keep raw node pointers between attach and detach, so those stay
+  valid when the last outside owner goes by a path that bypasses
+  `writeField`: a direct generated setter, or destroying the `Scene` before
+  the context. A node dropped by a direct setter is detached at the next
+  edit that walks the scene from its roots.
 - `addRoute(from, to, fromOwner, toOwner)` tracks an endpoint outside
   `sceneNodes()` (a node a Script created and has not inserted) through its
   owner: once that node is destroyed, deliveries to it are dropped and its
