@@ -10858,11 +10858,14 @@
 - id: mpeg4-prose-light-capacity
   source: D.6/table-D.4/4
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 
@@ -11440,11 +11443,14 @@
 - id: interchange-prose-light-capacity
   source: B.6/table-B.4/4
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 
@@ -11990,11 +11996,14 @@
 - id: interactive-prose-light-capacity
   source: C.6/table-C.4/4
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 
@@ -12390,11 +12399,14 @@
 - id: cadinterchange-prose-light-capacity
   source: H.6/table-H.4/3
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 
@@ -13142,11 +13154,14 @@
 - id: immersive-prose-all-lights
   source: E.6/table-E.4/4
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 
@@ -13956,11 +13971,14 @@
 - id: medicalinterchange-prose-all-lights
   source: M.6/table-M.4/3
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 
@@ -15474,11 +15492,14 @@
 - id: full-prose-all-lights
   source: F.6/table-F.4/4
   surface: document
-  status: partial
-  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
-  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
-  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  status: verified
+  summary: "The SDK diagnoses a ninth enabled authored light in a presentation layer. It checks both the provable document count and the selected runtime state through the live validator."
+  evidence:
+    - "native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"
+    - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+    - "native:active lighting validation observes routed changes and viewer-dependent LOD"
+    - "native:active lighting validation uses each layer viewer and each loaded source"
+  finding: LIGHT-PROFILE-ACTIVE-CAPACITY
   sdk:
     disposition: sdk
 

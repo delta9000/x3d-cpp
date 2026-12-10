@@ -91,6 +91,14 @@ allows 16,777,216 children. Numeric, node, color, rotation, and vector
 arrays use their annex field-type counts. Node-specific rules take
 precedence for geometry buffers, interpolator rows, and texture payloads.
 
+The X3D 4.0 eight-light file check uses the authored state. For viewer-
+dependent LODs it can diagnose an excess that occurs across all choices.
+After advancing a `RuntimeSession`, call `sdk::validateActiveLighting(session)`
+to check the currently selected presentation. It follows the viewer in each
+layer and checks loaded Inline documents and URL-loaded GeoLOD tiles at their
+own source profiles. An incomplete traversal produces a warning. The live
+check observes the state at the time of the call.
+
 The exact CADInterchange group boundary is an opt-in native test because
 the fixture builds sixteen million distinct nodes. It raises the SDK
 `ParseLimits.maxNodes` for that document. The default parse budget is a

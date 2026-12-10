@@ -8,12 +8,14 @@
 #include "HAnimFieldConstraints.hpp"
 #include "HAnimJointPlacement.hpp"
 #include "HAnimNames.hpp"
+#include "InlineRuntimeSystem.hpp"
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
 #include "NodeBuilder.hpp"
 #include "PeriodicWaveCoefficients.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
+#include "RuntimeSession.hpp"
 #include "SceneNames.hpp"
 #include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
@@ -2608,6 +2610,72 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   report.profileFit = fittingProfile(doc.scene);
   report.versionFit = requiredVersion(doc.scene);
   return report;
+}
+
+std::vector<Diagnostic> validateActiveLighting(const RuntimeSession &session) {
+  const auto &doc = session.document();
+  const auto applicableProfile = [](std::optional<core::X3DVersion> version,
+                                    std::optional<Profile> profile) -> std::optional<Profile> {
+    if (version == core::X3DVersion{4, 0} && profile != Profile::Core) return profile;
+    return std::nullopt;
+  };
+  const auto rootProfile = applicableProfile(parseX3DVersion(doc.version), doc.profile);
+  std::unordered_map<const X3DNode *, std::optional<Profile>> sources;
+  const auto addInlines = [&](const Scene &scene) {
+    for (const auto &[group, original] : scene.expandedInlines) {
+      const auto child = scene.expandedInlineScenes.find(original.get());
+      if (child != scene.expandedInlineScenes.end() && child->second)
+        sources.emplace(group, applicableProfile(child->second->sourceVersion, child->second->sourceProfile));
+    }
+  };
+  addInlines(doc.scene);
+  if (const auto *inlines = session.context().findSystem<InlineRuntimeSystem>())
+    inlines->visitActiveGeoLodTiles([&](const auto *group, const Scene &tile) {
+      sources.emplace(group, applicableProfile(tile.sourceVersion, tile.sourceProfile));
+      addInlines(tile);
+    });
+  if (!rootProfile && std::ranges::none_of(sources, [](const auto &source) { return source.second.has_value(); }))
+    return {};
+
+  struct Count {
+    Profile profile;
+    std::size_t enabled = 0;
+  };
+  std::vector<Count> counts;
+  std::unordered_map<extract::PathKey, std::size_t, extract::PathKeyHash> bySourcePlacement;
+  const bool complete = session.extractor().visitVisiblePlacements(
+      [&](const extract::PathKey &path, const auto &, const X3DNode *layer, bool) {
+        const auto *light = dynamic_cast<const nodes::X3DLightNode *>(path.back());
+        if (!light) return true;
+        if (!light->getOn()) return false;
+        auto profile = rootProfile;
+        auto scopeEnd = path.begin();
+        for (auto node = path.rbegin(); node != path.rend(); ++node)
+          if (const auto source = sources.find(*node); source != sources.end()) {
+            profile = source->second;
+            scopeEnd = node.base();
+            break;
+          }
+        if (!profile || !listedAnnexNode(*profile, light->nodeTypeName())) return false;
+        extract::PathKey scope{layer};
+        // A USE of a loaded Inline under another parent presents an independent
+        // placement of that source in the same layer.
+        scope.insert(scope.end(), path.begin(), scopeEnd);
+        const auto [entry, inserted] = bySourcePlacement.try_emplace(std::move(scope), counts.size());
+        if (inserted) counts.push_back({*profile});
+        ++counts[entry->second].enabled;
+        return false;
+      });
+
+  std::vector<Diagnostic> issues;
+  for (const auto &count : counts)
+    if (count.enabled > 8)
+      add(issues, Category::Range, Severity::Error, toString(count.profile) +
+          " allows eight simultaneous lights per presentation layer, found " + std::to_string(count.enabled));
+  if (!complete)
+    add(issues, Category::Range, Severity::Warning,
+        "Active lighting validation was incomplete because the placement traversal budget was exhausted");
+  return issues;
 }
 
 } // namespace x3d::runtime
