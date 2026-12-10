@@ -44,7 +44,8 @@ MaterialDesc {
   PointPropertiesDesc point;    // §12.4.8 SEAM-LINEPOINT (scale/attenuation/min/max)
   FillPropertiesDesc fill;      // §12.4.3 (filled/hatched/hatchColor/hatchStyle)
   SFColorRGBA toRGBA() const;   // composes RGB + alpha = 1 - transparency
-  bool blended() const;         // Blend, or Auto with transparency above 0
+  bool blended(bool vertexAlpha = false) const; // Blend, or Auto with alpha below 1
+  bool alphaTexture() const;    // a colour texture has an alpha channel
 }
 ```
 
@@ -77,7 +78,7 @@ Unlit (UnlitMaterial): `emissiveColor`, `transparency`, `normalScale`.
 | `Opaque` | Ignores it: the surface is drawn opaque whatever `transparency` and the textures say. |
 | `Mask` | Discards the fragment below `alphaCutoff` and draws the rest opaque. |
 | `Blend` | Blends the fragment over what is behind it in proportion to alpha. |
-| `Auto` (the X3D default) | Chooses. `MaterialDesc::blended()` gives the choice both example renderers and the glTF writer make: blend when `transparency` is above 0, opaque otherwise. |
+| `Auto` (the X3D default) | Chooses. `MaterialDesc::blended(vertexAlpha)` gives the choice both example renderers and the glTF writer make: blend when the final alpha can be below 1, opaque otherwise. That is `transparency` above 0, RGBA vertex colours (`MeshData::colorsHaveAlpha`, passed by the caller), or `alphaTexture()`: the Appearance texture, `diffuseTexture`, `baseTexture` or an UnlitMaterial's `emissiveTexture` has an alpha channel (an inline image of 2 or 4 components, a MultiTexture stage with one, or a decoded image whose `TexturePixels::components` is 2 or 4, or, when the decoder left it 0, any pixel alpha below 255; §18.2.2). A URL texture not yet decoded counts as opaque. |
 
 The alpha is `1 - transparency` times the alpha of the mixed texture. Per-vertex colours replace it only when `MeshData::colorsHaveAlpha` is set: a ColorRGBA node (and particle and splat colours) carries its own alpha, while a Color node replaces the colour and keeps the material's alpha (§17.2.2.3); the fourth component of `MeshData::colors` is then a filler 1.
 

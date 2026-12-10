@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Script: the first tick runs at the load time, and the event initialize() sent still carries the smaller timestamp."/>
+  </head>
+  <Scene>
+    <TimeSensor DEF="Clock" loop="true"/>
+    <Script DEF="Sender">
+      <field name="tick" type="SFTime" accessType="inputOnly"/>
+      <field name="out" type="SFInt32" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+var sent = false;
+function initialize() { out = 1; }
+function tick(value, ts) { if (!sent) { sent = true; out = 2; } }
+]]>
+    </Script>
+    <Script DEF="Judge">
+      <field name="inp" type="SFInt32" accessType="inputOnly"/>
+      <field name="earlier" type="SFBool" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+var first = NaN;
+function inp(value, ts) {
+  if (value == 1) first = ts;
+  else earlier = first < ts;
+}
+]]>
+    </Script>
+    <ROUTE fromNode="Clock" fromField="time" toNode="Sender" toField="tick"/>
+    <ROUTE fromNode="Sender" fromField="out" toNode="Judge" toField="inp"/>
+  </Scene>
+</X3D>

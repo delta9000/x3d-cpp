@@ -1807,8 +1807,8 @@ int main(int argc, char **argv) {
 
     std::size_t transparentItems = 0;
     for (ex::RenderItemId id = 0; id < items; ++id) {
-      const ex::MaterialDesc &mat = extractor.item(id).material;
-      if (mat.blended())
+      const ex::RenderItem &item = extractor.item(id);
+      if (item.material.blended(item.mesh && item.mesh->colorsHaveAlpha))
         ++transparentItems;
     }
     std::fprintf(stderr,
@@ -3994,7 +3994,7 @@ int main(int argc, char **argv) {
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) continue;
           const ex::MaterialDesc &mat = it.material;
-          const bool blended = mat.blended();
+          const bool blended = mat.blended(it.mesh && it.mesh->colorsHaveAlpha);
           if (!blended) {
             opaqueItems.push_back(id);
           } else {

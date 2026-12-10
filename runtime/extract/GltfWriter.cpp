@@ -2677,7 +2677,8 @@ private:
       fields.push_back("\"alphaCutoff\":" + num(std::max(0.0f, m.alphaCutoff)));
     } else if (m.alphaMode == AlphaMode::Blend ||
                (m.alphaMode == AlphaMode::Auto &&
-                (base.a < 1.0f || vertexAlpha || fieldAnimated(source, "transparency")))) {
+                (base.a < 1.0f || vertexAlpha || m.alphaTexture() ||
+                 fieldAnimated(source, "transparency")))) {
       fields.push_back("\"alphaMode\":\"BLEND\"");
     }
     if (m.doubleSided || !mesh.solid)

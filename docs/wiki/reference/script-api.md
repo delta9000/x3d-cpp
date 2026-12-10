@@ -38,6 +38,33 @@ side of these calls, and their limits, are in
 `importDocument`, which takes a W3C DOM `Document` this runtime has no binding
 for.
 
+## Exceptions
+
+ISO/IEC 19777-1 6.4: `X3DException` is a frozen object with one integer
+constant per SAI error, numbered from 1 in clause order (`SAI_BROWSER_UNAVAILABLE`
+= 1 to `SAI_URL_UNAVAILABLE` = 19). Each error is thrown as its named exception
+object, an `Error` whose `code` is that constant and whose `name` is the object's
+name. Scripts can construct them too (`new InvalidURLException(message)`).
+
+| Raised by | Thrown as | `code` |
+|---|---|---|
+| An unknown name (`getNamedNode`, `getImportedNode`, `getExportedNode`, `createNode`'s type) | `InvalidNodeException` | `SAI_INVALID_NAME` |
+| A null or disposed node passed to a service | `InvalidNodeException` | `SAI_INVALID_NODE` |
+| A write to a disposed node handle | `InvalidNodeException` | `SAI_DISPOSED` |
+| An unknown field on a node handle | `InvalidFieldException` | `SAI_INVALID_FIELD` |
+| A write to an initializeOnly or outputOnly field of another node | `InvalidFieldException` | `SAI_INVALID_ACCESS_TYPE` |
+| A profile or component level the browser lacks (`getProfile`, `getComponent`) | `InvalidInsufficientCapabilityException` | `SAI_INSUFFICIENT_CAPABILITY` |
+
+`InvalidEventInException` and `InvalidEventOutException` derive from
+`InvalidFieldException`. The other objects (`NoSuchBrowserException`,
+`ConnectionException`, `InvalidBrowserException`, `InvalidImportedNodeException`,
+`InvalidDocumentException`, `InvalidExecutionContextException`,
+`InvalidOperationTimingException`, `InvalidURLException`, `InvalidX3DException`,
+`NodeUnavailableException`, `NodeInUseException`, `BrowserNotSharedException`,
+`URLUnavailableException`) exist for scripts; no service raises them. A
+`directOutput` refusal, a host without a scene or document, and an argument of
+the wrong JavaScript type stay `TypeError` or `Error`.
+
 ## currentScene
 
 | Member | Behavior |

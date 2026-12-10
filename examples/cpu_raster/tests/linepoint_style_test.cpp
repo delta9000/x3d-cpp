@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace x3d::cpuraster;
@@ -79,6 +80,61 @@ int main() {
     std::fprintf(stderr, "line px: w=1 -> %d, w=5 -> %d\n", thin, thick);
     CHECK(thin > 0);
     CHECK(thick > thin * 3); // ~5x, allow slack.
+  }
+
+  // §12.4.4 Table 12.3: linetypes 2-5 break the line into runs; 1 and an
+  // unsupported value draw it solid. A wider line scales the runs.
+  {
+    auto runs = [&](int linetype, float width) {
+      Framebuffer fb(64, 8);
+      fb.clear({0, 0, 0});
+      Rasterizer r(fb);
+      const std::vector<Vertex> line = {
+          {{-1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+          {{ 1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+      };
+      r.drawLines(line, {0, 1}, I, I, I, {1, 1, 1, 1}, false, width, {}, linetype);
+      int lit = 0, onRuns = 0;
+      bool prev = false;
+      for (int x = 0; x < fb.width(); ++x) {
+        const bool on = fb.colorAt(x, 4).x > 0.5f;
+        lit += on;
+        onRuns += on && !prev;
+        prev = on;
+      }
+      return std::make_pair(lit, onRuns);
+    };
+    const auto solid = runs(1, 1), unsupported = runs(9, 1);
+    const auto dashed = runs(2, 1), dotted = runs(3, 1), dashDot = runs(4, 1),
+               dashDotDot = runs(5, 1);
+    std::fprintf(stderr, "linetype on/runs: 1 %d/%d 2 %d/%d 3 %d/%d 4 %d/%d 5 %d/%d\n",
+                 solid.first, solid.second, dashed.first, dashed.second, dotted.first,
+                 dotted.second, dashDot.first, dashDot.second, dashDotDot.first,
+                 dashDotDot.second);
+    CHECK(solid.second == 1);
+    CHECK(unsupported == solid);
+    CHECK(dashed.second >= 4 && dashed.first < solid.first);
+    CHECK(dotted.second > dashed.second && dotted.first < dashed.first);
+    CHECK(dashDot.second > dashed.second);
+    CHECK(dashDotDot.second > dashDot.second);
+    // Wider runs: at width 2 the dashes are twice as long, so fewer of them.
+    CHECK(runs(2, 2).second < dashed.second);
+    // A polyline continues the pattern: two half segments draw as the whole.
+    Framebuffer whole(64, 8), halves(64, 8);
+    whole.clear({0, 0, 0});
+    halves.clear({0, 0, 0});
+    const std::vector<Vertex> three = {
+        {{-1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+        {{ 0.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+        {{ 1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+    };
+    Rasterizer rw(whole), rh(halves);
+    rw.drawLines(three, {0, 2}, I, I, I, {1, 1, 1, 1}, false, 1, {}, 2);
+    rh.drawLines(three, {0, 1, 1, 2}, I, I, I, {1, 1, 1, 1}, false, 1, {}, 2);
+    int differ = 0;
+    for (int x = 0; x < 64; ++x)
+      differ += (whole.colorAt(x, 4).x > 0.5f) != (halves.colorAt(x, 4).x > 0.5f);
+    CHECK(differ <= 2);
   }
 
   // Point size + attenuation: a larger point covers more pixels

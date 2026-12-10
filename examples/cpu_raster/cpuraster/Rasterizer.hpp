@@ -145,19 +145,53 @@ public:
     }
   }
 
+  // §12.4.4 Table 12.3 linetypes 1-5 as on/off runs in units of the line
+  // width (pixels at width 1): solid, dashed, dotted, dashed-dotted and
+  // dash-dot-dot. Any other value is drawn as 1, solid, as §12.4.4 requires
+  // for a linetype the browser does not support.
+  static bool linetypeOn(int linetype, float along, float width) {
+    static constexpr float kDashed[] = {8, 4};
+    static constexpr float kDotted[] = {2, 3};
+    static constexpr float kDashDot[] = {8, 3, 2, 3};
+    static constexpr float kDashDotDot[] = {8, 3, 2, 3, 2, 3};
+    const float *runs = nullptr;
+    int count = 0;
+    switch (linetype) {
+    case 2: runs = kDashed; count = 2; break;
+    case 3: runs = kDotted; count = 2; break;
+    case 4: runs = kDashDot; count = 4; break;
+    case 5: runs = kDashDotDot; count = 6; break;
+    default: return true;
+    }
+    const float unit = std::max(1.0f, width);
+    float period = 0;
+    for (int i = 0; i < count; ++i) period += runs[i] * unit;
+    float at = std::fmod(std::max(0.0f, along), period);
+    for (int i = 0; i < count; ++i) {
+      if (at < runs[i] * unit) return i % 2 == 0;
+      at -= runs[i] * unit;
+    }
+    return true;
+  }
+
   // LINES (GL_LINES: index pairs); an optional shader lights authored normals.
   // `lineWidth` (§12.4.6 LineProperties.linewidthScaleFactor) stamps a
   // width×width square at each pixel (>=1, default 1 = the historic 1px line).
+  // `linetype` (§12.4.4) dashes the line; the pattern runs on across a
+  // segment that starts where the previous one ended, as along a polyline.
   void drawLines(const std::vector<Vertex> &verts,
                  const std::vector<std::uint32_t> &indices,
                  const glsl::mat4 &model, const glsl::mat4 &view,
                  const glsl::mat4 &proj, glsl::vec4 baseColor, bool hasColors,
-                 float lineWidth = 1.0f, const FragmentShader &fs = {}) {
+                 float lineWidth = 1.0f, const FragmentShader &fs = {},
+                 int linetype = 1) {
+    float along = 0;
     const glsl::mat4 mvp = proj * view * model;
     const glsl::mat4 mv = view * model;
     const glsl::mat3 normalMat = fs ? glsl::normalMatrix(runtime::Mat4{mv.m})
                                     : glsl::mat3::identity();
     for (std::size_t i = 0; i + 1 < indices.size(); i += 2) {
+      if (i < 2 || indices[i] != indices[i - 1]) along = 0;
       const Vertex &a = verts[indices[i]];
       const Vertex &b = verts[indices[i + 1]];
       glsl::vec4 ca = mvp * glsl::vec4(a.pos, 1.0f);
@@ -187,7 +221,7 @@ public:
       };
       const auto fa = fragment(enter), fb = fragment(leave);
       drawLineNDC(start, end, hasColors ? fa.color : baseColor,
-                  hasColors ? fb.color : baseColor, lineWidth, fs, fa, fb);
+                  hasColors ? fb.color : baseColor, lineWidth, fs, fa, fb, linetype, &along);
     }
   }
 
@@ -529,14 +563,19 @@ private:
   void drawLineNDC(const glsl::vec4 &ca, const glsl::vec4 &cb, glsl::vec4 cola,
                    glsl::vec4 colb, float width = 1,
                    const FragmentShader &fs = {},
-                   const FragmentInput &fa = {}, const FragmentInput &fb = {}) {
+                   const FragmentInput &fa = {}, const FragmentInput &fb = {},
+                   int linetype = 1, float *along = nullptr) {
     float ax, ay, az, bx, by, bz;
     toScreen(ca, ax, ay, az);
     toScreen(cb, bx, by, bz);
     const int steps =
         std::max(1, (int)std::ceil(std::max(std::fabs(bx - ax), std::fabs(by - ay))));
+    const float length = std::hypot(bx - ax, by - ay);
+    const float start = along ? *along : 0.0f;
+    if (along) *along = start + length;
     for (int s = 0; s <= steps; ++s) {
       const float t = (float)s / steps;
+      if (!linetypeOn(linetype, start + t * length, width)) continue;
       const int cx = (int)std::lround(ax + (bx - ax) * t);
       const int cy = (int)std::lround(ay + (by - ay) * t);
       const float pz = az + (bz - az) * t;

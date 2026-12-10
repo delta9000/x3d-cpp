@@ -41,3 +41,31 @@ if(X3D_CPP_FUZZ)
     add_link_options(-fsanitize=address,undefined)
     message(STATUS "x3d_cpp: X3D_CPP_FUZZ=ON -> compiled runtime layers use SanitizerCoverage + ASan + UBSan")
 endif()
+
+# Release hardening for project targets: bounds-checked standard containers
+# (libstdc++ assertions, libc++ fast hardening) in every configuration, and in
+# optimized configurations FORTIFY_SOURCE=3 plus stack protection. Ubuntu's GCC
+# already enables the latter two; other toolchains do not. Sanitizer and fuzz
+# builds keep the container checks and skip FORTIFY, which ASan replaces.
+option(X3D_CPP_HARDEN "Bounds-checked standard containers; FORTIFY and stack protection in optimized builds" ON)
+if(X3D_CPP_HARDEN AND NOT MSVC)
+    add_compile_definitions(
+        _GLIBCXX_ASSERTIONS
+        _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST)
+    if(NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ)
+        include(CheckCXXCompilerFlag)
+        check_cxx_compiler_flag(-fstack-protector-strong X3D_CPP_HAVE_STACK_PROTECTOR)
+        set(_x3d_opt "$<CONFIG:Release,RelWithDebInfo,MinSizeRel>")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_compile_options("$<${_x3d_opt}:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=3>")
+        endif()
+        if(X3D_CPP_HAVE_STACK_PROTECTOR AND NOT EMSCRIPTEN AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
+            add_compile_options("$<${_x3d_opt}:-fstack-protector-strong>")
+        endif()
+    endif()
+    if(X3D_CPP_SAN OR X3D_CPP_FUZZ)
+        message(STATUS "x3d_cpp: X3D_CPP_HARDEN=ON -> container bounds checks (FORTIFY left to ASan)")
+    else()
+        message(STATUS "x3d_cpp: X3D_CPP_HARDEN=ON -> container bounds checks; FORTIFY=3 + stack protector in optimized builds")
+    endif()
+endif()

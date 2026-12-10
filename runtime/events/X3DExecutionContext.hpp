@@ -432,6 +432,17 @@ public:
    */
   void process();
 
+  /** @brief process() with the clock one representable step before now().
+   * @details §29.2.3: the events a Script's initialize() sends at load have
+   *          timestamps less than any other event of that Script. Loading runs
+   *          before the first tick, which may come at the same now(), so this
+   *          drain stamps its events (and the handlers' timestamp argument) with
+   *          `std::nextafter(now(), -inf)`; `then`, when given, runs after the
+   *          drain under the same clock (Script eventsProcessed()). now() reads
+   *          its previous value afterwards. Inside tick() the clock is left alone.
+   */
+  void processBeforeNow(const std::function<void()> &then = {});
+
   double now() const { return now_; }
 
   /** @brief Monotonic count of completed tick() advances.
@@ -1092,6 +1103,11 @@ private:
   friend std::shared_ptr<NavigationSystem>
   attachInteraction(Scene &, X3DExecutionContext &, InteractionOptions,
                     std::function<void(const AnchorActivation &)>, std::string);
+  // Owners of the nodes enrolled in systems_, held from attach until their
+  // detach. Systems keep raw node pointers between those calls; this keeps
+  // every such pointer valid whichever path dropped the scene's last owner.
+  // Declared before systems_ so the nodes outlive the systems at teardown.
+  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> attachedOwners_;
   std::vector<std::shared_ptr<System>> systems_;
   std::vector<std::function<void()>> scriptShutdown_;
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;

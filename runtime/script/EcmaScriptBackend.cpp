@@ -924,6 +924,26 @@ duk_ret_t browser_getCurrentFrameRate(duk_context *ctx) {
 // names read as undefined; a write to an unknown or non-input field throws.
 namespace {
 
+// Throw `message` as the ISO/IEC 19777-1 6.4 exception object its SAI token
+// names (BrowserServices.hpp saiErrorFor), else as a TypeError.
+duk_ret_t throwScriptError(duk_context *ctx, const std::string &message) {
+  if (const browser::SaiError *kind = browser::saiErrorFor(message)) {
+    duk_push_global_object(ctx);
+    const bool ctor = duk_get_prop_string(ctx, -1, kind->object) && duk_is_constructable(ctx, -1);
+    duk_get_prop_string(ctx, -2, "X3DException");
+    if (ctor && duk_is_object(ctx, -1)) {
+      duk_get_prop_string(ctx, -1, kind->code); // [global ctor X code]
+      duk_remove(ctx, -2);                     // [global ctor code]
+      duk_push_string(ctx, message.c_str());
+      duk_swap_top(ctx, -2);                   // [global ctor message code]
+      duk_new(ctx, 2);
+      return duk_throw(ctx);
+    }
+    duk_pop_3(ctx);
+  }
+  return duk_error(ctx, DUK_ERR_TYPE_ERROR, "%s", message.c_str());
+}
+
 // String form of a node handle, so `'' + node` and print(node) work.
 duk_ret_t node_toString(duk_context *ctx) {
   std::string text = "[SFNode]";
@@ -974,13 +994,13 @@ duk_ret_t node_field_set(duk_context *ctx) {
   SaiContext *sai = stashedSai(ctx);
   const SFNode node = extractNode(ctx, 0);
   if (!sai || !node)
-    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: disposed node field");
+    return throwScriptError(ctx, "SFNode: DISPOSED node field");
   duk_get_prop_string(ctx, 0, kNodeFieldKey);
   const std::string field = duk_require_string(ctx, -1);
   duk_pop(ctx);
   const auto info = sai->fieldInfo(*node, field);
   if (!info || info->access != AccessType::InputOutput || !info->get)
-    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: field is not writable");
+    return throwScriptError(ctx, "SFNode: INVALID_ACCESS_TYPE (the field is not writable)");
 
   const auto snapshot = duk_normalize_index(ctx, 0);
   duk_size_t keyLength = 0;
@@ -1012,14 +1032,18 @@ duk_ret_t node_field_set(duk_context *ctx) {
   if (!sai->mayWrite(node.get()))
     return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: directOutput=FALSE forbids writing '%s'", field.c_str());
 
+  // An MF write is either `length` or an element index.
+  if (multi && !length && !index)
+    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: invalid field element '%s'", field.c_str());
+  const duk_uarridx_t element = index.value_or(0);
   if (multi) {
-    const double extent = length ? duk_to_number(ctx, 2) : double(*index) + 1;
+    const double extent = length ? duk_to_number(ctx, 2) : double(element) + 1;
     if (!(extent >= 0 && extent <= ScriptEngine::kMaxMFLength) ||
         extent != std::floor(extent))
       return duk_error(ctx, DUK_ERR_RANGE_ERROR, "SFNode: invalid MF field length");
-    fillFieldGap(ctx, update, length ? static_cast<duk_uarridx_t>(extent) : *index,
+    fillFieldGap(ctx, update, length ? static_cast<duk_uarridx_t>(extent) : element,
                  info->type);
-  } else if (array && *index >= duk_get_length(ctx, update)) {
+  } else if (array && element >= duk_get_length(ctx, update)) {
     return duk_error(ctx, DUK_ERR_RANGE_ERROR, "SFNode: matrix index out of range");
   }
   putFieldProperty(ctx, update);
@@ -1027,7 +1051,7 @@ duk_ret_t node_field_set(duk_context *ctx) {
   try {
     sai->setField(node, info->x3dName, std::move(updated));
   } catch (const std::exception &e) {
-    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: %s", e.what());
+    return throwScriptError(ctx, std::string("SFNode: ") + e.what());
   }
 
   // An alias can read its own updates. Plain node.field reads still marshal a
@@ -1113,14 +1137,14 @@ duk_ret_t node_set(duk_context *ctx) {
     } catch (const std::exception &) {
     }
     if (!node) {
-      std::snprintf(err, sizeof err, "INVALID_NODE (disposed node)");
+      std::snprintf(err, sizeof err, "DISPOSED node");
     } else if (!info) {
       std::snprintf(err, sizeof err, "INVALID_FIELD '%s' on %s", name.c_str(),
                     node->nodeTypeName().c_str());
     } else if (info->access != AccessType::InputOnly &&
                info->access != AccessType::InputOutput) {
-      std::snprintf(err, sizeof err, "field '%s' is not writable at run time",
-                    name.c_str());
+      std::snprintf(err, sizeof err,
+                    "INVALID_ACCESS_TYPE: field '%s' is not writable at run time", name.c_str());
     } else {
       // toValue may run script (getters), which may throw; nothing owning is
       // live across it except `node`/`info`, released by C++ unwinding.
@@ -1133,7 +1157,7 @@ duk_ret_t node_set(duk_context *ctx) {
       }
     }
   }
-  if (err[0]) return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: %s", err);
+  if (err[0]) return throwScriptError(ctx, std::string("SFNode: ") + err);
   duk_push_true(ctx);
   return 1;
 }
