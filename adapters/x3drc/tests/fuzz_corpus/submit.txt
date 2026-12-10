@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"update.submit","params":{"ops":[{"op":"set","at":"Marker#set_translation","value":[1,0,0]},{"op":"set","at":"Lamp#intensity","value":0.2}]}}
+{"jsonrpc":"2.0","id":2,"method":"update.submit","params":{"ops":[{"op":"append","at":"Big#point","value":[[2,2,2]]},{"op":"setIndex","at":"Big#point","index":0,"value":[3,3,3]}]}}

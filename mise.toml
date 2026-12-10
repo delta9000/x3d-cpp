@@ -126,13 +126,17 @@ cmake --build --preset san --target x3d_sanitizer_tests
 ctest --preset san -L behavior --output-on-failure -j "$(nproc)"
 """
 
-# Run build-fuzz/x3d_parse_fuzz directly; its driver replaces CTest.
+# The libFuzzer drivers replace CTest; scripts/fuzz.sh builds and runs them.
 [tasks.build-fuzz]
-description = "Build the parseDocument libFuzzer harness with Clang."
+description = "Build the libFuzzer harnesses (parse, script, decode, x3drc) with Clang."
 run = """
 cmake --preset fuzz
-cmake --build --preset fuzz --target x3d_parse_fuzz
+cmake --build --preset fuzz --target x3d_parse_fuzz x3d_script_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
 """
+
+[tasks.fuzz]
+description = "Run every libFuzzer harness for SECONDS each (default 60): mise run fuzz -- 600"
+run = "scripts/fuzz.sh"
 
 [tasks.poc]
 description = "Configure + build the out-of-SDK PoC OpenGL renderer (X3D_CPP_BUILD_POC=ON)."

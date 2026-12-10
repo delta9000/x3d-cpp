@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","id":1,"method":"update.submit","params":{"ops":[{"op":"clear","at":"Root#children"},{"op":"set","at":"Sw#whichChoice","value":1}]}}
+{"jsonrpc":"2.0","id":2,"method":"scene.describe","params":{"at":"Root"}}
+{"jsonrpc":"2.0","id":3,"method":"scene.query","params":{"name":"Child"}}
+{"jsonrpc":"2.0","id":4,"method":"session.close","params":{}}
