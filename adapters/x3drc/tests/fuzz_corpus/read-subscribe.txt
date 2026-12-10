@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"scene.read","params":{"fields":["Lamp#intensity","Big#point","Sh#appearance"]}}
+{"jsonrpc":"2.0","id":2,"method":"events.subscribe","params":{"select":[{"at":"Path#value_changed"}],"policy":"every"}}

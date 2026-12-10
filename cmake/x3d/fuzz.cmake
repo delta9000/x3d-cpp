@@ -1,16 +1,47 @@
-# cmake/x3d/fuzz.cmake — the libFuzzer parseDocument harness.
-
-# Parser exceptions are allowed; sanitizer failures and crashes fail the run.
+# cmake/x3d/fuzz.cmake — libFuzzer harnesses (X3D_CPP_FUZZ, Clang only).
+#
+#   x3d_parse_fuzz   parseDocument over every encoding
+#   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
+#   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH importers
+#   x3d_x3drc_fuzz   X3DRC request handling over a loopback channel (needs X3DRC)
+#
+# Expected exceptions are caught in each harness; sanitizer reports and crashes
+# fail the run. The compiled libraries get coverage + ASan/UBSan from
+# compiler-flags.cmake; each harness adds the libFuzzer driver.
 if(X3D_CPP_FUZZ)
-    add_executable(x3d_parse_fuzz
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/parse_fuzz.cpp")
+    function(x3d_add_fuzzer name source)
+        add_executable(${name} "${CMAKE_CURRENT_SOURCE_DIR}/${source}")
+        target_compile_options(${name} PRIVATE
+            -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
+        target_link_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined)
+    endfunction()
+
+    x3d_add_fuzzer(x3d_parse_fuzz runtime/parse/tests/parse_fuzz.cpp)
     target_link_libraries(x3d_parse_fuzz PRIVATE x3d_cpp::sdk)
-    # The compiled dependency graph receives fuzzer-no-link coverage plus
-    # ASan/UBSan above. This executable adds the libFuzzer driver and also
-    # instruments its small adapter callback.
-    target_compile_options(x3d_parse_fuzz PRIVATE
-        -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
-    # Link the libFuzzer driver + ASan/UBSan runtimes so the fuzzer can run + signal.
-    target_link_options(x3d_parse_fuzz PRIVATE -fsanitize=fuzzer,address,undefined)
-    message(STATUS "x3d_cpp: X3D_CPP_FUZZ=ON -> x3d_parse_fuzz built with libFuzzer + ASan + UBSan")
+
+    if(TARGET x3d_ecmascript_backend)
+        x3d_add_fuzzer(x3d_script_fuzz runtime/script/tests/script_ops_fuzz.cpp)
+        target_link_libraries(x3d_script_fuzz PRIVATE x3d_cpp::sdk x3d_ecmascript_backend)
+        target_include_directories(x3d_script_fuzz PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
+    endif()
+
+    x3d_add_fuzzer(x3d_decode_fuzz runtime/io/tests/decode_fuzz.cpp)
+    target_link_libraries(x3d_decode_fuzz PRIVATE x3d_cpp::sdk x3d_cpp::import)
+    target_include_directories(x3d_decode_fuzz PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dds"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dicom"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/nrrd"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/vol"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound")
+
+    if(TARGET x3drc)
+        x3d_add_fuzzer(x3d_x3drc_fuzz adapters/x3drc/tests/x3drc_fuzz.cpp)
+        target_link_libraries(x3d_x3drc_fuzz PRIVATE x3drc x3d_cpp::sdk)
+    endif()
+
+    message(STATUS "x3d_cpp: X3D_CPP_FUZZ=ON -> libFuzzer harnesses with ASan + UBSan")
 endif()

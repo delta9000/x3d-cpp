@@ -208,13 +208,16 @@ jobs:
       - name: Test (behavior suite under ASan + UBSan)
         run: ctest --preset san -L behavior --output-on-failure -j "$(nproc)"
 
-  # Coverage-guided parser mutation; sanitizer failures and crashes fail the job.
+  # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, Script-driven
+  # scene edits, binary decoders/importers and X3DRC requests. 45 s per harness
+  # on pushes and PRs, 15 min each nightly with corpora kept between runs.
+  # Sanitizer failures and crashes fail the job and upload the reproducers.
   cpp-fuzz:
-    name: C++ fuzz gate (libFuzzer parseDocument)
+    name: C++ fuzz gate (libFuzzer, four harnesses)
     needs: changes
     if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install Clang + cmake + ninja + ccache
@@ -225,20 +228,20 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-fuzz-${{ github.sha }}
           restore-keys: ccache-fuzz-
-      - name: Configure + build the libFuzzer harness (`fuzz` preset)
-        run: |
-          cmake --preset fuzz
-          cmake --build --preset fuzz --target x3d_parse_fuzz
-      # Bounded smoke: 60s of coverage-guided mutation. libFuzzer returns nonzero
-      # (and writes a crash-<hash> reproducer) on any ASan/UBSan finding, failing
-      # the gate. -print_final_stats surfaces coverage/exec counts in the log.
-      - name: Fuzz (bounded 60s smoke)
-        run: |
-          mkdir -p build-fuzz/corpus
-          cp runtime/parse/tests/fuzz_corpus/*.x3d runtime/parse/tests/fuzz_corpus/*.x3dv runtime/parse/tests/fuzz_corpus/*.json build-fuzz/corpus/
-          ./build-fuzz/x3d_parse_fuzz build-fuzz/corpus \
-            -dict=runtime/parse/tests/x3d_fuzz.dict \
-            -max_total_time=60 -print_final_stats=1
+      - name: Fuzz corpora
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build-fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - name: Fuzz
+        run: scripts/fuzz.sh ${{ github.event_name == 'schedule' && 900 || 45 }}
+      - name: Upload reproducers
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: build-fuzz/artifacts
 
   proj-swap:
     name: GeoProjection seam swap-test

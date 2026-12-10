@@ -151,6 +151,7 @@ struct TextureCopy {
   bool repeatS = true, repeatT = true;
   std::vector<uint8_t> rgba;
   uint32_t width = 0, height = 0, depth = 0;
+  uint32_t components = 0;
   uint64_t target = 0;
   std::string multiMode;
   std::string multiSource, multiFunction;
@@ -710,6 +711,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
       t.width = static_cast<uint32_t>(image.width);
       t.height = static_cast<uint32_t>(image.height);
       t.depth = 1;
+      t.components = static_cast<uint32_t>(c);
       t.rgba.resize(std::size_t(t.width) * t.height * 4);
       for (std::size_t i = 0, n = std::size_t(t.width) * t.height; i < n; ++i) {
         const unsigned char *p = image.data.data() + i * c;
@@ -736,12 +738,14 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     break;
   case Ref::Source::Tex3D: {
     t.source = X3D_TEXTURE_3D;
-    if (!ref.tex3dSlices.empty()) {
-      copyStages(ref.tex3dSlices);
-    } else if (auto volume = runtime::extract::volumeOf(ref)) {
+    if (!ref.tex3dSlices.empty()) copyStages(ref.tex3dSlices);
+    // A ComposedTexture3D also carries its composed volume once every slice is
+    // decoded: x3d_volume_texture has no stage accessor.
+    if (auto volume = runtime::extract::volumeOf(ref)) {
       t.width = volume->width;
       t.height = volume->height;
       t.depth = volume->depth;
+      t.components = volume->components;
       t.rgba = std::move(volume->rgba);
     }
     break;
@@ -762,6 +766,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
       t.width = px.width;
       t.height = px.height;
       t.depth = static_cast<uint32_t>(layers);
+      t.components = px.components;
     }
   }
   t.urlViews.reserve(t.urls.size());
@@ -925,6 +930,7 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   out.multi_function = t.multiFunction.c_str();
   std::copy(t.multiColor.begin(), t.multiColor.end(), out.multi_color);
   out.multi_alpha = t.multiAlpha;
+  out.components = t.components;
   out.has_tex_coord_gen = t.hasTexCoordGen;
   out.tex_coord_gen_mode = t.texCoordGenMode;
   out.tex_coord_gen_parameter =

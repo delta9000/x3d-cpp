@@ -427,6 +427,68 @@ TEST_CASE("C feed: volume data, nested styles and textures") {
   x3d_volume_free(volume);
 }
 
+TEST_CASE("C feed: texture views carry the source channel count (41.2.2.2.2)") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <VolumeData dimensions='1 1 1'>
+      <PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>
+      <ToneMappedVolumeStyle containerField='renderStyle'>
+        <PixelTexture3D containerField='surfaceNormals' image='4 1 1 1 0x80FF80FF'/>
+      </ToneMappedVolumeStyle>
+    </VolumeData>
+    <VolumeData dimensions='1 1 1'>
+      <ComposedTexture3D containerField='voxels'>
+        <PixelTexture image='1 1 1 0x40'/><PixelTexture image='2 2 3 0xFF0000 0xFF0000 0xFF0000 0xFF0000'/>
+      </ComposedTexture3D>
+    </VolumeData>
+    <Shape><Appearance><PixelTexture image='1 1 2 0x80FF'/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  const uint32_t id = s.first(X3D_ITEM_VOLUME);
+  REQUIRE(id != Session::kNone);
+  x3d_volume *volume = nullptr;
+  REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
+  x3d_volume_data v{};
+  REQUIRE(x3d_volume_view(volume, &v) == X3D_OK);
+  x3d_volume_style_data style{};
+  REQUIRE(x3d_volume_style(volume, 0, &style) == X3D_OK);
+  REQUIRE(style.surface_normals >= 0);
+  x3d_texture_data voxels{}, normals{};
+  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(v.voxels), &voxels) == X3D_OK);
+  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(style.surface_normals), &normals) == X3D_OK);
+  CHECK(voxels.components == 1);
+  CHECK(normals.components == 4);
+  x3d_volume_free(volume);
+
+  // A ComposedTexture3D voxel texture arrives composed: the first slice's size,
+  // later slices sampled to it, the largest component count.
+  uint32_t composedId = Session::kNone;
+  for (uint32_t item : s.items)
+    if (item != id && s.info(item).kind == X3D_ITEM_VOLUME) composedId = item;
+  REQUIRE(composedId != Session::kNone);
+  REQUIRE(x3d_session_item_volume(s.session, composedId, &volume) == X3D_OK);
+  REQUIRE(x3d_volume_view(volume, &v) == X3D_OK);
+  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(v.voxels), &voxels) == X3D_OK);
+  CHECK(voxels.stage_count == 2);
+  REQUIRE(voxels.rgba != nullptr);
+  CHECK(voxels.width == 1);
+  CHECK(voxels.height == 1);
+  CHECK(voxels.depth == 2);
+  CHECK(voxels.components == 3);
+  CHECK(voxels.rgba[0] == 0x40);
+  CHECK(voxels.rgba[4] == 0xFF);
+  CHECK(voxels.rgba[5] == 0);
+  x3d_volume_free(volume);
+
+  const uint32_t shape = s.first(X3D_ITEM_MESH);
+  REQUIRE(shape != Session::kNone);
+  x3d_material *material = nullptr;
+  REQUIRE(x3d_session_item_material(s.session, shape, &material) == X3D_OK);
+  x3d_texture_data image{};
+  REQUIRE(x3d_material_texture(material, 0, &image) == X3D_OK);
+  CHECK(image.source == X3D_TEXTURE_PIXELS);
+  CHECK(image.components == 2);
+  x3d_material_free(material);
+}
+
 TEST_CASE("C feed: Gaussian splat attributes") {
   Session s(R"(<X3D profile='Full' version='4.1'><Scene>
     <GaussianSplats positions='1 2 0  0 0 0' orientations='0 0 0 1  0 0 0 1'
