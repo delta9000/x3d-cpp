@@ -602,7 +602,7 @@ private:
       p.order = orderCounter_++;
       billboards_.push_back(std::move(p));
     } else if (isSelfPlaced(n) || geombounds::hasField(*n, "geometry")) {
-      if (isSelfPlaced(n) || geombounds::getNode(*n, "geometry")) {
+      if (isSelfPlaced(n) || geombounds::sfGeometry(*n)) {
         Placement p;
         p.path = path;
         p.node = const_cast<X3DNode *>(n);
@@ -737,7 +737,7 @@ private:
       if (isSplats(shape) && !geombounds::getField<bool>(*shape, "pointerEvents", true)) return;
       geom = std::shared_ptr<X3DNode>(std::shared_ptr<X3DNode>{}, shape); // non-owning
     } else {
-      geom = geombounds::getNode(*shape, "geometry");
+      geom = geombounds::sfGeometry(*shape);
     }
     if (!geom && !particleHit) return;
     Mat4 inv = worldM.inverse();
@@ -885,8 +885,7 @@ private:
       return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
     }
 
-    const auto geometry = geombounds::hasField(node, "geometry")
-                              ? geombounds::getNode(node, "geometry") : nullptr;
+    const auto geometry = geombounds::sfGeometry(node);
     const auto *geom = geometry.get();
     // A volume is placed directly and exposes its box for avatar collision.
     if (!geom && dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&node)) geom = &node;

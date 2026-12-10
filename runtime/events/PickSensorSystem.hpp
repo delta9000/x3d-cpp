@@ -347,7 +347,7 @@ private:
       return;
     }
     if (geombounds::hasField(*n, "geometry")) {
-      if (auto g = geombounds::getNode(*n, "geometry"))
+      if (auto g = geombounds::sfGeometry(*n))
         out.push_back(Candidate{g.get(), inlineWrapper ? inlineWrapper : g, here, groups});
     }
     path.push_back(n);

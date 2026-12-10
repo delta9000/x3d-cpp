@@ -139,6 +139,13 @@ inline std::shared_ptr<X3DNode> getNode(const X3DNode &n, const char *name) {
 
 inline bool hasField(const X3DNode &n, const char *name) { return findField(n, name) != nullptr; }
 
+// The SFNode `geometry` of a Shape-like node. Null when the node has no such
+// field or its `geometry` is an MFNode (RigidBody, NurbsSet).
+inline std::shared_ptr<X3DNode> sfGeometry(const X3DNode &n) {
+  std::shared_ptr<X3DNode> geometry;
+  return readField(n, "geometry", geometry) == FieldRead::Ok ? geometry : nullptr;
+}
+
 // AABB over a Coordinate-like node's "point". Accepts MFVec3f and MFVec3d
 // (GeoCoordinate / CoordinateDouble) via getPointsLenient. Empty if none.
 inline Aabb pointsBounds(const std::shared_ptr<X3DNode> &coordNode,
