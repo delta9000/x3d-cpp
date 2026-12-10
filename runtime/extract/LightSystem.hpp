@@ -459,11 +459,20 @@ private:
     v.m[14] = f.x * o.x + f.y * o.y + f.z * o.z;
     P.view = v;
 
-    P.texture = matsys::refOf(geombounds::getNode(n, "texture"), TextureRef::Slot::BaseColor);
+    const auto texture = geombounds::getNode(n, "texture");
+    P.texture = matsys::refOf(texture, TextureRef::Slot::BaseColor);
     if (P.texture.source == TextureRef::Source::Inline &&
         P.texture.inlinePixels.width > 0 && P.texture.inlinePixels.height > 0)
       P.aspectRatio = static_cast<float>(P.texture.inlinePixels.width) /
                       static_cast<float>(P.texture.inlinePixels.height);
+    if (P.texture.source == TextureRef::Source::Movie && !P.texture.url.empty()) {
+      // The consumer decodes movie frames and reports their dimensions through
+      // reportTextureLoaded. Use that size for the perspective frustum too.
+      const auto width = geombounds::getField<int>(*texture, "width", 0);
+      const auto height = geombounds::getField<int>(*texture, "height", 0);
+      if (width > 0 && height > 0)
+        P.aspectRatio = static_cast<float>(width) / static_cast<float>(height);
+    }
 
     if (parallel) {
       // fieldOfView (minX, minY, maxX, maxY) in the projector's local frame.

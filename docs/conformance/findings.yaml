@@ -1970,7 +1970,7 @@
   clause: "42.4.2"
   severity: minor
   status: closed
-  summary: "Not a bug: 'shadowsIntensity' is an X3D 4.1 prose typo; code/UOM correctly use 'shadowIntensity'."
+  summary: "The X3D 4.0 parallel projector table spells the inherited field 'shadowsIntensity'. The canonical X3DTextureProjectorNode field is 'shadowIntensity'."
   note: "texture_projector_test.cpp: Texture projector reads use the generated field name fieldOfView."
 
 - id: TPJ-2
@@ -3527,6 +3527,16 @@
     copied from Appearance.texture (X3DTextureNode). ISO/IEC 19775-1 §42.3.1 declares
     `SFNode [in,out] texture NULL [X3DTexture2DNode]`. Only the prose disagrees; no overlay is
     needed.
+- id: PROJ-MOVIE-ASPECT
+  nodes: [TextureProjector, TextureProjectorParallel]
+  component: TextureProjection
+  clause: "42.3.1"
+  severity: minor
+  status: fixed
+  fields: [TextureProjector.aspectRatio, TextureProjectorParallel.aspectRatio]
+  summary: Movie frame dimensions reported by a consumer drive both the projector's aspectRatio output and its extracted projection.
+  note: A 4.0 session reported the aspectRatio event from the decoded frame but the extractor still used a square frustum. The extracted movie dimensions now match the load report.
+
 - id: REQ-SHADOW
   nodes: [DirectionalLight, PointLight, SpotLight]
   component: Lighting

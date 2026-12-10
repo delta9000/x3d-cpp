@@ -3098,6 +3098,35 @@ TEST_CASE("validate diagnoses invalid Appearance child types across encodings") 
   }
 }
 
+TEST_CASE("validate checks projector textures against X3DTexture2DNode across encodings") {
+  for (const auto &doc : {
+      parse(R"(<X3D profile='Full' version='4.0'><Scene>
+        <TextureProjector><MultiTexture containerField='texture'/></TextureProjector>
+        <TextureProjectorParallel><ImageTexture3D containerField='texture'/></TextureProjectorParallel>
+        <TextureProjector><MovieTexture containerField='texture'/></TextureProjector>
+      </Scene></X3D>)"),
+      sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+        "TextureProjector { texture MultiTexture {} } "
+        "TextureProjectorParallel { texture ImageTexture3D {} } "
+        "TextureProjector { texture MovieTexture {} }", sdk::Encoding::ClassicVRML),
+      sdk::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"TextureProjector":{"-texture":{"MultiTexture":{}}}},
+        {"TextureProjectorParallel":{"-texture":{"ImageTexture3D":{}}}},
+        {"TextureProjector":{"-texture":{"MovieTexture":{}}}}
+      ]}}})", sdk::Encoding::JSON),
+  }) {
+    const auto issues = only(doc, Category::Value);
+    REQUIRE(issues.size() == 2);
+    for (const std::string_view message : {
+        "TextureProjector.texture requires X3DTexture2DNode, got MultiTexture",
+        "TextureProjectorParallel.texture requires X3DTexture2DNode, got ImageTexture3D"}) {
+      CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+        return issue.severity == Severity::Error && issue.message == message;
+      }));
+    }
+  }
+}
+
 TEST_CASE("validate checks front and back material class, textures and mappings") {
   const auto check = [](const std::string &materials, const std::string &issue) {
     const auto text = "<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>" +
