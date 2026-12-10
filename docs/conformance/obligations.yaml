@@ -2260,6 +2260,8 @@
     - "model:SplineScalarInterpolator.no-keys"
     - "model:SplinePositionInterpolator.no-keys"
     - "model:SplinePositionInterpolator2D.no-keys"
+    - "native:rejected interpolator evaluations leave same-tick output admission available"
+    - "native:interpolator conformance: spline empty key"
 
 - id: interpolation-empty-keys-other-types
   source: 19.3.1/prose/3
@@ -2457,6 +2459,7 @@
   summary: RGB inputs and outputs use hue, saturation and value interpolation between noncomplementary colors.
   evidence:
     - "model:ColorInterpolator.between"
+    - "native:interpolator: color"
 
 - id: interpolation-normal-authored-unit
   source: 19.4.5@7272c315c5d7
@@ -2492,6 +2495,7 @@
   evidence:
     - "model:NormalInterpolator.between"
     - "native:interpolator: normal"
+    - "scene:Interpolation/normal-interpolator:Normals.value_changed"
 
 - id: interpolation-normal-even-spacing
   source: 19.4.5@cb18dd702925
@@ -2517,6 +2521,7 @@
   summary: An orientation segment that would exceed pi follows the shorter arc complement.
   evidence:
     - "model:OrientationInterpolator.between"
+    - "scene:Interpolation/orientation-interpolator:Long.value_changed"
 
 - id: interpolation-orientation-absolute
   source: 19.4.6/prose/1
@@ -2525,6 +2530,7 @@
   summary: Orientation outputs are absolute and successive inputs do not accumulate rotation.
   evidence:
     - "native:interpolator: orientation"
+    - "scene:Interpolation/orientation-interpolator:Long.value_changed"
 
 - id: interpolation-undefined-inputs
   source: 19.3.1/prose/6
@@ -2580,6 +2586,7 @@
   summary: Closed spline wrapping is skipped when both end velocities are authored or the end values differ.
   evidence:
     - "native:interpolator conformance: spline closed is ignored per 19.2.3"
+    - "scene:Interpolation/ignored-closure-and-speed-magnitude:Curve.value_changed"
 
 - id: interpolation-spline-wrapped-keys
   source: 19.2.4/prose/26
@@ -2623,6 +2630,8 @@
     - "native:validate checks authored interpolator cardinality in X3D 4.0"
     - "native:RuntimeSession: a ROUTE populates a spline before the next fraction"
     - "model:SplinePositionInterpolator2D.given-velocity"
+    - "native:UNIT runtime: spline velocity follows length units and the driving cycle duration"
+    - "scene:Interpolation/spline-position-interpolator-2d:Path.value_changed"
   finding: INTERP-SPLINE-VELOCITY-COUNT
 
 - id: interpolation-spline-12-field-lengths
@@ -3090,6 +3099,9 @@
   summary: Shift, Control and Alt send their respective Boolean output on the press and release edges.
   evidence:
     - "model:KeySensor.modifier"
+    - "native:key device sensor: keysensor modifiers"
+    - "scene:KeyDeviceSensor/key-sensor:Keys.shiftKey"
+    - "native:KeyDeviceSensor levels expose all declared fields and defaults"
 
 - id: key-sensor-active
   source: 21.4.1/prose/6
@@ -3115,6 +3127,9 @@
   summary: StringSensor ignores keyboard input while disabled.
   evidence:
     - "model:StringSensor.disabled"
+    - "scene:KeyDeviceSensor/disabled-text-and-whole-character-deletion:Words.enteredText"
+    - "scene:KeyDeviceSensor/disabled-text-and-whole-character-deletion:Words.finalText"
+    - "scene:KeyDeviceSensor/disabled-text-and-whole-character-deletion:Words.isActive"
 
 - id: string-sensor-interim-utf8
   source: 21.4.2/prose/2
@@ -3139,6 +3154,7 @@
   summary: An ignored delete generates no enteredText event.
   evidence:
     - "model:StringSensor.no-delete"
+    - "scene:KeyDeviceSensor/string-sensor:Words.enteredText"
 
 - id: string-sensor-deletion-allowed
   source: 21.4.2/prose/3
@@ -3167,6 +3183,7 @@
   evidence:
     - "model:StringSensor.begin"
     - "model:StringSensor.terminate"
+    - "scene:KeyDeviceSensor/string-sensor:Words.isActive"
 
 - id: string-sensor-hierarchy
   source: 21.4.2/prose/6
@@ -3624,6 +3641,7 @@
   summary: ProximitySensor diagnoses negative authored size components without rejecting zero.
   evidence:
     - "native:validate reports negative size components for all environmental sensors"
+    - "scene:EnvironmentalSensor/zero-volume-suppresses-sensing:FlatX.isActive"
 
 - id: environmental-proximity-file-entry
   source: 22.4.1@f9432af80e9a
@@ -3632,6 +3650,9 @@
   summary: On the first tick, ProximitySensor reports activity, entry time and local pose when its condition is already met.
   evidence:
     - "model:ProximitySensor.load"
+    - "scene:EnvironmentalSensor/activation-reports-current-pose:Zone.position_changed"
+    - "native:view dependent: proximity load time"
+    - "native:Interactive: ProximitySensor tracks the bound viewer in its own frame"
 
 - id: environmental-proximity-disabled
   source: 22.4.1/prose/1
@@ -3657,6 +3678,9 @@
   evidence:
     - "model:ProximitySensor.enter"
     - "model:ProximitySensor.exit"
+    - "scene:EnvironmentalSensor/proximity-sensor:Zone.enterTime"
+    - "scene:EnvironmentalSensor/activation-reports-current-pose:Zone.enterTime"
+    - "scene:EnvironmentalSensor/disabling-inside-reports-the-exit:Near.exitTime"
 
 - id: environmental-proximity-pose
   source: 22.4.1/prose/5
@@ -3666,6 +3690,8 @@
   evidence:
     - "model:ProximitySensor.enter-pose"
     - "model:ProximitySensor.pose"
+    - "native:Interactive: ProximitySensor tracks the bound viewer in its own frame"
+    - "model:ProximitySensor.exit-pose"
 
 - id: environmental-proximity-exit-pose
   source: 22.4.1/prose/5
@@ -3710,6 +3736,8 @@
   summary: On the first tick, TransformSensor reports activity, entry time and local pose when its condition is already met.
   evidence:
     - "model:TransformSensor.load"
+    - "model:TransformSensor.target-pose"
+    - "model:TransformSensor.pose"
 
 - id: environmental-transform-disabled
   source: 22.4.2/prose/1
@@ -10634,7 +10662,14 @@
   surface: runtime
   status: verified
   summary: "Dragging sends the virtual intersection point and relative rotation or translation with the sensor offset."
-  evidence: ["model:PlaneSensor.track", "model:CylinderSensor.cylinder-track", "model:SphereSensor.sphere-track"]
+  evidence:
+    - "model:PlaneSensor.track"
+    - "model:CylinderSensor.cylinder-track"
+    - "model:SphereSensor.sphere-track"
+    - "model:CylinderSensor.disk-track"
+    - "model:PlaneSensor.translation"
+    - "model:CylinderSensor.cylinder-rotation"
+    - "model:SphereSensor.sphere-rotation"
 
 - id: pointing-prose-auto-offset
   source: 20.2.2/prose/2
@@ -10669,7 +10704,10 @@
   surface: runtime
   status: verified
   summary: "The CylinderSensor axisRotation changes the virtual cylinder's local Y axis."
-  evidence: ["model:CylinderSensor.axis-frame"]
+  evidence:
+    - "model:CylinderSensor.axis-frame"
+    - "scene:PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis:Wheel.rotation_changed"
+    - "scene:PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis:Wheel.trackPoint_changed"
 
 - id: pointing-prose-cylinder-disable
   source: 20.4.1/prose/3
@@ -10690,7 +10728,10 @@
   surface: runtime
   status: verified
   summary: "At or above the disk-angle threshold, the initial radial distance determines the cylinder used for tracking."
-  evidence: ["model:CylinderSensor.cylinder-track", "model:CylinderSensor.cylinder-rotation"]
+  evidence:
+    - "model:CylinderSensor.cylinder-track"
+    - "model:CylinderSensor.cylinder-rotation"
+    - "native:drag math: cylinder"
 
 - id: pointing-prose-cylinder-grab
   source: 20.4.1@129b36f47a9a
@@ -10798,7 +10839,13 @@
   surface: runtime
   status: verified
   summary: "TouchSensor emits hit point, normal and texture coordinate in the active sensor placement's local frame."
-  evidence: ["native:pointing sensor: hit in sensor frame rotated", "native:pointing sensor: hit tex coord mesh barycentric", "model:TouchSensor.hit-normal"]
+  evidence:
+    - "native:pointing sensor: hit in sensor frame rotated"
+    - "native:pointing sensor: hit tex coord mesh barycentric"
+    - "model:TouchSensor.hit-normal"
+    - "scene:PointingDeviceSensor/shared-sensor-local-hit-frames:Shared.hitPoint_changed"
+    - "native:pointing sensor: hit tex coord primitive invariant"
+    - "native:Interactive: TouchSensor reports sensor-local hits and touchTime on release over"
 
 - id: pointing-prose-touch-grab
   source: 20.4.4/prose/7
@@ -18010,6 +18057,7 @@
   - "native:validate checks X3D 4.0 light bounds and unused SpotLight bodies"
   - 'native:light system: generic field reads: color/intensity/radius/attenuation'
   - 'native:light system: on==false lights are skipped'
+  - "native:emit: light intensity passes through; values X3D cannot hold are reported"
 
 - id: lighting-prose-physical-units
   source: 17.2.1.1/prose/9
@@ -18029,7 +18077,13 @@
   surface: host
   status: verified
   summary: "Global lights reach all shapes within their influence, while scoped lights reach only descendants of their parent group. Point and spot are global by default."
-  evidence: ["model:LitFace.scope", "model:LitFace.scope-descendants", "model:LitFace.global", "model:LitFace.scope-root", "native:lightApplies: scope follows the light's parent group"]
+  evidence:
+    - "model:LitFace.scope"
+    - "model:LitFace.scope-descendants"
+    - "model:LitFace.global"
+    - "model:LitFace.scope-root"
+    - "native:lightApplies: scope follows the light's parent group"
+    - "model:LitFace.light-defaults"
   finding: LIGHT-SCOPE-ROOT
   sdk:
     disposition: sdk
@@ -18075,6 +18129,9 @@
   - "native:2D material textures independently select a coordinate set and a transform"
   - native:2D material textures independently select a coordinate set and a transform
   - 'native:colorDepthOf: the decoder''s channel count, else inferred from RGBA8'
+  - "native:texture extract: texture transform params list of"
+  - "native:texture extract: texture transform order"
+  - "native:RuntimeSession sends ImageTexture width/height/colorDepth after the load"
 
 - id: lighting-prose-texture-modulation
   source: 17.2.2.3/prose/8
@@ -18148,6 +18205,11 @@
   evidence:
   - "native:Normal-map inputs preserve mirrored UVs and follow shape, light and view edits"
   - "native:x3d_cpuraster_material_shader_test"
+  - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
+  - "native:positional_light_attenuation_is_in_the_lights_coordinate_system"
+  - "native:light system: PointLight location resolves through nested Transforms"
+  - "native:point_light_radius_scales_with_parent_transform"
+  - "native:spot_light_radius_scales_with_parent_transform"
 
 - id: lighting-prose-shared-attenuation
   source: 17.2.2.3/prose/42
@@ -18164,6 +18226,9 @@
   - "model:LitFace.attenuation-floor"
   - "model:LitFace.distance-scale"
   - "model:LitFace.radius"
+  - "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"
+  - "native:lightApplies: scope follows the light's parent group"
+  - "native:LightFrame: one revisioned value of lights and per-placement sets"
   sdk:
     disposition: sdk
 
@@ -18178,6 +18243,7 @@
   - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
   - "model:LitFace.spot-cone"
   - "model:LitFace.spot-falloff"
+  - "native:lightFalloff: the §17.2.2.4 radius, attenuation and spot factors"
   sdk:
     disposition: sdk
 
@@ -18240,6 +18306,7 @@
   - "native:A FogCoordinate depth event rebuilds the geometry"
   - 'native:scene extractor fog: a bound Fog is surfaced verbatim'
   - 'native:local fog placement: a shared enclosing group preserves each world range'
+  - "native:scene extractor fog: no bound Fog gives defaults with fog off"
 
 - id: lighting-prose-occlusion
   source: 17.2.2.3/prose/25
@@ -18315,6 +18382,7 @@
     disposition: sdk
   evidence:
   - "native:X3D 4.0 material textures keep independent roles and the primary Appearance fallback"
+  - "native:material system: Phong Material extra texture slots and parameters"
 
 - id: lighting-prose-phong-light-sum
   source: 17.2.2.5/prose/26
@@ -21068,7 +21136,14 @@
   surface: runtime
   status: verified
   summary: "ListenerPointSource supplies authored or viewer-tracked poses and can feed an independent PCM mix of the traversed emitter placements in its layer. Captured Doppler follows motion and resets across a viewpoint bind."
-  evidence: ["native:A scene ListenerPointSource is heard from without host registration", "native:SpatialSound HRTF delays and shadows the far ear", "native:Recorded listener Doppler follows viewpoint motion and resets on a viewpoint bind", "native:Listener capture mixes each traversed placement of a shared emitter", "native:Listener recordings isolate placements of one SpatialSound across layers", "native:Listener capture includes a SpatialSound enrolled through an audio destination"]
+  evidence:
+    - "native:A scene ListenerPointSource is heard from without host registration"
+    - "native:SpatialSound HRTF delays and shadows the far ear"
+    - "native:Recorded listener Doppler follows viewpoint motion and resets on a viewpoint bind"
+    - "native:Listener capture mixes each traversed placement of a shared emitter"
+    - "native:Listener recordings isolate placements of one SpatialSound across layers"
+    - "native:Listener capture includes a SpatialSound enrolled through an audio destination"
+    - "native:SpatialSound uses the selected listener pose, cone and distance parameters"
   finding: SOUND-LISTENER-CAPTURE-PLACEMENTS
   sdk:
     disposition: sdk
@@ -21279,7 +21354,10 @@
   surface: host
   status: verified
   summary: "The SDK supplies one interleaved audio feed per StreamAudioDestination, with its current stream identifier, device and sample format, and stops the feed when the node leaves the scene."
-  evidence: ["native:StreamAudioDestination renders to the host sink", "native:Live audio adapter follows stream width and scene attachment"]
+  evidence:
+    - "native:StreamAudioDestination renders to the host sink"
+    - "native:Live audio adapter follows stream width and scene attachment"
+    - "native:ListenerPointSource feeds independent spatial mixes to stream destinations"
   finding: SOUND-LIVE-MEDIA-BRIDGE
   sdk:
     disposition: sdk
