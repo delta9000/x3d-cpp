@@ -52,7 +52,7 @@ public:
       auto [entry, inserted] = sensorIndex_.try_emplace(node, sensors_.end());
       if (inserted) {
         try {
-          entry->second = sensors_.emplace(sensors_.end(), node, false);
+          entry->second = sensors_.insert(sensors_.end(), SensorState{node, false});
         } catch (...) {
           sensorIndex_.erase(entry);
           throw;
