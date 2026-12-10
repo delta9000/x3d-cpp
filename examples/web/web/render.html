@@ -4,6 +4,8 @@
 <script type="module">
 import { loadRuntime } from './x3d.js';
 import { X3DWebGPUView, requestDevice, renderToPixels } from './x3d-webgpu.js';
+import { builtinFont } from './builtin-font.js';
+const font = builtinFont();          // x3d_cpu_raster's 8x8 glyphs
 const runtime = await loadRuntime();
 const device = await requestDevice();
 device.addEventListener('uncapturederror', e => console.error('webgpu:', e.error.message));
@@ -11,15 +13,19 @@ device.addEventListener('uncapturederror', e => console.error('webgpu:', e.error
 window.renderScene = async (text, baseURL, w, h) => {
   const browser = runtime.createBrowser();
   browser.interactive = false;      // a still render: no avatar collision, as x3d_cpu_raster
+  browser.glyphs = font.metrics;
   try {
     await browser.loadString(text, baseURL, baseURL);
+    browser.setSurface(w, h);         // ScreenGroup and Layout PIXEL units measure this image
     browser.tick(0);
     // Inline and texture bytes arrive asynchronously; tick again until none are pending.
     for (let i = 0, seen = -1; i < 8 && browser.resources().length !== seen; i++) {
       seen = browser.resources().length; await browser.resourcesSettled(); browser.tick(0);
     }
-    const view = new X3DWebGPUView(device, browser);
+    // x3d_cpu_raster frames a scene without a bound Viewpoint, unless it has a LayerSet.
+    const view = new X3DWebGPUView(device, browser, 'rgba8unorm', { fitCamera: !/\bLayerSet\b/.test(text), glyphAtlas: font.atlas });
     view.sync(true);
+    await view.texturesReady();
     const px = await renderToPixels(view, w, h);
     view.destroy();
     let s = ''; for (let i = 0; i < px.length; i += 0x8000) s += String.fromCharCode(...px.subarray(i, i + 0x8000));

@@ -182,15 +182,15 @@ cmake --build build-web/wasm --target x3d_viewer
 rm -rf build-web/site && mkdir -p build-web/site
 cp -r examples/web/web/. build-web/site/
 cp build-web/gen/x3d_c.js build-web/wasm/x3d_viewer.js build-web/wasm/x3d_viewer.wasm build-web/site/
+python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
 """
 
 [tasks.web-webgpu]
 description = "Check the WebGPU renderer against the pixel models in headless Chromium (SwiftShader). Needs `mise run web` and Node with playwright. Not part of ci."
 run = """
 set -euo pipefail
-for model in LitFace ClipPlanes ScopedFog AuthoredFogDepth CreasePixels; do
-  uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --models "$model" --jobs 4
-done
+uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds 8 \
+  --models LitFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals
 """
 
 [tasks.build-import]

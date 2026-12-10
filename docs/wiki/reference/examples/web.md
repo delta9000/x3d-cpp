@@ -28,6 +28,7 @@ the X3D lighting model. Neither is part of `mise run ci`.
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-webgpu.js` | WebGPU renderer: `X3DWebGPUView` and `renderToPixels` |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes with WebGPU |
+| `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer and counts pixels more than 2 steps apart |
@@ -51,51 +52,66 @@ not move the bound Viewpoint for avatar collision.
 ## WebGPU renderer
 
 `X3DWebGPUView(device, browser, format, options)` pulls the feed with
-`sync(full)` and encodes a frame with `render(encoder, colorView, depthView, w, h)`.
-The fragment shader evaluates §17.2.2 as `x3d_cpu_raster` does
-([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)):
-colours are written without a transfer function and clamped at 1.
+`sync(full)` and encodes a frame with `render(encoder, colorView, depthView, w, h)`;
+`depthView` must come from a texture with `TEXTURE_BINDING` usage, because
+volumes read it. The shaders evaluate the clauses as
+[`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
+written without a transfer function and clamped at 1.
 
-| Drawn | Ignored |
-|---|---|
-| Triangle meshes; lines and points unlit in their emissive colour | Line lighting with normals, line width, point size |
-| Material (Phong) emissive, ambient, diffuse and specular terms; UnlitMaterial and no material; Color and ColorRGBA | Every texture; PhysicalMaterial (drawn with its base colour as a Phong diffuse); `backMaterial`; FillProperties |
-| Directional, point and spot lights in their scope (`x3d_session_item_lights`, first 8), attenuation, radius, spot cone; the NavigationInfo headlight | Shadows, EnvironmentLight, texture projectors |
-| Fog and LocalFog (LINEAR, EXPONENTIAL), FogCoordinate depths | Background gradients and panoramas: the first `skyColor` clears the frame |
-| ClipPlane (per-pixel), `solid`, `ccw`, two-sided lighting | Layers, layout, viewports, Text glyphs, splats, particles, volumes, skinned and deformed meshes, RenderedTexture |
-| Blended items (`BLEND`, or `AUTO` with transparency) drawn after opaque ones, back to front by origin depth, without depth writes | `MASK` cutoff |
+| Feature | Drawn as cpu_raster draws it | Not drawn |
+|---|---|---|
+| Geometry | Triangle meshes; indexed lines (DDA, 1 pixel) and points (1 pixel), lit when they carry normals | Line width, point size above 1 pixel, point sprites, textures on lines and points, particles, skinned and morphed meshes |
+| Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO | `backMaterial`, FillProperties hatching, author shader programs |
+| Textures | Every material slot, sampled texel-exact (wrap, border, filters, mipmaps, anisotropy); PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, 3D textures, TextureProjector and TextureProjectorParallel (first 4) | GeneratedCubeMapTexture, RenderedTexture, ImageCubeMapTexture urls |
+| Lights and fog | Directional, point and spot lights in scope (first 8), the headlight, Fog, LocalFog, FogCoordinate, ClipPlane | Shadows, EnvironmentLight |
+| Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
+| Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
+| Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort); VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style (ray marched per pixel to the drawn depth) | Volume transfer functions from urls; more than 16 textures, 16 styles, 64 style operations or 9 lights per volume |
+
+Volumes sample a 3D atlas through the GPU's trilinear filter, with coordinates
+clamped to the outer texel centres so the result matches `sampleVolume`'s edge
+clamping. Composed and blended styles are flattened on the host into a list of
+operations, so nesting depth is not limited by the shader.
 
 Two options match the CPU rasterizer's host choices when no Viewpoint or
 Background is bound: `fitCamera` (default true) frames the scene as
 `fitCamera(bounds, fov, (0.45, 0.35, 1), 1.25)` with `fitClipPlanes`, and
-`clearColor` (default 0.10 0.12 0.18) clears the frame.
+`clearColor` (default 0.10 0.12 0.18) clears the frame. `render.html` turns
+`fitCamera` off for a scene with a LayerSet, as the CPU rasterizer does.
 
 ### Headless rendering
 
 Playwright's Chromium exposes WebGPU in headless mode with
 `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan`,
 on a page served over http (`navigator.gpu` is absent on `about:blank`). The
-adapter is SwiftShader, a CPU implementation. `server.mjs` serves
+adapter is SwiftShader, a CPU implementation that compiles a pipeline at its
+first draw (about 10 s for the lit pipeline and for the volume pipeline); the
+server keeps them for later scenes. `server.mjs` serves
 `build-web/site/` (or `X3D_WEB_SITE`) on `127.0.0.1:8790` (or
 `X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
-`mise run web-webgpu` runs the pixel models the renderer covers:
+`mise run web-webgpu` runs the pixel models the renderer covers. On
+2026-12-10, at 8 seeds × 25 cases each, every model below had 0 differing
+cases (LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also
+at 20 seeds):
 
-| Model | Result (20 seeds × 25 cases) |
+| Area | Models |
 |---|---|
-| LitFace | 0 of 500 cases differ |
-| ClipPlanes | 0 of 500 cases differ |
-| ScopedFog | 0 of 500 cases differ |
-| AuthoredFogDepth | 0 of 500 cases differ |
-| CreasePixels | 0 of 500 cases differ |
+| Lighting, fog, clipping | LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth, CreasePixels, PhysicallyLitFace |
+| Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
+| Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
+| Layout | LayoutRectangles |
+| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
 
-TexturedFace, LayeredTransparency (texture alpha) and PhysicallyLitFace fail
-because of the ignored features above. These results hold for SwiftShader;
-no hardware adapter has been checked.
+ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
+rasterizer interprets and this renderer does not run. These results hold for
+SwiftShader; no hardware adapter has been checked.
 
-`uv run python examples/web/webgpu/suite_diff.py tests/scenes OUT build-cpuraster/examples/cpu_raster/x3d_cpu_raster`
+`python3 examples/web/webgpu/suite_diff.py tests/scenes OUT build-cpuraster/examples/cpu_raster/x3d_cpu_raster`
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
-96 × 96 and writes `OUT/results.json`. On 2026-12-10, 294 of 521 scenes were
-identical, 166 differed only at colour edges (1 to 10 pixels each), and 61
-differed because they use ignored features.
+96 × 96 and writes `OUT/results.json`. On 2026-12-10, 337 of 521 scenes were
+identical and 182 differed only at silhouette and colour edges (under 1 % of
+pixels). The other two, `NURBS/contour-2d.x3d` and
+`NURBS/nurbs-trimmed-surface.x3d`, draw coplanar surfaces, whose visible
+order is undefined in both renderers.
