@@ -2202,6 +2202,76 @@ TEST_CASE("Full and Immersive validate Script and prototype fields per access ty
   }
 }
 
+TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles") {
+  const auto document = [](std::string_view profile, std::string_view nodes,
+                           std::string_view version = "4.0") {
+    return sdk::parseDocument("<X3D version='" + std::string(version) + "' profile='" +
+        std::string(profile) + "'><Scene>" + std::string(nodes) + "</Scene></X3D>");
+  };
+  std::string seven;
+  for (unsigned i = 0; i < 7; ++i) seven += "<DirectionalLight/>";
+  const std::string eight = seven + "<DirectionalLight/>";
+  const std::string nine = eight + "<DirectionalLight/>";
+  for (const auto profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive",
+                             "Full", "CADInterchange", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    CHECK(sdk::validate(document(profile, eight + "<DirectionalLight on='false'/>")).valid());
+    const auto over = only(document(profile, "<Group>" + nine + "</Group>"), Category::Range);
+    REQUIRE(over.size() == 1);
+    CHECK(over.front().severity == Severity::Error);
+    CHECK(over.front().message == std::string(profile) +
+          " allows at most eight simultaneous authored lights per presentation layer");
+  }
+  CHECK(only(document("Interchange", nine, "4.1"), Category::Range).empty());
+  CHECK(only(document("Core", nine), Category::Range).empty());
+  sdk::ValidateOptions options;
+  options.profile = false;
+  CHECK(sdk::validate(document("Interchange", nine), options).valid());
+
+  const auto checkFull = [&](std::string_view nodes, bool tooMany) {
+    const auto issues = only(document("Full", nodes), Category::Range);
+    REQUIRE(issues.size() == (tooMany ? 1 : 0));
+    if (tooMany) CHECK(issues.front().message.find("simultaneous authored lights") != std::string::npos);
+  };
+  checkFull(eight + "<Switch whichChoice='1'><DirectionalLight/><Group/></Switch>", false);
+  checkFull(eight + "<Switch whichChoice='0'><DirectionalLight/><Group/></Switch>", true);
+  checkFull("<LOD range='5'><Group>" + eight + "</Group><Group>" + nine + "</Group></LOD>", false);
+  checkFull("<LOD range='5'><Group>" + nine + "</Group><Group>" + nine + "</Group></LOD>", true);
+
+  // Sibling USE sites share one placement, while separate parents place a
+  // shared light again. Both grouping scopes are active in the same layer.
+  checkFull("<Group><DirectionalLight DEF='Reusable'/><DirectionalLight USE='Reusable'/>" +
+      seven + "</Group>", false);
+  checkFull("<Group><DirectionalLight DEF='Reusable'/>" +
+      seven + "</Group>"
+      "<Group><DirectionalLight USE='Reusable'/></Group>", true);
+  checkFull(eight + "<LayerSet order='0 1 1'><Layer>" + eight + "</Layer></LayerSet>", false);
+  checkFull(eight + "<LayerSet order='0'><Layer>" + nine + "</Layer></LayerSet>", false);
+  checkFull(eight + "<LayerSet order='0 1'><Layer>" + nine + "</Layer></LayerSet>", true);
+  checkFull("<ProtoDeclare name='Lamps'><ProtoBody><Group/>" + nine +
+      "</ProtoBody></ProtoDeclare><ProtoInstance name='Lamps'/>", true);
+
+  std::string mixed = "<PointLight/><SpotLight/>";
+  for (unsigned i = 0; i < 6; ++i) mixed += "<DirectionalLight/>";
+  CHECK(sdk::validate(document("Interactive", mixed)).valid());
+  CHECK(only(document("Interactive", mixed + "<SpotLight/>"), Category::Range).size() == 1);
+
+  const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
+    auto child = document("Interchange", urls.front() == "eight.x3d" ? eight : nine);
+    return std::make_shared<x3d::runtime::Scene>(std::move(child.scene));
+  };
+  const auto withInline = [&](const char *url) {
+    return sdk::parseDocument("<X3D version='4.0' profile='Full'><Scene>" + eight +
+        "<Inline url='&quot;" + url + "&quot;'/></Scene></X3D>", sdk::Encoding::XML, "", {}, resolver);
+  };
+  const auto valid = withInline("eight.x3d");
+  REQUIRE(valid.scene.expandedInlineScenes.size() == 1);
+  CHECK(only(valid, Category::Range).empty());
+  const auto over = only(withInline("nine.x3d"), Category::Range);
+  REQUIRE(over.size() == 1);
+  CHECK(over.front().message.starts_with("Interchange allows"));
+}
+
 TEST_CASE("Inline declarations extend the root's required component levels") {
   const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
     const char *xml = urls.front() == "child.x3d"

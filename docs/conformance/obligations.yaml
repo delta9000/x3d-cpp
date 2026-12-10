@@ -10859,10 +10859,21 @@
   source: D.6/table-D.4/4
   surface: document
   status: partial
-  summary: "The MPEG4Interactive file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: mpeg4-prose-light-capacity-authored
+  source: D.6/table-D.4/4
+  split_from: mpeg4-prose-light-capacity
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 
@@ -11430,10 +11441,21 @@
   source: B.6/table-B.4/4
   surface: document
   status: partial
-  summary: "The Interchange file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: interchange-prose-light-capacity-authored
+  source: B.6/table-B.4/4
+  split_from: interchange-prose-light-capacity
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 
@@ -11969,10 +11991,21 @@
   source: C.6/table-C.4/4
   surface: document
   status: partial
-  summary: "The Interactive file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: interactive-prose-light-capacity-authored
+  source: C.6/table-C.4/4
+  split_from: interactive-prose-light-capacity
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 
@@ -12358,10 +12391,21 @@
   source: H.6/table-H.4/3
   surface: document
   status: partial
-  summary: "The CADInterchange file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: cadinterchange-prose-light-capacity-authored
+  source: H.6/table-H.4/3
+  split_from: cadinterchange-prose-light-capacity
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 
@@ -13099,10 +13143,21 @@
   source: E.6/table-E.4/4
   surface: document
   status: partial
-  summary: "The Immersive file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: immersive-prose-all-lights-authored
+  source: E.6/table-E.4/4
+  split_from: immersive-prose-all-lights
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 
@@ -13902,10 +13957,21 @@
   source: M.6/table-M.4/3
   surface: document
   status: partial
-  summary: "The MedicalInterchange file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: medicalinterchange-prose-all-lights-authored
+  source: M.6/table-M.4/3
+  split_from: medicalinterchange-prose-all-lights
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 
@@ -15409,10 +15475,21 @@
   source: F.6/table-F.4/4
   surface: document
   status: partial
-  summary: "The Full file limit is eight simultaneous authored lights. The SDK accepts a scene at the limit with a ninth light switched off."
-  evidence: ["native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
+  summary: "The authored file limit is eight simultaneous lights. The SDK rejects a proven excess in the authored presentation."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles", "native:RuntimeSession hands off eight simultaneous authored lights for each lighting profile"]
   finding: LIGHT-PROFILE-AUTHORED-CAPACITY
-  remaining: "Define and enforce the authored simultaneous limit. The validator currently accepts nine enabled directional lights in one group with a shared lit shape. Include disjoint scopes, disabled lights, selected branches, and supported positional lights in the decision and tests."
+  remaining: "Resolve viewer-dependent and routed states that can raise the count above the authored lower bound, including reachable LOD and GeoLOD selections and scene edits."
+  sdk:
+    disposition: sdk
+
+- id: full-prose-all-lights-authored
+  source: F.6/table-F.4/4
+  split_from: full-prose-all-lights
+  surface: document
+  status: verified
+  summary: "Strict 4.0 profile validation rejects a proven ninth enabled authored light placement in one rendered layer. It respects the authored Switch selection, repeated placements, separate Inline documents and the lower bound across LOD alternatives."
+  evidence: ["native:validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles"]
+  finding: LIGHT-PROFILE-AUTHORED-CAPACITY
   sdk:
     disposition: sdk
 

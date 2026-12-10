@@ -85,6 +85,7 @@
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
 #include "x3d/nodes/SplinePositionInterpolator.hpp"
 #include "x3d/nodes/SplinePositionInterpolator2D.hpp"
@@ -1461,6 +1462,80 @@ void validateExpandedSpotAngles(const Scene &scene, const std::shared_ptr<X3DNod
   check("cutOffAngle", spot->getCutOffAngle());
 }
 
+// Annex file limits count enabled placements in an authored presentation
+// scene. Each layer has an independent lighting pass. This check can prove an
+// excess without evaluating ROUTEs or assuming a viewer position for an LOD.
+bool exceedsAuthoredLightCapacity(const Scene &scene, Profile profile,
+                                  const ProtoPeersByPrimary &peers) {
+  constexpr unsigned limit = 8;
+  std::unordered_set<const X3DNode *> inlines;
+  for (const auto &[placement, original] : scene.expandedInlines) inlines.insert(placement);
+  std::unordered_map<const X3DNode *, unsigned> counts;
+  const auto count = [&](auto &self, const X3DNode *node, std::size_t depth) -> unsigned {
+    if (!node || depth >= kMaxNestingDepth) return 0;
+    const auto [entry, firstVisit] = counts.try_emplace(node, 0);
+    if (!firstVisit) return entry->second;
+
+    unsigned total = 0;
+    std::unordered_set<const X3DNode *> placements;
+    const auto append = [&](const X3DNode *child) {
+      if (child && total <= limit && placements.insert(child).second)
+        total += self(self, child, depth + 1);
+    };
+    // The spliced contents of a loaded Inline belong to their own file.
+    if (!inlines.contains(node)) {
+      if (const auto *light = dynamic_cast<const nodes::X3DLightNode *>(node)) {
+        total = light->getOn() && listedAnnexNode(profile, light->nodeTypeName()) ? 1u : 0u;
+      } else if (const auto *selection = dynamic_cast<const nodes::Switch *>(node)) {
+        const int choice = selection->getWhichChoice();
+        const auto &children = selection->getChildren();
+        if (choice >= 0 && static_cast<std::size_t>(choice) < children.size())
+          append(children[choice].get());
+      } else if (const auto *lod = dynamic_cast<const nodes::LOD *>(node)) {
+        const auto &children = lod->getChildren();
+        if (!children.empty()) {
+          total = limit + 1;
+          for (const auto &child : children) {
+            total = std::min(total, self(self, child.get(), depth + 1));
+            if (total == 0) break;
+          }
+        }
+      } else if (node->nodeTypeName() != "GeoLOD" && node->nodeTypeName() != "LoadSensor") {
+        forEachChildNode(*node, [&](const core::FieldInfo &field, const auto &child) {
+          const auto &name = field.x3dName;
+          if (name == "children" || name == "skeleton" || name == "skin" || name == "shape")
+            append(child.get());
+        });
+      }
+    }
+    if (const auto siblings = peers.find(node); siblings != peers.end())
+      for (const X3DNode *peer : siblings->second) append(peer);
+    // Recursion may have rehashed the memo table.
+    total = std::min(total, limit + 1);
+    counts.at(node) = total;
+    return total;
+  };
+
+  const auto layerRoot = std::ranges::find_if(scene.rootNodes, [](const auto &node) {
+    return layering::isLayerSet(node.get());
+  });
+  const auto *layers = layerRoot == scene.rootNodes.end() ? nullptr : layerRoot->get();
+  if (layers) {
+    for (const auto &layer : layering::read<layering::NodeList>(*layers, "layers", {}))
+      if (layer && layering::rendered(layers, layer.get()) && count(count, layer.get(), 0) > limit)
+        return true;
+  }
+  if (!layering::rendered(layers, nullptr)) return false;
+  unsigned total = 0;
+  std::unordered_set<const X3DNode *> roots;
+  for (const auto &root : scene.rootNodes) {
+    if (!root || root.get() == layers || !roots.insert(root.get()).second) continue;
+    total += count(count, root.get(), 0);
+    if (total > limit) return true;
+  }
+  return false;
+}
+
 // A loaded Inline has its own scene roots, which are also exposed
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
@@ -1494,6 +1569,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
     const auto profile = x3d40 ? scene.sourceProfile :
         (&scene == &rootScene && !scene.sourceVersion ? apiProfile : std::nullopt);
     const bool profileLimits = checkProfile && profile.has_value();
+    bool hasEnabledLights = false;
     if (&scene == &rootScene)
       unusedProtos(scene, profileLimits, out);
     else
@@ -1523,6 +1599,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
       if (!scene.unitFieldSources.empty()) validateExpandedSpotAngles(scene, ownedNode, out);
+      if (profileLimits && !hasEnabledLights)
+        if (const auto *light = dynamic_cast<const nodes::X3DLightNode *>(node))
+          hasEnabledLights = light->getOn() && listedAnnexNode(*profile, light->nodeTypeName());
       if (profileLimits) profileFieldLimits(*node, *profile, out);
       if (checkProfile && !scene.protoInitialValueProfiles.empty()) {
         const auto source = scene.protoInitialValueProfiles.find(ownedNode);
@@ -1865,6 +1944,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       if (!staticScope.contains(authored)) scan(peer, nullptr);
       scanChildren();
     }
+    if (hasEnabledLights && exceedsAuthoredLightCapacity(scene, *profile, protoPeersInSceneOrder(scene)))
+      add(out, Category::Range, Severity::Error,
+          toString(*profile) + " allows at most eight simultaneous authored lights per presentation layer");
   }
 }
 

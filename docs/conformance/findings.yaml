@@ -7807,21 +7807,41 @@
   component: Lighting
   clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
   severity: major
-  status: open
-  summary: The validator accepts an authored scene above the annex simultaneous-light file limit.
+  status: fixed
+  summary: Strict profile validation reports a provable ninth simultaneous authored light.
   note: >-
-    With PROFILE Interchange and one Group containing nine enabled
-    DirectionalLight nodes and a lit Box shape, x3d validate reports
-    valid and emits no diagnostics. The annex tables list eight
-    simultaneous lights in their file-limit and minimum-browser columns.
-    The positive runtime test covers all seven lighting profiles,
-    distinguishes an authored but disabled ninth light, and checks
-    each active light at the extraction boundary. A [Web3D working-group discussion](https://web3d.org/pipermail/x3d-public_web3d.org/2020-December/014226.html)
-    distinguishes simultaneous enablement from Castle Game Engine's
-    per-shape implementation limit. The normative tables give the
-    count without a counting rule for disjoint scopes and positional
-    influence. The reproduced nine-light scene exceeds the limit under
-    either reading.
+    Previously, x3d validate accepted an Interchange file with nine
+    enabled DirectionalLight nodes and a lit Box in one Group.
+    Strict X3D 4.0 profile validation now counts enabled eligible
+    placements within the initial authored presentation. Disabled
+    lights, unselected Switch branches and unlisted layers
+    contribute nothing. Repeated references under one parent share
+    a placement. Different parents place the light separately.
+    Inline files retain their own profile and capacity scope.
+    For a viewer-dependent LOD, the validator uses the minimum
+    across alternatives to establish a proven excess. Runtime
+    selections and routed edits that change this bound remain open.
+
+- id: LIGHT-PROFILE-COUNT-SCOPE
+  nodes: [DirectionalLight, PointLight, SpotLight]
+  component: Lighting
+  clause: "17.2.1, 35.2.2–35.2.3 and the 4.0 profile annex limits"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: The authored count applies to enabled placements per presentation layer and per source file.
+  note: >-
+    The [Interchange annex](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/interchange.html#t-OtherLimitations)
+    specifies a simultaneous-light file limit and a browser minimum.
+    The [Web3D working-group discussion](https://web3d.org/pipermail/x3d-public_web3d.org/2020-December/014226.html)
+    treats per-shape counting as a relaxation of simultaneous
+    enablement. Count enabled placements together even when their
+    grouping scopes or positional influence differ. Apply the limit
+    to each authored layer subscene because
+    [35.2.2 and 35.2.3](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/layering.html)
+    describe ordered render passes and independent subscenes. This
+    interpretation retains the agreed one-based explicit layer
+    ordinals and the per-source boundary of the annex file limit.
 
 - id: LIGHT-ENVIRONMENT-EDITION
   nodes: [EnvironmentLight]
