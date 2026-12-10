@@ -22,6 +22,9 @@ struct WriterOptions;
 
 // Enum tokens are bare identifiers; strip MFString-style quotes before matching.
 std::string stripEnumQuotes(const std::string &wire);
+// Normalize field-specific enum aliases before handing tokens to reflection.
+std::string enumInputTokens(const std::string &wire, std::string_view nodeType,
+                            std::string_view field);
 // Multiple-value wire types; node fields are handled by structural codecs.
 bool isMF(X3DFieldType type);
 

@@ -612,10 +612,10 @@ inline float V_SmithGGX(float NdotL, float NdotV, float alpha2) {
   float GL = NdotV * std::sqrt(NdotL * NdotL * (1.0f - alpha2) + alpha2);
   return 0.5f / glsl::maxf(GV + GL, 1e-5f);
 }
-inline glsl::vec3 F_Schlick(float VdotH, glsl::vec3 F0) {
+inline float schlickGrazingFactor(float VdotH) {
   float f = 1.0f - VdotH;
   float f2 = f * f;
-  return F0 + (glsl::vec3(1.0f) - F0) * (f2 * f2 * f);
+  return f2 * f2 * f;
 }
 
 } // namespace detail
@@ -855,7 +855,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
                                            ex::TextureRef::Slot::Emissive, f)
                          .xyz();
 
-    glsl::vec3 color = emissive;
+    glsl::vec3 reflected(0.0f);
     for (const EyeLight &Lt : lights) {
       if (Lt.environment) {
         // X3D 4.1 EnvironmentLight: diffuse from the irradiance coefficients;
@@ -863,16 +863,15 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
         // (blended toward the irradiance as roughness rises) times the
         // split-sum environment BRDF (Karis' analytic fit).
         const EnvironmentEyeLight &E = *Lt.environment;
-        color = color + diffColor * Lt.color * Lt.ambientIntensity;
+        reflected = reflected + diffColor * Lt.color * Lt.ambientIntensity;
         const glsl::vec3 lc = Lt.color * Lt.intensity;
         const glsl::vec3 R = glsl::reflect(-V, N);
         glsl::vec3 radiance = E.irradianceAt(R);
         if (E.hasSpecular())
           radiance = glsl::mix(E.specularLinear.sampleCube(E.toEnvironment(R)).xyz(), radiance,
                                roughness);
-        color = color + (diffColor * E.irradianceAt(N) +
-                         radiance * detail::envBRDFApprox(F0, roughness, NdV)) *
-                            lc * ao;
+        reflected = reflected + (diffColor * E.irradianceAt(N) +
+                                 radiance * detail::envBRDFApprox(F0, roughness, NdV)) * lc;
         continue;
       }
       glsl::vec3 L;
@@ -884,23 +883,25 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
       // §17.2.2.4 per-light ambient (normal-independent, so applied before the
       // NdL gate below). PhysicalMaterial has no ambientIntensity field, so the
       // ambient surface is diffColor; gated by attenuation/spot like the rest.
-      color = color + diffColor * lc * (Lt.ambientIntensity * atten);
+      reflected = reflected + diffColor * lc * (Lt.ambientIntensity * atten);
       float NdL = glsl::maxf(glsl::dot(N, L), 0.0f);
-      if (NdL <= 0.0f)
+      if (NdL <= 0.0f || NdV <= 0.0f)
         continue;
       glsl::vec3 H = glsl::normalize(L + V);
       float NdH = glsl::maxf(glsl::dot(N, H), 0.0f);
       float VdH = glsl::maxf(glsl::dot(V, H), 0.0f);
       float D = detail::D_GGX(NdH, alpha2);
       float Vis = detail::V_SmithGGX(NdL, NdV, alpha2);
-      glsl::vec3 F = detail::F_Schlick(VdH, F0);
+      float grazing = detail::schlickGrazingFactor(VdH);
+      glsl::vec3 F = F0 + (glsl::vec3(1.0f) - F0) * grazing;
       glsl::vec3 spec = D * Vis * F;
-      glsl::vec3 kD = (glsl::vec3(1.0f) - F) * (1.0f - metallic);
-      color = color + (kD * diffColor / detail::kPI + spec) * lc *
-                          (Lt.intensity * NdL * atten);
+      // §12.4.6: diffuse is dielectric only. Its Fresnel attenuation
+      // uses the dielectric reflectance, while specular is the metallic mix.
+      glsl::vec3 diffuse = diffColor * (0.96f * (1.0f - grazing) / detail::kPI);
+      reflected = reflected + (diffuse + spec) * lc * (Lt.intensity * NdL * atten);
     }
-    color = color + 0.03f * diffColor * ao; // small ambient term (pbr.frag).
-    color = glsl::linearToSRGB(color);
+    // §17.2.2.6: occlusion scales the sum from lights before adding emission.
+    glsl::vec3 color = glsl::linearToSRGB(emissive + reflected * ao);
     // §17: fog is the final step, in the shader's output (display) space,
     // matching lit.frag/unlit.frag.
     color = detail::applyFog(color, f, fog);

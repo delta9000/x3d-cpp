@@ -808,10 +808,15 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
     for (const auto &e : val.array()) {
       if (!out.empty())
         out += ' ';
-      out += scalarToken(e);
+      if (type == X3DFieldType::MFEnum && e.isString() && e.str().empty())
+        out += "\"\"";
+      else
+        out += scalarToken(e);
     }
     return out;
   }
+  if (type == X3DFieldType::MFEnum && val.isString() && val.str().empty())
+    return "\"\"";
   return scalarToken(val);
 }
 

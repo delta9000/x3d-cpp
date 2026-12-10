@@ -7,6 +7,7 @@ inputs:
   - {at: 0.2, send: Sender.set_pulse, value: 7}
   - {at: 0.4, send: Sender.set_pulse, value: 7}
 expect:
+  - {field: Sender.language, at: 0, equals: HLSL, why: '§31.2.4.2 The runner retains the shader and its declared language.'}
   - event: Receiver.receivePulse
     during: [0, 0.1]
     count: 0

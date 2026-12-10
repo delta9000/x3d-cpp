@@ -14,12 +14,25 @@ import pytest
 
 from scripts import scene_suite as suite
 from tests import spec_models
+from tests.spec_models import clip_fog
+
+from tests.spec_models import curved_shading
 from tests.spec_models import framework as fw
 from tests.spec_models import lighting
 from tests.spec_models import pixels as px
 from tests.spec_models import texturing
 from tests.spec_models.lighting import Fog, Frame, Light, LitFace
+from tests.spec_models.pbr import PhysicallyLitFace, physical_light
+
+from tests.spec_models.texture_descriptors import (
+    CubeMapOrientation,
+    GeneratedTextureCoordinates,
+    MultiTextureStages,
+    ProjectedTexture,
+)
+from tests.spec_models.texture_formats import PngTextureFormats, Source
 from tests.spec_models.texturing import CoordinateTransform, Properties, Texture, TexturedFace
+from tests.spec_models.transparency import AlphaQuad, LayeredTransparency
 
 REPO = Path(__file__).resolve().parent.parent
 UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
@@ -203,6 +216,27 @@ def test_render_reads_the_image_a_renderer_writes(tmp_path: Path) -> None:
     image = px.render(fake_renderer(tmp_path, BLACK), "<X3D/>", tmp_path, "case")
     assert image == bytes(px.SIZE * px.SIZE * 3)
     assert (tmp_path / "case.x3d").read_text() == "<X3D/>"
+
+
+def test_pixel_model_resources_are_written_beside_the_scene(tmp_path: Path) -> None:
+    renderer = fake_renderer(tmp_path, "from pathlib import Path\n"
+                             "assert Path(args[0]).with_name('sample.png').read_bytes().startswith(bytes((137,)) + b'PNG')\n"
+                             + BLACK)
+    model = PngTextureFormats(random.Random(0))
+    found, _ = px.check_case(renderer, model, tmp_path, "with-image")
+    assert len(found.mismatches) == 2
+    assert list(tmp_path.iterdir()) == [Path(renderer)]
+
+
+def test_png_key_and_palette_alpha_supply_opacity_to_both_texture_paths() -> None:
+    model = PngTextureFormats(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    for x, y in model.pixels():
+        model.source = Source("gray", "key", (96, 96, 96), 0)
+        assert model.colour(x, y) == approx(model.sky)
+        assert model.colour(x, y, "png-key") == approx((96 / 255,) * 3)
+        model.source = Source("rgb-palette", "table", (255, 0, 0), 64)
+        assert model.colour(x, y) == approx((64 / 255, 0.0, 191 / 255))
 
 
 @pytest.mark.parametrize("body, message", [
@@ -753,3 +787,254 @@ def test_layout_units_and_placement_follow_clause_36() -> None:
     assert not screen.covers(28.0, 52.5, None)
 
 
+
+
+# -------------------------------------------- layer compositing, worked out by hand
+
+
+def test_visible_blend_layers_compose_by_depth() -> None:
+    model = LayeredTransparency(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    box = (-16, 16, -16, 16)
+    far = AlphaQuad(box, -1, (1.0, 0.0, 0.0), "BLEND", transparency=0.5)
+    near = AlphaQuad(box, 1, (0.0, 1.0, 0.0), "BLEND", transparency=0.5)
+    model.quads = [near, far]
+    # Half red over blue gives (0.5, 0, 0.5), then half green goes over that.
+    assert model.colour(32, 32) == approx((0.25, 0.5, 0.25))
+    assert model.colour(32, 32, "blend-depth") == approx((0.5, 0.25, 0.25))
+    model.quads = [far, near]
+    assert model.colour(32, 32) == approx((0.25, 0.5, 0.25))
+
+
+def test_mask_at_cutoff_occludes_and_opaque_ignores_alpha() -> None:
+    model = LayeredTransparency(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    box = (-16, 16, -16, 16)
+    far = AlphaQuad(box, -1, (1.0, 0.0, 0.0), "BLEND", transparency=0.5)
+    equal = AlphaQuad(box, 0, (0.0, 1.0, 0.0), "MASK", transparency=0.5, cutoff=0.5)
+    below = AlphaQuad(box, 0, (0.0, 1.0, 0.0), "MASK", transparency=0.5, cutoff=0.75)
+    opaque = AlphaQuad(box, 0, (0.0, 1.0, 0.0), "OPAQUE", texture_alpha=0)
+    for blocker in (equal, opaque):
+        model.quads = [blocker, far]
+        assert model.colour(32, 32) == approx((0.0, 1.0, 0.0))
+        assert model.colour(32, 32, "blend-occlusion") == approx((0.5, 0.5, 0.0))
+    model.quads = [below, far]
+    assert model.colour(32, 32) == approx((0.5, 0.0, 0.5))
+
+
+def test_layer_vertex_alpha_replaces_material_alpha_before_texture_multiplication() -> None:
+    model = LayeredTransparency(random.Random(0))
+    model.sky = (0.0, 0.0, 1.0)
+    model.quads = [
+        AlphaQuad((-16, 16, -16, 16), 0, (1.0, 0.0, 0.0), "BLEND",
+                  transparency=0.875, rgba=(0.0, 1.0, 0.0, 0.5), texture_alpha=128),
+    ]
+    # Half from the vertex, times 128/255 from the texture.
+    assert model.colour(32, 32) == approx((0.0, 64 / 255, 191 / 255))
+
+
+def test_clip_planes_intersect_in_parent_coordinates() -> None:
+    model = clip_fog.ClipPlanes(random.Random(0))
+    model.shift_x, model.child_x, model.plane_d = 0.375, -0.375, 0.125
+    model.y_cut, model.enabled = -0.5, True
+
+    assert model.colour(39, 40) == clip_fog.SKY  # x = 15/64 < 1/4.
+    assert model.colour(40, 40) == clip_fog.FACE  # x = 17/64 > 1/4.
+    assert model.colour(40, 48) == clip_fog.SKY  # y = -33/64 < -1/2.
+    assert model.colour(8, 23) == clip_fog.FACE  # The upper sibling lies outside the scope.
+    model.enabled = False
+    assert model.colour(40, 48) == clip_fog.FACE
+
+
+def test_scoped_fog_uses_nearest_enabled_volume() -> None:
+    model = clip_fog.ScopedFog(random.Random(0))
+    model.z, model.scale = 0.0, 2.0
+    model.global_fog = clip_fog.Fog((0.0, 0.0, 1.0), 2.0)
+    model.outer = clip_fog.Fog((1.0, 0.0, 0.0), 1.0)
+    model.inner = clip_fog.Fog((0.0, 1.0, 0.0), 0.0)
+
+    assert model.colour(15, 39) == (0.0, 0.0, 1.0)
+    assert model.colour(47, 23) == (1.0, 0.0, 0.0)
+    assert model.colour(47, 39) == clip_fog.FACE
+    assert model.colour(47, 7) is None
+    model.global_fog = clip_fog.Fog((0.0, 0.0, 1.0), 0.0)
+    assert model.colour(47, 7) == clip_fog.SKY
+    model.inner = clip_fog.Fog((0.0, 1.0, 0.0), 10.0, enabled=False)
+    assert model.colour(47, 39) == (1.0, 0.0, 0.0)
+
+
+def test_authored_fog_depth_interpolates_past_short_and_excess_lists() -> None:
+    model = clip_fog.AuthoredFogDepth(random.Random(0))
+    model.fog = clip_fog.Fog((0.0, 0.0, 0.0), 2.0, exponential=True)
+    model.first, model.last = 0.0, 1.0
+    # At (+1/64, -1/64) the bottom-left vertex contributes 1/4.
+    expected = tuple(channel / 4 for channel in clip_fog.FACE)
+    model.short = True
+    assert model.colour(32, 32) == pytest.approx(expected)
+    assert model.colour(32, 32, "fog-coordinate-short") != pytest.approx(expected)
+    model.short = False
+    assert model.colour(32, 32) == pytest.approx(expected)
+    assert model.colour(32, 32, "fog-coordinate-excess") != pytest.approx(expected)
+
+
+# --------------------------------------------------------- physical material
+
+
+def test_physical_mixed_metal_at_normal_incidence() -> None:
+    # With N = L = V and roughness 1, GGX D = 1/pi and visibility = 1/4.
+    # At metallic 0.5 and base 0.8, c_diff = 0.8 * 0.5 * 0.96 = 0.384
+    # and F_0 = (0.04 + 0.8) / 2 = 0.42, giving (0.384 + 0.42/4) / pi.
+    forward = (0.0, 0.0, 1.0)
+    assert physical_light((0.8, 0.8, 0.8), 0.5, 1.0, forward, forward, forward) == approx(
+        [0.489 / math.pi] * 3)
+
+
+def test_physical_mask_tests_base_alpha_and_keeps_emissive_rgb() -> None:
+    model = PhysicallyLitFace(random.Random(0))
+    model.light = None
+    model.background = (0.125, 0.125, 0.125)
+    model.emissive = (0.5, 0.5, 0.5)
+    model.emissive_texture = (255, 255, 255, 0)
+    model.base_texture = (255, 255, 255, 255)
+    model.transparency = 0.5
+    model.mode = "MASK"
+    model.cutoff = 0.5
+    # Material opacity and base texture alpha multiply to exactly the cutoff.
+    assert model.colour(32, 32) == approx([0.7353569830524495] * 3)
+    model.base_texture = (255, 255, 255, 254)
+    assert model.colour(32, 32) == model.background
+
+
+def test_physical_opaque_and_blend_share_display_colour() -> None:
+    model = PhysicallyLitFace(random.Random(0))
+    model.light = None
+    model.background = (0.125, 0.25, 0.375)
+    model.emissive = (1.0, 1.0, 1.0)
+    model.emissive_texture = None
+    model.base_texture = (255, 255, 255, 255)
+    model.transparency = 0.5
+    model.mode = "OPAQUE"
+    assert model.colour(32, 32) == approx([1.0, 1.0, 1.0])
+    model.mode = "BLEND"
+    assert model.colour(32, 32) == approx([0.5625, 0.625, 0.6875])
+
+
+def test_curved_primitives_outward_normals_and_texture_coordinates():
+    sphere = curved_shading.SpherePixels(random.Random(0))
+    sphere.radius = 1
+    hit = sphere.intersect((0, 0.6, 2), (0, 0, -1))
+    assert hit is not None
+    assert hit.point == approx((0, 0.6, 0.8))
+    assert hit.normal == approx((0, 0.6, 0.8))
+    assert sphere.coordinates(hit) == approx((0.5, 0.5 + math.asin(0.6) / math.pi))
+
+    for x, expected_s in ((0.6, 1 - math.asin(0.6) / math.tau), (-0.6, math.asin(0.6) / math.tau)):
+        back = sphere.intersect((x, 0, -2), (0, 0, 1))
+        assert back is not None
+        assert sphere.coordinates(back) == approx((expected_s, 0.5))
+
+    cone = curved_shading.ConePixels(random.Random(0))
+    cone.radius, cone.height, cone.enabled = 1, 2, {"side", "bottom"}
+    hit = cone.intersect((0, 0, 2), (0, 0, -1))
+    assert hit is not None
+    assert hit.point == approx((0, 0, 0.5))
+    assert hit.normal == approx((0, 1 / math.sqrt(5), 2 / math.sqrt(5)))
+    assert cone.coordinates(hit) == approx((0.5, 0.5))
+
+    cylinder = curved_shading.CylinderPixels(random.Random(0))
+    cylinder.radius, cylinder.height, cylinder.enabled = 1, 2, {"side", "top", "bottom"}
+    for part, sign, t in (("top", 1, 0.25), ("bottom", -1, 0.75)):
+        ray = ((0.25, 2 * sign, 0.5), (0, -sign, 0))
+        cap = cylinder.intersect(*ray)
+        assert cap is not None and cap.part == part
+        assert cap.point == approx((0.25, sign, 0.5))
+        assert cap.normal == approx((0, sign, 0))
+        assert cylinder.coordinates(cap) == approx((0.625, t))
+        cylinder.enabled.remove(part)
+        assert cylinder.intersect(*ray) is None
+
+
+def test_crease_threshold_changes_fragment_lighting():
+    light_x, _, light_z = curved_shading.LIGHT
+    model = curved_shading.CreasePixels(random.Random(0))
+    model.rise = 0.75
+    model.crease = 0
+    # At x=24 the left face's unit normal is (-0.6, 0, 0.8).
+    sharp = -0.6 * light_x + 0.8 * light_z
+    assert model.colour(24, 25) == approx((sharp,) * 3)
+    model.crease = 2
+    # This fragment is 15/32 of the face width from the shared edge.
+    nx, nz = -(15 / 32) * 0.6, (15 / 32) * 0.8 + 17 / 32
+    smooth = (nx * light_x + nz * light_z) / math.hypot(nx, nz)
+    assert model.colour(24, 25) == approx((smooth,) * 3)
+
+# ------------------------------------------------------ texture descriptors
+
+
+def test_multitexture_bakes_each_transform_on_shared_input() -> None:
+    model = MultiTextureStages(random.Random(0))
+    model.base = (0.25, 0.25, 0.25)
+    model.uv = (0.25, 0.25)
+    model.moves = ((0.5, 0.0), (0.0, 0.5))
+    black = (0, 0, 0)
+    model.images = ((black, (51, 102, 0), black, black),
+                    (black, black, (102, 51, 255), black))
+    # The first transform selects the bottom-right texel and ADD gives
+    # (0.45, 0.65, 0.25). The second selects the top-left texel (0.4, 0.2, 1).
+    assert model.colour(32, 32) == approx((0.18, 0.13, 0.25))
+
+
+def test_generated_sphere_coordinates_follow_the_selected_frame() -> None:
+    model = GeneratedTextureCoordinates(random.Random(0))
+    model.roll = 1
+    model.normal = (0.0, 0.8, 0.6)
+    model.mode = "sphere"
+    # Camera-space normal (0.8, 0, 0.6) gives UV (0.9, 0.5).
+    # After the 1/8 translation and repeat this selects the upper-left texel.
+    assert model.colour(32, 32) == approx((32 / 255, 64 / 255, 1))
+    model.mode = "sphere-local"
+    # The local normal gives (0.5, 0.9), selecting the bottom-right texel.
+    assert model.colour(32, 32) == approx((64 / 255, 1, 32 / 255))
+
+
+def test_parallel_projector_bounds_and_near_distance() -> None:
+    model = ProjectedTexture(random.Random(0))
+    model.on = model.global_ = True
+    model.perspective = False
+    model.location = (0, 0, 3)
+    model.roll = 0
+    model.near = model.far = -1
+    # Near the optical axis, the asymmetric field of view gives s > 1/2
+    # and t < 1/2, selecting the lower-right texel.
+    assert model.colour(32, 32) == approx((64 / 255, 1, 32 / 255))
+    model.near = 4
+    assert model.colour(32, 32) == (0, 0, 0)
+
+
+def test_cube_dominant_signed_direction_selects_face() -> None:
+    model = CubeMapOrientation(random.Random(0))
+    model.colors = ((255, 0, 0), (0, 255, 255), (0, 0, 255),
+                    (255, 0, 255), (0, 0, 0), (255, 255, 255))
+    model.coordinate = (0.125, 0.25, -0.75)
+    assert model.colour(32, 32) == (1, 1, 1)  # front in the panorama reading
+    model.coordinate = (-0.125, 0.75, -0.25)
+    assert model.colour(32, 32) == (0, 0, 1)  # top in both readings
+
+
+def test_volume_normal_components_select_tone_mapping_and_fallback() -> None:
+    from tests.spec_models.volume_pixels import VolumeNormals
+
+    model = VolumeNormals(random.Random(0))
+    model.axis, model.light, model.sign, model.alpha, model.components = 2, 2, 1, 0, 4
+    assert model.colour(32, 32) == pytest.approx((1, 0, 0), abs=1e-4)
+    model.components = 1
+    assert model.colour(32, 32) == (0.5, 0.0, 0.5)
+
+
+def test_volume_disabled_style_contributes_no_colour() -> None:
+    from tests.spec_models.volume_pixels import SKY, VolumeOpacity
+
+    model = VolumeOpacity(random.Random(0))
+    model.mode = "disabled"
+    assert model.colour(32, 32) == SKY
+    assert model.colour(32, 32, "style-off") != SKY

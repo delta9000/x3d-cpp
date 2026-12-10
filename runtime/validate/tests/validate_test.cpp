@@ -153,6 +153,76 @@ TEST_CASE("a component statement extends the declared profile") {
   CHECK(only(low, Category::ProfileExceeded).size() == 1);
 }
 
+TEST_CASE("component declarations cover only their own component") {
+  const auto missingShape = parse(
+      R"(<X3D version="4.0" profile="Core"><head><component name="Geometry3D" level="1"/>)"
+      R"(</head><Scene><Shape><Box/></Shape></Scene></X3D>)");
+  const auto exceeded = only(missingShape, Category::ProfileExceeded);
+  REQUIRE(exceeded.size() == 1);
+  CHECK(exceeded.front().severity == Severity::Error);
+  CHECK(exceeded.front().message ==
+        "component Shape:1 exceeds declared profile Core (nodes: Shape)");
+
+  const auto declared = parse(
+      R"(<X3D version="4.0" profile="Core"><head><component name="Geometry3D" level="1"/>)"
+      R"(<component name="Shape" level="1"/></head><Scene><Shape><Box/></Shape></Scene></X3D>)");
+  CHECK(sdk::validate(declared).valid());
+}
+
+TEST_CASE("a lower component declaration preserves the profile's support level") {
+  const auto doc = parse(
+      R"(<X3D version="4.0" profile="Immersive"><head><component name="Lighting" level="1"/>)"
+      R"(</head><Scene><SpotLight/></Scene></X3D>)");
+  CHECK(only(doc, Category::ProfileExceeded).empty());
+}
+
+TEST_CASE("Inline declarations extend the root's required component levels") {
+  const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
+    const char *xml = urls.front() == "child.x3d"
+        ? R"(<X3D version="4.0" profile="Interchange"><Scene><Inline url='"leaf.x3d"'/></Scene></X3D>)"
+        : R"(<X3D version="4.0" profile="Interchange"><head><component name="Sound" level="3"/></head><Scene/></X3D>)";
+    auto doc = sdk::parseDocument(xml, sdk::Encoding::XML, "", {}, resolver);
+    return std::make_shared<x3d::runtime::Scene>(std::move(doc.scene));
+  };
+  const auto root = [&](int level) {
+    return sdk::parseDocument(
+        R"(<X3D version="4.0" profile="Interchange"><head><component name="Sound" level=")" +
+        std::to_string(level) +
+        R"("/></head><Scene><Inline url='"child.x3d"'/></Scene></X3D>)",
+        sdk::Encoding::XML, "", {}, resolver);
+  };
+
+  const auto low = root(1);
+  const auto diags = only(low, Category::ProfileExceeded);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags.front().severity == Severity::Error);
+  CHECK(diags.front().message ==
+        "Inline declarations require component Sound:3 above the root profile "
+        "Interchange and its component declarations");
+  sdk::ValidateOptions options;
+  options.profile = false;
+  CHECK(sdk::validate(low, options).valid());
+  CHECK(sdk::validate(root(3)).valid());
+}
+
+TEST_CASE("Inline profile requirements apply to an empty child scene") {
+  const auto resolver = [](const auto &, const auto &) {
+    auto doc = parse(R"(<X3D version="4.0" profile="Interactive"><Scene/></X3D>)");
+    return std::make_shared<x3d::runtime::Scene>(std::move(doc.scene));
+  };
+  const auto root = [&](const std::string &profile) {
+    return sdk::parseDocument(
+        R"(<X3D version="4.0" profile=")" + profile +
+        R"("><Scene><Inline url='"child.x3d"'/></Scene></X3D>)",
+        sdk::Encoding::XML, "", {}, resolver);
+  };
+  const auto diags = only(root("Interchange"), Category::ProfileExceeded);
+  CHECK(std::ranges::any_of(diags, [](const auto &d) {
+    return d.message.starts_with("Inline declarations require component PointingDeviceSensor:");
+  }));
+  CHECK(sdk::validate(root("Interactive")).valid());
+}
+
 TEST_CASE("fittingProfile picks the first candidate that covers the scene") {
   const auto doc = parse(R"(<X3D version="4.0"><Scene><TouchSensor/></Scene></X3D>)");
   const sdk::Profile general[] = {sdk::Profile::Interchange, sdk::Profile::Interactive};

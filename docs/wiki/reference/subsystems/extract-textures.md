@@ -187,6 +187,9 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 - A single TextureTransform applies to all channels; named
   MultiTextureTransform mappings align with the corresponding coordinate
   mappings.
+- When several MultiTexture stages share a coordinate set, extraction copies
+  its untransformed coordinates for later stage transforms. Each stage uses
+  the transform at that stage's position in MultiTextureTransform (§18.4.5).
 - Live transform and nested coordinate edits are registered in the
   geometry/material dependency indices: baked UVs and generated-coordinate
   descriptors update through RenderDelta.

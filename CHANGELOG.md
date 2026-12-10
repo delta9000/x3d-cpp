@@ -8,6 +8,63 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Check PNG channels and opacity on ordinary textures and cube faces.
+  Check inline and external ProgramShader stages and invalid-shader fallback
+  against rendered pixels. The requirements report reads escaped section
+  signs in JSON-form scene expectations.
+
+- **NURBS geometry spec models.** Check rational curves, patch and trimmed
+  surfaces, and swept and swung surfaces in extracted mesh streams.
+
+- **Texture descriptor pixel models.** Added ordered MultiTexture stages,
+  generated 2D texture coordinates, perspective and parallel projection, and
+  composed cube direction-to-face checks.
+- **Rigid-body physics spec models.** Check double-axis hinge stops,
+  CollisionSensor contact reports through a CollisionSpace, and RigidBody
+  automatic sleeping.
+- **HAnim spec models.** Check the composition of humanoid and joint
+  transforms, weighted segment deformation, and motion frame selection,
+  channel mapping, and elapsed time.
+- **ParticleSystems spec model.** Checks lifecycle, emitter sample support,
+  physics and age-keyed color ramps. Newborn particles now integrate from
+  their birth position through the remaining step, including collisions.
+  An explosion reports that it has stopped after its last particle expires.
+
+- **Sound conformance checks.** Added AudioClip and audio-graph lifecycle
+  models. The scene runner can decode PCM WAV and compare Sound ellipsoid
+  attenuation, SpatialSound distance curves, voice priority and channel
+  selection through an offline audio backend.
+- **DIS mode and transform spec models.** Check network role flags on
+  EspduTransform, ReceiverPdu, SignalPdu and TransmitterPdu, plus local
+  EspduTransform geometry after a translation update.
+- **Volume rendering spec models.** Check local and transformed volume bounds,
+  opacity transfer and segment selection, isosurface presence, and normal
+  textures used for tone mapping.
+
+- **Layered transparency pixel model.** `LayeredTransparency` checks
+  `Appearance.alphaMode`, MASK coverage at `alphaCutoff`, and the alpha
+  from Material, ColorRGBA and diffuse textures on overlapping faces. It
+  checks the depth-order reading `ALPHA-BLEND-LAYER-ORDER` on the CPU and
+  GL renderers.
+- **Clip plane and scoped fog pixel models.** `tests/spec_models/clip_fog.py`
+  checks transformed clip-plane intersections, the choice of local and global
+  fog, and per-vertex fog depths on the CPU and OpenGL renderers.
+
+- **Physical material pixel model.** PhysicallyLitFace checks X3D 4.0
+  metallic-roughness lighting, material texture slots, tangent-space normals,
+  emission and alpha modes against the CPU and GL reference consumers.
+- **Curved geometry pixel models.** Compare lit and textured Sphere, Cylinder
+  and Cone with analytic surface predictions, including cap and side visibility,
+  texture wraps and cap orientation. Check IndexedFaceSet crease shading on two
+  joined faces.
+- **Statement and name-scope spec models.** Check external prototype URL
+  resolution and instance fields, Inline length units, and fragment-only
+  Anchor links. Verify that component declarations extend a profile only
+  with their own nodes.
+- **Text and FontStyle spec model.** Checks line and text bounds, orientation,
+  spacing, justification, and redraws from §15. Fixed empty
+  `FontStyle.justify` slots carrying the wrong alignment after parsing.
+
 - **Follower spec models (`Orientation*`, `Coordinate*`, `TexCoord*2D`) and `FOL-ORIENTATION-DIST-ZERO`.**
   `tests/spec_models/followers.py` now covers all 14 Clause 39 follower nodes,
   adding `OrientationDamper`, `CoordinateDamper`, `TexCoordDamper2D`,
@@ -870,6 +927,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **LayerSet compatibility.** Closed `LAY-ORDINAL-BASE` as an intentional
+  deviation. Layer 0 holds content outside the LayerSet, and the first
+  explicit layer is 1. Layering and Layout fixtures enforce that convention.
+
 - **Generated conformance view is no longer committed.** `model.json`, the
   node reference under `docs/wiki/reference/nodes/` and
   `docs/wiki/reference/errata.md` are git-ignored; an mkdocs hook
@@ -1073,6 +1134,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Sound graph meter events.** Channel counts and destination activity are
+  delivered in graph enrollment order.
+- **ECMAScript direct field writes.** Duktape forwards vector component
+  assignments and MF field index assignments on another node. Multiple
+  writes in one callback merge and emit the complete field on return.
+- **Volume rendering.** A disabled top-level VolumeData style now suppresses
+  drawing. One- and two-component vector textures use implicit gradients.
+
+- **PhysicalMaterial light and occlusion (§12.4.6, §17.2.2.6).** The CPU and
+  GL reference renderers apply the metal fraction once to diffuse reflection
+  and apply occlusion to the sum of light contributions before adding emission.
+- **NurbsSwungSurface axes and swept/swing normals.** Keep the swung
+  trajectory and radial bounds in XZ and use Y for the profile height.
+  Reverse swept and swung surface normals when `ccw` is false.
+
+- **Shared MultiTexture coordinates (§18.4.5).** Each stage now applies its own
+  transform when several stages share one texture coordinate set.
 - **Damper steps and end test (§39.3.2).** A damper stepped in the first
   system pass of a tick and ran again in every later pass, testing the end on
   the output it had just stepped, so a transition ended a frame early; a

@@ -51,8 +51,8 @@
             ],
             "boundsMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "worldMin": [
               0,
@@ -61,8 +61,8 @@
             ],
             "worldMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "material": {
               "model": "PHONG",
@@ -139,8 +139,8 @@
             ],
             "boundsMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "worldMin": [
               0,
@@ -149,8 +149,8 @@
             ],
             "worldMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "material": {
               "model": "PHONG",
@@ -277,8 +277,8 @@
             ],
             "boundsMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "worldMin": [
               0,
@@ -287,8 +287,8 @@
             ],
             "worldMax": [
               0,
-              1.5,
-              1
+              2.5,
+              0
             ],
             "material": {
               "model": "PHONG",
@@ -365,8 +365,8 @@
             ],
             "boundsMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "worldMin": [
               0,
@@ -375,8 +375,8 @@
             ],
             "worldMax": [
               0,
-              0,
-              1
+              1,
+              0
             ],
             "material": {
               "model": "PHONG",

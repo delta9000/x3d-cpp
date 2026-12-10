@@ -11,6 +11,7 @@
 //   t0 T                       time of tick 0 in seconds (default 0)
 //   frozen                     every tick runs at t0 (the clock never advances)
 //   navigation                 install SDK navigation (NavigationInfo.type drives it)
+//   audio [voices]             render deterministic PCM and sample stereo RMS in feeds
 //   watch Node.field           trace only these fields (default: every field)
 //   at T viewer x y z ax ay az angle
 //   at T pointer ox oy oz dx dy dz      pointer present on this world ray
@@ -33,7 +34,10 @@
 #include "x3d/sdk.hpp"
 #include "x3d/nodes/Shape.hpp"
 
+#include "BuiltinDspBackend.hpp"
 #include "FieldValueIO.hpp"
+#include "SoundSystem.hpp"
+#include "WavDecoder.hpp"
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
 
@@ -44,6 +48,7 @@
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -69,6 +74,8 @@ struct Scenario {
   double t0 = 0;
   bool frozen = false;
   bool navigation = false;
+  bool audio = false;
+  std::optional<std::size_t> audioVoices;
   std::vector<std::string> watch;
   std::vector<Action> actions;
 };
@@ -106,6 +113,16 @@ Scenario readScenario(const std::string &path) {
         sc.frozen = true;
       } else if (verb == "navigation") {
         sc.navigation = true;
+      } else if (verb == "audio") {
+        sc.audio = true;
+        std::string limit;
+        if (ls >> limit) {
+          std::size_t parsed = 0;
+          const long long count = std::stoll(limit, &parsed);
+          if (parsed != limit.size() || count < 0)
+            scenarioError(line, "audio voice limit must be a nonnegative integer");
+          sc.audioVoices = static_cast<std::size_t>(count);
+        }
       } else if (verb == "watch") {
         std::string spec;
         ls >> spec;
@@ -442,7 +459,17 @@ std::string meshJson(sdk::RuntimeSession &session,
              ", \"components\": " + std::to_string(a.components) +
              ", \"values\": " + flat(a.values, one) + "}";
     }
-    out += "], \"textures\": [";
+    out += "]";
+    if (item.particles) {
+      if (const auto *frame = ex.particleFrame(id)) {
+        out += ", \"particles\": {\"ages\": " + flat(frame->ages, one);
+        out += ", \"lifetimes\": " + flat(frame->lifetimes, one);
+        out += ", \"positions\": " + flat(frame->positions, v3);
+        out += ", \"velocities\": " + flat(frame->velocities, v3);
+        out += ", \"colors\": " + flat(frame->colors, rgba) + "}";
+      }
+    }
+    out += ", \"textures\": [";
     for (std::size_t i = 0; i < item.material.textures.size(); ++i)
       out += (i ? ", " : "") + textureJson(item.material.textures[i]);
     out += "]}";
@@ -645,6 +672,7 @@ int main(int argc, char **argv) {
   }
   const Scenario sc = readScenario(argv[2]);
 
+  std::shared_ptr<x3d::runtime::SoundSystem> sound;
   std::unique_ptr<sdk::RuntimeSession> session;
   std::size_t scripts = 0;
   bool scriptEngine = false, physics = false;
@@ -672,6 +700,14 @@ int main(int argc, char **argv) {
     options.scripts.resolver = x3d::runtime::io::file::makeFileResolver();
     options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
 #endif
+    if (sc.audio) {
+      sound = std::make_shared<x3d::runtime::SoundSystem>(
+          std::make_shared<x3d::runtime::BuiltinDspBackend>());
+      sound->setAssetResolver(options.assetResolver);
+      sound->setAudioDecoder(x3d::runtime::io::wav::makeWavDecoder());
+      if (sc.audioVoices) sound->setMaxVoices(*sc.audioVoices);
+      options.systems.push_back(sound);
+    }
     session = sdk::RuntimeSession::create(x3d::codec::parseFile(argv[1]),
                                           std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
@@ -842,6 +878,7 @@ int main(int argc, char **argv) {
   out += ", \"rejected\": " + std::to_string(session->routes().rejected.size()) + "},\n";
 
   std::string feeds, meshes;
+  std::vector<float> audioBlock;
   std::set<extract::RenderItemId> live;
   try {
     tracer.baseline();
@@ -870,6 +907,29 @@ int main(int argc, char **argv) {
       events.clear();
       unformatted.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
+      std::string audioFeed;
+      if (sound) {
+        for (std::size_t i = 0; i < sound->destinationCount(); ++i) {
+          sound->renderStereo(64, 8000, audioBlock, i);
+          if (i != 0 || !wantFeed) continue;
+          double left = 0, right = 0;
+          const auto frames = audioBlock.size() / 2;
+          for (std::size_t frame = 0; frame < frames; ++frame) {
+            const double l = audioBlock[2 * frame], r = audioBlock[2 * frame + 1];
+            left += l * l;
+            right += r * r;
+          }
+          if (frames > 0) {
+            left = std::sqrt(left / static_cast<double>(frames));
+            right = std::sqrt(right / static_cast<double>(frames));
+          }
+          audioFeed = ", \"audio\": {\"leftRms\": " + num(left) +
+                      ", \"rightRms\": " + num(right) +
+                      ", \"rms\": " + num(std::hypot(left, right)) + "}";
+        }
+        if (wantFeed && audioFeed.empty())
+          audioFeed = ", \"audio\": {\"leftRms\": 0, \"rightRms\": 0, \"rms\": 0}";
+      }
       const auto delta = session->delta();
       // Removals first: an id can be in both lists of one delta.
       for (auto id : delta.removed) live.erase(id);
@@ -901,9 +961,11 @@ int main(int argc, char **argv) {
       out += k + 1 < sc.ticks ? ",\n" : "\n";
 
       if (wantFeed) {
+        auto snapshot = feedJson(*session, live, tracer, defs);
+        snapshot.pop_back();
         feeds += std::string(feeds.empty() ? "" : ",\n") + "    {\"tick\": " +
                  std::to_string(k) + ", \"t\": " + tbuf + ", \"feed\": " +
-                 feedJson(*session, live, tracer, defs) + "}";
+                 snapshot + audioFeed + "}}";
       }
       if (wantMesh) {
         meshes += std::string(meshes.empty() ? "" : ",\n") + "    {\"tick\": " +

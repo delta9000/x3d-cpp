@@ -155,7 +155,7 @@ public:
       dp.enabled = dest->getEnabled();
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
-      map_.emplace(dest, destHandle);
+      rememberNode(dest, destHandle);
       rootDest_[dest] = destHandle;
       streamDestinations_.push_back({dest, destHandle});
       wireInputs(dest, destHandle);
@@ -168,7 +168,7 @@ public:
       dp.maxChannelCount = dest->getMaxChannelCount();
       NodeHandle destHandle = backend_->createNode(NodeKind::Destination, dp);
       if (destHandle == kInvalidNodeHandle) return;
-      map_.emplace(dest, destHandle);
+      rememberNode(dest, destHandle);
       rootDest_[dest] = destHandle;
       destinations_.push_back(destHandle);
       wireInputs(dest, destHandle);
@@ -226,8 +226,9 @@ public:
       streamInputs_.erase(m->second);
       tapInputs_.erase(m->second);
       releaseHandle(m->second);
+      map_.erase(m);
+      std::erase(nodeOrder_, node);
     }
-    map_.erase(node);
     if (const auto it = auxiliary_.find(node); it != auxiliary_.end()) {
       for (NodeHandle h : it->second) releaseHandle(h);
       auxiliary_.erase(it);
@@ -368,16 +369,16 @@ public:
     retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
     refreshMedia();
     rewireChanged();
-    for (const auto &m : map_) pushParams(m.first, m.second, now, ctx);
+    for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
     for (const SoundEntry &se : sounds_)
       pushPannerPose(se.panner, soundPannerParams(se.node, ctx));
     rankVoices(now, ctx);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
-    for (const auto &[node, handle] : rootDest_) {
+    for (X3DNode *node : nodeOrder_) {
       auto *dest = dynamic_cast<x3d::nodes::X3DSoundDestinationNode *>(node);
       if (!dest) continue;
-      const bool active = dest->getEnabled() && rendered_.contains(handle);
+      const bool active = dest->getEnabled() && rendered_.contains(rootDest_.at(node));
       if (dest->getIsActive() != active)
         ctx.postOutputEvent(dest, "isActive", std::any(SFBool{active}));
     }
@@ -543,7 +544,7 @@ private:
     }
     if (handle == kInvalidNodeHandle) return kInvalidNodeHandle;
 
-    map_.emplace(node, handle);
+    rememberNode(node, handle);
     wireInputs(node, handle);
     if (parent != kInvalidNodeHandle) backend_->connect(parent, handle);
     return handle;
@@ -661,6 +662,10 @@ private:
   std::uint64_t refreshGeneration(const X3DNode *node) const {
     const auto *refresh = ctx_ ? ctx_->findSystem<UrlRefreshSystem>() : nullptr;
     return refresh ? refresh->generation(node) : 0;
+  }
+
+  void rememberNode(X3DNode *node, NodeHandle handle) {
+    if (map_.emplace(node, handle).second) nodeOrder_.push_back(node);
   }
 
   /// Media whose Buffer came from its url: AudioClip, MovieTexture audio and a
@@ -1452,7 +1457,7 @@ private:
       const auto result = (this->*load)(it->source, handle);
       if (result == ClipLoad::Pending) { ++it; continue; }
       if (result == ClipLoad::Ready) {
-        map_.emplace(it->source, handle);
+        rememberNode(it->source, handle);
         noteLoaded(it->source);
         for (NodeHandle parent : it->parents)
           if (parent != kInvalidNodeHandle) backend_->connect(parent, handle);
@@ -1555,6 +1560,9 @@ private:
   // is). Graph construction order (attach) is deterministic: it follows the
   // children recursion, not this map.
   std::unordered_map<X3DNode *, NodeHandle> map_;
+  // Graph enrollment follows scene and input order. Keep event publication
+  // independent of the iteration order of the pointer-keyed lookup table.
+  std::vector<X3DNode *> nodeOrder_;
   std::unordered_map<X3DNode *, NodeHandle> rootDest_;
   std::unordered_map<X3DNode *, std::vector<NodeHandle>> auxiliary_;
   // Merger slots and splitter taps, rebuilt when the node is rewired.

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Shape DEF="Label">
+      <Text DEF="Words" string='"HH" "HHHH"'>
+        <FontStyle DEF="Font" justify='"" "MIDDLE"'/>
+      </Text>
+    </Shape>
+  </Scene>
+</X3D>

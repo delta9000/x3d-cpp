@@ -187,8 +187,8 @@ def run_behaviour(args, models: dict[str, type[fw.Model]], report: dict[str, dic
                             where.mkdir(exist_ok=True)
                         (where / f"{stem}.x3d").write_text(scene)
                         (where / f"{stem}.scenario").write_text(scenario)
-                        for fname, text in files.items():
-                            (where / fname).write_text(text)
+                        for fname, content in files.items():
+                            fw.write_fixture(where / fname, content)
                         print(f"       repro: {where / stem}.x3d")
             failed += len(failures)
             report[name] = {
@@ -280,7 +280,7 @@ def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, d
                     break
                 model = px.build_cases(cls, case.seed, args.batch)[case.index]
                 try:
-                    _, found, scene = px.shrink(args.renderer, model, work)
+                    smallest, found, scene = px.shrink(args.renderer, model, work)
                 except fw.RunnerError as e:
                     print(f"     seed {case.seed} case {case.index}: {e}")
                     continue
@@ -302,8 +302,15 @@ def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, d
                     print("       the image shows what the model predicts with this rule "
                           f"broken: {', '.join(explained)}")
                 if repro_dir:
-                    path = repro_dir / f"{name}-{case.seed}-{case.index}.x3d"
+                    stem = f"{name}-{case.seed}-{case.index}"
+                    where, files = repro_dir, px.case_files(smallest)
+                    if files:
+                        where = repro_dir / stem
+                        where.mkdir(exist_ok=True)
+                    path = where / f"{stem}.x3d"
                     path.write_text(scene)
+                    for fname, data in files.items():
+                        (where / fname).write_bytes(data)
                     print(f"       repro: {path}  ({px.SIZE} x {px.SIZE} pixels)")
             failed += len(differing)
             report[name] = {

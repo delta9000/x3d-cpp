@@ -1,0 +1,14 @@
+title: Shared texture coordinates receive each stage's transform
+component: Texturing
+spec: ["§18.4.3 MultiTexture", "§18.4.5 MultiTextureTransform", "§18.4.7 TextureCoordinate"]
+covers: [MultiTexture, MultiTextureTransform, TextureCoordinate]
+run: {fps: 10, duration: 0.2}
+expect:
+  - feed: items.Surface.texcoordSets
+    at: 0
+    equals: 2
+    why: "§18.4.5: each texture stage uses its corresponding transform, yielding distinct coordinate sets from the shared input."
+  - field: SharedUV.point
+    during: [0, 0.2]
+    equals: "0 0 1 0 0 1"
+    why: "§18.4.5 and §18.4.7: applying texture transforms leaves the authored coordinates available to both stages."

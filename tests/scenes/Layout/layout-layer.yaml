@@ -28,12 +28,10 @@ expect:
     at: 0
     keys: [Base, Plate]
     why: "§35.4.2: nodes that are not part of a layer are the first nodes in layer 0, and §36.4.3: the LayoutLayer's children field defines its subscene, so both the layer 0 Box and the layer's Plate are rendered"
-    finding: LAY-ORDINAL-BASE
   - feed: items.Plate.material.diffuse
     at: 0
     equals: [0.1, 0.6, 0.9]
     why: "§36.4.3: the layer's children are rendered content, so the Plate inside the LayoutLayer reaches the feed with its own material"
-    finding: LAY-ORDINAL-BASE
   - feed: items
     at: 0.4
     keys: [Base]
@@ -46,7 +44,6 @@ expect:
     at: 0.6
     keys: [Base, Plate]
     why: "§35.3.1: making the layer visible again displays its content, which is still in its children field"
-    finding: LAY-ORDINAL-BASE
   - field: Hud.objectType
     at: 0.7
     equals: NONE
@@ -62,4 +59,3 @@ expect:
     at: 0.9
     keys: [Base, Plate]
     why: "§35.3.1: pickable determines whether pick traversal is performed for the layer and does not affect whether its content is displayed, so Plate is still rendered"
-    finding: LAY-ORDINAL-BASE

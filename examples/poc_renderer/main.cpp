@@ -2031,6 +2031,7 @@ int main(int argc, char **argv) {
     std::vector<GLuint> textures;
     std::vector<std::array<int, 3>> sizes;
     std::uint32_t voxelComponents = 0;
+    int gradients = -1;
     x3d::poc::VolumeGl flat;
   };
   std::unordered_map<const ex::VolumeDesc *, GpuVolume> gpuVolumes;
@@ -2042,6 +2043,10 @@ int main(int argc, char **argv) {
     GpuVolume g;
     g.desc = desc;
     g.flat = x3d::poc::flattenVolume(*desc);
+    for (auto &style : g.flat.entries)
+      if (!prep.vectorTexture(style.tex[0])) style.tex[0] = -1;
+    if (desc->gradients < x3d::poc::VolumeGl::kMaxTextures && prep.vectorTexture(desc->gradients))
+      g.gradients = desc->gradients;
     if (g.flat.truncated)
       std::fprintf(stderr, "[poc] volume exceeds the GL style/texture limits; extra styles dropped\n");
     g.voxelComponents = prep.texture(desc->voxels)->components;
@@ -3933,6 +3938,7 @@ int main(int argc, char **argv) {
             continue;
           }
           if (it.volume) {
+            if (!it.volume->volumeStyleEnabled()) continue;
             volumeItems.emplace_back(
                 view.transformPoint(it.worldTransform.transformPoint({0, 0, 0})).z, &it);
             continue;
@@ -4059,7 +4065,7 @@ int main(int argc, char **argv) {
             glUniform3f(loc("uDims"), d.dimensions.x, d.dimensions.y, d.dimensions.z);
             glUniform1i(loc("uVoxels"), d.voxels);
             glUniform1i(loc("uVoxComponents"), static_cast<int>(g->voxelComponents));
-            glUniform1i(loc("uGradients"), d.gradients < x3d::poc::VolumeGl::kMaxTextures ? d.gradients : -1);
+            glUniform1i(loc("uGradients"), g->gradients);
             glUniform1i(loc("uSegIds"),
                         d.segmentIdentifiers < x3d::poc::VolumeGl::kMaxTextures ? d.segmentIdentifiers : -1);
             for (std::size_t e = 0; e < f.entries.size(); ++e) {

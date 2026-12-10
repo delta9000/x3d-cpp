@@ -4,6 +4,7 @@
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/Rasterizer.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
@@ -121,7 +122,7 @@ int main() {
   {
     // MR texture present with a BLACK R channel + a WHITE occlusion texture.
     // Old code read AO from tx.mr.x (=0) and ignored the bound occlusion slot;
-    // correct code reads the occlusion slot (=1) -> full ambient, no darkening.
+    // correct code reads the occlusion slot (=1) -> full reflected light.
     ex::MaterialDesc m;
     m.model = ex::MaterialModel::Physical;
     m.physical.baseColor = {1, 1, 1};
@@ -130,9 +131,9 @@ int main() {
     m.physical.occlusionStrength = 1.0f;
     m.textures.push_back(inlineRef(ex::TextureRef::Slot::MetallicRoughness, 0));
     m.textures.push_back(inlineRef(ex::TextureRef::Slot::Occlusion, 255));
-    FragmentShader fs = makePbrShader(m, {}, /*hasColors=*/false);
+    FragmentShader fs = makePbrShader(m, lights, /*hasColors=*/false);
     g::vec4 o; fs(f, o);
-    CHECK(o.x > 0.1f); // ambient survives: AO came from occlusion (1), not MR (0).
+    CHECK(o.x > 0.1f); // the light contribution survives: AO came from occlusion (1), not MR (0).
   }
   {
     // MR texture present (black R), no occlusion bound: AO must be 1 (the MR
@@ -144,7 +145,7 @@ int main() {
     m.physical.roughness = 0.5f;
     m.physical.occlusionStrength = 1.0f;
     m.textures.push_back(inlineRef(ex::TextureRef::Slot::MetallicRoughness, 0));
-    FragmentShader fs = makePbrShader(m, {}, /*hasColors=*/false);
+    FragmentShader fs = makePbrShader(m, lights, /*hasColors=*/false);
     g::vec4 o; fs(f, o);
     CHECK(o.x > 0.1f); // no AO darkening from the MR texture.
   }
@@ -157,9 +158,38 @@ int main() {
     m.physical.roughness = 0.5f;
     m.physical.occlusionStrength = 1.0f;
     m.textures.push_back(inlineRef(ex::TextureRef::Slot::Occlusion, 0));
-    FragmentShader fs = makePbrShader(m, {}, /*hasColors=*/false);
+    FragmentShader fs = makePbrShader(m, lights, /*hasColors=*/false);
     g::vec4 o; fs(f, o);
-    CHECK(o.x < 0.02f); // AO=0 -> ambient term vanishes.
+    CHECK(o.x < 0.02f); // AO=0 removes all reflected light.
+  }
+
+  // §12.4.6: for a half-metallic surface seen head-on with roughness 1, the
+  // diffuse term is 0.8 * 0.5 * 0.96 / pi and specular is 0.42 / (4 * pi).
+  {
+    ex::MaterialDesc m;
+    m.model = ex::MaterialModel::Physical;
+    m.physical.baseColor = {0.8f, 0.8f, 0.8f};
+    m.physical.metallic = 0.5f;
+    m.physical.roughness = 1.0f;
+    g::vec4 o;
+    makePbrShader(m, lights, false)(f, o);
+    const float expected = g::linearToSRGB(g::vec3(0.489f / 3.14159265f)).x;
+    CHECK(std::fabs(o.x - expected) < 1e-5f);
+
+    // §17.2.2.6: Occlusion removes reflected light and preserves emission.
+    // With or without a light, the pixel now emits exactly the authored 0.25.
+    m.textures.push_back(inlineRef(ex::TextureRef::Slot::Occlusion, 0));
+    m.emissive = {0.25f, 0.25f, 0.25f};
+    makePbrShader(m, lights, false)(f, o);
+    const float emissive = g::linearToSRGB(g::vec3(0.25f)).x;
+    CHECK(std::fabs(o.x - emissive) < 1e-5f);
+    makePbrShader(m, {}, false)(f, o);
+    CHECK(std::fabs(o.x - emissive) < 1e-5f);
+
+    m.textures.clear();
+    m.emissive = {0.0f, 0.0f, 0.0f};
+    makePbrShader(m, {}, false)(f, o);
+    CHECK(o.x == 0.0f && o.y == 0.0f && o.z == 0.0f);
   }
 
   // Unlit MASK (12.4.2): a fragment below alphaCutoff is discarded, one at or

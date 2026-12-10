@@ -14,8 +14,7 @@ takes that texel's colour and the plane stays unlit outside the volume.
     the box, where the camera still sees it, loses the projected light by
     shadowIntensity. The same cases are pinned for the CPU reference host by
     examples/cpu_raster/tests/texture_projector_test.cpp.
-Colours are compared after subtracting the unlit corner, which PBR's constant
-ambient floor keeps above black. Before this change the plane stayed unlit.
+The nearest filter isolates the colour of the texel in each quadrant.
 """
 import math
 import pathlib
@@ -26,7 +25,9 @@ import tempfile
 renderer = pathlib.Path(sys.argv[1])
 HALF = 10 * math.tan(math.pi / 8)  # half the view height on the plane
 TEXTURE = ('<PixelTexture containerField="texture" '
-           'image="2 2 3 0xFF0000 0x00FF00 0x0000FF 0xFFFF00"/>')
+           'image="2 2 3 0xFF0000 0x00FF00 0x0000FF 0xFFFF00">'
+           '<TextureProperties magnificationFilter="NEAREST_PIXEL" minificationFilter="NEAREST_PIXEL"/>'
+           '</PixelTexture>')
 PERSPECTIVE = ('<TextureProjector location="0 0 5" direction="0 0 -1" upVector="0 1 0" '
                'fieldOfView="0.6" {extra}>' + TEXTURE + '</TextureProjector>')
 PARALLEL = ('<TextureProjectorParallel location="0 0 5" direction="0 0 -1">' + TEXTURE +
@@ -54,13 +55,12 @@ def render(tmp, name, projector, material, extra=''):
     def pixel(column, row):
         offset = (row * width + column) * 3
         return [c / 255 for c in data[offset:offset + 3]]
-    base = pixel(2, 2)
 
     def hue(x, y):
-        """The hue the plane point (x, y) adds over the unlit corner."""
+        """The dominant hue at the plane point (x, y)."""
         column = width // 2 + round(x / HALF * (height / 2))
         row = height // 2 - round(y / HALF * (height / 2))
-        c = [a - b for a, b in zip(pixel(column, row), base)]
+        c = pixel(column, row)
         peak = max(c)
         if peak < 0.05:
             return '.'

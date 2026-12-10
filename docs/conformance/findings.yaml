@@ -1812,6 +1812,51 @@
     Interpretations (local frame, emission rate maxParticles/particleLifetime,
     variation targets, ramp keys in seconds of age) are on the Particle
     systems page. Bounds are the live particles' extent, refreshed each tick.
+- id: PARTICLE-NEWBORN-BOUNDARY
+  nodes: [BoundedPhysicsModel, ParticleSystem, PointEmitter]
+  component: ParticleSystems
+  clause: "40.2.5, 40.4.1"
+  severity: minor
+  status: fixed
+  fields: [BoundedPhysicsModel.geometry, PointEmitter.position]
+  summary: "New particles could be moved across a bounding surface before collision detection."
+  note: >-
+    The steady emitter advanced a newborn particle along its initial velocity
+    before the first collision check, then integrated the entire step again.
+    Each particle now starts at the sampled point and integrates from its
+    birth time through the remaining substeps, including every physics
+    model. Evidence: birth-and-burst-lifecycle and particles_test.cpp.
+
+- id: PARTICLE-BURST-INACTIVE
+  nodes: [ParticleSystem, ExplosionEmitter]
+  component: ParticleSystems
+  clause: "40.4.3, 40.4.5"
+  severity: minor
+  status: fixed
+  fields: [ParticleSystem.isActive, ParticleSystem.createParticles, ParticleSystem.enabled]
+  summary: "An exhausted one-shot explosion stayed active until the node was disabled."
+  note: >-
+    The simulator reports cessation after the explosion has fired and its last
+    particle has died. Suspending creation keeps the enabled system active.
+    Disabling and re-enabling restores the initial explosion. Evidence:
+    birth-and-burst-lifecycle and particles_test.cpp.
+
+- id: PARTICLE-MODEL-READINGS
+  nodes: [ParticleSystem, ExplosionEmitter, WindPhysicsModel]
+  component: ParticleSystems
+  clause: "40.2.5, 40.4.3, 40.4.10"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [ParticleSystem.enabled, ParticleSystem.maxParticles, WindPhysicsModel.speed]
+  summary: "The Particles model reads the initial explosion frame and wind pressure as testable under stated assumptions."
+  note: >-
+    The first captured frame after enabling an ExplosionEmitter holds the
+    initial cohort at local time zero. For constant wind without gusts or
+    turbulence, the model reads log as base ten and converts pressure times
+    surface area to acceleration through particle mass, capped at wind speed.
+
+
 - id: VOL-1
   interfaces: [X3DVolumeDataNode, X3DVolumeRenderStyleNode, X3DComposableVolumeRenderStyleNode]
   nodes: [VolumeData, IsoSurfaceVolumeData, SegmentedVolumeData, BlendedVolumeStyle, BoundaryEnhancementVolumeStyle, CartoonVolumeStyle, ComposedVolumeStyle, EdgeEnhancementVolumeStyle, OpacityMapVolumeStyle, ProjectionVolumeStyle, SilhouetteEnhancementVolumeStyle, ShadedVolumeStyle, ToneMappedVolumeStyle]
@@ -4303,19 +4348,18 @@
   component: Layering
   clause: "35.4.2"
   severity: major
-  status: open
+  status: closed
   kind: deviation
   fields: [LayerSet.order, LayerSet.activeLayer]
-  summary: "Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry."
+  summary: "LayerSet retains 1-based explicit layer ordinals for compatibility with existing scenes."
   note: >-
-    ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft
-    say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the
-    default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose
-    nodes and needs order "0 1" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the
-    4.0 wording therefore show one layer less or a different one. Kept deliberately (2026-12-03): the runtime
-    stays with the 2013 numbering that X_ITE and existing content use. Held by tests/scenes/Layering/layer,
-    Layering/layer-set, Layout/layout-group, Layout/layout-layer and
-    Layout/hidden-hierarchy-accepts-three-dimensional-content.
+    The SDK reserves ordinal 0 for content outside LayerSet and assigns 1 to
+    the first entry in layers, following §35.4.2 of the 2013 edition. The 2023
+    edition assigns 0 to the first explicit layer and also places loose content
+    in layer 0. In the SDK default order [0] shows only loose content. A scene
+    that expects the 2023 numbering must account for this difference in order
+    and activeLayer. The Layering and Layout regression scenes exercise the
+    compatibility behavior.
 
 - id: RBP-COLLIDABLE-RENDER
   nodes: [CollidableShape, CollidableOffset, RigidBodyCollection, RigidBody]
@@ -4405,6 +4449,36 @@
     changes, and posts all three outputs at that timestamp. A font change on the host (invalidateText,
     invalidateGlyphs, or a glyph that was still loading) lays it out again and posts the outputs that changed.
     Tests: text_extract_test "TextSystem outputs", tests/scenes/Text/text and Text/font-replacement-redraw.
+
+- id: TEXT-EMPTY-JUSTIFY-SLOT
+  nodes: [FontStyle, Text]
+  component: Text
+  clause: "15.2.2.3"
+  severity: minor
+  status: fixed
+  fields: [FontStyle.justify, Text.origin]
+  summary: "An empty first FontStyle.justify slot shifted the second value into major alignment."
+  note: >-
+    XML, ClassicVRML and JSON readers preserve explicit empty slots until
+    enumInputTokens applies the positional defaults BEGIN and FIRST. This
+    keeps an authored minor alignment in the second slot. Evidence:
+    tests/scenes/Text/empty-justify-slot, Text in tests/spec_models/text.py
+    and the FontStyle justification encoding test in enum_quote_test.cpp.
+
+- id: TEXT-MAX-EXTENT-SCALE
+  nodes: [Text]
+  component: Text
+  clause: "15.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Text.length, Text.maxExtent, Text.lineBounds, Text.textBounds]
+  summary: "The Text model reads maxExtent compression as a shared scale along the major axis."
+  note: >-
+    The clause requires the longest string to fit and all strings to compress.
+    It leaves their relative lengths unspecified. The model first applies
+    per-line length, then scales all major dimensions by maxExtent divided
+    by the longest resulting length when that length exceeds maxExtent.
 
 - id: EVT-GEOMETRY-SET-INPUTS
   nodes: [Extrusion, ElevationGrid, GeoElevationGrid, IndexedFaceSet, IndexedLineSet, IndexedQuadSet, IndexedTriangleFanSet, IndexedTriangleSet, IndexedTriangleStripSet, PolylineEmitter, VolumeEmitter]
@@ -5598,15 +5672,17 @@
     browser_services_test.cpp createX3DFromString stops at the call budget.
 - id: SCRIPT-NODE-FIELD-ELEMENT-WRITE
   nodes: [Script]
-  clause: "19777-1 4.3.5; 29.2.6"
+  clause: "19777-1 4.3.4.4, 4.3.5.3, 29.2.6"
   severity: minor
-  status: open
-  summary: "A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node."
+  status: fixed
+  summary: "Duktape forwards component and array index writes on peer node fields."
   note: >-
-    ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment
-    and each [[put]] sends an event, without saying whether element writes through a read value
-    reach the node. X_ITE treats field values read from a node as live. Script-owned fields
-    already write back element changes after each handler.
+    Each partial assignment merges with the staged value for its field, or
+    starts from the committed value. The direct-output queue posts the final
+    complete value once when the callback returns. The scene
+    direct-node-field-element-writes checks a vector and an MFNode replacement.
+    The script author runtime unit test also checks sparse array growth,
+    indexed vector aliases, and a partial write following a whole-field write.
 - id: INLINE-RUNTIME-LIMIT-THROWS
   nodes: [Inline, InlineGeometry]
   clause: "9.4.2"
@@ -5864,6 +5940,20 @@
     examples/cpu_raster/tests/material_shader_test.cpp unlit MASK; pixel model rules opaque, mask,
     mask-cutoff and blend.
 
+- id: ALPHA-BLEND-LAYER-ORDER
+  nodes: [Appearance]
+  clause: "12.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Appearance.alphaMode]
+  summary: "The ideal BLEND result implies back-to-front source-over for parallel faces at distinct depths."
+  note: >-
+    LayeredTransparency (tests/spec_models/transparency.py) reads the ideal BLEND
+    description as compositing the visible fragments from farthest to nearest
+    for its planar quads. An opaque fragment occludes BLEND fragments behind
+    it. The scene shuffles declarations independently of depth.
+
 - id: COLOR-RGBA-ALPHA
   nodes: [Color, ColorRGBA, Material]
   component: Rendering
@@ -6075,3 +6165,341 @@
     quaternion. Found by the OrientationDamper and OrientationChaser spec models
     (tests/spec_models/followers.py). Tests: follower_conformance_test.cpp and scene
     Followers/orientation-equal-init-and-settle.
+
+- id: CLIP-PLANE-HALF-SPACE
+  nodes: [ClipPlane]
+  component: Rendering
+  clause: "11.2.4.2, 11.4.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [ClipPlane.plane]
+  summary: The ClipPlanes model retains the positive side of the plane.
+  note: >-
+    §11.4.1 names the clipped half-space without assigning the sign of the
+    plane expression to each side. The model takes the normal to point outward,
+    so a sample on the positive side survives. The sampled pixels avoid the plane itself.
+
+- id: LOCAL-FOG-ZERO-RANGE
+  nodes: [LocalFog, Fog]
+  component: EnvironmentalEffects
+  clause: "24.2.2.3, 24.2.2.4, 24.2.2.5, 24.4.4"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [LocalFog.enabled, LocalFog.visibilityRange]
+  summary: An enabled zero-range LocalFog selects a clear volume.
+  note: >-
+    §24.4.4 disables fog at zero range. §24.2.2.4 gives precedence to a
+    LocalFog whose enabled field is TRUE. ScopedFog applies both clauses by first
+    selecting the local fog, then applying zero blending for its zero range. With
+    enabled FALSE, the nearest outer fog or the bound global fog can contribute.
+
+- id: FOG-COORDINATE-BLEND-WEIGHT
+  nodes: [FogCoordinate, Fog]
+  component: EnvironmentalEffects
+  clause: "17.2.2.3, 24.4.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [FogCoordinate.depth]
+  summary: Authored fog depths give the interpolated amount of fog colour.
+  note: >-
+    §24.4.3 gives authored depths precedence over visibilityRange but leaves
+    the conversion from normalized depth to fog weight unstated. AuthoredFogDepth
+    uses the interpolated depth directly as the weight of the fog colour for
+    both LINEAR and EXPONENTIAL fog with a positive range.
+
+- id: LIGHT-PHYSICAL-BRDF
+  nodes: [PhysicalMaterial]
+  component: Lighting
+  clause: "12.4.6, 17.2.2.6"
+  severity: minor
+  status: fixed
+  fields: [PhysicalMaterial.baseColor, PhysicalMaterial.metallic, PhysicalMaterial.roughness]
+  summary: "Partly metallic materials received too little diffuse light because both reference renderers applied the metal fraction twice."
+  note: >-
+    The direct-light BRDF now attenuates diffuse reflectance by the dielectric Fresnel
+    term and the non-metal fraction. The specular term mixes dielectric and metal
+    reflectance according to metallic. Tests: material_shader_test.cpp and PhysicallyLitFace.
+
+- id: LIGHT-PHYSICAL-OCCLUSION
+  nodes: [PhysicalMaterial]
+  component: Lighting
+  clause: "17.2.2.3, 17.2.2.6"
+  severity: minor
+  status: fixed
+  fields: [PhysicalMaterial.occlusionTexture, PhysicalMaterial.occlusionStrength, PhysicalMaterial.emissiveColor]
+  summary: "PhysicalMaterial reference shaders added a constant ambient contribution and failed to occlude direct light."
+  note: >-
+    The shaders now scale the sum from scene lights by the occlusion function before
+    adding emission. Without scene lights or headlight, the fragment receives emission
+    alone. Tests: material_shader_test.cpp and PhysicallyLitFace.
+
+- id: LIGHT-PHYSICAL-MODEL-READINGS
+  nodes: [PhysicalMaterial]
+  component: Lighting
+  clause: "12.4.6, 17.2.2.6"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [PhysicalMaterial.baseColor, PhysicalMaterial.roughness, PhysicalMaterial.occlusionTexture]
+  summary: "Physical material pixel predictions use height-correlated GGX, Schlick Fresnel, and the lighting equation's occlusion scope."
+  note: >-
+    Clause 17.2.2.6 refers to glTF for the BRDF. Appendix B gives an illustrative
+    implementation and discusses height-correlated visibility. The model uses this
+    visibility with GGX distribution and Schlick Fresnel, treating the 0.96 in the
+    X3D diffuse input as the normal-incidence dielectric attenuation.
+    Clause 12.4.6 describes the occlusion texture in terms of indirect light.
+    The fragment equation in 17.2.2.6 sends all light contributions through
+    occlusion, leaving emission outside that function. PhysicallyLitFace records
+    the BRDF and occlusion scope as readings.
+
+- id: GEOM-CURVED-PIXEL-READINGS
+  nodes: [Sphere, Cylinder, Cone]
+  clause: "13.3.2, 13.3.3, 13.3.7"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "Curved primitive shading follows the analytic normal and textures advance with height or latitude."
+  note: "The clauses specify smooth appearance and where the texture wraps. The pixel models read T as linear in latitude for Sphere and linear in height on the sides of Cone and Cylinder. The analytic surface gives the reference normal away from edges, poles, and the apex. Compare texels away from boundaries where a tessellation could affect the sample."
+
+- id: GEOM-CREASE-PIXEL-READING
+  nodes: [IndexedFaceSet]
+  fields: [IndexedFaceSet.creaseAngle]
+  clause: "11.2.3, 13.3.6"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "Two equal faces contribute equally to the shared normal when their crease is smoothed."
+  note: "The clause requires smooth shading across an edge below creaseAngle and leaves the weighting of neighbouring face normals unspecified. CreasePixels uses two equal faces and compares the fragment colours on each side."
+
+- id: EXTERNPROTO-LOCAL-LOAD-TIMING
+  nodes: [Inline]
+  component: Networking
+  clause: "4.4.5.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: The ExternalPrototype model observes a local library after three ticks.
+  note: >-
+    The clause permits events to be ignored while the definition is being found.
+    The runner uses the local filesystem for generated fixtures, with the first
+    trigger after three ticks. The model makes no prediction of initial fields
+    or events before that trigger.
+
+- id: ANCHOR-CHECK-AFTER-CLICK
+  nodes: [Anchor]
+  component: Networking
+  clause: "9.4.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [Anchor.url]
+  summary: The AnchorFragment model observes binding after a pointer press and release.
+  note: >-
+    The specific pointing-device action is implementation-dependent. The runner
+    exercises a click by pressing and releasing with the pointer aimed at the
+    Anchor's geometry, then checks the resulting Viewpoint binding.
+
+- id: NRB-SWUNG-TRAJECTORY-PLANE
+  nodes: [NurbsSwungSurface]
+  clause: "27.4.11"
+  severity: major
+  status: fixed
+  summary: "NurbsSwungSurface traces its trajectory in XZ and takes profile height along Y."
+  note: "Extraction previously used an XY trajectory and put the profile height on Z. The mesh and local bounds now use the specified planes. The mesh unit test checks a frustum and the swung-profile-height-follows-y scene asserts the rendered bounds."
+
+- id: NRB-SWEEP-CCW-NORMALS
+  nodes: [NurbsSweptSurface, NurbsSwungSurface]
+  fields: [NurbsSweptSurface.ccw, NurbsSwungSurface.ccw]
+  clause: "11.2.3, 27.4.10, 27.4.11"
+  severity: minor
+  status: fixed
+  summary: "The generated surface normal points toward the side selected by ccw."
+  note: "The mesh already changed which side was visible. It now reverses the generated normals with ccw FALSE. The NURBS mesh models check normals on both sides."
+
+- id: NRB-SWEEP-FRAME-READINGS
+  nodes: [NurbsPatchSurface, NurbsTrimmedSurface, NurbsSweptSurface, NurbsSwungSurface]
+  clause: "27.3.2, 27.4.10, 27.4.11"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The mesh models use parameter tangents for normals and fixed readings for the sweep and swing frames."
+  note: "The sweep clause does not fix the roll about the path tangent. The straight +X model uses a section frame with its first axis along -Z and its second along +Y. The swing model reads the profile values as radial coordinate and height. Mesh normals point along the oriented cross product of parameter tangents."
+
+- id: TEX-SHARED-STAGE-TRANSFORMS
+  nodes: [MultiTexture, MultiTextureTransform, TextureCoordinate]
+  component: Texturing
+  clause: "18.4.3, 18.4.5"
+  severity: minor
+  status: fixed
+  fields: [MultiTexture.texture, MultiTextureTransform.textureTransform, TextureCoordinate.point]
+  summary: "MultiTexture stages fell back to the last baked UV set when sharing coordinates, so later texture transforms were lost."
+  note: >-
+    When a stage has its own transform and shares a UV set, extraction copies the
+    untransformed coordinates before applying the transforms. Authored UV sets
+    keep their ordering, and any extra stage reuses the last available UV set.
+    Tests: texture_extract_test.cpp, MultiTextureStages, and
+    tests/scenes/Texturing/shared-coordinates-with-independent-stage-transforms.x3d.
+
+- id: TEX-PARALLEL-PROJECTOR-BOUNDS
+  nodes: [TextureProjectorParallel]
+  component: TextureProjection
+  clause: "42.4.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [TextureProjectorParallel.fieldOfView]
+  summary: "The parallel projector's four fieldOfView components give its lower-left and upper-right bounds."
+  note: >-
+    The clause gives the observable extent and the default four-vector without
+    assigning names to the components. The ProjectedTexture model reads them as
+    minimum X, minimum Y, maximum X, maximum Y in the projector frame.
+
+- id: TEX-CUBE-HORIZONTAL-FACE-READING
+  nodes: [ComposedCubeMapTexture]
+  component: CubeMapTexturing
+  clause: "24.2.1, 34.2.4, 34.2.5"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [ComposedCubeMapTexture.frontTexture, ComposedCubeMapTexture.backTexture, ComposedCubeMapTexture.leftTexture, ComposedCubeMapTexture.rightTexture]
+  summary: "Composed cube horizontal face names follow the Background panorama convention."
+  note: >-
+    The X and Z axis lines in Figure 34.1 cross the drawn Front and Left faces,
+    respectively. The reference consumers use the Background reading (§24.2.1):
+    front is negative Z, back positive Z, right positive X, and left negative X.
+    Both readings put top and bottom on positive and negative Y. CubeMapOrientation
+    checks horizontal faces under the panorama reading and uses the literal figure
+    as the alternative orientation.
+
+- id: PHYSICS-HARD-STOP-REFLECTION
+  nodes: [DoubleAxisHingeJoint, RigidBodyCollection]
+  component: RigidBodyPhysics
+  clause: "37.4.8, 37.4.11"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [DoubleAxisHingeJoint.stop1Bounce, RigidBodyCollection.constantForceMix]
+  summary: The hinge stop model reads full bounce as reversal of angular velocity at a hard stop.
+  note: >-
+    The clause describes full reflection at bounce 1 and leaves solver timing
+    unstated. DoubleAxisHingeStops samples before and after the impact with
+    a finite time-step allowance. With positive constantForceMix it checks
+    the torque-free turn inside the range and leaves the stop response open.
+
+- id: PHYSICS-CONTACT-PRESENTATION-FRAME
+  nodes: [CollisionSensor, CollisionSpace, Contact]
+  component: RigidBodyPhysics
+  clause: "37.4.5, 37.4.6, 37.4.7"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [CollisionSensor.contacts, CollisionSensor.isActive]
+  summary: The collision model samples the frame after moving one sphere into another.
+  note: >-
+    CollisionActivity moves a sphere into a fixed sphere under a CollisionSpace.
+    With useGeometry enabled the pair has a single spherical contact. The
+    runner trace reports an anonymous Contact node and the sensor is active.
+    The case samples one tick after the position input to allow the physics
+    evaluation to report the collision.
+
+- id: PHYSICS-AUTO-DISABLE-QUIET
+  nodes: [RigidBody, RigidBodyCollection]
+  component: RigidBodyPhysics
+  clause: "37.4.10, 37.4.11"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [RigidBody.autoDisable, RigidBody.disableLinearSpeed, RigidBody.disableTime, RigidBodyCollection.autoDisable]
+  summary: The sleep model uses both autoDisable switches and a quiet interval.
+  note: >-
+    The clauses describe how nearly resting bodies can cease integrating without
+    specifying precedence between the collection switch and body switch.
+    AutoDisableMotion enables sleep when both are TRUE. It reads disableTime
+    as the duration for which both speeds stay below their respective thresholds.
+
+
+- id: HANIM-MOTION-ELAPSED-READING
+  nodes: [HAnimMotion]
+  fields: [HAnimMotion.elapsedTime]
+  clause: "26.3.4; ISO/IEC 19774-2:2019 §6.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The selected automatic frame has an elapsed time consistent with its activation time."
+  note: "The motion clause gives elapsedTime as the cumulative running time and leaves its emission cadence unspecified. The model compares it at automatic frame boundaries, including wraps within a looping motion."
+
+
+- id: SOUND-METER-EVENT-ORDER
+  nodes: [AudioDestination, ChannelMerger, ChannelSelector]
+  component: Sound
+  clause: "16.3.1, 16.3.2"
+  severity: minor
+  status: fixed
+  fields: [AudioDestination.isActive, ChannelMerger.channelCount, ChannelSelector.channelCount]
+  summary: "The order of sound graph meter events depended on node addresses."
+  note: >-
+    SoundSystem used its pointer-keyed lookup table to publish observations.
+    It now publishes in graph enrollment order, independent of the table and
+    of the decoder or render backend. The recorded destination-channel-routing
+    scene and sound_breadth_test check the order of channelCount observations.
+
+
+- id: DIS-MODE-INITIALIZATION-EVENTS
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  component: DIS
+  clause: "28.2.3"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [EspduTransform.networkMode, ReceiverPdu.networkMode, SignalPdu.networkMode, TransmitterPdu.networkMode]
+  summary: DIS mode models accept initialization events outside the observable first tick.
+  note: >-
+    §28.2.3 describes mode flags sent as appropriate during initialization
+    and mode changes. The runner checks stored flags at the end of the
+    first tick, requires changed flags on each mode change, and permits
+    an event to repeat the unchanged false flag.
+
+- id: VOLUME-DISABLED-ROOT-STYLE
+  nodes: [VolumeData, OpacityMapVolumeStyle]
+  component: VolumeRendering
+  clause: "41.3.3, 41.4.13"
+  severity: major
+  status: fixed
+  fields: [VolumeData.renderStyle, OpacityMapVolumeStyle.enabled]
+  summary: A disabled top-level VolumeData style suppresses volume drawing.
+  note: >-
+    The CPU and OpenGL paths previously substituted the default opacity map
+    when the authored top-level style was disabled. They now leave the
+    background visible. VolumeOpacity exercises disabled styles against a
+    distinct background and checks the transfer function separately.
+
+- id: VOLUME-NORMAL-TEXTURE-COMPONENTS
+  nodes: [IsoSurfaceVolumeData, ToneMappedVolumeStyle]
+  component: VolumeRendering
+  clause: "41.2.2.2.2"
+  severity: major
+  status: fixed
+  fields: [IsoSurfaceVolumeData.gradients, ToneMappedVolumeStyle.surfaceNormals]
+  summary: Volume normal and gradient sources require at least three components.
+  note: >-
+    The renderer uses the implicit voxel gradient when the supplied vector
+    texture has fewer than three components. VolumeNormals checks the fallback
+    against a voxel ramp and checks RGB axis and alpha handling with
+    an authored four-component texture.
+
+- id: VOLUME-NORMAL-SIGNED-MAPPING
+  nodes: [ToneMappedVolumeStyle]
+  component: VolumeRendering
+  clause: "41.2.2.2.2, 41.4.12"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [ToneMappedVolumeStyle.surfaceNormals]
+  summary: Texture channels encode signed normal components using a linear mapping.
+  note: >-
+    Table 41.2 identifies the spatial axes but gives no signed encoding.
+    VolumeNormals maps the channel range from [0, 1] to [-1, 1] and normalizes
+    the resulting vector before applying the warm and cool colour equation.

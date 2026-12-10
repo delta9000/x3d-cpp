@@ -128,6 +128,7 @@ TextExtent2D textLayoutExtent(const FontStyleParams&, const TextLayoutResult&);
 
 - Reflection / generated-bindings seam — `readFontStyleParams` and `readTextParams` are shared with bounds in `GeometryBounds.hpp` and read all `Text` and `FontStyle` node fields via `geombounds::getField` and `geombounds::getNode` rather than casting to concrete node types.
     - Enum fields (`justify`, `style`) are read through the node-agnostic `getEnumString` reflection thunk, keeping `TextExtract.hpp` decoupled from the generated enum-class types.
+    - The XML, ClassicVRML and JSON readers resolve explicit empty `FontStyle.justify` strings to the default for their position. The major default is `BEGIN` and the minor default is `FIRST`.
 
 - With `BoundsSystem::setFontMetrics`, the geometry-bounds path (`runtime/scene/GeometryBounds.hpp`) runs the same layout and uses `textLayoutExtent` as the `Text` node's local AABB. This covers the advance cells. Explicit glyph boxes can overhang those cells. Without the callback, bounds use a heuristic estimate.
 

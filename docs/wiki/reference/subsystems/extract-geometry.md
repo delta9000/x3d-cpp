@@ -138,11 +138,12 @@ single-precision mesh storage.
 | `NurbsCurve` | Expanded line pairs with `solid=false`. | Control-point AABB. |
 | `NurbsPatchSurface` | Two triangles per grid cell with analytic normals. | AABB covering stored and dehomogenized control points for positive weights. |
 | `NurbsTrimmedSurface` | Constrained triangles with analytic normals. Clipped faces with zero area in mesh coordinates are omitted. Without usable contours, uses the patch grid. | Same local AABB as the patch. Extracted scene bounds use the emitted vertices. |
-| `NurbsSweptSurface` | Triangles with central-difference normals and unit-square UVs. Carries `crossSectionCurve` perpendicular to the 3D `trajectoryCurve` tangent. | Trajectory control hull expanded by the cross-section radius. |
-| `NurbsSwungSurface` | Triangles with central-difference normals and unit-square UVs. Maps the 2D `profileCurve` and `trajectoryCurve` to `(px·tx, px·ty, py)`. | X/Y span the product of profile and trajectory radii, and Z spans the profile height. |
+| `NurbsSweptSurface` | Triangles with central-difference normals and unit-square UVs. Carries `crossSectionCurve` perpendicular to the 3D `trajectoryCurve` tangent in a frame referenced to world up. | Trajectory control hull expanded by the cross-section radius. |
+| `NurbsSwungSurface` | Triangles with central-difference normals and unit-square UVs. Maps the 2D `profileCurve` and `trajectoryCurve` to `(px·tx, py, px·ty)`. | X/Z span the product of profile and trajectory radii, and Y spans the profile height. |
 
 Surface meshes carry `solid`. Patch and trimmed triangles use counterclockwise
-winding. `MeshBuildOptions::nurbsWeightMode` defaults to premultiplied control
+winding. The `ccw` field on swept and swung surfaces selects the front face
+and the direction of the emitted normals. `MeshBuildOptions::nurbsWeightMode` defaults to premultiplied control
 points. Euclidean mode multiplies each control point by its weight during
 evaluation. A `RuntimeSession` uses its selected mode for extraction, picking,
 and collisions. When constructing the execution context and extractor

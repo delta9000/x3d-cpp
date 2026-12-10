@@ -24,7 +24,7 @@ rectangles for a frame. The renderer composites the layers in that order.
 
 | Rule | Source | What the SDK does |
 |---|---|---|
-| Layer ordinals | §35.4.2 | Ordinal 0 is the content outside the LayerSet; ordinal k is the k-th entry of `LayerSet.layers`. This is the numbering of the 2013 edition and of X_ITE; the 2023 text starts ordinals at 0 for the first entry (finding LAY-ORDINAL-BASE). |
+| Layer ordinals | §35.4.2 | Ordinal 0 is the content outside the LayerSet; ordinal k is the k-th entry of `LayerSet.layers`. The SDK uses the 2013 numbering for compatibility with existing scenes. The 2023 edition assigns ordinal 0 to the first explicit layer. Finding `LAY-ORDINAL-BASE` records the decision. |
 | Render order | §35.4.2 | `layers()` lists entries in `LayerSet.order`; the first is drawn at the bottom, later entries on top. |
 | Unlisted layers | §35.4.2 | A layer absent from `order` produces no items. The default `order` `[0]` renders only the content outside the LayerSet. |
 | Repeated ordinals | §35.4.2 | A repeated ordinal is a second `layers()` entry; its items are emitted once and drawn again. |

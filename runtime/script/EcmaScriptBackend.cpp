@@ -4,20 +4,26 @@
 
 #include "BrowserServices.hpp"   // Browser services shared with QuickJS
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
+#include "ProtoNameMaps.hpp" // field type names for MF element defaults
 #include "DynamicField.hpp" // author-field store (S1 un-tabling, design §3.5)
 #include "SaiContext.hpp"   // post author outputs into the cascade
 #include "x3d/nodes/X3DNode.hpp"      // SFNode wrapping (X3DNode*)
 #include "x3d/core/X3Dtypes.hpp"     // SF*/MF* concrete C++ types
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 using namespace x3d::core;
@@ -928,6 +934,132 @@ duk_ret_t node_toString(duk_context *ctx) {
   return 1;
 }
 
+constexpr const char *kNodeFieldKey = "\xff" "x3dNodeField";
+constexpr const char *kStashNodeFieldHandlerKey = "nodeFieldHandler";
+
+std::optional<duk_uarridx_t> arrayIndex(std::string_view key) {
+  if (key.empty() || (key.size() > 1 && key.front() == '0')) return {};
+  duk_uarridx_t index = 0;
+  const auto end = key.data() + key.size();
+  const auto [next, ec] = std::from_chars(key.data(), end, index);
+  if (ec != std::errc{} || next != end || index == std::numeric_limits<duk_uarridx_t>::max())
+    return {};
+  return index;
+}
+
+void putFieldProperty(duk_context *ctx, duk_idx_t object) {
+  duk_dup(ctx, 1);  // property
+  duk_dup(ctx, 2);  // assigned value
+  duk_put_prop(ctx, object);
+}
+
+void fillFieldGap(duk_context *ctx, duk_idx_t array, duk_uarridx_t end,
+                  X3DFieldType type) {
+  const auto start = static_cast<duk_uarridx_t>(duk_get_length(ctx, array));
+  if (end <= start) return;
+  std::string single = codec::fieldTypeName(type);
+  single[0] = 'S';
+  const auto elementType = codec::fieldTypeFromName(single);
+  const auto initial = fieldTypeDefault(elementType);
+  for (auto i = start; i < end; ++i) {
+    ecmascript::pushValue(ctx, initial, elementType);
+    duk_put_prop_index(ctx, array, i);
+  }
+}
+
+duk_ret_t node_field_set(duk_context *ctx) {
+  SaiContext *sai = stashedSai(ctx);
+  const SFNode node = extractNode(ctx, 0);
+  if (!sai || !node)
+    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: disposed node field");
+  duk_get_prop_string(ctx, 0, kNodeFieldKey);
+  const std::string field = duk_require_string(ctx, -1);
+  duk_pop(ctx);
+  const auto info = sai->fieldInfo(*node, field);
+  if (!info || info->access != AccessType::InputOutput || !info->get)
+    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: field is not writable");
+
+  const auto snapshot = duk_normalize_index(ctx, 0);
+  duk_size_t keyLength = 0;
+  const char *keyText = duk_is_symbol(ctx, 1) ? nullptr : duk_to_lstring(ctx, 1, &keyLength);
+  const std::string_view key = keyText ? std::string_view(keyText, keyLength) : std::string_view{};
+  const bool array = duk_is_array(ctx, snapshot);
+  const bool multi = std::string_view(codec::fieldTypeName(info->type)).starts_with("MF");
+  const auto index = array ? arrayIndex(key) : std::optional<duk_uarridx_t>{};
+  const bool length = multi && key == "length";
+  // Keep reads at the committed value. Each write starts with any already
+  // queued full value so fresh property lookups and older aliases merge.
+  std::any value = sai->pendingDirectWrite(*node, info->x3dName);
+  if (!value.has_value()) value = info->get(*node);
+  ecmascript::pushValue(ctx, value, info->type);
+  const auto update = duk_normalize_index(ctx, -1);
+  bool component = false;
+  if (!array && keyText) {
+    duk_dup(ctx, 1);
+    duk_get_prop(ctx, update);
+    component = duk_is_number(ctx, -1) ||
+                (info->type == X3DFieldType::SFImage && key == "array");
+    duk_pop(ctx);
+  }
+  if (!component && !length && !index) {
+    putFieldProperty(ctx, snapshot);  // a local JS property, not a field element
+    duk_push_true(ctx);
+    return 1;
+  }
+  if (!sai->mayWrite(node.get()))
+    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: directOutput=FALSE forbids writing '%s'", field.c_str());
+
+  if (multi) {
+    const double extent = length ? duk_to_number(ctx, 2) : double(*index) + 1;
+    if (!(extent >= 0 && extent <= ScriptEngine::kMaxMFLength) ||
+        extent != std::floor(extent))
+      return duk_error(ctx, DUK_ERR_RANGE_ERROR, "SFNode: invalid MF field length");
+    fillFieldGap(ctx, update, length ? static_cast<duk_uarridx_t>(extent) : *index,
+                 info->type);
+  } else if (array && *index >= duk_get_length(ctx, update)) {
+    return duk_error(ctx, DUK_ERR_RANGE_ERROR, "SFNode: matrix index out of range");
+  }
+  putFieldProperty(ctx, update);
+  std::any updated = ecmascript::toValue(ctx, update, info->type);
+  try {
+    sai->setField(node, info->x3dName, std::move(updated));
+  } catch (const std::exception &e) {
+    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: %s", e.what());
+  }
+
+  // An alias can read its own updates. Plain node.field reads still marshal a
+  // new value from the committed scene.
+  if (multi) {
+    duk_get_prop_string(ctx, update, "length");
+    duk_put_prop_string(ctx, snapshot, "length");
+  }
+  duk_enum(ctx, update, DUK_ENUM_OWN_PROPERTIES_ONLY);
+  while (duk_next(ctx, -1, true))
+    duk_put_prop(ctx, snapshot);
+  duk_push_true(ctx);
+  return 1;
+}
+
+// As with SFNode handles, the hidden id does not retain a scene node. The
+// target is the normal marshalled value, retaining its array or SF prototype.
+void wrapNodeField(duk_context *ctx, const std::string &field) {
+  duk_get_prop_string(ctx, 0, kNodeIdKey);
+  duk_put_prop_string(ctx, -2, kNodeIdKey);
+  duk_push_lstring(ctx, field.data(), field.size());
+  duk_put_prop_string(ctx, -2, kNodeFieldKey);
+  duk_push_global_stash(ctx);
+  if (!duk_get_prop_string(ctx, -1, kStashNodeFieldHandlerKey)) {
+    duk_pop(ctx);
+    duk_push_object(ctx);
+    duk_push_c_function(ctx, node_field_set, 4);
+    duk_put_prop_string(ctx, -2, "set");
+    duk_dup(ctx, -1);
+    duk_put_prop_string(ctx, -3, kStashNodeFieldHandlerKey);
+  }
+  duk_remove(ctx, -2);
+  duk_push_proxy(ctx, 0);
+}
+
 duk_ret_t node_get(duk_context *ctx) {
   if (!duk_is_string(ctx, 1) || duk_is_symbol(ctx, 1)) return 0;
   SaiContext *sai = stashedSai(ctx);
@@ -940,6 +1072,7 @@ duk_ret_t node_get(duk_context *ctx) {
   std::any value;
   X3DFieldType type{};
   bool found = false;
+  bool writable = false;
   {
     SFNode node = extractNode(ctx, 0);
     if (node) {
@@ -948,6 +1081,8 @@ duk_ret_t node_get(duk_context *ctx) {
           value = info->get(*node);
           type = info->type;
           found = true;
+          writable = info->access == AccessType::InputOutput && name == info->x3dName &&
+                     node.get() != &sai->script();
         }
       } catch (const std::exception &) {
         found = false;  // retired context: reads as undefined
@@ -956,6 +1091,8 @@ duk_ret_t node_get(duk_context *ctx) {
   }
   if (!found) return 0;
   ecmascript::pushValue(ctx, value, type);
+  if (writable && type != X3DFieldType::SFNode && duk_is_object(ctx, -1))
+    wrapNodeField(ctx, name);
   return 1;
 }
 

@@ -19,14 +19,20 @@ from tests.spec_models import (
     followers,
     geospatial,
     grouping,
+    hanim,
     interpolation,
     keys,
     navigation,
     networking,
     nurbs,
+    particles,
     picking,
     pointing,
     timepause,
+    text,
+
+
+    sound,
 )
 from tests.spec_models import framework as fw
 from tests.spec_models import time as time_models
@@ -74,7 +80,7 @@ def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str]
 
 
 # A model of the event model itself tests a statement, not a node.
-STATEMENTS = {"ROUTE"}
+STATEMENTS = {"ROUTE", "ExternProtoDeclare"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))
@@ -409,6 +415,52 @@ def test_an_open_field_leaves_its_tick_s_other_fields_falsifiable() -> None:
     assert [m.rule for m in mismatches] == ["echo"]
 
 
+def test_relative_events_use_watched_values_from_the_same_tick() -> None:
+    model = Probe(random.Random(0), CLOCK)
+    p = fw.Prediction()
+    want = fw.Relative((("kept", "SFInt32"),), lambda count: fw.exact(count / 2))
+    p.emit(1, "out", want, "echo")
+    both = seen({1: ["2"]}, {1: {"kept": "4"}})
+    assert fw.compare(model, p, both, 4)[0] == []
+    missing = seen({1: ["2"]}, {1: {}})
+    assert "kept" in fw.compare(model, p, missing, 4)[0][0].expected
+    assert fw.break_rule(model, p, "echo") == 1
+    assert fw.compare(model, p, both, 4)[0][0].rule == "echo"
+
+
+def test_frame_checks_use_the_named_placement_and_falsify() -> None:
+    class FeedProbe(Probe):
+        feed_ticks = (0,)
+        mesh_ticks = (1,)
+
+    model = FeedProbe(random.Random(0), CLOCK)
+    script = fw.scenario_text(CLOCK, [("N1", model, []), ("N2", model, [])])
+    assert script.count("at 0.0 feed") == 1
+    assert script.count("at 0.0625 mesh") == 1
+    observed = fw.observe({
+        "initial": {}, "ticks": [],
+        "feeds": [{"tick": 0, "feed": {"items": {
+            "N1": {"boundsMin": [0, 0, 0]}, "N1_Part": {"boundsMin": [1, 0, 0]},
+            "N2_Part": {"boundsMin": [5, 0, 0]},
+        }}}],
+        "meshes": [{"tick": 1, "items": {"N1_Part": {"positions": [1, 0, 0]}}}],
+    }, "N1", set())
+    p = fw.Prediction()
+    p.frames[0] = [
+        fw.FrameCheck("", "echo", "root at the origin", lambda item: item["boundsMin"][0] == 0),
+        fw.FrameCheck("Part", "echo", "child at x=1", lambda item: item["boundsMin"][0] == 1),
+        fw.FrameCheck("Unknown", "either", "no sample", lambda item: None if not item else False),
+    ]
+    p.frames[1] = [
+        fw.FrameCheck("Part", "echo", "vertex at x=1",
+                      lambda item: item["positions"] == [1, 0, 0], "mesh"),
+    ]
+    failures, hits = fw.compare(model, p, observed, 2)
+    assert failures == [] and hits["echo"] == 3 and hits["open:either"] == 1
+    assert fw.break_rule(model, p, "echo") == 3
+    assert len(fw.compare(model, p, observed, 2)[0]) == 3
+
+
 @pytest.mark.parametrize("name", sorted(MODELS))
 def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
     """Each non-open rule decides at least one prediction over a few seeds."""
@@ -431,6 +483,51 @@ def test_every_checked_rule_can_be_falsified_somewhere(name: str) -> None:
 def value(want: fw.Want):
     assert len(want.values) == 1
     return want.values[0]
+
+
+def test_text_length_and_maxextent_use_the_major_axis() -> None:
+    natural = [(1.0, 2.0), (1.0, 4.0), (1.0, 6.0)]
+    # Vertical: requested 8, the second line keeps 4, and the missing
+    # third length keeps 6. maxExtent 4 halves every major dimension.
+    lines = text.ExpectedLines(1, 3, (8.0, 0.0), 4.0)
+    assert value(lines(natural, natural)) == [(1.0, 4.0), (1.0, 2.0), (1.0, 3.0)]
+
+
+def test_text_block_spacing_and_minor_alignment() -> None:
+    font = text.Font(True, True, True, 2.0, 1.5, ("", "MIDDLE"))
+    block = text.ExpectedBlock(font)
+    # Three horizontal lines of height 2 have baselines 3 apart.
+    size = value(block([(2.0, 2.0), (3.0, 2.0), (4.0, 2.0)]))
+    assert size == (4.0, 8.0)
+    assert value(text.ExpectedOrigin(font)(size, (0.0, 0.0, 0.0))) == (0.0, 4.0, 0.0)
+
+
+def test_text_vertical_alignment_uses_both_direction_flags() -> None:
+    font = text.Font(False, False, False, 1.0, 1.0, ("END", "BEGIN"))
+    # Columns advance left. The first column's right edge is 0. Characters
+    # advance upwards, so END puts the top of every column at 0.
+    assert value(text.ExpectedOrigin(font)((5.0, 6.0), (0.0, 0.0, 0.0))) == (-5.0, 0.0, 0.0)
+
+
+def test_particle_ramp_interpolates_hsv_and_holds_the_last_key() -> None:
+    assert particles.ramp(0.0, 0.5) == (1.0, 0.0, 0.0, 1.0)
+    assert particles.ramp(0.25, 0.5) == (1.0, 1.0, 0.0, 1.0)
+    assert particles.ramp(0.75, 0.5) == (0.0, 1.0, 0.0, 1.0)
+
+
+def test_particle_source_support_is_tighter_than_a_bounding_box() -> None:
+    assert particles.Particles.simplex({"particles": {"positions": [0.2, 0.3, 0.0]}}, True)
+    assert not particles.Particles.simplex({"particles": {"positions": [0.6, 0.6, 0.0]}}, True)
+    assert particles.Particles.simplex({"particles": {"positions": [0.2, 0.3, 0.4]}})
+    assert not particles.Particles.simplex({"particles": {"positions": [0.2, 0.3, 0.6]}})
+
+
+def test_particle_acceleration_cannot_exceed_the_steady_wind_speed() -> None:
+    # With acceleration 2, age 0.25 reaches 0.5 and age 0.75 reaches the cap 1.
+    snapshot = {"particles": {"ages": [0.25, 0.75], "velocities": [0.5, 0, 0, 1, 0, 0]}}
+    assert particles.Particles.accelerates(snapshot, 2.0, 1.0)
+    assert not particles.Particles.accelerates(snapshot, 2.0)
+    assert particles.Particles.accelerates({}, 2.0) is None
 
 
 def test_linear_interpolation_19_2_2() -> None:
@@ -1259,3 +1356,178 @@ def test_pick_object_type_and_geometry_38() -> None:
     vol.sensor_obj, vol.pg_obj, vol.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
     assert vol.hits([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is True
     assert vol.hits([(3.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is False
+
+
+def test_external_prototype_selects_and_initializes_its_implementation() -> None:
+    from tests.spec_models.statements import ExternalPrototype
+
+    model = instance(ExternalPrototype)
+    model.keys = [19, 37, 41]
+    model.named, model.missing_first, model.initial = True, True, None
+    event, = model.predict(model.sends).events[3]
+    assert event.want.values == (37,)
+    assert event.rule == "named-definition"
+    assert "url-fallback" in event.also
+    model.named = False
+    event, = model.predict(model.sends).events[3]
+    assert event.want.values == (19,)
+    model.initial = 100
+    event, = model.predict(model.sends).events[3]
+    assert event.want.values == (100,)
+
+
+def test_inline_length_unit_shows_enter_and_leave() -> None:
+    from tests.spec_models.statements import InlineLengthUnit
+
+    model = instance(InlineLengthUnit)
+    events = model.predict(model.sends).events
+    assert events[2][0].want.values == (False,)
+    assert events[3][0].want.values == (True,)
+
+
+def test_anchor_fragment_stays_unbound_without_activation() -> None:
+    from tests.spec_models.statements import AnchorFragment
+
+    model = instance(AnchorFragment)
+    model.empty, model.shadow = False, True
+    want, rule = model.predict(model.sends).stored[5]["V.isBound"]
+    assert want.values == (True,)
+    assert rule == "proto-hidden"
+    want, _ = model.predict([]).stored[5]["V.isBound"]
+    assert want.values == (False,)
+
+def test_physics_contact_trace_retains_node_names() -> None:
+    from tests.spec_models.physics import CollisionActivity
+
+    model = instance(CollisionActivity)
+    model.sends = [fw.Send(4, "B.set_position", "SFVec3f", (0.75, 0.0, 0.0))]
+    want, rule = model.predict(model.sends).stored[5]["C.contacts"]
+    assert rule == "contact-record"
+    assert want.accepts("MFNode", fw.decode("MFNode", "Contact"))
+    assert not want.accepts("MFNode", fw.decode("MFNode", "Sphere"))
+    assert not want.accepts("MFNode", fw.decode("MFNode", ""))
+
+
+def test_physics_auto_disable_waits_for_the_quiet_interval() -> None:
+    from tests.spec_models.physics import AutoDisableMotion
+
+    model = instance(AutoDisableMotion)
+    model.body_auto_disable = model.collection_auto_disable = True
+    model.speed = 0.015625
+    prediction = model.predict([])
+    assert prediction.stored[2]["B.linearVelocity"][0].values == ((0.015625, 0, 0),)
+    assert prediction.stored[model.clock.ticks - 1]["B.linearVelocity"][0].values == ((0, 0, 0),)
+    model.collection_auto_disable = False
+    assert model.predict([]).stored[model.clock.ticks - 1]["B.linearVelocity"][1] == "no-auto-disable"
+
+
+def test_hanim_nested_pose_applies_child_then_joint_then_humanoid():
+    child = hanim.Pose(translation=(1, 0, 0))
+    parent = hanim.Pose(translation=(2, 0, 0), angle=math.pi / 2)
+    humanoid = hanim.Pose(translation=(1, 0, 0), angle=math.pi / 2, scale=(2, 0.5, 1))
+    assert humanoid.point(parent.point(child.point((0, 0, 0)))) == pytest.approx((0.5, 4, 0))
+    pivoted = hanim.Pose(center=(2, 0, 0), angle=math.pi / 2)
+    assert pivoted.point((3, 0, 0)) == pytest.approx((2, 1, 0))
+
+
+def test_hanim_displacers_sum_on_the_base_coordinate():
+    points = [(0, 0, 0), (2, 0, 0), (0, 1, 0)]
+    offsets = [([0, 2], [(1, -2, 0), (0, 0, 2)]), ([0], [(2, 0, 1)])]
+    assert hanim.displaced(points, offsets, (0.5, -0.5)) == [(-0.5, -1, -0.5), (2, 0, 0), (0, 1, 1)]
+    assert points == [(0, 0, 0), (2, 0, 0), (0, 1, 0)]
+
+
+def test_hanim_motion_wraps_and_applies_named_channels():
+    model = hanim.HAnimMotion(random.Random(0), fw.Clock(8, 0, 10))
+    model.enabled = model.in_humanoid = True
+    model.values = [(4, 10), (5, 20), (6, 30)]
+    model.duration = 0.25
+    model.increment, model.loop, model.child_channel = 1, True, False
+    predicted = model.predict([])
+    assert predicted.stored[4]["Motion.frameIndex"][0].values == (2,)
+    assert predicted.stored[4]["Motion.elapsedTime"][0].values == (0.5,)
+    assert predicted.stored[4]["Root.translation"][0].values == ((30, 0, 0),)
+    assert predicted.stored[4]["Child.translation"][0].values == ((0, 0, 0),)
+    assert predicted.stored[6]["Motion.frameIndex"][0].values == (0,)
+
+    model.increment = 0
+    predicted = model.predict([
+        fw.Send(1, "Motion.previous", "SFBool", True),
+        fw.Send(2, "Motion.next", "SFBool", False),
+        fw.Send(4, "Motion.next", "SFBool", True),
+    ])
+    assert predicted.stored[1]["Motion.frameIndex"][0].values == (2,)
+    assert predicted.stored[2]["Motion.frameIndex"][0].values == (2,)
+    assert predicted.stored[4]["Motion.frameIndex"][0].values == (0,)
+
+
+def test_hanim_placement_check_reads_its_own_shape():
+    result = {"initial": {}, "ticks": [{"tick": 0, "events": [], "changes": []}],
+              "feeds": [{"tick": 0, "feed": {"items": {
+                  "N0_Face": {"origin": [1, 2, 3]},
+                  "N1_Face": {"origin": [4, 5, 6]},
+              }}}]}
+    actual = fw.observe(result, "N0", set())
+    check = hanim.feed_vector("Face", "origin", (1, 2, 3), "joint-hierarchy")
+    assert check.check(actual.frames["feed", 0]["Face"])
+    assert not check.check({})
+
+
+# --------------------------------------------------------------- sound
+
+
+def test_clip_cycle_uses_pitch_and_ignores_changes_while_active() -> None:
+    clock = fw.Clock(8, 0.0, 36)
+    model = sound.AudioClipTimeline(random.Random(0), clock)
+    model.start_tick = 4
+    model.kind, model.duration, model.initial_pitch = "finite", 1.0, 1.0
+    model.stop_tick = model.pause_tick = None
+    p = model.predict([fw.Send(1, "Clip.pitch", "SFFloat", 2.0),
+                       fw.Send(5, "Clip.pitch", "SFFloat", 4.0)])
+    assert outs_at(p, 0, "Clip.duration_changed") == [((1.0,), "duration", fw.MUST)]
+    assert outs_at(p, 4, "Clip.isActive") == [((True,), "activate", fw.MUST)]
+    assert outs_at(p, 5, "Clip.pitch") == []
+    assert p.stored[5]["Clip.pitch"][0].values == (2.0,)
+    assert outs_at(p, 8, "Clip.isActive") == [((False,), "cycle", fw.MUST)]
+
+
+def test_sound_ray_from_focus_and_decibel_attenuation() -> None:
+    assert sound.ellipsoid_radius(10, 5, 1) == pytest.approx(10)
+    assert sound.ellipsoid_radius(10, 5, -1) == pytest.approx(5)
+    assert sound.ellipsoid_radius(10, 5, 0) == pytest.approx(20 / 3)
+    inner, outer = (2, 1), (10, 5)
+    assert sound.sound_attenuation(6, 1, inner, outer) == pytest.approx(1 / math.sqrt(10))
+    assert sound.sound_attenuation(3, -1, inner, outer) == pytest.approx(1 / math.sqrt(10))
+    assert sound.sound_attenuation(1.5, 0, inner, outer) == pytest.approx(10 ** (-1 / 32))
+    assert sound.sound_attenuation(11, 1, inner, outer) == 0
+
+
+def test_spatial_sound_distance_curves_at_three_reference_distances() -> None:
+    assert sound.spatial_attenuation("LINEAR", 6, 2, 10, 1) == pytest.approx(0.5)
+    assert sound.spatial_attenuation("INVERSE", 6, 2, 10, 1) == pytest.approx(1 / 3)
+    assert sound.spatial_attenuation("EXPONENTIAL", 6, 2, 10, 2) == pytest.approx(1 / 9)
+
+
+def test_dis_mode_transition_flips_only_the_old_and_new_roles() -> None:
+    from tests.spec_models.dis import EspduMode
+
+    model = instance(EspduMode)
+    model.mode = "standAlone"
+    prediction = model.predict([fw.Send(2, "set_networkMode", "SFString", "networkReader")])
+    events = {event.field: event for event in prediction.events[2]}
+    assert events["isStandAlone"].want.values == (False,)
+    assert events["isNetworkReader"].want.values == (True,)
+    assert events["isNetworkWriter"].presence == fw.MAY
+    assert prediction.stored[3]["isActive"][0].values == (False,)
+
+
+def test_volume_placement_models_scaled_and_translated_bounds() -> None:
+    from tests.spec_models.volume import VolumePlacement
+
+    model = instance(VolumePlacement)
+    model.centre, model.scale, model.initial = (3, 2, -1), (2, 0.5, 1), (2, 4, 6)
+    local, world = model.predict([]).frames[0]
+    sample = {"boundsMin": [-1, -2, -3], "boundsMax": [1, 2, 3],
+              "worldMin": [1, 1, -4], "worldMax": [5, 3, 2]}
+    assert local.check(sample) and world.check(sample)
+    assert model.predict(model.sends).frames[3][0].check({})

@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -224,6 +225,25 @@ TEST_CASE("ChannelSplitter outputs feed the corresponding receiving nodes") {
   CHECK(goertzel(ear(out, 0), 400.0, kRate) < 1e-5);
   CHECK(goertzel(ear(out, 1), 400.0, kRate) == doctest::Approx(1.0));
   CHECK(goertzel(ear(out, 1), 800.0, kRate) < 1e-5);
+}
+
+TEST_CASE("Channel meters publish in graph enrollment order") {
+  auto merger = std::make_shared<ChannelMerger>();
+  merger->setChildren({buffer({0.5f}), buffer({0.25f})});
+  auto selector = std::make_shared<ChannelSelector>();
+  selector->setChildren({merger});
+
+  std::vector<std::string> events;
+  SoundScene rig({destination({selector})});
+  rig.ctx.addNodeFieldWriteListener(selector.get(), [&](const FieldAddress &field) {
+    if (field.field == "channelCount") events.emplace_back("Selector");
+  });
+  rig.ctx.addNodeFieldWriteListener(merger.get(), [&](const FieldAddress &field) {
+    if (field.field == "channelCount") events.emplace_back("Merger");
+  });
+  rig.stereo(16);
+  rig.ctx.tick(0.125);
+  CHECK(events == std::vector<std::string>{"Selector", "Merger"});
 }
 
 TEST_CASE("ChannelSelector uses the configured width and Web Audio mix rules") {

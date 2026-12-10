@@ -36,7 +36,9 @@ static int failures = 0;
 
 static const char *kTexture =
     "<PixelTexture containerField='texture' "
-    "image='2 2 3 0xFF0000 0x00FF00 0x0000FF 0xFFFF00'/>";
+    "image='2 2 3 0xFF0000 0x00FF00 0x0000FF 0xFFFF00'>"
+    "<TextureProperties magnificationFilter='NEAREST_PIXEL' minificationFilter='NEAREST_PIXEL'/>"
+    "</PixelTexture>";
 
 static Framebuffer render(const std::string &projector, const std::string &material,
                           const std::string &extra = "") {
@@ -56,11 +58,10 @@ static Framebuffer render(const std::string &projector, const std::string &mater
   return renderScene(session->context(), session->extractor(), opt);
 }
 
-// The hue a pixel adds over the unlit plane (the corner pixel, which the PBR
-// program's constant ambient floor keeps above black): R, G, B, Y, or '.'
-// when it adds nothing ('?' otherwise).
+// The dominant hue of a pixel: R, G, B, Y, or '.' for a dark pixel
+// ('?' otherwise). The nearest filter isolates the projector's UV mapping.
 static char hue(const Framebuffer &fb, int x, int y) {
-  const g::vec3 c = fb.colorAt(x, y).xyz() - fb.colorAt(1, 1).xyz();
+  const g::vec3 c = fb.colorAt(x, y).xyz();
   const float peak = std::max({c.x, c.y, c.z});
   if (peak < 0.05f) return '.';
   const g::vec3 n = c * (1.0f / peak);

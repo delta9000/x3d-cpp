@@ -1,0 +1,7 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Modern.result", "8"], ["Legacy.result", "14"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

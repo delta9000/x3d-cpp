@@ -66,8 +66,7 @@ struct VolumeStyle {
   enum class WeightFunction { Constant, Alpha1, Alpha2, OneMinusAlpha1, OneMinusAlpha2, Table };
 
   Kind kind = Kind::OpacityMap;
-  /// X3DComposableVolumeRenderStyleNode.enabled (ProjectionVolumeStyle has
-  /// one too). A disabled style is treated as absent.
+  /// X3DVolumeRenderStyleNode.enabled (§41.3.3).
   bool enabled = true;
   /// surfaceNormals (Cartoon, EdgeEnhancement, SilhouetteEnhancement, Shaded,
   /// ToneMapped): a 3D texture whose RGB is the normal's XYZ.
@@ -143,6 +142,11 @@ struct VolumeDesc {
   std::vector<float> surfaceValues;
   // SegmentedVolumeData
   std::vector<bool> segmentEnabled;
+
+  /// A disabled top-level VolumeData style suppresses the volume (§41.3.3).
+  bool volumeStyleEnabled() const {
+    return kind != Kind::Volume || styles.empty() || styles.front().enabled;
+  }
 
   /// SegmentedVolumeData: whether segment `id` is drawn (TRUE beyond the list).
   bool segmentOn(int id) const {

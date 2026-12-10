@@ -1720,7 +1720,7 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
 
 // Emit a row-major (rows x cols) position grid as a triangle mesh with
 // per-vertex normals from central differences and unit-square texcoords. The
-// cell winding/normal is (du x dv), matching the emitted vertex order.
+// cell winding follows (du x dv). ccw controls the front face and normal.
 void emitSurfaceGrid(MeshData &m, const std::vector<SFVec3f> &grid, int rows,
                      int cols) {
   if (rows < 2 || cols < 2 || (int)grid.size() < rows * cols) return;
@@ -1739,7 +1739,12 @@ void emitSurfaceGrid(MeshData &m, const std::vector<SFVec3f> &grid, int rows,
       SFVec3f nrm{du.y * dv.z - du.z * dv.y, du.z * dv.x - du.x * dv.z,
                   du.x * dv.y - du.y * dv.x};
       const float l = std::sqrt(nrm.x * nrm.x + nrm.y * nrm.y + nrm.z * nrm.z);
-      if (l > 1e-20f) { nrm.x /= l; nrm.y /= l; nrm.z /= l; }
+      if (l > 1e-20f) {
+        const float scale = (m.ccw ? 1.0f : -1.0f) / l;
+        nrm.x *= scale;
+        nrm.y *= scale;
+        nrm.z *= scale;
+      }
       normals[(std::size_t)r * cols + c] = nrm;
     }
   auto push = [&](int r, int c) {

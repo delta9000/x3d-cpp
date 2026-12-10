@@ -50,7 +50,7 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 | ParticleSystem field | Behaviour |
 |---|---|
 | `enabled` | FALSE removes every particle; TRUE again restarts the system (ExplosionEmitter fires again) |
-| `isActive` | TRUE while `enabled` and an emitter is present |
+| `isActive` | TRUE while enabled with an emitter. A one-shot explosion becomes inactive when its last particle expires unless creation is suspended. |
 | `createParticles` | FALSE stops births; live particles keep ageing and moving |
 | `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20 |
 | `particleLifetime`, `lifetimeVariation` | A particle's lifetime is `particleLifetime · (1 + lifetimeVariation · U(−1, 1))`; it dies when its age reaches it |
@@ -62,9 +62,10 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 | `geometryType`, `geometry` | How the renderer expands particles (`particleMesh`); `geometry` is the template for GEOMETRY |
 
 Emitters other than ExplosionEmitter emit `maxParticles / particleLifetime`
-particles per second, with the fraction carried to the next step and each new
-particle pre-aged by its position within the step. An emitter whose `on` is
-FALSE emits nothing.
+particles per second, with the fraction carried to the next step. Births are
+spread over the step. Each particle starts at the sampled emitter position
+and integrates physics from its birth time to the frame time. An emitter
+whose `on` is FALSE emits nothing.
 
 | Emitter | Birth position and direction |
 |---|---|
@@ -73,7 +74,7 @@ FALSE emits nothing.
 | ExplosionEmitter | `position`, uniformly random directions; `maxParticles` at once, once until the system restarts |
 | PolylineEmitter | A uniformly random point on the polyline of `coord` and `coordIndex` (the points in order without an index; the origin without coordinates); `direction`, random when zero |
 | SurfaceEmitter | An area-weighted random point on `surface`, moving along the interpolated normal; a surface that is not `solid` emits from a random side |
-| VolumeEmitter | A random point inside the closed mesh of `coord` and `coordIndex`; `direction` (random when zero), reflected to point inward when `internal` is TRUE and outward when FALSE |
+| VolumeEmitter | A random point on the closed mesh of `coord` and `coordIndex`; `direction` (random when zero), reflected to point inward when `internal` is TRUE and outward when FALSE |
 
 Every emitter's `speed`, `mass` and `surfaceArea` are scaled per particle by
 `1 + variation · U(−1, 1)`.

@@ -57,9 +57,12 @@ endif()
 # scenario, printed as events, field changes and render-feed snapshots.
 # scripts/scene_suite.py drives it over tests/scenes/.
 add_executable(x3d_scene_run
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
 target_include_directories(x3d_scene_run PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
 target_link_libraries(x3d_scene_run PRIVATE x3d_cpp::sdk)
 if(TARGET x3d_ecmascript_backend)
     target_link_libraries(x3d_scene_run PRIVATE x3d_ecmascript_backend)

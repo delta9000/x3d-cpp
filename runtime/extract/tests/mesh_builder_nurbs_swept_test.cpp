@@ -86,10 +86,20 @@ TEST_CASE("nurbs_swung_line_profile_around_circle_revolves") {
   CHECK(mesh.hasNormals);
   CHECK(!mesh.positions.empty());
   for (const auto& p : mesh.positions) {
-    // Radius of the revolved frustum is linear in z: r(z) = 1 + z/3.
-    CHECK(std::fabs(std::sqrt(p.x * p.x + p.y * p.y) - (1.0f + p.z / 3.0f)) < 1e-3f);
-    CHECK(p.z >= -1e-4f);
-    CHECK(p.z <= 3.0f + 1e-4f);
+    // Radius of the revolved frustum is linear in Y: r(y) = 1 + y/3.
+    CHECK(std::fabs(std::hypot(p.x, p.z) - (1.0f + p.y / 3.0f)) < 1e-3f);
+    CHECK(p.y >= -1e-4f);
+    CHECK(p.y <= 3.0f + 1e-4f);
+  }
+
+  setF(swung, "ccw", std::any(false));
+  const auto reversed = buildLocalMesh(swung.get(), geo::builtinProjection());
+  REQUIRE(reversed.normals.size() == mesh.normals.size());
+  CHECK_FALSE(reversed.ccw);
+  for (std::size_t i = 0; i < mesh.normals.size(); ++i) {
+    CHECK(reversed.normals[i].x == -mesh.normals[i].x);
+    CHECK(reversed.normals[i].y == -mesh.normals[i].y);
+    CHECK(reversed.normals[i].z == -mesh.normals[i].z);
   }
 }
 
@@ -132,7 +142,7 @@ TEST_CASE("nurbs_swept_swung_bounds") {
   CHECK(std::fabs(sb.min.z + 2.0f) < 1e-4f);
   CHECK(std::fabs(sb.max.z - 7.0f) < 1e-4f);
 
-  // Swung: the frustum r(z)=1+z/3, z 0..3 -> x/y in [-2,2], z in [0,3].
+  // Swung: the frustum r(y)=1+y/3, y 0..3 -> x/z in [-2,2], y in [0,3].
   auto profile = createX3DNode("NurbsCurve2D");
   setF(profile, "controlPoint", std::any(std::vector<SFVec2d>{{1, 0}, {2, 3}}));
   setF(profile, "order", std::any(SFInt32{2}));
@@ -144,6 +154,8 @@ TEST_CASE("nurbs_swept_swung_bounds") {
   CHECK(!wb.empty);
   CHECK(std::fabs(wb.min.x + 2.0f) < 1e-4f);
   CHECK(std::fabs(wb.max.x - 2.0f) < 1e-4f);
-  CHECK(std::fabs(wb.min.z - 0.0f) < 1e-4f);
-  CHECK(std::fabs(wb.max.z - 3.0f) < 1e-4f);
+  CHECK(std::fabs(wb.min.y) < 1e-4f);
+  CHECK(std::fabs(wb.max.y - 3.0f) < 1e-4f);
+  CHECK(std::fabs(wb.min.z + 2.0f) < 1e-4f);
+  CHECK(std::fabs(wb.max.z - 2.0f) < 1e-4f);
 }

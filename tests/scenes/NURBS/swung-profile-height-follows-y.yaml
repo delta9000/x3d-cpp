@@ -1,0 +1,17 @@
+title: A swung surface follows the trajectory in XZ while its profile rises in Y
+component: NURBS
+spec:
+  - "§27.4.11 NurbsSwungSurface"
+covers: [NurbsSwungSurface]
+run: {fps: 10, duration: 0.1}
+expect:
+  - feed: items.Swing.boundsMax
+    at: 0
+    equals: [2, 3, 2]
+    tol: 1e-5
+    why: "§27.4.11 puts the trajectory in XZ. The profile reaches Y=3 with radius 2 and the trajectory has endpoints along +X and +Z."
+  - feed: items.Swing.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-5
+    why: "§27.4.11 places the endpoints of this profile and trajectory on the principal axes."

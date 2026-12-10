@@ -38,12 +38,19 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/time.py` | The TimeSensor model, clause 8 |
 | `tests/spec_models/pointing.py` | Clause 20 models, with the ray and Box arithmetic they share |
 | `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
+| `tests/spec_models/hanim.py` | Humanoid and joint transforms, segment displacements, and motion playback, clause 26 |
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
+| `tests/spec_models/texture_formats.py` | PNG channel and opacity semantics, clauses 18 and 34 |
+| `tests/spec_models/shader_programs.py` | ProgramShader sources and fallback, clause 31 |
+| `tests/spec_models/transparency.py` | The LayeredTransparency pixel model, clauses 12 and 17 |
+
+| `tests/spec_models/pbr.py` | The PhysicallyLitFace pixel model, §12.3.4, §12.4.2, §12.4.6 and §17.2.2 |
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
 | `tests/spec_models/geometry3d.py` | The clause 13 models (IndexedFaceSet, ElevationGrid, Extrusion, Box, Cone, Cylinder, Sphere), with the solids, spines and SCP arithmetic they use |
 | `tests/spec_models/geometry2d.py` | The clause 14 models |
+| `tests/spec_models/nurbs_surfaces.py` | Curve, patch, trim, sweep and swing meshes in clause 27 |
 | `tests/spec_models/cad.py` | The clause 32 quad set models |
 | `tests/spec_models/keys.py` | Clause 21 models |
 | `tests/spec_models/envsensors.py` | Clause 22 models |
@@ -53,10 +60,20 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/navigation.py` | Navigation nodes that respond to the viewer, clause 23 |
 | `tests/spec_models/core.py` | Core metadata nodes, clause 7 |
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
-| `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and the six joints, with the clock plans they share |
+| `tests/spec_models/particles.py` | Particle emission, lifecycle, physics and color ramp models, clause 40 |
+| `tests/spec_models/curved_shading.py` | SpherePixels, CylinderPixels, ConePixels, and CreasePixels |
+| `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and automatic sleeping, the six joints and hinge stops, and collision reporting |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
+| `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
+| `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
+| `tests/spec_models/text.py` | Text bounds and redraws, clause 15 |
+| `tests/spec_models/dis.py` | DIS network role states and local EspduTransform geometry, clause 28 |
+| `tests/spec_models/volume.py` | Volume, isosurface and segment placement bounds and visibility |
+| `tests/spec_models/volume_pixels.py` | Opacity, segment, contour and normal texture pixel models, clause 41 |
 | `scripts/spec_oracle.py` | The commands below |
+| `tests/spec_models/sound.py` | AudioClip playback and sound graph activation, clauses 8 and 16 |
 | `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
+| `tests/spec_models/texture_descriptors.py` | MultiTexture stages, generated coordinates, projectors and composed cube faces, clauses 18, 34 and 42 |
 | `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
 
 ## Commands
@@ -147,6 +164,12 @@ larger bound (ProximitySensor's interpolated enter and exit times). Strings
 compare exactly. Rotations compare as rotation matrices, since axis-angle is
 not unique.
 
+Behaviour models can request render-feed and mesh snapshots at selected
+ticks. Each frame predicate names the placement and the rule that decides an
+observed property. A predicate can leave the observation open, for example
+when a steady particle emitter has no samples and its clause gives no
+minimum birth rate.
+
 ## What a run reports
 
 ```text
@@ -178,6 +201,22 @@ demands an event where a rule forbids one. A rule whose falsified predictions
 still pass cannot fail, and the self-check reports it. A rule that only allows
 events (`may`) is reported as unable to fail when no generated case sent one.
 
+### HAnim
+
+`HAnimRig` follows a humanoid with two nested joints, a skeletal segment,
+and a landmark outside the joint hierarchy. It compares the local
+deformed bounds of a triangle, the world bounds after the pose, and the
+positions of the segment and the landmark. A coordinate edit and two
+overlapping displacers with signed weights exercise base-coordinate
+changes during animation.
+
+`HAnimMotion` checks frame count and indexed translation channels in two
+named joints. It varies the node and humanoid enable flags, channel
+masking, frame direction, looping, and stepping a paused motion with
+`next` or `previous`. It checks the published elapsed time when a new
+automatic frame is displayed. The standard defines the elapsed value
+and leaves event frequency unspecified.
+
 ## Geometry models
 
 A geometry model predicts the mesh a host receives for one geometry node
@@ -192,14 +231,55 @@ one tick with `at 0 mesh`, and the runner dumps every item's streams
 | A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
 | Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
 | Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
-| Surfaces | For Cone, Cylinder, Sphere, Disk2D and ArcClose2D, whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
-| Curves | For Arc2D, Circle2D and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
+| Surfaces | For curved primitives and parametric surfaces whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Curves | For Arc2D, Circle2D, NurbsCurve and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
 | Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
 Each matched triangle counts once, and each compared corner value once. A
 geometry difference is reported with the one-Shape scene of its case
 (`--repro`); the configuration is not shrunk.
+
+### NURBS curves and surfaces
+
+`NurbsCurve` and `NurbsPatchSurface` compare rational splines with authored
+knots and premultiplied weights (the `NRB-4` reading). They choose control
+points so that the X
+coordinate recovers the normalized curve parameter. Patches also recover
+the V parameter from Y, which lets the model compare generated positions,
+normals and UVs at whatever parameters the tessellator chose. The cases
+vary the signs of the tessellation hints and check coverage of the curve or
+surface domain.
+
+`NurbsTrimmedSurface` adds a counterclockwise rectangular boundary and a
+nested clockwise hole. It checks that the emitted triangles stay within
+the outer boundary and that none cross the hole's interior. It also checks
+the untrimmed case with the same rules as a patch.
+
+`NurbsSweptSurface` traces a linear section along a straight trajectory.
+Its frame uses the world-up direction for the straight +X cases. The
+clause describes the plane and path and leaves the roll about the tangent
+unspecified. `NurbsSwungSurface` scales an XZ trajectory by the profile's
+radius at each Y height. The model reads the profile components as radius
+and height. Both models predict front-facing normals and check `solid`.
+The clauses and findings record the readings for normals and local frames.
+
+
+## Sound models
+
+`AudioClipTimeline` generates a single-channel uncompressed PCM wave at
+8 kHz. It checks the unpitched duration event, pitch acceptance while
+inactive and rejection during playback, finite and looping cycles, explicit
+stop, and pause and resume transitions. `AudioGraphActivation` checks timed
+oscillator activation and routing to a processor and terminal destination.
+Both enable the offline audio backend in the runner.
+
+Four Sound scenes sample the audio graph with the same backend.
+They check the focus-based Sound ellipsoid, the three SpatialSound distance
+equations, the recommended one-voice priority algorithm, and a ChannelSelector
+feeding an enabled or disabled AudioDestination. The scenes use mono PCM
+inputs and a ChannelMerger to construct separate channels. They exercise
+basic gain and routing with stationary 8 kHz blocks. See [Scene suite](scene-suite.md).
 
 ## Pixel models
 
@@ -211,7 +291,10 @@ PPM. The [CPU rasterizer](examples/cpu-raster.md) is the reference renderer
 ([ADR-0027](../explanation/decisions/0027-reference-lighting-evaluator.md)) and
 the gate runs against it. The [GL renderer](examples/poc-renderer.md) is
 checked with the same cases under software GL and gives the same counts:
-LitFace and LayoutRectangles at the same tolerance, TexturedFace with `--tolerance 1.52`.
+LitFace and LayoutRectangles use the CPU tolerance. TexturedFace and
+PhysicallyLitFace use `--tolerance 1.52`. LayeredTransparency uses
+`--tolerance 2.02` to allow rounding across two successive blends in an
+8-bit framebuffer.
 
 A pixel differs when it is more than 1.02 8-bit steps from the predicted
 colour: the rounding to 8 bits plus single-precision arithmetic. `--tolerance
@@ -229,7 +312,7 @@ ok   LayoutRectangles: 39684 pixels checked (2104 under a stated reading), 791 l
 
 | Step | Rule |
 |---|---|
-| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; up to 24 sampled pixels of a 64 x 64 image |
+| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; a model-selected set of pixels in a 64 x 64 image |
 | Prediction | A colour per sampled pixel, or none where the clause gives no single colour |
 | Comparison | In 8-bit steps per channel after saturating at 1. A pixel differs when a channel is more than 1.02 steps from the prediction (quantisation and single-precision rounding) |
 | Rule credit | A pixel checks a rule when the model with that rule falsified predicts a colour more than 2.5 steps away |
@@ -315,6 +398,95 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 | No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
 | Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
 
+### LayeredTransparency
+
+Five partially overlapping planar quads sit at distinct view depths. The
+scene shuffles their declaration order and varies opacity, diffuse texture
+alpha, constant vertex RGBA and MASK cutoff. The quads have constant lit
+colour under a facing DirectionalLight.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `material-opacity`, `vertex-alpha`, `texture-alpha` | §12.4.5, §17.2.2.3 | The alpha supplied by Material or ColorRGBA, multiplied by diffuse texture alpha |
+| `opaque-alpha`, `mask-cutoff`, `mask-equality`, `mask-opaque`, `blend-alpha` | §12.4.2 | OPAQUE coverage, MASK coverage below and at cutoff, and BLEND source weights |
+| `blend-depth`, `blend-occlusion` | §12.4.2 | The reading recorded in finding `ALPHA-BLEND-LAYER-ORDER`. Visible BLEND quads compose from farthest to nearest and an opaque fragment occludes BLEND fragments behind it. |
+
+The generated cases use explicit alpha modes and distinct depths.
+
+### ClipPlanes, ScopedFog and AuthoredFogDepth
+
+`ClipPlanes` predicts unlit rectangles clipped by two translated and nested
+planes using §11.2.4.2–§11.2.4.4 and §11.4.1. It samples the intersection,
+a disabled plane and a sibling rectangle outside the clip scope. It reads
+the normal as pointing into the retained half-space. Samples stay clear of
+plane boundaries. Clipping the background lies outside the model's coverage.
+
+`ScopedFog` uses §24.2.2.3–§24.2.2.5, §24.4.4 and §17.2.2.3 Table 17.5 for
+the choice of local or global fog and a distance-based colour blend. It
+checks a nested `LocalFog` in a uniformly scaled hierarchy, linear and
+exponential fog, and the untinted background with global fog inactive.
+Background pixels under active global fog are left open because the
+distance formula gives no depth for the background. Under the stated reading,
+an enabled local node with zero range produces a clear volume and a local
+node with `enabled FALSE` permits outer fog to contribute.
+
+`AuthoredFogDepth` samples the barycentric interpolation of authored depths
+on an orthographic triangle. It checks the padding and truncation of
+`FogCoordinate.depth` under §24.4.3 and uses the stated reading that the
+normalized depth gives the amount of fog colour directly.
+
+The OpenGL smoke test is `x3d_poc_spec_clip_fog_pixels_gl`.
+
+### PhysicallyLitFace
+
+One IndexedFaceSet quad with PhysicalMaterial and explicit texture tangents,
+viewed through a perspective camera. The quad is illuminated by one white
+DirectionalLight or by its emission alone. Each texture is a one-texel
+PixelTexture, which gives the same sample throughout the quad. The model
+uses the reference consumers' sRGB workflow for base and emissive texture
+RGB and for the output colour.
+
+| Rules | Clauses | Decide |
+|---|---|---|
+| `base-colour`, `base-texture`, `base-fallback` | §12.4.6, §17.2.2.6 | Material colour, base texture priority, and Appearance texture fallback |
+| `metallic`, `metallic-blue`, `roughness`, `roughness-green` | §12.4.6, §17.2.2.6 | Factors and texture channels for metallic and roughness |
+| `normal`, `normal-scale`, `normal-alpha` | §12.3.4 | Tangent-space normal, its strength, and independence from alpha |
+| `occlusion-red`, `occlusion-strength` | §12.4.6, §17.2.2.3 | Occlusion channel and mix |
+| `emissive`, `emissive-alpha` | §12.3.4 | Emissive texture RGB and independence from alpha |
+| `base-alpha`, `transparency`, `opaque`, `mask-cutoff`, `mask-opacity`, `blend` | §12.4.2, §12.4.6 | Base texture opacity, MASK cutoff and surviving coverage, and compositing |
+
+| Reading | Taken |
+|---|---|
+| `brdf` | X3D's physical lighting uses a height-correlated Smith visibility with GGX distribution and Schlick Fresnel. X3D's diffuse BRDF input already carries 0.96 dielectric attenuation at normal incidence. |
+| `occlusion-scope` | Occlusion scales the sum of all light contributions, following §17.2.2.6. The emission term is added afterward. |
+
+Pixels with fractional alpha under AUTO are left open. The test varies
+effective roughness from about 0.56 to 1 to keep the brightest highlights
+below saturation while checking BLEND. CTest `x3d_poc_spec_pbr_pixels_gl`
+checks the model under software GL. [glTF 2.0 Appendix B](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#appendix-b-brdf-implementation) describes the BRDF.
+
+### Texture descriptors
+
+Four models use a quad and texture samples with known byte colours.
+
+| Model | Clauses | Predictions |
+|---|---|---|
+| MultiTextureStages | §18.4.3, §18.4.5 | ADD followed by default MODULATE; both stages share one TextureCoordinate and apply different transforms |
+| GeneratedTextureCoordinates | §18.4.8 | SPHERE, SPHERE-LOCAL, CAMERASPACENORMAL, CAMERASPACEPOSITION, COORD and COORD-EYE on a translated quad with a rolled camera |
+| ProjectedTexture | §42.3.1, §42.4.1, §42.4.2 | Perspective and parallel bounds, near and far distance, scoping, enabled state and perspective up vector |
+| CubeMapOrientation | §34.2.4, §34.2.5 | An authored three-dimensional direction selects one of six solid cube faces |
+
+The parallel projector reads `fieldOfView` as minimum X, minimum Y,
+maximum X and maximum Y in its frame. The cube model verifies horizontal
+faces under the Background panorama convention. The horizontal axis
+lines in Figure 34.1 suggest a different assignment. See
+`TEX-PARALLEL-PROJECTOR-BOUNDS` and `TEX-CUBE-HORIZONTAL-FACE-READING`.
+
+Nearest samples very close to a texel boundary are left open. The
+projector samples use square images and a direction along negative Z.
+Cube images are solid to isolate face selection. The generated-coordinate
+cases cover flat normals and the six modes listed above.
+
 ### LayoutRectangles
 
 One to three `LayoutLayer` nodes in a `LayerSet`, each with up to two nested
@@ -340,7 +512,125 @@ image so every pixel has a predicted colour.
 | No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
 | Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
 
+### Curved geometry and crease shading
+
+`SpherePixels`, `CylinderPixels`, and `ConePixels` intersect orthographic rays
+with the mathematical surfaces in §13.3.2, §13.3.3, and §13.3.7. Each scene
+turns the primitive to expose different surfaces. The model compares cap and
+side visibility, the negative-Z texture seam, the wrap direction, and upright
+cap textures. A steady ambient contribution makes texture changes visible.
+A weaker directional contribution checks the diffuse dot product (§17.2.2.5)
+and keeps the error from tessellating the curved surface small.
+
+| Reading | Taken |
+|---|---|
+| `smooth-normal` | Shade the curved side with the analytic surface normal. |
+| `height-texture`, `latitude` | Increase T linearly with height on cylinder and cone sides and with latitude on the sphere. |
+| `smooth` | On two equal quads sharing a smooth edge, average their normals at the edge and interpolate to the outer corners. |
+
+The model leaves pixels near a silhouette, part boundary, texture transition,
+pole, or apex open where a tessellation can change the sampled surface or
+texel. It compares the visible sides of the seam away from those transition
+pixels. `CreasePixels` exercises `IndexedFaceSet.creaseAngle` on either side of
+the angle between its two faces (§11.2.3).
+
+### PngTextureFormats
+
+One generated PNG is sampled as an ImageTexture and as a face of a
+ComposedCubeMapTexture. The model checks grayscale and RGB, with and without
+alpha channels or transparency keys, and grayscale and chromatic palettes
+with and without transparency tables. It compares the resulting colour
+over a known background. The generated images have one texel, so the
+comparisons isolate channel and opacity semantics in §18.2.2 and §34.2.3.
+JPEG, video and other image formats need separate fixtures.
+
+### ShaderProgramSources
+
+Two ProgramShader shapes combine separate vertex and fragment stages. Each
+uses a relative text file for one stage and an inline URL for the other.
+The third shape has invalid fragment source and displays its fallback
+material. The model checks pixels for stage assembly, source forms,
+custom field uniform binding, texture sampling by the shader and fallback
+(§31.4.6, §31.4.8, §31.2.2.5, §18.2.5, §31.2.3.2, §31.2.2.6).
+The GL run also submits the supplied vertex program to a shader compiler.
+
+A model that needs files provides their names and bytes through `files()`.
+Each case writes those files beside the generated scene. Reproductions
+include the resources for the scene that remains after shrinking.
+
 ## Models
+
+### Statements and name scope
+
+`ExternalPrototype` checks the observable field value of a loaded
+`ExternProtoDeclare` by routing through its interface. A URL without a
+fragment selects the library's first definition. A named fragment selects
+that PROTO, and a missing first file falls through to the next URL
+(§4.4.5.2–§4.4.5.3). The observation begins after three runner ticks under
+the local loading reading. A value authored on the instance overrides the
+implementation default.
+
+`InlineLengthUnit` detects where a viewer-space pointer ray meets a box
+inside an Inline. It checks translation in metres when no unit is
+overridden and scales the translation by the Inline's own length conversion
+factor when a UNIT is present (§4.3.6, §7.2.5.5).
+
+`AnchorFragment` clicks a box inside an Anchor and checks the binding state
+after the press and release. It checks an empty URL, a same-scene Viewpoint
+fragment and a Viewpoint with the same DEF hidden inside a prototype
+(§9.4.1, §4.4.7). The activation uses the runner's pointer and button input.
+The validation suite checks the PROFILE and COMPONENT declarations at the
+document boundary (§7.2.5.2–§7.2.5.4).
+
+### Physics stops, sleeping and contact
+
+`DoubleAxisHingeStops` sends a torque-free turn toward symmetric stops on
+the joint's first axis. The hard constraint case measures the angle limit
+and checks resting at bounce 0 and the stated full-reflection reading at
+bounce 1 (§37.4.8). A soft collection also exercises unconstrained rotation
+with positive `constantForceMix` (§37.4.11). The model leaves the motion at
+and after a soft stop open because the clause gives no numerical response.
+
+`CollisionActivity` moves a sphere into a fixed sphere in a
+`CollisionSpace`, then observes the sensor's active state and its one
+anonymous `Contact` node. The model checks both states after a presentation
+frame and uses a separated pair as its control (§37.4.5–§37.4.7).
+
+`AutoDisableMotion` checks speed before and after the quiet interval and
+checks cases above the linear speed threshold. It uses the stated reading
+that both autoDisable switches must be enabled and the speeds must remain
+under their limits through the interval (§37.4.10–§37.4.11).
+### DIS modes and local transforms
+
+The four PDU mode models drive each of the three network modes with both
+intervals set to zero. They observe the stored flags and the events sent
+on transitions (§28.2.3). Initialization is checked at the end of the
+first tick. An unchanged flag may be published again. The models use no
+network messages, so the sensor stays inactive.
+
+`EspduPose` uses a pointer ray to verify the position of a box before and
+after a local write to a standalone `EspduTransform.translation`
+(§28.3.3). Incoming PDU state, timestamps and dead-reckoning trajectories
+are exercised by the DIS C++ suite using a simulated transport.
+
+### Volume placement and rendering
+
+`VolumePlacement`, `IsoSurfacePlacement` and `SegmentedPlacement`
+compare the local box centred on the origin with the world bounds under a
+scaled and translated parent. They repeat the observation after resizing,
+hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
+
+`VolumeOpacity` compares the endpoints of a two-texel transfer function,
+a transparent transfer function, and disabled top-level styles
+(§41.3.3, §41.4.7). `VolumeSegments` exercises the render style selected
+by the voxel's segment and checks default and explicit segment masks
+(§41.4.9). `IsoContour` checks a single isovalue crossing a ramp and the
+absence of a surface outside the data range or below the configured
+gradient tolerance (§41.4.6). `VolumeNormals` uses a directional light
+with the tone mapping equation to check the RGB to XYZ mapping, ignored
+alpha and fallback on insufficient components. The signed encoding is
+a stated reading (§41.2.2.2.2, §41.4.12). The software OpenGL smoke test
+is `x3d_poc_spec_volume_pixels_gl`.
 
 | Module | Nodes | Clauses |
 |---|---|---|
@@ -349,6 +639,8 @@ image so every pixel has a predicted colour.
 | `interpolation.py` | EaseInEaseOut | §19.4.4 |
 | `event_utilities.py` | BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger, TimeTrigger, BooleanSequencer, IntegerSequencer | §30.2.4, §30.3.1, §30.4 |
 | `time.py` | TimeSensor | §8.2.4, §8.4.1 |
+| `text.py` | Text and FontStyle. A second Text supplies natural line dimensions. The model checks lengths, spacing, axis directions, justified bounds, and initial and redraw events after a string write and FontStyle replacement. | §15.2.2.3, §15.4.1, §15.4.2 |
+| `particles.py` | Particles. Checks enable and restart, lifetimes, creation pauses, origin and direction of sampled births, force, wind, bounds and HSV ramps through captured frames. | §40.2.3 to §40.2.5, §40.3.1, §40.4.1 to §40.4.10 |
 | `timepause.py` | TimeSensorPause: a TimeSensor, looping or not, paused and resumed by `set_pauseTime` and `set_resumeTime` to times now, ahead or past | §8.2.4.2, §8.2.4.4, §8.4.1 |
 | `picking.py` | LinePickSensor (GEOMETRY): one segment in a moved, turned and scaled Transform, three Box targets, sortOrder CLOSEST, ALL and ALL_SORTED, targets and segment moved at run time | §38.2.2, §38.2.3, §38.3.2, §38.4.1 |
 | `picking.py` | PointPickSensor, PrimitivePickSensor (Box, Sphere, Cylinder, Cone) and VolumePickSensor (convex Box or octahedron), in a moved, turned and scaled Transform, with PickableGroup (`pickable`, `objectType`, `matchCriterion`), `enabled` and moved targets | §38.2.2, §38.2.3, §38.3.1, §38.3.2, §38.4.2 to §38.4.5 |
@@ -366,6 +658,7 @@ image so every pixel has a predicted colour.
 | `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime`. LayerBinding: two Layers of a LayerSet, each with two viewpoints and a Fog | §7.2.2, §23.3.1, §24.2.1, §35.2.3 |
 | `cascade.py` | EventCascade: random ROUTE networks, loops and repeated routes among BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger and TimeTrigger nodes; every order a cascade allows | §4.4.8.2 to §4.4.8.5 |
 | `scripting.py` | ScriptEvents: an ECMAScript Script's initialize(), prepareEvents(), input functions, eventsProcessed() and directOutput set and read on an IntegerTrigger | §29.2.3 to §29.2.6, §29.2.9 |
+| `scripting.py` | ScriptNodeElements: merged translation component assignments and indexed child replacement through a direct-output Script | §29.2.6 |
 | `navigation.py` | LodLevels: LOD `level_changed` for viewer poses in a moved, turned and scaled Transform, with fewer or more levels than ranges. FlyNavigation: travel by `nav-move` and `nav-key` under a NavigationInfo's type list and speed, from a Viewpoint in a moved, turned and scaled Transform, read from a ProximitySensor around the world. CollisionEvents: Collision `isActive` and `collideTime` as FLY carries the avatar into a box ahead, with the avatar colliding at load, nested, disabled and proxy Collision nodes, a box outside any Collision in the way, and a box it passes beside. ViewpointTransition: the path a ProximitySensor sees when a second Viewpoint is bound, under each `transitionType` (with unknown and empty lists) and `transitionTime`, `jump` TRUE and FALSE, `transitionComplete`, and the `enterTime` of a jump into a small sensor | §22.4.1, §23.3.1, §23.4.2, §23.4.3, §23.4.4 |
 | `core.py` | MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger: `value` in a MetadataSet on a WorldInfo, set directly and by a ROUTE | §4.4.2.2, §7.2.4.3 |
 | `geospatial.py` | GeoPositionInterpolator in GD (either axis order, longitudes in -180..180 or 0..360), UTM (either order, both hemispheres), GC and WM frames, on all 23 ellipsoids, with and without a GeoOrigin in another frame: `geovalue_changed` and `value_changed` | §19.2.2, §19.3.1, §25.2.2 to §25.2.5, §25.3.6, §25.3.7 |
@@ -388,6 +681,8 @@ image so every pixel has a predicted colour.
 |---|---|---|
 | Spline interpolators | `closed` | A closed spline wraps the lengths of the key intervals round its ends, not the key values |
 | Spline interpolators | `clamp-low`, `clamp-high` | A fraction outside the keys gives the nearest end value, as §19.2.2 states for linear interpolators |
+| Text | `max-extent` | After per-line length, a single factor fits the longest string along the major axis and compresses all strings proportionally (finding `TEXT-MAX-EXTENT-SCALE`) |
+| Particles | `burst-clock`, `wind-pressure` | The first frame after enabling shows the initial burst. Constant wind acceleration uses base-ten pressure times surface area divided by mass and caps at wind speed (finding `PARTICLE-MODEL-READINGS`). |
 | EaseInEaseOut | `domain` | The eased fraction of a key interval is mapped back onto that interval (finding `INTERP-EASE-DOMAIN`) |
 | Sequencers | `past-last-repeated` | A fraction past a repeated last key selects the last key value (finding `SEQ-PAST-REPEATED-LAST-KEY`) |
 | Sequencers | `last-repeated` | A fraction equal to a repeated last key selects the first or the last value given for it |
@@ -507,6 +802,8 @@ image so every pixel has a predicted colour.
 |---|---|
 | Linear and spline interpolators | Key and key value counts that do not correspond; a fraction in the same tick as a new key list |
 | OrientationInterpolator | Key orientations within 0.2 rad of a half turn apart, which have no shortest path |
+| Text | Natural glyph metrics, the vertical origin offset for horizontal minor FIRST, script- or language-specific shaping, and whether non-default lengths or maxExtent produce bounds events |
+| Particles | The specific random samples, steady emission counts and timing, the exact expiry frame, and activity transition timing when a steady emitter is switched off. Sample predicates open when no particle is observable. |
 | ColorInterpolator | Key colours with hues more than 0.4 of the circle apart |
 | NormalInterpolator | Key normals more than about 143 degrees apart |
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |

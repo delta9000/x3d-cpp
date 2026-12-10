@@ -751,12 +751,14 @@ void ClassicVrmlReader::applyNodeField(
 bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
                                        const FieldInfo &f) {
   std::string wire;
+  auto append = [&](const VrmlToken &token) {
+    if (!wire.empty()) wire += ' ';
+    wire += token.isString && token.text.empty() ? "\"\"" : token.text;
+  };
   if (tok.peek().isPunct('[')) {
     tok.next();
     while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-      if (!wire.empty())
-        wire += ' ';
-      wire += tok.next().text;
+      append(tok.next());
     }
     if (tok.peek().isPunct(']'))
       tok.next();
@@ -764,7 +766,7 @@ bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
     // A missing value must not eat the node's closing brace.
     if (tok.atEnd() || tok.peek().isPunct('}') || tok.peek().isPunct(']'))
       return false;
-    wire = tok.next().text;
+    append(tok.next());
   }
   return build::applyField(node, f.x3dName, wire);
 }

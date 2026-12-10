@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,6 +20,8 @@
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
+
+enum class Profile;
 
 /**
  * @brief The root <Scene> of an X3D document.
@@ -139,6 +142,11 @@ public:
   // IMPORT / EXPORT statements.
   std::vector<Import> imports;
   std::vector<Export> exports;
+
+  // Source declarations remain available when an Inline resolver returns only
+  // its Scene. A scene built through the API may have no source declarations.
+  std::optional<Profile> sourceProfile;
+  std::vector<Component> sourceComponents;
 
   // Snapshot of UNIT declarations in this Scene's source document. Empty means
   // no UNIT was authored there. Writers continue to serialize X3DDocument::head.

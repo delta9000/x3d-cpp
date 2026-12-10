@@ -1092,5 +1092,173 @@ class MotorJoint(JointModel):
         return [], "motor-values", ()
 
 
+class DoubleAxisHingeStops(DoubleAxisHingeJoint):
+    """Pure turn about axis 1 toward symmetric stops."""
+
+    solo = True
+    ticks = 48
+    clocks = [(64, 0.0)]
+    outputs = {}
+    stored = {"J.hinge1Angle": "SFFloat", "J.hinge1AngleRate": "SFFloat"}
+    covers = ("J.minAngle1", "J.maxAngle1", "J.stop1Bounce", "J.stop1ConstantForceMix",
+              "J.hinge1Angle", "J.hinge1AngleRate")
+    rules = {
+        "steady-turn": Rule("37.4.8", "Before reaching either stop the hinge turns freely."),
+        "soft-free-turn": Rule("37.4.11", "Positive constantForceMix does not resist "
+                               "the torque-free motion inside the hinge's range."),
+        "hard-stop": Rule("37.4.8", "A hard stop prevents travel beyond its angle limit."),
+        "stop-no-bounce": Rule("37.4.8", "With zero bounce the hinge rests at a hard stop."),
+        "stop-full-bounce": Rule("37.4.8", "A unit bounce reflects the incoming rotation "
+                                "at a hard stop.", "reading"),
+    }
+
+    def configure(self, rng):
+        self.anchor = self.p1 = self.p2 = ZERO
+        self.q1 = self.q2 = (0.0, 0.0, 1.0, 0.0)
+        self.axis1 = (1.0, 0.0, 0.0)
+        self.axis2 = (0.0, 1.0, 0.0)
+        self.rate1 = rng.choice((-1.0, 1.0))
+        self.rate2 = 0.0
+        self.m2 = 1.0
+        self.hard = rng.choice((True, True, False))
+        self.force_output = ["ALL"]
+        self.limit = rng.choice((0.25, 0.375))
+        self.bounce = rng.choice((0.0, 1.0))
+
+    def joint_attrs(self):
+        return super().joint_attrs() + [
+            f'minAngle1="{-self.limit}"',
+            f'maxAngle1="{self.limit}"',
+            f'stop1Bounce="{self.bounce}"',
+            'stop1ConstantForceMix="0"',
+        ]
+
+    def predict(self, sends):
+        prediction = Prediction()
+        before = self.clock.fps // 8
+        after = round((self.limit + 0.125) * self.clock.fps)
+        tolerance = 2 / self.clock.fps
+        prediction.store(before, "J.hinge1Angle", scalar_want((-0.125, 0.125), tolerance),
+                         "steady-turn" if self.hard else "soft-free-turn")
+        if not self.hard:
+            return prediction
+        prediction.store(after, "J.hinge1Angle",
+                         scalar_want((0.0,), self.limit + tolerance), "hard-stop")
+        rule = "stop-full-bounce" if self.bounce else "stop-no-bounce"
+        prediction.store(after, "J.hinge1AngleRate",
+                         scalar_want((-self.bounce, self.bounce), 0.0625), rule)
+        if self.bounce:
+            return_angle = self.limit - 0.125
+            prediction.store(after + 2, "J.hinge1Angle",
+                             scalar_want((-return_angle, return_angle), 2 * tolerance), rule)
+        return prediction
+
+
+class CollisionActivity(Model):
+    """Collision with a sphere carried in a nested collision space."""
+
+    node = "CollisionSensor"
+    root = "Group"
+    parts = {"C": "CollisionSensor", "S": "CollisionSpace", "B": "RigidBody"}
+    stored = {"C.isActive": "SFBool", "C.contacts": "MFNode"}
+    covers = ("C.collider", "C.isActive", "C.contacts", "S.collidables")
+    requires = ("physics",)
+    ticks = 8
+    clocks = PHYSICS_CLOCKS
+    rules = {
+        "separated": Rule("37.4.5", "The sensor is inactive for separated collidables."),
+        "space-contact": Rule("37.4.6", "A contact inside a collision space counts as "
+                              "a contact of the collidable objects.", "reading"),
+        "contact-record": Rule("37.4.5", "The sensor reports a Contact node for the "
+                               "colliding spheres.", "reading"),
+    }
+
+    def configure(self, rng):
+        self.radius = rng.choice((0.5, 0.625, 0.75))
+        self.direction = rng.choice((-1, 1))
+        self.overlapping = rng.choice((True, False))
+        if self.overlapping:
+            near = self.direction * 1.5 * self.radius
+            self.sends.append(Send(4, "B.set_position", "SFVec3f", (near, 0.0, 0.0)))
+
+    def xml(self, name):
+        def collidable(part):
+            return (f'<CollidableShape DEF="{name}_{part}" containerField="geometry"><Shape>'
+                    f'<Sphere radius="{self.radius}"/></Shape></CollidableShape>')
+
+        return (
+            f'<Group DEF="{name}"><RigidBodyCollection gravity="0 0 0">'
+            f'<RigidBody fixed="true" containerField="bodies">{collidable("Floor")}</RigidBody>'
+            f'<RigidBody DEF="{name}_B" position="{4 * self.direction} 0 0" containerField="bodies">'
+            f'{collidable("Ball")}</RigidBody>'
+            f'<CollisionCollection DEF="{name}_CC" containerField="collider">'
+            f'<CollisionSpace DEF="{name}_S" useGeometry="true" containerField="collidables">'
+            f'<CollidableShape USE="{name}_Floor" containerField="collidables"/></CollisionSpace>'
+            f'<CollidableShape USE="{name}_Ball" containerField="collidables"/></CollisionCollection>'
+            f'</RigidBodyCollection><CollisionSensor DEF="{name}_C">'
+            f'<CollisionCollection USE="{name}_CC" containerField="collider"/>'
+            '</CollisionSensor></Group>'
+        )
+
+    def predict(self, sends):
+        prediction = Prediction()
+        prediction.store(3, "C.isActive", exact(False), "separated")
+        prediction.store(5, "C.isActive", exact(bool(sends)),
+                         "space-contact" if sends else "separated")
+        prediction.store(5, "C.contacts", exact(["Contact"] if sends else []),
+                         "contact-record" if sends else "separated")
+        return prediction
+
+
+class AutoDisableMotion(Model):
+    node = "RigidBody"
+    root = "RigidBodyCollection"
+    parts = {"B": "RigidBody"}
+    stored = {"B.linearVelocity": "SFVec3f"}
+    covers = ("autoDisable", "B.autoDisable", "B.disableLinearSpeed", "B.disableTime")
+    requires = ("physics",)
+    solo = True
+    ticks = 48
+    clocks = [(64, 0.0)]
+    rules = {
+        "no-auto-disable": Rule("37.4.10", "A freely moving body keeps its initial velocity if "
+                                "either the collection or the body disables autoDisable.", "reading"),
+        "disable-after-quiet": Rule("37.4.10", "A body enabled for autoDisable in an enabled collection "
+                                   "comes to rest after remaining below its speed thresholds for "
+                                   "disableTime.", "reading"),
+        "quiet-duration": Rule("37.4.10", "A slow body moves until it has spent disableTime below "
+                               "its speed thresholds.", "reading"),
+        "over-threshold": Rule("37.4.10", "A body moving faster than disableLinearSpeed stays "
+                               "awake.", "reading"),
+    }
+
+    def configure(self, rng):
+        self.body_auto_disable = rng.choice((True, False))
+        self.collection_auto_disable = rng.choice((True, True, False))
+        self.speed = rng.choice((-0.0625, -0.015625, 0.015625, 0.0625))
+
+    def xml(self, name):
+        return (
+            f'<RigidBodyCollection DEF="{name}" gravity="0 0 0" '
+            f'autoDisable="{str(self.collection_auto_disable).lower()}">'
+            f'<RigidBody DEF="{name}_B" containerField="bodies" linearVelocity="{self.speed} 0 0" '
+            f'autoDisable="{str(self.body_auto_disable).lower()}" disableLinearSpeed="0.03125" '
+            'disableAngularSpeed="0.03125" disableTime="0.125"/></RigidBodyCollection>'
+        )
+
+    def predict(self, sends):
+        prediction = Prediction()
+        velocity = (self.speed, 0.0, 0.0)
+        enabled = self.body_auto_disable and self.collection_auto_disable
+        want, rule = velocity, "no-auto-disable"
+        if enabled and abs(self.speed) <= 0.03125:
+            prediction.store(2, "B.linearVelocity", exact(velocity), "quiet-duration")
+            want, rule = ZERO, "disable-after-quiet"
+        elif enabled:
+            rule = "over-threshold"
+        prediction.store(self.clock.ticks - 1, "B.linearVelocity", exact(want), rule)
+        return prediction
+
+
 MODELS = [RigidBodyMotion, BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint,
-          UniversalJoint, MotorJoint]
+          UniversalJoint, MotorJoint, DoubleAxisHingeStops, CollisionActivity, AutoDisableMotion]
