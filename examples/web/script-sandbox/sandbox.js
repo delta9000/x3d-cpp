@@ -270,14 +270,3 @@ try {
   hosts = await X3DScriptHosts.create(pageRt.M, { baseURL: location.origin + '/' });
   window.sandboxReady = true;
 } catch (e) { window.sandboxError = String(e.stack || e); }
-window.debugWorld = async function (xml, defs, ticks = 3) {
-  const b = pageBrowser();
-  const seen = [];
-  b.addEventListener('error', e => seen.push(String(e.detail && e.detail.message || e.detail)));
-  await b.loadString(xml, location.origin + '/');
-  for (let i = 0; i < ticks; ++i) b.tick(i * 0.1);
-  const out = { stats: { ...hosts.stats }, seen, values: {} };
-  for (const [d, f] of defs) out.values[d + '.' + f] = b.node(d).get(f);
-  b.unload();
-  return out;
-};

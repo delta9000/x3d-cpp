@@ -1,0 +1,74 @@
+---
+title: "ADR-0111: Scripts on the page's JavaScript engine run in Workers behind the script-host wire"
+summary: The browser build can run ECMAScript Scripts on the page's own engine, one sandboxed Worker per Script, reached through ProxyScriptEngine and an embedder-supplied link; QuickJS stays the reference engine.
+tags: [adr, script, wasm, security, x3drc, c-api]
+updated: 2026-12-10
+related:
+  - ../external-script-hosts.md
+  - ../../reference/examples/web.md
+  - ../../reference/c-api.md
+  - 0102-scripts-in-sessions.md
+---
+
+# ADR-0111: Scripts on the page's JavaScript engine run in Workers behind the script-host wire
+
+## Status
+
+Accepted
+
+## Context
+
+The browser build compiles QuickJS into the wasm module to run Script nodes,
+although the page already has a faster JavaScript engine. Scene Scripts are
+untrusted input, so a Script must not reach the page: its DOM, cookies,
+storage, network, globals or the wasm memory. Evaluating a Script in the page's
+own realm, or in a ShadowRealm, gives it all of those or most of them.
+
+The runtime calls a Script synchronously inside the event cascade. The Java
+host ([External Script hosts](../external-script-hosts.md)) already runs
+Scripts in another process behind `ProxyScriptEngine`, with call budgets,
+kill-and-restart, and a runtime that validates every request from the host.
+
+## Decision
+
+1. **Same wire, new language.** `ProxyScriptEngine` takes language
+   `"ecmascript"`. `adapters/x3drc/ecmascript/ecmascript_host.js` implements
+   the ECMAScript binding against the wire, following `QuickJsBackend.cpp`,
+   and evaluates the field-type, Browser and Date preludes the runtime sends,
+   so every engine runs the same prelude text.
+2. **A link seam.** `ScriptHostLink` (open, write and read with deadlines,
+   close with kill) carries the wire. The POSIX child process is one link; an
+   embedder's callbacks are the other (`x3d_script_host` in the C ABI). The
+   seam exists because the browser needs the second.
+3. **One Worker per Script.** `hostPerScript` gives each Script its own host,
+   so one Script's state never meets another's, and a kill takes one Script.
+   `hangLimit` 0 kills a host whose call overruns its budget at once; the
+   Script reloads at the next timestamp with its state lost.
+4. **The Worker is the sandbox.** Each Worker is served with
+   `default-src 'none'; script-src blob:; worker-src 'none'`, refuses to run
+   when `eval` works (no CSP in force), and deletes every global that is not an
+   ECMAScript built-in before a Script runs, so storage, messaging, timers,
+   `Atomics` and `SharedArrayBuffer` are gone. The wire travels through a
+   `SharedArrayBuffer` per link; the page spins on it with the call's deadline.
+   The shell calls captured built-ins through `Reflect.apply`, so a Script
+   that patches prototypes never receives the shared buffer.
+5. **QuickJS is the reference.** The QuickJS build stays the default. The
+   page-engine build (`x3d_viewer_pagejs`) must give the same field traces on
+   the suite's Script scenes, and the Node host must pass the shared engine
+   cases, the suite's Script scenes and the Script spec models.
+
+## Consequences
+
+- The page-engine wasm is 412 KB smaller (194 KB gzip), and compute-heavy
+  Scripts run 5 to 6 times faster. Each event costs 95 to 135 µs against
+  QuickJS's 22 to 37 µs, because every call is a round trip to a Worker.
+- The page must be cross-origin isolated (COOP and COEP) for
+  `SharedArrayBuffer`, and the server must send the Worker's CSP.
+- A browser cannot cap a Worker's heap. A Script that allocates without bound
+  ends the renderer process, so the tab crashes. QuickJS caps its heap and
+  contains the same Script. This build trades that containment for speed and
+  size; it is not an escape.
+- After a call overruns, the Script restarts with its state lost; QuickJS
+  keeps a Script's state after an interrupted call.
+- Non-finite outputs are refused by the strict X3DRC codec, where the
+  in-process engines pass NaN and the infinities through.

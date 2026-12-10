@@ -59,11 +59,6 @@ try {
 const setupError = await page.evaluate(() => window.sandboxError || null);
 if (setupError) { console.error(setupError); process.exit(1); }
 
-if (process.argv.includes('--eval')) {
-  const r = await page.evaluate(process.argv[process.argv.indexOf('--eval') + 1]);
-  console.log(JSON.stringify(r, null, 2), '\n', logs.join('\n'));
-  process.exit(0);
-}
 const report = { failures: [] };
 const fail = (what) => report.failures.push(what);
 

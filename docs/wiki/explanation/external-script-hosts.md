@@ -1,13 +1,14 @@
 ---
 title: External Script hosts
-summary: How a Script program can run in another process (a Java VM) and still take part in the event cascade, over the X3DRC wire.
-tags: [explanation, script, x3drc, java]
-updated: 2026-12-07
+summary: How a Script program can run in another process (a Java VM) or a browser Worker and still take part in the event cascade, over the X3DRC wire.
+tags: [explanation, script, x3drc, java, wasm]
+updated: 2026-12-10
 related:
   - tick-model.md
   - ../reference/x3drc.md
   - ../reference/subsystems/x3drc-server.md
   - decisions/0094-x3drc-control-protocol.md
+  - decisions/0111-page-engine-scripts.md
 ---
 
 # External Script hosts
@@ -18,10 +19,14 @@ runtime talks to it over the X3DRC wire. This page explains how that works witho
 Script timing and what the tests in `adapters/x3drc` show. [Run Java Scripts](../how-to/run-java-scripts.md)
 covers using it.
 
-The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`) and a Java host
-(`adapters/x3drc/java/`, built into `x3drc-script-host.jar`) that runs Script classes written
-against `org.web3d.x3d.sai`. `x3d sim` and `x3drc-serve` use them under `--java`. The
-host wire is outside the X3DRC 0.1 contract.
+The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`) and two hosts:
+
+| Host | Language | Runs |
+|---|---|---|
+| `adapters/x3drc/java/`, built into `x3drc-script-host.jar` | `java` | Script classes written against `org.web3d.x3d.sai`; `x3d sim` and `x3drc-serve` use it under `--java` |
+| `adapters/x3drc/ecmascript/ecmascript_host.js` | `ecmascript` | ECMAScript Script programs (ISO/IEC 19777-1) in whatever JavaScript engine loads it: in browser Workers for the page-engine build ([ADR-0111](decisions/0111-page-engine-scripts.md), [Browser viewer](../reference/examples/web.md#scripts-on-the-page-engine)), and under Node (`node_host.js`, a parity tool, not a sandbox) |
+
+The host wire is outside the X3DRC 0.1 contract.
 
 ## Why a plain X3DRC client is not enough
 
@@ -60,14 +65,15 @@ sequenceDiagram
 | Piece | Behaviour |
 |---|---|
 | Engine choice | A `ScriptSystem` can hold `ProxyScriptEngine` next to Duktape or QuickJS. Each Script runs on the engine that loads the first usable entry of its url, so `url ["Spinner.class" "ecmascript:…"]` runs Java where a JVM starts and ECMAScript where none does, and the reverse order prefers ECMAScript. The proxy takes `java:` and `.class` entries only (`.jar` entries fall through to the next). See [Engine selection](../reference/subsystems/system-script.md#engine-selection). |
-| Start | The engine starts the host on the first `load` (argv from `ScriptHostOptions::command`) over a socket pair on the child's stdin and stdout. The child inherits stderr and no other descriptor. The host sends `session.hello` with `want: ["script.host"]` first. |
+| Start | The engine starts the host on the first `load` through a `ScriptHostLink`: by default a child process (argv from `ScriptHostOptions::command`) over a socket pair on its stdin and stdout, inheriting stderr and no other descriptor; or the link `ScriptHostOptions::link` makes, such as the C ABI's `x3d_script_host` callbacks. The host sends `session.hello` with `want: ["script.host"]` first. With `hostPerScript` each Script gets its own host. |
+| ECMAScript | The runtime sends the program as `source` with the preludes the in-process engines evaluate (`ecmascript.fieldTypes`, `browserPrelude`, `dateShim`, `clockName`), the Browser ops table (`ecmascript.ops`) and a default value per field type, so the host evaluates the same prelude text as QuickJS. Calls carry `now` and `frameRate` for `Browser.currentTime` and the Date shim. The host follows `QuickJsBackend.cpp`: author fields are globals, outputOnly fields remember assignments, and readback emits fields whose value changed. An SFNode's field value written element by element writes back as Duktape does (`sai.getField` with `pending`). |
 | Framing, values, addresses | X3DRC 0.1: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar. Node values travel as `{"$ref": "n-<slot>-<generation>"}`, from the runtime's `NodeId`. |
 | Code | For a `.class` url the runtime fetches the bytes through the `ScriptSystem`'s asset resolver and sends them in `script.load`. The host defines the class in a loader of its own for that Script; every other class it needs comes back through `sai.loadClass`, resolved next to the Script's url by the same resolver. The host checks that the class implements `X3DScriptImplementation` before any of its code runs. `java:Name` names a class on the host's own classpath. |
 | Outputs | The host keeps one output per field, the last value written, in first-write order. The runtime posts them through `SaiContext::setField(self, …)`, so they enter the current cascade at the request's timestamp. A Script reads its own fields locally, so it sees its own writes. |
 | Self-writes | The runtime accepts writes to the Script's own outputOnly and inputOutput author fields only, as in-process script code can; never `directOutput`, `url`, `load` or `mustEvaluate`. |
 | Nested calls | While a request is outstanding the host may send `sai.*` requests naming that request (`call`) and its script. They run against that Script's `SaiContext` at once, so a read sees the cascade as it is. The directOutput gate applies. A request that names any other call gets `not_in_callback`. |
 | Re-entrancy | Both sides serve requests while they wait for a response, so a nested write that changes another Script's `url` (shutdown, load and initialize inside the outer call) nests instead of deadlocking. Engine calls nest at most `maxCallDepth` (16) deep. |
-| Hooks | `script.load` returns the hooks to call: `initialize` and `eventsProcessed` always (the Java interface has no optional methods), `prepareEvents` when the class implements `X3DPerFrameObserverScript`. `script.shutdown` always goes to the host, which drops the instance. |
+| Hooks | `script.load` returns the hooks to call. Java: `initialize` and `eventsProcessed` always (the Java interface has no optional methods), `prepareEvents` when the class implements `X3DPerFrameObserverScript`. ECMAScript: `initialize`, and `prepareEvents` and `eventsProcessed` when the program defines them; any later result may carry a changed `hooks` list. `script.shutdown` always goes to the host, which drops the instance. |
 | Threads | The host serves everything on one thread. A Browser or field call from any other thread, or outside an event, throws `InvalidOperationTimingException`. |
 | Host stdout | The Java host keeps stdout for the wire and points `System.out` at stderr. |
 
@@ -110,14 +116,14 @@ All of these are additions to X3DRC; none are in 0.1.
 | Direction | Message | Params | Result |
 |---|---|---|---|
 | host → runtime | `session.hello` | 0.1 hello with `want: ["script.host"]`, `scriptHost: {languages}` | 0.1 hello result with `role: "scriptHost"`, `granted: ["script.host"]` |
-| runtime → host | `script.load` | `script`, `language`, `url`, `directOutput`, `mustEvaluate`, `browser: {name, version}`, `fields: [{name, type, access, value?}]`, and one of `classBytes` (base64), `className`, `source` | `{hooks}` |
-| runtime → host | `script.initialize`, `script.prepareEvents`, `script.eventsProcessed` | `script`, `time` | `{outputs: [{field, value}]}` |
-| runtime → host | `script.invoke` | `script`, `field`, `value`, `time` | `{outputs}` |
+| runtime → host | `script.load` | `script`, `language`, `url`, `directOutput`, `mustEvaluate`, `browser: {name, version}`, `fields: [{name, type, access, value?, default}]`, and one of `classBytes` (base64), `className`, `source`; ECMAScript adds `ecmascript: {fieldTypes, browserPrelude, dateShim, clockName, ops, defaults}`, `now` and `frameRate` | `{hooks}` |
+| runtime → host | `script.initialize`, `script.prepareEvents`, `script.eventsProcessed` | `script`, `time`; ECMAScript adds `now`, `frameRate` | `{outputs: [{field, value}], hooks?}` |
+| runtime → host | `script.invoke` | `script`, `field`, `value`, `time`; ECMAScript adds `type`, `now`, `frameRate` | `{outputs, hooks?}` |
 | runtime → host | `script.shutdown` | `script`, `time` on a url change | `{outputs}`, posted on a url change |
 | runtime → host | `script.fieldChanged` (notification) | `script`, `field`, `value` | — |
 | host → runtime | `sai.getNode` | `script`, `call`, `at` | `{node, type}` |
 | host → runtime | `sai.fieldInfo` | `script`, `call`, `at`, `field` | `{name, type, access}` |
-| host → runtime | `sai.getField` | `script`, `call`, `at`, `field` | `{type, value}` |
+| host → runtime | `sai.getField` | `script`, `call`, `at`, `field`, optional `pending` (the value the Script's pending writes give) | `{type, value, name, access, self}` |
 | host → runtime | `sai.setField` | `script`, `call`, `at`, `field`, `value` | `{}` |
 | host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `call`, `from: {at, field}`, `to: {at, field}`, optional `canonical` | `{from: {at, field}, to: {at, field}}` with canonical endpoint identities if requested, otherwise `{}` |
 | host → runtime | `sai.print` | `script`, `call`, `message` | `{}` |
@@ -125,7 +131,7 @@ All of these are additions to X3DRC; none are in 0.1.
 | host → runtime | `sai.watch` | `script`, `call`, `at`, `field` (readable) | `{watch}`; at most `maxWatchesPerScript` (1024) per Script |
 | host → runtime | `sai.unwatch` | `script`, `call`, `watch` | `{}` |
 | host → runtime | `sai.browser` | `script`, `call`, `op`, `args` | `{value}`; see below |
-| host → runtime | `sai.loadClass` | `script`, `call`, `path` (relative to the Script's url, `[A-Za-z0-9_$./]`, ending `.class`; `..` segments only at the start and never above the url's own directories) | `{bytes}` (base64), fetched as a Script asset |
+| host → runtime | `sai.loadClass` (Java only) | `script`, `call`, `path` (relative to the Script's url, `[A-Za-z0-9_$./]`, ending `.class`; `..` segments only at the start and never above the url's own directories) | `{bytes}` (base64), fetched as a Script asset |
 
 `at` is `"$self"`, a node handle `"$n-…"`, or a DEF name in the root scene. A Script may name
 only handles the runtime gave it (field values, events, `sai.getNode` results), in `at` and in
@@ -177,7 +183,7 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 |---|---|
 | The program throws | Error response; logged; the Script keeps getting events |
 | No reply within `callBudget()` (default 2 s) | That call fails and the cascade goes on. The host is busy: calls fail at once (the event is dropped, counted in `stats().dropped`) until its late reply arrives and is discarded. |
-| Busy for longer than `hangLimit` (default 10 s) | Killed, then restarted |
+| Busy for longer than `hangLimit` (default 10 s) | Killed, then restarted. With `hangLimit` 0 a call that overruns kills its host at once (its event is dropped) and the Script restarts at the next timestamp; the browser and C ABI hosts work this way. |
 | The host exits or crashes | Logged with the exit status. Restarted at the next timestamp, not inside the cascade it died in. |
 | Restart | A new process; every Script of the engine is loaded and initialized again, so their state is lost. At most `maxRestarts` (3) per `restartWindow` (60 s); then the host stays down and its Scripts are inert. |
 | The host stops reading | Writes are non-blocking with the call's deadline. A message that could not be sent whole kills the host. |
@@ -186,11 +192,23 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 | A line that is not JSON | Parse-error response; the call it arrived in fails; the host stays up |
 | `script.load` | Gets `startBudget` (default 15 s) for JVM start and class loading. It blocks the cascade when a url change loads a Script mid-tick. |
 
-One host process serves every Script of one engine, so a crash restarts them all, and Scripts in
-one JVM are not isolated from each other. One engine per Script isolates them at the cost of a
-JVM each.
+By default one host serves every Script of one engine, so a crash restarts them all, and Scripts
+in one JVM are not isolated from each other. `hostPerScript` gives each Script its own host (a
+process or a Worker each), so a kill or a crash takes that Script alone.
 
-## What the smoke tests show
+## What the tests show
+
+`x3drc_ecmascript_host_test` (built when CMake finds Node) runs the shared engine cases Duktape
+and QuickJS pass against `node_host.js`, minus the heap caps and non-finite outputs, plus a
+per-Script isolation case and a runaway Script that is killed and restarted while its neighbour
+keeps running. `x3d_c_script_host_test` runs Scripts through `x3d_script_host` callbacks
+that forward to the same host. `X3D_SCENE_RUN_SCRIPT_HOST="node adapters/x3drc/ecmascript/node_host.js"`
+makes `x3d_scene_run` (the scene suite and the spec models) run Scripts on it instead of
+Duktape: on 2026-12-10 the suite's 16 Script scenes passed and ScriptEvents and
+ScriptNodeElements gave 0 differing cases of 1,000 each, as on Duktape. The browser checks are in
+[Browser viewer](../reference/examples/web.md#scripts-on-the-page-engine).
+
+### Java
 
 `x3drc_script_host_test` (17 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure

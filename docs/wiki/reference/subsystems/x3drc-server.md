@@ -38,7 +38,9 @@ Windows the option is skipped with a configure warning.
 | `adapters/x3drc/src/policy.cpp` | Policy file parsing |
 | `adapters/x3drc/src/websocket.cpp` | RFC 6455 listener: handshake checks, framing, console page |
 | `adapters/x3drc/src/stdio.cpp` | Line-framed transport over two file descriptors |
-| `adapters/x3drc/include/x3drc/script_host.hpp`, `src/script_host.cpp` | `ProxyScriptEngine` and `javaHostCommand`: Script programs in another process ([External Script hosts](../../explanation/external-script-hosts.md)) |
+| `adapters/x3drc/include/x3drc/script_host.hpp`, `src/script_host.cpp` | `ProxyScriptEngine` and the `ScriptHostLink` seam: Script programs in another process or Worker ([External Script hosts](../../explanation/external-script-hosts.md)); built as `x3drc_script_host`, which the C ABI links for `x3d_script_host` |
+| `src/script_host_process.cpp` | `makeProcessLink` (a child process over a socket pair, POSIX) and `javaHostCommand` |
+| `adapters/x3drc/ecmascript/` | `ecmascript_host.js`, the ECMAScript binding on the script-host wire, and `node_host.js`, a Node shell for parity tests |
 | `adapters/x3drc/java/` | Java Script host, built into `x3drc-script-host.jar` ([Run Java Scripts](../../how-to/run-java-scripts.md)) |
 | `adapters/x3drc/tools/x3drc_serve.cpp` | `x3drc-serve`: load, tick at a fixed rate, serve |
 | `adapters/x3drc/python/x3drc/` | Python client (`client.py`) and MCP adapter (`mcp.py`), stdlib only |

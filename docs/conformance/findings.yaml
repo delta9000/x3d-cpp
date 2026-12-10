@@ -3579,6 +3579,15 @@
   kind: interpretation
   summary: "The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException."
   note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. PROTOs expand when the scene loads and no Script binding instances one later, so PROTO declarations are read-only (names, field definitions, EXTERNPROTO urls and load state). The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text keep the text's root nodes only, as ECMAScript's createX3DFromString does. x3drc_script_host_test checks each NotSupportedException."
+- id: PAGE-ENGINE-SCRIPT-DEVIATIONS
+  nodes: [Script]
+  component: Scripting
+  clause: "ISO/IEC 19777-1; 29.2.8"
+  severity: minor
+  status: closed
+  kind: deviation
+  summary: "ECMAScript Scripts on an external host (the browser build's page engine, node_host.js) have no heap cap, lose their state when a call overruns, and cannot output NaN or the infinities."
+  note: "A browser cannot cap a Worker's heap, and in Chromium a Worker that exhausts its heap ends the renderer process (QuickJS caps its heap). A call past its budget kills the host and the Script loads and initializes again at the next timestamp (QuickJS interrupts the call and keeps the Script's state). The strict X3DRC codec refuses non-finite numbers, so such an output is dropped with a log line. Everything else matches QuickJS: x3drc_ecmascript_host_test runs the shared engine cases (minus the heap caps and non-finite outputs), and mise run web-scripts compares field traces with the QuickJS build (ADR-0111, docs/wiki/reference/examples/web.md)."
 - id: REQ-FTP
   interfaces: [X3DUrlObject]
   component: Networking

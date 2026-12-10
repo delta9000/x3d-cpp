@@ -87,7 +87,7 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
-  bool inHook = false; // inside a shader or glyph callback
+  bool inHook = false; // inside a shader, glyph or script-host callback
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
@@ -300,7 +300,7 @@ void checkThread(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
-  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader or glyph callback");
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
   require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
   return session;
 }

@@ -1630,8 +1630,42 @@
     ]
    ]
   },
+  "x3d_script_host": {
+   "size": 56,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "open",
+     8
+    ],
+    [
+     "write",
+     16
+    ],
+    [
+     "read",
+     24
+    ],
+    [
+     "close",
+     32
+    ],
+    [
+     "user",
+     40
+    ],
+    [
+     "call_budget_ms",
+     48
+    ]
+   ]
+  },
   "x3d_session_options": {
-   "size": 152,
+   "size": 160,
    "align": 8,
    "members": [
     [
@@ -1713,6 +1747,10 @@
     [
      "anchor_candidate_user",
      144
+    ],
+    [
+     "script_host",
+     152
     ]
    ]
   },
