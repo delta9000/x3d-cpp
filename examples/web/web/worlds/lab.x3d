@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="title" content="Navigation lab"/>
+    <meta name="description" content="Every navigation type, several viewpoints, a TouchSensor, an Anchor and fields a page script can drive."/>
+  </head>
+  <Scene>
+    <NavigationInfo DEF="Nav" type='"EXAMINE" "EXPLORE" "WALK" "FLY" "LOOKAT" "ANY"' speed="4" avatarSize="0.25 1.6 0.75" transitionTime="1"/>
+    <Background skyColor="0.08 0.1 0.2 0.25 0.42 0.7 0.75 0.85 0.95" skyAngle="0.9 1.5"
+                groundColor="0.18 0.16 0.14 0.32 0.3 0.26" groundAngle="1.4"/>
+    <Viewpoint DEF="Front" description="Front" position="0 2.2 14" centerOfRotation="0 1 0"/>
+    <Viewpoint DEF="High" description="High above" position="0 22 6" orientation="1 0 0 -1.3" centerOfRotation="0 0 0"/>
+    <Viewpoint DEF="Walker" description="On foot" position="-6 1.6 6" orientation="0 1 0 -0.75"/>
+    <Viewpoint DEF="Fit" description="Fit everything (viewAll)" position="10 6 10" orientation="0 1 0 0.785" viewAll="true"/>
+    <OrthoViewpoint DEF="Plan" description="Plan (orthographic)" position="0 30 0" orientation="1 0 0 -1.5708" fieldOfView="-12 -12 12 12"/>
+    <DirectionalLight direction="-0.4 -0.8 -0.5" intensity="0.8"/>
+    <PointLight location="0 4 0" color="1 0.8 0.5" intensity="0.6" radius="20" attenuation="1 0.05 0"/>
+
+    <!-- floor -->
+    <Shape>
+      <Appearance><Material diffuseColor="0.35 0.36 0.4"/></Appearance>
+      <Box size="30 0.2 30"/>
+    </Shape>
+    <Transform translation="0 0.1 0">
+      <Shape>
+        <Appearance><Material emissiveColor="0.45 0.5 0.6"/></Appearance>
+        <IndexedLineSet coordIndex="0 1 -1 2 3 -1 4 5 -1 6 7 -1 8 9 -1 10 11 -1 12 13 -1 14 15 -1 16 17 -1 18 19 -1">
+          <Coordinate point="-15 0.01 -10 15 0.01 -10 -15 0.01 -5 15 0.01 -5 -15 0.01 0 15 0.01 0 -15 0.01 5 15 0.01 5 -15 0.01 10 15 0.01 10
+                             -10 0.01 -15 -10 0.01 15 -5 0.01 -15 -5 0.01 15 0 0.01 -15 0 0.01 15 5 0.01 -15 5 0.01 15 10 0.01 -15 10 0.01 15"/>
+        </IndexedLineSet>
+      </Shape>
+    </Transform>
+
+    <!-- spinner: click it to start or stop; page script reads its rotation -->
+    <Transform DEF="Spinner" translation="0 1.6 0">
+      <TouchSensor DEF="SpinTouch" description="Spin"/>
+      <Shape>
+        <Appearance><Material DEF="SpinMat" diffuseColor="0.9 0.45 0.1" specularColor="0.25 0.25 0.25" shininess="0.2"/></Appearance>
+        <Box size="1.6 1.6 1.6"/>
+      </Shape>
+      <Transform translation="0 1.4 0">
+        <Shape>
+          <Appearance><Material diffuseColor="0.95 0.85 0.3"/></Appearance>
+          <Cone bottomRadius="0.6" height="1"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <TimeSensor DEF="SpinClock" cycleInterval="6" loop="true" enabled="true"/>
+    <OrientationInterpolator DEF="SpinPath" key="0 0.5 1" keyValue="0 1 0 0 0 1 0 3.1416 0 1 0 6.2832"/>
+    <BooleanToggle DEF="SpinToggle" toggle="true"/>
+    <ROUTE fromNode="SpinClock" fromField="fraction_changed" toNode="SpinPath" toField="set_fraction"/>
+    <ROUTE fromNode="SpinPath" fromField="value_changed" toNode="Spinner" toField="rotation"/>
+    <ROUTE fromNode="SpinTouch" fromField="isActive" toNode="SpinToggle" toField="set_boolean"/>
+    <ROUTE fromNode="SpinToggle" fromField="toggle" toNode="SpinClock" toField="enabled"/>
+
+    <!-- columns to walk between (WALK collides with them) -->
+    <Transform DEF="Column" translation="-6 2 -6">
+      <Shape DEF="ColumnShape">
+        <Appearance><Material diffuseColor="0.75 0.75 0.8"/></Appearance>
+        <Cylinder radius="0.6" height="4"/>
+      </Shape>
+    </Transform>
+    <Transform translation="6 2 -6"><Shape USE="ColumnShape"/></Transform>
+    <Transform translation="-6 2 6"><Shape USE="ColumnShape"/></Transform>
+    <Transform translation="6 2 6"><Shape USE="ColumnShape"/></Transform>
+
+    <!-- a ramp and step for WALK terrain following -->
+    <Transform translation="10 0.5 0" rotation="0 0 1 0.2">
+      <Shape>
+        <Appearance><Material diffuseColor="0.4 0.6 0.45"/></Appearance>
+        <Box size="6 0.3 4"/>
+      </Shape>
+    </Transform>
+
+    <!-- orbiting sphere -->
+    <Transform DEF="Orbit">
+      <Transform translation="4 1.2 0">
+        <Shape>
+          <Appearance><Material diffuseColor="0.25 0.55 0.95" specularColor="1 1 1" shininess="0.8"/></Appearance>
+          <Sphere radius="0.7"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <TimeSensor DEF="OrbitClock" cycleInterval="10" loop="true"/>
+    <OrientationInterpolator DEF="OrbitPath" key="0 0.5 1" keyValue="0 1 0 0 0 1 0 3.1416 0 1 0 6.2832"/>
+    <ROUTE fromNode="OrbitClock" fromField="fraction_changed" toNode="OrbitPath" toField="set_fraction"/>
+    <ROUTE fromNode="OrbitPath" fromField="value_changed" toNode="Orbit" toField="rotation"/>
+
+    <!-- Anchor: jump to a viewpoint inside the world -->
+    <Transform translation="-10 1 -2">
+      <Anchor url='"#High"' description="Fly up to the High viewpoint">
+        <Shape>
+          <Appearance><Material diffuseColor="0.6 0.2 0.8" emissiveColor="0.2 0.05 0.3"/></Appearance>
+          <Sphere radius="0.8"/>
+        </Shape>
+      </Anchor>
+    </Transform>
+    <!-- Anchor: load another world -->
+    <Transform translation="-10 1 2">
+      <Anchor url='"garden.x3d"' description="Go to the garden world">
+        <Shape>
+          <Appearance><Material diffuseColor="0.2 0.75 0.3" emissiveColor="0.05 0.2 0.05"/></Appearance>
+          <Box size="1.4 1.4 1.4"/>
+        </Shape>
+      </Anchor>
+    </Transform>
+
+    <!-- something far away, so viewAll and the clip planes have work to do -->
+    <Transform translation="0 6 -60">
+      <Shape>
+        <Appearance><Material diffuseColor="0.9 0.9 0.95" emissiveColor="0.3 0.3 0.35"/></Appearance>
+        <Sphere radius="5"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="title" content="Conjure stage"/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false"/>
+    <Viewpoint DEF="You" description="You" orientation="0 1 0 0" position="0 1.6 8"/>
+    <Viewpoint DEF="Overview" description="Overview" orientation="1 0 0 -0.42" position="0 11 22"/>
+    <Transform DEF="YouMarker" translation="0 0 8">
+      <Shape containerField="children">
+        <Appearance containerField="appearance">
+          <Material diffuseColor="0.2 0.5 1" emissiveColor="0.1 0.25 0.5" transparency="0.3" containerField="material"/>
+        </Appearance>
+        <Cylinder height="0.04" radius="0.25" containerField="geometry"/>
+      </Shape>
+      <Transform translation="0 0.9 0" containerField="children">
+        <Shape containerField="children">
+          <Appearance containerField="appearance">
+            <Material diffuseColor="0.2 0.5 1" transparency="0.6" containerField="material"/>
+          </Appearance>
+          <Cylinder height="1.8" radius="0.18" containerField="geometry"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Background DEF="Sky" groundColor="0.05 0.06 0.04" skyAngle="1.2 1.5" skyColor="0.02 0.02 0.07 0.12 0.07 0.2 0.4 0.18 0.15"/>
+    <DirectionalLight DEF="Sun" color="1 0.55 0.3" direction="0.3 -0.25 -1" intensity="0.15"/>
+    <DirectionalLight DEF="Fill" direction="0.5 -0.3 0.8" intensity="0.08"/>
+    <Transform DEF="Ground">
+      <Shape containerField="children">
+        <Appearance containerField="appearance">
+          <Material DEF="GroundMat" diffuseColor="0.18 0.25 0.12" containerField="material"/>
+        </Appearance>
+        <Cylinder height="0.02" radius="40" containerField="geometry"/>
+      </Shape>
+    </Transform>
+    <Group DEF="Conjured">
+      <Transform DEF="Forest" rotation="0 1 0 0" translation="0 0 8" containerField="children">
+        <Transform scale="1.08 1.04 1.08" translation="-0.38 0 -8.9" containerField="children">
+          <Group DEF="Pine" containerField="children">
+            <Transform translation="0 0.6 0" containerField="children">
+              <Shape containerField="children">
+                <Appearance containerField="appearance">
+                  <Material diffuseColor="0.3 0.18 0.1" containerField="material"/>
+                </Appearance>
+                <Cylinder height="1.2" radius="0.15" containerField="geometry"/>
+              </Shape>
+            </Transform>
+            <Transform translation="0 2 0" containerField="children">
+              <Shape DEF="PineNeedles" containerField="children">
+                <Appearance containerField="appearance">
+                  <Material diffuseColor="0.08 0.28 0.12" containerField="material"/>
+                </Appearance>
+                <Cone bottomRadius="1.1" height="2.4" containerField="geometry"/>
+              </Shape>
+            </Transform>
+            <Transform scale="0.75 0.8 0.75" translation="0 3.2 0" containerField="children">
+              <Shape USE="PineNeedles" containerField="children"/>
+            </Transform>
+          </Group>
+        </Transform>
+        <Transform scale="1.44 1.76 1.44" translation="1.56 0 -9.99" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.18 1.19 1.18" translation="4.43 0 -8.28" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="0.95 1.21 0.95" translation="5.19 0 -7.26" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.36 1.33 1.36" translation="9.54 0 -6.82" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.31 1.63 1.31" translation="9.77 0 -5.08" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.22 1.43 1.22" translation="8.73 0 -1.44" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.13 1.06 1.13" translation="9.21 0 0.01" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.18 1.21 1.18" translation="11.45 0 3.47" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.42 1.76 1.42" translation="9.39 0 5.31" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.22 1.31 1.22" translation="7.93 0 6.34" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.37 1.26 1.37" translation="6.46 0 7.26" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1 1.11 1" translation="5.48 0 9.54" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.5 1.47 1.5" translation="2.24 0 9.61" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.24 1.26 1.24" translation="0.13 0 9.31" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.02 1.15 1.02" translation="-2.3 0 11.26" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="0.84 0.84 0.84" translation="-4.37 0 7.76" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="0.97 1 0.97" translation="-7.19 0 8.27" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="0.83 0.98 0.83" translation="-7.74 0 6.85" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.31 1.69 1.31" translation="-11.42 0 4.63" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.48 1.79 1.48" translation="-9.22 0 2.87" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.23 1.51 1.23" translation="-12.27 0 0.18" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.11 1.06 1.11" translation="-9.1 0 -1.76" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.03 0.93 1.03" translation="-11.22 0 -5.15" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.35 1.41 1.35" translation="-7.57 0 -5.19" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="1.49 1.59 1.49" translation="-5.77 0 -6.76" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="0.84 0.81 0.84" translation="-4.15 0 -7.69" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+        <Transform scale="0.83 0.91 0.83" translation="-1.77 0 -8.92" containerField="children">
+          <Group USE="Pine" containerField="children"/>
+        </Transform>
+      </Transform>
+      <Transform DEF="Campfire" rotation="0 1 0 0" translation="0 0 2.5" containerField="children">
+        <Transform rotation="0 0 1 1.5708" translation="0 0.12 0" containerField="children">
+          <Transform rotation="1 0 0 0.6" containerField="children">
+            <Shape DEF="Log" containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="0.25 0.14 0.07" containerField="material"/>
+              </Appearance>
+              <Cylinder height="1.1" radius="0.1" containerField="geometry"/>
+            </Shape>
+          </Transform>
+          <Transform rotation="1 0 0 -0.6" containerField="children">
+            <Shape USE="Log" containerField="children"/>
+          </Transform>
+        </Transform>
+        <Transform rotation="0 1 0 1.5708" containerField="children">
+          <Transform rotation="0 0 1 1.5708" translation="0 0.12 0" containerField="children">
+            <Transform rotation="1 0 0 0.6" containerField="children">
+              <Shape USE="Log" containerField="children"/>
+            </Transform>
+            <Transform rotation="1 0 0 -0.6" containerField="children">
+              <Shape USE="Log" containerField="children"/>
+            </Transform>
+          </Transform>
+        </Transform>
+        <Transform DEF="Flames" scale="0.9415734 1.1576147 0.9415734" translation="0 0.25 0" containerField="children">
+          <Transform translation="0 0.35 0" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material DEF="FlameOuter" diffuseColor="1 0.35 0.05" emissiveColor="1 0.4 0.05" transparency="0.25" containerField="material"/>
+              </Appearance>
+              <Cone bottomRadius="0.35" height="0.8" containerField="geometry"/>
+            </Shape>
+          </Transform>
+          <Transform translation="0 0.3 0" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="1 0.85 0.3" emissiveColor="1 0.85 0.3" containerField="material"/>
+              </Appearance>
+              <Cone bottomRadius="0.18" height="0.55" containerField="geometry"/>
+            </Shape>
+          </Transform>
+        </Transform>
+        <PointLight DEF="FireLight" attenuation="1 0.1 0.02" color="1 0.55 0.2" intensity="1.8783257" location="0 0.8 0" radius="14" containerField="children"/>
+        <TimeSensor DEF="FlickerClock" cycleInterval="1.3" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlickerScale" key="0 0.2 0.45 0.6 0.8 1" keyValue="1 1 1 0.9 1.25 0.9 1.08 0.85 1.08 0.95 1.15 0.95 1.05 0.95 1.05 1 1 1" containerField="children"/>
+        <ScalarInterpolator DEF="FlickerLight" key="0 0.25 0.5 0.7 1" keyValue="1.5 1.9 1.2 1.7 1.5" containerField="children"/>
+      </Transform>
+      <Transform DEF="SitStones" rotation="0 1 0 0" translation="0 0 2.5" containerField="children">
+        <Transform rotation="0 1 0 0.3" scale="0.45 0.24 0.36" translation="0.47 0.18 1.53" containerField="children">
+          <Shape DEF="Stone" containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.42 0.4 0.38" containerField="material"/>
+            </Appearance>
+            <Sphere containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform rotation="0 1 0 1.56" scale="0.38 0.24 0.3" translation="1.6 0.18 0.02" containerField="children">
+          <Shape USE="Stone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 2.81" scale="0.5 0.24 0.4" translation="0.52 0.18 -1.51" containerField="children">
+          <Shape USE="Stone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 4.07" scale="0.42 0.24 0.34" translation="-1.28 0.18 -0.96" containerField="children">
+          <Shape USE="Stone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 5.33" scale="0.4 0.24 0.32" translation="-1.31 0.18 0.92" containerField="children">
+          <Shape USE="Stone" containerField="children"/>
+        </Transform>
+      </Transform>
+      <Transform DEF="Fireflies" rotation="0 1 0 0" translation="0 0 8" containerField="children">
+        <Transform DEF="Fly0" translation="-2.4909854 1.9663382 -5.606164" containerField="children">
+          <Shape DEF="FlyGlow" containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.8 1 0.3" emissiveColor="0.85 1 0.35" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.04" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <TimeSensor DEF="FlyClock0" cycleInterval="7.3" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath0" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-3.14 1.8 -5.81 -3.17 1.78 -6.6 -2.27 1.43 -6.47 -2.3 2.03 -6.39 -2.78 1.87 -4.42 -1.93 1.69 -4.35 -3.14 1.8 -5.81" containerField="children"/>
+        <Transform DEF="Fly1" translation="3.6373515 0.6601816 -3.7726865" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock1" cycleInterval="11.2" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath1" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="3.38 0.71 -3.35 3.54 0.92 -3.77 4 0.9 -5.15 3.24 0.62 -3.67 4.13 0.71 -3.9 4.19 0.7 -3.4 3.38 0.71 -3.35" containerField="children"/>
+        <Transform DEF="Fly2" translation="-2.7388096 1.7264206 -1.3561269" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock2" cycleInterval="9.7" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath2" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-2.17 1.73 -1.76 -1.92 1.24 -1.45 -2.45 1.27 -1.28 -4.18 1.68 -0.62 -2.9 1.85 -1.7 -2.6 1.62 -1.06 -2.17 1.73 -1.76" containerField="children"/>
+        <Transform DEF="Fly3" translation="3.612476 1.2004911 2.4342442" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock3" cycleInterval="12.2" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath3" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="4.47 1.1 2.93 4.43 1.85 3.22 3.56 1.36 2.85 2.93 1.42 1.65 3.16 1.1 3.09 3.19 1.25 2.19 4.47 1.1 2.93" containerField="children"/>
+        <Transform DEF="Fly4" translation="-5.4750633 1.5387447 -2.7785358" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock4" cycleInterval="10.4" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath4" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-4.11 1.84 -1.63 -5.56 1.52 -2.85 -4.11 1.96 -3.35 -5.81 1.37 -3.15 -5.07 1.66 -3.08 -6.22 1.52 -2.82 -4.11 1.84 -1.63" containerField="children"/>
+        <Transform DEF="Fly5" translation="6.396995 1.7462738 0.7862972" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock5" cycleInterval="7.9" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath5" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="5.72 1.67 -1.17 6.4 1.75 0.8 6.15 1.44 -0.34 4.49 1.64 -1.15 4.4 1.29 -0.91 5.05 1.17 -1.29 5.72 1.67 -1.17" containerField="children"/>
+        <Transform DEF="Fly6" translation="-5.177843 0.5496497 -3.7600813" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock6" cycleInterval="12.7" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath6" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-3.88 0.74 -4.21 -5.38 0.52 -3.69 -5.69 0.93 -2.18 -4.86 0.63 -4.36 -5.74 0.52 -3.93 -3.99 0.38 -4.51 -3.88 0.74 -4.21" containerField="children"/>
+        <Transform DEF="Fly7" translation="0.8759253 1.6120913 -5.764696" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock7" cycleInterval="11.4" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath7" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-0.8 1.6 -4.39 1.21 1.73 -6.11 0.02 1.31 -4.88 0.42 1.8 -5.94 -0.33 1.83 -4.37 1.19 1.82 -4.77 -0.8 1.6 -4.39" containerField="children"/>
+        <Transform DEF="Fly8" translation="-3.563789 1.5216494 -0.6773402" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock8" cycleInterval="9.9" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath8" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-4.41 0.86 -2.35 -3.86 1.39 -0.73 -3.41 1.59 -0.65 -2.19 1.13 -2.49 -3.93 1 -2.53 -2.98 1.56 -1.01 -4.41 0.86 -2.35" containerField="children"/>
+        <Transform DEF="Fly9" translation="2.959798 0.71420807 0.66478264" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock9" cycleInterval="11.8" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath9" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="2.22 1.08 1.67 2.44 0.74 0.22 2.53 0.62 1.72 2.97 0.67 0.76 2.91 0.93 0.2 0.94 0.47 1.97 2.22 1.08 1.67" containerField="children"/>
+        <Transform DEF="Fly10" translation="-4.4627724 2.2006156 2.3515723" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock10" cycleInterval="9.5" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath10" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-3.87 2.24 1.38 -5.13 1.98 2.4 -3.89 2.39 2.31 -4.4 2.66 2.05 -4.94 2.17 0.77 -4.87 2.43 0.69 -3.87 2.24 1.38" containerField="children"/>
+        <Transform DEF="Fly11" translation="-3.8708646 1.2470443 1.718271" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock11" cycleInterval="10.1" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath11" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="-4.53 1.3 3.07 -4.62 1.57 2.1 -4.35 1.26 0.95 -4.57 0.98 0.91 -3.71 0.97 2.04 -3.89 1.28 1.68 -4.53 1.3 3.07" containerField="children"/>
+        <Transform DEF="Fly12" translation="0.9183726 0.90872055 1.0827904" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock12" cycleInterval="12.3" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath12" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="0.81 0.59 0.31 1.32 0.8 0.99 1.29 1.12 0.71 0.94 0.8 0.87 1.13 0.75 0.92 0.61 1.14 1.32 0.81 0.59 0.31" containerField="children"/>
+        <Transform DEF="Fly13" translation="4.6654997 1.6031268 -5.4084363" containerField="children">
+          <Shape USE="FlyGlow" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="FlyClock13" cycleInterval="12.7" loop="true" containerField="children"/>
+        <PositionInterpolator DEF="FlyPath13" key="0 0.167 0.333 0.5 0.667 0.833 1" keyValue="6.37 1.88 -5.27 4.4 1.56 -5.43 4.68 1.27 -4 5.99 1.92 -5.23 5.82 1.74 -5.26 6.22 1.98 -5.08 6.37 1.88 -5.27" containerField="children"/>
+      </Transform>
+    </Group>
+    <ROUTE fromNode="FlickerClock" fromField="fraction_changed" toNode="FlickerScale" toField="set_fraction"/>
+    <ROUTE fromNode="FlickerScale" fromField="value_changed" toNode="Flames" toField="scale"/>
+    <ROUTE fromNode="FlickerClock" fromField="fraction_changed" toNode="FlickerLight" toField="set_fraction"/>
+    <ROUTE fromNode="FlickerLight" fromField="value_changed" toNode="FireLight" toField="intensity"/>
+    <ROUTE fromNode="FlyClock0" fromField="fraction_changed" toNode="FlyPath0" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath0" fromField="value_changed" toNode="Fly0" toField="translation"/>
+    <ROUTE fromNode="FlyClock1" fromField="fraction_changed" toNode="FlyPath1" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath1" fromField="value_changed" toNode="Fly1" toField="translation"/>
+    <ROUTE fromNode="FlyClock2" fromField="fraction_changed" toNode="FlyPath2" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath2" fromField="value_changed" toNode="Fly2" toField="translation"/>
+    <ROUTE fromNode="FlyClock3" fromField="fraction_changed" toNode="FlyPath3" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath3" fromField="value_changed" toNode="Fly3" toField="translation"/>
+    <ROUTE fromNode="FlyClock4" fromField="fraction_changed" toNode="FlyPath4" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath4" fromField="value_changed" toNode="Fly4" toField="translation"/>
+    <ROUTE fromNode="FlyClock5" fromField="fraction_changed" toNode="FlyPath5" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath5" fromField="value_changed" toNode="Fly5" toField="translation"/>
+    <ROUTE fromNode="FlyClock6" fromField="fraction_changed" toNode="FlyPath6" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath6" fromField="value_changed" toNode="Fly6" toField="translation"/>
+    <ROUTE fromNode="FlyClock7" fromField="fraction_changed" toNode="FlyPath7" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath7" fromField="value_changed" toNode="Fly7" toField="translation"/>
+    <ROUTE fromNode="FlyClock8" fromField="fraction_changed" toNode="FlyPath8" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath8" fromField="value_changed" toNode="Fly8" toField="translation"/>
+    <ROUTE fromNode="FlyClock9" fromField="fraction_changed" toNode="FlyPath9" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath9" fromField="value_changed" toNode="Fly9" toField="translation"/>
+    <ROUTE fromNode="FlyClock10" fromField="fraction_changed" toNode="FlyPath10" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath10" fromField="value_changed" toNode="Fly10" toField="translation"/>
+    <ROUTE fromNode="FlyClock11" fromField="fraction_changed" toNode="FlyPath11" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath11" fromField="value_changed" toNode="Fly11" toField="translation"/>
+    <ROUTE fromNode="FlyClock12" fromField="fraction_changed" toNode="FlyPath12" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath12" fromField="value_changed" toNode="Fly12" toField="translation"/>
+    <ROUTE fromNode="FlyClock13" fromField="fraction_changed" toNode="FlyPath13" toField="set_fraction"/>
+    <ROUTE fromNode="FlyPath13" fromField="value_changed" toNode="Fly13" toField="translation"/>
+  </Scene>
+</X3D>

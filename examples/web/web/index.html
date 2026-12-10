@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x3d-cpp viewer</title>
+<!--
+Design plan: a working tool, not a showcase. The 3D view dominates; a slim
+header picks the world; a side panel (stacked below on phones) shows the page
+script talking to the runtime (live field readout, colour writes, viewpoint and
+navigation state) and the controls. Neutral greys, one accent for active state.
+-->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+:root {
+  --bg: #f4f4f2; --panel: #ffffff; --ink: #1d1f23; --muted: #5d636d; --line: #dcdcd6;
+  --accent: #2f6fdc; --accent-ink: #ffffff; --code: #eeeeea;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121316; --panel: #1b1d21; --ink: #e8e9ec; --muted: #9aa0aa; --line: #2c2f35;
+    --accent: #6c9cf0; --accent-ink: #0d1117; --code: #24272d;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121316; --panel: #1b1d21; --ink: #e8e9ec; --muted: #9aa0aa; --line: #2c2f35;
+  --accent: #6c9cf0; --accent-ink: #0d1117; --code: #24272d;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.worlds { display: flex; gap: 4px; flex-wrap: wrap; }
+.worlds button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.worlds button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.sub { color: var(--muted); font-size: 13px; margin-left: auto; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px; }
+x3d-viewer { height: min(72vh, 680px); border-radius: 10px; overflow: hidden; }
+aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+h2 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+code { background: var(--code); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+.swatches { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+.swatches button:focus-visible, .worlds button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+ul.keys { margin: 0; padding-left: 18px; }
+ul.keys li { margin: 2px 0; }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
+  x3d-viewer { height: 60vh; }
+  .sub { margin-left: 0; width: 100%; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>x3d-cpp viewer</h1>
+  <div class="worlds" role="group" aria-label="World">
+    <button data-world="lab" aria-pressed="true">Navigation lab</button>
+    <button data-world="orrery" aria-pressed="false">Orrery</button>
+    <button data-world="garden" aria-pressed="false">Garden</button>
+    <button data-world="campfire" aria-pressed="false">Campfire</button>
+    <button data-world="village" aria-pressed="false">Inline village</button>
+    <button data-world="scripts" aria-pressed="false">Scripts</button>
+    <button data-world="portals" aria-pressed="false">Portals</button>
+  </div>
+  <span class="sub">X3D runtime in WebAssembly, drawn with three.js</span>
+</header>
+<main>
+  <x3d-viewer id="viewer" src="worlds/lab.x3d"></x3d-viewer>
+  <aside>
+    <section>
+      <h2>Runtime state</h2>
+      <dl>
+        <dt>Viewpoint</dt><dd id="vp">–</dd>
+        <dt>Navigation</dt><dd id="mode">–</dd>
+        <dt>Offered</dt><dd id="offered">–</dd>
+        <dt>Under pointer</dt><dd id="target">–</dd>
+        <dt>Script engine</dt><dd id="engine">–</dd>
+      </dl>
+    </section>
+    <section id="builder" hidden>
+      <h2>Script output</h2>
+      <p style="margin:0">The Builder script's <code>label_changed</code>, read through a field listener:</p>
+      <dl style="margin-top:6px"><dt>Browser</dt><dd id="bname">–</dd><dt>Status</dt><dd id="bstatus">–</dd></dl>
+      <p class="note">Click the pad: the script calls <code>Browser.createX3DFromString</code> and adds the parsed nodes to a Group.</p>
+    </section>
+    <section id="portals" hidden>
+      <h2>Browser services</h2>
+      <p style="margin:0">The Portals script's <code>info_changed</code>, read through a field listener:</p>
+      <dl style="margin-top:6px"><dt>Browser</dt><dd id="pname">–</dd><dt>Scene</dt><dd id="proots">–</dd><dt>Status</dt><dd id="pstatus">–</dd></dl>
+      <p class="note">Orange: <code>createNode</code> and <code>addRootNode</code> a ring, again to remove it. Blue: <code>createX3DFromURL</code> fetches a crystal. Purple: <code>replaceWorld</code> with nodes the script parsed; its Anchor comes back. Green: <code>loadURL</code> to the navigation lab.</p>
+    </section>
+    <section id="fetches">
+      <h2>Fetched by the runtime</h2>
+      <ul class="keys" id="resources"><li>nothing yet</li></ul>
+      <p class="note">Inline, EXTERNPROTO and Script urls reach the page's resource handler, which fetches them and answers PENDING until the bytes arrive. Inlines load on the tick their bytes arrive.</p>
+    </section>
+    <section id="script">
+      <h2>Page script</h2>
+      <p style="margin:0">The spinner's <code>rotation</code>, read through a field listener:</p>
+      <dl style="margin-top:6px"><dt>Angle</dt><dd id="angle">–</dd><dt>Events/s</dt><dd id="rate">–</dd></dl>
+      <p style="margin:8px 0 0">Write <code>SpinMat.diffuseColor</code>:</p>
+      <div class="swatches" id="swatches"></div>
+      <p class="note">Click the spinner to stop or start it: a TouchSensor routes through a BooleanToggle to the TimeSensor, all in the runtime.</p>
+    </section>
+    <section>
+      <h2>Controls</h2>
+      <ul class="keys">
+        <li>Drag to orbit, look or fly (by mode)</li>
+        <li>Wheel or pinch to zoom; right-drag or two fingers to pan</li>
+        <li>Arrows or WASD to move</li>
+        <li>EXPLORE: Ctrl-drag zoom, Alt-drag pan, Shift-click sets the centre</li>
+        <li>Double-click or End: view all · Home: reset · PgUp/PgDn: viewpoints</li>
+      </ul>
+    </section>
+  </aside>
+</main>
+<script type="module">
+import './x3d-element.js';
+const viewer = document.getElementById('viewer');
+const $ = id => document.getElementById(id);
+const COLORS = [[0.9, 0.45, 0.1], [0.2, 0.55, 0.95], [0.25, 0.75, 0.35], [0.85, 0.2, 0.45], [0.95, 0.85, 0.3]];
+const hex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+
+for (const btn of document.querySelectorAll('.worlds button')) {
+  btn.onclick = () => {
+    for (const b of document.querySelectorAll('.worlds button')) b.setAttribute('aria-pressed', String(b === btn));
+    viewer.setAttribute('src', `worlds/${btn.dataset.world}.x3d`);
+  };
+}
+
+let stopListening = null, stopBuilder = null, stopPortals = null, count = 0, lastRateAt = performance.now();
+viewer.addEventListener('x3d-load', ({ detail: { browser } }) => {
+  stopListening?.(); stopListening = null;
+  stopBuilder?.(); stopBuilder = null;
+  stopPortals?.(); stopPortals = null;
+  const portals = browser.node('Portals');
+  $('portals').hidden = !portals;
+  if (portals) {
+    const show = v => { $('pname').textContent = v[0] || '–'; $('proots').textContent = v[1] || '–'; $('pstatus').textContent = v[2] || '–'; };
+    try { show(portals.get('info_changed')); } catch { /* written before the page listened */ }
+    stopPortals = portals.on('info_changed', show);
+  }
+  const builder = browser.node('Builder');
+  $('builder').hidden = !builder;
+  if (builder) {
+    $('bname').textContent = $('bstatus').textContent = '–';
+    const show = v => { $('bname').textContent = v[0] || '–'; $('bstatus').textContent = v[1] || '–'; };
+    try { show(builder.get('label_changed')); } catch { /* written before the page listened */ }
+    stopBuilder = builder.on('label_changed', show);
+  }
+  const spinner = browser.node('Spinner'), mat = browser.node('SpinMat');
+  $('script').hidden = !(spinner && mat);
+  if (!spinner || !mat) return;
+  stopListening = spinner.on('rotation', r => {
+    count++;
+    $('angle').textContent = `${(r[3] * 180 / Math.PI).toFixed(1)}° about (${r.slice(0, 3).map(v => v.toFixed(0)).join(', ')})`;
+  });
+  $('swatches').replaceChildren(...COLORS.map(c => {
+    const b = document.createElement('button');
+    b.style.background = hex(c); b.title = `diffuseColor ${c.join(' ')}`; b.setAttribute('aria-label', b.title);
+    b.onclick = () => mat.set('diffuseColor', c);
+    return b;
+  }));
+});
+// Anchors and Script loadURL calls that load another world: keep the picker in step.
+for (const type of ['x3d-anchor', 'x3d-loadurl']) viewer.addEventListener(type, ev => {
+  const url = ev.detail.urls.find(u => !u.startsWith('#')) || '';
+  const name = url.replace(/^.*\//, '').replace(/\.x3d$/, '');
+  for (const b of document.querySelectorAll('.worlds button')) b.setAttribute('aria-pressed', String(b.dataset.world === name));
+});
+
+setInterval(() => {
+  const br = viewer.browser; if (!br?.session) return;
+  const nav = br.navigation(), vps = br.viewpoints();
+  $('vp').textContent = vps[nav.boundViewpoint]?.description || (nav.boundViewpoint < 0 ? 'none bound' : `#${nav.boundViewpoint + 1}`);
+  $('mode').textContent = nav.mode;
+  $('offered').textContent = nav.offered.join(' ');
+  $('engine').textContent = br.scriptEngine || 'none';
+  const res = br.resources();
+  const text = res.map(r => `${r.kind} ${r.url.replace(/^.*\/worlds\//, '')}: ${r.state}`);
+  if ($('resources').dataset.text !== text.join('|')) {
+    $('resources').dataset.text = text.join('|');
+    $('resources').replaceChildren(...(text.length ? text : ['nothing yet']).map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  }
+  const t = br.pointerTarget();
+  $('target').textContent = !t.hit ? 'nothing' : t.anchor ? `Anchor: ${t.description || 'link'}` : t.sensor ? 'a sensor' : 'geometry';
+  const now = performance.now();
+  if (now - lastRateAt >= 1000) { $('rate').textContent = String(Math.round(count * 1000 / (now - lastRateAt))); count = 0; lastRateAt = now; }
+}, 250);
+</script>
+</body>
+</html>

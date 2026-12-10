@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="title" content="Portals"/>
+    <meta name="description" content="Script Browser services: currentScene.createNode and addRootNode, createX3DFromURL, replaceWorld with a world the script builds, and loadURL to another file."/>
+  </head>
+  <Scene>
+    <NavigationInfo type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.08 0.09 0.13"/>
+    <Viewpoint description="Hub" position="0 4 13" orientation="1 0 0 -0.3" centerOfRotation="0 0 0"/>
+    <DirectionalLight direction="-0.4 -0.7 -0.6"/>
+    <PointLight location="0 6 4" intensity="0.5"/>
+    <Shape>
+      <Appearance><Material diffuseColor="0.22 0.24 0.3"/></Appearance>
+      <Cylinder radius="7" height="0.2"/>
+    </Shape>
+
+    <!-- Pad 1: build a ring of shapes with createNode and add or remove it as a root. -->
+    <Transform translation="-4.5 0.6 0">
+      <TouchSensor DEF="RingTouch" description="Add or remove a ring (createNode, addRootNode)"/>
+      <Shape><Appearance><Material diffuseColor="0.95 0.6 0.2"/></Appearance><Box size="1.4 1 1.4"/></Shape>
+    </Transform>
+
+    <!-- Pad 2: fetch portals/crystal.x3d into a Group with createX3DFromURL. -->
+    <Transform translation="-1.5 0.6 0">
+      <TouchSensor DEF="FetchTouch" description="Fetch a crystal (createX3DFromURL)"/>
+      <Shape><Appearance><Material diffuseColor="0.3 0.75 0.95"/></Appearance><Box size="1.4 1 1.4"/></Shape>
+    </Transform>
+    <Transform DEF="CrystalSpot" translation="-1.5 1.1 -3"><Group DEF="Crystals"/></Transform>
+
+    <!-- Pad 3: replace the whole world with nodes the script builds. -->
+    <Transform translation="1.5 0.6 0">
+      <TouchSensor DEF="ReplaceTouch" description="Replace this world (replaceWorld)"/>
+      <Shape><Appearance><Material diffuseColor="0.75 0.35 0.9"/></Appearance><Box size="1.4 1 1.4"/></Shape>
+    </Transform>
+
+    <!-- Pad 4: leave for another file. -->
+    <Transform translation="4.5 0.6 0">
+      <TouchSensor DEF="LoadTouch" description="Go to the navigation lab (loadURL)"/>
+      <Shape><Appearance><Material diffuseColor="0.35 0.85 0.45"/></Appearance><Box size="1.4 1 1.4"/></Shape>
+    </Transform>
+
+    <Script DEF="Portals" directOutput="true">
+      <field name="ring" type="SFTime" accessType="inputOnly"/>
+      <field name="fetch" type="SFTime" accessType="inputOnly"/>
+      <field name="replace" type="SFTime" accessType="inputOnly"/>
+      <field name="leave" type="SFTime" accessType="inputOnly"/>
+      <field name="info_changed" type="MFString" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        var made = null, fetched = 0;
+        function report(status) {
+          info_changed = new MFString(Browser.name + ' ' + Browser.version,
+            Browser.currentScene.rootNodes.length + ' root nodes', status);
+        }
+        function initialize() { report('ready'); }
+        function ring() {
+          var scene = Browser.currentScene;
+          if (made) { scene.removeRootNode(made); made = null; report('ring removed'); return; }
+          made = scene.createNode('Transform');
+          made.translation = new SFVec3f(0, 2.6, 0);
+          var kids = new MFNode();
+          for (var i = 0; i < 10; i++) {
+            var a = i / 10 * 2 * Math.PI;
+            var t = scene.createNode('Transform');
+            t.translation = new SFVec3f(4 * Math.cos(a), 0, 4 * Math.sin(a));
+            var s = scene.createNode('Shape'), ap = scene.createNode('Appearance'), m = scene.createNode('Material');
+            m.diffuseColor = new SFColor(0.95, 0.4 + 0.05 * i, 0.2);
+            ap.material = m; s.appearance = ap;
+            s.geometry = scene.createNode('Sphere');
+            t.scale = new SFVec3f(0.3, 0.3, 0.3);
+            t.children = new MFNode(s);
+            kids[i] = t;
+          }
+          made.children = kids;
+          scene.addRootNode(made);
+          report('ring added');
+        }
+        function fetch() {
+          var spot = Browser.currentScene.getNamedNode('Crystals');
+          Browser.createX3DFromURL(new MFString('portals/crystal.x3d'), spot, 'addChildren');
+          fetched++;
+          var at = Browser.currentScene.getNamedNode('CrystalSpot');
+          at.translation = new SFVec3f(-1.5 + (fetched - 1) * 1.2, 1.1, -3);
+          report('crystal requested');
+        }
+        function replace() {
+          var world = Browser.createX3DFromString(
+            '<Background skyColor="0.35 0.12 0.3"/>' +
+            '<NavigationInfo type=\'"EXAMINE" "ANY"\'/>' +
+            '<Viewpoint description="Replaced" position="0 0.6 9"/>' +
+            '<DirectionalLight direction="-0.4 -0.7 -0.6"/>' +
+            '<Transform translation="-1.6 0 0"><Shape><Appearance><Material diffuseColor="0.9 0.8 0.3"/></Appearance><Cone/></Shape></Transform>' +
+            '<Transform translation="1.6 0 0"><Shape><Appearance><Material diffuseColor="0.3 0.8 0.9"/></Appearance><Cylinder radius="0.8" height="1.6"/></Shape></Transform>' +
+            '<Anchor url=\'"portals.x3d"\' description="Back to the hub">' +
+            '<Transform translation="0 -1.3 0"><Shape><Appearance><Material diffuseColor="0.75 0.35 0.9"/></Appearance><Box size="1.4 0.6 1.4"/></Shape></Transform></Anchor>');
+          Browser.replaceWorld(world);
+        }
+        function leave() { Browser.loadURL(new MFString('lab.x3d'), new MFString()); }
+      ]]>
+    </Script>
+    <ROUTE fromNode="RingTouch" fromField="touchTime" toNode="Portals" toField="ring"/>
+    <ROUTE fromNode="FetchTouch" fromField="touchTime" toNode="Portals" toField="fetch"/>
+    <ROUTE fromNode="ReplaceTouch" fromField="touchTime" toNode="Portals" toField="replace"/>
+    <ROUTE fromNode="LoadTouch" fromField="touchTime" toNode="Portals" toField="leave"/>
+  </Scene>
+</X3D>

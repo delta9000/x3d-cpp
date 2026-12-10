@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="title" content="Scripts"/>
+    <meta name="description" content="Script nodes on QuickJS in WebAssembly: an inline script, a script fetched from a .js file, and a script that builds new nodes with Browser.createX3DFromString."/>
+  </head>
+  <Scene>
+    <NavigationInfo type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.1 0.11 0.15"/>
+    <Viewpoint description="Scripts" position="0 5 15" orientation="1 0 0 -0.33" centerOfRotation="0 -1 0"/>
+    <DirectionalLight direction="-0.4 -0.7 -0.6"/>
+    <PointLight location="0 6 4" intensity="0.5"/>
+
+    <!-- 1. Inline (CDATA) script: cycles the hub's colour from a TimeSensor. -->
+    <Shape>
+      <Appearance><Material DEF="HubMat" diffuseColor="0.8 0.3 0.2"/></Appearance>
+      <Sphere radius="1.2"/>
+    </Shape>
+    <TimeSensor DEF="Clock" cycleInterval="8" loop="true"/>
+    <Script DEF="Colours">
+      <field name="set_fraction" type="SFFloat" accessType="inputOnly"/>
+      <field name="colour_changed" type="SFColor" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function hsv(h, s, v) {
+          var i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+          var c = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6];
+          return new SFColor(c[0], c[1], c[2]);
+        }
+        function set_fraction(f) { colour_changed = hsv(f, 0.7, 0.9); }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Colours" toField="set_fraction"/>
+    <ROUTE fromNode="Colours" fromField="colour_changed" toNode="HubMat" toField="diffuseColor"/>
+
+    <!-- 2. Script fetched from scripts/orbit.js: three moons on inclined orbits. -->
+    <Transform DEF="MoonA"><Shape><Appearance><Material diffuseColor="0.85 0.85 0.9"/></Appearance><Sphere radius="0.35"/></Shape></Transform>
+    <Transform DEF="MoonB"><Shape><Appearance><Material diffuseColor="0.95 0.75 0.35"/></Appearance><Sphere radius="0.3"/></Shape></Transform>
+    <Transform DEF="MoonC"><Shape><Appearance><Material diffuseColor="0.4 0.75 0.95"/></Appearance><Sphere radius="0.25"/></Shape></Transform>
+    <Script DEF="Orbits" url='"scripts/orbit.js"'>
+      <field name="set_fraction" type="SFFloat" accessType="inputOnly"/>
+      <field name="a_changed" type="SFVec3f" accessType="outputOnly"/>
+      <field name="b_changed" type="SFVec3f" accessType="outputOnly"/>
+      <field name="c_changed" type="SFVec3f" accessType="outputOnly"/>
+    </Script>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Orbits" toField="set_fraction"/>
+    <ROUTE fromNode="Orbits" fromField="a_changed" toNode="MoonA" toField="translation"/>
+    <ROUTE fromNode="Orbits" fromField="b_changed" toNode="MoonB" toField="translation"/>
+    <ROUTE fromNode="Orbits" fromField="c_changed" toNode="MoonC" toField="translation"/>
+
+    <!-- 3. Click the pad: a script parses new X3D text and adds it to the scene. -->
+    <Transform translation="0 -2.2 0">
+      <TouchSensor DEF="PadTouch" description="Add a shape"/>
+      <Shape>
+        <Appearance><Material diffuseColor="0.3 0.32 0.38"/></Appearance>
+        <Cylinder radius="5" height="0.2"/>
+      </Shape>
+    </Transform>
+    <Group DEF="Added"/>
+    <Script DEF="Builder" directOutput="true">
+      <field name="set_touch" type="SFTime" accessType="inputOnly"/>
+      <field name="target" type="SFNode" accessType="initializeOnly"><Group USE="Added"/></field>
+      <field name="count" type="SFInt32" accessType="initializeOnly" value="0"/>
+      <field name="label_changed" type="MFString" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        var shapes = ['<Box size="0.6 0.6 0.6"/>', '<Sphere radius="0.4"/>', '<Cone bottomRadius="0.4" height="0.8"/>', '<Cylinder radius="0.3" height="0.8"/>'];
+        function initialize() {
+          label_changed = new MFString(Browser.getName() + ' ' + Browser.getVersion(), 'click the pad to add shapes');
+        }
+        function set_touch(t) {
+          var a = count * 2.4, r = 3.6;
+          var x = (r * Math.cos(a)).toFixed(2), z = (r * Math.sin(a)).toFixed(2);
+          var c = [Math.random(), Math.random(), Math.random()].map(function (v) { return (0.3 + 0.7 * v).toFixed(2); }).join(' ');
+          var nodes = Browser.createX3DFromString(
+            '<Transform translation="' + x + ' -1.6 ' + z + '"><Shape><Appearance><Material diffuseColor="' + c + '"/></Appearance>' +
+            shapes[count % shapes.length] + '</Shape></Transform>');
+          target.addChildren = nodes;
+          count++;
+          label_changed = new MFString(Browser.getName() + ' ' + Browser.getVersion(), count + (count == 1 ? ' shape' : ' shapes') + ' added');
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="PadTouch" fromField="touchTime" toNode="Builder" toField="set_touch"/>
+  </Scene>
+</X3D>

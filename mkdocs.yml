@@ -111,6 +111,7 @@ nav:
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
+          - Browser viewer and WebGPU renderer: reference/examples/web.md
       - Subsystems:
           - Generator and bindings:
               - Generator pipeline: reference/subsystems/generator.md

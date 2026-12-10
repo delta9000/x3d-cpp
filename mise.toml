@@ -171,6 +171,28 @@ cmake --build build-x3d2svg
 ctest --test-dir build-x3d2svg -R x3d_x3d2svg --output-on-failure
 """
 
+[tasks.web]
+description = "Build the C ABI to WebAssembly (needs emsdk on PATH) and stage the browser viewer and WebGPU renderer in build-web/site/. Serve that folder over http; not part of ci."
+run = """
+set -euo pipefail
+command -v emcmake >/dev/null || { echo "web: emcmake not found (source emsdk_env.sh)"; exit 1; }
+python3 examples/web/gen_bindings.py adapters/c_api/include/x3d/x3d_c.h build-web/gen
+emcmake cmake -S examples/web -B build-web/wasm -G Ninja -DX3D_WEB_GEN_DIR="$PWD/build-web/gen"
+cmake --build build-web/wasm --target x3d_viewer
+rm -rf build-web/site && mkdir -p build-web/site
+cp -r examples/web/web/. build-web/site/
+cp build-web/gen/x3d_c.js build-web/wasm/x3d_viewer.js build-web/wasm/x3d_viewer.wasm build-web/site/
+"""
+
+[tasks.web-webgpu]
+description = "Check the WebGPU renderer against the pixel models in headless Chromium (SwiftShader). Needs `mise run web` and Node with playwright. Not part of ci."
+run = """
+set -euo pipefail
+for model in LitFace ClipPlanes ScopedFog AuthoredFogDepth CreasePixels; do
+  uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --models "$model" --jobs 4
+done
+"""
+
 [tasks.build-import]
 description = "Configure, build, and ctest the mesh-import backends (glTF, Assimp, USD) and the `x3d import` CLI with the `import` preset in build-import/. Needs a system Assimp (libassimp-dev). Mirrors the GitHub `import` job."
 run = """

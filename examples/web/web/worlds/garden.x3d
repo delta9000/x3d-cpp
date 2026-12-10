@@ -1,0 +1,633 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="title" content="Conjure stage"/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false"/>
+    <Viewpoint DEF="You" description="You" orientation="0 1 0 0" position="0 1.6 8"/>
+    <Viewpoint DEF="Overview" description="Overview" orientation="1 0 0 -0.42" position="0 11 22"/>
+    <Transform DEF="YouMarker" translation="0 0 8">
+      <Shape containerField="children">
+        <Appearance containerField="appearance">
+          <Material diffuseColor="0.2 0.5 1" emissiveColor="0.1 0.25 0.5" transparency="0.3" containerField="material"/>
+        </Appearance>
+        <Cylinder height="0.04" radius="0.25" containerField="geometry"/>
+      </Shape>
+      <Transform translation="0 0.9 0" containerField="children">
+        <Shape containerField="children">
+          <Appearance containerField="appearance">
+            <Material diffuseColor="0.2 0.5 1" transparency="0.6" containerField="material"/>
+          </Appearance>
+          <Cylinder height="1.8" radius="0.18" containerField="geometry"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Background DEF="Sky" groundColor="0.75 0.72 0.62" skyAngle="1.4" skyColor="0.45 0.65 0.95 0.85 0.9 0.95"/>
+    <DirectionalLight DEF="Sun" color="1 0.96 0.88" direction="0.35 -0.55 -0.75" intensity="0.9"/>
+    <DirectionalLight DEF="Fill" direction="0.5 -0.3 0.8" intensity="0.45"/>
+    <Transform DEF="Ground">
+      <Shape containerField="children">
+        <Appearance containerField="appearance">
+          <Material DEF="GroundMat" diffuseColor="0.82 0.78 0.66" containerField="material"/>
+        </Appearance>
+        <Cylinder height="0.02" radius="40" containerField="geometry"/>
+      </Shape>
+    </Transform>
+    <Group DEF="Conjured">
+      <Transform DEF="CherryTree" rotation="0 1 0 0" translation="5 0 0" containerField="children">
+        <Transform translation="0 1 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.3 0.2 0.15" containerField="material"/>
+            </Appearance>
+            <Cylinder radius="0.18" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform rotation="0 0 1 -0.6" translation="0.35 2 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.3 0.2 0.15" containerField="material"/>
+            </Appearance>
+            <Cylinder height="1" radius="0.09" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform rotation="0 0 1 0.7" translation="-0.3 2.1 0.1" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.3 0.2 0.15" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.9" radius="0.08" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.73 2.85 -0.31" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.63" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.23 2.93 0.98" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.59" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.74 3.39 -0.07" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.7" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.29 3.23 -0.64" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.5" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.31 2.22 0.67" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.5" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.28 3.14 0.78" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.53" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.61 3.25 0.51" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.73" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.64 2.89 1.11" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.49" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.13 2.36 -0.68" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.74" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.78 3.23 -0.19" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.7" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.42 2.9 0.2" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.72" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.16 2.23 -0.53" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.63" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.94 3.23 1.12" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.72" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.11 2.99 0.32" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.75" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.6 2.28 0.85" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.75 0.85" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.75" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.44 2.28 0.95" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.46" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.75 3.25 -1.09" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.75 0.85" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.63" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.34 2.9 0.12" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.73" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.02 3.4 -0.46" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.47" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.1 3.34 1.13" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.82 0.9" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.54" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.96 2.25 0.88" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.75 0.85" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.54" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.11 2.65 -0.1" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.98 0.68 0.8" containerField="material"/>
+            </Appearance>
+            <Sphere radius="0.61" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.29 0.015 -1.43" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="2.03 0.015 1.53" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.4 0.015 -0.99" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.33 0.015 -1.5" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.31 0.015 -0.55" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.06 0.015 1.13" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.14 0.015 1.83" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.16 0.015 -0.09" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.24 0.015 1.22" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.23 0.015 1.36" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.61 0.015 1.08" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.54 0.015 -0.88" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.28 0.015 1.5" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-2.12 0.015 -1.33" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.26 0.015 0.17" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.78 0.015 -0.81" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.7 0.015 -0.52" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.83 0.015 1.92" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.59 0.015 -0.88" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.17 0.015 -0.7" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.98 0.015 -2.34" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.31 0.015 -0.71" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-1.87 0.015 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.14 0.015 1.18" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.81 0.015 -1.68" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.44 0.015 1.01" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.82 0.015 -0.6" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.35 0.015 2.17" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0.65 0.015 -0.16" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="-0.05 0.015 -0.96" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="1 0.8 0.88" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.01" radius="0.06" containerField="geometry"/>
+          </Shape>
+        </Transform>
+      </Transform>
+      <Transform DEF="Torii" rotation="0 1 0 0" translation="0 0 -1" containerField="children">
+        <Transform translation="-1.4 1.6 0" containerField="children">
+          <Shape DEF="ToriiPost" containerField="children">
+            <Appearance DEF="ToriiPaint" containerField="appearance">
+              <Material DEF="Torii_Mat" diffuseColor="0.8 0.12 0.08" containerField="material"/>
+            </Appearance>
+            <Cylinder height="3.2" radius="0.16" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.4 1.6 0" containerField="children">
+          <Shape USE="ToriiPost" containerField="children"/>
+        </Transform>
+        <Transform translation="0 3.35 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.12 0.1 0.1" containerField="material"/>
+            </Appearance>
+            <Box size="4.2 0.22 0.4" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0 3.15 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance USE="ToriiPaint" containerField="appearance"/>
+            <Box size="3.9 0.18 0.32" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0 2.6 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance USE="ToriiPaint" containerField="appearance"/>
+            <Box size="3.4 0.16 0.22" containerField="geometry"/>
+          </Shape>
+        </Transform>
+      </Transform>
+      <Transform DEF="Pond" rotation="0 1 0 0" translation="-4 0 4" containerField="children">
+        <Transform translation="0 0.02 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material DEF="Pond_Mat" diffuseColor="0.25 0.55 0.6" shininess="0.8" specularColor="0.6 0.6 0.6" transparency="0.15" containerField="material"/>
+            </Appearance>
+            <Cylinder height="0.04" radius="2.6" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform translation="0 0.06 0" containerField="children">
+          <Shape containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.45 0.43 0.4" containerField="material"/>
+            </Appearance>
+            <Extrusion crossSection="-0.2 -0.06 0.2 -0.06 0.2 0.06 -0.2 0.06 -0.2 -0.06" solid="false" spine="2.75 0 0 2.726 0 0.359 2.656 0 0.712 2.541 0 1.052 2.382 0 1.375 2.182 0 1.674 1.945 0 1.945 1.674 0 2.182 1.375 0 2.382 1.052 0 2.541 0.712 0 2.656 0.359 0 2.726 0 0 2.75 -0.359 0 2.726 -0.712 0 2.656 -1.052 0 2.541 -1.375 0 2.382 -1.674 0 2.182 -1.945 0 1.945 -2.182 0 1.674 -2.382 0 1.375 -2.541 0 1.052 -2.656 0 0.712 -2.726 0 0.359 -2.75 0 0 -2.726 0 -0.359 -2.656 0 -0.712 -2.541 0 -1.052 -2.382 0 -1.375 -2.182 0 -1.674 -1.945 0 -1.945 -1.674 0 -2.182 -1.375 0 -2.382 -1.052 0 -2.541 -0.712 0 -2.656 -0.359 0 -2.726 0 0 -2.75 0.359 0 -2.726 0.712 0 -2.656 1.052 0 -2.541 1.375 0 -2.382 1.674 0 -2.182 1.945 0 -1.945 2.182 0 -1.674 2.382 0 -1.375 2.541 0 -1.052 2.656 0 -0.712 2.726 0 -0.359 2.75 0 0" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform DEF="KoiA_Swim" rotation="0 1 0 5.0366015" containerField="children">
+          <Transform scale="0.09 0.05 0.28" translation="1 0.05 0" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="1 0.45 0.1" containerField="material"/>
+              </Appearance>
+              <Sphere containerField="geometry"/>
+            </Shape>
+          </Transform>
+          <Transform rotation="1 0 0 0.3" scale="0.08 0.03 0.08" translation="1 0.05 0.3" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="1 0.45 0.1" containerField="material"/>
+              </Appearance>
+              <Cone containerField="geometry"/>
+            </Shape>
+          </Transform>
+        </Transform>
+        <TimeSensor DEF="KoiA_Clock" cycleInterval="14" loop="true" containerField="children"/>
+        <OrientationInterpolator DEF="KoiA_Path" key="0 0.25 0.5 0.75 1" keyValue="0 1 0 0 0 1 0 1.5708 0 1 0 3.1416 0 1 0 4.7124 0 1 0 6.2832" containerField="children"/>
+        <Transform DEF="KoiB_Swim" rotation="0 1 0 3.0497909" containerField="children">
+          <Transform scale="0.09 0.05 0.28" translation="1.7 0.08 0" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="0.95 0.95 0.9" containerField="material"/>
+              </Appearance>
+              <Sphere containerField="geometry"/>
+            </Shape>
+          </Transform>
+          <Transform rotation="1 0 0 0.3" scale="0.08 0.03 0.08" translation="1.7 0.08 0.3" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="0.95 0.95 0.9" containerField="material"/>
+              </Appearance>
+              <Cone containerField="geometry"/>
+            </Shape>
+          </Transform>
+        </Transform>
+        <TimeSensor DEF="KoiB_Clock" cycleInterval="19" loop="true" containerField="children"/>
+        <OrientationInterpolator DEF="KoiB_Path" key="0 0.25 0.5 0.75 1" keyValue="0 1 0 0 0 1 0 1.5708 0 1 0 3.1416 0 1 0 4.7124 0 1 0 6.2832" containerField="children"/>
+        <Transform DEF="KoiC_Swim" rotation="0 1 0 0.8436178" containerField="children">
+          <Transform scale="0.09 0.05 0.28" translation="2.1 0.065 0" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="1 0.3 0.15" containerField="material"/>
+              </Appearance>
+              <Sphere containerField="geometry"/>
+            </Shape>
+          </Transform>
+          <Transform rotation="1 0 0 0.3" scale="0.08 0.03 0.08" translation="2.1 0.065 0.3" containerField="children">
+            <Shape containerField="children">
+              <Appearance containerField="appearance">
+                <Material diffuseColor="1 0.3 0.15" containerField="material"/>
+              </Appearance>
+              <Cone containerField="geometry"/>
+            </Shape>
+          </Transform>
+        </Transform>
+        <TimeSensor DEF="KoiC_Clock" cycleInterval="24" loop="true" containerField="children"/>
+        <OrientationInterpolator DEF="KoiC_Path" key="0 0.25 0.5 0.75 1" keyValue="0 1 0 0 0 1 0 1.5708 0 1 0 3.1416 0 1 0 4.7124 0 1 0 6.2832" containerField="children"/>
+      </Transform>
+      <Transform DEF="SteppingStones" rotation="0 1 0 0" translation="0 0 8" containerField="children">
+        <Transform rotation="0 1 0 2.39" scale="0.39 0.08 0.34" translation="0.06 0.04 -0.9" containerField="children">
+          <Shape DEF="StepStone" containerField="children">
+            <Appearance containerField="appearance">
+              <Material diffuseColor="0.5 0.48 0.45" containerField="material"/>
+            </Appearance>
+            <Cylinder height="1" containerField="geometry"/>
+          </Shape>
+        </Transform>
+        <Transform rotation="0 1 0 2.77" scale="0.39 0.08 0.33" translation="0.22 0.04 -1.85" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 2.83" scale="0.37 0.08 0.31" translation="-0.24 0.04 -2.8" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 0.34" scale="0.41 0.08 0.35" translation="0.07 0.04 -3.75" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 1.63" scale="0.34 0.08 0.29" translation="-0.02 0.04 -4.7" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 0.65" scale="0.32 0.08 0.27" translation="0.04 0.04 -5.65" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 2.3" scale="0.41 0.08 0.35" translation="-0.11 0.04 -6.6" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 0.42" scale="0.4 0.08 0.34" translation="-0.17 0.04 -7.55" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+        <Transform rotation="0 1 0 0.01" scale="0.33 0.08 0.28" translation="0.06 0.04 -8.5" containerField="children">
+          <Shape USE="StepStone" containerField="children"/>
+        </Transform>
+      </Transform>
+    </Group>
+    <ROUTE fromNode="KoiA_Clock" fromField="fraction_changed" toNode="KoiA_Path" toField="set_fraction"/>
+    <ROUTE fromNode="KoiA_Path" fromField="value_changed" toNode="KoiA_Swim" toField="rotation"/>
+    <ROUTE fromNode="KoiB_Clock" fromField="fraction_changed" toNode="KoiB_Path" toField="set_fraction"/>
+    <ROUTE fromNode="KoiB_Path" fromField="value_changed" toNode="KoiB_Swim" toField="rotation"/>
+    <ROUTE fromNode="KoiC_Clock" fromField="fraction_changed" toNode="KoiC_Path" toField="set_fraction"/>
+    <ROUTE fromNode="KoiC_Path" fromField="value_changed" toNode="KoiC_Swim" toField="rotation"/>
+  </Scene>
+</X3D>

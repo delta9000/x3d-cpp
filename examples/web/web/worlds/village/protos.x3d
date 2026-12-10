@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="Tree">
+      <ProtoInterface>
+        <field name="height" type="SFFloat" accessType="initializeOnly" value="3"/>
+        <field name="leaves" type="SFColor" accessType="initializeOnly" value="0.2 0.5 0.2"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group>
+          <Transform translation="0 0.6 0">
+            <Shape>
+              <Appearance><Material diffuseColor="0.4 0.25 0.12"/></Appearance>
+              <Cylinder radius="0.2" height="1.2"/>
+            </Shape>
+          </Transform>
+          <Transform translation="0 2 0">
+            <Shape>
+              <Appearance><Material><IS><connect nodeField="diffuseColor" protoField="leaves"/></IS></Material></Appearance>
+              <Cone bottomRadius="1.1"><IS><connect nodeField="height" protoField="height"/></IS></Cone>
+            </Shape>
+          </Transform>
+        </Group>
+      </ProtoBody>
+    </ProtoDeclare>
+  </Scene>
+</X3D>
