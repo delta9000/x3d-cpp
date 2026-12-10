@@ -28,6 +28,10 @@ struct Op {
 /// The service named `name`, or null.
 const Op *findOp(std::string_view name);
 
+/// Every service, for an engine that converts the arguments itself (the
+/// X3DRC ECMAScript host gets this table in script.load).
+const std::vector<Op> &allOps();
+
 /// Name of the native function each engine installs on Browser before it
 /// evaluates kBrowserPrelude; the prelude captures and removes it.
 inline constexpr const char *kNativeName = "__x3dBrowserCall";

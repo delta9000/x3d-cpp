@@ -372,6 +372,8 @@ const std::vector<Op> &ops() {
 
 } // namespace
 
+const std::vector<Op> &allOps() { return ops(); }
+
 const Op *findOp(std::string_view name) {
   for (const auto &op : ops())
     if (name == op.name) return &op;

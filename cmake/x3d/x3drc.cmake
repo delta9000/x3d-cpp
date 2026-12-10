@@ -16,18 +16,28 @@ endif()
 if(X3D_CPP_BUILD_X3DRC)
     find_package(Threads REQUIRED)
     set(_x3drc "${CMAKE_CURRENT_SOURCE_DIR}/adapters/x3drc")
-    add_library(x3drc STATIC
+    # External Script hosts (ProxyScriptEngine) with the child-process link.
+    # The browser build (examples/web) compiles the same sources without it.
+    add_library(x3drc_script_host STATIC
         "${_x3drc}/src/address.cpp"
         "${_x3drc}/src/codec.cpp"
-        "${_x3drc}/src/policy.cpp"
         "${_x3drc}/src/script_host.cpp"
+        "${_x3drc}/src/script_host_process.cpp")
+    target_include_directories(x3drc_script_host
+        PUBLIC "${_x3drc}/include"
+        PRIVATE "${_x3drc}/src")
+    target_compile_definitions(x3drc_script_host PRIVATE X3DRC_HAVE_PROCESS_LINK=1)
+    target_link_libraries(x3drc_script_host PUBLIC x3d_cpp::x3d_cpp)
+
+    add_library(x3drc STATIC
+        "${_x3drc}/src/policy.cpp"
         "${_x3drc}/src/server.cpp"
         "${_x3drc}/src/stdio.cpp"
         "${_x3drc}/src/websocket.cpp")
     target_include_directories(x3drc
         PUBLIC "${_x3drc}/include"
         PRIVATE "${_x3drc}/src")
-    target_link_libraries(x3drc PUBLIC x3d_cpp::x3d_cpp Threads::Threads)
+    target_link_libraries(x3drc PUBLIC x3drc_script_host x3d_cpp::x3d_cpp Threads::Threads)
 
     add_executable(x3drc_serve "${_x3drc}/tools/x3drc_serve.cpp")
     set_target_properties(x3drc_serve PROPERTIES OUTPUT_NAME "x3drc-serve")
@@ -98,6 +108,25 @@ if(X3D_CPP_BUILD_X3DRC)
             add_test(NAME x3drc_script_host_test COMMAND x3drc_script_host_test)
             # Its own label: it needs a JDK, which the behavior and sanitizer suites do not.
             set_tests_properties(x3drc_script_host_test PROPERTIES TIMEOUT 300 LABELS java)
+        endif()
+
+        # The ECMAScript host on V8 (adapters/x3drc/ecmascript), checked with the
+        # shared engine cases Duktape and QuickJS pass.
+        find_program(X3DRC_NODE_EXECUTABLE node)
+        if(X3DRC_NODE_EXECUTABLE)
+            add_executable(x3drc_ecmascript_host_test "${_x3drc}/tests/ecmascript_host_test.cpp")
+            target_include_directories(x3drc_ecmascript_host_test PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests")
+            target_link_libraries(x3drc_ecmascript_host_test PRIVATE x3drc_script_host x3d_cpp::sdk x3d_doctest_main)
+            target_compile_definitions(x3drc_ecmascript_host_test PRIVATE
+                X3DRC_NODE="${X3DRC_NODE_EXECUTABLE}"
+                X3DRC_NODE_HOST="${_x3drc}/ecmascript/node_host.js")
+            # Left out: the heap caps (a host's heap is the engine's own; a
+            # browser cannot cap a Worker's) and non-finite outputs (the X3DRC
+            # codec refuses NaN and the infinities).
+            add_test(NAME x3drc_ecmascript_host_test COMMAND x3drc_ecmascript_host_test
+                "--subcase-exclude=scene creation under a heap limit*,T15k: engine-wide memory cap,readback sees node and non-finite*")
+            set_tests_properties(x3drc_ecmascript_host_test PROPERTIES TIMEOUT 300)
         endif()
 
         find_package(Python3 COMPONENTS Interpreter)
