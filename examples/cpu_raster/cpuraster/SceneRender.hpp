@@ -170,6 +170,7 @@ inline std::vector<EyeLight>
 buildEyeLights(const std::vector<rt::extract::LightDesc> &lights,
                const rt::Mat4 &view, bool headlightOn) {
   using Type = rt::extract::LightDesc::Type;
+  const auto eyeToWorld = view.inverse();
   std::vector<EyeLight> out;
   // Annex B.6 requires eight authored lights; the browser headlight is extra.
   for (const auto &L : lights) {
@@ -183,6 +184,7 @@ buildEyeLights(const std::vector<rt::extract::LightDesc> &lights,
       // Point or Spot: a positional light at an eye-space location.
       e.positional = true;
       e.posEye = view.transformPoint(L.worldLocation);
+      e.eyeToFalloff = L.worldToFalloff * eyeToWorld;
       e.attenuation =
           glsl::vec3{L.attenuation.x, L.attenuation.y, L.attenuation.z};
       e.radius = L.radius;

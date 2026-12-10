@@ -105,6 +105,7 @@ uniform vec3 uLightAmbient[kMaxLights]; // rgb * ambientIntensity: the ambient t
 uniform int uLightType[kMaxLights]; // 0 directional, 1 point, 2 spot.
 uniform vec3 uLightPosEye[kMaxLights];
 uniform vec3 uLightAttenuation[kMaxLights];
+uniform mat3 uLightEyeToFalloff[kMaxLights];
 uniform float uLightRadius[kMaxLights];
 uniform vec2 uLightCone[kMaxLights]; // beamWidth, cutOffAngle in radians.
 
@@ -118,13 +119,16 @@ bool resolveLight(int i, vec3 posEye, out vec3 L, out float atten) {
         return true;
     }
     vec3 toLight = uLightPosEye[i] - posEye;
-    float dist = length(toLight);
+    float eyeDistance = length(toLight);
+    L = eyeDistance > 1e-6 ? toLight / eyeDistance : vec3(0.0, 0.0, 1.0);
+    vec3 fromLight = uLightEyeToFalloff[i] * -toLight;
+    float dist = length(fromLight);
     if (dist > uLightRadius[i]) return false;
-    L = dist > 1e-6 ? toLight / dist : vec3(0.0, 0.0, 1.0);
     vec3 a = uLightAttenuation[i];
     atten = 1.0 / max(a.x + a.y * dist + a.z * dist * dist, 1.0);
-    if (uLightType[i] == 2) {
-        float ang = acos(clamp(dot(normalize(uLightDirEye[i]), -L), -1.0, 1.0));
+    if (uLightType[i] == 2 && dist > 0.0) {
+        vec3 axis = normalize(uLightEyeToFalloff[i] * uLightDirEye[i]);
+        float ang = acos(clamp(dot(axis, fromLight) / dist, -1.0, 1.0));
         if (ang >= uLightCone[i].y) return false;
         if (ang > uLightCone[i].x && uLightCone[i].y > uLightCone[i].x)
             atten *= (uLightCone[i].y - ang) / (uLightCone[i].y - uLightCone[i].x);

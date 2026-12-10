@@ -851,6 +851,11 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
       pending.push_back({&external, &external});
   }
 
+  // Instantiated values are checked from their resolved sources in sceneStructure.
+  std::unordered_set<const ProtoDeclaration *> expanded;
+  for (const auto &[_, instance] : scene.expandedSources)
+    if (instance.declaration) expanded.insert(instance.declaration.get());
+
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
                              const ProtoDeclaration *declaration,
@@ -869,6 +874,28 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
         }));
       };
       interpolatorValues(node, declaration->authoredScalarFields, hasInput, *statements);
+      if (const auto *spot = dynamic_cast<const nodes::SpotLight *>(node.get());
+          spot && !expanded.contains(declaration)) {
+        const auto checkAngle = [&](const char *field, float value) {
+          const auto connection = std::ranges::find_if(declaration->body.isConnections,
+              [&](const auto &entry) { return entry.node == node && entry.nodeField == field; });
+          if (connection != declaration->body.isConnections.end()) {
+            const auto parameter = std::ranges::find(declaration->interface, connection->protoField,
+                                                     &ProtoField::name);
+            if (parameter == declaration->interface.end()) return;
+            const auto *initial = std::any_cast<float>(&parameter->value);
+            if (!initial) return;
+            value = *initial;
+          } else if (!declaration->authoredScalarFields.contains(node, field)) {
+            return;
+          }
+          const double scale = unit_detail::factor(declaration->sourceUnits, {0, 1});
+          if (const auto issue = range_detail::spotAngleIssue(*spot, field, value, scale))
+            add(*statements, Category::Range, Severity::Warning, issue->message());
+        };
+        checkAngle("beamWidth", spot->getBeamWidth());
+        checkAngle("cutOffAngle", spot->getCutOffAngle());
+      }
     }
     if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
       if (declaration) {

@@ -5181,18 +5181,28 @@
 - id: LIGHT-SCALE-LARGEST-AXIS
   nodes: [PointLight, SpotLight]
   component: Lighting
-  clause: "17.2.2.3, 17.4.2"
+  clause: "17.2.2.3, 17.4.2, 17.4.3"
   severity: low
-  status: closed
-  kind: interpretation
+  status: fixed
   fields: [PointLight.radius, SpotLight.radius, PointLight.attenuation, SpotLight.attenuation]
-  summary: "Under a non-uniform ancestor scale, radius and attenuation use the largest axis scale."
+  summary: The SDK carries the full ancestor frame for positional light radius, attenuation, and spotlight angle.
   note: >-
-    Read literally, a non-uniform scale turns the sphere of radius into an ellipsoid and makes the
-    attenuation distance depend on direction. LightDesc carries one world radius and one set of
-    world coefficients, resolved with the largest of the three axis scales, so the lit volume is
-    the sphere that contains the ellipsoid. Under a uniform scale the result is exact. The pixel
-    models generate uniform scales only.
+    The previous largest-axis approximation treated the transformed sphere as a
+    larger world-space sphere. Invertible placements now measure displacement
+    and spot angle in the light frame. The radius and coefficients retain their
+    published scaled units, and singular placements retain the approximation.
+
+- id: LIGHT-SPOT-TEMPLATE-ANGLE
+  nodes: [SpotLight]
+  component: Lighting
+  clause: "17.4.3"
+  severity: low
+  status: fixed
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle]
+  summary: SpotLight angle validation also checks literals and IS initializers in unused local PROTO declarations.
+  note: >-
+    Each template is checked in its authored angle unit. Expanded instances use
+    their resolved values and their own unit provenance.
 
 - id: LIGHT-SCOPE-ROOT
   nodes: [DirectionalLight, PointLight, SpotLight]

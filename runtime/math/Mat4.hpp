@@ -20,6 +20,8 @@ namespace x3d::runtime {
 struct Mat4 {
   std::array<float, 16> m{}; // column-major; default zero
 
+  bool operator==(const Mat4 &) const = default;
+
   static Mat4 identity() {
     Mat4 r;
     r.m[0] = r.m[5] = r.m[10] = r.m[15] = 1.0f;

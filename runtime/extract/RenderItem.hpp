@@ -12,6 +12,7 @@
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
 #include "Topology.hpp"
+#include "Vec3.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "X3DFieldValue.hpp"
 #include <algorithm>
@@ -728,9 +729,11 @@ struct LightDesc {
 
   SFVec3f worldDirection{0.0f, 0.0f, -1.0f}; // normalized, world frame.
   SFVec3f worldLocation{0.0f, 0.0f, 0.0f};   // world frame (Point/Spot).
-  // Point/Spot, for world distance d: 1 / max(c1 + c2 d + c3 d^2, 1). §17.2.2.3
-  // measures the distance in the light's coordinate system, so under an
-  // ancestor scale s the authored c2 and c3 arrive as c2 / s and c3 / s^2.
+  // Point/Spot: map world displacements into the light's frame scaled by
+  // the largest axis scale s. The radius is in these scaled units and the
+  // authored linear and quadratic coefficients arrive divided by s and s².
+  // Use worldLocation and worldDirection for the shading vectors.
+  Mat4 worldToFalloff = Mat4::identity();
   SFVec3f attenuation{1.0f, 0.0f, 0.0f};
 
   float radius = 100.0f;     // Point/Spot, world units (authored radius x s).
@@ -753,37 +756,34 @@ struct LightDesc {
   bool operator==(const LightDesc &) const = default;
 };
 
-// lightFalloff — the ISO/IEC 19775-1 §17.2.2.3 per-light factor
-// on_i x attenuation_i x spot_i at a world point, for checking a shader
-// against the CPU. It multiplies the light's ambient, diffuse and specular
-// terms alike. Directional lights return 1. Point and spot lights return 0
-// beyond `radius` and otherwise 1 / max(a0 + a1 d + a2 d^2, 1) for world
-// distance d (radius and coefficients are already resolved to world units
-// by the light's ancestor scale, so this equals the clause's distance in the
-// light's coordinate system); spot lights then multiply 0 at or beyond
-// cutOffAngle, 1 within beamWidth, and
-// (angle - cutOffAngle) / (beamWidth - cutOffAngle) between them. Scope is
-// not checked here: that is LightFrame's set membership (lightApplies).
-inline float lightFalloff(const LightDesc &L, const SFVec3f &pointWorld) {
-  if (L.type == LightDesc::Type::Directional) return 1.0f;
-  const float dx = pointWorld.x - L.worldLocation.x;
-  const float dy = pointWorld.y - L.worldLocation.y;
-  const float dz = pointWorld.z - L.worldLocation.z;
-  const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-  if (d > L.radius) return 0.0f;
-  const float denom = L.attenuation.x + L.attenuation.y * d + L.attenuation.z * d * d;
+// §17.2.2.3: radius, distance attenuation and spot angle use the same
+// light frame. The caller supplies the spot axis only for a spotlight.
+inline float positionalLightFalloff(const SFVec3f &fromLight, float radius,
+                                    const SFVec3f &attenuation, const SFVec3f *spotAxis,
+                                    float beamWidth, float cutOffAngle) {
+  const float d = vec3::length(fromLight);
+  if (d > radius) return 0.0f;
+  const float denom = attenuation.x + attenuation.y * d + attenuation.z * d * d;
   float factor = 1.0f / std::max(denom, 1.0f);
-  if (L.type == LightDesc::Type::Spot) {
-    if (d <= 0.0f) return factor; // at the apex every direction is on-axis
-    const float cosAngle = (dx * L.worldDirection.x + dy * L.worldDirection.y +
-                            dz * L.worldDirection.z) / d;
+  if (spotAxis && d > 0.0f) {
+    const float cosAngle = vec3::dot(fromLight, vec3::normalize(*spotAxis)) / d;
     const float angle = std::acos(std::clamp(cosAngle, -1.0f, 1.0f));
-    const float cutOff = L.cutOffAngle;
-    const float beam = L.beamWidth;
-    if (angle >= cutOff) return 0.0f;
-    if (angle > beam && cutOff > beam) factor *= (angle - cutOff) / (beam - cutOff);
+    if (angle >= cutOffAngle) return 0.0f;
+    if (angle > beamWidth && cutOffAngle > beamWidth)
+      factor *= (angle - cutOffAngle) / (beamWidth - cutOffAngle);
   }
   return factor;
+}
+
+// Scope is applied separately by LightFrame set membership.
+inline float lightFalloff(const LightDesc &light, const SFVec3f &pointWorld) {
+  if (light.type == LightDesc::Type::Directional) return 1.0f;
+  const SFVec3f fromLight = light.worldToFalloff.transformDirection(
+      vec3::sub(pointWorld, light.worldLocation));
+  const SFVec3f axis = light.worldToFalloff.transformDirection(light.worldDirection);
+  return positionalLightFalloff(fromLight, light.radius, light.attenuation,
+                                light.type == LightDesc::Type::Spot ? &axis : nullptr,
+                                light.beamWidth, light.cutOffAngle);
 }
 
 // LightFrame — one coherent, immutable view of the lights and which of them

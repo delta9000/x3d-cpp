@@ -445,3 +445,76 @@ TEST_CASE("lightFalloff: the §17.2.2.4 radius, attenuation and spot factors") {
   extract::LightDesc dir;
   CHECK(extract::lightFalloff(dir, {100, 0, 0}) == 1.0f);
 }
+
+TEST_CASE("LightFrame tracks scoped light values and per-placement shadow eligibility") {
+  auto light = createX3DNode("DirectionalLight");
+  setF(light, "direction", SFVec3f{1, 1, 0});
+  setF(light, "color", SFColor{0.25f, 0.5f, 0.75f});
+  setF(light, "intensity", 3.0f);
+  setF(light, "ambientIntensity", 0.2f);
+  setF(light, "shadows", true);
+  setF(light, "shadowIntensity", 0.4f);
+  auto disabled = createX3DNode("PointLight");
+  setF(disabled, "on", false);
+  auto inside = makeTriShape();
+  auto outside = makeTriShape();
+  auto parent = createX3DNode("Transform");
+  setF(parent, "scale", SFVec3f{2, 3, 4});
+  setF(parent, "rotation", SFRotation{0, 0, 1, 1.57079632679f});
+  addChild(parent, light);
+  addChild(parent, inside);
+  Scene scene;
+  scene.rootNodes = {parent, outside, disabled};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  auto initial = ex.fullSnapshot();
+  REQUIRE(initial.added.size() == 2);
+  auto scoped = initial.added.front(), other = initial.added.back();
+  if (ex.item(scoped).path.empty() || ex.item(scoped).path.front() != parent.get())
+    std::swap(scoped, other);
+  const auto first = ex.lightFrame();
+  REQUIRE(first->lights.size() == 1);
+  REQUIRE(first->lightsOf(scoped).size() == 1);
+  CHECK(first->lightsOf(other).empty());
+  const auto &d = first->lights.front();
+  CHECK(d.color == SFColor{0.25f, 0.5f, 0.75f});
+  CHECK(d.intensity == doctest::Approx(3));
+  CHECK(d.ambientIntensity == doctest::Approx(0.2));
+  CHECK(d.worldDirection.x == doctest::Approx(-3 / std::sqrt(13.0f)));
+  CHECK(d.worldDirection.y == doctest::Approx(2 / std::sqrt(13.0f)));
+  CHECK(extract::lightFalloff(d, {1, 0, 0}) == 1.0f);
+  CHECK(extract::lightFalloff(d, {100, 0, 0}) == 1.0f);
+  CHECK(d.shadows);
+  CHECK(d.shadowIntensity == doctest::Approx(0.4));
+  CHECK(ex.item(scoped).castShadow);
+  CHECK(ex.item(other).castShadow);
+
+  ctx.postEvent(inside.get(), "visible", false);
+  ctx.postEvent(outside.get(), "castShadow", false);
+  ctx.postEvent(light.get(), "shadows", false);
+  ctx.postEvent(light.get(), "shadowIntensity", 0.7f);
+  ctx.tick(1);
+  const auto edited = ex.delta();
+  CHECK(edited.lightsChanged);
+  REQUIRE(edited.added.size() == 1);
+  other = edited.added.front();
+  REQUIRE(ex.item(other).path.front() == outside.get());
+  const auto second = ex.lightFrame();
+  REQUIRE(second->lights.size() == 1);
+  CHECK_FALSE(second->lights.front().shadows);
+  CHECK(second->lights.front().shadowIntensity == doctest::Approx(0.7));
+  CHECK(second->lightsOf(other).empty());
+  CHECK_FALSE(ex.item(other).castShadow);
+
+  ctx.postEvent(inside.get(), "visible", true);
+  ctx.postEvent(light.get(), "global", true);
+  ctx.tick(2);
+  const auto restored = ex.delta();
+  REQUIRE(restored.added.size() == 2);
+  const auto third = ex.lightFrame();
+  for (const auto id : restored.added) {
+    CHECK(third->lightsOf(id).size() == 1);
+    CHECK(ex.item(id).castShadow == (ex.item(id).path.front() == parent.get()));
+  }
+}

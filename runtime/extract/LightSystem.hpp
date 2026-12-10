@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <any>
 #include <cmath>
+#include <numbers>
 #include <functional>
 #include <memory>
 #include <string>
@@ -386,19 +387,23 @@ private:
       const SFVec3f sz = worldM.transformDirection({0, 0, 1});
       const float scale = std::max({vec3::length(sx), vec3::length(sy), vec3::length(sz)});
       L.radius = radius * scale;
-      // §17.2.2.3: the attenuation distance is measured in the light's
-      // coordinate system. A world distance d is d / scale there, so the
-      // coefficients are resolved to world units like the radius:
-      // c1 + c2 (d / scale) + c3 (d / scale)^2.
+      // §17.2.2.3: evaluate distance and cone angle in the light's frame.
+      // Scaling the inverse preserves the units of the radius and coefficients
+      // exposed by older descriptors. Singular transforms retain that fallback.
       if (scale > 0.0f && std::isfinite(scale)) {
+        Mat4 frame = worldM;
+        frame.m[12] = frame.m[13] = frame.m[14] = 0;
+        if (const auto inverse = frame.tryInverse())
+          L.worldToFalloff = Mat4::scale({scale, scale, scale}) * *inverse;
         L.attenuation.y /= scale;
         L.attenuation.z /= scale * scale;
       }
     }
     // Spot-only beam parameters.
     if (type == LightDesc::Type::Spot) {
-      L.beamWidth = geombounds::getField<float>(n, "beamWidth", 1.5708f);
-      L.cutOffAngle = geombounds::getField<float>(n, "cutOffAngle", 0.7854f);
+      L.cutOffAngle = geombounds::getField<float>(n, "cutOffAngle", std::numbers::pi_v<float> / 2);
+      L.beamWidth = std::min(L.cutOffAngle,
+          geombounds::getField<float>(n, "beamWidth", 3 * std::numbers::pi_v<float> / 16));
     }
     return L;
   }

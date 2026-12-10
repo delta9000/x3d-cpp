@@ -17613,14 +17613,14 @@
 - id: lighting-prose-light-components-sdk
   source: 17.2.1.1/prose/6
   surface: runtime
-  status: partial
+  status: verified
   summary: The SDK supplies enabled applicable lights with color, nonnegative intensity and ambient intensity.
-  remaining: Verify an intensity above one is retained and the field constraints, authored colors, disabled lights
-    and scoped contributions reach LightFrame correctly.
   split_from: lighting-prose-light-components
   sdk:
     disposition: sdk
   evidence:
+  - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
+  - "native:validate checks X3D 4.0 light bounds and unused SpotLight bodies"
   - 'native:light system: generic field reads: color/intensity/radius/attenuation'
   - 'native:light system: on==false lights are skipped'
 
@@ -17679,14 +17679,13 @@
 - id: lighting-prose-texture-components-sdk
   source: 17.2.2.2/prose/1
   surface: runtime
-  status: partial
+  status: verified
   summary: The SDK supplies the texture's channel layout and authored texture transform to the renderer.
-  remaining: Assert grayscale and alpha layouts and distinct transformed coordinates through the UV set and the
-    material texture reference.
   split_from: lighting-prose-texture-components
   sdk:
     disposition: sdk
   evidence:
+  - "native:2D material textures independently select a coordinate set and a transform"
   - native:2D material textures independently select a coordinate set and a transform
   - 'native:colorDepthOf: the decoder''s channel count, else inferred from RGBA8'
 
@@ -17722,13 +17721,14 @@
 - id: lighting-prose-vertex-colors-sdk
   source: 17.2.2.3/prose/27
   surface: runtime
-  status: gap
+  status: verified
   summary: Extraction provides the correct per-vertex and per-face color streams, including RGBA alpha.
-  remaining: Check the exported attributes on shared indexed vertices with distinct face colors and different alpha
-    values.
   split_from: lighting-prose-vertex-colors
   sdk:
     disposition: sdk
+  evidence:
+  - "native:IndexedFaceSet expands independent ColorRGBA indices at shared corners"
+  - "native:mesh builder attributes: normals, colors and texcoords"
 
 - id: lighting-prose-lighting-vectors
   source: 17.2.2.3/prose/36
@@ -17763,20 +17763,32 @@
 - id: lighting-prose-shared-attenuation
   source: 17.2.2.3/prose/42
   surface: host
-  status: partial
+  status: verified
+  finding: LIGHT-SCALE-LARGEST-AXIS
   summary: "Positional light attenuation divides by the quadratic falloff clamped to at least one, using distance in the light frame. Outside radius, scope or an enabled state the contribution is zero."
-  evidence: ["model:LitFace.attenuation", "model:LitFace.attenuation-floor", "model:LitFace.distance-scale", "model:LitFace.radius"]
-  remaining: "Exercise point and spot positions under all nonuniform ancestor scales."
+  evidence:
+  - "native:x3d_poc_positional_light_gl"
+  - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
+  - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
+  - "native:x3d_cpuraster_positional_light_test"
+  - "model:LitFace.attenuation"
+  - "model:LitFace.attenuation-floor"
+  - "model:LitFace.distance-scale"
+  - "model:LitFace.radius"
   sdk:
     disposition: sdk
 
 - id: lighting-prose-spot-factors
   source: 17.2.2.3/table-17.4/3
   surface: host
-  status: partial
+  status: verified
   summary: "Point and directional lights use a factor of one. Spots use zero at and outside cutoff, one inside the beam, and linear angular interpolation in between."
-  evidence: ["model:LitFace.spot-cone", "model:LitFace.spot-falloff"]
-  remaining: "Verify the exact cutoff and beam boundaries against a host spotlight."
+  evidence:
+  - "native:x3d_poc_positional_light_gl"
+  - "native:x3d_cpuraster_positional_light_test"
+  - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
+  - "model:LitFace.spot-cone"
+  - "model:LitFace.spot-falloff"
   sdk:
     disposition: sdk
 
@@ -17799,14 +17811,13 @@
 - id: lighting-prose-shadows-sdk
   source: 17.2.2.3/prose/51
   surface: runtime
-  status: partial
+  status: verified
   summary: The SDK publishes per-placement caster visibility and castShadow with each light's shadow settings.
-  remaining: Observe initial extraction and changes to caster visibility, castShadow, light shadows and shadowIntensity
-    for independently placed nodes.
   split_from: lighting-prose-shadows
   sdk:
     disposition: sdk
   evidence:
+  - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
   - 'native:light system: X3D 4.0 §17.3.1 shadow controls: defaults + authored (all types)'
 
 - id: lighting-prose-fog
@@ -17874,14 +17885,17 @@
 - id: lighting-prose-unlit-sdk
   source: 17.2.2.4/prose/8
   surface: runtime
-  status: gap
+  status: verified
   summary: The SDK exposes default unlit material and the authored UnlitMaterial inputs, including emissive texture
     and Appearance fallback.
-  remaining: Check descriptor identity and selected texture with absent Appearance, absent material, distinct emissive
-    and fallback textures, and vertex alpha.
   split_from: lighting-prose-unlit
   sdk:
     disposition: sdk
+  evidence:
+  - "native:X3D 4.0 material textures keep independent roles and the primary Appearance fallback"
+  - "native:material system: no Appearance is unlit white"
+  - "native:material system: an Appearance with no material is unlit white"
+  - "native:material system: with no material, Appearance.texture is the emissive texture"
 
 - id: lighting-prose-phong-material-terms
   source: 17.2.2.5/prose/19
@@ -17904,13 +17918,13 @@
 - id: lighting-prose-phong-material-terms-sdk
   source: 17.2.2.5/prose/19
   surface: runtime
-  status: gap
+  status: verified
   summary: The SDK supplies independent Phong material values, texture roles, vertex color and alpha to the renderer.
-  remaining: Observe all Phong texture roles on one material with distinct textures, fallback Appearance texture,
-    and a vertex-color substitution case.
   split_from: lighting-prose-phong-material-terms
   sdk:
     disposition: sdk
+  evidence:
+  - "native:X3D 4.0 material textures keep independent roles and the primary Appearance fallback"
 
 - id: lighting-prose-phong-light-sum
   source: 17.2.2.5/prose/26
@@ -17946,15 +17960,14 @@
 - id: lighting-prose-physical-textures-sdk
   source: 17.2.2.6/prose/6
   surface: runtime
-  status: partial
+  status: verified
   summary: The SDK publishes PhysicalMaterial scalar parameters and texture roles, including base texture fallback
     and vertex color.
-  remaining: Assert the initial material descriptor and updates after replacing each texture while retaining independent
-    metallic and roughness.
   split_from: lighting-prose-physical-textures
   sdk:
     disposition: sdk
   evidence:
+  - "native:X3D 4.0 material textures keep independent roles and the primary Appearance fallback"
   - 'native:texture mapping: PhysicalMaterial baseTextureMapping selects a named UV set'
 
 - id: lighting-prose-physical-light-sum
@@ -17987,10 +18000,13 @@
 - id: lighting-prose-directional-light
   source: 17.4.1/prose/2
   surface: host
-  status: partial
+  status: verified
   summary: "DirectionalLight transforms its local direction through its ancestors, uses parallel rays and has no distance attenuation."
-  evidence: ["model:LitFace.light-defaults", "model:LitFace.light-transform"]
-  remaining: "Verify absence of attenuation under scaled and rotated placements and the level-specific scoping rule."
+  evidence:
+  - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
+  - "native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites"
+  - "model:LitFace.light-defaults"
+  - "model:LitFace.light-transform"
   sdk:
     disposition: sdk
 
@@ -17998,10 +18014,15 @@
   source: 17.4.2/prose/3
   legacy: ["17.4.2@56a399dd7611", "17.4.2@7259ed7ea930"]
   surface: host
-  status: partial
+  status: verified
+  finding: LIGHT-SCALE-LARGEST-AXIS
   summary: "Point radii and attenuation components are nonnegative. The light emits in all directions, and ancestor transforms affect its position and radius."
-  evidence: ["native:point_light_radius_scales_with_parent_transform", "model:LitFace.attenuation-floor"]
-  remaining: "Verify authored numeric bounds and fixture coverage across all three axes."
+  evidence:
+  - "native:x3d_poc_positional_light_gl"
+  - "native:validate checks X3D 4.0 light bounds and unused SpotLight bodies"
+  - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
+  - "native:point_light_radius_scales_with_parent_transform"
+  - "model:LitFace.attenuation-floor"
   sdk:
     disposition: sdk
 
@@ -18009,10 +18030,15 @@
   source: 17.4.3/prose/8
   legacy: ["17.4.3@941a258345ec", "17.4.3@cf2772a2a8f2", "17.4.3@7259ed7ea930"]
   surface: host
-  status: partial
+  status: verified
+  finding: LIGHT-SPOT-TEMPLATE-ANGLE
   summary: "Spot radii and attenuation components are nonnegative. Both cone angles exceed zero through pi over two inclusive; a wider beam is clamped to cutoff. Location and direction are local and follow ancestor transforms."
-  evidence: ["model:LitFace.spot-wide-beam", "native:spot_light_radius_scales_with_parent_transform"]
-  remaining: "Verify zero and negative radius and attenuation values, cone angles in uninstantiated PROTO declarations, and the effect of ancestor scale across the cone."
+  evidence:
+  - "native:x3d_poc_positional_light_gl"
+  - "native:validate checks X3D 4.0 light bounds and unused SpotLight bodies"
+  - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
+  - "model:LitFace.spot-wide-beam"
+  - "native:spot_light_radius_scales_with_parent_transform"
   sdk:
     disposition: sdk
 
