@@ -27,12 +27,12 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OpacityMapVolumeStyle &>(n)
+          return std::any(nodeCast<const OpacityMapVolumeStyle>(n)
                               .X3DVolumeRenderStyleNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n)
+          nodeCast<OpacityMapVolumeStyle>(n)
               .X3DVolumeRenderStyleNode::setEnabled(std::any_cast<SFBool>(v));
         },
 
@@ -41,7 +41,7 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OpacityMapVolumeStyle &>(n)
+          return {&nodeCast<const OpacityMapVolumeStyle>(n)
                        .X3DVolumeRenderStyleNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -53,11 +53,35 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getIS());
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setIS(
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{3, 3}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -67,33 +91,8 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getIS(),
+              &nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getMetadata(),
               &typeid(SFNode)};
-        },
-
-        X3DVersion{3, 3}});
-
-    t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                              .X3DNode::getMetadata());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -103,12 +102,12 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         "transferFunction",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                              .getTransferFunction());
+          return std::any(
+              nodeCast<const OpacityMapVolumeStyle>(n).getTransferFunction());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).setTransferFunction(
+          nodeCast<OpacityMapVolumeStyle>(n).setTransferFunction(
               std::any_cast<SFNode>(v));
         },
 
@@ -117,9 +116,9 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                       .getTransferFunction(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const OpacityMapVolumeStyle>(n).getTransferFunction(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -129,11 +128,11 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getDEF());
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setDEF(
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -142,9 +141,8 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -154,11 +152,35 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getUSE());
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setUSE(
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setUSE(
+              std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
+        },
+
+        X3DVersion{3, 3}});
+
+    t.push_back(FieldInfo{
+        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getClass_());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -168,33 +190,8 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getUSE(),
+              &nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getClass_(),
               &typeid(SFString)};
-        },
-
-        X3DVersion{3, 3}});
-
-    t.push_back(FieldInfo{
-        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                              .X3DNode::getClass_());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -204,11 +201,11 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getId());
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setId(
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -217,9 +214,8 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OpacityMapVolumeStyle &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -228,12 +224,12 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OpacityMapVolumeStyle &>(n).X3DNode::setStyle(
+          nodeCast<OpacityMapVolumeStyle>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -242,8 +238,7 @@ const FieldTable &OpacityMapVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OpacityMapVolumeStyle &>(n)
-                       .X3DNode::getStyle(),
+          return {&nodeCast<const OpacityMapVolumeStyle>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

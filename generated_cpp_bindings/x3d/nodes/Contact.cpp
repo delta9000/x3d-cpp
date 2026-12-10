@@ -26,18 +26,16 @@ const FieldTable &Contact::fields() const {
         "appliedParameters", X3DFieldType::MFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Contact &>(n).getAppliedParameters());
+          return std::any(nodeCast<const Contact>(n).getAppliedParameters());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setAppliedParameters(
+          nodeCast<Contact>(n).setAppliedParameters(
               std::any_cast<std::vector<AppliedParametersChoices>>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          const auto &vec =
-              dynamic_cast<const Contact &>(n).getAppliedParameters();
+          const auto &vec = nodeCast<const Contact>(n).getAppliedParameters();
           std::string out;
           for (std::size_t i = 0; i < vec.size(); ++i) {
             if (i)
@@ -54,13 +52,13 @@ const FieldTable &Contact::fields() const {
             if (from_string(tok, ev))
               vec.push_back(ev);
           }
-          dynamic_cast<Contact &>(n).setAppliedParameters(std::move(vec));
+          nodeCast<Contact>(n).setAppliedParameters(std::move(vec));
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getAppliedParameters(),
+          return {&nodeCast<const Contact>(n).getAppliedParameters(),
                   &typeid(std::vector<AppliedParametersChoices>)};
         },
 
@@ -72,11 +70,11 @@ const FieldTable &Contact::fields() const {
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getBody1());
+          return std::any(nodeCast<const Contact>(n).getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setBody1(std::any_cast<SFNode>(v));
+          nodeCast<Contact>(n).setBody1(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -84,8 +82,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getBody1(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Contact>(n).getBody1(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -94,11 +91,11 @@ const FieldTable &Contact::fields() const {
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getBody2());
+          return std::any(nodeCast<const Contact>(n).getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setBody2(std::any_cast<SFNode>(v));
+          nodeCast<Contact>(n).setBody2(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -106,8 +103,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getBody2(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Contact>(n).getBody2(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -116,12 +112,11 @@ const FieldTable &Contact::fields() const {
         "bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getBounce());
+          return std::any(nodeCast<const Contact>(n).getBounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setBounceUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<Contact>(n).setBounceUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -129,8 +124,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getBounce(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Contact>(n).getBounce(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -139,12 +133,11 @@ const FieldTable &Contact::fields() const {
         "contactNormal", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getContactNormal());
+          return std::any(nodeCast<const Contact>(n).getContactNormal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setContactNormal(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<Contact>(n).setContactNormal(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -152,7 +145,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getContactNormal(),
+          return {&nodeCast<const Contact>(n).getContactNormal(),
                   &typeid(SFVec3f)};
         },
 
@@ -162,11 +155,11 @@ const FieldTable &Contact::fields() const {
         "depth", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getDepth());
+          return std::any(nodeCast<const Contact>(n).getDepth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setDepth(std::any_cast<SFFloat>(v));
+          nodeCast<Contact>(n).setDepth(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -174,8 +167,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getDepth(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const Contact>(n).getDepth(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -185,12 +177,11 @@ const FieldTable &Contact::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Contact &>(n).getFrictionCoefficients());
+          return std::any(nodeCast<const Contact>(n).getFrictionCoefficients());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setFrictionCoefficientsUnchecked(
+          nodeCast<Contact>(n).setFrictionCoefficientsUnchecked(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -199,7 +190,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getFrictionCoefficients(),
+          return {&nodeCast<const Contact>(n).getFrictionCoefficients(),
                   &typeid(SFVec2f)};
         },
 
@@ -209,13 +200,11 @@ const FieldTable &Contact::fields() const {
         "frictionDirection", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Contact &>(n).getFrictionDirection());
+          return std::any(nodeCast<const Contact>(n).getFrictionDirection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setFrictionDirection(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<Contact>(n).setFrictionDirection(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -223,7 +212,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getFrictionDirection(),
+          return {&nodeCast<const Contact>(n).getFrictionDirection(),
                   &typeid(SFVec3f)};
         },
 
@@ -233,11 +222,11 @@ const FieldTable &Contact::fields() const {
         "geometry1", X3DFieldType::SFNode, AccessType::InputOutput, "geometry1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getGeometry1());
+          return std::any(nodeCast<const Contact>(n).getGeometry1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setGeometry1(std::any_cast<SFNode>(v));
+          nodeCast<Contact>(n).setGeometry1(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -245,8 +234,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getGeometry1(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Contact>(n).getGeometry1(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -255,11 +243,11 @@ const FieldTable &Contact::fields() const {
         "geometry2", X3DFieldType::SFNode, AccessType::InputOutput, "geometry2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getGeometry2());
+          return std::any(nodeCast<const Contact>(n).getGeometry2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setGeometry2(std::any_cast<SFNode>(v));
+          nodeCast<Contact>(n).setGeometry2(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -267,8 +255,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getGeometry2(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Contact>(n).getGeometry2(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -277,11 +264,11 @@ const FieldTable &Contact::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Contact>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -289,7 +276,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getIS(),
+          return {&nodeCast<const Contact>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -299,13 +286,11 @@ const FieldTable &Contact::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Contact &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<Contact>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -313,7 +298,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Contact>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -323,11 +308,11 @@ const FieldTable &Contact::fields() const {
         "minBounceSpeed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getMinBounceSpeed());
+          return std::any(nodeCast<const Contact>(n).getMinBounceSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setMinBounceSpeedUnchecked(
+          nodeCast<Contact>(n).setMinBounceSpeedUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -336,7 +321,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getMinBounceSpeed(),
+          return {&nodeCast<const Contact>(n).getMinBounceSpeed(),
                   &typeid(SFFloat)};
         },
 
@@ -346,11 +331,11 @@ const FieldTable &Contact::fields() const {
         "position", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getPosition());
+          return std::any(nodeCast<const Contact>(n).getPosition());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setPosition(std::any_cast<SFVec3f>(v));
+          nodeCast<Contact>(n).setPosition(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -358,8 +343,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getPosition(),
-                  &typeid(SFVec3f)};
+          return {&nodeCast<const Contact>(n).getPosition(), &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -368,13 +352,11 @@ const FieldTable &Contact::fields() const {
         "slipCoefficients", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Contact &>(n).getSlipCoefficients());
+          return std::any(nodeCast<const Contact>(n).getSlipCoefficients());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setSlipCoefficients(
-              std::any_cast<SFVec2f>(v));
+          nodeCast<Contact>(n).setSlipCoefficients(std::any_cast<SFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -382,7 +364,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getSlipCoefficients(),
+          return {&nodeCast<const Contact>(n).getSlipCoefficients(),
                   &typeid(SFVec2f)};
         },
 
@@ -394,11 +376,11 @@ const FieldTable &Contact::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Contact &>(n).getSoftnessConstantForceMix());
+              nodeCast<const Contact>(n).getSoftnessConstantForceMix());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setSoftnessConstantForceMixUnchecked(
+          nodeCast<Contact>(n).setSoftnessConstantForceMixUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -407,9 +389,8 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Contact &>(n).getSoftnessConstantForceMix(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const Contact>(n).getSoftnessConstantForceMix(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -420,11 +401,11 @@ const FieldTable &Contact::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Contact &>(n).getSoftnessErrorCorrection());
+              nodeCast<const Contact>(n).getSoftnessErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setSoftnessErrorCorrectionUnchecked(
+          nodeCast<Contact>(n).setSoftnessErrorCorrectionUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -433,9 +414,8 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Contact &>(n).getSoftnessErrorCorrection(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const Contact>(n).getSoftnessErrorCorrection(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -444,11 +424,11 @@ const FieldTable &Contact::fields() const {
         "surfaceSpeed", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).getSurfaceSpeed());
+          return std::any(nodeCast<const Contact>(n).getSurfaceSpeed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).setSurfaceSpeed(std::any_cast<SFVec2f>(v));
+          nodeCast<Contact>(n).setSurfaceSpeed(std::any_cast<SFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -456,7 +436,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).getSurfaceSpeed(),
+          return {&nodeCast<const Contact>(n).getSurfaceSpeed(),
                   &typeid(SFVec2f)};
         },
 
@@ -466,12 +446,11 @@ const FieldTable &Contact::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<Contact>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -479,7 +458,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Contact>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -489,12 +468,11 @@ const FieldTable &Contact::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<Contact>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -502,7 +480,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Contact>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -512,13 +490,11 @@ const FieldTable &Contact::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Contact &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<Contact>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -526,7 +502,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Contact>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -536,11 +512,11 @@ const FieldTable &Contact::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setId(std::any_cast<SFString>(v));
+          nodeCast<Contact>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -548,7 +524,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getId(),
+          return {&nodeCast<const Contact>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -558,12 +534,11 @@ const FieldTable &Contact::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Contact &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Contact>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Contact &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Contact>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -571,7 +546,7 @@ const FieldTable &Contact::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Contact &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Contact>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

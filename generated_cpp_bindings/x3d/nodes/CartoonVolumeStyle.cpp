@@ -24,11 +24,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).getColorSteps());
+              nodeCast<const CartoonVolumeStyle>(n).getColorSteps());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).setColorStepsUnchecked(
+          nodeCast<CartoonVolumeStyle>(n).setColorStepsUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -37,7 +37,7 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CartoonVolumeStyle &>(n).getColorSteps(),
+          return {&nodeCast<const CartoonVolumeStyle>(n).getColorSteps(),
                   &typeid(SFInt32)};
         },
 
@@ -47,13 +47,13 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CartoonVolumeStyle &>(n)
+          return std::any(nodeCast<const CartoonVolumeStyle>(n)
                               .X3DVolumeRenderStyleNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n)
-              .X3DVolumeRenderStyleNode::setEnabled(std::any_cast<SFBool>(v));
+          nodeCast<CartoonVolumeStyle>(n).X3DVolumeRenderStyleNode::setEnabled(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -61,7 +61,7 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CartoonVolumeStyle &>(n)
+          return {&nodeCast<const CartoonVolumeStyle>(n)
                        .X3DVolumeRenderStyleNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -73,11 +73,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getIS());
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setIS(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -86,7 +86,7 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getIS(),
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -96,12 +96,12 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CartoonVolumeStyle &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setMetadata(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -110,8 +110,7 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CartoonVolumeStyle &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -123,11 +122,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).getOrthogonalColor());
+              nodeCast<const CartoonVolumeStyle>(n).getOrthogonalColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).setOrthogonalColorUnchecked(
+          nodeCast<CartoonVolumeStyle>(n).setOrthogonalColorUnchecked(
               std::any_cast<SFColorRGBA>(v));
         },
 
@@ -136,9 +135,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).getOrthogonalColor(),
-              &typeid(SFColorRGBA)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).getOrthogonalColor(),
+                  &typeid(SFColorRGBA)};
         },
 
         X3DVersion{3, 3}});
@@ -148,11 +146,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).getParallelColor());
+              nodeCast<const CartoonVolumeStyle>(n).getParallelColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).setParallelColorUnchecked(
+          nodeCast<CartoonVolumeStyle>(n).setParallelColorUnchecked(
               std::any_cast<SFColorRGBA>(v));
         },
 
@@ -161,9 +159,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).getParallelColor(),
-              &typeid(SFColorRGBA)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).getParallelColor(),
+                  &typeid(SFColorRGBA)};
         },
 
         X3DVersion{3, 3}});
@@ -174,11 +171,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).getSurfaceNormals());
+              nodeCast<const CartoonVolumeStyle>(n).getSurfaceNormals());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).setSurfaceNormals(
+          nodeCast<CartoonVolumeStyle>(n).setSurfaceNormals(
               std::any_cast<SFNode>(v));
         },
 
@@ -187,9 +184,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).getSurfaceNormals(),
-              &typeid(SFNode)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).getSurfaceNormals(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -199,11 +195,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getDEF());
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setDEF(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -212,9 +208,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -224,11 +219,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getUSE());
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setUSE(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -237,9 +232,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -249,11 +243,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getClass_());
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setClass_(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -262,9 +256,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -274,11 +267,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getId());
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setId(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -287,7 +280,7 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getId(),
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -298,11 +291,11 @@ const FieldTable &CartoonVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getStyle());
+              nodeCast<const CartoonVolumeStyle>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CartoonVolumeStyle &>(n).X3DNode::setStyle(
+          nodeCast<CartoonVolumeStyle>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -311,9 +304,8 @@ const FieldTable &CartoonVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CartoonVolumeStyle &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const CartoonVolumeStyle>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

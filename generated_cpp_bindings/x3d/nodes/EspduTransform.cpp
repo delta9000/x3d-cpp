@@ -15,35 +15,34 @@ const FieldTable &EspduTransform::fields() const {
   static const FieldTable table = [] {
     FieldTable t;
 
-    t.push_back(FieldInfo{
-        "addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-        "addChildren",
+    t.push_back(
+        FieldInfo{"addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
+                  "addChildren",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DGroupingNode::onAddChildren(
-              std::any_cast<MFNode>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<EspduTransform>(n).X3DGroupingNode::onAddChildren(
+                        std::any_cast<MFNode>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "address", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getAddress());
+          return std::any(nodeCast<const EspduTransform>(n).getAddress());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setAddress(
-              std::any_cast<SFString>(v));
+          nodeCast<EspduTransform>(n).setAddress(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -51,7 +50,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getAddress(),
+          return {&nodeCast<const EspduTransform>(n).getAddress(),
                   &typeid(SFString)};
         },
 
@@ -61,12 +60,11 @@ const FieldTable &EspduTransform::fields() const {
         "applicationID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getApplicationID());
+          return std::any(nodeCast<const EspduTransform>(n).getApplicationID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setApplicationID(
+          nodeCast<EspduTransform>(n).setApplicationID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -75,49 +73,49 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getApplicationID(),
+          return {&nodeCast<const EspduTransform>(n).getApplicationID(),
                   &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "articulationParameterArray", X3DFieldType::MFFloat,
-        AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"articulationParameterArray", X3DFieldType::MFFloat,
+                  AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
-                              .getArticulationParameterArray());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const EspduTransform>(n)
+                                        .getArticulationParameterArray());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setArticulationParameterArray(
-              std::any_cast<MFFloat>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<EspduTransform>(n).setArticulationParameterArray(
+                        std::any_cast<MFFloat>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
-                       .getArticulationParameterArray(),
-                  &typeid(MFFloat)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const EspduTransform>(n)
+                                 .getArticulationParameterArray(),
+                            &typeid(MFFloat)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "articulationParameterChangeIndicatorArray", X3DFieldType::MFInt32,
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterChangeIndicatorArray());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
+          nodeCast<EspduTransform>(n)
               .setArticulationParameterChangeIndicatorArray(
                   std::any_cast<MFInt32>(v));
         },
@@ -127,52 +125,51 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterChangeIndicatorArray(),
                   &typeid(MFInt32)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "articulationParameterCount", X3DFieldType::SFInt32,
-        AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"articulationParameterCount", X3DFieldType::SFInt32,
+                  AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
-                              .getArticulationParameterCount());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const EspduTransform>(n)
+                                        .getArticulationParameterCount());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setArticulationParameterCount(
-              std::any_cast<SFInt32>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<EspduTransform>(n).setArticulationParameterCount(
+                        std::any_cast<SFInt32>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
-                       .getArticulationParameterCount(),
-                  &typeid(SFInt32)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const EspduTransform>(n)
+                                 .getArticulationParameterCount(),
+                            &typeid(SFInt32)};
+                  },
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "articulationParameterDesignatorArray", X3DFieldType::MFInt32,
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterDesignatorArray());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .setArticulationParameterDesignatorArray(
-                  std::any_cast<MFInt32>(v));
+          nodeCast<EspduTransform>(n).setArticulationParameterDesignatorArray(
+              std::any_cast<MFInt32>(v));
         },
 
         nullptr, nullptr
@@ -180,7 +177,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterDesignatorArray(),
                   &typeid(MFInt32)};
         },
@@ -192,12 +189,12 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterIdPartAttachedToArray());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
+          nodeCast<EspduTransform>(n)
               .setArticulationParameterIdPartAttachedToArray(
                   std::any_cast<MFInt32>(v));
         },
@@ -207,7 +204,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterIdPartAttachedToArray(),
                   &typeid(MFInt32)};
         },
@@ -219,12 +216,12 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterTypeArray());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setArticulationParameterTypeArray(
+          nodeCast<EspduTransform>(n).setArticulationParameterTypeArray(
               std::any_cast<MFInt32>(v));
         },
 
@@ -233,7 +230,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterTypeArray(),
                   &typeid(MFInt32)};
         },
@@ -245,14 +242,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue0_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue0_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue0_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -260,7 +256,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue0_changed(),
                   &typeid(SFFloat)};
         },
@@ -272,14 +268,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue1_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue1_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue1_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -287,7 +282,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue1_changed(),
                   &typeid(SFFloat)};
         },
@@ -299,14 +294,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue2_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue2_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue2_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -314,7 +308,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue2_changed(),
                   &typeid(SFFloat)};
         },
@@ -326,14 +320,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue3_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue3_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue3_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -341,7 +334,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue3_changed(),
                   &typeid(SFFloat)};
         },
@@ -353,14 +346,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue4_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue4_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue4_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -368,7 +360,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue4_changed(),
                   &typeid(SFFloat)};
         },
@@ -380,14 +372,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue5_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue5_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue5_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -395,7 +386,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue5_changed(),
                   &typeid(SFFloat)};
         },
@@ -407,14 +398,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue6_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue6_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue6_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -422,7 +412,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue6_changed(),
                   &typeid(SFFloat)};
         },
@@ -434,14 +424,13 @@ const FieldTable &EspduTransform::fields() const {
         AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .getArticulationParameterValue7_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .emitArticulationParameterValue7_changed(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).emitArticulationParameterValue7_changed(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -449,7 +438,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .getArticulationParameterValue7_changed(),
                   &typeid(SFFloat)};
         },
@@ -460,14 +449,13 @@ const FieldTable &EspduTransform::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .X3DGroupingNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .X3DGroupingNode::setBboxCenterUnchecked(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<EspduTransform>(n).X3DGroupingNode::setBboxCenterUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -475,7 +463,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .X3DGroupingNode::getBboxCenter(),
                   &typeid(SFVec3f)};
         },
@@ -486,12 +474,12 @@ const FieldTable &EspduTransform::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
+          return std::any(nodeCast<const EspduTransform>(n)
                               .X3DGroupingNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DGroupingNode::setBboxDisplay(
+          nodeCast<EspduTransform>(n).X3DGroupingNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -500,7 +488,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
+          return {&nodeCast<const EspduTransform>(n)
                        .X3DGroupingNode::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -511,36 +499,12 @@ const FieldTable &EspduTransform::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
-                              .X3DGroupingNode::getBboxSize());
+          return std::any(
+              nodeCast<const EspduTransform>(n).X3DGroupingNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n)
-              .X3DGroupingNode::setBboxSizeUnchecked(std::any_cast<SFVec3f>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
-                       .X3DGroupingNode::getBboxSize(),
-                  &typeid(SFVec3f)};
-        },
-
-        X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getCenter());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setCenter(
+          nodeCast<EspduTransform>(n).X3DGroupingNode::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -549,7 +513,30 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getCenter(),
+          return {
+              &nodeCast<const EspduTransform>(n).X3DGroupingNode::getBboxSize(),
+              &typeid(SFVec3f)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const EspduTransform>(n).getCenter());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<EspduTransform>(n).setCenter(std::any_cast<SFVec3f>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const EspduTransform>(n).getCenter(),
                   &typeid(SFVec3f)};
         },
 
@@ -559,12 +546,12 @@ const FieldTable &EspduTransform::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
-                              .X3DGroupingNode::getChildren());
+          return std::any(
+              nodeCast<const EspduTransform>(n).X3DGroupingNode::getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DGroupingNode::setChildren(
+          nodeCast<EspduTransform>(n).X3DGroupingNode::setChildren(
               std::any_cast<MFNode>(v));
         },
 
@@ -573,9 +560,9 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
-                       .X3DGroupingNode::getChildren(),
-                  &typeid(MFNode)};
+          return {
+              &nodeCast<const EspduTransform>(n).X3DGroupingNode::getChildren(),
+              &typeid(MFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -584,13 +571,11 @@ const FieldTable &EspduTransform::fields() const {
         "collideTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getCollideTime());
+          return std::any(nodeCast<const EspduTransform>(n).getCollideTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitCollideTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<EspduTransform>(n).emitCollideTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -598,7 +583,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getCollideTime(),
+          return {&nodeCast<const EspduTransform>(n).getCollideTime(),
                   &typeid(SFTime)};
         },
 
@@ -608,12 +593,11 @@ const FieldTable &EspduTransform::fields() const {
         "collisionType", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getCollisionType());
+          return std::any(nodeCast<const EspduTransform>(n).getCollisionType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setCollisionType(
+          nodeCast<EspduTransform>(n).setCollisionType(
               std::any_cast<SFInt32>(v));
         },
 
@@ -622,7 +606,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getCollisionType(),
+          return {&nodeCast<const EspduTransform>(n).getCollisionType(),
                   &typeid(SFInt32)};
         },
 
@@ -632,12 +616,11 @@ const FieldTable &EspduTransform::fields() const {
         "deadReckoning", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getDeadReckoning());
+          return std::any(nodeCast<const EspduTransform>(n).getDeadReckoning());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setDeadReckoning(
+          nodeCast<EspduTransform>(n).setDeadReckoning(
               std::any_cast<SFInt32>(v));
         },
 
@@ -646,7 +629,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getDeadReckoning(),
+          return {&nodeCast<const EspduTransform>(n).getDeadReckoning(),
                   &typeid(SFInt32)};
         },
 
@@ -656,12 +639,11 @@ const FieldTable &EspduTransform::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getDescription());
+          return std::any(nodeCast<const EspduTransform>(n).getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setDescription(
+          nodeCast<EspduTransform>(n).setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -670,7 +652,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getDescription(),
+          return {&nodeCast<const EspduTransform>(n).getDescription(),
                   &typeid(SFString)};
         },
 
@@ -680,12 +662,11 @@ const FieldTable &EspduTransform::fields() const {
         "detonateTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getDetonateTime());
+          return std::any(nodeCast<const EspduTransform>(n).getDetonateTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitDetonateTime(
+          nodeCast<EspduTransform>(n).emitDetonateTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -694,7 +675,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getDetonateTime(),
+          return {&nodeCast<const EspduTransform>(n).getDetonateTime(),
                   &typeid(SFTime)};
         },
 
@@ -706,11 +687,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getDetonationLocation());
+              nodeCast<const EspduTransform>(n).getDetonationLocation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setDetonationLocation(
+          nodeCast<EspduTransform>(n).setDetonationLocation(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -719,49 +700,48 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getDetonationLocation(),
-              &typeid(SFVec3f)};
-        },
-
-        X3DVersion{3, 0}});
-
-    t.push_back(FieldInfo{
-        "detonationRelativeLocation", X3DFieldType::SFVec3f,
-        AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
-                              .getDetonationRelativeLocation());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setDetonationRelativeLocation(
-              std::any_cast<SFVec3f>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
-                       .getDetonationRelativeLocation(),
+          return {&nodeCast<const EspduTransform>(n).getDetonationLocation(),
                   &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
+
+    t.push_back(
+        FieldInfo{"detonationRelativeLocation", X3DFieldType::SFVec3f,
+                  AccessType::InputOutput, "",
+
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const EspduTransform>(n)
+                                        .getDetonationRelativeLocation());
+                  },
+
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<EspduTransform>(n).setDetonationRelativeLocation(
+                        std::any_cast<SFVec3f>(v));
+                  },
+
+                  nullptr, nullptr
+
+                  ,
+
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const EspduTransform>(n)
+                                 .getDetonationRelativeLocation(),
+                            &typeid(SFVec3f)};
+                  },
+
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "detonationResult", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getDetonationResult());
+              nodeCast<const EspduTransform>(n).getDetonationResult());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setDetonationResult(
+          nodeCast<EspduTransform>(n).setDetonationResult(
               std::any_cast<SFInt32>(v));
         },
 
@@ -770,9 +750,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getDetonationResult(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getDetonationResult(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -781,12 +760,11 @@ const FieldTable &EspduTransform::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getEnabled());
+          return std::any(nodeCast<const EspduTransform>(n).getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEnabled(
-              std::any_cast<SFBool>(v));
+          nodeCast<EspduTransform>(n).setEnabled(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -794,7 +772,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEnabled(),
+          return {&nodeCast<const EspduTransform>(n).getEnabled(),
                   &typeid(SFBool)};
         },
 
@@ -805,11 +783,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntityCategory());
+              nodeCast<const EspduTransform>(n).getEntityCategory());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntityCategory(
+          nodeCast<EspduTransform>(n).setEntityCategory(
               std::any_cast<SFInt32>(v));
         },
 
@@ -818,7 +796,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntityCategory(),
+          return {&nodeCast<const EspduTransform>(n).getEntityCategory(),
                   &typeid(SFInt32)};
         },
 
@@ -828,12 +806,11 @@ const FieldTable &EspduTransform::fields() const {
         "entityCountry", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntityCountry());
+          return std::any(nodeCast<const EspduTransform>(n).getEntityCountry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntityCountry(
+          nodeCast<EspduTransform>(n).setEntityCountry(
               std::any_cast<SFInt32>(v));
         },
 
@@ -842,7 +819,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntityCountry(),
+          return {&nodeCast<const EspduTransform>(n).getEntityCountry(),
                   &typeid(SFInt32)};
         },
 
@@ -852,12 +829,11 @@ const FieldTable &EspduTransform::fields() const {
         "entityDomain", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntityDomain());
+          return std::any(nodeCast<const EspduTransform>(n).getEntityDomain());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntityDomain(
+          nodeCast<EspduTransform>(n).setEntityDomain(
               std::any_cast<SFInt32>(v));
         },
 
@@ -866,7 +842,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntityDomain(),
+          return {&nodeCast<const EspduTransform>(n).getEntityDomain(),
                   &typeid(SFInt32)};
         },
 
@@ -876,13 +852,11 @@ const FieldTable &EspduTransform::fields() const {
         "entityExtra", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntityExtra());
+          return std::any(nodeCast<const EspduTransform>(n).getEntityExtra());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntityExtra(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setEntityExtra(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -890,7 +864,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntityExtra(),
+          return {&nodeCast<const EspduTransform>(n).getEntityExtra(),
                   &typeid(SFInt32)};
         },
 
@@ -900,13 +874,11 @@ const FieldTable &EspduTransform::fields() const {
         "entityID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntityID());
+          return std::any(nodeCast<const EspduTransform>(n).getEntityID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntityID(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setEntityID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -914,7 +886,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntityID(),
+          return {&nodeCast<const EspduTransform>(n).getEntityID(),
                   &typeid(SFInt32)};
         },
 
@@ -924,13 +896,11 @@ const FieldTable &EspduTransform::fields() const {
         "entityKind", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntityKind());
+          return std::any(nodeCast<const EspduTransform>(n).getEntityKind());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntityKind(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setEntityKind(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -938,7 +908,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntityKind(),
+          return {&nodeCast<const EspduTransform>(n).getEntityKind(),
                   &typeid(SFInt32)};
         },
 
@@ -949,11 +919,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntitySpecific());
+              nodeCast<const EspduTransform>(n).getEntitySpecific());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntitySpecific(
+          nodeCast<EspduTransform>(n).setEntitySpecific(
               std::any_cast<SFInt32>(v));
         },
 
@@ -962,7 +932,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEntitySpecific(),
+          return {&nodeCast<const EspduTransform>(n).getEntitySpecific(),
                   &typeid(SFInt32)};
         },
 
@@ -973,11 +943,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEntitySubcategory());
+              nodeCast<const EspduTransform>(n).getEntitySubcategory());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEntitySubcategory(
+          nodeCast<EspduTransform>(n).setEntitySubcategory(
               std::any_cast<SFInt32>(v));
         },
 
@@ -986,9 +956,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getEntitySubcategory(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getEntitySubcategory(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -999,11 +968,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEventApplicationID());
+              nodeCast<const EspduTransform>(n).getEventApplicationID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEventApplicationID(
+          nodeCast<EspduTransform>(n).setEventApplicationID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1012,9 +981,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getEventApplicationID(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getEventApplicationID(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -1023,12 +991,11 @@ const FieldTable &EspduTransform::fields() const {
         "eventEntityID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEventEntityID());
+          return std::any(nodeCast<const EspduTransform>(n).getEventEntityID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEventEntityID(
+          nodeCast<EspduTransform>(n).setEventEntityID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1037,7 +1004,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEventEntityID(),
+          return {&nodeCast<const EspduTransform>(n).getEventEntityID(),
                   &typeid(SFInt32)};
         },
 
@@ -1047,13 +1014,11 @@ const FieldTable &EspduTransform::fields() const {
         "eventNumber", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEventNumber());
+          return std::any(nodeCast<const EspduTransform>(n).getEventNumber());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEventNumber(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setEventNumber(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -1061,7 +1026,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEventNumber(),
+          return {&nodeCast<const EspduTransform>(n).getEventNumber(),
                   &typeid(SFInt32)};
         },
 
@@ -1071,13 +1036,11 @@ const FieldTable &EspduTransform::fields() const {
         "eventSiteID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getEventSiteID());
+          return std::any(nodeCast<const EspduTransform>(n).getEventSiteID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setEventSiteID(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setEventSiteID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -1085,7 +1048,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getEventSiteID(),
+          return {&nodeCast<const EspduTransform>(n).getEventSiteID(),
                   &typeid(SFInt32)};
         },
 
@@ -1095,11 +1058,11 @@ const FieldTable &EspduTransform::fields() const {
         "fired1", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getFired1());
+          return std::any(nodeCast<const EspduTransform>(n).getFired1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setFired1(std::any_cast<SFBool>(v));
+          nodeCast<EspduTransform>(n).setFired1(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -1107,7 +1070,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getFired1(),
+          return {&nodeCast<const EspduTransform>(n).getFired1(),
                   &typeid(SFBool)};
         },
 
@@ -1117,11 +1080,11 @@ const FieldTable &EspduTransform::fields() const {
         "fired2", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getFired2());
+          return std::any(nodeCast<const EspduTransform>(n).getFired2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setFired2(std::any_cast<SFBool>(v));
+          nodeCast<EspduTransform>(n).setFired2(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -1129,7 +1092,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getFired2(),
+          return {&nodeCast<const EspduTransform>(n).getFired2(),
                   &typeid(SFBool)};
         },
 
@@ -1139,13 +1102,11 @@ const FieldTable &EspduTransform::fields() const {
         "firedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getFiredTime());
+          return std::any(nodeCast<const EspduTransform>(n).getFiredTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitFiredTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<EspduTransform>(n).emitFiredTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -1153,7 +1114,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getFiredTime(),
+          return {&nodeCast<const EspduTransform>(n).getFiredTime(),
                   &typeid(SFTime)};
         },
 
@@ -1164,11 +1125,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getFireMissionIndex());
+              nodeCast<const EspduTransform>(n).getFireMissionIndex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setFireMissionIndex(
+          nodeCast<EspduTransform>(n).setFireMissionIndex(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1177,9 +1138,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getFireMissionIndex(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getFireMissionIndex(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -1188,13 +1148,11 @@ const FieldTable &EspduTransform::fields() const {
         "firingRange", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getFiringRange());
+          return std::any(nodeCast<const EspduTransform>(n).getFiringRange());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setFiringRange(
-              std::any_cast<SFFloat>(v));
+          nodeCast<EspduTransform>(n).setFiringRange(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -1202,7 +1160,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getFiringRange(),
+          return {&nodeCast<const EspduTransform>(n).getFiringRange(),
                   &typeid(SFFloat)};
         },
 
@@ -1212,13 +1170,11 @@ const FieldTable &EspduTransform::fields() const {
         "firingRate", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getFiringRate());
+          return std::any(nodeCast<const EspduTransform>(n).getFiringRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setFiringRate(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setFiringRate(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -1226,7 +1182,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getFiringRate(),
+          return {&nodeCast<const EspduTransform>(n).getFiringRate(),
                   &typeid(SFInt32)};
         },
 
@@ -1236,12 +1192,11 @@ const FieldTable &EspduTransform::fields() const {
         "forceID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getForceID());
+          return std::any(nodeCast<const EspduTransform>(n).getForceID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setForceID(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setForceID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -1249,7 +1204,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getForceID(),
+          return {&nodeCast<const EspduTransform>(n).getForceID(),
                   &typeid(SFInt32)};
         },
 
@@ -1259,11 +1214,11 @@ const FieldTable &EspduTransform::fields() const {
         "fuse", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getFuse());
+          return std::any(nodeCast<const EspduTransform>(n).getFuse());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setFuse(std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setFuse(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -1271,7 +1226,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getFuse(),
+          return {&nodeCast<const EspduTransform>(n).getFuse(),
                   &typeid(SFInt32)};
         },
 
@@ -1281,13 +1236,11 @@ const FieldTable &EspduTransform::fields() const {
         "geoCoords", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getGeoCoords());
+          return std::any(nodeCast<const EspduTransform>(n).getGeoCoords());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setGeoCoords(
-              std::any_cast<SFVec3d>(v));
+          nodeCast<EspduTransform>(n).setGeoCoords(std::any_cast<SFVec3d>(v));
         },
 
         nullptr, nullptr
@@ -1295,7 +1248,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getGeoCoords(),
+          return {&nodeCast<const EspduTransform>(n).getGeoCoords(),
                   &typeid(SFVec3d)};
         },
 
@@ -1305,12 +1258,11 @@ const FieldTable &EspduTransform::fields() const {
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getGeoSystem());
+          return std::any(nodeCast<const EspduTransform>(n).getGeoSystem());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setGeoSystemUnchecked(
+          nodeCast<EspduTransform>(n).setGeoSystemUnchecked(
               std::any_cast<MFString>(v));
         },
 
@@ -1319,7 +1271,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getGeoSystem(),
+          return {&nodeCast<const EspduTransform>(n).getGeoSystem(),
                   &typeid(MFString)};
         },
 
@@ -1329,13 +1281,11 @@ const FieldTable &EspduTransform::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const EspduTransform>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<EspduTransform>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -1343,7 +1293,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).X3DNode::getIS(),
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -1353,13 +1303,11 @@ const FieldTable &EspduTransform::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsActive());
+          return std::any(nodeCast<const EspduTransform>(n).getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsActive(
-              std::any_cast<SFBool>(v));
+          nodeCast<EspduTransform>(n).emitIsActive(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -1367,7 +1315,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getIsActive(),
+          return {&nodeCast<const EspduTransform>(n).getIsActive(),
                   &typeid(SFBool)};
         },
 
@@ -1377,13 +1325,11 @@ const FieldTable &EspduTransform::fields() const {
         "isCollided", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsCollided());
+          return std::any(nodeCast<const EspduTransform>(n).getIsCollided());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsCollided(
-              std::any_cast<SFBool>(v));
+          nodeCast<EspduTransform>(n).emitIsCollided(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -1391,7 +1337,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getIsCollided(),
+          return {&nodeCast<const EspduTransform>(n).getIsCollided(),
                   &typeid(SFBool)};
         },
 
@@ -1401,13 +1347,11 @@ const FieldTable &EspduTransform::fields() const {
         "isDetonated", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsDetonated());
+          return std::any(nodeCast<const EspduTransform>(n).getIsDetonated());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsDetonated(
-              std::any_cast<SFBool>(v));
+          nodeCast<EspduTransform>(n).emitIsDetonated(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -1415,7 +1359,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getIsDetonated(),
+          return {&nodeCast<const EspduTransform>(n).getIsDetonated(),
                   &typeid(SFBool)};
         },
 
@@ -1426,11 +1370,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsNetworkReader());
+              nodeCast<const EspduTransform>(n).getIsNetworkReader());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsNetworkReader(
+          nodeCast<EspduTransform>(n).emitIsNetworkReader(
               std::any_cast<SFBool>(v));
         },
 
@@ -1439,7 +1383,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getIsNetworkReader(),
+          return {&nodeCast<const EspduTransform>(n).getIsNetworkReader(),
                   &typeid(SFBool)};
         },
 
@@ -1450,11 +1394,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsNetworkWriter());
+              nodeCast<const EspduTransform>(n).getIsNetworkWriter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsNetworkWriter(
+          nodeCast<EspduTransform>(n).emitIsNetworkWriter(
               std::any_cast<SFBool>(v));
         },
 
@@ -1463,7 +1407,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getIsNetworkWriter(),
+          return {&nodeCast<const EspduTransform>(n).getIsNetworkWriter(),
                   &typeid(SFBool)};
         },
 
@@ -1474,11 +1418,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsRtpHeaderHeard());
+              nodeCast<const EspduTransform>(n).getIsRtpHeaderHeard());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsRtpHeaderHeard(
+          nodeCast<EspduTransform>(n).emitIsRtpHeaderHeard(
               std::any_cast<SFBool>(v));
         },
 
@@ -1487,9 +1431,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getIsRtpHeaderHeard(),
-              &typeid(SFBool)};
+          return {&nodeCast<const EspduTransform>(n).getIsRtpHeaderHeard(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -1498,12 +1441,11 @@ const FieldTable &EspduTransform::fields() const {
         "isStandAlone", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getIsStandAlone());
+          return std::any(nodeCast<const EspduTransform>(n).getIsStandAlone());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitIsStandAlone(
+          nodeCast<EspduTransform>(n).emitIsStandAlone(
               std::any_cast<SFBool>(v));
         },
 
@@ -1512,7 +1454,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getIsStandAlone(),
+          return {&nodeCast<const EspduTransform>(n).getIsStandAlone(),
                   &typeid(SFBool)};
         },
 
@@ -1524,11 +1466,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getLinearAcceleration());
+              nodeCast<const EspduTransform>(n).getLinearAcceleration());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setLinearAcceleration(
+          nodeCast<EspduTransform>(n).setLinearAcceleration(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -1537,9 +1479,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getLinearAcceleration(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const EspduTransform>(n).getLinearAcceleration(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -1549,11 +1490,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getLinearVelocity());
+              nodeCast<const EspduTransform>(n).getLinearVelocity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setLinearVelocity(
+          nodeCast<EspduTransform>(n).setLinearVelocity(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -1562,7 +1503,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getLinearVelocity(),
+          return {&nodeCast<const EspduTransform>(n).getLinearVelocity(),
                   &typeid(SFVec3f)};
         },
 
@@ -1572,12 +1513,11 @@ const FieldTable &EspduTransform::fields() const {
         "marking", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getMarking());
+          return std::any(nodeCast<const EspduTransform>(n).getMarking());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMarking(
-              std::any_cast<SFString>(v));
+          nodeCast<EspduTransform>(n).setMarking(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -1585,7 +1525,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getMarking(),
+          return {&nodeCast<const EspduTransform>(n).getMarking(),
                   &typeid(SFString)};
         },
 
@@ -1596,11 +1536,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getMetadata());
+              nodeCast<const EspduTransform>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setMetadata(
+          nodeCast<EspduTransform>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -1609,9 +1549,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -1622,11 +1561,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMulticastRelayHost());
+              nodeCast<const EspduTransform>(n).getMulticastRelayHost());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMulticastRelayHost(
+          nodeCast<EspduTransform>(n).setMulticastRelayHost(
               std::any_cast<SFString>(v));
         },
 
@@ -1635,9 +1574,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getMulticastRelayHost(),
-              &typeid(SFString)};
+          return {&nodeCast<const EspduTransform>(n).getMulticastRelayHost(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -1648,11 +1586,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMulticastRelayPort());
+              nodeCast<const EspduTransform>(n).getMulticastRelayPort());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMulticastRelayPort(
+          nodeCast<EspduTransform>(n).setMulticastRelayPort(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1661,49 +1599,47 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getMulticastRelayPort(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getMulticastRelayPort(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"munitionApplicationID", X3DFieldType::SFInt32,
-                  AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "munitionApplicationID", X3DFieldType::SFInt32, AccessType::InputOutput,
+        "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const EspduTransform &>(n)
-                                        .getMunitionApplicationID());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const EspduTransform>(n).getMunitionApplicationID());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<EspduTransform &>(n).setMunitionApplicationID(
-                        std::any_cast<SFInt32>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<EspduTransform>(n).setMunitionApplicationID(
+              std::any_cast<SFInt32>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const EspduTransform &>(n)
-                                 .getMunitionApplicationID(),
-                            &typeid(SFInt32)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const EspduTransform>(n).getMunitionApplicationID(),
+                  &typeid(SFInt32)};
+        },
 
-                  X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "munitionEndPoint", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMunitionEndPoint());
+              nodeCast<const EspduTransform>(n).getMunitionEndPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMunitionEndPoint(
+          nodeCast<EspduTransform>(n).setMunitionEndPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -1712,9 +1648,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getMunitionEndPoint(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const EspduTransform>(n).getMunitionEndPoint(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -1724,11 +1659,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMunitionEntityID());
+              nodeCast<const EspduTransform>(n).getMunitionEntityID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMunitionEntityID(
+          nodeCast<EspduTransform>(n).setMunitionEntityID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1737,9 +1672,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getMunitionEntityID(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getMunitionEntityID(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -1749,11 +1683,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMunitionQuantity());
+              nodeCast<const EspduTransform>(n).getMunitionQuantity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMunitionQuantity(
+          nodeCast<EspduTransform>(n).setMunitionQuantity(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1762,9 +1696,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getMunitionQuantity(),
-              &typeid(SFInt32)};
+          return {&nodeCast<const EspduTransform>(n).getMunitionQuantity(),
+                  &typeid(SFInt32)};
         },
 
         X3DVersion{3, 0}});
@@ -1774,11 +1707,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMunitionSiteID());
+              nodeCast<const EspduTransform>(n).getMunitionSiteID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMunitionSiteID(
+          nodeCast<EspduTransform>(n).setMunitionSiteID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -1787,7 +1720,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getMunitionSiteID(),
+          return {&nodeCast<const EspduTransform>(n).getMunitionSiteID(),
                   &typeid(SFInt32)};
         },
 
@@ -1799,11 +1732,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getMunitionStartPoint());
+              nodeCast<const EspduTransform>(n).getMunitionStartPoint());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setMunitionStartPoint(
+          nodeCast<EspduTransform>(n).setMunitionStartPoint(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -1812,9 +1745,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getMunitionStartPoint(),
-              &typeid(SFVec3f)};
+          return {&nodeCast<const EspduTransform>(n).getMunitionStartPoint(),
+                  &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -1823,30 +1755,28 @@ const FieldTable &EspduTransform::fields() const {
         "networkMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getNetworkMode());
+          return std::any(nodeCast<const EspduTransform>(n).getNetworkMode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setNetworkMode(
+          nodeCast<EspduTransform>(n).setNetworkMode(
               std::any_cast<NetworkModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(
-              dynamic_cast<const EspduTransform &>(n).getNetworkMode());
+          return to_string(nodeCast<const EspduTransform>(n).getNetworkMode());
         },
 
         [](X3DNode &n, const std::string &s) {
           NetworkModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<EspduTransform &>(n).setNetworkMode(ev);
+            nodeCast<EspduTransform>(n).setNetworkMode(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getNetworkMode(),
+          return {&nodeCast<const EspduTransform>(n).getNetworkMode(),
                   &typeid(NetworkModeChoices)};
         },
 
@@ -1857,11 +1787,11 @@ const FieldTable &EspduTransform::fields() const {
         "port", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getPort());
+          return std::any(nodeCast<const EspduTransform>(n).getPort());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setPort(std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setPort(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -1869,7 +1799,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getPort(),
+          return {&nodeCast<const EspduTransform>(n).getPort(),
                   &typeid(SFInt32)};
         },
 
@@ -1879,12 +1809,11 @@ const FieldTable &EspduTransform::fields() const {
         "readInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getReadInterval());
+          return std::any(nodeCast<const EspduTransform>(n).getReadInterval());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setReadIntervalUnchecked(
+          nodeCast<EspduTransform>(n).setReadIntervalUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -1893,7 +1822,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getReadInterval(),
+          return {&nodeCast<const EspduTransform>(n).getReadInterval(),
                   &typeid(SFTime)};
         },
 
@@ -1906,7 +1835,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DGroupingNode::onRemoveChildren(
+          nodeCast<EspduTransform>(n).X3DGroupingNode::onRemoveChildren(
               std::any_cast<MFNode>(v));
         },
 
@@ -1922,13 +1851,11 @@ const FieldTable &EspduTransform::fields() const {
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getRotation());
+          return std::any(nodeCast<const EspduTransform>(n).getRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setRotation(
-              std::any_cast<SFRotation>(v));
+          nodeCast<EspduTransform>(n).setRotation(std::any_cast<SFRotation>(v));
         },
 
         nullptr, nullptr
@@ -1936,7 +1863,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getRotation(),
+          return {&nodeCast<const EspduTransform>(n).getRotation(),
                   &typeid(SFRotation)};
         },
 
@@ -1947,11 +1874,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getRtpHeaderExpected());
+              nodeCast<const EspduTransform>(n).getRtpHeaderExpected());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setRtpHeaderExpected(
+          nodeCast<EspduTransform>(n).setRtpHeaderExpected(
               std::any_cast<SFBool>(v));
         },
 
@@ -1960,9 +1887,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getRtpHeaderExpected(),
-              &typeid(SFBool)};
+          return {&nodeCast<const EspduTransform>(n).getRtpHeaderExpected(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -1971,11 +1897,11 @@ const FieldTable &EspduTransform::fields() const {
         "scale", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getScale());
+          return std::any(nodeCast<const EspduTransform>(n).getScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setScale(std::any_cast<SFVec3f>(v));
+          nodeCast<EspduTransform>(n).setScale(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -1983,7 +1909,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getScale(),
+          return {&nodeCast<const EspduTransform>(n).getScale(),
                   &typeid(SFVec3f)};
         },
 
@@ -1995,11 +1921,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).getScaleOrientation());
+              nodeCast<const EspduTransform>(n).getScaleOrientation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setScaleOrientation(
+          nodeCast<EspduTransform>(n).setScaleOrientation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -2008,9 +1934,8 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EspduTransform &>(n).getScaleOrientation(),
-              &typeid(SFRotation)};
+          return {&nodeCast<const EspduTransform>(n).getScaleOrientation(),
+                  &typeid(SFRotation)};
         },
 
         X3DVersion{3, 0}});
@@ -2022,7 +1947,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue0(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue0(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2041,7 +1966,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue1(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue1(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2060,7 +1985,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue2(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue2(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2079,7 +2004,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue3(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue3(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2098,7 +2023,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue4(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue4(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2117,7 +2042,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue5(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue5(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2136,7 +2061,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue6(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue6(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2155,7 +2080,7 @@ const FieldTable &EspduTransform::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).onSet_articulationParameterValue7(
+          nodeCast<EspduTransform>(n).onSet_articulationParameterValue7(
               std::any_cast<SFFloat>(v));
         },
 
@@ -2171,12 +2096,11 @@ const FieldTable &EspduTransform::fields() const {
         "siteID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getSiteID());
+          return std::any(nodeCast<const EspduTransform>(n).getSiteID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setSiteID(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setSiteID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -2184,7 +2108,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getSiteID(),
+          return {&nodeCast<const EspduTransform>(n).getSiteID(),
                   &typeid(SFInt32)};
         },
 
@@ -2194,13 +2118,11 @@ const FieldTable &EspduTransform::fields() const {
         "timestamp", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getTimestamp());
+          return std::any(nodeCast<const EspduTransform>(n).getTimestamp());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).emitTimestamp(
-              std::any_cast<SFTime>(v));
+          nodeCast<EspduTransform>(n).emitTimestamp(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -2208,7 +2130,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getTimestamp(),
+          return {&nodeCast<const EspduTransform>(n).getTimestamp(),
                   &typeid(SFTime)};
         },
 
@@ -2218,13 +2140,11 @@ const FieldTable &EspduTransform::fields() const {
         "translation", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getTranslation());
+          return std::any(nodeCast<const EspduTransform>(n).getTranslation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setTranslation(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<EspduTransform>(n).setTranslation(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -2232,7 +2152,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getTranslation(),
+          return {&nodeCast<const EspduTransform>(n).getTranslation(),
                   &typeid(SFVec3f)};
         },
 
@@ -2242,12 +2162,12 @@ const FieldTable &EspduTransform::fields() const {
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n)
-                              .X3DGroupingNode::getVisible());
+          return std::any(
+              nodeCast<const EspduTransform>(n).X3DGroupingNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DGroupingNode::setVisible(
+          nodeCast<EspduTransform>(n).X3DGroupingNode::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -2256,9 +2176,9 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n)
-                       .X3DGroupingNode::getVisible(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const EspduTransform>(n).X3DGroupingNode::getVisible(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -2267,12 +2187,11 @@ const FieldTable &EspduTransform::fields() const {
         "warhead", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EspduTransform &>(n).getWarhead());
+          return std::any(nodeCast<const EspduTransform>(n).getWarhead());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setWarhead(
-              std::any_cast<SFInt32>(v));
+          nodeCast<EspduTransform>(n).setWarhead(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -2280,7 +2199,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getWarhead(),
+          return {&nodeCast<const EspduTransform>(n).getWarhead(),
                   &typeid(SFInt32)};
         },
 
@@ -2290,12 +2209,11 @@ const FieldTable &EspduTransform::fields() const {
         "writeInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).getWriteInterval());
+          return std::any(nodeCast<const EspduTransform>(n).getWriteInterval());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).setWriteIntervalUnchecked(
+          nodeCast<EspduTransform>(n).setWriteIntervalUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -2304,7 +2222,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).getWriteInterval(),
+          return {&nodeCast<const EspduTransform>(n).getWriteInterval(),
                   &typeid(SFTime)};
         },
 
@@ -2314,12 +2232,11 @@ const FieldTable &EspduTransform::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const EspduTransform>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setDEF(
+          nodeCast<EspduTransform>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -2328,7 +2245,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -2338,12 +2255,11 @@ const FieldTable &EspduTransform::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const EspduTransform>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setUSE(
+          nodeCast<EspduTransform>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -2352,7 +2268,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -2363,11 +2279,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getClass_());
+              nodeCast<const EspduTransform>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setClass_(
+          nodeCast<EspduTransform>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -2376,7 +2292,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -2386,12 +2302,11 @@ const FieldTable &EspduTransform::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getId());
+          return std::any(nodeCast<const EspduTransform>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setId(
+          nodeCast<EspduTransform>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -2400,7 +2315,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).X3DNode::getId(),
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -2411,11 +2326,11 @@ const FieldTable &EspduTransform::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EspduTransform &>(n).X3DNode::getStyle());
+              nodeCast<const EspduTransform>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EspduTransform &>(n).X3DNode::setStyle(
+          nodeCast<EspduTransform>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -2424,7 +2339,7 @@ const FieldTable &EspduTransform::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EspduTransform &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const EspduTransform>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

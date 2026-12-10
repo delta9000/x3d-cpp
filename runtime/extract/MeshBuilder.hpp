@@ -64,6 +64,12 @@ struct MeshBuildOptions {
   // hierarchy are visual either way.
   bool emitCollisionProxies = false;
 
+  // A Switch or LOD whose choice changes re-walks only that placement's
+  // subtree in delta() when the scene allows it (ADR-0069). False re-walks
+  // the whole active scene on every selection change, the reference the
+  // scoped walk is tested against.
+  bool scopedSelectionRefresh = true;
+
   // Caller cancel flag and deadline, checked on every node visit of
   // fullSnapshot()/delta(); a stop throws OperationCancelled (ADR-0099).
   Budget budget;

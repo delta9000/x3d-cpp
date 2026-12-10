@@ -21,12 +21,12 @@ const FieldTable &TextureProperties::fields() const {
         "anisotropicDegree", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProperties &>(n)
-                              .getAnisotropicDegree());
+          return std::any(
+              nodeCast<const TextureProperties>(n).getAnisotropicDegree());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setAnisotropicDegreeUnchecked(
+          nodeCast<TextureProperties>(n).setAnisotropicDegreeUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -35,8 +35,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n)
-                       .getAnisotropicDegree(),
+          return {&nodeCast<const TextureProperties>(n).getAnisotropicDegree(),
                   &typeid(SFFloat)};
         },
 
@@ -47,11 +46,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getBorderColor());
+              nodeCast<const TextureProperties>(n).getBorderColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setBorderColorUnchecked(
+          nodeCast<TextureProperties>(n).setBorderColorUnchecked(
               std::any_cast<SFColorRGBA>(v));
         },
 
@@ -60,7 +59,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n).getBorderColor(),
+          return {&nodeCast<const TextureProperties>(n).getBorderColor(),
                   &typeid(SFColorRGBA)};
         },
 
@@ -71,11 +70,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getBorderWidth());
+              nodeCast<const TextureProperties>(n).getBorderWidth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setBorderWidthUnchecked(
+          nodeCast<TextureProperties>(n).setBorderWidthUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -84,7 +83,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n).getBorderWidth(),
+          return {&nodeCast<const TextureProperties>(n).getBorderWidth(),
                   &typeid(SFInt32)};
         },
 
@@ -95,31 +94,30 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getBoundaryModeR());
+              nodeCast<const TextureProperties>(n).getBoundaryModeR());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setBoundaryModeR(
+          nodeCast<TextureProperties>(n).setBoundaryModeR(
               std::any_cast<TextureBoundaryModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const TextureProperties &>(n).getBoundaryModeR());
+              nodeCast<const TextureProperties>(n).getBoundaryModeR());
         },
 
         [](X3DNode &n, const std::string &s) {
           TextureBoundaryModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<TextureProperties &>(n).setBoundaryModeR(ev);
+            nodeCast<TextureProperties>(n).setBoundaryModeR(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).getBoundaryModeR(),
-              &typeid(TextureBoundaryModeChoices)};
+          return {&nodeCast<const TextureProperties>(n).getBoundaryModeR(),
+                  &typeid(TextureBoundaryModeChoices)};
         },
 
         X3DVersion{3, 2},
@@ -131,31 +129,30 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getBoundaryModeS());
+              nodeCast<const TextureProperties>(n).getBoundaryModeS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setBoundaryModeS(
+          nodeCast<TextureProperties>(n).setBoundaryModeS(
               std::any_cast<TextureBoundaryModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const TextureProperties &>(n).getBoundaryModeS());
+              nodeCast<const TextureProperties>(n).getBoundaryModeS());
         },
 
         [](X3DNode &n, const std::string &s) {
           TextureBoundaryModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<TextureProperties &>(n).setBoundaryModeS(ev);
+            nodeCast<TextureProperties>(n).setBoundaryModeS(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).getBoundaryModeS(),
-              &typeid(TextureBoundaryModeChoices)};
+          return {&nodeCast<const TextureProperties>(n).getBoundaryModeS(),
+                  &typeid(TextureBoundaryModeChoices)};
         },
 
         X3DVersion{3, 2},
@@ -167,31 +164,30 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getBoundaryModeT());
+              nodeCast<const TextureProperties>(n).getBoundaryModeT());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setBoundaryModeT(
+          nodeCast<TextureProperties>(n).setBoundaryModeT(
               std::any_cast<TextureBoundaryModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const TextureProperties &>(n).getBoundaryModeT());
+              nodeCast<const TextureProperties>(n).getBoundaryModeT());
         },
 
         [](X3DNode &n, const std::string &s) {
           TextureBoundaryModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<TextureProperties &>(n).setBoundaryModeT(ev);
+            nodeCast<TextureProperties>(n).setBoundaryModeT(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).getBoundaryModeT(),
-              &typeid(TextureBoundaryModeChoices)};
+          return {&nodeCast<const TextureProperties>(n).getBoundaryModeT(),
+                  &typeid(TextureBoundaryModeChoices)};
         },
 
         X3DVersion{3, 2},
@@ -203,11 +199,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getGenerateMipMaps());
+              nodeCast<const TextureProperties>(n).getGenerateMipMaps());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setGenerateMipMapsUnchecked(
+          nodeCast<TextureProperties>(n).setGenerateMipMapsUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -216,9 +212,8 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).getGenerateMipMaps(),
-              &typeid(SFBool)};
+          return {&nodeCast<const TextureProperties>(n).getGenerateMipMaps(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 2}});
@@ -228,11 +223,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).X3DNode::getIS());
+              nodeCast<const TextureProperties>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setIS(
+          nodeCast<TextureProperties>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -241,7 +236,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -252,32 +247,32 @@ const FieldTable &TextureProperties::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProperties &>(n)
-                              .getMagnificationFilter());
+          return std::any(
+              nodeCast<const TextureProperties>(n).getMagnificationFilter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setMagnificationFilter(
+          nodeCast<TextureProperties>(n).setMagnificationFilter(
               std::any_cast<TextureMagnificationModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const TextureProperties &>(n)
-                               .getMagnificationFilter());
+          return to_string(
+              nodeCast<const TextureProperties>(n).getMagnificationFilter());
         },
 
         [](X3DNode &n, const std::string &s) {
           TextureMagnificationModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<TextureProperties &>(n).setMagnificationFilter(ev);
+            nodeCast<TextureProperties>(n).setMagnificationFilter(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n)
-                       .getMagnificationFilter(),
-                  &typeid(TextureMagnificationModeChoices)};
+          return {
+              &nodeCast<const TextureProperties>(n).getMagnificationFilter(),
+              &typeid(TextureMagnificationModeChoices)};
         },
 
         X3DVersion{3, 2},
@@ -288,12 +283,12 @@ const FieldTable &TextureProperties::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProperties &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const TextureProperties>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setMetadata(
+          nodeCast<TextureProperties>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -302,8 +297,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -313,31 +307,30 @@ const FieldTable &TextureProperties::fields() const {
         "minificationFilter", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProperties &>(n)
-                              .getMinificationFilter());
+          return std::any(
+              nodeCast<const TextureProperties>(n).getMinificationFilter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setMinificationFilter(
+          nodeCast<TextureProperties>(n).setMinificationFilter(
               std::any_cast<TextureMinificationModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const TextureProperties &>(n)
-                               .getMinificationFilter());
+          return to_string(
+              nodeCast<const TextureProperties>(n).getMinificationFilter());
         },
 
         [](X3DNode &n, const std::string &s) {
           TextureMinificationModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<TextureProperties &>(n).setMinificationFilter(ev);
+            nodeCast<TextureProperties>(n).setMinificationFilter(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n)
-                       .getMinificationFilter(),
+          return {&nodeCast<const TextureProperties>(n).getMinificationFilter(),
                   &typeid(TextureMinificationModeChoices)};
         },
 
@@ -349,31 +342,30 @@ const FieldTable &TextureProperties::fields() const {
         "textureCompression", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProperties &>(n)
-                              .getTextureCompression());
+          return std::any(
+              nodeCast<const TextureProperties>(n).getTextureCompression());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setTextureCompression(
+          nodeCast<TextureProperties>(n).setTextureCompression(
               std::any_cast<TextureCompressionModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const TextureProperties &>(n)
-                               .getTextureCompression());
+          return to_string(
+              nodeCast<const TextureProperties>(n).getTextureCompression());
         },
 
         [](X3DNode &n, const std::string &s) {
           TextureCompressionModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<TextureProperties &>(n).setTextureCompression(ev);
+            nodeCast<TextureProperties>(n).setTextureCompression(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n)
-                       .getTextureCompression(),
+          return {&nodeCast<const TextureProperties>(n).getTextureCompression(),
                   &typeid(TextureCompressionModeChoices)};
         },
 
@@ -386,11 +378,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).getTexturePriority());
+              nodeCast<const TextureProperties>(n).getTexturePriority());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).setTexturePriorityUnchecked(
+          nodeCast<TextureProperties>(n).setTexturePriorityUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -399,9 +391,8 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).getTexturePriority(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const TextureProperties>(n).getTexturePriority(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -411,11 +402,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).X3DNode::getDEF());
+              nodeCast<const TextureProperties>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setDEF(
+          nodeCast<TextureProperties>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -424,7 +415,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -435,11 +426,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).X3DNode::getUSE());
+              nodeCast<const TextureProperties>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setUSE(
+          nodeCast<TextureProperties>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -448,7 +439,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -459,11 +450,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).X3DNode::getClass_());
+              nodeCast<const TextureProperties>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setClass_(
+          nodeCast<TextureProperties>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -472,9 +463,8 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -484,11 +474,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).X3DNode::getId());
+              nodeCast<const TextureProperties>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setId(
+          nodeCast<TextureProperties>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -497,7 +487,7 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProperties &>(n).X3DNode::getId(),
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -508,11 +498,11 @@ const FieldTable &TextureProperties::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProperties &>(n).X3DNode::getStyle());
+              nodeCast<const TextureProperties>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProperties &>(n).X3DNode::setStyle(
+          nodeCast<TextureProperties>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -521,9 +511,8 @@ const FieldTable &TextureProperties::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProperties &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const TextureProperties>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

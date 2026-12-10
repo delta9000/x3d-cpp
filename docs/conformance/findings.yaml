@@ -374,6 +374,17 @@
   status: closed
   summary: Visibility radius uses local (unscaled) size, ignoring ancestor scale.
   note: The sensor box is transformed to world by worldTransformAny (full ancestor matrix, scale included) before the frustum test.
+- id: ENV-MULTIVIEW-FRUSTA
+  nodes: [VisibilitySensor]
+  clause: "22.4.3"
+  severity: minor
+  status: open
+  summary: VisibilitySensor tests one symmetric frustum (bound Viewpoint fieldOfView plus the host's ViewVolume aspect); a stereo, CAVE or off-axis host cannot supply its real view volumes.
+  note: >-
+    A box visible only through a side wall of a CAVE, or only in one eye's
+    off-axis frustum, reads as not visible. Closure plan: ViewVolume accepts a
+    list of world-space view-projection matrices from the host and the sensor
+    is visible when its box meets any of them.
 
 # ── Architecture follow-ons ───────────────────────────────────────────────────
 - id: PIV-1

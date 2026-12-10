@@ -21,11 +21,11 @@ const FieldTable &LayerSet::fields() const {
         "activeLayer", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).getActiveLayer());
+          return std::any(nodeCast<const LayerSet>(n).getActiveLayer());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).setActiveLayerUnchecked(
+          nodeCast<LayerSet>(n).setActiveLayerUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -34,7 +34,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).getActiveLayer(),
+          return {&nodeCast<const LayerSet>(n).getActiveLayer(),
                   &typeid(SFInt32)};
         },
 
@@ -44,11 +44,11 @@ const FieldTable &LayerSet::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<LayerSet>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -56,7 +56,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getIS(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -66,11 +66,11 @@ const FieldTable &LayerSet::fields() const {
         "layers", X3DFieldType::MFNode, AccessType::InputOutput, "layers",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).getLayers());
+          return std::any(nodeCast<const LayerSet>(n).getLayers());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).setLayers(std::any_cast<MFNode>(v));
+          nodeCast<LayerSet>(n).setLayers(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -78,8 +78,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).getLayers(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const LayerSet>(n).getLayers(), &typeid(MFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -88,13 +87,11 @@ const FieldTable &LayerSet::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const LayerSet &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<LayerSet>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -102,7 +99,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -112,12 +109,11 @@ const FieldTable &LayerSet::fields() const {
         "order", X3DFieldType::MFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).getOrder());
+          return std::any(nodeCast<const LayerSet>(n).getOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).setOrderUnchecked(
-              std::any_cast<MFInt32>(v));
+          nodeCast<LayerSet>(n).setOrderUnchecked(std::any_cast<MFInt32>(v));
         },
 
         nullptr, nullptr
@@ -125,8 +121,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).getOrder(),
-                  &typeid(MFInt32)};
+          return {&nodeCast<const LayerSet>(n).getOrder(), &typeid(MFInt32)};
         },
 
         X3DVersion{3, 2}});
@@ -135,12 +130,11 @@ const FieldTable &LayerSet::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<LayerSet>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -148,7 +142,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -158,12 +152,11 @@ const FieldTable &LayerSet::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<LayerSet>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -171,7 +164,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -181,13 +174,11 @@ const FieldTable &LayerSet::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const LayerSet &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<LayerSet>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -195,7 +186,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -205,12 +196,11 @@ const FieldTable &LayerSet::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const LayerSet &>(n).X3DNode::getId());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<LayerSet>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -218,7 +208,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getId(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -228,13 +218,11 @@ const FieldTable &LayerSet::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const LayerSet &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const LayerSet>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<LayerSet &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<LayerSet>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -242,7 +230,7 @@ const FieldTable &LayerSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const LayerSet &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const LayerSet>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

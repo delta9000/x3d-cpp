@@ -22,12 +22,12 @@ const FieldTable &PositionDamper2D::fields() const {
         "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PositionDamper2D &>(n)
-                              .getInitialDestination());
+          return std::any(
+              nodeCast<const PositionDamper2D>(n).getInitialDestination());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).setInitialDestinationUnchecked(
+          nodeCast<PositionDamper2D>(n).setInitialDestinationUnchecked(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -36,8 +36,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n)
-                       .getInitialDestination(),
+          return {&nodeCast<const PositionDamper2D>(n).getInitialDestination(),
                   &typeid(SFVec2f)};
         },
 
@@ -48,11 +47,11 @@ const FieldTable &PositionDamper2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).getInitialValue());
+              nodeCast<const PositionDamper2D>(n).getInitialValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).setInitialValueUnchecked(
+          nodeCast<PositionDamper2D>(n).setInitialValueUnchecked(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -61,7 +60,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n).getInitialValue(),
+          return {&nodeCast<const PositionDamper2D>(n).getInitialValue(),
                   &typeid(SFVec2f)};
         },
 
@@ -71,12 +70,11 @@ const FieldTable &PositionDamper2D::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const PositionDamper2D>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setIS(
+          nodeCast<PositionDamper2D>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -85,47 +83,47 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n).X3DNode::getIS(),
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+    t.push_back(
+        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PositionDamper2D &>(n)
-                              .X3DFollowerNode::getIsActive());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const PositionDamper2D>(n)
+                                        .X3DFollowerNode::getIsActive());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DFollowerNode::emitIsActive(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<PositionDamper2D>(n).X3DFollowerNode::emitIsActive(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n)
-                       .X3DFollowerNode::getIsActive(),
-                  &typeid(SFBool)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const PositionDamper2D>(n)
+                                 .X3DFollowerNode::getIsActive(),
+                            &typeid(SFBool)};
+                  },
 
-        X3DVersion{3, 2}});
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getMetadata());
+              nodeCast<const PositionDamper2D>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setMetadata(
+          nodeCast<PositionDamper2D>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -134,9 +132,8 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PositionDamper2D &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -145,12 +142,12 @@ const FieldTable &PositionDamper2D::fields() const {
         "order", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PositionDamper2D &>(n)
-                              .X3DDamperNode::getOrder());
+          return std::any(
+              nodeCast<const PositionDamper2D>(n).X3DDamperNode::getOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DDamperNode::setOrderUnchecked(
+          nodeCast<PositionDamper2D>(n).X3DDamperNode::setOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -159,38 +156,20 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n)
-                       .X3DDamperNode::getOrder(),
-                  &typeid(SFInt32)};
+          return {
+              &nodeCast<const PositionDamper2D>(n).X3DDamperNode::getOrder(),
+              &typeid(SFInt32)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "set_destination", X3DFieldType::SFVec2f, AccessType::InputOnly, "",
-
-        nullptr,
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).onSet_destination(
-              std::any_cast<SFVec2f>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        nullptr,
-
-        X3DVersion{3, 2}});
-
-    t.push_back(FieldInfo{"set_value", X3DFieldType::SFVec2f,
+    t.push_back(FieldInfo{"set_destination", X3DFieldType::SFVec2f,
                           AccessType::InputOnly, "",
 
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<PositionDamper2D &>(n).onSet_value(
+                            nodeCast<PositionDamper2D>(n).onSet_destination(
                                 std::any_cast<SFVec2f>(v));
                           },
 
@@ -203,15 +182,32 @@ const FieldTable &PositionDamper2D::fields() const {
                           X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
+        "set_value", X3DFieldType::SFVec2f, AccessType::InputOnly, "",
+
+        nullptr,
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<PositionDamper2D>(n).onSet_value(std::any_cast<SFVec2f>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        nullptr,
+
+        X3DVersion{3, 2}});
+
+    t.push_back(FieldInfo{
         "tau", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PositionDamper2D &>(n)
-                              .X3DDamperNode::getTau());
+          return std::any(
+              nodeCast<const PositionDamper2D>(n).X3DDamperNode::getTau());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DDamperNode::setTauUnchecked(
+          nodeCast<PositionDamper2D>(n).X3DDamperNode::setTauUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -220,8 +216,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n)
-                       .X3DDamperNode::getTau(),
+          return {&nodeCast<const PositionDamper2D>(n).X3DDamperNode::getTau(),
                   &typeid(SFTime)};
         },
 
@@ -231,12 +226,12 @@ const FieldTable &PositionDamper2D::fields() const {
         "tolerance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const PositionDamper2D &>(n)
+          return std::any(nodeCast<const PositionDamper2D>(n)
                               .X3DDamperNode::getTolerance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DDamperNode::setTolerance(
+          nodeCast<PositionDamper2D>(n).X3DDamperNode::setTolerance(
               std::any_cast<SFFloat>(v));
         },
 
@@ -245,7 +240,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n)
+          return {&nodeCast<const PositionDamper2D>(n)
                        .X3DDamperNode::getTolerance(),
                   &typeid(SFFloat)};
         },
@@ -257,11 +252,11 @@ const FieldTable &PositionDamper2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).getValue_changed());
+              nodeCast<const PositionDamper2D>(n).getValue_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).emitValue_changed(
+          nodeCast<PositionDamper2D>(n).emitValue_changed(
               std::any_cast<SFVec2f>(v));
         },
 
@@ -270,7 +265,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n).getValue_changed(),
+          return {&nodeCast<const PositionDamper2D>(n).getValue_changed(),
                   &typeid(SFVec2f)};
         },
 
@@ -281,11 +276,11 @@ const FieldTable &PositionDamper2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getDEF());
+              nodeCast<const PositionDamper2D>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setDEF(
+          nodeCast<PositionDamper2D>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -294,7 +289,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -305,11 +300,11 @@ const FieldTable &PositionDamper2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getUSE());
+              nodeCast<const PositionDamper2D>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setUSE(
+          nodeCast<PositionDamper2D>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -318,7 +313,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -329,11 +324,11 @@ const FieldTable &PositionDamper2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getClass_());
+              nodeCast<const PositionDamper2D>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setClass_(
+          nodeCast<PositionDamper2D>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -342,9 +337,8 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PositionDamper2D &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -353,12 +347,11 @@ const FieldTable &PositionDamper2D::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getId());
+          return std::any(nodeCast<const PositionDamper2D>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setId(
+          nodeCast<PositionDamper2D>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -367,7 +360,7 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const PositionDamper2D &>(n).X3DNode::getId(),
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -378,11 +371,11 @@ const FieldTable &PositionDamper2D::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const PositionDamper2D &>(n).X3DNode::getStyle());
+              nodeCast<const PositionDamper2D>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<PositionDamper2D &>(n).X3DNode::setStyle(
+          nodeCast<PositionDamper2D>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -391,9 +384,8 @@ const FieldTable &PositionDamper2D::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const PositionDamper2D &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const PositionDamper2D>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

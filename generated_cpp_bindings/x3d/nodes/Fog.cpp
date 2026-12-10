@@ -20,11 +20,11 @@ const FieldTable &Fog::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Fog &>(n).X3DBindableNode::getBindTime());
+              nodeCast<const Fog>(n).X3DBindableNode::getBindTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DBindableNode::emitBindTime(
+          nodeCast<Fog>(n).X3DBindableNode::emitBindTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -33,7 +33,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DBindableNode::getBindTime(),
+          return {&nodeCast<const Fog>(n).X3DBindableNode::getBindTime(),
                   &typeid(SFTime)};
         },
 
@@ -43,12 +43,11 @@ const FieldTable &Fog::fields() const {
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Fog &>(n).X3DFogObject::getColor());
+          return std::any(nodeCast<const Fog>(n).X3DFogObject::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DFogObject::setColorUnchecked(
+          nodeCast<Fog>(n).X3DFogObject::setColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -57,7 +56,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DFogObject::getColor(),
+          return {&nodeCast<const Fog>(n).X3DFogObject::getColor(),
                   &typeid(SFColor)};
         },
 
@@ -67,30 +66,28 @@ const FieldTable &Fog::fields() const {
         "fogType", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Fog &>(n).X3DFogObject::getFogType());
+          return std::any(nodeCast<const Fog>(n).X3DFogObject::getFogType());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DFogObject::setFogType(
+          nodeCast<Fog>(n).X3DFogObject::setFogType(
               std::any_cast<FogTypeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(
-              dynamic_cast<const Fog &>(n).X3DFogObject::getFogType());
+          return to_string(nodeCast<const Fog>(n).X3DFogObject::getFogType());
         },
 
         [](X3DNode &n, const std::string &s) {
           FogTypeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<Fog &>(n).X3DFogObject::setFogType(ev);
+            nodeCast<Fog>(n).X3DFogObject::setFogType(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DFogObject::getFogType(),
+          return {&nodeCast<const Fog>(n).X3DFogObject::getFogType(),
                   &typeid(FogTypeChoices)};
         },
 
@@ -101,11 +98,11 @@ const FieldTable &Fog::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Fog>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -113,8 +110,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getIS(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Fog>(n).X3DNode::getIS(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -123,12 +119,11 @@ const FieldTable &Fog::fields() const {
         "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Fog &>(n).X3DBindableNode::getIsBound());
+          return std::any(nodeCast<const Fog>(n).X3DBindableNode::getIsBound());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DBindableNode::emitIsBound(
+          nodeCast<Fog>(n).X3DBindableNode::emitIsBound(
               std::any_cast<SFBool>(v));
         },
 
@@ -137,7 +132,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DBindableNode::getIsBound(),
+          return {&nodeCast<const Fog>(n).X3DBindableNode::getIsBound(),
                   &typeid(SFBool)};
         },
 
@@ -147,11 +142,11 @@ const FieldTable &Fog::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
+          nodeCast<Fog>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -159,7 +154,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Fog>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -171,7 +166,7 @@ const FieldTable &Fog::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<Fog &>(n).X3DBindableNode::onSet_bind(
+                            nodeCast<Fog>(n).X3DBindableNode::onSet_bind(
                                 std::any_cast<SFBool>(v));
                           },
 
@@ -188,11 +183,11 @@ const FieldTable &Fog::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Fog &>(n).X3DFogObject::getVisibilityRange());
+              nodeCast<const Fog>(n).X3DFogObject::getVisibilityRange());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DFogObject::setVisibilityRangeUnchecked(
+          nodeCast<Fog>(n).X3DFogObject::setVisibilityRangeUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -201,9 +196,8 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Fog &>(n).X3DFogObject::getVisibilityRange(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const Fog>(n).X3DFogObject::getVisibilityRange(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -212,11 +206,11 @@ const FieldTable &Fog::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
+          nodeCast<Fog>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -224,8 +218,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getDEF(),
-                  &typeid(SFString)};
+          return {&nodeCast<const Fog>(n).X3DNode::getDEF(), &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -234,11 +227,11 @@ const FieldTable &Fog::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
+          nodeCast<Fog>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -246,8 +239,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getUSE(),
-                  &typeid(SFString)};
+          return {&nodeCast<const Fog>(n).X3DNode::getUSE(), &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -256,11 +248,11 @@ const FieldTable &Fog::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
+          nodeCast<Fog>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -268,7 +260,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Fog>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -278,11 +270,11 @@ const FieldTable &Fog::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setId(std::any_cast<SFString>(v));
+          nodeCast<Fog>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -290,8 +282,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getId(),
-                  &typeid(SFString)};
+          return {&nodeCast<const Fog>(n).X3DNode::getId(), &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -300,11 +291,11 @@ const FieldTable &Fog::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Fog &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Fog>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Fog &>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
+          nodeCast<Fog>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -312,7 +303,7 @@ const FieldTable &Fog::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Fog &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Fog>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

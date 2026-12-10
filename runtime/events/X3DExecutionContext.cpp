@@ -2,6 +2,7 @@
 // Route graph, event cascade, active-node registry and clock.
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "AppearanceFieldTypes.hpp"
 #include "x3d/nodes/AcousticProperties.hpp"
 #include "x3d/nodes/Appearance.hpp"
@@ -2233,14 +2234,7 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
   if (vpWorldValid_ && a.node && TransformSystem::isTransform(a.node) &&
       std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
     vpWorldValid_ = false;
-  if (a.node && (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(a.node) != nullptr ||
-                 dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr ||
-                 dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(a.node) != nullptr ||
-                 dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(a.node) != nullptr ||
-                 dynamic_cast<const x3d::nodes::Contour2D *>(a.node) != nullptr ||
-                 dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr ||
-                 dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(a.node) != nullptr))
-    pick_.invalidateMeshes();
+  if (hasNodeKind(a.node, kKindPickMeshSource)) pick_.invalidateMeshes();
   // Snapshots: a listener may add or remove listeners while it runs. The
   // write is offered to the set registered before it, less any removed
   // since (checked only once a removal has happened during this dispatch).
@@ -2299,9 +2293,7 @@ bool X3DExecutionContext::isTextureLoadOutput(const FieldAddress &a) {
   if (a.field != "width" && a.field != "height" && a.field != "colorDepth" &&
       a.field != "depth" && a.field != "hasSound")
     return false;
-  return dynamic_cast<const x3d::nodes::ImageTexture *>(a.node) != nullptr ||
-         dynamic_cast<const x3d::nodes::ImageTexture3D *>(a.node) != nullptr ||
-         dynamic_cast<const x3d::nodes::MovieTexture *>(a.node) != nullptr;
+  return hasNodeKind(a.node, kKindTextureLoad);
 }
 
 bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
@@ -2375,20 +2367,20 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
   // Switch selection changes preserve node references and the transform
   // index. A PROTO/Script field that happens to be named whichChoice is an
   // ordinary field write and keeps DirtyField.
-  if (a.field == "whichChoice" && dynamic_cast<const x3d::nodes::Switch *>(a.node) != nullptr)
+  if (a.field == "whichChoice" && hasNodeKind(a.node, kKindSwitch))
     flags = DirtyActiveChild;
   // visible changes active traversal even when the hidden branch emitted no
   // RenderItems, so it must invalidate the extraction baseline.
   if (a.field == "visible") flags |= DirtyChildren;
   // ISO/IEC 19775-1 §35.4.2: order selects the rendered Layer placements.
-  if (a.field == "order" && dynamic_cast<const x3d::nodes::LayerSet *>(a.node) != nullptr)
+  if (a.field == "order" && hasNodeKind(a.node, kKindLayerSet))
     flags |= DirtyChildren;
   if (isTransformNode)
     for (const char *f : kTRS)
       if (a.field == f) flags = DirtyLocalTransform;
   if ((a.field == "llimit" || a.field == "ulimit" ||
        a.field == "limitOrientation" || a.field == "stiffness") &&
-      dynamic_cast<const nodes::HAnimJoint *>(a.node))
+      hasNodeKind(a.node, kKindHAnimJoint))
     flags = DirtyHint;
   if (isTransformNode && (a.field == "geoCoords" || a.field == "geoCenter"))
     flags = DirtyLocalTransform; // §25.3.3 / §25.3.10 dynamic tangent anchors

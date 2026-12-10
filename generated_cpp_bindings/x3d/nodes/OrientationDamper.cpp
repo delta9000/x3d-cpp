@@ -22,12 +22,12 @@ const FieldTable &OrientationDamper::fields() const {
         AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrientationDamper &>(n)
-                              .getInitialDestination());
+          return std::any(
+              nodeCast<const OrientationDamper>(n).getInitialDestination());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).setInitialDestinationUnchecked(
+          nodeCast<OrientationDamper>(n).setInitialDestinationUnchecked(
               std::any_cast<SFRotation>(v));
         },
 
@@ -36,8 +36,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n)
-                       .getInitialDestination(),
+          return {&nodeCast<const OrientationDamper>(n).getInitialDestination(),
                   &typeid(SFRotation)};
         },
 
@@ -49,11 +48,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).getInitialValue());
+              nodeCast<const OrientationDamper>(n).getInitialValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).setInitialValueUnchecked(
+          nodeCast<OrientationDamper>(n).setInitialValueUnchecked(
               std::any_cast<SFRotation>(v));
         },
 
@@ -62,7 +61,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n).getInitialValue(),
+          return {&nodeCast<const OrientationDamper>(n).getInitialValue(),
                   &typeid(SFRotation)};
         },
 
@@ -73,11 +72,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).X3DNode::getIS());
+              nodeCast<const OrientationDamper>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setIS(
+          nodeCast<OrientationDamper>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -86,7 +85,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n).X3DNode::getIS(),
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -96,12 +95,12 @@ const FieldTable &OrientationDamper::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrientationDamper &>(n)
+          return std::any(nodeCast<const OrientationDamper>(n)
                               .X3DFollowerNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DFollowerNode::emitIsActive(
+          nodeCast<OrientationDamper>(n).X3DFollowerNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -110,7 +109,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n)
+          return {&nodeCast<const OrientationDamper>(n)
                        .X3DFollowerNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -121,12 +120,12 @@ const FieldTable &OrientationDamper::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrientationDamper &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const OrientationDamper>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setMetadata(
+          nodeCast<OrientationDamper>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -135,8 +134,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -146,12 +144,12 @@ const FieldTable &OrientationDamper::fields() const {
         "order", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrientationDamper &>(n)
-                              .X3DDamperNode::getOrder());
+          return std::any(
+              nodeCast<const OrientationDamper>(n).X3DDamperNode::getOrder());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DDamperNode::setOrderUnchecked(
+          nodeCast<OrientationDamper>(n).X3DDamperNode::setOrderUnchecked(
               std::any_cast<SFInt32>(v));
         },
 
@@ -160,30 +158,30 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n)
-                       .X3DDamperNode::getOrder(),
-                  &typeid(SFInt32)};
+          return {
+              &nodeCast<const OrientationDamper>(n).X3DDamperNode::getOrder(),
+              &typeid(SFInt32)};
         },
 
         X3DVersion{3, 2}});
 
-    t.push_back(FieldInfo{
-        "set_destination", X3DFieldType::SFRotation, AccessType::InputOnly, "",
+    t.push_back(FieldInfo{"set_destination", X3DFieldType::SFRotation,
+                          AccessType::InputOnly, "",
 
-        nullptr,
+                          nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).onSet_destination(
-              std::any_cast<SFRotation>(v));
-        },
+                          [](X3DNode &n, const std::any &v) {
+                            nodeCast<OrientationDamper>(n).onSet_destination(
+                                std::any_cast<SFRotation>(v));
+                          },
 
-        nullptr, nullptr
+                          nullptr, nullptr
 
-        ,
+                          ,
 
-        nullptr,
+                          nullptr,
 
-        X3DVersion{3, 2}});
+                          X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{"set_value", X3DFieldType::SFRotation,
                           AccessType::InputOnly, "",
@@ -191,7 +189,7 @@ const FieldTable &OrientationDamper::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<OrientationDamper &>(n).onSet_value(
+                            nodeCast<OrientationDamper>(n).onSet_value(
                                 std::any_cast<SFRotation>(v));
                           },
 
@@ -207,12 +205,12 @@ const FieldTable &OrientationDamper::fields() const {
         "tau", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrientationDamper &>(n)
-                              .X3DDamperNode::getTau());
+          return std::any(
+              nodeCast<const OrientationDamper>(n).X3DDamperNode::getTau());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DDamperNode::setTauUnchecked(
+          nodeCast<OrientationDamper>(n).X3DDamperNode::setTauUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -221,8 +219,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n)
-                       .X3DDamperNode::getTau(),
+          return {&nodeCast<const OrientationDamper>(n).X3DDamperNode::getTau(),
                   &typeid(SFTime)};
         },
 
@@ -232,12 +229,12 @@ const FieldTable &OrientationDamper::fields() const {
         "tolerance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const OrientationDamper &>(n)
+          return std::any(nodeCast<const OrientationDamper>(n)
                               .X3DDamperNode::getTolerance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DDamperNode::setTolerance(
+          nodeCast<OrientationDamper>(n).X3DDamperNode::setTolerance(
               std::any_cast<SFFloat>(v));
         },
 
@@ -246,7 +243,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n)
+          return {&nodeCast<const OrientationDamper>(n)
                        .X3DDamperNode::getTolerance(),
                   &typeid(SFFloat)};
         },
@@ -258,11 +255,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).getValue_changed());
+              nodeCast<const OrientationDamper>(n).getValue_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).emitValue_changed(
+          nodeCast<OrientationDamper>(n).emitValue_changed(
               std::any_cast<SFRotation>(v));
         },
 
@@ -271,9 +268,8 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OrientationDamper &>(n).getValue_changed(),
-              &typeid(SFRotation)};
+          return {&nodeCast<const OrientationDamper>(n).getValue_changed(),
+                  &typeid(SFRotation)};
         },
 
         X3DVersion{3, 2}});
@@ -283,11 +279,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).X3DNode::getDEF());
+              nodeCast<const OrientationDamper>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setDEF(
+          nodeCast<OrientationDamper>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -296,7 +292,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -307,11 +303,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).X3DNode::getUSE());
+              nodeCast<const OrientationDamper>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setUSE(
+          nodeCast<OrientationDamper>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -320,7 +316,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -331,11 +327,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).X3DNode::getClass_());
+              nodeCast<const OrientationDamper>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setClass_(
+          nodeCast<OrientationDamper>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -344,9 +340,8 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OrientationDamper &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -356,11 +351,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).X3DNode::getId());
+              nodeCast<const OrientationDamper>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setId(
+          nodeCast<OrientationDamper>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -369,7 +364,7 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const OrientationDamper &>(n).X3DNode::getId(),
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -380,11 +375,11 @@ const FieldTable &OrientationDamper::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const OrientationDamper &>(n).X3DNode::getStyle());
+              nodeCast<const OrientationDamper>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OrientationDamper &>(n).X3DNode::setStyle(
+          nodeCast<OrientationDamper>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -393,9 +388,8 @@ const FieldTable &OrientationDamper::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const OrientationDamper &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const OrientationDamper>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

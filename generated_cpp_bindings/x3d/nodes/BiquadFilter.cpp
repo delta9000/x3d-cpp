@@ -21,14 +21,13 @@ const FieldTable &BiquadFilter::fields() const {
         "channelCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DSoundProcessingNode::getChannelCount());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n)
-              .X3DSoundProcessingNode::emitChannelCount(
-                  std::any_cast<SFInt32>(v));
+          nodeCast<BiquadFilter>(n).X3DSoundProcessingNode::emitChannelCount(
+              std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -36,7 +35,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DSoundProcessingNode::getChannelCount(),
                   &typeid(SFInt32)};
         },
@@ -47,32 +46,31 @@ const FieldTable &BiquadFilter::fields() const {
         "channelCountMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DSoundProcessingNode::getChannelCountMode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n)
-              .X3DSoundProcessingNode::setChannelCountMode(
-                  std::any_cast<ChannelCountModeChoices>(v));
+          nodeCast<BiquadFilter>(n).X3DSoundProcessingNode::setChannelCountMode(
+              std::any_cast<ChannelCountModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const BiquadFilter &>(n)
+          return to_string(nodeCast<const BiquadFilter>(n)
                                .X3DSoundProcessingNode::getChannelCountMode());
         },
 
         [](X3DNode &n, const std::string &s) {
           ChannelCountModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<BiquadFilter &>(n)
+            nodeCast<BiquadFilter>(n)
                 .X3DSoundProcessingNode::setChannelCountMode(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DSoundProcessingNode::getChannelCountMode(),
                   &typeid(ChannelCountModeChoices)};
         },
@@ -87,33 +85,33 @@ const FieldTable &BiquadFilter::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BiquadFilter &>(n)
+              nodeCast<const BiquadFilter>(n)
                   .X3DSoundProcessingNode::getChannelInterpretation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n)
+          nodeCast<BiquadFilter>(n)
               .X3DSoundProcessingNode::setChannelInterpretation(
                   std::any_cast<ChannelInterpretationChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
           return to_string(
-              dynamic_cast<const BiquadFilter &>(n)
+              nodeCast<const BiquadFilter>(n)
                   .X3DSoundProcessingNode::getChannelInterpretation());
         },
 
         [](X3DNode &n, const std::string &s) {
           ChannelInterpretationChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<BiquadFilter &>(n)
+            nodeCast<BiquadFilter>(n)
                 .X3DSoundProcessingNode::setChannelInterpretation(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DSoundProcessingNode::getChannelInterpretation(),
                   &typeid(ChannelInterpretationChoices)};
         },
@@ -126,11 +124,11 @@ const FieldTable &BiquadFilter::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n).getChildren());
+          return std::any(nodeCast<const BiquadFilter>(n).getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).setChildren(std::any_cast<MFNode>(v));
+          nodeCast<BiquadFilter>(n).setChildren(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -138,7 +136,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).getChildren(),
+          return {&nodeCast<const BiquadFilter>(n).getChildren(),
                   &typeid(MFNode)};
         },
 
@@ -148,12 +146,12 @@ const FieldTable &BiquadFilter::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::setDescription(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -162,7 +160,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -173,11 +171,11 @@ const FieldTable &BiquadFilter::fields() const {
         "detune", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n).getDetune());
+          return std::any(nodeCast<const BiquadFilter>(n).getDetune());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).setDetune(std::any_cast<SFFloat>(v));
+          nodeCast<BiquadFilter>(n).setDetune(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -185,7 +183,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).getDetune(),
+          return {&nodeCast<const BiquadFilter>(n).getDetune(),
                   &typeid(SFFloat)};
         },
 
@@ -195,12 +193,12 @@ const FieldTable &BiquadFilter::fields() const {
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getElapsedTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::emitElapsedTime(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::emitElapsedTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -209,7 +207,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getElapsedTime(),
                   &typeid(SFTime)};
         },
@@ -220,12 +218,12 @@ const FieldTable &BiquadFilter::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DSoundProcessingNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DSoundProcessingNode::setEnabled(
+          nodeCast<BiquadFilter>(n).X3DSoundProcessingNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -234,7 +232,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DSoundProcessingNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -245,11 +243,11 @@ const FieldTable &BiquadFilter::fields() const {
         "frequency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n).getFrequency());
+          return std::any(nodeCast<const BiquadFilter>(n).getFrequency());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).setFrequencyUnchecked(
+          nodeCast<BiquadFilter>(n).setFrequencyUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -258,48 +256,46 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).getFrequency(),
+          return {&nodeCast<const BiquadFilter>(n).getFrequency(),
                   &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
-                              .X3DSoundProcessingNode::getGain());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const BiquadFilter>(n)
+                                        .X3DSoundProcessingNode::getGain());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DSoundProcessingNode::setGain(
-              std::any_cast<SFFloat>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<BiquadFilter>(n).X3DSoundProcessingNode::setGain(
+                        std::any_cast<SFFloat>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
-                       .X3DSoundProcessingNode::getGain(),
-                  &typeid(SFFloat)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const BiquadFilter>(n)
+                                 .X3DSoundProcessingNode::getGain(),
+                            &typeid(SFFloat)};
+                  },
 
-        X3DVersion{4, 0}});
+                  X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const BiquadFilter>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<BiquadFilter>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -307,7 +303,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getIS(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -317,12 +313,12 @@ const FieldTable &BiquadFilter::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::emitIsActive(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -331,7 +327,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getIsActive(),
                   &typeid(SFBool)};
         },
@@ -342,12 +338,12 @@ const FieldTable &BiquadFilter::fields() const {
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getIsPaused());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::emitIsPaused(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::emitIsPaused(
               std::any_cast<SFBool>(v));
         },
 
@@ -356,7 +352,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getIsPaused(),
                   &typeid(SFBool)};
         },
@@ -368,11 +364,11 @@ const FieldTable &BiquadFilter::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getMetadata());
+              nodeCast<const BiquadFilter>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setMetadata(
+          nodeCast<BiquadFilter>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -381,7 +377,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -391,12 +387,12 @@ const FieldTable &BiquadFilter::fields() const {
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getPauseTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::setPauseTime(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::setPauseTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -405,7 +401,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getPauseTime(),
                   &typeid(SFTime)};
         },
@@ -416,12 +412,11 @@ const FieldTable &BiquadFilter::fields() const {
         "qualityFactor", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).getQualityFactor());
+          return std::any(nodeCast<const BiquadFilter>(n).getQualityFactor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).setQualityFactorUnchecked(
+          nodeCast<BiquadFilter>(n).setQualityFactorUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -430,7 +425,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).getQualityFactor(),
+          return {&nodeCast<const BiquadFilter>(n).getQualityFactor(),
                   &typeid(SFFloat)};
         },
 
@@ -440,12 +435,12 @@ const FieldTable &BiquadFilter::fields() const {
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getResumeTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::setResumeTime(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::setResumeTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -454,7 +449,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getResumeTime(),
                   &typeid(SFTime)};
         },
@@ -465,12 +460,12 @@ const FieldTable &BiquadFilter::fields() const {
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
+          return std::any(nodeCast<const BiquadFilter>(n)
                               .X3DTimeDependentNode::getStartTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::setStartTime(
+          nodeCast<BiquadFilter>(n).X3DTimeDependentNode::setStartTime(
               std::any_cast<SFTime>(v));
         },
 
@@ -479,48 +474,48 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
+          return {&nodeCast<const BiquadFilter>(n)
                        .X3DTimeDependentNode::getStartTime(),
                   &typeid(SFTime)};
         },
 
         X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n)
-                              .X3DTimeDependentNode::getStopTime());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const BiquadFilter>(n)
+                                        .X3DTimeDependentNode::getStopTime());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DTimeDependentNode::setStopTime(
-              std::any_cast<SFTime>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<BiquadFilter>(n).X3DTimeDependentNode::setStopTime(
+                        std::any_cast<SFTime>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n)
-                       .X3DTimeDependentNode::getStopTime(),
-                  &typeid(SFTime)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const BiquadFilter>(n)
+                                 .X3DTimeDependentNode::getStopTime(),
+                            &typeid(SFTime)};
+                  },
 
-        X3DVersion{4, 0}});
+                  X3DVersion{4, 0}});
 
     t.push_back(
         FieldInfo{"tailTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
                   [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const BiquadFilter &>(n)
+                    return std::any(nodeCast<const BiquadFilter>(n)
                                         .X3DSoundProcessingNode::getTailTime());
                   },
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<BiquadFilter &>(n)
+                    nodeCast<BiquadFilter>(n)
                         .X3DSoundProcessingNode::setTailTimeUnchecked(
                             std::any_cast<SFTime>(v));
                   },
@@ -530,57 +525,55 @@ const FieldTable &BiquadFilter::fields() const {
                   ,
 
                   [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const BiquadFilter &>(n)
+                    return {&nodeCast<const BiquadFilter>(n)
                                  .X3DSoundProcessingNode::getTailTime(),
                             &typeid(SFTime)};
                   },
 
                   X3DVersion{4, 0}});
 
-    t.push_back(FieldInfo{
-        "type", X3DFieldType::SFEnum, AccessType::InputOutput, "",
+    t.push_back(
+        FieldInfo{"type", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BiquadFilter &>(n).getType());
-        },
+                  [](const X3DNode &n) -> std::any {
+                    return std::any(nodeCast<const BiquadFilter>(n).getType());
+                  },
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).setType(
-              std::any_cast<BiquadTypeFilterChoices>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<BiquadFilter>(n).setType(
+                        std::any_cast<BiquadTypeFilterChoices>(v));
+                  },
 
-        [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const BiquadFilter &>(n).getType());
-        },
+                  [](const X3DNode &n) -> std::string {
+                    return to_string(nodeCast<const BiquadFilter>(n).getType());
+                  },
 
-        [](X3DNode &n, const std::string &s) {
-          BiquadTypeFilterChoices ev;
-          if (from_string(s, ev))
-            dynamic_cast<BiquadFilter &>(n).setType(ev);
-        }
+                  [](X3DNode &n, const std::string &s) {
+                    BiquadTypeFilterChoices ev;
+                    if (from_string(s, ev))
+                      nodeCast<BiquadFilter>(n).setType(ev);
+                  }
 
-        ,
+                  ,
 
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).getType(),
-                  &typeid(BiquadTypeFilterChoices)};
-        },
+                  [](const X3DNode &n) -> FieldView {
+                    return {&nodeCast<const BiquadFilter>(n).getType(),
+                            &typeid(BiquadTypeFilterChoices)};
+                  },
 
-        X3DVersion{4, 0},
-        std::span<const char *const>(
-            EnumTokens<BiquadTypeFilterChoices>::values)});
+                  X3DVersion{4, 0},
+                  std::span<const char *const>(
+                      EnumTokens<BiquadTypeFilterChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const BiquadFilter>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<BiquadFilter>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -588,7 +581,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -598,13 +591,11 @@ const FieldTable &BiquadFilter::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const BiquadFilter>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<BiquadFilter>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -612,7 +603,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -622,12 +613,11 @@ const FieldTable &BiquadFilter::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const BiquadFilter>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setClass_(
+          nodeCast<BiquadFilter>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -636,7 +626,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -646,13 +636,11 @@ const FieldTable &BiquadFilter::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getId());
+          return std::any(nodeCast<const BiquadFilter>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<BiquadFilter>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -660,7 +648,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getId(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -670,12 +658,11 @@ const FieldTable &BiquadFilter::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BiquadFilter &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const BiquadFilter>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).X3DNode::setStyle(
+          nodeCast<BiquadFilter>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -684,7 +671,7 @@ const FieldTable &BiquadFilter::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BiquadFilter &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const BiquadFilter>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

@@ -19,12 +19,12 @@ const FieldTable &SphereSensor::fields() const {
         "autoOffset", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SphereSensor &>(n)
+          return std::any(nodeCast<const SphereSensor>(n)
                               .X3DDragSensorNode::getAutoOffset());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DDragSensorNode::setAutoOffset(
+          nodeCast<SphereSensor>(n).X3DDragSensorNode::setAutoOffset(
               std::any_cast<SFBool>(v));
         },
 
@@ -33,7 +33,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n)
+          return {&nodeCast<const SphereSensor>(n)
                        .X3DDragSensorNode::getAutoOffset(),
                   &typeid(SFBool)};
         },
@@ -44,12 +44,12 @@ const FieldTable &SphereSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SphereSensor &>(n)
-                              .X3DSensorNode::getDescription());
+          return std::any(
+              nodeCast<const SphereSensor>(n).X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<SphereSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -58,49 +58,46 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n)
-                       .X3DSensorNode::getDescription(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const SphereSensor>(n).X3DSensorNode::getDescription(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const SphereSensor &>(n)
-                                        .X3DSensorNode::getEnabled());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const SphereSensor>(n).X3DSensorNode::getEnabled());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<SphereSensor &>(n).X3DSensorNode::setEnabled(
-                        std::any_cast<SFBool>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<SphereSensor>(n).X3DSensorNode::setEnabled(
+              std::any_cast<SFBool>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const SphereSensor &>(n)
-                                 .X3DSensorNode::getEnabled(),
-                            &typeid(SFBool)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const SphereSensor>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
+        },
 
-                  X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const SphereSensor>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<SphereSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -108,49 +105,23 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getIS(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const SphereSensor &>(n)
-                                        .X3DSensorNode::getIsActive());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<SphereSensor &>(n).X3DSensorNode::emitIsActive(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const SphereSensor &>(n)
-                                 .X3DSensorNode::getIsActive(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+        "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SphereSensor &>(n)
-                              .X3DPointingDeviceSensorNode::getIsOver());
+          return std::any(
+              nodeCast<const SphereSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n)
-              .X3DPointingDeviceSensorNode::emitIsOver(
-                  std::any_cast<SFBool>(v));
+          nodeCast<SphereSensor>(n).X3DSensorNode::emitIsActive(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -158,7 +129,31 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n)
+          return {&nodeCast<const SphereSensor>(n).X3DSensorNode::getIsActive(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const SphereSensor>(n)
+                              .X3DPointingDeviceSensorNode::getIsOver());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<SphereSensor>(n).X3DPointingDeviceSensorNode::emitIsOver(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const SphereSensor>(n)
                        .X3DPointingDeviceSensorNode::getIsOver(),
                   &typeid(SFBool)};
         },
@@ -170,11 +165,11 @@ const FieldTable &SphereSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const SphereSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setMetadata(
+          nodeCast<SphereSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -183,7 +178,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -193,12 +188,11 @@ const FieldTable &SphereSensor::fields() const {
         "offset", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SphereSensor &>(n).getOffset());
+          return std::any(nodeCast<const SphereSensor>(n).getOffset());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).setOffset(
-              std::any_cast<SFRotation>(v));
+          nodeCast<SphereSensor>(n).setOffset(std::any_cast<SFRotation>(v));
         },
 
         nullptr, nullptr
@@ -206,7 +200,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).getOffset(),
+          return {&nodeCast<const SphereSensor>(n).getOffset(),
                   &typeid(SFRotation)};
         },
 
@@ -218,11 +212,11 @@ const FieldTable &SphereSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SphereSensor &>(n).getRotation_changed());
+              nodeCast<const SphereSensor>(n).getRotation_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).emitRotation_changed(
+          nodeCast<SphereSensor>(n).emitRotation_changed(
               std::any_cast<SFRotation>(v));
         },
 
@@ -231,7 +225,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).getRotation_changed(),
+          return {&nodeCast<const SphereSensor>(n).getRotation_changed(),
                   &typeid(SFRotation)};
         },
 
@@ -241,14 +235,13 @@ const FieldTable &SphereSensor::fields() const {
         "trackPoint_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SphereSensor &>(n)
+          return std::any(nodeCast<const SphereSensor>(n)
                               .X3DDragSensorNode::getTrackPoint_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n)
-              .X3DDragSensorNode::emitTrackPoint_changed(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<SphereSensor>(n).X3DDragSensorNode::emitTrackPoint_changed(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -256,7 +249,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n)
+          return {&nodeCast<const SphereSensor>(n)
                        .X3DDragSensorNode::getTrackPoint_changed(),
                   &typeid(SFVec3f)};
         },
@@ -267,13 +260,11 @@ const FieldTable &SphereSensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const SphereSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<SphereSensor>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -281,7 +272,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -291,13 +282,11 @@ const FieldTable &SphereSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const SphereSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<SphereSensor>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -305,7 +294,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -315,12 +304,11 @@ const FieldTable &SphereSensor::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const SphereSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setClass_(
+          nodeCast<SphereSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -329,7 +317,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -339,13 +327,11 @@ const FieldTable &SphereSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const SphereSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<SphereSensor>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -353,7 +339,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -363,12 +349,11 @@ const FieldTable &SphereSensor::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SphereSensor &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const SphereSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SphereSensor &>(n).X3DNode::setStyle(
+          nodeCast<SphereSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -377,7 +362,7 @@ const FieldTable &SphereSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SphereSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const SphereSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

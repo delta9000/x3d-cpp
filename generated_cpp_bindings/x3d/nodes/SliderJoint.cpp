@@ -19,11 +19,11 @@ const FieldTable &SliderJoint::fields() const {
         "axis", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SliderJoint &>(n).getAxis());
+          return std::any(nodeCast<const SliderJoint>(n).getAxis());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).setAxis(std::any_cast<SFVec3f>(v));
+          nodeCast<SliderJoint>(n).setAxis(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -31,8 +31,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getAxis(),
-                  &typeid(SFVec3f)};
+          return {&nodeCast<const SliderJoint>(n).getAxis(), &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 2}});
@@ -41,12 +40,12 @@ const FieldTable &SliderJoint::fields() const {
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SliderJoint &>(n)
-                              .X3DRigidJointNode::getBody1());
+          return std::any(
+              nodeCast<const SliderJoint>(n).X3DRigidJointNode::getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DRigidJointNode::setBody1(
+          nodeCast<SliderJoint>(n).X3DRigidJointNode::setBody1(
               std::any_cast<SFNode>(v));
         },
 
@@ -55,8 +54,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n)
-                       .X3DRigidJointNode::getBody1(),
+          return {&nodeCast<const SliderJoint>(n).X3DRigidJointNode::getBody1(),
                   &typeid(SFNode)};
         },
 
@@ -66,12 +64,12 @@ const FieldTable &SliderJoint::fields() const {
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SliderJoint &>(n)
-                              .X3DRigidJointNode::getBody2());
+          return std::any(
+              nodeCast<const SliderJoint>(n).X3DRigidJointNode::getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DRigidJointNode::setBody2(
+          nodeCast<SliderJoint>(n).X3DRigidJointNode::setBody2(
               std::any_cast<SFNode>(v));
         },
 
@@ -80,8 +78,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n)
-                       .X3DRigidJointNode::getBody2(),
+          return {&nodeCast<const SliderJoint>(n).X3DRigidJointNode::getBody2(),
                   &typeid(SFNode)};
         },
 
@@ -91,12 +88,12 @@ const FieldTable &SliderJoint::fields() const {
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SliderJoint &>(n)
+          return std::any(nodeCast<const SliderJoint>(n)
                               .X3DRigidJointNode::getForceOutput());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DRigidJointNode::setForceOutput(
+          nodeCast<SliderJoint>(n).X3DRigidJointNode::setForceOutput(
               std::any_cast<MFString>(v));
         },
 
@@ -105,7 +102,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n)
+          return {&nodeCast<const SliderJoint>(n)
                        .X3DRigidJointNode::getForceOutput(),
                   &typeid(MFString)};
         },
@@ -116,13 +113,11 @@ const FieldTable &SliderJoint::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const SliderJoint>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<SliderJoint>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -130,7 +125,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getIS(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -140,13 +135,11 @@ const FieldTable &SliderJoint::fields() const {
         "maxSeparation", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).getMaxSeparation());
+          return std::any(nodeCast<const SliderJoint>(n).getMaxSeparation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).setMaxSeparation(
-              std::any_cast<SFFloat>(v));
+          nodeCast<SliderJoint>(n).setMaxSeparation(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -154,7 +147,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getMaxSeparation(),
+          return {&nodeCast<const SliderJoint>(n).getMaxSeparation(),
                   &typeid(SFFloat)};
         },
 
@@ -165,11 +158,11 @@ const FieldTable &SliderJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getMetadata());
+              nodeCast<const SliderJoint>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setMetadata(
+          nodeCast<SliderJoint>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -178,7 +171,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -188,13 +181,11 @@ const FieldTable &SliderJoint::fields() const {
         "minSeparation", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).getMinSeparation());
+          return std::any(nodeCast<const SliderJoint>(n).getMinSeparation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).setMinSeparation(
-              std::any_cast<SFFloat>(v));
+          nodeCast<SliderJoint>(n).setMinSeparation(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -202,7 +193,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getMinSeparation(),
+          return {&nodeCast<const SliderJoint>(n).getMinSeparation(),
                   &typeid(SFFloat)};
         },
 
@@ -212,12 +203,11 @@ const FieldTable &SliderJoint::fields() const {
         "separation", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SliderJoint &>(n).getSeparation());
+          return std::any(nodeCast<const SliderJoint>(n).getSeparation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).emitSeparation(
-              std::any_cast<SFFloat>(v));
+          nodeCast<SliderJoint>(n).emitSeparation(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -225,7 +215,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getSeparation(),
+          return {&nodeCast<const SliderJoint>(n).getSeparation(),
                   &typeid(SFFloat)};
         },
 
@@ -235,12 +225,11 @@ const FieldTable &SliderJoint::fields() const {
         "separationRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).getSeparationRate());
+          return std::any(nodeCast<const SliderJoint>(n).getSeparationRate());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).emitSeparationRate(
+          nodeCast<SliderJoint>(n).emitSeparationRate(
               std::any_cast<SFFloat>(v));
         },
 
@@ -249,7 +238,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getSeparationRate(),
+          return {&nodeCast<const SliderJoint>(n).getSeparationRate(),
                   &typeid(SFFloat)};
         },
 
@@ -259,13 +248,11 @@ const FieldTable &SliderJoint::fields() const {
         "sliderForce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).getSliderForce());
+          return std::any(nodeCast<const SliderJoint>(n).getSliderForce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).setSliderForce(
-              std::any_cast<SFFloat>(v));
+          nodeCast<SliderJoint>(n).setSliderForce(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -273,7 +260,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getSliderForce(),
+          return {&nodeCast<const SliderJoint>(n).getSliderForce(),
                   &typeid(SFFloat)};
         },
 
@@ -283,12 +270,11 @@ const FieldTable &SliderJoint::fields() const {
         "stopBounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const SliderJoint &>(n).getStopBounce());
+          return std::any(nodeCast<const SliderJoint>(n).getStopBounce());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).setStopBounce(
-              std::any_cast<SFFloat>(v));
+          nodeCast<SliderJoint>(n).setStopBounce(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -296,7 +282,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).getStopBounce(),
+          return {&nodeCast<const SliderJoint>(n).getStopBounce(),
                   &typeid(SFFloat)};
         },
 
@@ -308,11 +294,11 @@ const FieldTable &SliderJoint::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const SliderJoint &>(n).getStopErrorCorrection());
+              nodeCast<const SliderJoint>(n).getStopErrorCorrection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).setStopErrorCorrection(
+          nodeCast<SliderJoint>(n).setStopErrorCorrection(
               std::any_cast<SFFloat>(v));
         },
 
@@ -321,9 +307,8 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const SliderJoint &>(n).getStopErrorCorrection(),
-              &typeid(SFFloat)};
+          return {&nodeCast<const SliderJoint>(n).getStopErrorCorrection(),
+                  &typeid(SFFloat)};
         },
 
         X3DVersion{3, 2}});
@@ -332,13 +317,11 @@ const FieldTable &SliderJoint::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const SliderJoint>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<SliderJoint>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -346,7 +329,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -356,13 +339,11 @@ const FieldTable &SliderJoint::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const SliderJoint>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<SliderJoint>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -370,7 +351,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -380,12 +361,11 @@ const FieldTable &SliderJoint::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const SliderJoint>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setClass_(
+          nodeCast<SliderJoint>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -394,7 +374,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -404,13 +384,11 @@ const FieldTable &SliderJoint::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getId());
+          return std::any(nodeCast<const SliderJoint>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<SliderJoint>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -418,7 +396,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getId(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -428,12 +406,11 @@ const FieldTable &SliderJoint::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const SliderJoint &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const SliderJoint>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<SliderJoint &>(n).X3DNode::setStyle(
+          nodeCast<SliderJoint>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -442,7 +419,7 @@ const FieldTable &SliderJoint::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const SliderJoint &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const SliderJoint>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

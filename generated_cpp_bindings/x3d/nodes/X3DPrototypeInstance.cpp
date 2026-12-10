@@ -28,13 +28,11 @@ const FieldTable &X3DPrototypeInstance::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DPrototypeInstance &>(n).getIS());
+          return std::any(nodeCast<const X3DPrototypeInstance>(n).getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPrototypeInstance &>(n).setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<X3DPrototypeInstance>(n).setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -42,7 +40,7 @@ const FieldTable &X3DPrototypeInstance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPrototypeInstance &>(n).getIS(),
+          return {&nodeCast<const X3DPrototypeInstance>(n).getIS(),
                   &typeid(SFNode)};
         },
 
@@ -53,11 +51,11 @@ const FieldTable &X3DPrototypeInstance::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DPrototypeInstance &>(n).getMetadata());
+              nodeCast<const X3DPrototypeInstance>(n).getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DPrototypeInstance &>(n).setMetadata(
+          nodeCast<X3DPrototypeInstance>(n).setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -66,7 +64,7 @@ const FieldTable &X3DPrototypeInstance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DPrototypeInstance &>(n).getMetadata(),
+          return {&nodeCast<const X3DPrototypeInstance>(n).getMetadata(),
                   &typeid(SFNode)};
         },
 

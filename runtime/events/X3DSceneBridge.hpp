@@ -100,6 +100,29 @@ void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f);
 void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
                      const std::function<void(X3DNode *)> &f);
 
+/// While alive, forEachLiveNode on this thread visits a node list collected
+/// once instead of walking the scene again for every system an attach pass
+/// installs. The list is retaken when the context's topology revision or the
+/// scene's root counts move, so an edit inside the scope is still seen.
+class SceneNodeListScope {
+public:
+  SceneNodeListScope(const Scene &scene, const X3DExecutionContext &ctx);
+  ~SceneNodeListScope();
+  SceneNodeListScope(const SceneNodeListScope &) = delete;
+  SceneNodeListScope &operator=(const SceneNodeListScope &) = delete;
+  /// The node list for (scene, ctx), current; null when not this scope's pair.
+  const std::vector<X3DNode *> *nodes(const Scene &scene, const X3DExecutionContext &ctx);
+
+private:
+  const Scene &scene_;
+  const X3DExecutionContext &ctx_;
+  SceneNodeListScope *previous_;
+  std::vector<X3DNode *> nodes_;
+  std::uint64_t revision_ = 0;
+  std::size_t roots_ = 0, peers_ = 0;
+  bool valid_ = false;
+};
+
 /// Add the scene ROUTEs at `indices` (into `scene.routes`) whose endpoints are
 /// bound now, with buildRoutes' checks; rejections go to `result`. Used when a
 /// runtime Inline load binds an IMPORTed endpoint.

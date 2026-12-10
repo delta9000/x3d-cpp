@@ -19,13 +19,11 @@ const FieldTable &TimeTrigger::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const TimeTrigger>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<TimeTrigger>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -33,7 +31,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -44,11 +42,11 @@ const FieldTable &TimeTrigger::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getMetadata());
+              nodeCast<const TimeTrigger>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setMetadata(
+          nodeCast<TimeTrigger>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -57,41 +55,38 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{"set_boolean", X3DFieldType::SFBool,
-                          AccessType::InputOnly, "",
+    t.push_back(FieldInfo{
+        "set_boolean", X3DFieldType::SFBool, AccessType::InputOnly, "",
 
-                          nullptr,
+        nullptr,
 
-                          [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<TimeTrigger &>(n).onSet_boolean(
-                                std::any_cast<SFBool>(v));
-                          },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<TimeTrigger>(n).onSet_boolean(std::any_cast<SFBool>(v));
+        },
 
-                          nullptr, nullptr
+        nullptr, nullptr
 
-                          ,
+        ,
 
-                          nullptr,
+        nullptr,
 
-                          X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "triggerTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).getTriggerTime());
+          return std::any(nodeCast<const TimeTrigger>(n).getTriggerTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).emitTriggerTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<TimeTrigger>(n).emitTriggerTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -99,7 +94,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).getTriggerTime(),
+          return {&nodeCast<const TimeTrigger>(n).getTriggerTime(),
                   &typeid(SFTime)};
         },
 
@@ -109,13 +104,11 @@ const FieldTable &TimeTrigger::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const TimeTrigger>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeTrigger>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -123,7 +116,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -133,13 +126,11 @@ const FieldTable &TimeTrigger::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const TimeTrigger>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeTrigger>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -147,7 +138,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -157,12 +148,11 @@ const FieldTable &TimeTrigger::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const TimeTrigger>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setClass_(
+          nodeCast<TimeTrigger>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -171,7 +161,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -181,13 +171,11 @@ const FieldTable &TimeTrigger::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getId());
+          return std::any(nodeCast<const TimeTrigger>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<TimeTrigger>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -195,7 +183,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getId(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -205,12 +193,11 @@ const FieldTable &TimeTrigger::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TimeTrigger &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const TimeTrigger>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TimeTrigger &>(n).X3DNode::setStyle(
+          nodeCast<TimeTrigger>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -219,7 +206,7 @@ const FieldTable &TimeTrigger::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TimeTrigger &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const TimeTrigger>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

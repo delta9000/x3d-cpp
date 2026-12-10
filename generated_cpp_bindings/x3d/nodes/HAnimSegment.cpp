@@ -20,37 +20,36 @@ const FieldTable &HAnimSegment::fields() const {
   static const FieldTable table = [] {
     FieldTable t;
 
-    t.push_back(FieldInfo{
-        "addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-        "addChildren",
+    t.push_back(
+        FieldInfo{"addChildren", X3DFieldType::MFNode, AccessType::InputOnly,
+                  "addChildren",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DGroupingNode::onAddChildren(
-              std::any_cast<MFNode>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<HAnimSegment>(n).X3DGroupingNode::onAddChildren(
+                        std::any_cast<MFNode>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n)
-                              .X3DGroupingNode::getBboxCenter());
+          return std::any(
+              nodeCast<const HAnimSegment>(n).X3DGroupingNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n)
-              .X3DGroupingNode::setBboxCenterUnchecked(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<HAnimSegment>(n).X3DGroupingNode::setBboxCenterUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -58,9 +57,9 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n)
-                       .X3DGroupingNode::getBboxCenter(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const HAnimSegment>(n).X3DGroupingNode::getBboxCenter(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -69,12 +68,12 @@ const FieldTable &HAnimSegment::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n)
+          return std::any(nodeCast<const HAnimSegment>(n)
                               .X3DGroupingNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DGroupingNode::setBboxDisplay(
+          nodeCast<HAnimSegment>(n).X3DGroupingNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -83,7 +82,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n)
+          return {&nodeCast<const HAnimSegment>(n)
                        .X3DGroupingNode::getBboxDisplay(),
                   &typeid(SFBool)};
         },
@@ -94,12 +93,12 @@ const FieldTable &HAnimSegment::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n)
-                              .X3DGroupingNode::getBboxSize());
+          return std::any(
+              nodeCast<const HAnimSegment>(n).X3DGroupingNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DGroupingNode::setBboxSizeUnchecked(
+          nodeCast<HAnimSegment>(n).X3DGroupingNode::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -108,9 +107,9 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n)
-                       .X3DGroupingNode::getBboxSize(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const HAnimSegment>(n).X3DGroupingNode::getBboxSize(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -119,13 +118,11 @@ const FieldTable &HAnimSegment::fields() const {
         "centerOfMass", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).getCenterOfMass());
+          return std::any(nodeCast<const HAnimSegment>(n).getCenterOfMass());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setCenterOfMass(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<HAnimSegment>(n).setCenterOfMass(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -133,7 +130,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getCenterOfMass(),
+          return {&nodeCast<const HAnimSegment>(n).getCenterOfMass(),
                   &typeid(SFVec3f)};
         },
 
@@ -143,12 +140,12 @@ const FieldTable &HAnimSegment::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n)
-                              .X3DGroupingNode::getChildren());
+          return std::any(
+              nodeCast<const HAnimSegment>(n).X3DGroupingNode::getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DGroupingNode::setChildren(
+          nodeCast<HAnimSegment>(n).X3DGroupingNode::setChildren(
               std::any_cast<MFNode>(v));
         },
 
@@ -157,9 +154,9 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n)
-                       .X3DGroupingNode::getChildren(),
-                  &typeid(MFNode)};
+          return {
+              &nodeCast<const HAnimSegment>(n).X3DGroupingNode::getChildren(),
+              &typeid(MFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -168,11 +165,11 @@ const FieldTable &HAnimSegment::fields() const {
         "coord", X3DFieldType::SFNode, AccessType::InputOutput, "coord",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n).getCoord());
+          return std::any(nodeCast<const HAnimSegment>(n).getCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setCoord(std::any_cast<SFNode>(v));
+          nodeCast<HAnimSegment>(n).setCoord(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -180,8 +177,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getCoord(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const HAnimSegment>(n).getCoord(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -190,13 +186,11 @@ const FieldTable &HAnimSegment::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).getDescription());
+          return std::any(nodeCast<const HAnimSegment>(n).getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setDescription(
-              std::any_cast<SFString>(v));
+          nodeCast<HAnimSegment>(n).setDescription(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -204,7 +198,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getDescription(),
+          return {&nodeCast<const HAnimSegment>(n).getDescription(),
                   &typeid(SFString)};
         },
 
@@ -215,13 +209,11 @@ const FieldTable &HAnimSegment::fields() const {
         "displacers",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).getDisplacers());
+          return std::any(nodeCast<const HAnimSegment>(n).getDisplacers());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setDisplacers(
-              std::any_cast<MFNode>(v));
+          nodeCast<HAnimSegment>(n).setDisplacers(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -229,7 +221,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getDisplacers(),
+          return {&nodeCast<const HAnimSegment>(n).getDisplacers(),
                   &typeid(MFNode)};
         },
 
@@ -239,13 +231,11 @@ const FieldTable &HAnimSegment::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const HAnimSegment>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<HAnimSegment>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -253,7 +243,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getIS(),
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -263,12 +253,11 @@ const FieldTable &HAnimSegment::fields() const {
         "mass", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n).getMass());
+          return std::any(nodeCast<const HAnimSegment>(n).getMass());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setMassUnchecked(
-              std::any_cast<SFFloat>(v));
+          nodeCast<HAnimSegment>(n).setMassUnchecked(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -276,8 +265,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getMass(),
-                  &typeid(SFFloat)};
+          return {&nodeCast<const HAnimSegment>(n).getMass(), &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -287,11 +275,11 @@ const FieldTable &HAnimSegment::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getMetadata());
+              nodeCast<const HAnimSegment>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setMetadata(
+          nodeCast<HAnimSegment>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -300,7 +288,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -311,11 +299,11 @@ const FieldTable &HAnimSegment::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const HAnimSegment &>(n).getMomentsOfInertia());
+              nodeCast<const HAnimSegment>(n).getMomentsOfInertia());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setMomentsOfInertiaUnchecked(
+          nodeCast<HAnimSegment>(n).setMomentsOfInertiaUnchecked(
               std::any_cast<MFFloat>(v));
         },
 
@@ -324,7 +312,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getMomentsOfInertia(),
+          return {&nodeCast<const HAnimSegment>(n).getMomentsOfInertia(),
                   &typeid(MFFloat)};
         },
 
@@ -334,11 +322,11 @@ const FieldTable &HAnimSegment::fields() const {
         "name", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const HAnimSegment &>(n).getName());
+          return std::any(nodeCast<const HAnimSegment>(n).getName());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).setName(std::any_cast<SFString>(v));
+          nodeCast<HAnimSegment>(n).setName(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -346,67 +334,42 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).getName(),
+          return {&nodeCast<const HAnimSegment>(n).getName(),
                   &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-        "removeChildren",
-
-        nullptr,
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DGroupingNode::onRemoveChildren(
-              std::any_cast<MFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        nullptr,
-
-        X3DVersion{3, 0}});
-
     t.push_back(
-        FieldInfo{"visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
+        FieldInfo{"removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
+                  "removeChildren",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const HAnimSegment &>(n)
-                                        .X3DGroupingNode::getVisible());
-                  },
+                  nullptr,
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<HAnimSegment &>(n).X3DGroupingNode::setVisible(
-                        std::any_cast<SFBool>(v));
+                    nodeCast<HAnimSegment>(n).X3DGroupingNode::onRemoveChildren(
+                        std::any_cast<MFNode>(v));
                   },
 
                   nullptr, nullptr
 
                   ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const HAnimSegment &>(n)
-                                 .X3DGroupingNode::getVisible(),
-                            &typeid(SFBool)};
-                  },
+                  nullptr,
 
-                  X3DVersion{4, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
-        "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
+        "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getDEF());
+              nodeCast<const HAnimSegment>(n).X3DGroupingNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<HAnimSegment>(n).X3DGroupingNode::setVisible(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -414,7 +377,30 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getDEF(),
+          return {
+              &nodeCast<const HAnimSegment>(n).X3DGroupingNode::getVisible(),
+              &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const HAnimSegment>(n).X3DNode::getDEF());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<HAnimSegment>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -424,13 +410,11 @@ const FieldTable &HAnimSegment::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const HAnimSegment>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<HAnimSegment>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -438,7 +422,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -448,12 +432,11 @@ const FieldTable &HAnimSegment::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const HAnimSegment>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setClass_(
+          nodeCast<HAnimSegment>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -462,7 +445,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -472,13 +455,11 @@ const FieldTable &HAnimSegment::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getId());
+          return std::any(nodeCast<const HAnimSegment>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<HAnimSegment>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -486,7 +467,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getId(),
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -496,12 +477,11 @@ const FieldTable &HAnimSegment::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const HAnimSegment &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const HAnimSegment>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSegment &>(n).X3DNode::setStyle(
+          nodeCast<HAnimSegment>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -510,7 +490,7 @@ const FieldTable &HAnimSegment::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const HAnimSegment &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const HAnimSegment>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

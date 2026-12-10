@@ -19,12 +19,12 @@ const FieldTable &CylinderSensor::fields() const {
         "autoOffset", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CylinderSensor &>(n)
+          return std::any(nodeCast<const CylinderSensor>(n)
                               .X3DDragSensorNode::getAutoOffset());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DDragSensorNode::setAutoOffset(
+          nodeCast<CylinderSensor>(n).X3DDragSensorNode::setAutoOffset(
               std::any_cast<SFBool>(v));
         },
 
@@ -33,7 +33,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n)
+          return {&nodeCast<const CylinderSensor>(n)
                        .X3DDragSensorNode::getAutoOffset(),
                   &typeid(SFBool)};
         },
@@ -44,12 +44,11 @@ const FieldTable &CylinderSensor::fields() const {
         "axisRotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).getAxisRotation());
+          return std::any(nodeCast<const CylinderSensor>(n).getAxisRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setAxisRotation(
+          nodeCast<CylinderSensor>(n).setAxisRotation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -58,7 +57,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).getAxisRotation(),
+          return {&nodeCast<const CylinderSensor>(n).getAxisRotation(),
                   &typeid(SFRotation)};
         },
 
@@ -68,12 +67,12 @@ const FieldTable &CylinderSensor::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CylinderSensor &>(n)
+          return std::any(nodeCast<const CylinderSensor>(n)
                               .X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DSensorNode::setDescription(
+          nodeCast<CylinderSensor>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -82,7 +81,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n)
+          return {&nodeCast<const CylinderSensor>(n)
                        .X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -93,12 +92,11 @@ const FieldTable &CylinderSensor::fields() const {
         "diskAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).getDiskAngle());
+          return std::any(nodeCast<const CylinderSensor>(n).getDiskAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setDiskAngleUnchecked(
+          nodeCast<CylinderSensor>(n).setDiskAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -107,48 +105,23 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).getDiskAngle(),
+          return {&nodeCast<const CylinderSensor>(n).getDiskAngle(),
                   &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const CylinderSensor &>(n)
-                                        .X3DSensorNode::getEnabled());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<CylinderSensor &>(n).X3DSensorNode::setEnabled(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const CylinderSensor &>(n)
-                                 .X3DSensorNode::getEnabled(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
+        "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getIS());
+              nodeCast<const CylinderSensor>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<CylinderSensor>(n).X3DSensorNode::setEnabled(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -156,7 +129,30 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).X3DNode::getIS(),
+          return {
+              &nodeCast<const CylinderSensor>(n).X3DSensorNode::getEnabled(),
+              &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const CylinderSensor>(n).X3DNode::getIS());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<CylinderSensor>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -166,12 +162,12 @@ const FieldTable &CylinderSensor::fields() const {
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CylinderSensor &>(n)
-                              .X3DSensorNode::getIsActive());
+          return std::any(
+              nodeCast<const CylinderSensor>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<CylinderSensor>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -180,9 +176,9 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n)
-                       .X3DSensorNode::getIsActive(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const CylinderSensor>(n).X3DSensorNode::getIsActive(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -191,14 +187,13 @@ const FieldTable &CylinderSensor::fields() const {
         "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CylinderSensor &>(n)
+          return std::any(nodeCast<const CylinderSensor>(n)
                               .X3DPointingDeviceSensorNode::getIsOver());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n)
-              .X3DPointingDeviceSensorNode::emitIsOver(
-                  std::any_cast<SFBool>(v));
+          nodeCast<CylinderSensor>(n).X3DPointingDeviceSensorNode::emitIsOver(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -206,7 +201,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n)
+          return {&nodeCast<const CylinderSensor>(n)
                        .X3DPointingDeviceSensorNode::getIsOver(),
                   &typeid(SFBool)};
         },
@@ -217,12 +212,11 @@ const FieldTable &CylinderSensor::fields() const {
         "maxAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).getMaxAngle());
+          return std::any(nodeCast<const CylinderSensor>(n).getMaxAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setMaxAngleUnchecked(
+          nodeCast<CylinderSensor>(n).setMaxAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -231,7 +225,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).getMaxAngle(),
+          return {&nodeCast<const CylinderSensor>(n).getMaxAngle(),
                   &typeid(SFFloat)};
         },
 
@@ -242,11 +236,11 @@ const FieldTable &CylinderSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getMetadata());
+              nodeCast<const CylinderSensor>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setMetadata(
+          nodeCast<CylinderSensor>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -255,9 +249,8 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CylinderSensor &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -266,12 +259,11 @@ const FieldTable &CylinderSensor::fields() const {
         "minAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).getMinAngle());
+          return std::any(nodeCast<const CylinderSensor>(n).getMinAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setMinAngleUnchecked(
+          nodeCast<CylinderSensor>(n).setMinAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -280,7 +272,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).getMinAngle(),
+          return {&nodeCast<const CylinderSensor>(n).getMinAngle(),
                   &typeid(SFFloat)};
         },
 
@@ -290,12 +282,11 @@ const FieldTable &CylinderSensor::fields() const {
         "offset", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CylinderSensor &>(n).getOffset());
+          return std::any(nodeCast<const CylinderSensor>(n).getOffset());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setOffset(
-              std::any_cast<SFFloat>(v));
+          nodeCast<CylinderSensor>(n).setOffset(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -303,7 +294,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).getOffset(),
+          return {&nodeCast<const CylinderSensor>(n).getOffset(),
                   &typeid(SFFloat)};
         },
 
@@ -315,11 +306,11 @@ const FieldTable &CylinderSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CylinderSensor &>(n).getRotation_changed());
+              nodeCast<const CylinderSensor>(n).getRotation_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).emitRotation_changed(
+          nodeCast<CylinderSensor>(n).emitRotation_changed(
               std::any_cast<SFRotation>(v));
         },
 
@@ -328,9 +319,8 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const CylinderSensor &>(n).getRotation_changed(),
-              &typeid(SFRotation)};
+          return {&nodeCast<const CylinderSensor>(n).getRotation_changed(),
+                  &typeid(SFRotation)};
         },
 
         X3DVersion{3, 0}});
@@ -339,14 +329,13 @@ const FieldTable &CylinderSensor::fields() const {
         "trackPoint_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const CylinderSensor &>(n)
+          return std::any(nodeCast<const CylinderSensor>(n)
                               .X3DDragSensorNode::getTrackPoint_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n)
-              .X3DDragSensorNode::emitTrackPoint_changed(
-                  std::any_cast<SFVec3f>(v));
+          nodeCast<CylinderSensor>(n).X3DDragSensorNode::emitTrackPoint_changed(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -354,7 +343,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n)
+          return {&nodeCast<const CylinderSensor>(n)
                        .X3DDragSensorNode::getTrackPoint_changed(),
                   &typeid(SFVec3f)};
         },
@@ -365,12 +354,11 @@ const FieldTable &CylinderSensor::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const CylinderSensor>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setDEF(
+          nodeCast<CylinderSensor>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -379,7 +367,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -389,12 +377,11 @@ const FieldTable &CylinderSensor::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const CylinderSensor>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setUSE(
+          nodeCast<CylinderSensor>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -403,7 +390,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -414,11 +401,11 @@ const FieldTable &CylinderSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getClass_());
+              nodeCast<const CylinderSensor>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setClass_(
+          nodeCast<CylinderSensor>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -427,7 +414,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -437,12 +424,11 @@ const FieldTable &CylinderSensor::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getId());
+          return std::any(nodeCast<const CylinderSensor>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setId(
+          nodeCast<CylinderSensor>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -451,7 +437,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).X3DNode::getId(),
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -462,11 +448,11 @@ const FieldTable &CylinderSensor::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const CylinderSensor &>(n).X3DNode::getStyle());
+              nodeCast<const CylinderSensor>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).X3DNode::setStyle(
+          nodeCast<CylinderSensor>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -475,7 +461,7 @@ const FieldTable &CylinderSensor::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const CylinderSensor &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const CylinderSensor>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

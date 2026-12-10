@@ -24,11 +24,11 @@ const FieldTable &X3DInterpolatorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getIS());
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setIS(
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -37,9 +37,8 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getIS(),
-              &typeid(SFNode)};
+          return {&nodeCast<const X3DInterpolatorNode>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -48,13 +47,11 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         "key", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DInterpolatorNode &>(n).getKey());
+          return std::any(nodeCast<const X3DInterpolatorNode>(n).getKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).setKey(
-              std::any_cast<MFFloat>(v));
+          nodeCast<X3DInterpolatorNode>(n).setKey(std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -62,7 +59,7 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DInterpolatorNode &>(n).getKey(),
+          return {&nodeCast<const X3DInterpolatorNode>(n).getKey(),
                   &typeid(MFFloat)};
         },
 
@@ -72,12 +69,12 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DInterpolatorNode &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -86,41 +83,41 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DInterpolatorNode &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
+          return {
+              &nodeCast<const X3DInterpolatorNode>(n).X3DNode::getMetadata(),
+              &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "set_fraction", X3DFieldType::SFFloat, AccessType::InputOnly, "",
+    t.push_back(FieldInfo{"set_fraction", X3DFieldType::SFFloat,
+                          AccessType::InputOnly, "",
 
-        nullptr,
+                          nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).onSet_fraction(
-              std::any_cast<SFFloat>(v));
-        },
+                          [](X3DNode &n, const std::any &v) {
+                            nodeCast<X3DInterpolatorNode>(n).onSet_fraction(
+                                std::any_cast<SFFloat>(v));
+                          },
 
-        nullptr, nullptr
+                          nullptr, nullptr
 
-        ,
+                          ,
 
-        nullptr,
+                          nullptr,
 
-        X3DVersion{3, 0}});
+                          X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getDEF());
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -129,9 +126,8 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DInterpolatorNode>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -141,11 +137,11 @@ const FieldTable &X3DInterpolatorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getUSE());
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -154,48 +150,46 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DInterpolatorNode>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const X3DInterpolatorNode &>(n)
-                                        .X3DNode::getClass_());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getClass_());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setClass_(
-                        std::any_cast<SFString>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setClass_(
+              std::any_cast<SFString>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const X3DInterpolatorNode &>(n)
-                                 .X3DNode::getClass_(),
-                            &typeid(SFString)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const X3DInterpolatorNode>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
+        },
 
-                  X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getId());
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setId(
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -204,9 +198,8 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DInterpolatorNode>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -216,11 +209,11 @@ const FieldTable &X3DInterpolatorNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getStyle());
+              nodeCast<const X3DInterpolatorNode>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DInterpolatorNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DInterpolatorNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -229,9 +222,8 @@ const FieldTable &X3DInterpolatorNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DInterpolatorNode &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DInterpolatorNode>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

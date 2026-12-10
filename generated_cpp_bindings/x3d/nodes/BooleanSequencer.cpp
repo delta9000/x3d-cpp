@@ -21,12 +21,11 @@ const FieldTable &BooleanSequencer::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const BooleanSequencer>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setIS(
+          nodeCast<BooleanSequencer>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -35,7 +34,7 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n).X3DNode::getIS(),
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -45,12 +44,12 @@ const FieldTable &BooleanSequencer::fields() const {
         "key", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const BooleanSequencer &>(n)
-                              .X3DSequencerNode::getKey());
+          return std::any(
+              nodeCast<const BooleanSequencer>(n).X3DSequencerNode::getKey());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DSequencerNode::setKey(
+          nodeCast<BooleanSequencer>(n).X3DSequencerNode::setKey(
               std::any_cast<MFFloat>(v));
         },
 
@@ -59,9 +58,9 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n)
-                       .X3DSequencerNode::getKey(),
-                  &typeid(MFFloat)};
+          return {
+              &nodeCast<const BooleanSequencer>(n).X3DSequencerNode::getKey(),
+              &typeid(MFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -70,13 +69,11 @@ const FieldTable &BooleanSequencer::fields() const {
         "keyValue", X3DFieldType::MFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).getKeyValue());
+          return std::any(nodeCast<const BooleanSequencer>(n).getKeyValue());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).setKeyValue(
-              std::any_cast<MFBool>(v));
+          nodeCast<BooleanSequencer>(n).setKeyValue(std::any_cast<MFBool>(v));
         },
 
         nullptr, nullptr
@@ -84,7 +81,7 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n).getKeyValue(),
+          return {&nodeCast<const BooleanSequencer>(n).getKeyValue(),
                   &typeid(MFBool)};
         },
 
@@ -95,11 +92,11 @@ const FieldTable &BooleanSequencer::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getMetadata());
+              nodeCast<const BooleanSequencer>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setMetadata(
+          nodeCast<BooleanSequencer>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -108,48 +105,47 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const BooleanSequencer &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "next", X3DFieldType::SFBool, AccessType::InputOnly, "",
+    t.push_back(
+        FieldInfo{"next", X3DFieldType::SFBool, AccessType::InputOnly, "",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DSequencerNode::onNext(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<BooleanSequencer>(n).X3DSequencerNode::onNext(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "previous", X3DFieldType::SFBool, AccessType::InputOnly, "",
+    t.push_back(
+        FieldInfo{"previous", X3DFieldType::SFBool, AccessType::InputOnly, "",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DSequencerNode::onPrevious(
-              std::any_cast<SFBool>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<BooleanSequencer>(n).X3DSequencerNode::onPrevious(
+                        std::any_cast<SFBool>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "set_fraction", X3DFieldType::SFFloat, AccessType::InputOnly, "",
@@ -157,7 +153,7 @@ const FieldTable &BooleanSequencer::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DSequencerNode::onSet_fraction(
+          nodeCast<BooleanSequencer>(n).X3DSequencerNode::onSet_fraction(
               std::any_cast<SFFloat>(v));
         },
 
@@ -174,11 +170,11 @@ const FieldTable &BooleanSequencer::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).getValue_changed());
+              nodeCast<const BooleanSequencer>(n).getValue_changed());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).emitValue_changed(
+          nodeCast<BooleanSequencer>(n).emitValue_changed(
               std::any_cast<SFBool>(v));
         },
 
@@ -187,7 +183,7 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n).getValue_changed(),
+          return {&nodeCast<const BooleanSequencer>(n).getValue_changed(),
                   &typeid(SFBool)};
         },
 
@@ -198,11 +194,11 @@ const FieldTable &BooleanSequencer::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getDEF());
+              nodeCast<const BooleanSequencer>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setDEF(
+          nodeCast<BooleanSequencer>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -211,7 +207,7 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -222,11 +218,11 @@ const FieldTable &BooleanSequencer::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getUSE());
+              nodeCast<const BooleanSequencer>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setUSE(
+          nodeCast<BooleanSequencer>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -235,7 +231,7 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -246,11 +242,11 @@ const FieldTable &BooleanSequencer::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getClass_());
+              nodeCast<const BooleanSequencer>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setClass_(
+          nodeCast<BooleanSequencer>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -259,9 +255,8 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const BooleanSequencer &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -270,12 +265,11 @@ const FieldTable &BooleanSequencer::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getId());
+          return std::any(nodeCast<const BooleanSequencer>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setId(
+          nodeCast<BooleanSequencer>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -284,7 +278,7 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const BooleanSequencer &>(n).X3DNode::getId(),
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -295,11 +289,11 @@ const FieldTable &BooleanSequencer::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const BooleanSequencer &>(n).X3DNode::getStyle());
+              nodeCast<const BooleanSequencer>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BooleanSequencer &>(n).X3DNode::setStyle(
+          nodeCast<BooleanSequencer>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -308,9 +302,8 @@ const FieldTable &BooleanSequencer::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const BooleanSequencer &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const BooleanSequencer>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

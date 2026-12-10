@@ -19,12 +19,11 @@ const FieldTable &Extrusion::fields() const {
         "beginCap", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getBeginCap());
+          return std::any(nodeCast<const Extrusion>(n).getBeginCap());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setBeginCapUnchecked(
-              std::any_cast<SFBool>(v));
+          nodeCast<Extrusion>(n).setBeginCapUnchecked(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -32,8 +31,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getBeginCap(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const Extrusion>(n).getBeginCap(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -42,12 +40,11 @@ const FieldTable &Extrusion::fields() const {
         "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getCcw());
+          return std::any(nodeCast<const Extrusion>(n).getCcw());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setCcwUnchecked(
-              std::any_cast<SFBool>(v));
+          nodeCast<Extrusion>(n).setCcwUnchecked(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -55,8 +52,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getCcw(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const Extrusion>(n).getCcw(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -65,12 +61,11 @@ const FieldTable &Extrusion::fields() const {
         "convex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getConvex());
+          return std::any(nodeCast<const Extrusion>(n).getConvex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setConvexUnchecked(
-              std::any_cast<SFBool>(v));
+          nodeCast<Extrusion>(n).setConvexUnchecked(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -78,8 +73,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getConvex(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const Extrusion>(n).getConvex(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -88,11 +82,11 @@ const FieldTable &Extrusion::fields() const {
         "creaseAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getCreaseAngle());
+          return std::any(nodeCast<const Extrusion>(n).getCreaseAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setCreaseAngleUnchecked(
+          nodeCast<Extrusion>(n).setCreaseAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -101,7 +95,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getCreaseAngle(),
+          return {&nodeCast<const Extrusion>(n).getCreaseAngle(),
                   &typeid(SFFloat)};
         },
 
@@ -111,11 +105,11 @@ const FieldTable &Extrusion::fields() const {
         "crossSection", X3DFieldType::MFVec2f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getCrossSection());
+          return std::any(nodeCast<const Extrusion>(n).getCrossSection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setCrossSectionUnchecked(
+          nodeCast<Extrusion>(n).setCrossSectionUnchecked(
               std::any_cast<MFVec2f>(v));
         },
 
@@ -124,7 +118,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getCrossSection(),
+          return {&nodeCast<const Extrusion>(n).getCrossSection(),
                   &typeid(MFVec2f)};
         },
 
@@ -134,12 +128,11 @@ const FieldTable &Extrusion::fields() const {
         "endCap", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getEndCap());
+          return std::any(nodeCast<const Extrusion>(n).getEndCap());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setEndCapUnchecked(
-              std::any_cast<SFBool>(v));
+          nodeCast<Extrusion>(n).setEndCapUnchecked(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -147,8 +140,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getEndCap(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const Extrusion>(n).getEndCap(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -157,11 +149,11 @@ const FieldTable &Extrusion::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Extrusion>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -169,7 +161,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getIS(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -179,13 +171,11 @@ const FieldTable &Extrusion::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Extrusion &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<Extrusion>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -193,7 +183,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -203,11 +193,11 @@ const FieldTable &Extrusion::fields() const {
         "orientation", X3DFieldType::MFRotation, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getOrientation());
+          return std::any(nodeCast<const Extrusion>(n).getOrientation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setOrientationUnchecked(
+          nodeCast<Extrusion>(n).setOrientationUnchecked(
               std::any_cast<MFRotation>(v));
         },
 
@@ -216,7 +206,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getOrientation(),
+          return {&nodeCast<const Extrusion>(n).getOrientation(),
                   &typeid(MFRotation)};
         },
 
@@ -226,12 +216,11 @@ const FieldTable &Extrusion::fields() const {
         "scale", X3DFieldType::MFVec2f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getScale());
+          return std::any(nodeCast<const Extrusion>(n).getScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setScaleUnchecked(
-              std::any_cast<MFVec2f>(v));
+          nodeCast<Extrusion>(n).setScaleUnchecked(std::any_cast<MFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -239,29 +228,27 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getScale(),
-                  &typeid(MFVec2f)};
+          return {&nodeCast<const Extrusion>(n).getScale(), &typeid(MFVec2f)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{"set_crossSection", X3DFieldType::MFVec2f,
-                          AccessType::InputOnly, "",
+    t.push_back(FieldInfo{
+        "set_crossSection", X3DFieldType::MFVec2f, AccessType::InputOnly, "",
 
-                          nullptr,
+        nullptr,
 
-                          [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<Extrusion &>(n).onSet_crossSection(
-                                std::any_cast<MFVec2f>(v));
-                          },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<Extrusion>(n).onSet_crossSection(std::any_cast<MFVec2f>(v));
+        },
 
-                          nullptr, nullptr
+        nullptr, nullptr
 
-                          ,
+        ,
 
-                          nullptr,
+        nullptr,
 
-                          X3DVersion{3, 0}});
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{"set_orientation", X3DFieldType::MFRotation,
                           AccessType::InputOnly, "",
@@ -269,7 +256,7 @@ const FieldTable &Extrusion::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<Extrusion &>(n).onSet_orientation(
+                            nodeCast<Extrusion>(n).onSet_orientation(
                                 std::any_cast<MFRotation>(v));
                           },
 
@@ -287,7 +274,7 @@ const FieldTable &Extrusion::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).onSet_scale(std::any_cast<MFVec2f>(v));
+          nodeCast<Extrusion>(n).onSet_scale(std::any_cast<MFVec2f>(v));
         },
 
         nullptr, nullptr
@@ -304,7 +291,7 @@ const FieldTable &Extrusion::fields() const {
         nullptr,
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).onSet_spine(std::any_cast<MFVec3f>(v));
+          nodeCast<Extrusion>(n).onSet_spine(std::any_cast<MFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -319,12 +306,11 @@ const FieldTable &Extrusion::fields() const {
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getSolid());
+          return std::any(nodeCast<const Extrusion>(n).getSolid());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setSolidUnchecked(
-              std::any_cast<SFBool>(v));
+          nodeCast<Extrusion>(n).setSolidUnchecked(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -332,8 +318,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getSolid(),
-                  &typeid(SFBool)};
+          return {&nodeCast<const Extrusion>(n).getSolid(), &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -342,12 +327,11 @@ const FieldTable &Extrusion::fields() const {
         "spine", X3DFieldType::MFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).getSpine());
+          return std::any(nodeCast<const Extrusion>(n).getSpine());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).setSpineUnchecked(
-              std::any_cast<MFVec3f>(v));
+          nodeCast<Extrusion>(n).setSpineUnchecked(std::any_cast<MFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -355,8 +339,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).getSpine(),
-                  &typeid(MFVec3f)};
+          return {&nodeCast<const Extrusion>(n).getSpine(), &typeid(MFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -365,12 +348,11 @@ const FieldTable &Extrusion::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<Extrusion>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -378,7 +360,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -388,12 +370,11 @@ const FieldTable &Extrusion::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<Extrusion>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -401,7 +382,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -411,13 +392,11 @@ const FieldTable &Extrusion::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Extrusion &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<Extrusion>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -425,7 +404,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -435,12 +414,11 @@ const FieldTable &Extrusion::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Extrusion &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<Extrusion>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -448,7 +426,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getId(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -458,13 +436,11 @@ const FieldTable &Extrusion::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Extrusion &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Extrusion>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Extrusion &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Extrusion>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -472,7 +448,7 @@ const FieldTable &Extrusion::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Extrusion &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Extrusion>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

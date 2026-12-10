@@ -21,12 +21,12 @@ const FieldTable &TextureProjector::fields() const {
         "ambientIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DLightNode::getAmbientIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
+          nodeCast<TextureProjector>(n)
               .X3DLightNode::setAmbientIntensityUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -36,7 +36,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DLightNode::getAmbientIntensity(),
                   &typeid(SFFloat)};
         },
@@ -47,12 +47,12 @@ const FieldTable &TextureProjector::fields() const {
         "aspectRatio", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getAspectRatio());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
+          nodeCast<TextureProjector>(n)
               .X3DTextureProjectorNode::emitAspectRatio(
                   std::any_cast<SFFloat>(v));
         },
@@ -62,7 +62,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getAspectRatio(),
                   &typeid(SFFloat)};
         },
@@ -73,12 +73,12 @@ const FieldTable &TextureProjector::fields() const {
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
-                              .X3DLightNode::getColor());
+          return std::any(
+              nodeCast<const TextureProjector>(n).X3DLightNode::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DLightNode::setColorUnchecked(
+          nodeCast<TextureProjector>(n).X3DLightNode::setColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -87,8 +87,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
-                       .X3DLightNode::getColor(),
+          return {&nodeCast<const TextureProjector>(n).X3DLightNode::getColor(),
                   &typeid(SFColor)};
         },
 
@@ -98,14 +97,13 @@ const FieldTable &TextureProjector::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DTextureProjectorNode::setDescription(
-                  std::any_cast<SFString>(v));
+          nodeCast<TextureProjector>(n).X3DTextureProjectorNode::setDescription(
+              std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -113,7 +111,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getDescription(),
                   &typeid(SFString)};
         },
@@ -124,13 +122,13 @@ const FieldTable &TextureProjector::fields() const {
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getDirection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DTextureProjectorNode::setDirection(std::any_cast<SFVec3f>(v));
+          nodeCast<TextureProjector>(n).X3DTextureProjectorNode::setDirection(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -138,7 +136,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getDirection(),
                   &typeid(SFVec3f)};
         },
@@ -149,12 +147,12 @@ const FieldTable &TextureProjector::fields() const {
         "farDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getFarDistance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
+          nodeCast<TextureProjector>(n)
               .X3DTextureProjectorNode::setFarDistanceUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -164,7 +162,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getFarDistance(),
                   &typeid(SFFloat)};
         },
@@ -175,12 +173,11 @@ const FieldTable &TextureProjector::fields() const {
         "fieldOfView", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TextureProjector &>(n).getFieldOfView());
+          return std::any(nodeCast<const TextureProjector>(n).getFieldOfView());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).setFieldOfViewUnchecked(
+          nodeCast<TextureProjector>(n).setFieldOfViewUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -189,7 +186,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n).getFieldOfView(),
+          return {&nodeCast<const TextureProjector>(n).getFieldOfView(),
                   &typeid(SFFloat)};
         },
 
@@ -199,13 +196,13 @@ const FieldTable &TextureProjector::fields() const {
         "global", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getGlobal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DTextureProjectorNode::setGlobal(std::any_cast<SFBool>(v));
+          nodeCast<TextureProjector>(n).X3DTextureProjectorNode::setGlobal(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -213,7 +210,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getGlobal(),
                   &typeid(SFBool)};
         },
@@ -224,13 +221,13 @@ const FieldTable &TextureProjector::fields() const {
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
-                              .X3DLightNode::getIntensity());
+          return std::any(
+              nodeCast<const TextureProjector>(n).X3DLightNode::getIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DLightNode::setIntensityUnchecked(std::any_cast<SFFloat>(v));
+          nodeCast<TextureProjector>(n).X3DLightNode::setIntensityUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -238,9 +235,9 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
-                       .X3DLightNode::getIntensity(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const TextureProjector>(n).X3DLightNode::getIntensity(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{4, 0}});
@@ -249,12 +246,11 @@ const FieldTable &TextureProjector::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const TextureProjector>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setIS(
+          nodeCast<TextureProjector>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -263,7 +259,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n).X3DNode::getIS(),
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -273,13 +269,13 @@ const FieldTable &TextureProjector::fields() const {
         "location", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getLocation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DTextureProjectorNode::setLocation(std::any_cast<SFVec3f>(v));
+          nodeCast<TextureProjector>(n).X3DTextureProjectorNode::setLocation(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -287,7 +283,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getLocation(),
                   &typeid(SFVec3f)};
         },
@@ -299,11 +295,11 @@ const FieldTable &TextureProjector::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getMetadata());
+              nodeCast<const TextureProjector>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setMetadata(
+          nodeCast<TextureProjector>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -312,9 +308,8 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProjector &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 0}});
@@ -323,12 +318,12 @@ const FieldTable &TextureProjector::fields() const {
         "nearDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getNearDistance());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
+          nodeCast<TextureProjector>(n)
               .X3DTextureProjectorNode::setNearDistanceUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -338,7 +333,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getNearDistance(),
                   &typeid(SFFloat)};
         },
@@ -350,11 +345,11 @@ const FieldTable &TextureProjector::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DLightNode::getOn());
+              nodeCast<const TextureProjector>(n).X3DLightNode::getOn());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DLightNode::setOn(
+          nodeCast<TextureProjector>(n).X3DLightNode::setOn(
               std::any_cast<SFBool>(v));
         },
 
@@ -363,9 +358,8 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProjector &>(n).X3DLightNode::getOn(),
-              &typeid(SFBool)};
+          return {&nodeCast<const TextureProjector>(n).X3DLightNode::getOn(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -374,12 +368,12 @@ const FieldTable &TextureProjector::fields() const {
         "shadowIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DLightNode::getShadowIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
+          nodeCast<TextureProjector>(n)
               .X3DLightNode::setShadowIntensityUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -389,7 +383,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DLightNode::getShadowIntensity(),
                   &typeid(SFFloat)};
         },
@@ -400,12 +394,12 @@ const FieldTable &TextureProjector::fields() const {
         "shadows", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
-                              .X3DLightNode::getShadows());
+          return std::any(
+              nodeCast<const TextureProjector>(n).X3DLightNode::getShadows());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DLightNode::setShadows(
+          nodeCast<TextureProjector>(n).X3DLightNode::setShadows(
               std::any_cast<SFBool>(v));
         },
 
@@ -414,9 +408,9 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
-                       .X3DLightNode::getShadows(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const TextureProjector>(n).X3DLightNode::getShadows(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -425,13 +419,13 @@ const FieldTable &TextureProjector::fields() const {
         "texture", X3DFieldType::SFNode, AccessType::InputOutput, "texture",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DTextureProjectorNode::setTexture(std::any_cast<SFNode>(v));
+          nodeCast<TextureProjector>(n).X3DTextureProjectorNode::setTexture(
+              std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -439,7 +433,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getTexture(),
                   &typeid(SFNode)};
         },
@@ -450,13 +444,13 @@ const FieldTable &TextureProjector::fields() const {
         "upVector", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const TextureProjector &>(n)
+          return std::any(nodeCast<const TextureProjector>(n)
                               .X3DTextureProjectorNode::getUpVector());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n)
-              .X3DTextureProjectorNode::setUpVector(std::any_cast<SFVec3f>(v));
+          nodeCast<TextureProjector>(n).X3DTextureProjectorNode::setUpVector(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -464,7 +458,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n)
+          return {&nodeCast<const TextureProjector>(n)
                        .X3DTextureProjectorNode::getUpVector(),
                   &typeid(SFVec3f)};
         },
@@ -476,11 +470,11 @@ const FieldTable &TextureProjector::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getDEF());
+              nodeCast<const TextureProjector>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setDEF(
+          nodeCast<TextureProjector>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -489,7 +483,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -500,11 +494,11 @@ const FieldTable &TextureProjector::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getUSE());
+              nodeCast<const TextureProjector>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setUSE(
+          nodeCast<TextureProjector>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -513,7 +507,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -524,11 +518,11 @@ const FieldTable &TextureProjector::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getClass_());
+              nodeCast<const TextureProjector>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setClass_(
+          nodeCast<TextureProjector>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -537,9 +531,8 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProjector &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -548,12 +541,11 @@ const FieldTable &TextureProjector::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getId());
+          return std::any(nodeCast<const TextureProjector>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setId(
+          nodeCast<TextureProjector>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -562,7 +554,7 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const TextureProjector &>(n).X3DNode::getId(),
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -573,11 +565,11 @@ const FieldTable &TextureProjector::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const TextureProjector &>(n).X3DNode::getStyle());
+              nodeCast<const TextureProjector>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<TextureProjector &>(n).X3DNode::setStyle(
+          nodeCast<TextureProjector>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -586,9 +578,8 @@ const FieldTable &TextureProjector::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const TextureProjector &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const TextureProjector>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

@@ -21,12 +21,12 @@ const FieldTable &DirectionalLight::fields() const {
         "ambientIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DirectionalLight &>(n)
+          return std::any(nodeCast<const DirectionalLight>(n)
                               .X3DLightNode::getAmbientIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n)
+          nodeCast<DirectionalLight>(n)
               .X3DLightNode::setAmbientIntensityUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -36,7 +36,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n)
+          return {&nodeCast<const DirectionalLight>(n)
                        .X3DLightNode::getAmbientIntensity(),
                   &typeid(SFFloat)};
         },
@@ -47,12 +47,12 @@ const FieldTable &DirectionalLight::fields() const {
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DirectionalLight &>(n)
-                              .X3DLightNode::getColor());
+          return std::any(
+              nodeCast<const DirectionalLight>(n).X3DLightNode::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DLightNode::setColorUnchecked(
+          nodeCast<DirectionalLight>(n).X3DLightNode::setColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -61,8 +61,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n)
-                       .X3DLightNode::getColor(),
+          return {&nodeCast<const DirectionalLight>(n).X3DLightNode::getColor(),
                   &typeid(SFColor)};
         },
 
@@ -72,13 +71,11 @@ const FieldTable &DirectionalLight::fields() const {
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DirectionalLight &>(n).getDirection());
+          return std::any(nodeCast<const DirectionalLight>(n).getDirection());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).setDirection(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<DirectionalLight>(n).setDirection(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -86,7 +83,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n).getDirection(),
+          return {&nodeCast<const DirectionalLight>(n).getDirection(),
                   &typeid(SFVec3f)};
         },
 
@@ -96,13 +93,11 @@ const FieldTable &DirectionalLight::fields() const {
         "global", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DirectionalLight &>(n).getGlobal());
+          return std::any(nodeCast<const DirectionalLight>(n).getGlobal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).setGlobal(
-              std::any_cast<SFBool>(v));
+          nodeCast<DirectionalLight>(n).setGlobal(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -110,7 +105,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n).getGlobal(),
+          return {&nodeCast<const DirectionalLight>(n).getGlobal(),
                   &typeid(SFBool)};
         },
 
@@ -120,13 +115,13 @@ const FieldTable &DirectionalLight::fields() const {
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DirectionalLight &>(n)
-                              .X3DLightNode::getIntensity());
+          return std::any(
+              nodeCast<const DirectionalLight>(n).X3DLightNode::getIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n)
-              .X3DLightNode::setIntensityUnchecked(std::any_cast<SFFloat>(v));
+          nodeCast<DirectionalLight>(n).X3DLightNode::setIntensityUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -134,9 +129,9 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n)
-                       .X3DLightNode::getIntensity(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const DirectionalLight>(n).X3DLightNode::getIntensity(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -145,12 +140,11 @@ const FieldTable &DirectionalLight::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const DirectionalLight>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setIS(
+          nodeCast<DirectionalLight>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -159,7 +153,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n).X3DNode::getIS(),
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -170,11 +164,11 @@ const FieldTable &DirectionalLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getMetadata());
+              nodeCast<const DirectionalLight>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setMetadata(
+          nodeCast<DirectionalLight>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -183,9 +177,8 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DirectionalLight &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -195,11 +188,11 @@ const FieldTable &DirectionalLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DLightNode::getOn());
+              nodeCast<const DirectionalLight>(n).X3DLightNode::getOn());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DLightNode::setOn(
+          nodeCast<DirectionalLight>(n).X3DLightNode::setOn(
               std::any_cast<SFBool>(v));
         },
 
@@ -208,9 +201,8 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DirectionalLight &>(n).X3DLightNode::getOn(),
-              &typeid(SFBool)};
+          return {&nodeCast<const DirectionalLight>(n).X3DLightNode::getOn(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -219,12 +211,12 @@ const FieldTable &DirectionalLight::fields() const {
         "shadowIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DirectionalLight &>(n)
+          return std::any(nodeCast<const DirectionalLight>(n)
                               .X3DLightNode::getShadowIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n)
+          nodeCast<DirectionalLight>(n)
               .X3DLightNode::setShadowIntensityUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -234,7 +226,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n)
+          return {&nodeCast<const DirectionalLight>(n)
                        .X3DLightNode::getShadowIntensity(),
                   &typeid(SFFloat)};
         },
@@ -245,12 +237,12 @@ const FieldTable &DirectionalLight::fields() const {
         "shadows", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DirectionalLight &>(n)
-                              .X3DLightNode::getShadows());
+          return std::any(
+              nodeCast<const DirectionalLight>(n).X3DLightNode::getShadows());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DLightNode::setShadows(
+          nodeCast<DirectionalLight>(n).X3DLightNode::setShadows(
               std::any_cast<SFBool>(v));
         },
 
@@ -259,9 +251,9 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n)
-                       .X3DLightNode::getShadows(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const DirectionalLight>(n).X3DLightNode::getShadows(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -271,11 +263,11 @@ const FieldTable &DirectionalLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getDEF());
+              nodeCast<const DirectionalLight>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setDEF(
+          nodeCast<DirectionalLight>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -284,7 +276,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -295,11 +287,11 @@ const FieldTable &DirectionalLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getUSE());
+              nodeCast<const DirectionalLight>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setUSE(
+          nodeCast<DirectionalLight>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -308,7 +300,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -319,11 +311,11 @@ const FieldTable &DirectionalLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getClass_());
+              nodeCast<const DirectionalLight>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setClass_(
+          nodeCast<DirectionalLight>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -332,9 +324,8 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DirectionalLight &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -343,12 +334,11 @@ const FieldTable &DirectionalLight::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getId());
+          return std::any(nodeCast<const DirectionalLight>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setId(
+          nodeCast<DirectionalLight>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -357,7 +347,7 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DirectionalLight &>(n).X3DNode::getId(),
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -368,11 +358,11 @@ const FieldTable &DirectionalLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DirectionalLight &>(n).X3DNode::getStyle());
+              nodeCast<const DirectionalLight>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DirectionalLight &>(n).X3DNode::setStyle(
+          nodeCast<DirectionalLight>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -381,9 +371,8 @@ const FieldTable &DirectionalLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DirectionalLight &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const DirectionalLight>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

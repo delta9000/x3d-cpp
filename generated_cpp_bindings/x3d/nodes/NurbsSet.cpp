@@ -23,7 +23,7 @@ const FieldTable &NurbsSet::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<NurbsSet &>(n).onAddGeometry(
+                            nodeCast<NurbsSet>(n).onAddGeometry(
                                 std::any_cast<MFNode>(v));
                           },
 
@@ -39,12 +39,12 @@ const FieldTable &NurbsSet::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n)
-                              .X3DBoundedObject::getBboxCenter());
+          return std::any(
+              nodeCast<const NurbsSet>(n).X3DBoundedObject::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DBoundedObject::setBboxCenterUnchecked(
+          nodeCast<NurbsSet>(n).X3DBoundedObject::setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -53,9 +53,9 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n)
-                       .X3DBoundedObject::getBboxCenter(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const NurbsSet>(n).X3DBoundedObject::getBboxCenter(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -64,12 +64,12 @@ const FieldTable &NurbsSet::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n)
-                              .X3DBoundedObject::getBboxDisplay());
+          return std::any(
+              nodeCast<const NurbsSet>(n).X3DBoundedObject::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DBoundedObject::setBboxDisplay(
+          nodeCast<NurbsSet>(n).X3DBoundedObject::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -78,9 +78,9 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n)
-                       .X3DBoundedObject::getBboxDisplay(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const NurbsSet>(n).X3DBoundedObject::getBboxDisplay(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -89,12 +89,12 @@ const FieldTable &NurbsSet::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n)
-                              .X3DBoundedObject::getBboxSize());
+          return std::any(
+              nodeCast<const NurbsSet>(n).X3DBoundedObject::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DBoundedObject::setBboxSizeUnchecked(
+          nodeCast<NurbsSet>(n).X3DBoundedObject::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -103,8 +103,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n)
-                       .X3DBoundedObject::getBboxSize(),
+          return {&nodeCast<const NurbsSet>(n).X3DBoundedObject::getBboxSize(),
                   &typeid(SFVec3f)};
         },
 
@@ -114,11 +113,11 @@ const FieldTable &NurbsSet::fields() const {
         "geometry", X3DFieldType::MFNode, AccessType::InputOutput, "geometry",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n).getGeometry());
+          return std::any(nodeCast<const NurbsSet>(n).getGeometry());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).setGeometry(std::any_cast<MFNode>(v));
+          nodeCast<NurbsSet>(n).setGeometry(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -126,8 +125,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).getGeometry(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const NurbsSet>(n).getGeometry(), &typeid(MFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -136,11 +134,11 @@ const FieldTable &NurbsSet::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -148,7 +146,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getIS(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -158,13 +156,11 @@ const FieldTable &NurbsSet::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const NurbsSet &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -172,7 +168,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -184,7 +180,7 @@ const FieldTable &NurbsSet::fields() const {
                           nullptr,
 
                           [](X3DNode &n, const std::any &v) {
-                            dynamic_cast<NurbsSet &>(n).onRemoveGeometry(
+                            nodeCast<NurbsSet>(n).onRemoveGeometry(
                                 std::any_cast<MFNode>(v));
                           },
 
@@ -200,12 +196,11 @@ const FieldTable &NurbsSet::fields() const {
         "tessellationScale", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const NurbsSet &>(n).getTessellationScale());
+          return std::any(nodeCast<const NurbsSet>(n).getTessellationScale());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).setTessellationScaleUnchecked(
+          nodeCast<NurbsSet>(n).setTessellationScaleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -214,7 +209,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).getTessellationScale(),
+          return {&nodeCast<const NurbsSet>(n).getTessellationScale(),
                   &typeid(SFFloat)};
         },
 
@@ -225,11 +220,11 @@ const FieldTable &NurbsSet::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const NurbsSet &>(n).X3DBoundedObject::getVisible());
+              nodeCast<const NurbsSet>(n).X3DBoundedObject::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DBoundedObject::setVisible(
+          nodeCast<NurbsSet>(n).X3DBoundedObject::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -238,9 +233,8 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const NurbsSet &>(n).X3DBoundedObject::getVisible(),
-              &typeid(SFBool)};
+          return {&nodeCast<const NurbsSet>(n).X3DBoundedObject::getVisible(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -249,12 +243,11 @@ const FieldTable &NurbsSet::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -262,7 +255,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -272,12 +265,11 @@ const FieldTable &NurbsSet::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -285,7 +277,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -295,13 +287,11 @@ const FieldTable &NurbsSet::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const NurbsSet &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -309,7 +299,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -319,12 +309,11 @@ const FieldTable &NurbsSet::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const NurbsSet &>(n).X3DNode::getId());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -332,7 +321,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getId(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -342,13 +331,11 @@ const FieldTable &NurbsSet::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const NurbsSet &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const NurbsSet>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<NurbsSet>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -356,7 +343,7 @@ const FieldTable &NurbsSet::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const NurbsSet &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const NurbsSet>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

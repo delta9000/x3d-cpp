@@ -26,12 +26,12 @@ const FieldTable &EnvironmentLight::fields() const {
         "ambientIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EnvironmentLight &>(n)
+          return std::any(nodeCast<const EnvironmentLight>(n)
                               .X3DLightNode::getAmbientIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n)
+          nodeCast<EnvironmentLight>(n)
               .X3DLightNode::setAmbientIntensityUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -41,7 +41,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n)
+          return {&nodeCast<const EnvironmentLight>(n)
                        .X3DLightNode::getAmbientIntensity(),
                   &typeid(SFFloat)};
         },
@@ -52,12 +52,12 @@ const FieldTable &EnvironmentLight::fields() const {
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EnvironmentLight &>(n)
-                              .X3DLightNode::getColor());
+          return std::any(
+              nodeCast<const EnvironmentLight>(n).X3DLightNode::getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DLightNode::setColorUnchecked(
+          nodeCast<EnvironmentLight>(n).X3DLightNode::setColorUnchecked(
               std::any_cast<SFColor>(v));
         },
 
@@ -66,38 +66,36 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n)
-                       .X3DLightNode::getColor(),
+          return {&nodeCast<const EnvironmentLight>(n).X3DLightNode::getColor(),
                   &typeid(SFColor)};
         },
 
         X3DVersion{4, 1}});
 
-    t.push_back(
-        FieldInfo{"diffuseCoefficients", X3DFieldType::MFFloat,
-                  AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "diffuseCoefficients", X3DFieldType::MFFloat, AccessType::InputOutput,
+        "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const EnvironmentLight &>(n)
-                                        .getDiffuseCoefficients());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const EnvironmentLight>(n).getDiffuseCoefficients());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<EnvironmentLight &>(n).setDiffuseCoefficients(
-                        std::any_cast<MFFloat>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<EnvironmentLight>(n).setDiffuseCoefficients(
+              std::any_cast<MFFloat>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const EnvironmentLight &>(n)
-                                 .getDiffuseCoefficients(),
-                            &typeid(MFFloat)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const EnvironmentLight>(n).getDiffuseCoefficients(),
+                  &typeid(MFFloat)};
+        },
 
-                  X3DVersion{4, 1}});
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "diffuseTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -105,11 +103,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).getDiffuseTexture());
+              nodeCast<const EnvironmentLight>(n).getDiffuseTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).setDiffuseTexture(
+          nodeCast<EnvironmentLight>(n).setDiffuseTexture(
               std::any_cast<SFNode>(v));
         },
 
@@ -118,9 +116,8 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EnvironmentLight &>(n).getDiffuseTexture(),
-              &typeid(SFNode)};
+          return {&nodeCast<const EnvironmentLight>(n).getDiffuseTexture(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 1}});
@@ -129,13 +126,11 @@ const FieldTable &EnvironmentLight::fields() const {
         "global", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).getGlobal());
+          return std::any(nodeCast<const EnvironmentLight>(n).getGlobal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).setGlobal(
-              std::any_cast<SFBool>(v));
+          nodeCast<EnvironmentLight>(n).setGlobal(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -143,7 +138,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).getGlobal(),
+          return {&nodeCast<const EnvironmentLight>(n).getGlobal(),
                   &typeid(SFBool)};
         },
 
@@ -153,13 +148,13 @@ const FieldTable &EnvironmentLight::fields() const {
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EnvironmentLight &>(n)
-                              .X3DLightNode::getIntensity());
+          return std::any(
+              nodeCast<const EnvironmentLight>(n).X3DLightNode::getIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n)
-              .X3DLightNode::setIntensityUnchecked(std::any_cast<SFFloat>(v));
+          nodeCast<EnvironmentLight>(n).X3DLightNode::setIntensityUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -167,9 +162,9 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n)
-                       .X3DLightNode::getIntensity(),
-                  &typeid(SFFloat)};
+          return {
+              &nodeCast<const EnvironmentLight>(n).X3DLightNode::getIntensity(),
+              &typeid(SFFloat)};
         },
 
         X3DVersion{4, 1}});
@@ -178,12 +173,11 @@ const FieldTable &EnvironmentLight::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const EnvironmentLight>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setIS(
+          nodeCast<EnvironmentLight>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -192,7 +186,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).X3DNode::getIS(),
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -203,11 +197,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getMetadata());
+              nodeCast<const EnvironmentLight>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setMetadata(
+          nodeCast<EnvironmentLight>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -216,9 +210,8 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EnvironmentLight &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 1}});
@@ -228,11 +221,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DLightNode::getOn());
+              nodeCast<const EnvironmentLight>(n).X3DLightNode::getOn());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DLightNode::setOn(
+          nodeCast<EnvironmentLight>(n).X3DLightNode::setOn(
               std::any_cast<SFBool>(v));
         },
 
@@ -241,9 +234,8 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EnvironmentLight &>(n).X3DLightNode::getOn(),
-              &typeid(SFBool)};
+          return {&nodeCast<const EnvironmentLight>(n).X3DLightNode::getOn(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 1}});
@@ -252,13 +244,11 @@ const FieldTable &EnvironmentLight::fields() const {
         "origin", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).getOrigin());
+          return std::any(nodeCast<const EnvironmentLight>(n).getOrigin());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).setOrigin(
-              std::any_cast<SFVec3f>(v));
+          nodeCast<EnvironmentLight>(n).setOrigin(std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -266,7 +256,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).getOrigin(),
+          return {&nodeCast<const EnvironmentLight>(n).getOrigin(),
                   &typeid(SFVec3f)};
         },
 
@@ -276,12 +266,11 @@ const FieldTable &EnvironmentLight::fields() const {
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).getRotation());
+          return std::any(nodeCast<const EnvironmentLight>(n).getRotation());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).setRotation(
+          nodeCast<EnvironmentLight>(n).setRotation(
               std::any_cast<SFRotation>(v));
         },
 
@@ -290,7 +279,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).getRotation(),
+          return {&nodeCast<const EnvironmentLight>(n).getRotation(),
                   &typeid(SFRotation)};
         },
 
@@ -300,12 +289,12 @@ const FieldTable &EnvironmentLight::fields() const {
         "shadowIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EnvironmentLight &>(n)
+          return std::any(nodeCast<const EnvironmentLight>(n)
                               .X3DLightNode::getShadowIntensity());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n)
+          nodeCast<EnvironmentLight>(n)
               .X3DLightNode::setShadowIntensityUnchecked(
                   std::any_cast<SFFloat>(v));
         },
@@ -315,7 +304,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n)
+          return {&nodeCast<const EnvironmentLight>(n)
                        .X3DLightNode::getShadowIntensity(),
                   &typeid(SFFloat)};
         },
@@ -326,12 +315,12 @@ const FieldTable &EnvironmentLight::fields() const {
         "shadows", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const EnvironmentLight &>(n)
-                              .X3DLightNode::getShadows());
+          return std::any(
+              nodeCast<const EnvironmentLight>(n).X3DLightNode::getShadows());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DLightNode::setShadows(
+          nodeCast<EnvironmentLight>(n).X3DLightNode::setShadows(
               std::any_cast<SFBool>(v));
         },
 
@@ -340,9 +329,9 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n)
-                       .X3DLightNode::getShadows(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const EnvironmentLight>(n).X3DLightNode::getShadows(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 1}});
@@ -353,11 +342,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).getSpecularTexture());
+              nodeCast<const EnvironmentLight>(n).getSpecularTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).setSpecularTexture(
+          nodeCast<EnvironmentLight>(n).setSpecularTexture(
               std::any_cast<SFNode>(v));
         },
 
@@ -366,9 +355,8 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EnvironmentLight &>(n).getSpecularTexture(),
-              &typeid(SFNode)};
+          return {&nodeCast<const EnvironmentLight>(n).getSpecularTexture(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 1}});
@@ -378,11 +366,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getDEF());
+              nodeCast<const EnvironmentLight>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setDEF(
+          nodeCast<EnvironmentLight>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -391,7 +379,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -402,11 +390,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getUSE());
+              nodeCast<const EnvironmentLight>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setUSE(
+          nodeCast<EnvironmentLight>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -415,7 +403,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -426,11 +414,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getClass_());
+              nodeCast<const EnvironmentLight>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setClass_(
+          nodeCast<EnvironmentLight>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -439,9 +427,8 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EnvironmentLight &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 1}});
@@ -450,12 +437,11 @@ const FieldTable &EnvironmentLight::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getId());
+          return std::any(nodeCast<const EnvironmentLight>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setId(
+          nodeCast<EnvironmentLight>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -464,7 +450,7 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const EnvironmentLight &>(n).X3DNode::getId(),
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -475,11 +461,11 @@ const FieldTable &EnvironmentLight::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const EnvironmentLight &>(n).X3DNode::getStyle());
+              nodeCast<const EnvironmentLight>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<EnvironmentLight &>(n).X3DNode::setStyle(
+          nodeCast<EnvironmentLight>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -488,9 +474,8 @@ const FieldTable &EnvironmentLight::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const EnvironmentLight &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const EnvironmentLight>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 1}});

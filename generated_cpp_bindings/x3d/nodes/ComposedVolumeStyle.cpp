@@ -25,13 +25,13 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedVolumeStyle &>(n)
+          return std::any(nodeCast<const ComposedVolumeStyle>(n)
                               .X3DVolumeRenderStyleNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n)
-              .X3DVolumeRenderStyleNode::setEnabled(std::any_cast<SFBool>(v));
+          nodeCast<ComposedVolumeStyle>(n).X3DVolumeRenderStyleNode::setEnabled(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -39,7 +39,7 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedVolumeStyle &>(n)
+          return {&nodeCast<const ComposedVolumeStyle>(n)
                        .X3DVolumeRenderStyleNode::getEnabled(),
                   &typeid(SFBool)};
         },
@@ -51,11 +51,35 @@ const FieldTable &ComposedVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getIS());
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setIS(
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setIS(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ComposedVolumeStyle>(n).X3DNode::getIS(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{3, 3}});
+
+    t.push_back(FieldInfo{
+        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getMetadata());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -65,33 +89,8 @@ const FieldTable &ComposedVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {
-              &dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getIS(),
+              &nodeCast<const ComposedVolumeStyle>(n).X3DNode::getMetadata(),
               &typeid(SFNode)};
-        },
-
-        X3DVersion{3, 3}});
-
-    t.push_back(FieldInfo{
-        "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const ComposedVolumeStyle &>(n)
-                              .X3DNode::getMetadata());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
-        },
-
-        nullptr, nullptr
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const ComposedVolumeStyle &>(n)
-                       .X3DNode::getMetadata(),
-                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -102,11 +101,11 @@ const FieldTable &ComposedVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedVolumeStyle &>(n).getRenderStyle());
+              nodeCast<const ComposedVolumeStyle>(n).getRenderStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).setRenderStyle(
+          nodeCast<ComposedVolumeStyle>(n).setRenderStyle(
               std::any_cast<MFNode>(v));
         },
 
@@ -115,9 +114,8 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedVolumeStyle &>(n).getRenderStyle(),
-              &typeid(MFNode)};
+          return {&nodeCast<const ComposedVolumeStyle>(n).getRenderStyle(),
+                  &typeid(MFNode)};
         },
 
         X3DVersion{3, 3}});
@@ -127,11 +125,11 @@ const FieldTable &ComposedVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getDEF());
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setDEF(
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -140,9 +138,8 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getDEF(),
-              &typeid(SFString)};
+          return {&nodeCast<const ComposedVolumeStyle>(n).X3DNode::getDEF(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
@@ -152,11 +149,11 @@ const FieldTable &ComposedVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getUSE());
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setUSE(
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -165,48 +162,46 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getUSE(),
-              &typeid(SFString)};
+          return {&nodeCast<const ComposedVolumeStyle>(n).X3DNode::getUSE(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 3}});
 
-    t.push_back(
-        FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
+    t.push_back(FieldInfo{
+        "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const ComposedVolumeStyle &>(n)
-                                        .X3DNode::getClass_());
-                  },
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getClass_());
+        },
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setClass_(
-                        std::any_cast<SFString>(v));
-                  },
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setClass_(
+              std::any_cast<SFString>(v));
+        },
 
-                  nullptr, nullptr
+        nullptr, nullptr
 
-                  ,
+        ,
 
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const ComposedVolumeStyle &>(n)
-                                 .X3DNode::getClass_(),
-                            &typeid(SFString)};
-                  },
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const ComposedVolumeStyle>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
+        },
 
-                  X3DVersion{3, 3}});
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getId());
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setId(
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -215,9 +210,8 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getId(),
-              &typeid(SFString)};
+          return {&nodeCast<const ComposedVolumeStyle>(n).X3DNode::getId(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
@@ -227,11 +221,11 @@ const FieldTable &ComposedVolumeStyle::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getStyle());
+              nodeCast<const ComposedVolumeStyle>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ComposedVolumeStyle &>(n).X3DNode::setStyle(
+          nodeCast<ComposedVolumeStyle>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -240,9 +234,8 @@ const FieldTable &ComposedVolumeStyle::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const ComposedVolumeStyle &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const ComposedVolumeStyle>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

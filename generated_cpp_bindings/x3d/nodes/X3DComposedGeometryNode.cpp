@@ -34,11 +34,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getAttrib());
+              nodeCast<const X3DComposedGeometryNode>(n).getAttrib());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setAttrib(
+          nodeCast<X3DComposedGeometryNode>(n).setAttrib(
               std::any_cast<MFNode>(v));
         },
 
@@ -47,7 +47,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n).getAttrib(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getAttrib(),
                   &typeid(MFNode)};
         },
 
@@ -57,12 +57,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getCcw());
+          return std::any(nodeCast<const X3DComposedGeometryNode>(n).getCcw());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setCcwUnchecked(
+          nodeCast<X3DComposedGeometryNode>(n).setCcwUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -71,7 +70,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n).getCcw(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getCcw(),
                   &typeid(SFBool)};
         },
 
@@ -82,11 +81,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getColor());
+              nodeCast<const X3DComposedGeometryNode>(n).getColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setColor(
+          nodeCast<X3DComposedGeometryNode>(n).setColor(
               std::any_cast<SFNode>(v));
         },
 
@@ -95,7 +94,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n).getColor(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getColor(),
                   &typeid(SFNode)};
         },
 
@@ -105,12 +104,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "colorPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .getColorPerVertex());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).getColorPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setColorPerVertexUnchecked(
+          nodeCast<X3DComposedGeometryNode>(n).setColorPerVertexUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -119,9 +118,9 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .getColorPerVertex(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const X3DComposedGeometryNode>(n).getColorPerVertex(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -131,11 +130,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getCoord());
+              nodeCast<const X3DComposedGeometryNode>(n).getCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setCoord(
+          nodeCast<X3DComposedGeometryNode>(n).setCoord(
               std::any_cast<SFNode>(v));
         },
 
@@ -144,7 +143,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n).getCoord(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getCoord(),
                   &typeid(SFNode)};
         },
 
@@ -155,11 +154,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getFogCoord());
+              nodeCast<const X3DComposedGeometryNode>(n).getFogCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setFogCoord(
+          nodeCast<X3DComposedGeometryNode>(n).setFogCoord(
               std::any_cast<SFNode>(v));
         },
 
@@ -168,9 +167,8 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DComposedGeometryNode &>(n).getFogCoord(),
-              &typeid(SFNode)};
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getFogCoord(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -179,12 +177,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .X3DNode::getIS());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setIS(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -193,8 +191,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .X3DNode::getIS(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -204,12 +201,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
+          return std::any(nodeCast<const X3DComposedGeometryNode>(n)
                               .X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -218,7 +215,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
+          return {&nodeCast<const X3DComposedGeometryNode>(n)
                        .X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
@@ -230,11 +227,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getNormal());
+              nodeCast<const X3DComposedGeometryNode>(n).getNormal());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setNormal(
+          nodeCast<X3DComposedGeometryNode>(n).setNormal(
               std::any_cast<SFNode>(v));
         },
 
@@ -243,7 +240,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n).getNormal(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getNormal(),
                   &typeid(SFNode)};
         },
 
@@ -253,13 +250,13 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "normalPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .getNormalPerVertex());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).getNormalPerVertex());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n)
-              .setNormalPerVertexUnchecked(std::any_cast<SFBool>(v));
+          nodeCast<X3DComposedGeometryNode>(n).setNormalPerVertexUnchecked(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -267,9 +264,9 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .getNormalPerVertex(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const X3DComposedGeometryNode>(n).getNormalPerVertex(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -279,11 +276,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getSolid());
+              nodeCast<const X3DComposedGeometryNode>(n).getSolid());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setSolidUnchecked(
+          nodeCast<X3DComposedGeometryNode>(n).setSolidUnchecked(
               std::any_cast<SFBool>(v));
         },
 
@@ -292,7 +289,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n).getSolid(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getSolid(),
                   &typeid(SFBool)};
         },
 
@@ -303,11 +300,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getTangent());
+              nodeCast<const X3DComposedGeometryNode>(n).getTangent());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setTangent(
+          nodeCast<X3DComposedGeometryNode>(n).setTangent(
               std::any_cast<SFNode>(v));
         },
 
@@ -316,9 +313,8 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DComposedGeometryNode &>(n).getTangent(),
-              &typeid(SFNode)};
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getTangent(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{4, 1}});
@@ -328,11 +324,11 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DComposedGeometryNode &>(n).getTexCoord());
+              nodeCast<const X3DComposedGeometryNode>(n).getTexCoord());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).setTexCoord(
+          nodeCast<X3DComposedGeometryNode>(n).setTexCoord(
               std::any_cast<SFNode>(v));
         },
 
@@ -341,9 +337,8 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DComposedGeometryNode &>(n).getTexCoord(),
-              &typeid(SFNode)};
+          return {&nodeCast<const X3DComposedGeometryNode>(n).getTexCoord(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -352,12 +347,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .X3DNode::getDEF());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -366,8 +361,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .X3DNode::getDEF(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -377,12 +371,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .X3DNode::getUSE());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -391,8 +385,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .X3DNode::getUSE(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -402,12 +395,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .X3DNode::getClass_());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -416,9 +409,9 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .X3DNode::getClass_(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getClass_(),
+              &typeid(SFString)};
         },
 
         X3DVersion{3, 0}});
@@ -427,12 +420,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .X3DNode::getId());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setId(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -441,8 +434,7 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .X3DNode::getId(),
+          return {&nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -452,12 +444,12 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DComposedGeometryNode &>(n)
-                              .X3DNode::getStyle());
+          return std::any(
+              nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DComposedGeometryNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DComposedGeometryNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -466,9 +458,9 @@ const FieldTable &X3DComposedGeometryNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DComposedGeometryNode &>(n)
-                       .X3DNode::getStyle(),
-                  &typeid(SFString)};
+          return {
+              &nodeCast<const X3DComposedGeometryNode>(n).X3DNode::getStyle(),
+              &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

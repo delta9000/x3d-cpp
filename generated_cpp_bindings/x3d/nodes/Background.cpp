@@ -19,11 +19,11 @@ const FieldTable &Background::fields() const {
         "backUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).getBackUrl());
+          return std::any(nodeCast<const Background>(n).getBackUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).setBackUrl(std::any_cast<MFString>(v));
+          nodeCast<Background>(n).setBackUrl(std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -31,47 +31,23 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).getBackUrl(),
+          return {&nodeCast<const Background>(n).getBackUrl(),
                   &typeid(MFString)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"bindTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const Background &>(n)
-                                        .X3DBindableNode::getBindTime());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<Background &>(n).X3DBindableNode::emitBindTime(
-                        std::any_cast<SFTime>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const Background &>(n)
-                                 .X3DBindableNode::getBindTime(),
-                            &typeid(SFTime)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "bottomUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
+        "bindTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).getBottomUrl());
+          return std::any(
+              nodeCast<const Background>(n).X3DBindableNode::getBindTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).setBottomUrl(
-              std::any_cast<MFString>(v));
+          nodeCast<Background>(n).X3DBindableNode::emitBindTime(
+              std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -79,7 +55,29 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).getBottomUrl(),
+          return {&nodeCast<const Background>(n).X3DBindableNode::getBindTime(),
+                  &typeid(SFTime)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "bottomUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const Background>(n).getBottomUrl());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<Background>(n).setBottomUrl(std::any_cast<MFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const Background>(n).getBottomUrl(),
                   &typeid(MFString)};
         },
 
@@ -89,11 +87,11 @@ const FieldTable &Background::fields() const {
         "frontUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).getFrontUrl());
+          return std::any(nodeCast<const Background>(n).getFrontUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).setFrontUrl(std::any_cast<MFString>(v));
+          nodeCast<Background>(n).setFrontUrl(std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -101,7 +99,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).getFrontUrl(),
+          return {&nodeCast<const Background>(n).getFrontUrl(),
                   &typeid(MFString)};
         },
 
@@ -111,14 +109,13 @@ const FieldTable &Background::fields() const {
         "groundAngle", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n)
+          return std::any(nodeCast<const Background>(n)
                               .X3DBackgroundNode::getGroundAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n)
-              .X3DBackgroundNode::setGroundAngleUnchecked(
-                  std::any_cast<MFFloat>(v));
+          nodeCast<Background>(n).X3DBackgroundNode::setGroundAngleUnchecked(
+              std::any_cast<MFFloat>(v));
         },
 
         nullptr, nullptr
@@ -126,7 +123,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n)
+          return {&nodeCast<const Background>(n)
                        .X3DBackgroundNode::getGroundAngle(),
                   &typeid(MFFloat)};
         },
@@ -137,14 +134,13 @@ const FieldTable &Background::fields() const {
         "groundColor", X3DFieldType::MFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n)
+          return std::any(nodeCast<const Background>(n)
                               .X3DBackgroundNode::getGroundColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n)
-              .X3DBackgroundNode::setGroundColorUnchecked(
-                  std::any_cast<MFColor>(v));
+          nodeCast<Background>(n).X3DBackgroundNode::setGroundColorUnchecked(
+              std::any_cast<MFColor>(v));
         },
 
         nullptr, nullptr
@@ -152,7 +148,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n)
+          return {&nodeCast<const Background>(n)
                        .X3DBackgroundNode::getGroundColor(),
                   &typeid(MFColor)};
         },
@@ -163,12 +159,11 @@ const FieldTable &Background::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Background>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<Background>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -176,46 +171,23 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getIS(),
+          return {&nodeCast<const Background>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
-
-                  [](const X3DNode &n) -> std::any {
-                    return std::any(dynamic_cast<const Background &>(n)
-                                        .X3DBindableNode::getIsBound());
-                  },
-
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<Background &>(n).X3DBindableNode::emitIsBound(
-                        std::any_cast<SFBool>(v));
-                  },
-
-                  nullptr, nullptr
-
-                  ,
-
-                  [](const X3DNode &n) -> FieldView {
-                    return {&dynamic_cast<const Background &>(n)
-                                 .X3DBindableNode::getIsBound(),
-                            &typeid(SFBool)};
-                  },
-
-                  X3DVersion{3, 0}});
-
     t.push_back(FieldInfo{
-        "leftUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
+        "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).getLeftUrl());
+          return std::any(
+              nodeCast<const Background>(n).X3DBindableNode::getIsBound());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).setLeftUrl(std::any_cast<MFString>(v));
+          nodeCast<Background>(n).X3DBindableNode::emitIsBound(
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -223,7 +195,29 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).getLeftUrl(),
+          return {&nodeCast<const Background>(n).X3DBindableNode::getIsBound(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "leftUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const Background>(n).getLeftUrl());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<Background>(n).setLeftUrl(std::any_cast<MFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const Background>(n).getLeftUrl(),
                   &typeid(MFString)};
         },
 
@@ -233,12 +227,11 @@ const FieldTable &Background::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Background &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Background>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setMetadata(
+          nodeCast<Background>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -247,7 +240,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Background>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -257,11 +250,11 @@ const FieldTable &Background::fields() const {
         "rightUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).getRightUrl());
+          return std::any(nodeCast<const Background>(n).getRightUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).setRightUrl(std::any_cast<MFString>(v));
+          nodeCast<Background>(n).setRightUrl(std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -269,40 +262,40 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).getRightUrl(),
+          return {&nodeCast<const Background>(n).getRightUrl(),
                   &typeid(MFString)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(
-        FieldInfo{"set_bind", X3DFieldType::SFBool, AccessType::InputOnly, "",
+    t.push_back(FieldInfo{"set_bind", X3DFieldType::SFBool,
+                          AccessType::InputOnly, "",
 
-                  nullptr,
+                          nullptr,
 
-                  [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<Background &>(n).X3DBindableNode::onSet_bind(
-                        std::any_cast<SFBool>(v));
-                  },
+                          [](X3DNode &n, const std::any &v) {
+                            nodeCast<Background>(n).X3DBindableNode::onSet_bind(
+                                std::any_cast<SFBool>(v));
+                          },
 
-                  nullptr, nullptr
+                          nullptr, nullptr
 
-                  ,
+                          ,
 
-                  nullptr,
+                          nullptr,
 
-                  X3DVersion{3, 0}});
+                          X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "skyAngle", X3DFieldType::MFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n)
-                              .X3DBackgroundNode::getSkyAngle());
+          return std::any(
+              nodeCast<const Background>(n).X3DBackgroundNode::getSkyAngle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DBackgroundNode::setSkyAngleUnchecked(
+          nodeCast<Background>(n).X3DBackgroundNode::setSkyAngleUnchecked(
               std::any_cast<MFFloat>(v));
         },
 
@@ -311,9 +304,9 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n)
-                       .X3DBackgroundNode::getSkyAngle(),
-                  &typeid(MFFloat)};
+          return {
+              &nodeCast<const Background>(n).X3DBackgroundNode::getSkyAngle(),
+              &typeid(MFFloat)};
         },
 
         X3DVersion{3, 0}});
@@ -322,12 +315,12 @@ const FieldTable &Background::fields() const {
         "skyColor", X3DFieldType::MFColor, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n)
-                              .X3DBackgroundNode::getSkyColor());
+          return std::any(
+              nodeCast<const Background>(n).X3DBackgroundNode::getSkyColor());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DBackgroundNode::setSkyColorUnchecked(
+          nodeCast<Background>(n).X3DBackgroundNode::setSkyColorUnchecked(
               std::any_cast<MFColor>(v));
         },
 
@@ -336,9 +329,9 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n)
-                       .X3DBackgroundNode::getSkyColor(),
-                  &typeid(MFColor)};
+          return {
+              &nodeCast<const Background>(n).X3DBackgroundNode::getSkyColor(),
+              &typeid(MFColor)};
         },
 
         X3DVersion{3, 0}});
@@ -347,11 +340,11 @@ const FieldTable &Background::fields() const {
         "topUrl", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).getTopUrl());
+          return std::any(nodeCast<const Background>(n).getTopUrl());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).setTopUrl(std::any_cast<MFString>(v));
+          nodeCast<Background>(n).setTopUrl(std::any_cast<MFString>(v));
         },
 
         nullptr, nullptr
@@ -359,7 +352,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).getTopUrl(),
+          return {&nodeCast<const Background>(n).getTopUrl(),
                   &typeid(MFString)};
         },
 
@@ -369,14 +362,13 @@ const FieldTable &Background::fields() const {
         "transparency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n)
+          return std::any(nodeCast<const Background>(n)
                               .X3DBackgroundNode::getTransparency());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n)
-              .X3DBackgroundNode::setTransparencyUnchecked(
-                  std::any_cast<SFFloat>(v));
+          nodeCast<Background>(n).X3DBackgroundNode::setTransparencyUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -384,7 +376,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n)
+          return {&nodeCast<const Background>(n)
                        .X3DBackgroundNode::getTransparency(),
                   &typeid(SFFloat)};
         },
@@ -395,13 +387,11 @@ const FieldTable &Background::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Background &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Background>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<Background>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -409,7 +399,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Background>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -419,13 +409,11 @@ const FieldTable &Background::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Background &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Background>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<Background>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -433,7 +421,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Background>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -443,12 +431,11 @@ const FieldTable &Background::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Background &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Background>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setClass_(
+          nodeCast<Background>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -457,7 +444,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Background>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -467,12 +454,11 @@ const FieldTable &Background::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Background &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Background>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<Background>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -480,7 +466,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getId(),
+          return {&nodeCast<const Background>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -490,13 +476,11 @@ const FieldTable &Background::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Background &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Background>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Background &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Background>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -504,7 +488,7 @@ const FieldTable &Background::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Background &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Background>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

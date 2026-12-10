@@ -26,13 +26,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).getBody1());
+          return std::any(nodeCast<const X3DRigidJointNode>(n).getBody1());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).setBody1(
-              std::any_cast<SFNode>(v));
+          nodeCast<X3DRigidJointNode>(n).setBody1(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -40,7 +38,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).getBody1(),
+          return {&nodeCast<const X3DRigidJointNode>(n).getBody1(),
                   &typeid(SFNode)};
         },
 
@@ -50,13 +48,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).getBody2());
+          return std::any(nodeCast<const X3DRigidJointNode>(n).getBody2());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).setBody2(
-              std::any_cast<SFNode>(v));
+          nodeCast<X3DRigidJointNode>(n).setBody2(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -64,7 +60,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).getBody2(),
+          return {&nodeCast<const X3DRigidJointNode>(n).getBody2(),
                   &typeid(SFNode)};
         },
 
@@ -75,11 +71,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).getForceOutput());
+              nodeCast<const X3DRigidJointNode>(n).getForceOutput());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).setForceOutput(
+          nodeCast<X3DRigidJointNode>(n).setForceOutput(
               std::any_cast<MFString>(v));
         },
 
@@ -88,7 +84,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).getForceOutput(),
+          return {&nodeCast<const X3DRigidJointNode>(n).getForceOutput(),
                   &typeid(MFString)};
         },
 
@@ -99,11 +95,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getIS());
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setIS(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -112,7 +108,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getIS(),
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -122,12 +118,12 @@ const FieldTable &X3DRigidJointNode::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const X3DRigidJointNode &>(n)
-                              .X3DNode::getMetadata());
+          return std::any(
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setMetadata(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -136,8 +132,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n)
-                       .X3DNode::getMetadata(),
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -148,11 +143,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getDEF());
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setDEF(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -161,7 +156,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -172,11 +167,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getUSE());
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setUSE(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -185,7 +180,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -196,11 +191,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getClass_());
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setClass_(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -209,9 +204,8 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -221,11 +215,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getId());
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setId(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -234,7 +228,7 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getId(),
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -245,11 +239,11 @@ const FieldTable &X3DRigidJointNode::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getStyle());
+              nodeCast<const X3DRigidJointNode>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DRigidJointNode &>(n).X3DNode::setStyle(
+          nodeCast<X3DRigidJointNode>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -258,9 +252,8 @@ const FieldTable &X3DRigidJointNode::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const X3DRigidJointNode &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const X3DRigidJointNode>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});

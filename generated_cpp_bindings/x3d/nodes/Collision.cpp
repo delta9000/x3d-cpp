@@ -24,7 +24,7 @@ const FieldTable &Collision::fields() const {
                   nullptr,
 
                   [](X3DNode &n, const std::any &v) {
-                    dynamic_cast<Collision &>(n).X3DGroupingNode::onAddChildren(
+                    nodeCast<Collision>(n).X3DGroupingNode::onAddChildren(
                         std::any_cast<MFNode>(v));
                   },
 
@@ -40,12 +40,12 @@ const FieldTable &Collision::fields() const {
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n)
-                              .X3DGroupingNode::getBboxCenter());
+          return std::any(
+              nodeCast<const Collision>(n).X3DGroupingNode::getBboxCenter());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DGroupingNode::setBboxCenterUnchecked(
+          nodeCast<Collision>(n).X3DGroupingNode::setBboxCenterUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -54,9 +54,9 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n)
-                       .X3DGroupingNode::getBboxCenter(),
-                  &typeid(SFVec3f)};
+          return {
+              &nodeCast<const Collision>(n).X3DGroupingNode::getBboxCenter(),
+              &typeid(SFVec3f)};
         },
 
         X3DVersion{3, 0}});
@@ -65,12 +65,12 @@ const FieldTable &Collision::fields() const {
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n)
-                              .X3DGroupingNode::getBboxDisplay());
+          return std::any(
+              nodeCast<const Collision>(n).X3DGroupingNode::getBboxDisplay());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DGroupingNode::setBboxDisplay(
+          nodeCast<Collision>(n).X3DGroupingNode::setBboxDisplay(
               std::any_cast<SFBool>(v));
         },
 
@@ -79,9 +79,9 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n)
-                       .X3DGroupingNode::getBboxDisplay(),
-                  &typeid(SFBool)};
+          return {
+              &nodeCast<const Collision>(n).X3DGroupingNode::getBboxDisplay(),
+              &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -90,12 +90,12 @@ const FieldTable &Collision::fields() const {
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n)
-                              .X3DGroupingNode::getBboxSize());
+          return std::any(
+              nodeCast<const Collision>(n).X3DGroupingNode::getBboxSize());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DGroupingNode::setBboxSizeUnchecked(
+          nodeCast<Collision>(n).X3DGroupingNode::setBboxSizeUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -104,8 +104,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n)
-                       .X3DGroupingNode::getBboxSize(),
+          return {&nodeCast<const Collision>(n).X3DGroupingNode::getBboxSize(),
                   &typeid(SFVec3f)};
         },
 
@@ -115,12 +114,12 @@ const FieldTable &Collision::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n)
-                              .X3DGroupingNode::getChildren());
+          return std::any(
+              nodeCast<const Collision>(n).X3DGroupingNode::getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DGroupingNode::setChildren(
+          nodeCast<Collision>(n).X3DGroupingNode::setChildren(
               std::any_cast<MFNode>(v));
         },
 
@@ -129,8 +128,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n)
-                       .X3DGroupingNode::getChildren(),
+          return {&nodeCast<const Collision>(n).X3DGroupingNode::getChildren(),
                   &typeid(MFNode)};
         },
 
@@ -140,12 +138,11 @@ const FieldTable &Collision::fields() const {
         "collideTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n).getCollideTime());
+          return std::any(nodeCast<const Collision>(n).getCollideTime());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).emitCollideTime(
-              std::any_cast<SFTime>(v));
+          nodeCast<Collision>(n).emitCollideTime(std::any_cast<SFTime>(v));
         },
 
         nullptr, nullptr
@@ -153,7 +150,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).getCollideTime(),
+          return {&nodeCast<const Collision>(n).getCollideTime(),
                   &typeid(SFTime)};
         },
 
@@ -163,12 +160,12 @@ const FieldTable &Collision::fields() const {
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n)
-                              .X3DSensorNode::getDescription());
+          return std::any(
+              nodeCast<const Collision>(n).X3DSensorNode::getDescription());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DSensorNode::setDescription(
+          nodeCast<Collision>(n).X3DSensorNode::setDescription(
               std::any_cast<SFString>(v));
         },
 
@@ -177,8 +174,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n)
-                       .X3DSensorNode::getDescription(),
+          return {&nodeCast<const Collision>(n).X3DSensorNode::getDescription(),
                   &typeid(SFString)};
         },
 
@@ -189,11 +185,11 @@ const FieldTable &Collision::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Collision &>(n).X3DSensorNode::getEnabled());
+              nodeCast<const Collision>(n).X3DSensorNode::getEnabled());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DSensorNode::setEnabled(
+          nodeCast<Collision>(n).X3DSensorNode::setEnabled(
               std::any_cast<SFBool>(v));
         },
 
@@ -202,9 +198,8 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Collision &>(n).X3DSensorNode::getEnabled(),
-              &typeid(SFBool)};
+          return {&nodeCast<const Collision>(n).X3DSensorNode::getEnabled(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -213,11 +208,11 @@ const FieldTable &Collision::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
+          nodeCast<Collision>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -225,7 +220,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getIS(),
+          return {&nodeCast<const Collision>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -236,11 +231,11 @@ const FieldTable &Collision::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Collision &>(n).X3DSensorNode::getIsActive());
+              nodeCast<const Collision>(n).X3DSensorNode::getIsActive());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DSensorNode::emitIsActive(
+          nodeCast<Collision>(n).X3DSensorNode::emitIsActive(
               std::any_cast<SFBool>(v));
         },
 
@@ -249,9 +244,8 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Collision &>(n).X3DSensorNode::getIsActive(),
-              &typeid(SFBool)};
+          return {&nodeCast<const Collision>(n).X3DSensorNode::getIsActive(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{3, 0}});
@@ -260,13 +254,11 @@ const FieldTable &Collision::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Collision &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setMetadata(
-              std::any_cast<SFNode>(v));
+          nodeCast<Collision>(n).X3DNode::setMetadata(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -274,7 +266,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Collision>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -284,12 +276,11 @@ const FieldTable &Collision::fields() const {
         "proxy", X3DFieldType::SFNode, AccessType::InitializeOnly, "proxy",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n).getProxy());
+          return std::any(nodeCast<const Collision>(n).getProxy());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).setProxyUnchecked(
-              std::any_cast<SFNode>(v));
+          nodeCast<Collision>(n).setProxyUnchecked(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -297,41 +288,40 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).getProxy(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Collision>(n).getProxy(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
 
-    t.push_back(FieldInfo{
-        "removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
-        "removeChildren",
+    t.push_back(
+        FieldInfo{"removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
+                  "removeChildren",
 
-        nullptr,
+                  nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DGroupingNode::onRemoveChildren(
-              std::any_cast<MFNode>(v));
-        },
+                  [](X3DNode &n, const std::any &v) {
+                    nodeCast<Collision>(n).X3DGroupingNode::onRemoveChildren(
+                        std::any_cast<MFNode>(v));
+                  },
 
-        nullptr, nullptr
+                  nullptr, nullptr
 
-        ,
+                  ,
 
-        nullptr,
+                  nullptr,
 
-        X3DVersion{3, 0}});
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Collision &>(n).X3DGroupingNode::getVisible());
+              nodeCast<const Collision>(n).X3DGroupingNode::getVisible());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DGroupingNode::setVisible(
+          nodeCast<Collision>(n).X3DGroupingNode::setVisible(
               std::any_cast<SFBool>(v));
         },
 
@@ -340,9 +330,8 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const Collision &>(n).X3DGroupingNode::getVisible(),
-              &typeid(SFBool)};
+          return {&nodeCast<const Collision>(n).X3DGroupingNode::getVisible(),
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 0}});
@@ -351,12 +340,11 @@ const FieldTable &Collision::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<Collision>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -364,7 +352,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Collision>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -374,12 +362,11 @@ const FieldTable &Collision::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<Collision>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -387,7 +374,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Collision>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -397,13 +384,11 @@ const FieldTable &Collision::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Collision &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setClass_(
-              std::any_cast<SFString>(v));
+          nodeCast<Collision>(n).X3DNode::setClass_(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -411,7 +396,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Collision>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -421,12 +406,11 @@ const FieldTable &Collision::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Collision &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<Collision>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -434,7 +418,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getId(),
+          return {&nodeCast<const Collision>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -444,13 +428,11 @@ const FieldTable &Collision::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Collision &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Collision>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Collision &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Collision>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -458,7 +440,7 @@ const FieldTable &Collision::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Collision &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Collision>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

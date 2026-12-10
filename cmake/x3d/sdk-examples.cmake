@@ -20,6 +20,8 @@ if(X3D_CPP_BUILD_EXAMPLES)
     add_executable(x3d_runtime_tick_profile
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/runtime_tick_profile.cpp")
     target_link_libraries(x3d_runtime_tick_profile PRIVATE x3d_cpp::sdk)
+    add_executable(x3d_cave_bench "${CMAKE_CURRENT_SOURCE_DIR}/tools/cave_bench.cpp")
+    target_link_libraries(x3d_cave_bench PRIVATE x3d_cpp::sdk)
     add_executable(x3d_corpus_sweep
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/corpus_sweep.cpp")
     target_link_libraries(x3d_corpus_sweep PRIVATE x3d_cpp::sdk)

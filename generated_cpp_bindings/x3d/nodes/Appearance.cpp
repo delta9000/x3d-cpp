@@ -33,11 +33,11 @@ const FieldTable &Appearance::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const Appearance &>(n).getAcousticProperties());
+              nodeCast<const Appearance>(n).getAcousticProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setAcousticProperties(
+          nodeCast<Appearance>(n).setAcousticProperties(
               std::any_cast<SFNode>(v));
         },
 
@@ -46,7 +46,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getAcousticProperties(),
+          return {&nodeCast<const Appearance>(n).getAcousticProperties(),
                   &typeid(SFNode)};
         },
 
@@ -56,11 +56,11 @@ const FieldTable &Appearance::fields() const {
         "alphaCutoff", X3DFieldType::SFFloat, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).getAlphaCutoff());
+          return std::any(nodeCast<const Appearance>(n).getAlphaCutoff());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setAlphaCutoffUnchecked(
+          nodeCast<Appearance>(n).setAlphaCutoffUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -69,7 +69,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getAlphaCutoff(),
+          return {&nodeCast<const Appearance>(n).getAlphaCutoff(),
                   &typeid(SFFloat)};
         },
 
@@ -79,28 +79,28 @@ const FieldTable &Appearance::fields() const {
         "alphaMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).getAlphaMode());
+          return std::any(nodeCast<const Appearance>(n).getAlphaMode());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setAlphaMode(
+          nodeCast<Appearance>(n).setAlphaMode(
               std::any_cast<AlphaModeChoices>(v));
         },
 
         [](const X3DNode &n) -> std::string {
-          return to_string(dynamic_cast<const Appearance &>(n).getAlphaMode());
+          return to_string(nodeCast<const Appearance>(n).getAlphaMode());
         },
 
         [](X3DNode &n, const std::string &s) {
           AlphaModeChoices ev;
           if (from_string(s, ev))
-            dynamic_cast<Appearance &>(n).setAlphaMode(ev);
+            nodeCast<Appearance>(n).setAlphaMode(ev);
         }
 
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getAlphaMode(),
+          return {&nodeCast<const Appearance>(n).getAlphaMode(),
                   &typeid(AlphaModeChoices)};
         },
 
@@ -112,13 +112,11 @@ const FieldTable &Appearance::fields() const {
         "backMaterial",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).getBackMaterial());
+          return std::any(nodeCast<const Appearance>(n).getBackMaterial());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setBackMaterial(
-              std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setBackMaterial(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -126,7 +124,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getBackMaterial(),
+          return {&nodeCast<const Appearance>(n).getBackMaterial(),
                   &typeid(SFNode)};
         },
 
@@ -137,13 +135,11 @@ const FieldTable &Appearance::fields() const {
         "fillProperties",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).getFillProperties());
+          return std::any(nodeCast<const Appearance>(n).getFillProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setFillProperties(
-              std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setFillProperties(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -151,7 +147,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getFillProperties(),
+          return {&nodeCast<const Appearance>(n).getFillProperties(),
                   &typeid(SFNode)};
         },
 
@@ -161,12 +157,11 @@ const FieldTable &Appearance::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setIS(
-              std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).X3DNode::setIS(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -174,7 +169,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getIS(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -185,13 +180,11 @@ const FieldTable &Appearance::fields() const {
         "lineProperties",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).getLineProperties());
+          return std::any(nodeCast<const Appearance>(n).getLineProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setLineProperties(
-              std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setLineProperties(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -199,7 +192,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getLineProperties(),
+          return {&nodeCast<const Appearance>(n).getLineProperties(),
                   &typeid(SFNode)};
         },
 
@@ -209,11 +202,11 @@ const FieldTable &Appearance::fields() const {
         "material", X3DFieldType::SFNode, AccessType::InputOutput, "material",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).getMaterial());
+          return std::any(nodeCast<const Appearance>(n).getMaterial());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setMaterial(std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setMaterial(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -221,7 +214,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getMaterial(),
+          return {&nodeCast<const Appearance>(n).getMaterial(),
                   &typeid(SFNode)};
         },
 
@@ -231,12 +224,11 @@ const FieldTable &Appearance::fields() const {
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).X3DNode::getMetadata());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setMetadata(
+          nodeCast<Appearance>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -245,7 +237,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getMetadata(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getMetadata(),
                   &typeid(SFNode)};
         },
 
@@ -256,13 +248,11 @@ const FieldTable &Appearance::fields() const {
         "pointProperties",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).getPointProperties());
+          return std::any(nodeCast<const Appearance>(n).getPointProperties());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setPointProperties(
-              std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setPointProperties(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -270,7 +260,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getPointProperties(),
+          return {&nodeCast<const Appearance>(n).getPointProperties(),
                   &typeid(SFNode)};
         },
 
@@ -280,11 +270,11 @@ const FieldTable &Appearance::fields() const {
         "shaders", X3DFieldType::MFNode, AccessType::InputOutput, "shaders",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).getShaders());
+          return std::any(nodeCast<const Appearance>(n).getShaders());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setShaders(std::any_cast<MFNode>(v));
+          nodeCast<Appearance>(n).setShaders(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -292,8 +282,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getShaders(),
-                  &typeid(MFNode)};
+          return {&nodeCast<const Appearance>(n).getShaders(), &typeid(MFNode)};
         },
 
         X3DVersion{3, 1}});
@@ -302,11 +291,11 @@ const FieldTable &Appearance::fields() const {
         "texture", X3DFieldType::SFNode, AccessType::InputOutput, "texture",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).getTexture());
+          return std::any(nodeCast<const Appearance>(n).getTexture());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setTexture(std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setTexture(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -314,8 +303,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getTexture(),
-                  &typeid(SFNode)};
+          return {&nodeCast<const Appearance>(n).getTexture(), &typeid(SFNode)};
         },
 
         X3DVersion{3, 0}});
@@ -325,13 +313,11 @@ const FieldTable &Appearance::fields() const {
         "textureTransform",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).getTextureTransform());
+          return std::any(nodeCast<const Appearance>(n).getTextureTransform());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).setTextureTransform(
-              std::any_cast<SFNode>(v));
+          nodeCast<Appearance>(n).setTextureTransform(std::any_cast<SFNode>(v));
         },
 
         nullptr, nullptr
@@ -339,7 +325,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).getTextureTransform(),
+          return {&nodeCast<const Appearance>(n).getTextureTransform(),
                   &typeid(SFNode)};
         },
 
@@ -349,13 +335,11 @@ const FieldTable &Appearance::fields() const {
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).X3DNode::getDEF());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setDEF(
-              std::any_cast<SFString>(v));
+          nodeCast<Appearance>(n).X3DNode::setDEF(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -363,7 +347,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -373,13 +357,11 @@ const FieldTable &Appearance::fields() const {
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).X3DNode::getUSE());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setUSE(
-              std::any_cast<SFString>(v));
+          nodeCast<Appearance>(n).X3DNode::setUSE(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -387,7 +369,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -397,12 +379,11 @@ const FieldTable &Appearance::fields() const {
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).X3DNode::getClass_());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setClass_(
+          nodeCast<Appearance>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -411,7 +392,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getClass_(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getClass_(),
                   &typeid(SFString)};
         },
 
@@ -421,12 +402,11 @@ const FieldTable &Appearance::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const Appearance &>(n).X3DNode::getId());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setId(
-              std::any_cast<SFString>(v));
+          nodeCast<Appearance>(n).X3DNode::setId(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -434,7 +414,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getId(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -444,13 +424,11 @@ const FieldTable &Appearance::fields() const {
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const Appearance &>(n).X3DNode::getStyle());
+          return std::any(nodeCast<const Appearance>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Appearance &>(n).X3DNode::setStyle(
-              std::any_cast<SFString>(v));
+          nodeCast<Appearance>(n).X3DNode::setStyle(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -458,7 +436,7 @@ const FieldTable &Appearance::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const Appearance &>(n).X3DNode::getStyle(),
+          return {&nodeCast<const Appearance>(n).X3DNode::getStyle(),
                   &typeid(SFString)};
         },
 

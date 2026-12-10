@@ -29,11 +29,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).getAddedEntities());
+              nodeCast<const DISEntityManager>(n).getAddedEntities());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).emitAddedEntities(
+          nodeCast<DISEntityManager>(n).emitAddedEntities(
               std::any_cast<MFNode>(v));
         },
 
@@ -42,7 +42,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).getAddedEntities(),
+          return {&nodeCast<const DISEntityManager>(n).getAddedEntities(),
                   &typeid(MFNode)};
         },
 
@@ -52,13 +52,11 @@ const FieldTable &DISEntityManager::fields() const {
         "address", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityManager &>(n).getAddress());
+          return std::any(nodeCast<const DISEntityManager>(n).getAddress());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).setAddress(
-              std::any_cast<SFString>(v));
+          nodeCast<DISEntityManager>(n).setAddress(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -66,7 +64,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).getAddress(),
+          return {&nodeCast<const DISEntityManager>(n).getAddress(),
                   &typeid(SFString)};
         },
 
@@ -77,11 +75,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).getApplicationID());
+              nodeCast<const DISEntityManager>(n).getApplicationID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).setApplicationID(
+          nodeCast<DISEntityManager>(n).setApplicationID(
               std::any_cast<SFInt32>(v));
         },
 
@@ -90,7 +88,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).getApplicationID(),
+          return {&nodeCast<const DISEntityManager>(n).getApplicationID(),
                   &typeid(SFInt32)};
         },
 
@@ -100,13 +98,11 @@ const FieldTable &DISEntityManager::fields() const {
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityManager &>(n).getChildren());
+          return std::any(nodeCast<const DISEntityManager>(n).getChildren());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).setChildren(
-              std::any_cast<MFNode>(v));
+          nodeCast<DISEntityManager>(n).setChildren(std::any_cast<MFNode>(v));
         },
 
         nullptr, nullptr
@@ -114,7 +110,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).getChildren(),
+          return {&nodeCast<const DISEntityManager>(n).getChildren(),
                   &typeid(MFNode)};
         },
 
@@ -124,12 +120,11 @@ const FieldTable &DISEntityManager::fields() const {
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getIS());
+          return std::any(nodeCast<const DISEntityManager>(n).X3DNode::getIS());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setIS(
+          nodeCast<DISEntityManager>(n).X3DNode::setIS(
               std::any_cast<SFNode>(v));
         },
 
@@ -138,7 +133,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).X3DNode::getIS(),
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getIS(),
                   &typeid(SFNode)};
         },
 
@@ -149,11 +144,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getMetadata());
+              nodeCast<const DISEntityManager>(n).X3DNode::getMetadata());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setMetadata(
+          nodeCast<DISEntityManager>(n).X3DNode::setMetadata(
               std::any_cast<SFNode>(v));
         },
 
@@ -162,9 +157,8 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityManager &>(n).X3DNode::getMetadata(),
-              &typeid(SFNode)};
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getMetadata(),
+                  &typeid(SFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -173,12 +167,11 @@ const FieldTable &DISEntityManager::fields() const {
         "port", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const DISEntityManager &>(n).getPort());
+          return std::any(nodeCast<const DISEntityManager>(n).getPort());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).setPort(
-              std::any_cast<SFInt32>(v));
+          nodeCast<DISEntityManager>(n).setPort(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -186,7 +179,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).getPort(),
+          return {&nodeCast<const DISEntityManager>(n).getPort(),
                   &typeid(SFInt32)};
         },
 
@@ -198,11 +191,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).getRemovedEntities());
+              nodeCast<const DISEntityManager>(n).getRemovedEntities());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).emitRemovedEntities(
+          nodeCast<DISEntityManager>(n).emitRemovedEntities(
               std::any_cast<MFNode>(v));
         },
 
@@ -211,9 +204,8 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityManager &>(n).getRemovedEntities(),
-              &typeid(MFNode)};
+          return {&nodeCast<const DISEntityManager>(n).getRemovedEntities(),
+                  &typeid(MFNode)};
         },
 
         X3DVersion{3, 2}});
@@ -222,13 +214,11 @@ const FieldTable &DISEntityManager::fields() const {
         "siteID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityManager &>(n).getSiteID());
+          return std::any(nodeCast<const DISEntityManager>(n).getSiteID());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).setSiteID(
-              std::any_cast<SFInt32>(v));
+          nodeCast<DISEntityManager>(n).setSiteID(std::any_cast<SFInt32>(v));
         },
 
         nullptr, nullptr
@@ -236,7 +226,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).getSiteID(),
+          return {&nodeCast<const DISEntityManager>(n).getSiteID(),
                   &typeid(SFInt32)};
         },
 
@@ -247,11 +237,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getDEF());
+              nodeCast<const DISEntityManager>(n).X3DNode::getDEF());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setDEF(
+          nodeCast<DISEntityManager>(n).X3DNode::setDEF(
               std::any_cast<SFString>(v));
         },
 
@@ -260,7 +250,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).X3DNode::getDEF(),
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getDEF(),
                   &typeid(SFString)};
         },
 
@@ -271,11 +261,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getUSE());
+              nodeCast<const DISEntityManager>(n).X3DNode::getUSE());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setUSE(
+          nodeCast<DISEntityManager>(n).X3DNode::setUSE(
               std::any_cast<SFString>(v));
         },
 
@@ -284,7 +274,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).X3DNode::getUSE(),
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getUSE(),
                   &typeid(SFString)};
         },
 
@@ -295,11 +285,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getClass_());
+              nodeCast<const DISEntityManager>(n).X3DNode::getClass_());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setClass_(
+          nodeCast<DISEntityManager>(n).X3DNode::setClass_(
               std::any_cast<SFString>(v));
         },
 
@@ -308,9 +298,8 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityManager &>(n).X3DNode::getClass_(),
-              &typeid(SFString)};
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getClass_(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{3, 2}});
@@ -319,12 +308,11 @@ const FieldTable &DISEntityManager::fields() const {
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
-          return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getId());
+          return std::any(nodeCast<const DISEntityManager>(n).X3DNode::getId());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setId(
+          nodeCast<DISEntityManager>(n).X3DNode::setId(
               std::any_cast<SFString>(v));
         },
 
@@ -333,7 +321,7 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const DISEntityManager &>(n).X3DNode::getId(),
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getId(),
                   &typeid(SFString)};
         },
 
@@ -344,11 +332,11 @@ const FieldTable &DISEntityManager::fields() const {
 
         [](const X3DNode &n) -> std::any {
           return std::any(
-              dynamic_cast<const DISEntityManager &>(n).X3DNode::getStyle());
+              nodeCast<const DISEntityManager>(n).X3DNode::getStyle());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<DISEntityManager &>(n).X3DNode::setStyle(
+          nodeCast<DISEntityManager>(n).X3DNode::setStyle(
               std::any_cast<SFString>(v));
         },
 
@@ -357,9 +345,8 @@ const FieldTable &DISEntityManager::fields() const {
         ,
 
         [](const X3DNode &n) -> FieldView {
-          return {
-              &dynamic_cast<const DISEntityManager &>(n).X3DNode::getStyle(),
-              &typeid(SFString)};
+          return {&nodeCast<const DISEntityManager>(n).X3DNode::getStyle(),
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 0}});
