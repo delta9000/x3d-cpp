@@ -7817,8 +7817,26 @@
     a placement. Different parents place the light separately.
     Inline files retain their own profile and capacity scope.
     For a viewer-dependent LOD, the validator uses the minimum
-    across alternatives to establish a proven excess. Runtime
-    selections and routed edits that change this bound remain open.
+    across alternatives to establish a proven excess. Use the live check in LIGHT-PROFILE-ACTIVE-CAPACITY to inspect a
+    viewer-dependent or event-driven state.
+
+- id: LIGHT-PROFILE-ACTIVE-CAPACITY
+  nodes: [DirectionalLight, PointLight, SpotLight, Switch, LOD, GeoLOD]
+  component: Lighting
+  clause: "B.6, C.6, D.6, E.6, F.6, H.6, M.6"
+  severity: major
+  status: fixed
+  summary: The SDK checks the simultaneous-light file limit in an observed runtime state.
+  note: >-
+    The authored validator establishes the limit where a static
+    count is provable. Runtime clients can call validateActiveLighting
+    after a tick to check the selected state using its current layer
+    viewers. Tests exercise repeated valid and invalid transitions
+    after ROUTEs, viewer moves, child edits, Switch selection,
+    prototype placement and GeoLOD tile changes. The live check
+    uses each loaded source's edition and profile and reports when
+    traversal is incomplete. The author or host chooses the states
+    to exercise if future behavior depends on script or viewer inputs.
 
 - id: LIGHT-PROFILE-COUNT-SCOPE
   nodes: [DirectionalLight, PointLight, SpotLight]

@@ -45,6 +45,18 @@ public:
 
   ~InlineRuntimeSystem() override { retireCallbacksBeforeDestruction(); }
 
+  // Each active URL-loaded GeoLOD tile retains a separate authored scene.
+  void visitActiveGeoLodTiles(const auto &visit) const {
+    const auto emit = [&](const auto &tile) {
+      if (tile.group && tile.scene) visit(tile.group.get(), *tile.scene);
+    };
+    for (const auto &[node, state] : geoLods_) {
+      if (state.displayed == 0) emit(state.root);
+      else if (state.displayed == 1)
+        for (const auto &tile : state.children) emit(tile);
+    }
+  }
+
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (ctx.isStaticDescendant(node)) return;
     if (inline_detail::isInlineLike(node) && seen_.insert(node).second) {

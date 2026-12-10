@@ -381,6 +381,12 @@ public:
   // publishes index changes as remove-before-add records.
   const std::vector<LightDesc> &snapshotLights() const { return lights_; }
 
+  /// Visit current presentation placements without building meshes or advancing
+  /// extraction. Return false if the configured traversal budget was exhausted.
+  using VisiblePlacementVisitor =
+      std::function<bool(const PathKey &, const Mat4 &, const X3DNode *, bool)>;
+  bool visitVisiblePlacements(const VisiblePlacementVisitor &visit) const;
+
   // lightFrame — the lights and per-placement light sets as one immutable,
   // revisioned value (see LightFrame). Built on demand after fullSnapshot()
   // or delta(); a call that finds nothing changed returns the same object.
@@ -817,10 +823,10 @@ private:
   Mat4 placementFrame(const X3DNode *n, const Mat4 &world, const PathKey &path,
                       Mat4 &local) const;
 
-  using VisiblePlacementVisitor =
-      std::function<bool(const PathKey &, const Mat4 &, const X3DNode *, bool)>;
-  static void visitVisiblePlacements(const X3DExecutionContext &ctx,
-                                     const VisiblePlacementVisitor &visit);
+  static bool visitVisiblePlacements(const X3DExecutionContext &ctx,
+                                     const VisiblePlacementVisitor &visit,
+                                     const Scene *scene = nullptr,
+                                     WalkBudget budget = WalkBudget(kMaxGraphWalkVisits));
 
   enum class PlacementBranch { Child, Ordered, Selection, Skin };
   using PlacementVisitor = std::function<void(const X3DNode *, PlacementBranch)>;

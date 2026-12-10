@@ -18,6 +18,8 @@
 
 namespace x3d::runtime {
 
+class RuntimeSession;
+
 /// What a diagnostic is about. `categoryName` gives the stable token the CLI
 /// and the wire protocols print.
 enum class DiagnosticCategory : std::uint8_t {
@@ -80,6 +82,12 @@ struct ValidationReport {
 /// Every diagnostic for `doc`, in a stable order: reader diagnostics, document
 /// checks, routes, HAnim, profile exceedances, DEF names.
 ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options = {});
+
+/// Check the X3D 4.0 simultaneous-light limit for the current presentation.
+/// Call after tick() to include the current ROUTEs, selection and placements.
+/// Uses the session's traversal budget and reports incomplete walks. Does not
+/// advance the simulation, build meshes or change the extraction baseline.
+std::vector<Diagnostic> validateActiveLighting(const RuntimeSession &session);
 
 } // namespace x3d::runtime
 

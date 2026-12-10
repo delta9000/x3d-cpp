@@ -6,6 +6,7 @@
 #include "Validate.hpp"
 #include "XmlWriter.hpp"
 #include "../../physics/PhysicsSystem.hpp"
+#include "x3d/nodes/DirectionalLight.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -244,7 +245,117 @@ TEST_CASE("RuntimeSession hands off eight simultaneous authored lights for each 
     session->context().postEvent(session->scene().resolve("Spare").get(), "set_on", true);
     session->tick(1);
     checkLights(extractor.fullSnapshot(), "Light0");
+    CHECK(validateActiveLighting(*session).empty());
+    session->context().postEvent(session->scene().resolve("Light0").get(), "set_on", true);
+    session->tick(2);
+    const auto diagnostics = validateActiveLighting(*session);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().message == std::string(profile) +
+          " allows eight simultaneous lights per presentation layer, found 9");
   }
+}
+
+TEST_CASE("active lighting validation observes routed changes and viewer-dependent LOD") {
+  std::string eight;
+  for (int i = 0; i < 8; ++i) eight += "<DirectionalLight/>";
+  const auto xml = "<X3D version='4.0' profile='Full'><Scene>"
+      "<Viewpoint DEF='Eye' position='0 0 10'/><BooleanFilter DEF='Control'/>"
+      "<ProtoDeclare name='Lamp'><ProtoBody><Group/><DirectionalLight/></ProtoBody></ProtoDeclare>"
+      "<Switch DEF='Switch' whichChoice='-1'><ProtoInstance name='Lamp'/></Switch>"
+      "<LOD range='5'><Group DEF='Near'>" + eight + "<DirectionalLight DEF='Spare' on='false'/></Group>"
+      "<Group>" + eight + "</Group></LOD>"
+      "<ROUTE fromNode='Control' fromField='inputTrue' toNode='Spare' toField='set_on'/>"
+      "<ROUTE fromNode='Control' fromField='inputFalse' toNode='Spare' toField='set_on'/>"
+      "</Scene></X3D>";
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(xml));
+  REQUIRE(session->routes().routesAdded == 2);
+  const auto eye = session->scene().resolve("Eye");
+  const auto control = session->scene().resolve("Control");
+  REQUIRE(eye);
+  REQUIRE(control);
+  auto &context = session->context();
+  session->tick(0);
+  CHECK(validateActiveLighting(*session).empty());
+
+  context.postEvent(control.get(), "set_boolean", true);
+  session->tick(1);
+  CHECK(validateActiveLighting(*session).empty());
+  context.postEvent(eye.get(), "set_position", SFVec3f{0, 0, 2});
+  session->tick(2);
+  const auto increased = validateActiveLighting(*session);
+  REQUIRE(increased.size() == 1);
+  CHECK(increased.front().severity == DiagnosticSeverity::Error);
+  CHECK(increased.front().message == "Full allows eight simultaneous lights per presentation layer, found 9");
+  // The static validator still observes the provable lower bound across LOD choices.
+  CHECK(validate(session->document()).valid());
+
+  context.postEvent(control.get(), "set_boolean", false);
+  session->tick(3);
+  CHECK(validateActiveLighting(*session).empty());
+
+  const auto near = session->scene().resolve("Near");
+  REQUIRE(near);
+  const MFNode extra{std::make_shared<x3d::nodes::DirectionalLight>()};
+  context.postEvent(near.get(), "addChildren", extra);
+  session->tick(4);
+  REQUIRE(validateActiveLighting(*session).size() == 1);
+  context.postEvent(near.get(), "removeChildren", extra);
+  session->tick(5);
+  CHECK(validateActiveLighting(*session).empty());
+
+  context.postEvent(session->scene().resolve("Switch").get(), "set_whichChoice", SFInt32{0});
+  session->tick(6);
+  const auto switched = validateActiveLighting(*session);
+  REQUIRE(switched.size() == 1);
+  CHECK(switched.front().message.ends_with("found 9"));
+
+  SessionOptions limited;
+  limited.meshOptions.maxWalkVisits = 1;
+  auto shortWalk = RuntimeSession::create(x3d::codec::parseDocument(xml), limited);
+  const auto incomplete = validateActiveLighting(*shortWalk);
+  REQUIRE(incomplete.size() == 1);
+  CHECK(incomplete.front().severity == DiagnosticSeverity::Warning);
+  CHECK(incomplete.front().message.find("traversal budget was exhausted") != std::string::npos);
+}
+
+TEST_CASE("active lighting validation uses each layer viewer and each loaded source") {
+  std::string eight;
+  for (int i = 0; i < 8; ++i) eight += "<DirectionalLight/>";
+  const auto layerDoc = "<X3D version='4.0' profile='Full'><Scene>"
+      "<Viewpoint position='0 0 10'/><LayerSet order='0 1' activeLayer='0'><Layer>"
+      "<Viewpoint position='0 0 2'/><LOD range='5'><Group>" + eight + "<DirectionalLight/>"
+      "</Group><Group>" + eight + "</Group></LOD></Layer></LayerSet></Scene></X3D>";
+  auto layers = RuntimeSession::create(x3d::codec::parseDocument(layerDoc));
+  layers->tick(0);
+  const auto layerIssues = validateActiveLighting(*layers);
+  REQUIRE(layerIssues.size() == 1);
+  CHECK(layerIssues.front().message.ends_with("found 9"));
+
+  const InlineResolver resolver = [&](const auto &urls, const auto &) {
+    const std::string ninth = urls.front().ends_with("near.x3d") ? "<DirectionalLight/>" : "";
+    auto tile = x3d::codec::parseDocument("<X3D version='4.0' profile='Interchange'><Scene>" +
+        eight + ninth + "</Scene></X3D>");
+    return std::make_shared<Scene>(std::move(tile.scene));
+  };
+  auto world = x3d::codec::parseDocument("<X3D version='4.0' profile='Full'><Scene>" + eight +
+      "<Viewpoint DEF='Eye' position='0 0 30'/><Inline DEF='Shared' url='&quot;light.x3d&quot;'/><Group>"
+      "<Inline USE='Shared'/></Group><GeoLOD DEF='Tiles' geoSystem='&quot;GC&quot;' range='10'"
+      " rootUrl='&quot;far.x3d&quot;' child1Url='&quot;near.x3d&quot;'/></Scene></X3D>",
+      x3d::codec::Encoding::XML, "", {}, resolver);
+  REQUIRE(world.scene.expandedInlineScenes.size() == 1);
+  SessionOptions options;
+  options.inlineResolver = resolver;
+  auto session = RuntimeSession::create(std::move(world), options);
+  session->tick(0);
+  CHECK(validateActiveLighting(*session).empty());
+  session->context().postEvent(session->scene().resolve("Eye").get(), "set_position", SFVec3f{0, 0, 2});
+  session->tick(1);
+  const auto tileIssues = validateActiveLighting(*session);
+  REQUIRE(tileIssues.size() == 1);
+  CHECK(tileIssues.front().message == "Interchange allows eight simultaneous lights per presentation layer, found 9");
+  session->context().postEvent(session->scene().resolve("Eye").get(), "set_position", SFVec3f{0, 0, 30});
+  session->tick(2);
+  CHECK(validateActiveLighting(*session).empty());
 }
 
 TEST_CASE("RuntimeSession routes optional presentation fields without a rendering consumer") {

@@ -114,6 +114,7 @@ using x3d::runtime::hanim::standardSegmentNames;
 using x3d::runtime::hanim::standardSiteNames;
 using x3d::runtime::hanim::validateHAnim;
 using x3d::runtime::validate;          ///< every diagnostic, profile fit, version fit
+using x3d::runtime::validateActiveLighting;
 using x3d::runtime::ValidateOptions;
 using x3d::runtime::ValidationReport;
 using x3d::runtime::Diagnostic;

@@ -3,6 +3,7 @@
 
 #include "SceneExtractor.hpp"
 #include "GeoMetadataSummary.hpp"
+#include "InlineRuntimeSystem.hpp"
 #include "ShaderSystem.hpp"
 #include "TextSystem.hpp"
 #include "UrlRefreshSystem.hpp"
@@ -1036,13 +1037,33 @@ Aabb SceneExtractor::sceneWorldBounds() const {
   return out;
 }
 
-void SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
-                                            const VisiblePlacementVisitor &visit) {
+bool SceneExtractor::visitVisiblePlacements(const VisiblePlacementVisitor &visit) const {
+  return visitVisiblePlacements(ctx_, visit, &scene_,
+                                WalkBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget));
+}
+
+bool SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
+                                            const VisiblePlacementVisitor &visit,
+                                            const Scene *scene, WalkBudget budget) {
   PathKey path;
-  WalkBudget budget(kMaxGraphWalkVisits);
+  auto peers = scene ? protoPeersInSceneOrder(*scene) : ProtoPeersByPrimary{};
+  if (scene)
+    if (const auto *inlines = ctx.findSystem<InlineRuntimeSystem>())
+      inlines->visitActiveGeoLodTiles([&](const auto *, const Scene &tile) {
+        peers.merge(protoPeersInSceneOrder(tile));
+      });
+  const auto withPeers = [&](auto &self, const X3DNode *node, auto &seen,
+                             const auto &emit, std::size_t depth = 0) -> void {
+    if (!node || !seen.insert(node).second || budget.tripped) return;
+    if (depth >= kMaxNestingDepth) { budget.tripped = true; return; }
+    emit(node);
+    if (const auto found = peers.find(node); found != peers.end())
+      for (const auto *peer : found->second) self(self, peer, seen, emit, depth + 1);
+  };
   std::unordered_map<const X3DNode *, SFVec3f> eyes;
   const auto walk = [&](auto &self, const X3DNode *node, Mat4 here, const X3DNode *layer,
                         bool inSkin, bool inLayout) -> void {
+    if (scene && node && path.size() >= kMaxNestingDepth) { budget.tripped = true; return; }
     if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
         std::find(path.begin(), path.end(), node) != path.end() ||
         !geombounds::getField<bool>(*node, "visible", true) || zeroScale(node))
@@ -1063,11 +1084,16 @@ void SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
     }
 
     if (visit(path, here, layer, inSkin)) {
+      std::unordered_set<const X3DNode *> siblings;
       visitPlacementChildren(*node, here, path, eye, ctx.forcedLodLevels(), false,
           [&](const X3DNode *child, PlacementBranch branch) {
             const auto *childLayer = path.size() == 1 && layering::isLayerSet(node)
                 ? child : layer;
-            self(self, child, here, childLayer, inSkin || branch == PlacementBranch::Skin, inLayout);
+            const auto emit = [&](const X3DNode *sibling) {
+              self(self, sibling, here, childLayer, inSkin || branch == PlacementBranch::Skin, inLayout);
+            };
+            if (scene) withPeers(withPeers, child, siblings, emit);
+            else emit(child);
           });
     }
     path.pop_back();
@@ -1075,8 +1101,16 @@ void SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
 
   const auto *layerSet = ctx.layerIndex().layerSet();
   const bool drawLayerZero = layering::rendered(layerSet, nullptr);
-  for (const X3DNode *root : ctx.sceneRoots())
+  const auto emitRoot = [&](const X3DNode *root) {
     if (root == layerSet || drawLayerZero) walk(walk, root, Mat4::identity(), nullptr, false, false);
+  };
+  if (scene) {
+    std::unordered_set<const X3DNode *> roots;
+    for (const auto &root : scene->rootNodes) withPeers(withPeers, root.get(), roots, emitRoot);
+  } else {
+    for (const X3DNode *root : ctx.sceneRoots()) emitRoot(root);
+  }
+  return !budget.tripped;
 }
 
 Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
