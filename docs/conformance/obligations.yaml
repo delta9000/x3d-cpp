@@ -1799,6 +1799,7 @@
   summary: Pausing sets isPaused and emits the simulation timestamp through pauseTime_changed.
   evidence:
     - "native:timesensor: pause resume changed events"
+    - "native:events misc: pause resume now"
 
 - id: time-dependent-resume-event
   source: 8.2.4.4@5e77e4579a8d
