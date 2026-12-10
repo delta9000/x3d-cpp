@@ -2030,7 +2030,7 @@ void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &
     if (appearance && geombounds::getNode(*appearance, "textureTransform")) {
       // Recompute the plan from the authored stage and mapping fields. The
       // published material's channels already address the previous bake.
-      auto material = materialOf(appearance.get());
+      auto material = materialOf(appearance.get(), geom);
       for (auto *side = &material; side; side = side->backMaterial.get())
         enrichTextureRefs(side->textures, geom, appearance.get());
       rec.mesh = bakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
@@ -2140,7 +2140,8 @@ void SceneExtractor::refreshMaterial(RenderItemId id, RenderDelta &delta,
   if (rec.path.empty()) return;
   const X3DNode *shape = rec.path.back();
   auto appearance = geombounds::getNode(*shape, "appearance");
-  rec.material = materialOf(appearance ? appearance.get() : nullptr);
+  const auto *geom = rec.geometry.node;
+  rec.material = materialOf(appearance.get(), geom);
   // §31: shader parts, urls and author-field uniforms are appearance-subtree
   // fields, so a change to any of them re-selects and re-assembles here.
   rec.shaderProgram = shaderFor(appearance.get());
@@ -2154,7 +2155,6 @@ void SceneExtractor::refreshMaterial(RenderItemId id, RenderDelta &delta,
   // re-runs the resolver and re-derives the §18.4.8/9 descriptor surface. The
   // Authored UV transforms update the mesh; generated UV transforms update
   // the material descriptor. Both dependency channels are registered below.
-  const auto *geom = rec.geometry.node;
   prepareMaterialTextures(rec.material, geom, appearance.get());
   if (geom && !rec.geometry_ext.is_packed() && appearance &&
       geombounds::getNode(*appearance, "textureTransform")) {
@@ -2480,7 +2480,7 @@ void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 
   // Resolve the real material from the Shape's Appearance. A Shape with no
   // appearance => Unlit white (MaterialSystem's always-draws debug fallback).
   auto appearance = geombounds::getNode(shape, "appearance");
-  MaterialDesc material = materialOf(appearance ? appearance.get() : nullptr);
+  MaterialDesc material = materialOf(appearance.get(), geom);
   // X3DShapeNode.castShadow (default TRUE) — carried for the shadow seam.
   const bool castShadow = geombounds::getField<bool>(shape, "castShadow", true);
 
@@ -2568,7 +2568,7 @@ RenderItem::Role SceneExtractor::roleAlong(const PathKey &path) {
 RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
                                         const X3DNode *geom, PackedMeshRef packed, RenderDelta &delta) {
   auto appearance = geombounds::getNode(shape, "appearance");
-  MaterialDesc material = materialOf(appearance ? appearance.get() : nullptr);
+  MaterialDesc material = materialOf(appearance.get(), geom);
   const bool castShadow = geombounds::getField<bool>(shape, "castShadow", true);
   prepareMaterialTextures(material, geom, appearance.get());
 

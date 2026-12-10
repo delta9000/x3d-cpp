@@ -7058,6 +7058,26 @@
     multi-value field of each width and precision and retain the scalar
     tuple definition in parsing, storage, and event delivery.
 
+- id: POINT-SIZE-RECIPROCAL
+  nodes: [PointProperties, PointSet]
+  component: Shape
+  clause: "12.4.7"
+  severity: minor
+  status: fixed
+  fields: [PointProperties.attenuation, PointProperties.pointSizeScaleFactor, PointProperties.pointSizeMinValue, PointProperties.pointSizeMaxValue]
+  summary: The reference renderers use reciprocal point attenuation before applying the authored size limits.
+  note: A zero denominator saturates at the maximum point size. The document validator diagnoses negative or nonfinite attenuation coefficients.
+
+- id: POINT-SPRITE-COORDINATES
+  nodes: [PointProperties, PointSet, Appearance]
+  component: Shape
+  clause: "12.4.7"
+  severity: minor
+  status: fixed
+  fields: [Appearance.pointProperties, Appearance.texture, Appearance.textureTransform]
+  summary: PointSet with PointProperties uses the Appearance sprite texture across each point footprint.
+  note: Sprite coordinates support texture transforms and preserve the appearance alpha controls.
+
 - id: PROFILE-PREREQUISITE-LIGHTING-LEVEL
   nodes: [Shape, Appearance, PhysicalMaterial, DirectionalLight]
   component: Shape

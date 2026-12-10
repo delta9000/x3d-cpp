@@ -148,11 +148,17 @@ vec3 envDirection(int k, vec3 posEye, vec3 normalEye) {
     return c.xyz / (c.w != 0.0 ? c.w : 1.0);
 }
 
+uniform bool uPointSprite;
+
 // The coordinates mapping k samples.
 vec2 mapUv(int k, vec3 posEye, vec3 normalEye) {
     int mode = uMapInfo[k].y;
     vec2 uv;
-    if (mode <= 0) {
+    if (uPointSprite) {
+        vec2 spriteUV = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y);
+        vec3 t = uMapTransform[k] * vec3(spriteUV, 1.0);
+        uv = t.xy;
+    } else if (mode <= 0) {
         uv = uvSet(uMapInfo[k].x);
     } else {
         vec3 t = uMapTransform[k] * vec3(generatedVec(k, mode, posEye, normalEye).xy, 1.0);

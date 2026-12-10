@@ -67,4 +67,37 @@ with tempfile.TemporaryDirectory() as directory:
         mirrored = render(tmp, f'{name}-mirrored', light,
                           normal_material + '<TextureTransform scale="1 -1"/>', plane)
         assert regular > mirrored + 70, (name, regular, mirrored)
-    print('positional GL lighting: Phong and PBR point, radius, attenuation, spot, nonuniform transforms and mirrored normal maps OK')
+    # Two textured points at different distances. Red occupies the left half
+    # of each sprite unless the transform mirrors it. Green has zero alpha.
+    for label, transform, nearX, farX in (
+        ('normal', '', 25, 64),
+        ('mirrored', '<TextureTransform translation="1 0" scale="-1 1"/>', 32, 69),
+    ):
+        scene = tmp / f'sprites-{label}.x3d'
+        output = tmp / f'sprites-{label}.ppm'
+        scene.write_text(f'''<X3D profile="Full" version="4.0"><Scene>
+<Background skyColor="0 0 0"/><Viewpoint position="0 0 10"/>
+<Shape><Appearance alphaMode="MASK">
+  <UnlitMaterial><PixelTexture containerField="emissiveTexture" image="1 1 3 0x0000ff"/></UnlitMaterial>
+  <PixelTexture image="2 1 4 0xff0000ff 0x00ff0000" repeatS="false" repeatT="false">
+    <TextureProperties magnificationFilter="NEAREST_PIXEL" minificationFilter="NEAREST_PIXEL"/>
+  </PixelTexture>
+  {transform}
+  <PointProperties attenuation="0 1 0" pointSizeScaleFactor="80" pointSizeMaxValue="20"/>
+</Appearance><PointSet><Coordinate point="-0.8 0 5 1.6 0 0"/></PointSet></Shape>
+</Scene></X3D>''')
+        render_gl(renderer, scene, output, '-w', '96', '-H', '96')
+        width, height, data = screenshot_pixels(output)
+        assert width == height == 96
+        red = [0, 0]
+        for y in range(height):
+            for x in range(width):
+                offset = (y * width + x) * 3
+                r, g, b = data[offset:offset + 3]
+                assert g == b == 0, (label, x, y, r, g, b)
+                if r > 240:
+                    red[x >= 48] += 1
+        assert red[0] >= 3 * red[1] and red[1] > 8, (label, red)
+        for x in (nearX, farX):
+            assert data[(48 * width + x) * 3] > 240, (label, x, red)
+    print('positional GL lighting: Phong and PBR point, radius, attenuation, spot, nonuniform transforms, mirrored maps and point sprites OK')

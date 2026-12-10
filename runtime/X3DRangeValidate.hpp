@@ -9,6 +9,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/SpotLight.hpp"
+#include "x3d/nodes/PointProperties.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
 #include "x3d/nodes/TextureProjectorParallel.hpp"
@@ -104,6 +105,12 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
         add(node, "fieldOfView", "VIEWPOINT_FIELD_OF_VIEW", "expected an angle between zero and pi", out);
       break;
     }
+  }
+  if (const auto *point = dynamic_cast<const nodes::PointProperties *>(&node)) {
+    const auto &attenuation = point->getAttenuation();
+    if (!(attenuation.x >= 0.0f && attenuation.y >= 0.0f && attenuation.z >= 0.0f) ||
+        !std::isfinite(attenuation.x) || !std::isfinite(attenuation.y) || !std::isfinite(attenuation.z))
+      add(node, "attenuation", "POINT_ATTENUATION", "expected nonnegative finite attenuation coefficients", out);
   }
   if (const auto *spot = dynamic_cast<const nodes::SpotLight *>(&node)) {
     // §17.4.3 uses an exact half-pi bound in the initial angle unit. Generated
