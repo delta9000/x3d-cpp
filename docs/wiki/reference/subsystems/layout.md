@@ -46,6 +46,10 @@ the node's depth; an orthographic camera's from its widened `fieldOfView` box.
 ProximitySensor, VisibilitySensor, TransformSensor and LOD under a layout measure the
 viewer in the same screen-relative frame (`X3DExecutionContext::frameOf`).
 
+Layout validates authored fields and uses the active projection to anchor
+placements. For nested WORLD units, each size and offset axis inherits the
+nearest explicit unit on that field and axis, with FRACTION as the fallback.
+
 ## Key files
 
 | File | Role |

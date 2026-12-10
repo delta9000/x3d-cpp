@@ -29,6 +29,10 @@ The scene graph subsystem owns the parsed world, its structural indices and cycl
 
 The subsystem does not own the event cascade, route propagation, or per-tick behavioral semantics — those live in [Execution context](execution-context.md).
 
+StaticGroup freezes its child assignment boundary for direct writes and routed
+events, including batches and writes that reach the group through a PROTO
+peer.
+
 ## Key files
 
 | File / directory | Role |

@@ -45,6 +45,10 @@ is in `x3d/physics.hpp` (`sdk::JoltBackend`, `sdk::JoltOptions`,
 `sdk::InteractionTargets` is the result of the pick-based query described in
 [Host-owned navigation](system-pointing.md#host-owned-navigation).
 
+An execution session can resume pending EXTERNPROTO attachments during ticks,
+including instances inside active PROTOs and mounted Inlines. The C facade
+exposes deferred loading alongside the resource callback.
+
 ## Resource interfaces
 
 Applications supply resource policy through these interfaces:

@@ -5382,7 +5382,7 @@
   kind: interpretation
   fields: [LOD.forceTransitions]
   summary: "After initial activation, a forced LOD visits intervening levels one at a time on successive SDK ticks, including after a discontinuous Viewpoint bind."
-  note: "X_ITE also advances one child at a time (https://github.com/create3000/x_ite/blob/main/src/x_ite/Components/Navigation/LOD.js#L108-L138). Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
+  note: "Forced transitions advance one child at a time. Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
 
 - id: URL-AUTOREFRESH-LINKS
   nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]
@@ -6271,7 +6271,7 @@
   status: closed
   kind: interpretation
   summary: "TextureTransform3D follows the numbered sequence of translation, rotation and non-uniform scaling."
-  note: "The later rotation-field paragraph in §33.4.6 places rotation after scaling. The numbered sequence agrees with the explicit 2D matrix in §18.4.10, including the signs of the two centre offsets, and with the TextureTransform3D order documented by X_ITE. The SDK retains that reading. The C render feed regression checks a matrix with a nonzero centre, translation and rotation about S combined with unequal scale factors. The CPU reference case samples a blue texel that would be red if scaling preceded rotation."
+  note: "The later rotation-field paragraph in §33.4.6 places rotation after scaling. The numbered sequence agrees with the explicit 2D matrix in §18.4.10, including the signs of the two centre offsets. The SDK retains that reading. The C render feed regression checks a matrix with a nonzero centre, translation and rotation about S combined with unequal scale factors. The CPU reference case samples a blue texel that would be red if scaling preceded rotation."
 
 - id: TEX-SAMPLING-READINGS
   nodes: [TextureProperties, PixelTexture, ImageTexture, Appearance, Material]
@@ -6362,10 +6362,7 @@
     For a nested Layout, §36.4.1 describes WORLD as the parent's current world
     units. The SDK takes the nearest enclosing Layout's explicit unit for the same
     field and axis, then falls back to FRACTION. The published text leaves the
-    relation to content scale implicit. X_ITE's size and offset resolvers make
-    the same per-field, per-axis choice independently of scaleMode
-    ([Layout.js](https://github.com/create3000/x_ite/blob/main/src/x_ite/Components/Layout/Layout.js#L214-L250),
-    source blob e4fdb8bc2eaebc207cfa62ee5ad80a0e095c95a3). The world-nested pixel
+    relation to content scale implicit. The world-nested pixel
     model distinguishes this reading from using the parent's content scale.
     A LayoutGroup's content is clipped by its viewport. The group-unclipped
     pixel model covers content extending past the layout rectangle. Both readings

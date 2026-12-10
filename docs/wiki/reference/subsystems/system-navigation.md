@@ -30,6 +30,10 @@ The system also provides the `HeadPose` seam through which a CAVE consumer can i
 
 The parse-time range diagnostic walk also checks orthographic `fieldOfView` values as a four-value extent tuple. `OrthoViewpoint` retains its ClassicVRML-compatible `MFFloat` storage; `range_detail::orthoFieldOfView4()` provides a fixed `SFVec4f` view for valid tuples.
 
+Interactive Anchor dispatch consults URL candidates in authored order. The SDK
+can change worlds when it finds a compatible X3D document. Anchor destinations
+handled by the embedding application reach its Anchor callback.
+
 ## Key files
 
 | File | Role |

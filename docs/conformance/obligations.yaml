@@ -320,6 +320,11 @@
   status: gap
   summary: A conforming MPEG-4 interactive host needs the published capacity and resource minima.
   remaining: Run a separate Annex D acceptance configuration including its codec and restricted node behavior.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 MPEG-4 Interactive application claiming Annex D"
+    acceptance: "Exercise the advertised resource capacities, media decoding and restricted presentation modes on this configuration."
 
 - id: component-token-core
   source: 7.1.1@b0e7ea2291d2
@@ -682,6 +687,11 @@
   summary: A browser presents the specified graphical and audio characteristics for the profile, edition and components.
   evidence: [model:ShaderProgramSources.language, scene:Sound/ellipsoid-attenuation:audio.rms]
   remaining: Complete the resource, shader, rendering and sound rows for a named host.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 application with edition-qualified profile and component claims"
+    acceptance: "Render representative required graphical features and play required audio assets through the configured presentation backends."
 
 - id: browser-interaction-and-events
   source: 6.2.3/prose/5
@@ -780,6 +790,11 @@
   status: gap
   summary: A Networking configuration that supports URNs resolves the registered Web3D namespace.
   remaining: Add a host resolver for the namespace and verify real catalog entries. Table F.4 allows ignoring URNs for the Full profile.
+  sdk:
+    disposition: optional
+    owner: "Application resource integration maintainer"
+    configuration: "Networking host with optional Web3D URN support and a configured catalog"
+    acceptance: "Resolve representative entries in the registered Web3D namespace through the resource callback and exercise ordered fallback for an unknown name."
 
 - id: web3d-universal-media-resolution
   source: 9.2.1@51764a913e7f
@@ -787,6 +802,11 @@
   status: gap
   summary: A Networking configuration that supports URNs resolves Web3D Universal Media resources.
   remaining: Obtain an authoritative URN-to-resource mapping and exercise representative media through a configured host.
+  sdk:
+    disposition: optional
+    owner: "Application resource integration maintainer"
+    configuration: "Networking host with optional Web3D URN support and a configured catalog"
+    acceptance: "Resolve representative Universal Media assets using the authoritative catalog, then load the returned resources through the same configured host."
 
 - id: networking-relative-source-base
   source: 9.2.2/prose/1
@@ -5014,6 +5034,11 @@
   status: gap
   summary: The display title uses the first WorldInfo encountered in the parent scene ahead of any Inline title.
   remaining: Verify title selection and display in a host when the scene contains several WorldInfo nodes and a loaded child.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D browser with a world title display"
+    acceptance: "Load a scene with two WorldInfo nodes and an Inline with its own WorldInfo. Display the title of the first WorldInfo in the parent."
 
 - id: core-review-level-one-world-info
   source: 7.5/table-7.2/17
@@ -5721,6 +5746,11 @@
     - "native:HUD fixture: the render feed has two layers with their own cameras"
     - "native:Full profile: a 30-second PCM WAV clip plays through its final second"
   remaining: Verify complete scene presentation, media and navigation on the exact configuration claimed by each host.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 application with edition-qualified profile and component claims"
+    acceptance: "Navigate a running world and verify that presentation follows changes in viewpoint position and orientation while the scene and its media continue to advance."
 
 - id: concepts-generator-document-and-assets
   source: 4.2.2/prose/1
@@ -5749,6 +5779,11 @@
   evidence:
     - "native:x3d_native_host_contract"
   remaining: Verify the embedding contracts of the documented adapters as configured in their consumers.
+  sdk:
+    disposition: host
+    owner: "X3D application integrator"
+    configuration: "Application embedding an SDK session through a documented adapter"
+    acceptance: "Drive time and input from the application and check that the adapter presents the resulting scene and delivers its events."
 
 - id: concepts-scene-both-hierarchies
   source: 4.3.1/prose/1
@@ -7297,6 +7332,11 @@
   summary: "The host may interpret additional navigation parameters, including a destination frame."
   evidence: ["native:Interactive: Anchor binds in-scene viewpoints and hands other urls to the host"]
   remaining: "Verify that configured hosts receive and honor the options they implement."
+  sdk:
+    disposition: optional
+    owner: "X3D application integrator"
+    configuration: "Interactive browser with Anchor target and frame dispatch enabled"
+    acceptance: "Activate an Anchor with a destination frame and observe that the configured navigation surface receives the destination and parameters."
 
 - id: networking-anchor-world-fragment
   source: 9.4.1/prose/9
@@ -8337,6 +8377,11 @@
   summary: "Cube maps omit repeat fields and may use mipmaps and different kinds of 2D face source."
   evidence: ["native:refOf: ComposedCubeMapTexture surfaces six face refs (CMT-1)"]
   remaining: "Verify mip-level selection and dynamic source refresh for the supported texture properties."
+  sdk:
+    disposition: optional
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 CubeMapTexturing renderer with optional mipmapping enabled"
+    acceptance: "Vary the sampling footprint, verify the resulting mip-level selection, and refresh one dynamic face to verify its mip levels update."
 
 - id: cubemap-prose-face-format
   source: 34.2.2@660b127d6655
@@ -8377,6 +8422,11 @@
   summary: "Composed cube map URL faces use the 2D texture image formats."
   evidence: ["native:refOf: ComposedCubeMapTexture surfaces six face refs (CMT-1)"]
   remaining: "Verify decoded PNG and JPEG in cube faces across selected hosts and track the core format rules in Clause 18."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 CubeMapTexturing renderer with JPEG and PNG decoders"
+    acceptance: "Render a ComposedCubeMapTexture that uses both formats and sample the expected colors in the corresponding directions."
 
 - id: cubemap-prose-direction-vector
   source: 34.2.4/prose/1
@@ -8840,6 +8890,11 @@
   summary: "Background uses six oriented face textures with the specified viewing directions and top and bottom orientation."
   evidence: ["native:BackgroundDesc: Background *Url faces and transparency reach the seam"]
   remaining: "Verify all six faces with asymmetric images to distinguish the per-face UV orientation, including top and bottom."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 browser rendering bound Background panoramas"
+    acceptance: "Render six asymmetric images, one per face, and confirm each viewing direction and the top and bottom orientations."
 
 - id: environmental-prose-panorama-components
   source: 24.2.1/prose/12
@@ -8848,6 +8903,11 @@
   summary: "Panoramas support grayscale, grayscale-alpha, RGB and RGBA. Per-face alpha reveals the earlier layer or gradient beneath it."
   evidence: ["native:x3d_cpuraster_layer_compositing_test"]
   remaining: "Verify all four component interpretations and per-face alpha in both reference hosts."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 browser rendering bound Background panoramas"
+    acceptance: "Render grayscale, grayscale-alpha, RGB and RGBA faces over earlier layers or a gradient. Sample opaque and transparent locations."
 
 - id: environmental-prose-panorama-viewer
   source: 24.2.1/prose/13
@@ -8856,6 +8916,11 @@
   summary: "The panorama tracks viewing rotation and is independent of viewer translation."
   evidence: ["native:BackgroundDesc: identity, orientation and revision track the bound value"]
   remaining: "Exercise camera translation with different projections and sample rendered panorama changes."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 browser rendering bound Background panoramas"
+    acceptance: "Render the same panorama before and after changing viewer translation, rotation and projection. Translation leaves the background direction unchanged."
 
 - id: environmental-prose-panorama-environment
   source: 24.2.1/prose/14
@@ -8864,6 +8929,11 @@
   summary: "Backgrounds stay unlit and unaffected by global and local fog."
   evidence: ["model:ScopedFog.fog-background"]
   remaining: "Verify global fog and lights with image-backed as well as gradient-only backgrounds."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 browser rendering bound Background panoramas"
+    acceptance: "Compare image-backed and gradient-only backgrounds with global fog, local fog and lights enabled. The background colors remain independent of these effects."
 
 - id: environmental-prose-global-fog
   source: 24.2.2.2/prose/1
@@ -10825,6 +10895,11 @@
   summary: "ImageTexture requires JPEG and PNG image support."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Verify both file formats through Annex D's normal texture resource path and exercise file constraints."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the MPEG-4 Interactive profile with JPEG and PNG decoders"
+    acceptance: "Render a textured surface with each required encoding using the normal ImageTexture resource path. Verify the applicable profile image limits in this configuration."
 
 - id: mpeg4-prose-indexed-face-capacity
   source: D.5/table-D.3/18
@@ -10871,6 +10946,11 @@
   status: gap
   summary: "Material has binary transparency at a threshold of 0.5 and the stated emissive-only mode. Ambient intensity, shininess and specular color are optional."
   remaining: "Test threshold values immediately below and at 0.5 and verify exact shading for the emissive-only case."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 MPEG-4 Interactive renderer using the profile material rules"
+    acceptance: "Compare pixels with transparency immediately below and at 0.5. Verify the emitted color in the profile emissive-only case."
 
 - id: mpeg4-prose-metadata
   source: D.5/table-D.3/23
@@ -11327,6 +11407,11 @@
   summary: "ImageTexture support requires both JPEG and PNG decoding."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Exercise both encodings through host texture rendering under this profile."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the Interchange profile with JPEG and PNG decoders"
+    acceptance: "Render a textured surface with each required encoding using the normal ImageTexture resource path. Verify the applicable profile image limits in this configuration."
 
 - id: interchange-prose-pixel-texture
   source: B.5/table-B.3/35
@@ -11486,6 +11571,11 @@
   status: gap
   summary: "The profile uses binary transparency with a 0.5 threshold and an unlit emissive-only material mode. Ambient intensity, shininess and specular color are optional."
   remaining: "Verify threshold values and the emissive-only case using the profile's lighting model."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Interchange renderer using the profile material rules"
+    acceptance: "Compare pixels with transparency immediately below and at 0.5. Verify the emitted color in the profile emissive-only case."
 
 - id: interchange-prose-point-set
   source: B.5/table-B.3/36
@@ -11525,7 +11615,12 @@
   surface: host
   status: partial
   summary: "WorldInfo's info and title need no display support."
-  remaining: "Verify available information services and retained authored data."
+  remaining: "Check the optional display in a host that implements it. SDK access to WorldInfo fields is tracked in core-review-level-one-world-info."
+  sdk:
+    disposition: optional
+    owner: "X3D application integrator"
+    configuration: "X3D 4.0 Interchange application choosing to display WorldInfo"
+    acceptance: "Load authored title and info and verify the display uses the authored strings. The optional profile display can be absent."
 
 - id: interchange-prose-texture-stage-minimum
   source: B.5/table-B.3/28
@@ -11534,6 +11629,11 @@
   summary: "MultiTexture requires presentation of at least one texture stage even when more are authored."
   evidence: ["model:MultiTextureStages.stage-order"]
   remaining: "Exercise minimum presentation with one, two and additional texture stages."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the Interchange profile with MultiTexture rendering"
+    acceptance: "Render scenes with one, two and additional authored stages. Observe at least the first 1 supported stages when present, using different colors to identify their contributions."
 
 - id: interchange-prose-texture-transform-stages
   source: B.5/table-B.3/30
@@ -11851,6 +11951,11 @@
   summary: "ImageTexture support requires both JPEG and PNG decoding."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Exercise both encodings through host texture rendering under this profile."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the Interactive profile with JPEG and PNG decoders"
+    acceptance: "Render a textured surface with each required encoding using the normal ImageTexture resource path. Verify the applicable profile image limits in this configuration."
 
 - id: interactive-prose-pixel-texture
   source: C.5/table-C.3/46
@@ -12010,6 +12115,11 @@
   status: gap
   summary: "The profile uses binary transparency with a 0.5 threshold and an unlit emissive-only material mode. Ambient intensity, shininess and specular color are optional."
   remaining: "Verify threshold values and the emissive-only case using the profile's lighting model."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Interactive renderer using the profile material rules"
+    acceptance: "Compare pixels with transparency immediately below and at 0.5. Verify the emitted color in the profile emissive-only case."
 
 - id: interactive-prose-point-set
   source: C.5/table-C.3/49
@@ -12087,6 +12197,11 @@
   summary: "MultiTexture requires presentation of at least two texture stages even when more are authored."
   evidence: ["model:MultiTextureStages.stage-order"]
   remaining: "Exercise minimum presentation with one, two and additional texture stages."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the Interactive profile with MultiTexture rendering"
+    acceptance: "Render scenes with one, two and additional authored stages. Observe at least the first 2 supported stages when present, using different colors to identify their contributions."
 
 - id: interactive-prose-texture-transform-stages
   source: C.5/table-C.3/41
@@ -12404,6 +12519,11 @@
   summary: "ImageTexture support requires both JPEG and PNG decoding."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Exercise both encodings through host texture rendering under this profile."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the CADInterchange profile with JPEG and PNG decoders"
+    acceptance: "Render a textured surface with each required encoding using the normal ImageTexture resource path. Verify the applicable profile image limits in this configuration."
 
 - id: cadinterchange-prose-pixel-texture
   source: H.5/table-H.3/41
@@ -12507,6 +12627,11 @@
   summary: "MultiTexture requires presentation of at least one texture stage even when more are authored."
   evidence: ["model:MultiTextureStages.stage-order"]
   remaining: "Exercise minimum presentation with one, two and additional texture stages."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 application claiming the CADInterchange profile with MultiTexture rendering"
+    acceptance: "Render scenes with one, two and additional authored stages. Observe at least the first 1 supported stages when present, using different colors to identify their contributions."
 
 - id: cadinterchange-prose-multitexture-coordinate
   source: H.5/table-H.3/36
@@ -12934,6 +13059,11 @@
   summary: "ImageTexture file rule: JPEG ([JPEG]) and PNG ([I15948]) format. Restrictions as for PixelTexture. Browser requirement: JPEG ([JPEG]) and PNG ([I15948]) format. Support as for PixelTexture."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Immersive application with JPEG and PNG decoders"
+    acceptance: "Decode both formats from authored ImageTexture URLs, check the applicable limits on the decoded images and verify the resulting pixels and alpha."
 
 - id: immersive-prose-indexed-face-file
   source: E.5/table-E.3/28
@@ -13032,6 +13162,11 @@
   summary: "MultiTexture has no extra file restriction. Browser requirement: At least two textures displayed per node with any number specified. Full support."
   evidence: ["model:MultiTextureStages.stage-order"]
   remaining: "Exercise the stated number of visible textures, including when more stages are authored."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Immersive renderer with multistage textures"
+    acceptance: "Render a surface with the required 2 stages and then with additional stages. Use distinct texels and a noncommutative combine mode to observe the minimum stages in authored order."
 
 - id: immersive-prose-multitexturecoordinate
   source: E.5/table-E.3/50
@@ -13819,6 +13954,11 @@
   summary: "ImageTexture has the same file limit and browser capacity: JPEG ([JPEG]) and PNG (ISO/IEC 15948) format."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 MedicalInterchange application with JPEG and PNG decoders"
+    acceptance: "Decode both formats from authored ImageTexture URLs, check the applicable limits on the decoded images and verify the resulting pixels and alpha."
 
 - id: medicalinterchange-prose-imagetexture3d
   source: M.5/table-M.3/36
@@ -13898,6 +14038,11 @@
   status: gap
   summary: "IsoSurfaceVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
   remaining: "Verify capacity and rendering of isosurfaces with the stated dimensions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 MedicalInterchange application with volume rendering and a 512-voxel capacity per axis"
+    acceptance: "Render IsoSurfaceVolumeData with a 512 by 512 by 512 input and sample a known isovalue crossing. Confirm the backend handles all three source axes at the stated capacity."
 
 - id: medicalinterchange-prose-lineset
   source: M.5/table-M.3/47
@@ -13923,6 +14068,11 @@
   summary: "MultiTexture has no extra file restriction. Browser requirement: At least one texture displayed per node with any number specified.Full support."
   evidence: ["model:MultiTextureStages.stage-order"]
   remaining: "Exercise the stated number of visible textures, including when more stages are authored."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 MedicalInterchange renderer with multistage textures"
+    acceptance: "Render a surface with the required 1 stages and then with additional stages. Use distinct texels and a noncommutative combine mode to observe the minimum stages in authored order."
 
 - id: medicalinterchange-prose-multitexturecoordinate
   source: M.5/table-M.3/57
@@ -14009,6 +14159,11 @@
   status: gap
   summary: "SegmentedVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
   remaining: "Verify capacity and rendering of segmented volumes with the stated dimensions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 MedicalInterchange application with volume rendering and a 512-voxel capacity per axis"
+    acceptance: "Render SegmentedVolumeData with a 512 by 512 by 512 input and sample distinct enabled segment colors. Confirm the backend handles all three source axes at the stated capacity."
 
 - id: medicalinterchange-prose-shadedvolumestyle
   source: M.5/table-M.3/76
@@ -14102,6 +14257,11 @@
   status: gap
   summary: "VolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
   remaining: "Verify capacity and rendering of a volume with the stated dimensions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 MedicalInterchange application with volume rendering and a 512-voxel capacity per axis"
+    acceptance: "Render VolumeData with a 512 by 512 by 512 input and sample the expected opacity transition. Confirm the backend handles all three source axes at the stated capacity."
 
 - id: medicalinterchange-prose-required-nodes
   source: M.5/table-M.3/2
@@ -15232,6 +15392,11 @@
   summary: "ImageTexture file rule: JPEG ([JPEG]) and PNG ([I15948]) format. Restrictions as for PixelTexture. Browser requirement: JPEG ([JPEG]) and PNG ([I15948]) format. Support as for PixelTexture."
   evidence: ["native:glb: readImage embeds PNG and JPEG files and falls back to the url"]
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Full application with JPEG and PNG decoders"
+    acceptance: "Decode both formats from authored ImageTexture URLs, check the applicable limits on the decoded images and verify the resulting pixels and alpha."
 
 - id: full-prose-indexed-face-file
   source: F.5/table-F.3/91
@@ -15304,6 +15469,11 @@
   status: gap
   summary: "IsoSurfaceVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
   remaining: "Verify capacity and rendering of isosurfaces with the stated dimensions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Full application with volume rendering and a 512-voxel capacity per axis"
+    acceptance: "Render IsoSurfaceVolumeData with a 512 by 512 by 512 input and sample a known isovalue crossing. Confirm the backend handles all three source axes at the stated capacity."
 
 - id: full-prose-layerset
   source: F.5/table-F.3/103
@@ -15343,6 +15513,11 @@
   summary: "MultiTexture has no extra file restriction. Browser requirement: At least two textures displayed per node with any number specified. Full support."
   evidence: ["model:MultiTextureStages.stage-order"]
   remaining: "Exercise the stated number of visible textures, including when more stages are authored."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Full renderer with multistage textures"
+    acceptance: "Render a surface with the required 2 stages and then with additional stages. Use distinct texels and a noncommutative combine mode to observe the minimum stages in authored order."
 
 - id: full-prose-multitexturecoordinate
   source: F.5/table-F.3/125
@@ -15490,6 +15665,11 @@
   status: gap
   summary: "SegmentedVolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
   remaining: "Verify capacity and rendering of segmented volumes with the stated dimensions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Full application with volume rendering and a 512-voxel capacity per axis"
+    acceptance: "Render SegmentedVolumeData with a 512 by 512 by 512 input and sample distinct enabled segment colors. Confirm the backend handles all three source axes at the stated capacity."
 
 - id: full-prose-stringsensor
   source: F.5/table-F.3/197
@@ -15641,6 +15821,11 @@
   status: gap
   summary: "VolumeData file rule: Minimum dimensions: 512 width, 512 height, 512 depth. Browser requirement: Full support."
   remaining: "Verify capacity and rendering of a volume with the stated dimensions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 Full application with volume rendering and a 512-voxel capacity per axis"
+    acceptance: "Render VolumeData with a 512 by 512 by 512 input and sample the expected opacity transition. Confirm the backend handles all three source axes at the stated capacity."
 
 - id: full-prose-required-nodes
   source: F.5/table-F.3/2
@@ -18486,6 +18671,11 @@
   summary: "A 3D texture carrying vectors uses red for X, green for Y and blue for Z. Alpha is ignored and insufficient channel counts fall back to the node default."
   evidence: ["native:Volume: a luminance texture falls back to the implicit normal"]
   remaining: "Verify individual channel mappings and ignored alpha explicitly."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Pass independent red, green and blue vectors and vary alpha. Sample the renderer\u2019s axis mapping and verify the fallback when there are too few channels."
 
 - id: volume-prose-implicit-normals
   source: 41.2.2.2.2/prose/6
@@ -18495,6 +18685,11 @@
   summary: "Implicit normals are normalized scalar gradients. For BoundaryEnhancement, Cartoon, EdgeEnhancement, Shaded, SilhouetteEnhancement and ToneMapped, missing normals are generated, and differing texture sizes may be interpolated or averaged."
   evidence: ["native:Volume: a luminance texture falls back to the implicit normal"]
   remaining: "Test the gradient and texture size rules independently on each affected style."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Render an analytic scalar gradient through each affected style with missing normals and with a differently sized normal texture. Check gradient normalization and the result of resampling."
 
 - id: volume-prose-voxel-capacity
   source: 41.2.4.1/prose/1
@@ -18503,6 +18698,11 @@
   status: gap
   summary: "The browser supports at least 256 by 256 by 256 voxels and accepts volume source sizes that are not powers of two. Padding, data reduction and hardware acceleration are implementation choices."
   remaining: "Exercise the minimum capacity, non-power-of-two URL assets and each supported source format."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 VolumeRendering application with volume upload and sampling"
+    acceptance: "Load and render at least 256 voxels on each axis, including a non-power-of-two input. Verify sampled values and dimensions for each configured source format."
 
 - id: volume-prose-volume-structure
   source: 41.2.3.3/prose/1
@@ -18545,6 +18745,11 @@
   summary: "BlendedVolumeStyle applies its second style to a secondary voxel volume, then adds weighted color and opacity with clamping. Both weights can be constant, either volume alpha, complements or a transfer table lookup."
   evidence: ["native:Volume: BlendedVolumeStyle mixes a second volume by its weights"]
   remaining: "Test every weight function and the missing second volume and transfer table rules."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Render paired scalar volumes against each weight mode, including complements and transfer lookups. Exercise missing secondary inputs."
 
 - id: volume-prose-boundary
   source: 41.4.2/prose/1
@@ -18553,6 +18758,11 @@
   summary: "BoundaryEnhancement scales opacity by retained opacity plus a gradient-dependent boundary factor raised to the opacity factor."
   evidence: ["native:Volume: BoundaryEnhancement scales opacity by the local gradient"]
   remaining: "Verify gradient normalization, exponents and input opacity across gradients and constant regions."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Sample opacity on a constant region and at a known gradient. Vary retained opacity, boundary opacity and the exponent independently."
 
 - id: volume-prose-cartoon
   source: 41.4.3/prose/4
@@ -18562,6 +18772,11 @@
   summary: "CartoonVolumeStyle rejects backfacing samples and selects discrete color bands from the view-normal angle. The band endpoints use the authored colors and the single-band case uses the orthogonal color."
   evidence: ["native:Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V"]
   remaining: "Exercise exact angular boundaries, endpoints, backfaces and color space interpolation."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Compare colors at band endpoints and boundaries, the single-band case and a backface."
 
 - id: volume-prose-composition
   source: 41.4.4/prose/3
@@ -18578,6 +18793,11 @@
   summary: "EdgeEnhancement retains color if the absolute view-normal dot product reaches the cosine threshold. Otherwise it blends edge color according to that dot product and retains opacity."
   evidence: ["native:Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V"]
   remaining: "Verify the cutoff boundary and exact color and opacity in both reference backends."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Sample pixels on both sides of the view-normal cutoff. Check edge color blending and preservation of opacity."
 
 - id: volume-prose-iso-values
   source: 41.4.6/prose/4
@@ -18605,6 +18825,11 @@
   summary: "The default OpacityMap transfer is a 256 by 1 alpha ramp from transparent to opaque."
   evidence: ["native:Volume: a NULL renderStyle is the default OpacityMap"]
   remaining: "Probe the exact ramp values and alpha-only output representation."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Sample the endpoints and interior steps of the 256-sample alpha ramp. Check its alpha-only output."
 
 - id: volume-prose-transfer-tables
   source: 41.4.7/table-41.5/2
@@ -18613,6 +18838,11 @@
   summary: "Lookup uses voxel channels in S, T, R and Q order, with excess input channels ignored and missing inputs zero. Output luminance replicates to RGB and absent alpha is one."
   evidence: ["native:Volume: OpacityMap looks the voxel up in its transfer function"]
   remaining: "Verify all lookup and output channel combinations, especially independent three-axis transfer coordinates."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Use separate source channels and authored transfer textures to exercise S, T, R and Q lookup. Verify luminance expansion and missing alpha."
 
 - id: volume-prose-projection
   source: 41.4.8/prose/2
@@ -18621,6 +18851,11 @@
   summary: "Projection chooses maximum, minimum or average voxel intensity along rays. A nonzero threshold selects the first qualifying local extremum for MAX or MIN, while AVERAGE ignores the threshold. Intensity averages color components and alpha is carried through."
   evidence: ["native:Volume: ProjectionVolumeStyle MAX, MIN, AVERAGE and LMIP", "native:Volume: LMIP stops at the first local maximum above the threshold"]
   remaining: "Verify exact thresholds, MIN with a local extremum, RGB averaging and alpha."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Compare MAX, MIN and AVERAGE against an asymmetric input ray. Exercise exact threshold crossings, local extrema, RGB intensity averaging and carried alpha."
 
 - id: volume-prose-segment-data
   source: 41.4.9/prose/3
@@ -18647,6 +18882,11 @@
   summary: "Shadows require both lighting and shadows to be enabled. The phase function selects no scattering or Henyey-Greenstein, with Henyey-Greenstein as fallback for unsupported names."
   evidence: ["native:Volume: Shaded shadows darken voxels behind opaque ones"]
   remaining: "Verify phase-function dispatch and light-disabled shadows at the required support levels."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Toggle lighting and shadows separately and observe the specified phase-function behavior and fallback at the claimed level."
 
 - id: volume-prose-silhouette
   source: 41.4.11/prose/2
@@ -18656,6 +18896,11 @@
   summary: "SilhouetteEnhancement scales the input opacity by retained opacity plus a boundary term controlled by the absolute view-normal dot product and sharpness exponent."
   evidence: ["native:Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V"]
   remaining: "Exercise the threshold interpretation and strong and weak silhouette cases."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Use known view-normal angles to compare weak and strong silhouettes, including exponent and retained-opacity effects."
 
 - id: volume-prose-tone
   source: 41.4.12/prose/2
@@ -18664,6 +18909,11 @@
   summary: "ToneMappedVolumeStyle sums warm and cool blends using the light-normal angle and keeps the voxel opacity while replacing its color."
   evidence: ["native:Volume: ToneMapped blends warm and cool by the light angle"]
   remaining: "Verify multiple lights and keep opacity with an authored normal field."
+  sdk:
+    disposition: host
+    owner: "Renderer integration maintainer"
+    configuration: "X3D 4.0 renderer claiming the VolumeRendering level for the named style"
+    acceptance: "Compare warm and cool terms from multiple lights with a supplied normal and check that rendering preserves the voxel opacity."
 
 - id: volume-prose-volume-data
   source: 41.4.13/prose/2

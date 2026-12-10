@@ -8,6 +8,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Resume deferred EXTERNPROTO instances during session ticks, including instances
+  in mounted Inline content and active PROTO bodies. Enable deferred loading
+  through the C API.
+- Resolve Inline, Anchor, GeoLOD, GeoMetadata and MovieTexture resources through
+  ordered URL candidates. Skip incompatible candidate worlds and preserve the
+  source document base for movie playback.
+- Extract shaped Text runs and separate shape and atlas coordinates. Use the
+  active projection for Layout anchoring and validate live text and layout values.
+- Export selected 3D texture streams and 2D fallbacks with their mappings,
+  transforms and packed texels. Enforce StaticGroup assignment boundaries across
+  direct writes, event routes and PROTO peers.
+- Extract attenuated point sizes and render textured point sprites in the CPU
+  reference consumer. Apply light-frame attenuation and correct fog depth and
+  mirrored tangent frames.
+
 - Check PNG channels and opacity on ordinary textures and cube faces.
   Check inline and external ProgramShader stages and invalid-shader fallback
   against rendered pixels. The requirements report reads escaped section
