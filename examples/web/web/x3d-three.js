@@ -99,6 +99,8 @@ export class X3DThreeView {
     let g = this.geoms.get(key);
     if (!g) {
       const m = this.browser.itemMesh(id, deformed), geo = new THREE.BufferGeometry();
+      // A particle item carries an empty mesh; its state is x3d_session_item_particles.
+      if (!m.positions) m.positions = new Float32Array(0);
       geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
       if (m.normals) geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
       if (m.texcoords) geo.setAttribute('uv', new THREE.BufferAttribute(m.texcoords, 2));
@@ -146,8 +148,8 @@ export class X3DThreeView {
       material.emissive.setRGB(...m.emissive);
       material.specular.setRGB(...(m.model === C.X3D_MATERIAL_PHYSICAL ? [0.04, 0.04, 0.04] : m.specular));
       material.shininess = m.model === C.X3D_MATERIAL_PHYSICAL ? Math.max(1, (1 - m.roughness) * 128) : Math.max(1, m.shininess * 128);
-      material.side = !obj.userData.solid || m.doubleSided ? THREE.DoubleSide : obj.userData.ccw ? THREE.FrontSide : THREE.BackSide;
     }
+    if (obj.isMesh) material.side = !obj.userData.solid || m.doubleSided ? THREE.DoubleSide : obj.userData.ccw ? THREE.FrontSide : THREE.BackSide;
     const tex = m.textures.find(t => t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_DIFFUSE);
     const map = tex ? this._texture(tex) : null;
     if (material.map !== map) { material.map = map; material.needsUpdate = true; }
