@@ -315,6 +315,8 @@ private:
     {% if field.has_member %}
     {% if field.has_default %}
     {{ field.cpp_type }} {{ field.cpp_ident }}{ {{ field.default_init_expr }} };
+    {% elif field.type_default_expr %}
+    {{ field.cpp_type }} {{ field.cpp_ident }}{ {{ field.type_default_expr }} };
     {% else %}
     {{ field.cpp_type }} {{ field.cpp_ident }}{};
     {% endif %}

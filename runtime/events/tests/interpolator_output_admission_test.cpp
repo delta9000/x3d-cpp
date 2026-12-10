@@ -287,7 +287,7 @@ TEST_CASE("registered nonlinear interpolators admit coherent repeated outputs") 
   }
   SUBCASE("NurbsOrientationInterpolator") {
     singleOutput<NurbsOrientationInterpolator>([](auto &n) { initialize(n); },
-        SFRotation{0, 0, 0, 0}, tangentRotation(.5f), tangentRotation(1.5f));
+        SFRotation{0, 0, 1, 0}, tangentRotation(.5f), tangentRotation(1.5f));
   }
 }
 
@@ -344,7 +344,7 @@ TEST_CASE("rejected interpolator evaluations leave same-tick output admission av
       auto cp = std::make_shared<Coordinate>();
       cp->setPoint({{1, 1, 1}, {1, 1, 1}, {1, 1, 1}});
       n.setControlPoint(cp);
-    }, SFRotation{0, 0, 0, 0}, tangentRotation(.5f), tangentRotation(1.5f));
+    }, SFRotation{0, 0, 1, 0}, tangentRotation(.5f), tangentRotation(1.5f));
   }
   SUBCASE("NurbsSurfaceInterpolator incomplete control net") {
     NurbsSurfaceInterpolator node;
