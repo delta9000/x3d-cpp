@@ -339,8 +339,11 @@ TEST_CASE("X3D 4.0 projector signatures and component levels match Table 42.2") 
       std::pair{"shadowIntensity", Type::SFFloat}, std::pair{"texture", Type::SFNode},
   };
   constexpr x3d::core::X3DVersion edition{4, 0};
-  for (const auto &[name, level] : {std::pair{"TextureProjector", 1},
+  for (const auto &unboundPair : {std::pair{"TextureProjector", 1},
                                     std::pair{"TextureProjectorParallel", 2}}) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &name = unboundPair.first;
+    const auto &level = unboundPair.second;
     CAPTURE(name);
     auto s = session(std::string("<") + name + " DEF='Projector'/>", {}, "4.0");
     const auto node = s->scene().resolve("Projector");

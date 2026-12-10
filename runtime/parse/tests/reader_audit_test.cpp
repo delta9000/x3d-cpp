@@ -1103,7 +1103,10 @@ TEST_CASE("readers attach many children to one parent in order") {
 
   const std::pair<Encoding, const std::string *> inputs[] = {
       {Encoding::XML, &xml}, {Encoding::ClassicVRML, &vrml}, {Encoding::JSON, &json}};
-  for (const auto &[encoding, text] : inputs) {
+  for (const auto &unboundPair : inputs) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &encoding = unboundPair.first;
+    const auto &text = unboundPair.second;
     CAPTURE(static_cast<int>(encoding));
     const auto doc = codec::parseDocument(*text, encoding);
     auto group = as<Group>(doc.scene.resolve("G"));

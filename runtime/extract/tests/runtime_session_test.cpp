@@ -185,7 +185,10 @@ TEST_CASE("RuntimeSession hands off eight simultaneous authored lights for each 
   };
   constexpr std::array<std::string_view, 3> lightTypes = {
       "DirectionalLight", "PointLight", "SpotLight"};
-  for (const auto &[profile, positionalLights] : profiles) {
+  for (const auto &unboundPair : profiles) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &profile = unboundPair.profile;
+    const auto &positionalLights = unboundPair.positionalLights;
     CAPTURE(profile);
     std::string xml = "<X3D version='4.0' profile='" + std::string(profile) + "'><Scene><Group>";
     for (int i = 0; i < 8; ++i) {
@@ -1020,8 +1023,11 @@ TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile c
         Topology::Triangles, 3 * triangles);
     run(profile, "<IndexedTriangleSet index='" + chain + "'>" + threePoints + "</IndexedTriangleSet>",
         Topology::Triangles, 15000);
-    for (const auto &[type, countField] : {std::pair{"TriangleFanSet", "fanCount"},
+    for (const auto &unboundPair : {std::pair{"TriangleFanSet", "fanCount"},
                                            std::pair{"TriangleStripSet", "stripCount"}}) {
+      // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+      const auto &type = unboundPair.first;
+      const auto &countField = unboundPair.second;
       const auto name = std::string(type);
       CAPTURE(type);
       // Repeating the three fixed corners still defines complete triples.

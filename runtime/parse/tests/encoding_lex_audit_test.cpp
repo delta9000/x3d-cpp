@@ -313,7 +313,10 @@ TEST_CASE("JsonLite reports truncated and malformed containers") {
       {"{\"a\" 1}", "expected ':'"},
       {"[1,]", "unexpected character"},
   };
-  for (const auto &[text, why] : cases) {
+  for (const auto &unboundPair : cases) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &text = unboundPair.first;
+    const auto &why = unboundPair.second;
     CAPTURE(text);
     try {
       (void)x3d::json::parseComplete(text);

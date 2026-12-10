@@ -167,9 +167,14 @@ TEST_CASE("validate checks expanded SpotLight literals and IS values in their so
 
   CHECK(only(withSpot("45", "90", ""), Category::Range).empty());
   CHECK(only(withSpot("90", "30", "90"), Category::Range).empty());
-  for (const auto &[beam, defaultCutoff, cutoffOverride, expected] : {
+  for (const auto &unboundPair : {
            std::array<const char *, 4>{"91", "90", "", "beamWidth"},
            {"45", "0", "", "cutOffAngle"}, {"45", "90", "91", "cutOffAngle"}}) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &beam = std::get<0>(unboundPair);
+    const auto &defaultCutoff = std::get<1>(unboundPair);
+    const auto &cutoffOverride = std::get<2>(unboundPair);
+    const auto &expected = std::get<3>(unboundPair);
     CAPTURE(beam);
     CAPTURE(defaultCutoff);
     CAPTURE(cutoffOverride);
@@ -2430,7 +2435,10 @@ TEST_CASE("host prerequisites audit covers the published X3D 4.0 support levels"
   };
   REQUIRE(table.size() == 36);
   unsigned levels = 0;
-  for (const auto &[name, rows] : table) {
+  for (const auto &unboundPair : table) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &name = std::get<0>(unboundPair);
+    const auto &rows = std::get<1>(unboundPair);
     std::map<std::string, int> expected;
     for (std::size_t i = 0; i < rows.size(); ++i) {
       ++levels;
@@ -2549,7 +2557,10 @@ TEST_CASE("X3D 4.0 Shape declarations follow Table 12.4 node levels") {
       {3, "<FillProperties/>"}, {3, "<PointProperties/>"},
       {3, "<TwoSidedMaterial/>"}, {4, "<AcousticProperties/>"},
   }};
-  for (const auto &[minimum, children] : cases) {
+  for (const auto &unboundPair : cases) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &minimum = std::get<0>(unboundPair);
+    const auto &children = std::get<1>(unboundPair);
     CAPTURE(children);
     for (int offered = 1; offered <= 4; ++offered) {
       CAPTURE(offered);
@@ -4234,8 +4245,11 @@ TEST_CASE("validate counts authored triangles across complete groups and their r
   };
   for (const std::string_view profile : {"Interchange", "Interactive", "MedicalInterchange"}) {
     CAPTURE(profile);
-    for (const auto &[node, field] : {std::pair{"TriangleFanSet", "fanCount"},
+    for (const auto &unboundPair : {std::pair{"TriangleFanSet", "fanCount"},
                                        std::pair{"TriangleStripSet", "stripCount"}}) {
+      // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+      const auto &node = unboundPair.first;
+      const auto &field = unboundPair.second;
       const auto source = [&](const char *counts) {
         return "<" + std::string(node) + " " + field + "='" + counts + "'/>";
       };
