@@ -332,6 +332,7 @@ void testRouteAndImportExport() {
                           "DEF TS TimeSensor { cycleInterval 5 loop TRUE }\n"
                           "DEF XF Transform { }\n"
                           "ROUTE TS.fraction_changed TO XF.set_translation\n"
+                          "DEF InlineScene Inline { load FALSE }\n"
                           "IMPORT InlineScene.Clock AS RemoteClock\n"
                           "EXPORT XF AS PublicXF\n";
   ClassicVrmlReader reader;
@@ -365,6 +366,7 @@ TEST_CASE("import variants") {
   {
     const std::string src = "#X3D V4.0 utf8\n"
                             "PROFILE Interchange\n"
+                            "DEF Inl Inline { load FALSE }\n"
                             "IMPORT Inl.Imported AS Local\n";
     ClassicVrmlReader reader;
     runtime::X3DDocument doc = reader.readDocument(src);
@@ -379,6 +381,7 @@ TEST_CASE("import variants") {
   {
     const std::string src = "#X3D V4.0 utf8\n"
                             "PROFILE Interchange\n"
+                            "DEF Inl Inline { load FALSE }\n"
                             "IMPORT {\n"
                             "  AS Local\n"
                             "  importedDEF Imported\n"
@@ -391,8 +394,8 @@ TEST_CASE("import variants") {
               doc.scene.imports[0].inlineDEF == "Inl" &&
               doc.scene.imports[0].importedDEF == "Imported" &&
               doc.scene.imports[0].as == "Local"), "import: block form, keys reordered, same Import");
-    CHECK_MESSAGE((doc.scene.rootNodes.size() == 1 &&
-              static_cast<bool>(as<Group>(doc.scene.rootNodes[0]))), "import: statement after block IMPORT still reached (Group)");
+    CHECK_MESSAGE((doc.scene.rootNodes.size() == 2 &&
+              static_cast<bool>(as<Group>(doc.scene.rootNodes[1]))), "import: statement after block IMPORT still reached (Group)");
   }
 
   // 3. Block EXPORT form (sibling category present in the same corpus file).
@@ -416,6 +419,7 @@ TEST_CASE("import variants") {
   {
     const std::string src = "#X3D V4.0 utf8\n"
                             "PROFILE Interchange\n"
+                            "DEF Inl Inline { load FALSE }\n"
                             "IMPORT Inl.Imported { foo Bar { } }\n"
                             "Group { }\n";
     ClassicVrmlReader reader;
@@ -423,8 +427,8 @@ TEST_CASE("import variants") {
     CHECK_MESSAGE((doc.scene.imports.size() == 1 &&
               doc.scene.imports[0].inlineDEF == "Inl" &&
               doc.scene.imports[0].importedDEF == "Imported"), ("import: single-line + stray '{' body recovered (no throw)"));
-    CHECK_MESSAGE((doc.scene.rootNodes.size() == 1 &&
-              static_cast<bool>(as<Group>(doc.scene.rootNodes[0]))), "import: statement after recovered IMPORT still reached (Group)");
+    CHECK_MESSAGE((doc.scene.rootNodes.size() == 2 &&
+              static_cast<bool>(as<Group>(doc.scene.rootNodes[1]))), "import: statement after recovered IMPORT still reached (Group)");
   }
 
   // 5. Block form with an unknown key (forward-compat tolerance): the unknown
@@ -432,6 +436,7 @@ TEST_CASE("import variants") {
   {
     const std::string src = "#X3D V4.0 utf8\n"
                             "PROFILE Interchange\n"
+                            "DEF Inl Inline { load FALSE }\n"
                             "IMPORT {\n"
                             "  inlineDEF Inl\n"
                             "  futureKey somethingNew\n"
