@@ -1224,3 +1224,57 @@ TEST_CASE("C API key and pointer input rejects malformed values and ends StringS
   CHECK(x3d_session_string_key(session, X3D_STRING_KEY_TERMINATE) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
+
+TEST_CASE("C API exposes inherited keyboard fields and delivers input to one owner") {
+  const char xml[] = "<X3D profile='Immersive' version='4.0'><Scene>"
+                     "<StringSensor DEF='S'/><KeySensor DEF='K'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  const x3d_node *keys = nullptr, *words = nullptr;
+  REQUIRE(x3d_session_find_def(session, "K", &keys) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "S", &words) == X3D_OK);
+  const auto booleanField = [&](const x3d_node *node, const char *field) {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFBOOL);
+    const bool result = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(value);
+    return result;
+  };
+  for (const auto *node : {keys, words}) {
+    x3d_field_desc desc{};
+    REQUIRE(x3d_session_find_field(session, node, "description", &desc) == X3D_OK);
+    CHECK(desc.type == X3D_SFSTRING);
+    CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+    REQUIRE(x3d_session_find_field(session, node, "metadata", &desc) == X3D_OK);
+    CHECK(desc.type == X3D_SFNODE);
+    CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+    REQUIRE(x3d_session_find_field(session, node, "enabled", &desc) == X3D_OK);
+    CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+    REQUIRE(x3d_session_find_field(session, node, "isActive", &desc) == X3D_OK);
+    CHECK(desc.access == X3D_ACCESS_OUTPUT_ONLY);
+    CHECK(booleanField(node, "enabled"));
+    CHECK_FALSE(booleanField(node, "isActive"));
+  }
+  REQUIRE(x3d_session_key_character(session, "a", 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(booleanField(words, "isActive"));
+  CHECK_FALSE(booleanField(keys, "enabled"));
+  CHECK_FALSE(booleanField(keys, "isActive"));
+  const uint8_t enable = 1;
+  const x3d_value value{X3D_SFBOOL, 1, &enable};
+  REQUIRE(x3d_session_set_field(session, keys, "enabled", &value) == X3D_OK);
+  REQUIRE(x3d_session_key_character(session, "b", 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(booleanField(keys, "isActive"));
+  CHECK_FALSE(booleanField(words, "enabled"));
+  CHECK_FALSE(booleanField(words, "isActive"));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}

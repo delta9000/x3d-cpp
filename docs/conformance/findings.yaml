@@ -1098,7 +1098,7 @@
   severity: minor
   status: closed
   summary: Key-device exclusive-focus arbitration — enabling one sensor must send enabled=FALSE to the others — unimplemented.
-  note: "Enabling a KeySensor/StringSensor sends enabled FALSE to every other enabled key device sensor (§21.2 'only one key device sensor may be active at a time'), via a field-write listener (events_misc_test)."
+  note: "Enabling a KeySensor/StringSensor sends enabled FALSE to every other enabled key device sensor (§21.2 'only one key device sensor may be active at a time'), during keyboard ownership reconciliation (KEY-DEVICE-INITIAL-OWNERSHIP)."
 - id: KDS-7
   nodes: [StringSensor]
   clause: "21.4.2"
@@ -4874,8 +4874,8 @@
   status: fixed
   summary: "Enabling a key device sensor did not set isActive TRUE; 21.2 says enabling causes isActive to be set TRUE, before any key is typed."
   note: >-
-    KeyDeviceSensorSystem's enabled listener posts isActive TRUE on the enabled sensor and FALSE on one that
-    loses enabled while active. Tests: tests/scenes/KeyDeviceSensor/enabling-activates-before-typing.
+    KeyDeviceSensorSystem reconciles the accepted enable claims and posts isActive TRUE on the owner
+    and FALSE on the displaced sensor before delivering input. Tests: tests/scenes/KeyDeviceSensor/enabling-activates-before-typing.
 
 - id: NURBS-INTERP-KNOT-PARAMETER
   nodes: [NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator]
@@ -7924,3 +7924,21 @@
     distinct source. The check recognizes values already normalized
     by the runtime. Uninstantiated prototype declarations remain
     tracked in the source obligation.
+
+- id: KEY-DEVICE-INITIAL-OWNERSHIP
+  nodes: [KeySensor, StringSensor]
+  component: KeyDeviceSensor
+  clause: "21.2"
+  severity: major
+  status: fixed
+  summary: Initial keyboard events reach one enabled sensor.
+  note: >-
+    A scene with default-enabled KeySensor and StringSensor nodes
+    previously delivered the same key to both nodes. Section 21.2
+    requires exclusive activation and leaves simultaneous initial
+    defaults unordered. The SDK selects the first enabled attachment
+    in scene order and preserves explicit handoff. If several explicit
+    enables are accepted in the initial cascade, the last accepted
+    claim owns the next input. Tests exercise both node orders,
+    explicit handoff, default-enabled insertion, owner removal and
+    the same input path through the C binding.
