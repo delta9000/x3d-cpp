@@ -507,7 +507,9 @@ typedef struct x3d_texture_data {
    * drawn into it. 0 otherwise. */
   uint64_t target;
   /* MULTI stages, cube faces, or 3D slices. Sample a composed 3D volume
-   * with the parent texture's sampler. */
+   * with the parent texture's sampler. A ComposedTexture3D whose slices are
+   * all decoded also carries the composed volume in rgba (slices resampled
+   * nearest to the first slice's size). */
   size_t stage_count;
   const char *multi_mode;     /* MultiTexture mode of this stage; "" for a texture that is
                                * not a MultiTexture stage. */
@@ -544,6 +546,11 @@ typedef struct x3d_texture_data {
   const char *multi_function;
   float multi_color[3];
   float multi_alpha;
+  /* Channels in the source image (§18.2.1): 1 intensity, 2 intensity + alpha,
+   * 3 RGB, 4 RGBA; rgba is RGBA8 either way. 0 when there are no pixels or the
+   * decoder did not say. Volume rendering depends on it (§41.2.2.2.2: normal
+   * and gradient textures need three components). */
+  uint32_t components;
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */
