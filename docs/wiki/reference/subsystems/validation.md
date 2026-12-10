@@ -38,6 +38,12 @@ profile holds, sorted by name) are in `ProfileFit.cpp`, part of the
 authoring runtime library. `validate` is in `Validate.cpp`, part of the runtime
 library because the ROUTE check uses the scene bridge.
 
+The private implementation is split by responsibility. `ValidateProfile.cpp`
+checks profile capacities and authored field limits. `ValidateGeometry.cpp`
+checks indexed topology and attribute indices. `ValidateScene.cpp` checks
+scene hierarchy, PROTO scope and active lighting. `Validate.cpp` assembles
+diagnostics through the public `Validate.hpp` interface.
+
 ## Diagnostics
 
 Each `Diagnostic` has a category, a severity, a message and, for `proto` and

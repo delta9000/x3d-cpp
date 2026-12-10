@@ -5382,7 +5382,7 @@
   kind: interpretation
   fields: [LOD.forceTransitions]
   summary: "After initial activation, a forced LOD visits intervening levels one at a time on successive SDK ticks, including after a discontinuous Viewpoint bind."
-  note: "The SDK advances one child at a time. Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
+  note: "Forced transitions advance one child at a time. Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
 
 - id: URL-AUTOREFRESH-LINKS
   nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]
@@ -6362,8 +6362,7 @@
     For a nested Layout, §36.4.1 describes WORLD as the parent's current world
     units. The SDK takes the nearest enclosing Layout's explicit unit for the same
     field and axis, then falls back to FRACTION. The published text leaves the
-    relation to content scale implicit. The choice is made per field and per
-    axis, independently of scaleMode. The world-nested pixel
+    relation to content scale implicit. The world-nested pixel
     model distinguishes this reading from using the parent's content scale.
     A LayoutGroup's content is clipped by its viewport. The group-unclipped
     pixel model covers content extending past the layout rectangle. Both readings

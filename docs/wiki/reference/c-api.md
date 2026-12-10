@@ -44,6 +44,7 @@ Inline and EXTERNPROTO document and every PROTO expansion.
 | Field | Effect |
 |---|---|
 | `encoding`, `base_dir`, `resource_handler`, `resource_user` | Apply to memory loads, as in `x3d_doc_load_memory_with_resources`. A file load uses the file's own directory and the local file system. |
+| `defer_extern_protos` | Memory loads may accept a pending EXTERNPROTO and attach it on a subsequent session tick. Keep the load resource callback and its user data valid until the document is freed or its session is destroyed. The default reports `X3D_PENDING` from the load. |
 | `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
 | `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
 | `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. |
@@ -179,6 +180,12 @@ other url reaches `anchor_handler` during the tick with the authored urls,
 parameters, base url and description. The views last for the callback. The
 host loads the url after the tick returns.
 
+The optional `anchor_candidate_handler` takes precedence over
+`anchor_handler` and receives external URLs one at a time in authored order.
+For a candidate X3D document, use `x3d_session_check_anchor_world` to compare
+its profile and component requirements with the current session before accepting
+it. Local viewpoint fragments can still bind in the runtime.
+
 ### Render feed
 
 | Function | Behavior |
@@ -242,6 +249,12 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. Sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
 | `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |
+
+Use `x3d_mesh_texcoord_set3` to read the authored 3D coordinates for the
+selected stream. If that stream has no authored 3D coordinates,
+`x3d_material_volume_box_default` distinguishes the geometry-box default
+from `(s, t, 0)` on the selected 2D stream. Apply `texture3d_matrix` to
+the resulting coordinates.
 
 Draw each entry of the layer list with the items whose `x3d_item_info.layer`
 equals its ordinal, inside the item's `viewport`, clearing depth between

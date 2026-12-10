@@ -36,6 +36,11 @@ The subsystem handles the following operations.
 
 This mirrors the EXTERNPROTO expansion machinery in `runtime/X3DProtoExpand.hpp` and uses the `expandedSources` writer redirect.
 
+Inline tries URL candidates in authored order and skips loaded documents
+incompatible with the active scene capabilities. On replacement, the session
+handles departing bindables before retiring the old content. An EXTERNPROTO
+pending in a mounted Inline can resolve on a later tick.
+
 ## InlineGeometry (X3D 4.1)
 
 `expandInlines` also loads each InlineGeometry whose `load` is TRUE, through the

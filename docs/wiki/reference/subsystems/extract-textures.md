@@ -392,13 +392,19 @@ It has no payload fields or extraction path. All source enumerator values stay
 unchanged. Decoded image data crosses the `TextureResolver` seam as
 `TexturePixelResult`.
 
+The extracted volume texture identifies the selected 3D source or 2D fallback.
+It preserves coordinate mappings, per-stage transforms and packed texels.
+Consumers can distinguish pending, disabled and incompatible sources.
+
 ### Movie frame decoding
 
 `MovieDecoder` is a consumer-owned callback. The OpenGL example reads the
 source-media position from `MediaTimeSystem::movieFrameTime(movie)`, then calls
 `decodeMovieCandidates` with the authored URLs and a decoder bound to the
 texture's document base. The decoder returns a frame and, when available, the
-normal duration in seconds. The consumer passes a newly discovered duration to
+normal duration in seconds. Candidate resolution uses the texture source base
+and identifies the selected URL so the renderer can reuse its cached frame
+while that candidate is pending. The consumer passes a newly discovered duration to
 `reportMovieDuration` and uploads the frame. The shared media clock handles
 forward and reverse playback, looping, pauses, and the frozen frame after a stop.
 `x3d_plmpeg` provides MPEG-1 Systems and Video decoding when

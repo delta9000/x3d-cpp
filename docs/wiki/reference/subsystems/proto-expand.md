@@ -37,6 +37,11 @@ PROTO/EXTERNPROTO expansion is the post-parse pass that turns structural prototy
 
 The boundary owned by this subsystem is: from collected `Scene::protoInstances` (structural, reader-produced) to expanded primary nodes in the scene graph with `Scene::resolvedProtoRoutes`, `Scene::protoRedirects`, and `Scene::expandedSources` populated.
 
+A pending EXTERNPROTO can resume in an active PROTO body or a mounted Inline.
+The execution context retries pending attachments on subsequent ticks,
+validates the resolved interface and seeds authored fields before attaching
+the instance.
+
 ## Key files
 
 | File | Role |
