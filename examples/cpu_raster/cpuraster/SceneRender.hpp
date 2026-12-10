@@ -672,12 +672,18 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (mesh.topology == ex::Topology::Points) {
       // §12.4.8 PointProperties: scale + distance attenuation clamped to [min,max].
       const ex::PointPropertiesDesc &pp = it.material.point;
+      FragmentShader shader = linePointShader;
+      if (pp.sprite && !shader) {
+        auto material = it.material;
+        material.model = ex::MaterialModel::Unlit;
+        shader = makeUnlitShader(material, VertexColors::of(mesh), fog);
+      }
       raster.drawPoints(verts, mesh.indices, modelG, viewG, projG, linePointColor,
                         mesh.hasColors, pp.pointSizeScaleFactor,
                         glsl::vec3{pp.attenuation.x, pp.attenuation.y,
                                    pp.attenuation.z},
                         pp.pointSizeMinValue, pp.pointSizeMaxValue,
-                        linePointShader);
+                        shader, pp.sprite);
       return;
     }
 

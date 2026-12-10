@@ -2144,10 +2144,6 @@ int main(int argc, char **argv) {
   const GLint uUnlitFogRange = unlitProg ? glGetUniformLocation(unlitProg, "uFogVisibilityRange") : -1;
   const GLint uUnlitFogFrame = unlitProg ? glGetUniformLocation(unlitProg, "uEyeToFogDistance") : -1;
   // §12.4.8 PointProperties → gl_PointSize (unlit.vert).
-  const GLint uUnlitPointScale = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeScale") : -1;
-  const GLint uUnlitPointAtten = unlitProg ? glGetUniformLocation(unlitProg, "uPointAttenuation") : -1;
-  const GLint uUnlitPointMin   = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeMin") : -1;
-  const GLint uUnlitPointMax   = unlitProg ? glGetUniformLocation(unlitProg, "uPointSizeMax") : -1;
 
   // PBR program (lit.vert / pbr.frag)
   // Swap-test seam: --pbr-shader / X3D_POC_PBR_SHADER selects an alternate
@@ -3085,13 +3081,14 @@ int main(int argc, char **argv) {
               param ? static_cast<int>(std::min<std::size_t>(param->size(), 6)) : 0;
           glUniform3i(locInfo, t ? std::max(t->channel, 0) : 0,
                       generated ? static_cast<int>(t->texCoordGen.mode) + 1 : 0, count);
+          const auto tt = ex::makeTextureTransform3x3(t ? t->generatedTransform
+                                                         : ex::TextureTransform2DParams{});
+          glUniformMatrix3fv(loc("uMapTransform"), 1, GL_TRUE, tt.data()); // row-major
           if (!generated) return;
           std::array<float, 6> p{};
           std::copy_n(param->begin(), count, p.begin());
           glUniform3f(loc("uMapParamA"), p[0], p[1], p[2]);
           glUniform3f(loc("uMapParamB"), p[3], p[4], p[5]);
-          const std::array<float, 9> tt = ex::makeTextureTransform3x3(t->generatedTransform);
-          glUniformMatrix3fv(loc("uMapTransform"), 1, GL_TRUE, tt.data()); // row-major
         };
 
         // §18.4.3 MultiTexture (multitexture.glsl): bind each base-colour stage
@@ -3110,7 +3107,7 @@ int main(int argc, char **argv) {
             return t->source == ex::TextureRef::Source::Cube ||
                    t->source == ex::TextureRef::Source::Tex3D;
           });
-          if ((!mesh.hasTexcoords && !anyCube) || mesh.isGlyphMesh ||
+          if ((!mesh.hasTexcoords && !m.point.sprite && !anyCube) || mesh.isGlyphMesh ||
               !needsStageCombiner(stages))
             stages.clear();
           // Stages past gMaxStages are ignored.
@@ -3180,6 +3177,7 @@ int main(int argc, char **argv) {
         auto uploadTexGen = [&](GLuint program, const ex::RenderItem &item,
                                 const std::array<const ex::TextureRef *, kSlotMappings> &slots) {
           const ex::MaterialDesc &m = item.material;
+          glUniform1i(glGetUniformLocation(program, "uPointSprite"), m.point.sprite);
           const GLint locMode = glGetUniformLocation(program, "uTexCoordGenMode");
           if (locMode >= 0) glUniform1i(locMode, texCoordGenModeUniform(m));
           const std::array<float, 9> eyeToWorld = poc::eyeToWorld3(view);
@@ -3436,8 +3434,10 @@ int main(int argc, char **argv) {
                                   && (mat.model == ex::MaterialModel::Physical)
                                   && pbrProg;
           const bool wantPhong = !forceUnlit && !hasAuthor && !wantPbr && phongProg;
-          const auto uploadLitPointSize = [&](GLuint program) {
-            if (g.topology != ex::Topology::Points) return;
+          const auto uploadPointSize = [&](GLuint program) {
+            const bool isPoint = g.topology == ex::Topology::Points;
+            glUniform1i(glGetUniformLocation(program, "uIsPoint"), isPoint);
+            if (!isPoint) return;
             const auto set1 = [&](const char *name, float value) {
               const GLint loc = glGetUniformLocation(program, name);
               if (loc >= 0) glUniform1f(loc, value);
@@ -3469,18 +3469,12 @@ int main(int argc, char **argv) {
             glUniform1i(uUnlitHasColors, vertexColorMode(g));
             if (uUnlitAlphaMode >= 0) glUniform1i(uUnlitAlphaMode, static_cast<int>(mat.alphaMode));
             if (uUnlitAlphaCutoff >= 0) glUniform1f(uUnlitAlphaCutoff, mat.alphaCutoff);
-            // §12.4.8 PointProperties → gl_PointSize (unlit.vert).
-            if (uUnlitPointScale >= 0) glUniform1f(uUnlitPointScale, mat.point.pointSizeScaleFactor);
-            if (uUnlitPointAtten >= 0)
-              glUniform3f(uUnlitPointAtten, mat.point.attenuation.x,
-                          mat.point.attenuation.y, mat.point.attenuation.z);
-            if (uUnlitPointMin >= 0) glUniform1f(uUnlitPointMin, mat.point.pointSizeMinValue);
-            if (uUnlitPointMax >= 0) glUniform1f(uUnlitPointMax, mat.point.pointSizeMaxValue);
+            uploadPointSize(unlitProg);
             // A textured Appearance with no Material is Unlit with the image on the
             // Emissive slot (§12.2.5); also covers UnlitMaterial.emissiveTexture and
             // any Diffuse/BaseColor texture that lands on the unlit path. srgb=false:
             // raw passthrough to match unlit's no-gamma direct color output.
-            if (g.hasTexcoords && !g.isGlyphMesh) {
+            if ((g.hasTexcoords || mat.point.sprite) && !g.isGlyphMesh) {
               GLuint ut = resolveTexRef(
                   findTexSlot(mat, {ex::TextureRef::Slot::Emissive,
                                     ex::TextureRef::Slot::BaseColor,
@@ -3520,7 +3514,7 @@ int main(int argc, char **argv) {
             uploadEnvironment(phongProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uNormalMat, 1, GL_FALSE, nrm.data());
-            uploadLitPointSize(phongProg);
+            uploadPointSize(phongProg);
 
             // Material: diffuse(rgb)+alpha, emissive, ambient.
             glUniform4f(uDiffuse, c.r, c.g, c.b, c.a);
@@ -3567,7 +3561,7 @@ int main(int argc, char **argv) {
               bindTex(3, uSpecularTex, uHasSpecularTex, 0);
               bindTex(4, uOcclusionTex, uHasOcclusionTex, 0);
               bindAmbientShininess(0, 0);
-            } else if (g.hasTexcoords) {
+            } else if (g.hasTexcoords || mat.point.sprite) {
               if (uGlyphAtlas >= 0) glUniform1i(uGlyphAtlas, 0);
               // Unit 0: diffuse/base color — display space for Phong (ADR-0027):
               // uploaded as GL_RGBA so the driver does not decode it.
@@ -3624,7 +3618,7 @@ int main(int argc, char **argv) {
             uploadEnvironment(pbrProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uPbrNormalMat, 1, GL_FALSE, nrm.data());
-            uploadLitPointSize(pbrProg);
+            uploadPointSize(pbrProg);
 
             // PBR material params.
             const auto &ph = mat.physical;
@@ -3663,7 +3657,7 @@ int main(int argc, char **argv) {
             if (uUsdOpacityMode         >= 0) glUniform1i(uUsdOpacityMode, 0);
             if (uUsdOpacityThreshold    >= 0) glUniform1f(uUsdOpacityThreshold, mat.alphaCutoff);
 
-            if (g.hasTexcoords) {
+            if (g.hasTexcoords || mat.point.sprite) {
               // Unit 0: base color (sRGB; uploaded as GL_SRGB8_ALPHA8 so the
               // driver linearises on sample; pbr.frag reads the linearised value
               // directly — no double-decode).

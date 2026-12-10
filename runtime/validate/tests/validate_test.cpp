@@ -2512,6 +2512,50 @@ TEST_CASE("X3D 4.0 Sound levels use Table 16.3 nodes and prerequisites") {
   }
 }
 
+TEST_CASE("X3D 4.0 Shape declarations follow Table 12.4 node levels") {
+  const auto document = [](int level, std::string_view children) {
+    return sdk::parseDocument("<X3D version='4.0' profile='Core'><head><component name='Shape' level='" +
+        std::to_string(level) + "'/></head><Scene><Shape><Appearance>" +
+        std::string(children) + "</Appearance></Shape></Scene></X3D>");
+  };
+  const std::array<std::pair<int, const char *>, 8> cases{{
+      {1, "<UnlitMaterial/>"}, {1, "<Material/>"},
+      {2, "<LineProperties/>"}, {2, "<PhysicalMaterial/>"},
+      {3, "<FillProperties/>"}, {3, "<PointProperties/>"},
+      {3, "<TwoSidedMaterial/>"}, {4, "<AcousticProperties/>"},
+  }};
+  for (const auto &[minimum, children] : cases) {
+    CAPTURE(children);
+    for (int offered = 1; offered <= 4; ++offered) {
+      CAPTURE(offered);
+      const auto issues = only(document(offered, children), Category::ProfileExceeded);
+      if (offered < minimum) {
+        REQUIRE(issues.size() == 1);
+        CHECK(issues.front().message.find("Shape:" + std::to_string(minimum)) != std::string::npos);
+      } else {
+        CHECK(issues.empty());
+      }
+    }
+  }
+  for (int level = 1; level <= 4; ++level) {
+    const sdk::HostCapabilities host{
+        {{"Core", 1}, {"Rendering", 1}, {"Texturing", 1}, {"Grouping", 1}, {"Lighting", 3}, {"Shape", level}},
+        {}};
+    const auto missing = sdk::hostPrerequisiteShortfalls(host, {4, 0});
+    REQUIRE(missing);
+    const auto lighting = std::ranges::find_if(*missing, [](const auto &entry) {
+      return entry.claim.name == "Shape" && entry.prerequisite.name == "Lighting";
+    });
+    if (level == 1) {
+      CHECK(lighting == missing->end());
+    } else {
+      REQUIRE(lighting != missing->end());
+      CHECK(lighting->prerequisite.level == 4);
+      CHECK_FALSE(lighting->prerequisiteDefined);
+    }
+  }
+}
+
 TEST_CASE("X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites") {
   constexpr x3d::core::X3DVersion edition{4, 0};
   const auto document = [](int level, std::string_view version, std::string_view nodes) {
@@ -3635,6 +3679,40 @@ TEST_CASE("validate checks minimum line, fan and strip counts") {
                                          "TriangleFanSet.fanCount requires each count to be at least 3",
                                          "TriangleStripSet.stripCount requires each count to be at least 3"})
     CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == expected; }));
+}
+
+TEST_CASE("PointProperties validates nonnegative attenuation and size fields") {
+  const auto document = [](const std::string &fields) {
+    return sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>"
+        "<PointProperties " + fields + "/></Appearance><PointSet/></Shape></Scene></X3D>");
+  };
+  CHECK(only(document("attenuation='0 0 0' pointSizeMinValue='0' pointSizeMaxValue='0'"),
+             Category::Range).empty());
+  const auto issues = only(document("attenuation='1 -1 0' pointSizeScaleFactor='0.5' "
+                                    "pointSizeMinValue='-2' pointSizeMaxValue='-1'"), Category::Range);
+  REQUIRE(issues.size() == 4);
+  for (const std::string_view field : {"attenuation", "pointSizeScaleFactor",
+                                      "pointSizeMinValue", "pointSizeMaxValue"})
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
+      return issue.message.find(field) != std::string::npos;
+    }));
+}
+
+TEST_CASE("X3D 4.0 material and appearance values enforce their authored ranges") {
+  const auto invalid = [](const std::string &material, const std::string &fields,
+                          const std::string &appearance = "") {
+    return only(sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene><Shape>"
+        "<Appearance " + appearance + "><" + material + " " + fields + "/>"
+        "</Appearance><Box/></Shape></Scene></X3D>"), Category::Range);
+  };
+  CHECK(invalid("Material", "ambientIntensity='1.5' shininess='-1' transparency='1.5' "
+                            "diffuseColor='1.5 0 0' specularColor='0 1.5 0' emissiveColor='0 0 1.5'",
+                "alphaCutoff='1.5'").size() == 7);
+  CHECK(invalid("PhysicalMaterial", "metallic='1.5' roughness='-1' baseColor='1.5 0 0' "
+                                    "occlusionStrength='1.5' transparency='-1'").size() == 5);
+  CHECK(invalid("UnlitMaterial", "transparency='-1' emissiveColor='0 1.5 0'").size() == 2);
+  CHECK(invalid("Material", "ambientIntensity='1' shininess='0' transparency='1'",
+                "alphaCutoff='1'").empty());
 }
 
 TEST_CASE("validate rejects reversed PointProperties size limits") {

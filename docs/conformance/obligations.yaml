@@ -19373,9 +19373,30 @@
 - id: shape-prose-point-size
   source: 12.4.7/prose/4
   surface: host
-  status: gap
+  status: partial
   summary: "Point size scales nominal size with inverse distance attenuation and clamps to the configured range."
-  remaining: "Verify the equation across distance, size and boundary configurations."
+  finding: POINT-SIZE-RECIPROCAL
+  evidence:
+    - "native:x3d_cpuraster_linepoint_style_test"
+  remaining: Check the limits and nominal point size on additional hardware configurations.
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer with Shape level 3 and PointSet support
+    acceptance: Measure the point footprint in a fixed framebuffer at two eye distances, at both clamp limits, and with zero attenuation.
+
+- id: shape-prose-point-size-sdk
+  source: 12.4.7/prose/4
+  surface: runtime
+  status: verified
+  summary: The SDK carries the PointProperties coefficients, nominal scale and both size limits and validates their ranges.
+  finding: POINT-SIZE-RECIPROCAL
+  split_from: shape-prose-point-size
+  evidence:
+    - "native:PointProperties validates nonnegative attenuation and size fields"
+    - "native:x3d_cpuraster_linepoint_style_test"
+  sdk:
+    disposition: sdk
 
 - id: shape-prose-point-size-limits
   source: 12.4.7/prose/6
@@ -19389,9 +19410,29 @@
   source: 12.4.7/prose/7
   legacy: ["12.4.7@abdef767bf8c"]
   surface: host
-  status: gap
+  status: partial
   summary: "PointProperties and an Appearance texture make PointSet points use textured point sprites."
-  remaining: "Render multiple textured points while varying sizes, alpha and attenuation."
+  finding: POINT-SPRITE-COORDINATES
+  evidence:
+    - "native:x3d_cpuraster_linepoint_style_test"
+  remaining: Exercise texture types and stage combinations beyond the tested alpha-cutout PixelTexture.
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer with Shape level 3 and PointSet support
+    acceptance: Draw differently sized points with a two-color alpha-cutout texture and a mirrored texture transform. Check each footprint and compare the position of the visible texels.
+
+- id: shape-prose-point-sprites-sdk
+  source: 12.4.7/prose/7
+  surface: runtime
+  status: verified
+  summary: A visual PointSet with PointProperties carries the authored Appearance sprite texture, transform and alpha controls to the renderer.
+  finding: POINT-SPRITE-COORDINATES
+  split_from: shape-prose-point-sprites
+  evidence:
+    - "native:x3d_cpuraster_linepoint_style_test"
+  sdk:
+    disposition: sdk
 
 - id: shape-prose-deprecated-two-sided
   source: 12.4.9/prose/2

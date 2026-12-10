@@ -501,10 +501,11 @@ struct LinePropertiesDesc {
 };
 
 struct PointPropertiesDesc {
-  SFVec3f attenuation{1.0f, 0.0f, 0.0f}; // (A, B, C): size = A + B*d + C*d^2 after scale
+  SFVec3f attenuation{1.0f, 0.0f, 0.0f}; // (A, B, C): nominal size / (A + B*d + C*d^2)
   float pointSizeScaleFactor = 1.0f;
   float pointSizeMinValue = 1.0f;
   float pointSizeMaxValue = 1.0f;
+  bool sprite = false; // PointSet with PointProperties and an Appearance texture.
   bool operator==(const PointPropertiesDesc &) const = default;
 };
 

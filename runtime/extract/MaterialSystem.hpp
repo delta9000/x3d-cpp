@@ -297,7 +297,7 @@ inline std::string backMaterialIssue(const X3DNode *front, const X3DNode *back) 
 
 // Forward decl: materialOf fills MaterialDesc::textures via texturesOf (defined
 // below) so the two free functions can reference each other.
-inline std::vector<TextureRef> texturesOf(const X3DNode *appearance);
+inline std::vector<TextureRef> texturesOf(const X3DNode *appearance, bool pointSprite = false);
 
 // materialOf — resolve an Appearance node to a tagged MaterialDesc.
 //
@@ -307,7 +307,7 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 //   * PhysicalMaterial => Physical.
 //   * UnlitMaterial    => Unlit.
 // alphaMode/alphaCutoff are read off the Appearance regardless of material type.
-inline MaterialDesc materialOf(const X3DNode *appearance) {
+inline MaterialDesc materialOf(const X3DNode *appearance, const X3DNode *geometry = nullptr) {
   using matsys::alphaModeFromToken;
   using matsys::materialSlotTextures;
   MaterialDesc m;
@@ -344,6 +344,8 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
         geombounds::getField<float>(*lp, "linewidthScaleFactor", 0.0f);
   }
   if (auto pp = geombounds::getNode(*appearance, "pointProperties")) {
+    m.point.sprite = geometry && geometry->nodeTypeName() == "PointSet" &&
+                     geombounds::getNode(*appearance, "texture");
     m.point.attenuation =
         geombounds::getField<SFVec3f>(*pp, "attenuation", SFVec3f{1.0f, 0.0f, 0.0f});
     m.point.pointSizeScaleFactor =
@@ -426,7 +428,7 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
   };
   decodeMaterial(*material, m);
 
-  m.textures = texturesOf(appearance);
+  m.textures = texturesOf(appearance, m.point.sprite);
 
   // X3D v4 Appearance.backMaterial.
   if (backNode) {
@@ -485,7 +487,7 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
 //     the lighting equations mix into the colour: Material.diffuseTexture,
 //     PhysicalMaterial.baseTexture or UnlitMaterial.emissiveTexture. It is
 //     surfaced whenever that field is NULL, whatever the other slots hold.
-inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
+inline std::vector<TextureRef> texturesOf(const X3DNode *appearance, bool pointSprite) {
   using matsys::appendSlot;
   using matsys::materialSlotTextures;
   std::vector<TextureRef> out;
@@ -501,6 +503,13 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
     // A disabled texture still occupies the authored slot. A fallback is
     // selected only when that field is NULL (§12.2.5).
     mixedSlot = static_cast<bool>(geombounds::getNode(*material, mixedField));
+    if (mixedSlot && pointSprite) {
+      const auto primary = t == "PhysicalMaterial" ? TextureRef::Slot::BaseColor
+                         : t == "UnlitMaterial" ? TextureRef::Slot::Emissive
+                                                : TextureRef::Slot::Diffuse;
+      std::erase_if(out, [primary](const TextureRef &ref) { return ref.slot == primary; });
+      mixedSlot = false;
+    }
   }
 
   if (!mixedSlot)

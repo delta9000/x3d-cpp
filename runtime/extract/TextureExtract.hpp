@@ -664,8 +664,11 @@ inline void enrichTextureRefs(
     for (TextureRef &stage : refs[i].multiStages)
       enrich3DTransform(stage, refs[i].appearanceTexture);
     auto gen = texCoordGenOf(geom, &hasGen, refs[i].channel);
-    if (hasGen) {
-      refs[i].hasTexCoordGen = true;
+    const bool sprite = geom && geom->nodeTypeName() == "PointSet" && appearance &&
+        geombounds::getNode(*appearance, "pointProperties") &&
+        geombounds::getNode(*appearance, "texture");
+    if (hasGen || sprite) {
+      refs[i].hasTexCoordGen = hasGen;
       refs[i].texCoordGen = gen;
       const auto index = textureTransformIndex(transforms, refs[i].appearanceTexture,
                                                 refs[i].channel, refs[i].texCoordMapping);

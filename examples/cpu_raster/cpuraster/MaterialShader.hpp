@@ -439,6 +439,15 @@ inline glsl::vec4 multiArg2(const MaterialTextures::MultiStage &st,
 inline TextureSampleCoordinates
 textureCoordinates(const TextureCoordinates &source, const FragmentInput &f) {
   auto stageUv = f.texcoord, stageDx = f.dTexDx, stageDy = f.dTexDy;
+  if (f.pointSprite) {
+    const auto transform = [&](glsl::vec2 uv) {
+      const auto mapped = ex::applyTextureTransform(uv.x, uv.y, source.generatedTransform);
+      return glsl::vec2{mapped[0], mapped[1]};
+    };
+    stageUv = transform(f.texcoord);
+    return {stageUv, transform(f.texcoord + stageDx) - stageUv,
+                     transform(f.texcoord + stageDy) - stageUv};
+  }
   if (!f.texcoordSets.empty()) {
     auto index = std::min(static_cast<std::size_t>(std::max(source.channel, 0)),
                           f.texcoordSets.size() - 1);

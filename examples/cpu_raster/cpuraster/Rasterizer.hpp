@@ -49,6 +49,7 @@ struct FragmentInput {
   glsl::vec3 dPosEyeDx{0, 0, 0}, dPosEyeDy{0, 0, 0}; // dFdx/dFdy(vPosEye)
   glsl::vec2 dTexDx{0, 0}, dTexDy{0, 0};             // dFdx/dFdy(vTexCoord)
   bool frontFacing = true;       // gl_FrontFacing
+  bool pointSprite = false;      // texcoord addresses the point footprint
   bool hatch = false;            // FillProperties overlay at this window pixel
   // Eye-to-world direction transform of the draw: the rotation of the
   // inverse view matrix (§34 cube maps are fixed to the world axes, ADR-0108).
@@ -191,7 +192,7 @@ public:
   }
 
   // POINTS (GL_POINTS: one vertex each) — a depth-tested square splat.
-  // §12.4.8 PointProperties: size = (A + B·d + C·d²)·scale clamped to
+  // §12.4.7 PointProperties: size = scale / (A + B·d + C·d²) clamped to
   // [min,max], d = eye distance. Defaults (scale 1, atten (1,0,0), min=max=1)
   // give the historic single pixel.
   // Lines and points: Blend tests depth without writing it and blends their
@@ -204,7 +205,7 @@ public:
                   const glsl::mat4 &proj, glsl::vec4 baseColor, bool hasColors,
                   float pointSizeScale = 1.0f, glsl::vec3 attenuation = {1, 0, 0},
                   float pointSizeMin = 1.0f, float pointSizeMax = 1.0f,
-                  const FragmentShader &fs = {}) {
+                  const FragmentShader &fs = {}, bool sprite = false) {
     const glsl::mat4 mv = view * model;
     const glsl::mat4 mvp = proj * mv;
     const glsl::mat3 normalMat = fs ? glsl::normalMatrix(runtime::Mat4{mv.m})
@@ -217,20 +218,23 @@ public:
       toScreen(c, sx, sy, sz);
       if (sz < -1.0f || sz > 1.0f) continue;
       const float d = glsl::length((mv * glsl::vec4(v.pos, 1.0f)).xyz());
-      float size = (attenuation.x + attenuation.y * d + attenuation.z * d * d) *
-                   pointSizeScale;
-      size = glsl::clampf(size, pointSizeMin, pointSizeMax);
+      const float denominator = attenuation.x + attenuation.y * d + attenuation.z * d * d;
+      const float size = denominator > 0.0f
+          ? glsl::clampf(pointSizeScale / denominator, pointSizeMin, pointSizeMax)
+          : pointSizeMax;
+      if (!(size > 0.0f)) continue;
       const int px0 = (int)std::lround(sx), py0 = (int)std::lround(sy);
       glsl::vec4 shaded = hasColors ? v.color : baseColor;
+      FragmentInput f;
       if (fs) {
-        FragmentInput f;
         f.posEye = (mv * glsl::vec4(v.pos, 1.0f)).xyz();
         f.normalEye = normalMat * v.normal;
         f.color = v.color;
         f.fogDepth = v.fogDepth;
-        if (!fs(f, shaded)) continue;
+        f.pointSprite = sprite;
+        if (!sprite && !fs(f, shaded)) continue;
       }
-      stamp(px0, py0, size, sz, shaded);
+      stamp(px0, py0, size, sz, shaded, sprite ? &fs : nullptr, f);
     }
   }
 
@@ -240,7 +244,8 @@ private:
            y >= scissor_.y && y < scissor_.y + scissor_.height;
   }
 
-  void stamp(int x, int y, float size, float depth, const glsl::vec4 &color) {
+  void stamp(int x, int y, float size, float depth, const glsl::vec4 &color,
+             const FragmentShader *sprite = nullptr, FragmentInput fragment = {}) {
     // A viewport-sized footprint may extend on either side of its center.
     // Bound the work before converting an authored size to an integer.
     const double limit = 2.0 * std::max(region_.width, region_.height) + 1;
@@ -253,12 +258,21 @@ private:
     for (int py = y0; py < y1; ++py)
       for (int px = x0; px < x1; ++px)
         if (depth < fb_.depth(px, py)) {
+          auto shaded = color;
+          if (sprite && *sprite) {
+            const float step = 1.0f / static_cast<float>(side);
+            fragment.texcoord = {(static_cast<float>(px - left) + 0.5f) * step,
+                                 (static_cast<float>(py - bottom) + 0.5f) * step};
+            fragment.dTexDx = {step, 0};
+            fragment.dTexDy = {0, step};
+            if (!(*sprite)(fragment, shaded)) continue;
+          }
           if (primitiveBlend_ == BlendMode::Blend) {
-            fb_.blendColor(px, py, color); // as for triangles: no depth write
+            fb_.blendColor(px, py, shaded); // as for triangles: no depth write
             continue;
           }
           fb_.setDepth(px, py, depth);
-          fb_.setColor(px, py, color);
+          fb_.setColor(px, py, shaded);
         }
   }
 
