@@ -561,6 +561,8 @@ struct ProxyScriptEngine::Impl {
             note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
                  " ms; host killed");
             stop(host, true);
+            host.deathPending = false; // restart at the next timestamp
+            host.diedAt = sceneTime;
           } else {
             host.busy = true;
             host.busyId = id;

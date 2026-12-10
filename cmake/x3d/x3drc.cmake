@@ -24,10 +24,23 @@ if(X3D_CPP_BUILD_X3DRC)
         "${_x3drc}/src/script_host.cpp"
         "${_x3drc}/src/script_host_process.cpp")
     target_include_directories(x3drc_script_host
-        PUBLIC "${_x3drc}/include"
+        PUBLIC "$<BUILD_INTERFACE:${_x3drc}/include>"
         PRIVATE "${_x3drc}/src")
     target_compile_definitions(x3drc_script_host PRIVATE X3DRC_HAVE_PROCESS_LINK=1)
     target_link_libraries(x3drc_script_host PUBLIC x3d_cpp::x3d_cpp)
+    # The C API runs Scripts on an embedder's x3d_script_host through it; the
+    # shared C library embeds the archive.
+    if(TARGET x3d_c)
+        set_target_properties(x3drc_script_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3drc_script_host)
+                target_compile_definitions(${_target} PRIVATE X3D_C_SCRIPT_HOST)
+            endif()
+        endforeach()
+        install(TARGETS x3drc_script_host EXPORT x3d_cppTargets
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+    endif()
 
     add_library(x3drc STATIC
         "${_x3drc}/src/policy.cpp"
@@ -127,6 +140,16 @@ if(X3D_CPP_BUILD_X3DRC)
             add_test(NAME x3drc_ecmascript_host_test COMMAND x3drc_ecmascript_host_test
                 "--subcase-exclude=scene creation under a heap limit*,T15k: engine-wide memory cap,readback sees node and non-finite*")
             set_tests_properties(x3drc_ecmascript_host_test PROPERTIES TIMEOUT 300)
+            if(TARGET x3d_c_static)
+                add_executable(x3d_c_script_host_test
+                    "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/tests/c_api_script_host_test.cpp")
+                target_link_libraries(x3d_c_script_host_test PRIVATE x3d_cpp::c_api_static x3drc_script_host x3d_doctest_main)
+                target_compile_definitions(x3d_c_script_host_test PRIVATE
+                    X3DRC_NODE="${X3DRC_NODE_EXECUTABLE}"
+                    X3DRC_NODE_HOST="${_x3drc}/ecmascript/node_host.js")
+                add_test(NAME x3d_c_script_host_test COMMAND x3d_c_script_host_test)
+                set_tests_properties(x3d_c_script_host_test PROPERTIES TIMEOUT 120)
+            endif()
         endif()
 
         find_package(Python3 COMPONENTS Interpreter)
