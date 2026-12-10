@@ -161,3 +161,27 @@ TEST_CASE("addChildren and removeChildren edit children and emit children_change
   REQUIRE(mirror->getChildren().size() == 1);
   CHECK((mirror->getChildren()[0] == b));
 }
+
+TEST_CASE("addChildren appends several new nodes in event order") {
+  // §10.2.1/prose/14: children Q, L, S receiving addChildren (A, L, Z)
+  // yields Q, L, S, A, Z — new identities appended in event order,
+  // duplicates ignored in place.
+  EventGraph graph;
+  EventCascade cascade(graph);
+  auto source = std::make_shared<Transform>();
+  auto q = std::make_shared<Transform>();
+  auto l = std::make_shared<Transform>();
+  auto s = std::make_shared<Transform>();
+  auto a = std::make_shared<Transform>();
+  auto z = std::make_shared<Transform>();
+  source->setChildren({q, l, s});
+  cascade.postEvent(source.get(), "addChildren", std::any(MFNode{a, l, z}));
+  cascade.process();
+  const auto &kids = source->getChildren();
+  REQUIRE(kids.size() == 5);
+  CHECK((kids[0] == q));
+  CHECK((kids[1] == l));
+  CHECK((kids[2] == s));
+  CHECK((kids[3] == a));
+  CHECK((kids[4] == z));
+}

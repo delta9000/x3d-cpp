@@ -19,6 +19,7 @@
 #include "x3d/nodes/CoordinateInterpolator.hpp"
 #include "x3d/nodes/CoordinateInterpolator2D.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"
+#include "x3d/nodes/Extrusion.hpp"
 #include "x3d/nodes/FogCoordinate.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/GeoElevationGrid.hpp"
@@ -274,6 +275,13 @@ void profilePrimitiveLimits(const nodes::X3DGeometryNode &node, Profile profile,
   }
   if (const auto *triangles = dynamic_cast<const nodes::TriangleSet2D *>(&node)) {
     if (coordinateLimits) check("vertices", triangles->getVertices().size(), 15'000, "coordinates");
+    return;
+  }
+  // Tables E.3 and F.3: (# crossSection points) x (# spine points) <= 2,500.
+  if (const auto *extrusion = dynamic_cast<const nodes::Extrusion *>(&node)) {
+    if (coordinateLimits)
+      check("crossSection", std::uint64_t{extrusion->getCrossSection().size()} * extrusion->getSpine().size(),
+            2'500, "crossSection points times spine points");
     return;
   }
   // Annex D's node table omits the triangle and quad sets.

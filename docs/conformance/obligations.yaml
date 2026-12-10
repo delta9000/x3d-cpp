@@ -2315,6 +2315,7 @@
     - "native:interpolator_initial_value_readback"
     - "model:ScalarInterpolator.initial"
     - "model:CoordinateInterpolator.initial"
+    - "native:interpolators with an empty keyValue read back the field type default"
 
 - id: interpolation-timed-geometry-route
   source: 19.3.1/prose/10
@@ -6593,6 +6594,7 @@
   evidence:
     - "scene:Grouping/child-list-idempotence:List.children"
     - "native:addChildren and removeChildren edit children and emit children_changed"
+    - "native:addChildren appends several new nodes in event order"
 
 - id: grouping-remove-children
   source: 10.2.1/prose/15
@@ -9360,6 +9362,8 @@
     - "model:Text.direction"
     - "scene:Text/vertical-direction-anchors:Vertical.origin"
     - "scene:Text/vertical-direction-anchors:items.Columns.boundsMax.0"
+    - "native:text extract: vertical two columns spacing"
+    - "native:vertical topToBottom=FALSE advances glyphs along +Y"
 
 - id: text-prose-justify-count
   source: 15.2.2.3/prose/4
@@ -9380,7 +9384,12 @@
   surface: runtime
   status: verified
   summary: "Horizontal lines align their left or right edges depending on writing direction and justify, or center on the origin."
-  evidence: ["native:text layout: major middle ltr", "native:text layout: major end ltr", "native:text layout: major end rtl", "model:Text.justify"]
+  evidence:
+    - "native:text layout: major middle ltr"
+    - "native:text layout: major end ltr"
+    - "native:text layout: major end rtl"
+    - "model:Text.justify"
+    - "native:text layout: major BEGIN and FIRST put the right edge of an RTL line at the origin"
 
 - id: text-prose-vertical-major
   source: 15.2.2.3/table-15.3/2
@@ -9530,6 +9539,8 @@
     - "native:Text font style interfaces expose their fields and accept only font nodes"
     - "native:Text accepts concrete font styles and NULL at the live binding"
     - "native:text extract: single line quads"
+    - "native:FontStyle leftToRight and language reach the shaper"
+    - "native:leftToRight FALSE places the second glyph at smaller X"
   sdk:
     disposition: sdk
 
@@ -9538,14 +9549,27 @@
   surface: runtime
   status: verified
   summary: "Nonnegative maxExtent compresses all lines along the major axis only when the longest line exceeds the limit."
-  evidence: ["native:text layout: max extent compress", "native:text layout: max extent no stretch", "model:Text.max-extent", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries", "native:C API keeps valid font extents when queued inputs are outside their ranges"]
+  evidence:
+    - "native:text layout: max extent compress"
+    - "native:text layout: max extent no stretch"
+    - "model:Text.max-extent"
+    - "native:validate reports authored Text and FontStyle ranges in every encoding"
+    - "native:Text and font extents enforce ranges at live field boundaries"
+    - "native:C API keeps valid font extents when queued inputs are outside their ranges"
+    - "native:text layout: vertical max extent compresses y only"
 
 - id: text-prose-line-length
   source: 15.4.2@a4d5bad2c03d
   surface: runtime
   status: verified
   summary: "Nonnegative length entries set line extents and missing or zero entries preserve natural lengths."
-  evidence: ["native:text layout: length missing entries", "native:text extract: vertical length compresses y", "model:Text.length", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries"]
+  evidence:
+    - "native:text layout: length missing entries"
+    - "native:text extract: vertical length compresses y"
+    - "model:Text.length"
+    - "native:validate reports authored Text and FontStyle ranges in every encoding"
+    - "native:Text and font extents enforce ranges at live field boundaries"
+    - "native:text layout: explicit zero length keeps natural extent"
 
 - id: text-prose-bounds-events
   source: 15.4.2@455085868ec9
@@ -9567,6 +9591,7 @@
     - "scene:Text/text:Capped.textBounds"
     - "scene:Text/text:Lines.lineBounds"
     - "native:text extract: single line quads"
+    - "native:origin is the upper-left corner of the emitted textBounds"
 
 - id: text-prose-support
   source: 15.5/table-15.8/2
@@ -10151,6 +10176,7 @@
     - "model:ArcClose2D.front-normal"
     - "model:Disk2D.front-normal"
     - "model:Rectangle2D.front-normal"
+    - "native:geom2d: an ArcClose2D face points +Z whatever its closureType"
 
 - id: geometry2d-prose-edge-on
   source: 14.2.1/prose/4
@@ -10178,7 +10204,10 @@
   surface: runtime
   status: verified
   summary: "Arc2D centers its circle at the local origin and sweeps counterclockwise from the authored start angle."
-  evidence: ["native:geom2d_arc2d", "model:Arc2D.arc"]
+  evidence:
+    - "native:geom2d_arc2d"
+    - "model:Arc2D.arc"
+    - "native:geom2d: Arc2D sweep starts at the authored startAngle"
 
 - id: geometry2d-prose-arc-angle-range
   source: 14.3.1@b5983e81466a
@@ -10217,14 +10246,20 @@
   surface: runtime
   status: verified
   summary: "Equal endpoints or an absolute sweep of two pi or more produce the full circle independent of closure type."
-  evidence: ["native:geom2d: angles 2pi or more apart draw the whole circle", "model:ArcClose2D.full"]
+  evidence:
+    - "native:geom2d: angles 2pi or more apart draw the whole circle"
+    - "model:ArcClose2D.full"
+    - "native:ArcClose2D CHORD with a full sweep covers the whole disc like PIE"
 
 - id: geometry2d-prose-arcclose-pie
   source: 14.3.2/prose/5
   surface: runtime
   status: verified
   summary: "PIE joins each endpoint to the center and fills the wedge."
-  evidence: ["native:geom2d_arcclose2d", "model:ArcClose2D.pie"]
+  evidence:
+    - "native:geom2d_arcclose2d"
+    - "model:ArcClose2D.pie"
+    - "native:geom2d: ArcClose2D PIE joins each arc endpoint to the centre, CHORD does not"
 
 - id: geometry2d-prose-arcclose-chord
   source: 14.3.2/prose/7
@@ -10357,6 +10392,7 @@
     - "model:TriangleSet2D.triangles"
     - "scene:Geometry2D/triangle-set-2d:items.Mesh.boundsMax"
     - "scene:Geometry2D/triangle-set-2d:Triangles.vertices"
+    - "native:geom2d: TriangleSet2D ignores vertices beyond the last whole triangle"
 
 - id: geometry2d-prose-triangles-texture
   source: 14.3.8/prose/6
@@ -13205,12 +13241,20 @@
   summary: "ElevationGrid has the same file limit and browser capacity: 16,000 heights."
   remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
 
+- id: immersive-prose-extrusion-file
+  source: E.5/table-E.3/23
+  surface: document
+  status: verified
+  summary: "Validation reports an Extrusion whose (# crossSection points) \u00d7 (# spine points) exceeds 2,500."
+  evidence:
+    - "native:Immersive and Full limit Extrusion crossSection points times spine points to 2,500"
+
 - id: immersive-prose-extrusion
   source: E.5/table-E.3/23
   surface: host
   status: gap
-  summary: "Extrusion has the same file limit and browser capacity: (# crossSection points) \u00d7 (# spine points) \u2264 2,500."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  summary: "The browser supports Extrusion with (# crossSection points) \u00d7 (# spine points) up to 2,500."
+  remaining: "Verify the stated capacity in the configured browser."
 
 - id: immersive-prose-fontstyle
   source: E.5/table-E.3/25
@@ -15477,12 +15521,20 @@
   sdk:
     disposition: sdk
 
+- id: full-prose-extrusion-file
+  source: F.5/table-F.3/63
+  surface: document
+  status: verified
+  summary: "Validation reports an Extrusion whose (# crossSection points) \u00d7 (# spine points) exceeds 2,500."
+  evidence:
+    - "native:Immersive and Full limit Extrusion crossSection points times spine points to 2,500"
+
 - id: full-prose-extrusion
   source: F.5/table-F.3/63
   surface: host
   status: gap
-  summary: "Extrusion has the same file limit and browser capacity: (# crossSection points)\u00d7(# spine points) \u2264 2,500."
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  summary: "The browser supports Extrusion with (# crossSection points) \u00d7 (# spine points) up to 2,500."
+  remaining: "Verify the stated capacity in the configured browser."
 
 - id: full-prose-fogcoordinate
   source: F.5/table-F.3/67
@@ -17534,6 +17586,8 @@
     - "native:IndexedFaceSet validates parallel and implicit attribute indices"
     - "native:mesh builder attributes: normals, colors and texcoords"
     - "native:mesh builder crease normals: creaseAngle smooths shared corners"
+    - "native:mesh builder attributes: per-face normals via normalIndex and face order"
+    - "native:IndexedFaceSet empty normalIndex reuses coordIndex for per-vertex normals"
 
 - id: geometry3d-prose-face-texcoord
   source: 13.3.6/prose/19
@@ -17548,6 +17602,7 @@
     - "native:texture extract: 3D texture coordinates, authored and default"
     - "native:texture extract: tex coord gen"
     - "native:mesh builder default texcoords: generated from the bounding box"
+    - "native:texture extract: empty texCoordIndex falls back to coordIndex"
 
 - id: geometry3d-prose-level-one
   source: 13.4/table-13.2/2
@@ -18058,6 +18113,7 @@
   - 'native:light system: generic field reads: color/intensity/radius/attenuation'
   - 'native:light system: on==false lights are skipped'
   - "native:emit: light intensity passes through; values X3D cannot hold are reported"
+  - "native:light system: ambientIntensity pass-through for PointLight and SpotLight"
 
 - id: lighting-prose-physical-units
   source: 17.2.1.1/prose/9
@@ -18274,6 +18330,7 @@
   evidence:
   - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
   - 'native:light system: X3D 4.0 §17.3.1 shadow controls: defaults + authored (all types)'
+  - "native:light system: PointLight shadow controls: defaults + authored (X3D 4.0 §17.4.2)"
 
 - id: lighting-prose-fog
   source: 17.2.2.3/table-17.5/2
@@ -18465,6 +18522,7 @@
   - "native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites"
   - "model:LitFace.light-defaults"
   - "model:LitFace.light-transform"
+  - "native:DirectionalLight direction composes through nested ancestor Transforms"
   sdk:
     disposition: sdk
 
@@ -18497,6 +18555,7 @@
   - "native:positional light falloff uses all axes of a nonuniform ancestor frame"
   - "model:LitFace.spot-wide-beam"
   - "native:spot_light_radius_scales_with_parent_transform"
+  - "native:spot light direction follows ancestor rotation"
   sdk:
     disposition: sdk
 
@@ -18528,7 +18587,9 @@
   surface: document
   status: verified
   summary: "The validator checks SpotLight literals and IS initializers on concrete PROTO and EXTERNPROTO instances in each field's source angle unit. Validation after RuntimeSession unit normalization yields the same range diagnostics."
-  evidence: ["native:validate checks expanded SpotLight literals and IS values in their source angle units"]
+  evidence:
+    - "native:validate checks expanded SpotLight literals and IS values in their source angle units"
+    - "native:validate rejects non-positive SpotLight beamWidth delivered through a PROTO IS connection"
   finding: LIGHT-SPOT-PROTO-ANGLE
   sdk:
     disposition: sdk
@@ -18582,7 +18643,10 @@
   surface: reference
   status: verified
   summary: "The X3D 4.1 editors identify EnvironmentLight in the X3D 4.0 Level 3 table as an incorrect listing. The SDK follows the concrete node definition and applies the 4.1 version boundary."
-  evidence: ["native:node types and fields carry the version that introduced them", "native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites"]
+  evidence:
+    - "native:node types and fields carry the version that introduced them"
+    - "native:X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequisites"
+    - "native:EnvironmentLight is rejected when Lighting is declared below level 3"
   finding: LIGHT-ENVIRONMENT-EDITION
   sdk:
     disposition: sdk
@@ -19525,6 +19589,7 @@
     - "scene:Shape/bounding-box-hint-does-not-move-or-resize-the-geometry:items.Hinted.boundsMin"
     - "scene:Shape/bounding-box-hint-does-not-move-or-resize-the-geometry:items.Dot.boundsMax"
     - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
+    - "native:Shape bboxCenter and bboxSize are exposed as independent bounding hints"
   sdk:
     disposition: sdk
 
@@ -19698,6 +19763,7 @@
     - "native:material system: Phong Material extra texture slots and parameters"
     - "scene:Shape/unlit-material:Subject.normalScale"
     - "native:material system: texturesOf: PixelTexture -> Inline (pixels verbatim)"
+    - "native:Normal-map texture data reaches the render feed as the PixelTexture RGB bytes verbatim"
   sdk:
     disposition: sdk
 
@@ -19720,6 +19786,7 @@
     - "native:validate diagnoses invalid Appearance child types across encodings"
     - "native:Appearance rejects incompatible node children on live field inputs"
     - "native:FillProperties descriptor defaults, authored fields, and copies"
+    - "native:validate diagnoses invalid property and transform Appearance child types across encodings"
 
 - id: shape-prose-appearance-shaders
   source: 12.4.2/prose/14
@@ -20785,7 +20852,12 @@
   surface: host
   status: verified
   summary: "The SDK plays the active voices up to its configured limit in descending priority, then newer start first above priority 0.5, then greater attenuated intensity."
-  evidence: ["native:voices rank by priority, then recency above 0.5, then level", "native:setMaxVoices silences the voices that rank out, until they rank in", "native:High-priority recency ties use attenuated intensity under a voice budget", "scene:Sound/voice-priority:audio.rms"]
+  evidence:
+    - "native:voices rank by priority, then recency above 0.5, then level"
+    - "native:setMaxVoices silences the voices that rank out, until they rank in"
+    - "native:High-priority recency ties use attenuated intensity under a voice budget"
+    - "scene:Sound/voice-priority:audio.rms"
+    - "native:voices at priority exactly 0.5 get no recency preference; just above 0.5 they do"
   finding: SOUND-VOICE-RECENCY-AND-LEVEL
   sdk:
     disposition: sdk
@@ -20964,7 +21036,10 @@
   surface: host
   status: verified
   summary: "The SDK renders all eight filter models. Frequency and cents detune locate the operating point, Q shapes the applicable responses, and gain in dB controls only the shelves and peaking. Live type and gain edits update the filter."
-  evidence: ["native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude", "native:BiquadFilter renders each X3D response and updates live fields"]
+  evidence:
+    - "native:a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude"
+    - "native:BiquadFilter renders each X3D response and updates live fields"
+    - "native:ALLPASS qualityFactor changes the phase response away from cutoff"
   finding: SOUND-BIQUAD-RESPONSE
   sdk:
     disposition: sdk
@@ -21358,6 +21433,7 @@
     - "native:StreamAudioDestination renders to the host sink"
     - "native:Live audio adapter follows stream width and scene attachment"
     - "native:ListenerPointSource feeds independent spatial mixes to stream destinations"
+    - "native:StreamAudioDestination stops feeding the host sink once detached from the scene"
   finding: SOUND-LIVE-MEDIA-BRIDGE
   sdk:
     disposition: sdk

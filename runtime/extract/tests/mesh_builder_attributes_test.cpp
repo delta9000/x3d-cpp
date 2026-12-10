@@ -376,3 +376,56 @@ TEST_CASE("IndexedFaceSet expands independent ColorRGBA indices at shared corner
   CHECK(byCorner.colorsHaveAlpha);
   CHECK(byCorner.colors == std::vector<SFColorRGBA>{blue, red, blue, red, red, blue});
 }
+
+TEST_CASE("mesh builder attributes: per-face normals via normalIndex and face order") {
+  // 13.3.6/prose/17: with normalPerVertex FALSE the Normal node's vectors are
+  // applied per face exactly as colors are with colorPerVertex FALSE:
+  // normalIndex non-empty -> one normal per face (prose/11, no negative
+  // entries); empty -> face order (prose/12). Two faces: a quad (0 1 2 3 ->
+  // 2 tris) and a tri (0 2 4).
+  const SFVec3f P0{0, 0, 0}, P1{1, 0, 0}, P2{1, 1, 0}, P3{0, 1, 0}, P4{2, 0, 0};
+  const SFVec3f NA{1, 0, 0}, NB{0, 1, 0}, NC{0, 0, 1};
+
+  auto build = [&](const std::vector<int> &normalIndex) {
+    auto g = createX3DNode("IndexedFaceSet");
+    attachCoord(g, {P0, P1, P2, P3, P4});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, 2, 3, -1, 0, 2, 4, -1}));
+    attachNormal(g, {NA, NB, NC});
+    setF(g, "normalPerVertex", std::any(false));
+    if (!normalIndex.empty())
+      setF(g, "normalIndex", std::any(normalIndex));
+    return buildLocalMesh(g.get(), geo::builtinProjection());
+  };
+
+  SUBCASE("normalIndex selects one normal per face") {
+    // face0 -> vector[1] (NB), face1 -> vector[2] (NC).
+    MeshData m = build({1, 2});
+    REQUIRE(m.normals.size() == 9); // quad expands to 2 tris (6) + tri (3).
+    for (std::size_t c = 0; c < 6; ++c) CHECK((vecEq(m.normals[c], NB)));
+    for (std::size_t c = 6; c < 9; ++c) CHECK((vecEq(m.normals[c], NC)));
+  }
+
+  SUBCASE("empty normalIndex applies normals in face order") {
+    // face0 -> vector[0] (NA), face1 -> vector[1] (NB).
+    MeshData m = build({});
+    REQUIRE(m.normals.size() == 9);
+    for (std::size_t c = 0; c < 6; ++c) CHECK((vecEq(m.normals[c], NA)));
+    for (std::size_t c = 6; c < 9; ++c) CHECK((vecEq(m.normals[c], NB)));
+  }
+}
+
+TEST_CASE("IndexedFaceSet empty normalIndex reuses coordIndex for per-vertex normals") {
+  const SFVec3f P0{0, 0, 0}, P1{1, 0, 0}, P2{1, 1, 0};
+  auto g = createX3DNode("IndexedFaceSet");
+  attachCoord(g, {P0, P1, P2});
+  setF(g, "coordIndex", std::any(std::vector<int>{2, 0, 1, -1}));
+  const SFVec3f NA{1, 0, 0}, NB{0, 1, 0}, NC{0, 0, 1};
+  attachNormal(g, {NA, NB, NC});
+  setF(g, "normalPerVertex", std::any(true));
+  // no normalIndex: corner k takes Normal[coordIndex[k]]
+  MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+  REQUIRE(m.normals.size() == 3);
+  CHECK(vecEq(m.normals[0], NC)); // coordIndex 2
+  CHECK(vecEq(m.normals[1], NA)); // coordIndex 0
+  CHECK(vecEq(m.normals[2], NB)); // coordIndex 1
+}

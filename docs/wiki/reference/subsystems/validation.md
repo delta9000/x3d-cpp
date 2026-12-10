@@ -96,6 +96,8 @@ grouping nodes use a 500-child ceiling except in CADInterchange, which
 allows 16,777,216 children. Numeric, node, color, rotation, and vector
 arrays use their annex field-type counts. Node-specific rules take
 precedence for geometry buffers, interpolator rows, and texture payloads.
+In Immersive and Full, an `Extrusion` whose crossSection point count times
+spine point count exceeds 2,500 is reported on `crossSection`.
 
 The X3D 4.0 eight-light file check uses the authored state. For viewer-
 dependent LODs it can diagnose an excess that occurs across all choices.
