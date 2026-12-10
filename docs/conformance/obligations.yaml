@@ -6698,6 +6698,7 @@
   evidence:
     - "scene:Grouping/shared-child-membership-is-parent-local:items.Token.origin"
     - "scene:Grouping/shared-child-membership-is-parent-local:items.Token@2.origin"
+    - "scene:Grouping/group:items.GroupedBox.origin"
 
 - id: grouping-static-group-initial-content
   source: 10.4.2/grammar/1
@@ -10072,7 +10073,12 @@
   surface: runtime
   status: verified
   summary: "The front of each planar face points toward local positive Z, even with clockwise TriangleSet2D input."
-  evidence: ["native:geom2d: a clockwise TriangleSet2D triangle faces +Z", "model:TriangleSet2D.front-z"]
+  evidence:
+    - "native:geom2d: a clockwise TriangleSet2D triangle faces +Z"
+    - "model:TriangleSet2D.front-z"
+    - "model:ArcClose2D.front-normal"
+    - "model:Disk2D.front-normal"
+    - "model:Rectangle2D.front-normal"
 
 - id: geometry2d-prose-edge-on
   source: 14.2.1/prose/4
@@ -10274,7 +10280,10 @@
   surface: runtime
   status: verified
   summary: "Incomplete trailing triangle groups do not produce geometry."
-  evidence: ["native:geom2d_triangleset2d", "model:TriangleSet2D.triangles"]
+  evidence:
+    - "native:geom2d_triangleset2d"
+    - "model:TriangleSet2D.triangles"
+    - "scene:Geometry2D/triangle-set-2d:items.Mesh.boundsMax"
 
 - id: geometry2d-prose-triangles-texture
   source: 14.3.8/prose/6
@@ -17358,7 +17367,9 @@
   surface: runtime
   status: verified
   summary: "A singleton orientation or scale applies along the entire spine, extras are ignored, and an intermediate short array is undefined."
-  evidence: ["model:Extrusion.value-count"]
+  evidence:
+    - "model:Extrusion.value-count"
+    - "model:Extrusion.undefined"
 
 - id: geometry3d-prose-extrusion-collinear
   source: 13.3.5.4.3/prose/1
@@ -17429,6 +17440,8 @@
     - "model:IndexedFaceSet.normal-face"
     - "model:IndexedFaceSet.crease-normal"
     - "native:IndexedFaceSet validates parallel and implicit attribute indices"
+    - "native:mesh builder attributes: normals, colors and texcoords"
+    - "native:mesh builder crease normals: creaseAngle smooths shared corners"
 
 - id: geometry3d-prose-face-texcoord
   source: 13.3.6/prose/19
@@ -19438,6 +19451,8 @@
     - "native:material system: Appearance.backMaterial"
     - "native:material system: with no material, Appearance.texture is the emissive texture"
     - "scene:Shape/solid-ignores-back-material:items.Surface.material.emissive"
+    - "native:material system: an Appearance with no material is unlit white"
+    - "native:material system: no Appearance is unlit white"
 
 - id: shape-prose-texture-coordinate-selection
   source: 12.2.4.1/prose/9
@@ -19461,6 +19476,8 @@
     - "native:C feed: material mapping selects indexed 3D texture coordinates"
     - "native:mesh builder grid texcoords: grid types expand each authored 3D channel"
     - "native:x3d_cpuraster_cube_map_test"
+    - "native:validate checks mapping names within each MultiTextureCoordinate"
+    - "native:texture mapping: the SDK selects named, fallback and standalone UV sets"
 
 - id: shape-prose-texture-coordinate-selection-3d-opengl
   source: 12.2.4.1/prose/9
@@ -19487,6 +19504,7 @@
     - "native:2D Appearance stages preserve positional transforms and identity for gaps"
     - "native:texture extract: texture transform params list of"
     - "native:x3d_cpuraster_texture_3d_test"
+    - "native:Volume materials select transforms independently from their coordinate channels"
 
 - id: shape-prose-texture-transform-selection-3d
   source: 12.2.4.2/prose/6
@@ -19563,6 +19581,9 @@
     - "native:Normal-map inputs preserve mirrored UVs and follow shape, light and view edits"
     - "native:X3D 4.0 material textures keep independent roles and the primary Appearance fallback"
     - "model:PhysicallyLitFace.normal-scale"
+    - "native:material system: Phong Material extra texture slots and parameters"
+    - "scene:Shape/unlit-material:Subject.normalScale"
+    - "native:material system: texturesOf: PixelTexture -> Inline (pixels verbatim)"
   sdk:
     disposition: sdk
 
@@ -19749,6 +19770,7 @@
   evidence:
     - "native:PointProperties validates nonnegative attenuation and size fields"
     - "native:x3d_cpuraster_linepoint_style_test"
+    - "scene:Shape/point-properties:Subject.attenuation"
   sdk:
     disposition: sdk
 
