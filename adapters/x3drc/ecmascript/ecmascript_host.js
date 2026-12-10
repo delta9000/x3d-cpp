@@ -379,7 +379,7 @@
     }
 
     function run(where, src) {
-      try { return { ok: true, value: evaluate(src, '<' + where + '>') }; } catch (e) {
+      try { evaluate(src, '<' + where + '>'); return { ok: true }; } catch (e) {
         logError(where, e);
         return { ok: false };
       }
@@ -473,9 +473,12 @@
         global[e.clockName] = function () { return clock.now * 1000; };
         run('date shim', e.dateShim);
         delete global[e.clockName];
-        var r = run('field types', e.fieldTypes);
-        if (!r.ok) return false;
-        protos = r.value;
+        // The prelude is an expression; a shell's evaluate may not return a
+        // completion value (importScripts does not), so it lands in a global.
+        var r = run('field types', 'this.__x3d_field_protos = ' + e.fieldTypes);
+        protos = global.__x3d_field_protos;
+        delete global.__x3d_field_protos;
+        if (!r.ok || !protos) return false;
         if (!run('browser services', e.browserPrelude).ok) return false;
         installOutputOnly();
         return run('eval', source).ok;

@@ -9,7 +9,9 @@ set(X3D_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(X3D_CPP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(X3D_CPP_PER_HEADER_CHECKS OFF CACHE BOOL "" FORCE)
 set(X3D_CPP_SHARED_NODES OFF CACHE BOOL "" FORCE)
-# Scripts run on QuickJS, which builds for wasm without platform code.
+# x3d_viewer runs Scripts on QuickJS, which builds for wasm without platform
+# code; x3d_viewer_pagejs leaves QuickJS out and runs them in Workers on the
+# page's engine through an x3d_script_host (web/x3d-script-host.js).
 set(X3D_CPP_BUILD_SCRIPT OFF CACHE BOOL "" FORCE)
 set(X3D_CPP_BUILD_QUICKJS ON CACHE BOOL "" FORCE)
 set(X3D_WASM_EH "-fwasm-exceptions" CACHE STRING "Exception model")
@@ -22,16 +24,25 @@ if(X3D_WASM_LTO)
 endif()
 add_subdirectory(${X3D_CPP_SOURCE_DIR} x3d EXCLUDE_FROM_ALL)
 set(CAPI ${X3D_CPP_SOURCE_DIR}/adapters/c_api)
-add_executable(x3d_viewer ${CAPI}/src/x3d_c.cpp ${CAPI}/src/field_value.cpp
-               ${X3D_WEB_GEN_DIR}/layout_check.c)
-target_include_directories(x3d_viewer PRIVATE ${CAPI}/include ${CAPI}/src ${X3D_CPP_SOURCE_DIR}/include)
-target_compile_definitions(x3d_viewer PRIVATE X3D_C_STATIC X3D_C_SCRIPT_QUICKJS)
-target_link_libraries(x3d_viewer PRIVATE x3d_cpp::x3d_cpp x3d_quickjs)
+set(X3DRC ${X3D_CPP_SOURCE_DIR}/adapters/x3drc)
 file(READ ${X3D_WEB_GEN_DIR}/x3d_c.exports EXPORTS)
 string(STRIP "${EXPORTS}" EXPORTS)
-target_link_options(x3d_viewer PRIVATE ${X3D_WASM_EH} ${X3D_WASM_OPT}
-  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createX3D -sENVIRONMENT=web,worker,node
-  -sALLOW_MEMORY_GROWTH=1 -sALLOW_TABLE_GROWTH=1 -sSTACK_SIZE=2097152 -sFILESYSTEM=0 --no-entry
-  -sEXPORTED_FUNCTIONS=${EXPORTS}
-  -sEXPORTED_RUNTIME_METHODS=HEAP8,HEAPU8,HEAP16,HEAPU16,HEAP32,HEAPU32,HEAPF32,HEAPF64,UTF8ToString,stringToUTF8,lengthBytesUTF8,addFunction,removeFunction)
-set_target_properties(x3d_viewer PROPERTIES SUFFIX ".js")
+foreach(_viewer IN ITEMS x3d_viewer x3d_viewer_pagejs)
+  add_executable(${_viewer} ${CAPI}/src/x3d_c.cpp ${CAPI}/src/field_value.cpp
+                 ${X3D_WEB_GEN_DIR}/layout_check.c)
+  target_include_directories(${_viewer} PRIVATE ${CAPI}/include ${CAPI}/src ${X3D_CPP_SOURCE_DIR}/include)
+  target_link_options(${_viewer} PRIVATE ${X3D_WASM_EH} ${X3D_WASM_OPT}
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createX3D -sENVIRONMENT=web,worker,node
+    -sALLOW_MEMORY_GROWTH=1 -sALLOW_TABLE_GROWTH=1 -sSTACK_SIZE=2097152 -sFILESYSTEM=0 --no-entry
+    -sEXPORTED_FUNCTIONS=${EXPORTS}
+    -sEXPORTED_RUNTIME_METHODS=HEAP8,HEAPU8,HEAP16,HEAPU16,HEAP32,HEAPU32,HEAPF32,HEAPF64,UTF8ToString,stringToUTF8,lengthBytesUTF8,addFunction,removeFunction)
+  set_target_properties(${_viewer} PROPERTIES SUFFIX ".js")
+endforeach()
+target_compile_definitions(x3d_viewer PRIVATE X3D_C_STATIC X3D_C_SCRIPT_QUICKJS)
+target_link_libraries(x3d_viewer PRIVATE x3d_cpp::x3d_cpp x3d_quickjs)
+# ProxyScriptEngine without its child-process link.
+target_sources(x3d_viewer_pagejs PRIVATE ${X3DRC}/src/address.cpp ${X3DRC}/src/codec.cpp
+               ${X3DRC}/src/script_host.cpp)
+target_include_directories(x3d_viewer_pagejs PRIVATE ${X3DRC}/include ${X3DRC}/src)
+target_compile_definitions(x3d_viewer_pagejs PRIVATE X3D_C_STATIC X3D_C_SCRIPT_HOST)
+target_link_libraries(x3d_viewer_pagejs PRIVATE x3d_cpp::x3d_cpp)

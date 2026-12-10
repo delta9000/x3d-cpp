@@ -1225,17 +1225,21 @@ enum {
   X3D_SCRIPT_IO_BROKEN = 2,   /* part of a write went out: the stream is unusable */
   X3D_SCRIPT_IO_CLOSED = 3    /* the host is gone */
 };
+/* Start a host; *link names it in the other calls. Nonzero: it cannot start. */
+typedef int32_t (*x3d_script_host_open)(void *user, uint64_t *link);
+typedef x3d_script_io (*x3d_script_host_write)(void *user, uint64_t link, const char *data,
+                                               size_t size, double timeout_ms);
+/* Copy up to `capacity` bytes that arrive within the timeout into `buffer`. */
+typedef x3d_script_io (*x3d_script_host_read)(void *user, uint64_t link, char *buffer,
+                                              size_t capacity, size_t *size, double timeout_ms);
+/* End the host; `kill` when it may be stuck in a call. */
+typedef void (*x3d_script_host_close)(void *user, uint64_t link, uint8_t kill);
 typedef struct x3d_script_host {
   uint32_t struct_size;        /* sizeof(x3d_script_host) the caller was built with. */
-  /* Start a host; *link names it in the other calls. Nonzero: it cannot start. */
-  int32_t (*open)(void *user, uint64_t *link);
-  x3d_script_io (*write)(void *user, uint64_t link, const char *data, size_t size,
-                         double timeout_ms);
-  /* Copy up to `capacity` bytes that arrive within the timeout into `buffer`. */
-  x3d_script_io (*read)(void *user, uint64_t link, char *buffer, size_t capacity,
-                        size_t *size, double timeout_ms);
-  /* End the host; `kill` when it may be stuck in a call. */
-  void (*close)(void *user, uint64_t link, uint8_t kill);
+  x3d_script_host_open open;
+  x3d_script_host_write write;
+  x3d_script_host_read read;
+  x3d_script_host_close close;
   void *user;
   /* A call that overruns this ends its host; the Script is loaded and
    * initialized again at the next timestamp (its state is lost), at most 3
