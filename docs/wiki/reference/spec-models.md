@@ -257,9 +257,9 @@ the outer boundary and that none cross the hole's interior. It also checks
 the untrimmed case with the same rules as a patch.
 
 `NurbsSweptSurface` traces a linear section along a straight trajectory.
-Its frame uses the world-up direction for the straight +X cases. The
-clause describes the plane and path and leaves the roll about the tangent
-unspecified. `NurbsSwungSurface` scales an XZ trajectory by the profile's
+The clause calls the node the NURBS equivalent of Extrusion, so the model
+places the section in the Extrusion SCP: along a +X trajectory the section's
+x runs along -Y and its y along +Z. `NurbsSwungSurface` scales an XZ trajectory by the profile's
 radius at each Y height. The model reads the profile components as radius
 and height. Both models predict front-facing normals and check `solid`.
 The clauses and findings record the readings for normals and local frames.

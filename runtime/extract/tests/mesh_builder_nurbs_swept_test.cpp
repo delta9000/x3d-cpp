@@ -67,6 +67,56 @@ TEST_CASE("nurbs_swept_circle_along_line_is_cylinder") {
   }
 }
 
+TEST_CASE("nurbs_swept_frame_stays_continuous_through_a_bend") {
+  // §27.4.10 / §13.3.5: a 0.2-radius section swept along a polyline that turns
+  // from +Y to +X. Every section lies in the Extrusion SCP, so each section
+  // vertex stays within the section radius of its trajectory point and moves
+  // by about one trajectory step between neighbouring sections: the frame does
+  // not jump where the tangent leaves the vertical.
+  auto cross = circleCurve2D(0.2f, 8);
+  std::vector<SFVec3f> path;
+  for (int k = 0; k <= 16; ++k) {
+    const double a = 1.5707963267948966 * k / 16;
+    path.push_back(SFVec3f{float(-2.0 * std::cos(a)) + 2.0f, float(2.0 * std::sin(a)), 0.0f});
+  }
+  auto coord = createX3DNode("Coordinate");
+  setF(coord, "point", std::any(path));
+  auto traj = createX3DNode("NurbsCurve");
+  setF(traj, "controlPoint", std::any(std::shared_ptr<X3DNode>(coord)));
+  setF(traj, "order", std::any(SFInt32{2}));
+  setF(traj, "tessellation", std::any(SFInt32{16}));
+  auto swept = createX3DNode("NurbsSweptSurface");
+  setF(swept, "crossSectionCurve", std::any(std::shared_ptr<X3DNode>(cross)));
+  setF(swept, "trajectoryCurve", std::any(std::shared_ptr<X3DNode>(traj)));
+  bool rec = false;
+  auto mesh = buildLocalMesh(swept.get(), geo::builtinProjection(), MeshBuildOptions{}, &rec);
+  REQUIRE(rec);
+  REQUIRE(mesh.latticeIndex.size() == mesh.positions.size());
+  const int csCount = 9;
+  std::vector<SFVec3f> lattice((std::size_t)path.size() * csCount);
+  std::vector<bool> seen(lattice.size(), false);
+  for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+    const auto lid = (std::size_t)mesh.latticeIndex[i];
+    REQUIRE(lid < lattice.size());
+    lattice[lid] = mesh.positions[i];
+    seen[lid] = true;
+  }
+  const double step = 2.0 * 1.5707963267948966 / 16; // chord of one trajectory step
+  for (std::size_t s = 0; s < path.size(); ++s)
+    for (int c = 0; c < csCount; ++c) {
+      const std::size_t lid = s * csCount + c;
+      REQUIRE(seen[lid]);
+      const SFVec3f &p = lattice[lid];
+      const double dx = p.x - path[s].x, dy = p.y - path[s].y, dz = p.z - path[s].z;
+      CHECK(std::sqrt(dx * dx + dy * dy + dz * dz) == doctest::Approx(0.2).epsilon(1e-3));
+      if (s > 0) {
+        const SFVec3f &q = lattice[lid - csCount];
+        const double mx = p.x - q.x, my = p.y - q.y, mz = p.z - q.z;
+        CHECK(std::sqrt(mx * mx + my * my + mz * mz) < 1.2 * step);
+      }
+    }
+}
+
 TEST_CASE("nurbs_swung_line_profile_around_circle_revolves") {
   // Profile: a straight line radius 1 -> 2 over height 0 -> 3 (a frustum).
   auto profile = createX3DNode("NurbsCurve2D");

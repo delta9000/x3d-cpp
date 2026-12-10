@@ -2070,8 +2070,15 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     auto traj = nurbs::tessellateCurve(tj, tSeg);
     if (cross.size() < 2 || traj.size() < 2)
       return mesh;
-    emitSurfaceGrid(mesh, nurbs::sweptSurfaceGrid(cross, traj),
-                    (int)traj.size(), (int)cross.size());
+    // §27.4.10: the NURBS equivalent of Extrusion. The tessellated cross
+    // section is placed in the Extrusion SCP of each trajectory point (§13.3.5),
+    // so the frame is continuous along any trajectory. ccw reverses the
+    // normals as it does for Extrusion; the surface is smooth.
+    tessellateExtrusion(mesh, cross, traj, {}, {}, /*beginCap=*/false,
+                        /*endCap=*/false, /*convex=*/true, mesh.ccw,
+                        /*creaseAngle=*/3.14159265358979323846f,
+                        /*genTexCoords=*/true);
+    mesh.hasNormals = !mesh.normals.empty();
     return mesh;
   }
 

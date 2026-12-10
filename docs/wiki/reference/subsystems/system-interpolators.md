@@ -119,7 +119,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - `SplineInterpolatorSystem`, `SquadOrientationInterpolatorSystem`, and `EaseInEaseOutSystem` handle spline, Squad, and fraction-easing nodes (§19.2.4, §19.4.10–13).
 
-- ColorInterpolator interpolates in HSV, not RGB, lerping hue along the shorter arc (Foley & van Dam conversion). `lerpColorHsv` in `Interpolation.hpp`.
+- ColorInterpolator interpolates in HSV, not RGB, lerping hue along the shorter arc (Foley & van Dam conversion). A grey, white or black key (saturation 0) has no hue and takes the hue of the other key, so a blend from yellow to white stays yellow. `lerpColorHsv` in `Interpolation.hpp`; particle `colorRamp` uses the same function.
 
 - OrientationInterpolator uses quaternion SLERP choosing the shorter path (negate quaternion when dot product < 0); falls back to NLERP when sin(ω) ≈ 0. Implemented as `slerpRotation` in `Interpolation.hpp`.
 
