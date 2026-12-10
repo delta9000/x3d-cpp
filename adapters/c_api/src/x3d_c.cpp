@@ -2400,6 +2400,23 @@ x3d_status x3d_session_layer_count(const x3d_session *pointer, size_t *out) {
   });
 }
 
+x3d_status x3d_session_set_surface(x3d_session *pointer, uint32_t width, uint32_t height,
+                                   float pixels_per_point) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    constexpr uint32_t kMaxSurface = 65536;
+    require(width > 0 && height > 0 && width <= kMaxSurface && height <= kMaxSurface,
+            X3D_ERR_ARGUMENT, "surface width and height must be 1 to 65536 pixels");
+    require(std::isfinite(pixels_per_point) && pixels_per_point >= 0, X3D_ERR_ARGUMENT,
+            "pixels_per_point must be finite and not negative");
+    x3d::runtime::layout::Surface surface;
+    surface.width = static_cast<int>(width);
+    surface.height = static_cast<int>(height);
+    if (pixels_per_point > 0) surface.pixelsPerPoint = pixels_per_point;
+    session.runtime->context().setSurface(surface);
+  });
+}
+
 x3d_status x3d_session_layer(const x3d_session *pointer, size_t index, x3d_layer_data *out) {
   return boundary([&] {
     auto &result = output(out);

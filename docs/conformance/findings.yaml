@@ -3405,7 +3405,7 @@
   note: >-
     Fixed 2026-12-02 (ADR-0081). runtime/scene/LayoutFrames.hpp FrameWalker forms §36 frames
     in eye space along each path, against the surface the host sets with
-    X3DExecutionContext::setSurface: Layout size/offset in FRACTION and PIXEL units with
+    X3DExecutionContext::setSurface (x3d_session_set_surface in the C ABI): Layout size/offset in FRACTION and PIXEL units with
     WORLD inherited from the enclosing layout (FRACTION outermost), align, scaleMode
     NONE/FRACTION/PIXEL/STRETCH, nested layouts, and viewport regions as new outermost
     rectangles; LayoutGroup and LayoutLayer apply their layout; a LayoutLayer without a
