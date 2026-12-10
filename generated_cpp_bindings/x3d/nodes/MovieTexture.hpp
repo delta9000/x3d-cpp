@@ -244,7 +244,7 @@ private:
 
   SFInt32 _colorDepth{};
 
-  SFTime _duration_changed{};
+  SFTime _duration_changed{-1.0};
 
   SFBool _hasSound{};
 

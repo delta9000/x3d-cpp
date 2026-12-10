@@ -599,7 +599,7 @@ private:
 
   SFInt32 _siteID{0};
 
-  SFTime _timestamp{};
+  SFTime _timestamp{-1.0};
 
   SFInt32 _transmitterApplicationID{0};
 

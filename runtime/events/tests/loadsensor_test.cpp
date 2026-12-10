@@ -408,7 +408,7 @@ TEST_CASE("LoadSensor: timeOut deadline fires terminal failure, no loadTime") {
   rig.ctx.tick(7.0); // 7-1 = 6 > 5 → timeout
   CHECK_FALSE(rig.ls->getIsActive());
   CHECK_FALSE(rig.ls->getIsLoaded());
-  CHECK(rig.ls->getLoadTime() == 0.0); // loadTime is never sent on failure
+  CHECK(rig.ls->getLoadTime() == -1.0); // never sent on failure: still the §5.3.15 initial value
 }
 
 TEST_CASE("LoadSensor: timeOut=0 monitors indefinitely") {

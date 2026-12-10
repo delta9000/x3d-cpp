@@ -2,7 +2,7 @@
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Settings.transitionTime", "0.5"], ["HiddenClock.cycleTime", "0.5"], ["HiddenClock.isActive", "true"], ["HiddenClock.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Settings.transitionTime", "0.5"], ["HiddenClock.cycleTime", "0.5"], ["HiddenClock.elapsedTime", "0"], ["HiddenClock.isActive", "true"], ["HiddenClock.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.75, "changes": [["HiddenClock.elapsedTime", "0.25"], ["HiddenClock.fraction_changed", "0.5"], ["HiddenClock.time", "0.75"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.0, "changes": [["Settings.transitionTime", "1"], ["HiddenClock.cycleComplete", "true"], ["HiddenClock.cycleCompleteTime", "1"], ["HiddenClock.cycleCount", "1"], ["HiddenClock.cycleTime", "1"], ["HiddenClock.elapsedTime", "0.5"], ["HiddenClock.fraction_changed", "1"], ["HiddenClock.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.25, "changes": [["HiddenClock.elapsedTime", "0.75"], ["HiddenClock.enabled", "false"], ["HiddenClock.fraction_changed", "0.5"], ["HiddenClock.isActive", "false"], ["HiddenClock.time", "1.25"]], "delta": [0, 0, 0, 0, 0, 0]}

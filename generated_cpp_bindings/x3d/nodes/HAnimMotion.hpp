@@ -539,11 +539,11 @@ private:
 
   MFBool _channelsEnabled{};
 
-  SFTime _cycleTime{};
+  SFTime _cycleTime{-1.0};
 
   SFString _description{};
 
-  SFTime _elapsedTime{};
+  SFTime _elapsedTime{-1.0};
 
   SFBool _enabled{true};
 

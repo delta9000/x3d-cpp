@@ -148,8 +148,8 @@ def test_shift_restores_times_of_day_and_leaves_lengths(tmp_path) -> None:
                   [["Clock.elapsedTime", "0.5"], ["Clock.time", f"{late + 0.5}"],
                    ["Clock.cycleTime", f"{late}"]])
     back = variant.restore(seen)
-    # cycleTime starts at 0, so being sent 0 is no change in the original run.
-    assert back["ticks"][0]["changes"] == [["Clock.isActive", "true"]]
+    # cycleTime starts at -1 (§5.3.15), so being sent 0 is a change in both runs.
+    assert back["ticks"][0]["changes"] == [["Clock.cycleTime", "0"], ["Clock.isActive", "true"]]
     assert back["ticks"][1]["changes"] == [["Clock.elapsedTime", "0.5"], ["Clock.time", "0.5"],
                                            ["Clock.cycleTime", "0"]]
 

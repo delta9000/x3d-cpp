@@ -185,7 +185,7 @@ private:
 
   SFBool _isLoaded{};
 
-  SFTime _loadTime{};
+  SFTime _loadTime{-1.0};
 
   SFFloat _progress{};
 

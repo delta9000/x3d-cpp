@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Near.isActive", "true"], ["Seen.isActive", "true"], ["Watch.isActive", "true"], ["Watch.orientation_changed", "0 1 0 0"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Near.enterTime", "0"], ["Near.isActive", "true"], ["Seen.enterTime", "0"], ["Seen.isActive", "true"], ["Watch.enterTime", "0"], ["Watch.isActive", "true"], ["Watch.orientation_changed", "0 1 0 0"]], "delta": [1, 0, 0, 0, 0, 0]},
     {"t": 0.4, "changes": [["Near.enabled", "false"], ["Near.exitTime", "0.4"], ["Near.isActive", "false"], ["Seen.enabled", "false"], ["Seen.exitTime", "0.4"], ["Seen.isActive", "false"], ["Watch.enabled", "false"], ["Watch.exitTime", "0.4"], ["Watch.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.8, "changes": [["Near.enabled", "true"], ["Near.enterTime", "0.8"], ["Near.isActive", "true"], ["Watch.enabled", "true"], ["Watch.enterTime", "0.8"], ["Watch.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],

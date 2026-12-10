@@ -225,19 +225,19 @@ private:
 
   SFBool _cycleComplete{};
 
-  SFTime _cycleCompleteTime{};
+  SFTime _cycleCompleteTime{-1.0};
 
   SFInt32 _cycleCount{};
 
   SFTime _cycleInterval{1.0};
 
-  SFTime _cycleTime{};
+  SFTime _cycleTime{-1.0};
 
   SFFloat _fraction_changed{};
 
   SFBool _loop{false};
 
-  SFTime _time{};
+  SFTime _time{-1.0};
 };
 
 } // namespace x3d::nodes

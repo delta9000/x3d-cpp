@@ -98,7 +98,7 @@ private:
    */
   std::function<void(const SFBool &)> _onSet_booleanHandler{};
 
-  SFTime _triggerTime{};
+  SFTime _triggerTime{-1.0};
 };
 
 } // namespace x3d::nodes
