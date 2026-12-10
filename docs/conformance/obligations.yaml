@@ -9262,7 +9262,9 @@
   surface: host
   status: verified
   summary: "The font metrics seam probes family names in authored order and selects the first usable match."
-  evidence: ["native:text extract: family fallback"]
+  evidence:
+    - "native:text extract: family fallback"
+    - "native:x3d_sdk_node_inspection"
 
 - id: text-prose-family-default
   source: 15.2.2.2@b8f1a7288f31
@@ -9308,14 +9310,28 @@
   surface: runtime
   status: verified
   summary: "Horizontal advances use natural glyph widths along X, and baselines advance along signed Y by size times spacing."
-  evidence: ["native:text extract: two lines spacing", "model:Text.direction", "model:Text.spacing"]
+  evidence:
+    - "native:text extract: two lines spacing"
+    - "model:Text.direction"
+    - "model:Text.spacing"
+    - "native:Text uses font ascent and descent for layout, outputs and advance-cell quads"
+    - "native:Real glyphs follow the Text justification and direction cross-hairs"
+    - "native:text layout: single line defaults"
+    - "native:text layout: major end ltr"
+    - "native:text layout: major end rtl"
+    - "native:text layout: two lines first minor"
+    - "native:text layout: text bounds y three lines"
 
 - id: text-prose-vertical-advance
   source: 15.2.2.3/prose/3
   surface: runtime
   status: verified
   summary: "Vertical glyphs advance along signed Y and lines are offset by size times spacing along signed X."
-  evidence: ["native:text extract: vertical real glyph box", "model:Text.direction", "scene:Text/vertical-direction-anchors:Vertical.origin"]
+  evidence:
+    - "native:text extract: vertical real glyph box"
+    - "model:Text.direction"
+    - "scene:Text/vertical-direction-anchors:Vertical.origin"
+    - "scene:Text/vertical-direction-anchors:items.Columns.boundsMax.0"
 
 - id: text-prose-justify-count
   source: 15.2.2.3/prose/4
@@ -9406,7 +9422,14 @@
   surface: host
   status: verified
   summary: "FontStyle supplies family, style, size, spacing, line direction and justification to Text."
-  evidence: ["native:text layout: single line defaults", "native:text extract: family fallback", "native:Text font style interfaces expose their fields and accept only font nodes", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries"]
+  evidence:
+    - "native:text layout: single line defaults"
+    - "native:text extract: family fallback"
+    - "native:Text font style interfaces expose their fields and accept only font nodes"
+    - "native:validate reports authored Text and FontStyle ranges in every encoding"
+    - "native:Text and font extents enforce ranges at live field boundaries"
+    - "native:text layout: text bounds y three lines"
+    - "native:x3d_sdk_node_inspection"
   sdk:
     disposition: sdk
 
@@ -9424,7 +9447,16 @@
   surface: host
   status: verified
   summary: "FontStyle spacing is nonnegative and line baselines are separated by size times spacing."
-  evidence: ["native:text layout: MIDDLE centers the union of overlapping line extents", "model:Text.spacing", "native:validate reports authored Text and FontStyle ranges in every encoding", "native:Text and font extents enforce ranges at live field boundaries", "native:C API keeps valid font extents when queued inputs are outside their ranges"]
+  evidence:
+    - "native:text layout: MIDDLE centers the union of overlapping line extents"
+    - "model:Text.spacing"
+    - "native:validate reports authored Text and FontStyle ranges in every encoding"
+    - "native:Text and font extents enforce ranges at live field boundaries"
+    - "native:C API keeps valid font extents when queued inputs are outside their ranges"
+    - "native:text layout: text bounds y three lines"
+    - "native:text layout: two lines first minor"
+    - "native:text extract: two lines spacing"
+    - "scene:Text/font-style:Default.spacing"
   sdk:
     disposition: sdk
 
@@ -9464,7 +9496,12 @@
   surface: host
   status: verified
   summary: "Text uses the referenced FontStyle or its default parameter values when the field is null."
-  evidence: ["native:text layout: single line defaults", "scene:Text/font-replacement-redraw:Target.fontStyle", "native:Text font style interfaces expose their fields and accept only font nodes", "native:Text accepts concrete font styles and NULL at the live binding"]
+  evidence:
+    - "native:text layout: single line defaults"
+    - "scene:Text/font-replacement-redraw:Target.fontStyle"
+    - "native:Text font style interfaces expose their fields and accept only font nodes"
+    - "native:Text accepts concrete font styles and NULL at the live binding"
+    - "native:text extract: single line quads"
   sdk:
     disposition: sdk
 
@@ -9494,7 +9531,14 @@
   surface: runtime
   status: verified
   summary: "Origin identifies the upper-left corner, lineBounds measures each line and textBounds measures their enclosing bounds in local axes."
-  evidence: ["model:Text.origin", "model:Text.measure", "model:Text.block"]
+  evidence:
+    - "model:Text.origin"
+    - "model:Text.measure"
+    - "model:Text.block"
+    - "scene:Text/text:Sized.textBounds"
+    - "scene:Text/text:Capped.textBounds"
+    - "scene:Text/text:Lines.lineBounds"
+    - "native:text extract: single line quads"
 
 - id: text-prose-support
   source: 15.5/table-15.8/2
@@ -10284,6 +10328,7 @@
     - "native:geom2d_triangleset2d"
     - "model:TriangleSet2D.triangles"
     - "scene:Geometry2D/triangle-set-2d:items.Mesh.boundsMax"
+    - "scene:Geometry2D/triangle-set-2d:Triangles.vertices"
 
 - id: geometry2d-prose-triangles-texture
   source: 14.3.8/prose/6
@@ -17455,6 +17500,7 @@
     - "native:IndexedFaceSet validates parallel and implicit attribute indices"
     - "native:texture extract: 3D texture coordinates, authored and default"
     - "native:texture extract: tex coord gen"
+    - "native:mesh builder default texcoords: generated from the bounding box"
 
 - id: geometry3d-prose-level-one
   source: 13.4/table-13.2/2
