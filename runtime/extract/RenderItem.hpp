@@ -419,11 +419,12 @@ struct TextureRef {
   // geometry's texCoord field was a TextureCoordinateGenerator (rather than an
   // explicit TextureCoordinate), hasTexCoordGen is true and texCoordGen carries
   // the mode+parameter so the renderer computes per-vertex UVs from view state.
-  // When false, the consumer uses MeshData::texcoords (authored or default).
+  // Otherwise ordinary draws use MeshData::texcoords. Point sprites supply
+  // their own footprint UVs.
   bool hasTexCoordGen = false;
   TexCoordGenDesc texCoordGen;
-  TextureTransform2DParams
-      generatedTransform; // applied by consumer after generation
+  // Applied by the consumer to generated coordinates and point sprite UVs.
+  TextureTransform2DParams generatedTransform;
 
   // URL provenance. SceneExtractor fills baseUrl from the originating node,
   // falling back to its configured base. Movie consumers use it too. Neither
@@ -487,12 +488,8 @@ struct PhysicalParams {
   bool operator==(const PhysicalParams &) const = default;
 };
 
-// §12.4.6 LineProperties / §12.4.8 PointProperties. These are
-// Appearance children carrying renderer styling
-// had nowhere to put — so every IndexedLineSet drew 1px and every PointSet a
-// single pixel. Surfaced here (per-Appearance, alongside the material) and
-// honoured by the reference consumers (cpu_raster line/point raster; PoC
-// glLineWidth/gl_PointSize). Additive: defaults are the identity (no scaling).
+// §12.4.4 LineProperties and §12.4.7 PointProperties are Appearance
+// children. The reference renderers use the defaults for one-pixel primitives.
 struct LinePropertiesDesc {
   bool applied = true;              // LineProperties.applied
   int linetype = 1;                 // LineProperties.linetype (unused: only solid)

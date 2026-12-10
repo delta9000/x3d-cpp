@@ -2032,7 +2032,7 @@ void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &
       // published material's channels already address the previous bake.
       auto material = materialOf(appearance.get(), geom);
       for (auto *side = &material; side; side = side->backMaterial.get())
-        enrichTextureRefs(side->textures, geom, appearance.get());
+        enrichTextureRefs(side->textures, geom, appearance.get(), material.point.sprite);
       rec.mesh = bakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
     } else {
       rec.mesh = mesh;
@@ -2859,7 +2859,7 @@ void SceneExtractor::setTextureBase(TextureRef &ref) const {
 void SceneExtractor::prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                              const X3DNode *appearance) {
   for (auto *side = &material; side; side = side->backMaterial.get()) {
-    enrichTextureRefs(side->textures, geom, appearance);
+    enrichTextureRefs(side->textures, geom, appearance, material.point.sprite);
     resolveTextures(side->textures);
   }
 }

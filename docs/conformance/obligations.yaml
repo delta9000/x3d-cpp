@@ -19377,6 +19377,7 @@
   summary: "Point size scales nominal size with inverse distance attenuation and clamps to the configured range."
   finding: POINT-SIZE-RECIPROCAL
   evidence:
+    - "native:x3d_poc_positional_light_gl"
     - "native:x3d_cpuraster_linepoint_style_test"
   remaining: Check the limits and nominal point size on additional hardware configurations.
   sdk:
@@ -19414,6 +19415,7 @@
   summary: "PointProperties and an Appearance texture make PointSet points use textured point sprites."
   finding: POINT-SPRITE-COORDINATES
   evidence:
+    - "native:x3d_poc_positional_light_gl"
     - "native:x3d_cpuraster_linepoint_style_test"
   remaining: Exercise texture types and stage combinations beyond the tested alpha-cutout PixelTexture.
   sdk:

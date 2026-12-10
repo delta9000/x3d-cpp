@@ -634,7 +634,7 @@ inline SFMatrix4f texture3DMatrixForAppearance(const X3DNode *appearance,
 inline void enrichTextureRefs(
     std::vector<TextureRef> &refs,
     const x3d::nodes::X3DNode *geom,
-    const x3d::nodes::X3DNode *appearance = nullptr) {
+    const x3d::nodes::X3DNode *appearance = nullptr, bool pointSprite = false) {
   bool hasGen = false;
   const auto transforms = textureTransformNodes(appearance);
   for (std::size_t i = 0; i < refs.size(); ++i) {
@@ -664,10 +664,7 @@ inline void enrichTextureRefs(
     for (TextureRef &stage : refs[i].multiStages)
       enrich3DTransform(stage, refs[i].appearanceTexture);
     auto gen = texCoordGenOf(geom, &hasGen, refs[i].channel);
-    const bool sprite = geom && geom->nodeTypeName() == "PointSet" && appearance &&
-        geombounds::getNode(*appearance, "pointProperties") &&
-        geombounds::getNode(*appearance, "texture");
-    if (hasGen || sprite) {
+    if (hasGen || pointSprite) {
       refs[i].hasTexCoordGen = hasGen;
       refs[i].texCoordGen = gen;
       const auto index = textureTransformIndex(transforms, refs[i].appearanceTexture,

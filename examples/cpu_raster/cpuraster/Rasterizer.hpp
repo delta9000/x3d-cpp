@@ -212,12 +212,13 @@ public:
                                     : glsl::mat3::identity();
     for (std::uint32_t idx : indices) {
       const Vertex &v = verts[idx];
-      glsl::vec4 c = mvp * glsl::vec4(v.pos, 1.0f);
+      const glsl::vec4 eye = mv * glsl::vec4(v.pos, 1.0f);
+      const glsl::vec4 c = mvp * glsl::vec4(v.pos, 1.0f);
       if (!(c.w > 0) || std::abs(c.x) > c.w || std::abs(c.y) > c.w) continue;
       float sx, sy, sz;
       toScreen(c, sx, sy, sz);
       if (sz < -1.0f || sz > 1.0f) continue;
-      const float d = glsl::length((mv * glsl::vec4(v.pos, 1.0f)).xyz());
+      const float d = glsl::length(eye.xyz());
       const float denominator = attenuation.x + attenuation.y * d + attenuation.z * d * d;
       const float size = denominator > 0.0f
           ? glsl::clampf(pointSizeScale / denominator, pointSizeMin, pointSizeMax)
@@ -227,14 +228,14 @@ public:
       glsl::vec4 shaded = hasColors ? v.color : baseColor;
       FragmentInput f;
       if (fs) {
-        f.posEye = (mv * glsl::vec4(v.pos, 1.0f)).xyz();
+        f.posEye = eye.xyz();
         f.normalEye = normalMat * v.normal;
         f.color = v.color;
         f.fogDepth = v.fogDepth;
         f.pointSprite = sprite;
         if (!sprite && !fs(f, shaded)) continue;
       }
-      stamp(px0, py0, size, sz, shaded, sprite ? &fs : nullptr, f);
+      stamp(px0, py0, size, sz, shaded, fs, sprite && fs ? &f : nullptr);
     }
   }
 
@@ -245,7 +246,7 @@ private:
   }
 
   void stamp(int x, int y, float size, float depth, const glsl::vec4 &color,
-             const FragmentShader *sprite = nullptr, FragmentInput fragment = {}) {
+             const FragmentShader &shader = {}, FragmentInput *sprite = nullptr) {
     // A viewport-sized footprint may extend on either side of its center.
     // Bound the work before converting an authored size to an integer.
     const double limit = 2.0 * std::max(region_.width, region_.height) + 1;
@@ -255,17 +256,19 @@ private:
     const int x1 = std::min<long long>(left + side, scissor_.x + scissor_.width);
     const int y0 = std::max<long long>(bottom, scissor_.y);
     const int y1 = std::min<long long>(bottom + side, scissor_.y + scissor_.height);
+    const float uvStep = sprite ? 1.0f / static_cast<float>(side) : 0.0f;
+    if (sprite) {
+      sprite->dTexDx = {uvStep, 0};
+      sprite->dTexDy = {0, uvStep};
+    }
     for (int py = y0; py < y1; ++py)
       for (int px = x0; px < x1; ++px)
         if (depth < fb_.depth(px, py)) {
           auto shaded = color;
-          if (sprite && *sprite) {
-            const float step = 1.0f / static_cast<float>(side);
-            fragment.texcoord = {(static_cast<float>(px - left) + 0.5f) * step,
-                                 (static_cast<float>(py - bottom) + 0.5f) * step};
-            fragment.dTexDx = {step, 0};
-            fragment.dTexDy = {0, step};
-            if (!(*sprite)(fragment, shaded)) continue;
+          if (sprite) {
+            sprite->texcoord = {(static_cast<float>(px - left) + 0.5f) * uvStep,
+                               (static_cast<float>(py - bottom) + 0.5f) * uvStep};
+            if (!shader(*sprite, shaded)) continue;
           }
           if (primitiveBlend_ == BlendMode::Blend) {
             fb_.blendColor(px, py, shaded); // as for triangles: no depth write

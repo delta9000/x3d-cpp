@@ -661,7 +661,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
         : FragmentShader{};
     raster.setPrimitiveBlend(blend);
     if (mesh.topology == ex::Topology::Lines) {
-      // §12.4.6 LineProperties.linewidthScaleFactor (0/absent => default width).
+      // §12.4.4 LineProperties.linewidthScaleFactor (0/absent => default width).
       const float w = it.material.line.applied && it.material.line.linewidthScaleFactor > 0.0f
                           ? it.material.line.linewidthScaleFactor
                           : 1.0f;
@@ -670,7 +670,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       return;
     }
     if (mesh.topology == ex::Topology::Points) {
-      // §12.4.8 PointProperties: scale + distance attenuation clamped to [min,max].
+      // §12.4.7 PointProperties: scale + distance attenuation clamped to [min,max].
       const ex::PointPropertiesDesc &pp = it.material.point;
       FragmentShader shader = linePointShader;
       if (pp.sprite && !shader) {
