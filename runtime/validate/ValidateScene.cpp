@@ -445,7 +445,9 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
   for (const auto &declaration : scene.protoDeclarations)
     if (declaration) pending.push_back({declaration.get()});
   while (!pending.empty()) {
-    const auto [declaration, externalRoot] = pending.back();
+    // Not a structured binding: lambdas below capture both (clang 14).
+    const auto *declaration = pending.back().declaration;
+    const auto *externalRoot = pending.back().externalRoot;
     pending.pop_back();
     if (!visited.insert(declaration).second) continue;
     const auto &sourceDocument = externalRoot ? externalRoot->sourceDocumentUrl

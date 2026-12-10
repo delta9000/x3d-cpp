@@ -114,7 +114,8 @@ urlEntry)`, which defaults to `load`.
 |---|---|---|
 | `ScriptEngine` default | `Direct` for inline schemes, otherwise `Fetch` | anything |
 | Duktape, QuickJS | `Skip` for Java entries (`java:`, `.class`, `.jar`), otherwise the default | anything but a Java class file |
-| `x3drc::ProxyScriptEngine` ([external Script hosts](../../explanation/external-script-hosts.md)) | `Direct` for `java:`, `Fetch` for `.class`, otherwise `Skip` | a class file (`0xCAFEBABE`) or a `java:` name |
+| `x3drc::ProxyScriptEngine` ([external Script hosts](../../explanation/external-script-hosts.md)), language `java` | `Direct` for `java:`, `Fetch` for `.class`, otherwise `Skip` | a class file (`0xCAFEBABE`) or a `java:` name |
+| `x3drc::ProxyScriptEngine`, language `ecmascript` | As Duktape and QuickJS | As Duktape and QuickJS |
 
 `isInlineScriptUrl`, `isJavaScriptUrl` and `isJavaClassFile` in
 `ScriptEngine.hpp` are the classifiers these use.

@@ -153,10 +153,13 @@ TEST_CASE("range warnings: SpotLight cone angles use the declared unit and exact
     CHECK(doc->rangeWarnings.empty());
   }
 
-  for (const auto &[unit, angles] : {
+  for (const auto &unboundPair : {
            std::pair<std::string_view, std::string_view>{"", "beamWidth='1.5707965' cutOffAngle='0'"},
            {degrees, "beamWidth='-1' cutOffAngle='91'"},
            {degrees, "beamWidth='0' cutOffAngle='-1'"}}) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &unit = unboundPair.first;
+    const auto &angles = unboundPair.second;
     CAPTURE(angles);
     const auto warnings = document(unit, angles).rangeWarnings;
     REQUIRE(warnings.size() == 2);

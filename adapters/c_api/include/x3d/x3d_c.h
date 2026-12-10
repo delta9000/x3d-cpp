@@ -1216,6 +1216,44 @@ enum { X3D_GLYPH_READY = 1, X3D_GLYPH_PENDING = 2, X3D_GLYPH_FAILED = 3 };
 typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_request *request,
                                               x3d_glyph_metrics *out);
 
+/* A Script host outside the library: Script programs run elsewhere (a
+ * browser Worker, another process) and talk to the session over the X3DRC
+ * script-host wire, one JSON-RPC 2.0 message per line in each direction
+ * (docs/wiki/explanation/external-script-hosts.md). The library frames
+ * messages and enforces every rule; these callbacks only start hosts and move
+ * bytes. Each Script gets its own host. The callbacks run on the ticking
+ * thread, inside the session call that runs the Script, and must not call the
+ * session. A timeout is in milliseconds; a negative timeout waits without
+ * limit. */
+typedef uint32_t x3d_script_io;
+enum {
+  X3D_SCRIPT_IO_OK = 0,       /* written whole / at least one byte read */
+  X3D_SCRIPT_IO_TIMEOUT = 1,  /* nothing written or read before the timeout */
+  X3D_SCRIPT_IO_BROKEN = 2,   /* part of a write went out: the stream is unusable */
+  X3D_SCRIPT_IO_CLOSED = 3    /* the host is gone */
+};
+/* Start a host; *link names it in the other calls. Nonzero: it cannot start. */
+typedef int32_t (*x3d_script_host_open)(void *user, uint64_t *link);
+typedef x3d_script_io (*x3d_script_host_write)(void *user, uint64_t link, const char *data,
+                                               size_t size, double timeout_ms);
+/* Copy up to `capacity` bytes that arrive within the timeout into `buffer`. */
+typedef x3d_script_io (*x3d_script_host_read)(void *user, uint64_t link, char *buffer,
+                                              size_t capacity, size_t *size, double timeout_ms);
+/* End the host; `kill` when it may be stuck in a call. */
+typedef void (*x3d_script_host_close)(void *user, uint64_t link, uint8_t kill);
+typedef struct x3d_script_host {
+  uint32_t struct_size;        /* sizeof(x3d_script_host) the caller was built with. */
+  x3d_script_host_open open;
+  x3d_script_host_write write;
+  x3d_script_host_read read;
+  x3d_script_host_close close;
+  void *user;
+  /* A call that overruns this ends its host; the Script is loaded and
+   * initialized again at the next timestamp (its state is lost), at most 3
+   * times a minute. 0: 2000 ms. */
+  uint32_t call_budget_ms;
+} x3d_script_host;
+
 typedef struct x3d_session_options {
   uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
                                 * fields past it take their zero value. */
@@ -1237,7 +1275,8 @@ typedef struct x3d_session_options {
   /* Run Script nodes (§29) on the engine this library was built with (see
    * x3d_script_engine). Script url entries are fetched through
    * resource_handler (X3D_RESOURCE_SCRIPT), else from the document's directory.
-   * Without an engine the session fails with X3D_ERR_UNSUPPORTED. */
+   * Without an engine or script_host the session fails with
+   * X3D_ERR_UNSUPPORTED. */
   uint8_t scripts;
   /* Receives external Browser.loadURL and replaceWorld requests. NULL: those
    * requests throw in script code. Local Viewpoint fragments bind in the SDK. */
@@ -1270,9 +1309,14 @@ typedef struct x3d_session_options {
   /* When supplied, takes precedence over anchor_handler. */
   x3d_anchor_candidate_handler anchor_candidate_handler;
   void *anchor_candidate_user;
+  /* With `scripts`, ECMAScript Script programs run on this host instead of
+   * the linked engine (a library built without one can run Scripts this way).
+   * Copied; `user` must outlive the session. NULL: the linked engine. */
+  const x3d_script_host *script_host;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
- * NULL when Scripts cannot run. Static storage. */
+ * NULL when none is (Scripts then run only on an x3d_script_host). Static
+ * storage. */
 X3D_C_API const char *x3d_script_engine(void);
 /* x3d_session_create with options. NULL options behave as x3d_session_create. */
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,

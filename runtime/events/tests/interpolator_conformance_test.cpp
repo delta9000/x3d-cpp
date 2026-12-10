@@ -87,17 +87,24 @@ TEST_CASE("interpolator conformance: repeated keys have the specified one-sided 
   InterpolatorSystem<ScalarInterpolator, float> sys(lerpf);
   sys.attach(&node, ctx);
   constexpr float delta = 1.0f / 1024;
-  for (const auto &[fraction, expected] : {
+  for (const auto &unboundPair : {
       std::pair{-delta, 0.0f}, std::pair{delta, 1 + 3 * delta},
       std::pair{1 - delta, 4 - 3 * delta}, std::pair{1 + delta, 12 + 4 * delta},
       std::pair{2 - delta, 16 - 4 * delta}, std::pair{2 + delta, 25.0f},
   }) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &fraction = std::get<0>(unboundPair);
+    const auto &expected = std::get<1>(unboundPair);
     CAPTURE(fraction);
     post(ctx, &node, fraction);
     CHECK(node.getValue_changed() == doctest::Approx(expected));
   }
-  for (const auto &[key, left, right] : {std::array{0.0f, 0.0f, 1.0f},
+  for (const auto &unboundPair : {std::array{0.0f, 0.0f, 1.0f},
       std::array{1.0f, 4.0f, 12.0f}, std::array{2.0f, 16.0f, 25.0f}}) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &key = std::get<0>(unboundPair);
+    const auto &left = std::get<1>(unboundPair);
+    const auto &right = std::get<2>(unboundPair);
     CAPTURE(key);
     post(ctx, &node, key);
     const auto value = node.getValue_changed();

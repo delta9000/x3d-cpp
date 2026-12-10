@@ -71,6 +71,10 @@ endif()
 if(TARGET x3d_physics_jolt)
     target_link_libraries(x3d_scene_run PRIVATE x3d_physics_jolt)
 endif()
+if(TARGET x3drc_script_host)
+    target_link_libraries(x3d_scene_run PRIVATE x3drc_script_host)
+    target_compile_definitions(x3d_scene_run PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
+endif()
 if(X3D_CPP_BUILD_TESTS)
     # Assertions and recorded baselines of every scene under tests/scenes/.
     # The script needs PyYAML: the project environment through uv, else python3.

@@ -1,5 +1,5 @@
-// Script nodes whose program runs in another process (a Java VM,
-// say), driven over the X3DRC wire. ProxyScriptEngine is an ordinary
+// Script nodes whose program runs outside the runtime (a Java VM, a Node
+// process, a browser Worker), driven over the X3DRC wire. ProxyScriptEngine is an ordinary
 // runtime::ScriptEngine: each lifecycle call becomes a server-to-client
 // request that blocks inside the event cascade until the host replies, so the
 // outputs in the reply carry the triggering event's timestamp. While a request
@@ -7,7 +7,9 @@
 // writes, route edits, class bytes), which run against the Script's
 // SaiContext at once. Framing (one JSON-RPC 2.0 message per line), values (the
 // X3DRC codec) and addresses are X3DRC 0.1's. The wire is described in
-// docs/wiki/explanation/external-script-hosts.md. POSIX only.
+// docs/wiki/explanation/external-script-hosts.md. A ScriptHostLink carries
+// the bytes: a child process on POSIX, or whatever the embedder supplies (the
+// C ABI's x3d_script_host, which the browser build backs with Workers).
 #ifndef X3DRC_SCRIPT_HOST_HPP
 #define X3DRC_SCRIPT_HOST_HPP
 
@@ -29,13 +31,51 @@ class X3DDocument;
 
 namespace x3d::x3drc {
 
+/// The byte stream to one host. ProxyScriptEngine frames one JSON-RPC message
+/// per line over it and owns every protocol rule; a link only moves bytes and
+/// starts and stops the host.
+class ScriptHostLink {
+public:
+  using Clock = std::chrono::steady_clock;
+  enum class Io {
+    Ok,      ///< the whole write was taken; a read appended at least one byte
+    Timeout, ///< nothing happened before the deadline (a write sent nothing)
+    Broken,  ///< part of a write was sent: the stream is unusable
+    Closed,  ///< the host is gone
+  };
+  virtual ~ScriptHostLink() = default;
+  /// Start the host. False, with `error` set, when it cannot start.
+  virtual bool open(std::string &error) = 0;
+  /// Send all of `bytes` before `deadline`.
+  virtual Io write(std::string_view bytes, Clock::time_point deadline) = 0;
+  /// Append the bytes that arrive before `deadline` to `into`.
+  virtual Io read(std::string &into, Clock::time_point deadline) = 0;
+  /// End the host, forcibly when `kill`. Returns how it ended ("exited with
+  /// status 3"), or empty when the link cannot tell.
+  virtual std::string close(bool kill) = 0;
+};
+
+/// A link to a child process started from `argv`, over a socket pair bound to
+/// its stdin and stdout; it inherits stderr and no other descriptor. POSIX
+/// only (X3DRC_HAVE_PROCESS_LINK).
+std::unique_ptr<ScriptHostLink> makeProcessLink(std::vector<std::string> argv);
+
 struct ScriptHostOptions {
   /// argv of the host process. The engine starts it on the first load and
   /// talks to it over a socket pair bound to the child's stdin and stdout.
-  /// The child inherits stderr and no other descriptor.
+  /// The child inherits stderr and no other descriptor. Ignored when `link`
+  /// is set.
   std::vector<std::string> command;
-  /// The language reported in script.load, e.g. "java".
+  /// Makes the link to a new host, in place of `command`.
+  std::function<std::unique_ptr<ScriptHostLink>()> link;
+  /// The language reported in script.load: "java" (class files and `java:`
+  /// names) or "ecmascript" (inline and fetched ECMAScript, with the binding's
+  /// preludes, Browser services, clock and field defaults on the wire).
   std::string language = "java";
+  /// One host per Script instead of one for all: Scripts cannot reach each
+  /// other's state, and a host that is killed or crashes takes only its own
+  /// Script with it.
+  bool hostPerScript = false;
   /// The scene that DEF names in nested `sai.*` addresses resolve in. Without
   /// one only "$self" and node handles resolve.
   const runtime::Scene *scene = nullptr;
@@ -43,7 +83,7 @@ struct ScriptHostOptions {
   /// <meta> statements for the Java X3DExecutionContext and X3DScene. Without
   /// one those read as empty. X3DScene.addMetaData edits its <meta> list.
   runtime::X3DDocument *document = nullptr;
-  /// Fetches the class files a Script's program needs beyond the one its url
+  /// Java only: fetches the class files a Script's program needs beyond the one its url
   /// named (`sai.loadClass`). Use the ScriptSystem's resolver, so script code
   /// reaches the host only through the runtime's asset policy.
   runtime::extract::AssetResolver resolver;
@@ -53,7 +93,8 @@ struct ScriptHostOptions {
   std::chrono::milliseconds startBudget{15000};
   /// After a call overruns its budget the host is "busy": calls fail at once
   /// (the event is dropped and logged) until the late reply arrives. A host
-  /// busy for longer than this is killed and restarted.
+  /// busy for longer than this is killed and restarted. Zero kills the host as
+  /// soon as a call overruns; it restarts at the next timestamp.
   std::chrono::milliseconds hangLimit{10000};
   /// Restarts allowed within restartWindow before the host stays down. A
   /// restart reloads and re-initializes the host's Scripts; their state is lost.

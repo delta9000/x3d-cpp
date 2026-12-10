@@ -171,7 +171,10 @@ TEST_CASE("Core Level 1 reads and routes every metadata and WorldInfo field") {
 
       auto &ctx = session->context();
       std::map<std::string, std::vector<FieldValue>> events;
-      for (const auto &[name, updated] : updates) {
+      for (const auto &unboundPair : updates) {
+        // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+        const auto &name = std::get<0>(unboundPair);
+        const auto &updated = std::get<1>(unboundPair);
         CAPTURE(name);
         const auto *field = findField(*source, name);
         REQUIRE(field);
@@ -186,7 +189,10 @@ TEST_CASE("Core Level 1 reads and routes every metadata and WorldInfo field") {
         CHECK(ctx.postEvent(source.get(), "set_" + name, updated) == FieldWriteResult::Ok);
       }
       session->tick(1.0);
-      for (const auto &[name, updated] : updates) {
+      for (const auto &unboundPair : updates) {
+        // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+        const auto &name = unboundPair.first;
+        const auto &updated = unboundPair.second;
         CAPTURE(name);
         const auto *sourceField = findField(*source, name);
         const auto *receiverField = findField(*receiver, name);

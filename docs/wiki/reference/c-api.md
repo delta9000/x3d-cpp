@@ -103,7 +103,7 @@ the same handler to the document loader and the session. See
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
@@ -404,6 +404,30 @@ directory without a handler. Without an engine, `scripts` makes
 `x3d_session_create_with_options` return `X3D_ERR_UNSUPPORTED`. Engine and
 limits are in [Script execution](subsystems/system-script.md).
 
+With `scripts` set and `script_host` non-NULL, the session runs Scripts on an
+ECMAScript host the embedder reaches instead of the linked engine: the
+[script-host wire](../explanation/external-script-hosts.md) (language
+`ecmascript`, one host per Script) travels through the callbacks. The browser
+build uses it to run Scripts in Workers ([ADR-0111](../explanation/decisions/0111-page-engine-scripts.md)).
+It needs a library built with X3DRC (`X3D_CPP_BUILD_X3DRC`) or the web build's
+`x3d_viewer_pagejs`; otherwise `x3d_session_create_with_options` returns
+`X3D_ERR_UNSUPPORTED`. The struct is copied; `user` must outlive the session.
+
+| `x3d_script_host` member | Meaning |
+|---|---|
+| `struct_size` | `sizeof(x3d_script_host)` the caller was built with; at least through `user` |
+| `open(user, &link)` | Start a host and name it in `link`; nonzero when it cannot start |
+| `write(user, link, data, size, timeout_ms)` | Send all of `data`: `X3D_SCRIPT_IO_OK`, `TIMEOUT` (nothing sent), `BROKEN` (part sent) or `CLOSED` |
+| `read(user, link, buffer, capacity, &size, timeout_ms)` | Copy at most `capacity` bytes that arrive within the timeout; `OK` with `size` > 0, or `TIMEOUT`, `BROKEN`, `CLOSED` |
+| `close(user, link, kill)` | End the host; `kill` when it may be stuck in a call |
+| `user` | Passed to every callback |
+| `call_budget_ms` | A call that runs longer ends its host; the Script loads and initializes again at the next timestamp, state lost, at most 3 times a minute. 0: 2000 |
+
+A negative timeout waits without limit. The callbacks run inside
+`x3d_session_create_with_options`, `x3d_session_tick` and
+`x3d_session_destroy` on the calling thread; a session call from one returns
+`X3D_ERR_BUSY`.
+
 Script world requests reach the host through two more options:
 
 | Option | Effect |
@@ -462,7 +486,7 @@ the adapter.
 | `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
 | `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
-| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, or `scripts` was requested from a library built without an engine. |
+| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
 | `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, the shader validator made a session call, or a different thread attempted a session call. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |

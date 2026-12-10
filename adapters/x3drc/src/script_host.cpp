@@ -10,6 +10,9 @@
 #include "SaiContext.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BrowserServices.hpp"
+#include "DeterministicDate.hpp"
+#include "DynamicField.hpp"
+#include "FieldTypesPrelude.hpp"
 #include "X3DDocument.hpp"
 #include "X3DScene.hpp"
 #include "SceneInfo.hpp"
@@ -36,12 +39,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include <fcntl.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/syscall.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace x3d::x3drc {
 
@@ -185,21 +182,31 @@ std::string errorResponse(const std::string &idText, const RpcError &e) {
 struct ProxyScriptEngine::Impl {
   ScriptHostOptions options;
   ProxyScriptEngine &engine;
-  int fd = -1;
-  pid_t pid = -1;
-  bool everStarted = false;
-  bool busy = false; ///< a call overran its budget; its reply has not arrived
-  std::int64_t busyId = 0;
-  Clock::time_point busySince;
-  bool restarting = false;
-  /// The host died during a cascade; it is restarted no sooner than the next
-  /// timestamp, so one cascade never pays for a JVM start after a crash.
-  bool deathPending = false;
-  double diedAt = 0;
-  std::deque<Clock::time_point> restartTimes;
-  std::string inbuf, lastError;
+  std::string lastError;
   std::int64_t nextId = 1;
   ScriptHostStats stats;
+  const bool ecmascript; ///< language "ecmascript": the ECMAScript binding's extras on the wire
+
+  /// One host: a process or worker behind a ScriptHostLink. Key 0 is the
+  /// shared host; with hostPerScript each Script has its own, keyed by its
+  /// handle.
+  struct Host {
+    std::uint64_t key = 0;
+    std::unique_ptr<ScriptHostLink> link; ///< null while not running
+    bool everStarted = false;
+    bool busy = false; ///< a call overran its budget; its reply has not arrived
+    std::int64_t busyId = 0;
+    Clock::time_point busySince;
+    bool restarting = false;
+    /// The host died during a cascade; it is restarted no sooner than the next
+    /// timestamp, so one cascade never pays for a host start after a crash.
+    bool deathPending = false;
+    double diedAt = 0;
+    std::deque<Clock::time_point> restartTimes;
+    std::string inbuf;
+    bool running() const { return link != nullptr; }
+  };
+  std::map<std::uint64_t, Host> hosts;
 
   struct Slot {
     nodes::Script *node = nullptr;
@@ -226,6 +233,17 @@ struct ProxyScriptEngine::Impl {
   /// Expires with the engine, so a context listener that outlives it does nothing.
   std::shared_ptr<int> alive = std::make_shared<int>(0);
 
+  std::uint64_t hostKey(ScriptHandle h) const { return options.hostPerScript ? h : 0; }
+  Host &hostOf(ScriptHandle h) {
+    Host &host = hosts[hostKey(h)];
+    host.key = hostKey(h);
+    return host;
+  }
+  bool scriptRunning(ScriptHandle h) {
+    auto it = hosts.find(hostKey(h));
+    return it != hosts.end() && it->second.running() && !it->second.busy;
+  }
+
   /// Stop every listener of the Script, as its program instance goes away.
   void dropWatches(Slot &slot) {
     for (const auto &[watch, listener] : slot.watches) slot.sai->context().removeListener(listener);
@@ -236,7 +254,7 @@ struct ProxyScriptEngine::Impl {
   /// writes join the cascade at that timestamp like those of any other call.
   void notifyWatch(ScriptHandle h, std::uint64_t watch, double time) {
     auto it = scripts.find(h);
-    if (it == scripts.end() || !running() || busy) return;
+    if (it == scripts.end() || !scriptRunning(h)) return;
     Reply r = call(h, "script.notify", Obj().num("watch", static_cast<double>(watch)).num("time", time),
                    engine.callBudget());
     applyOutputs(h, r);
@@ -254,193 +272,164 @@ struct ProxyScriptEngine::Impl {
   };
   std::vector<Frame> active;
 
-  Impl(ScriptHostOptions o, ProxyScriptEngine &e) : options(std::move(o)), engine(e) {}
-  ~Impl() { stop(false); }
+  Impl(ScriptHostOptions o, ProxyScriptEngine &e)
+      : options(std::move(o)), engine(e), ecmascript(options.language == "ecmascript") {}
+  ~Impl() {
+    for (auto &[key, host] : hosts) stop(host, false);
+  }
 
   void note(const std::string &line) {
     lastError = line;
     if (options.log) options.log(line);
   }
 
-  bool running() const { return fd >= 0; }
+  // ---- host lifetime ---------------------------------------------------------
 
-  // ---- process -------------------------------------------------------------
-
-  bool spawn() {
-    everStarted = true;
-    inbuf.clear();
-    busy = false;
-    if (options.command.empty()) return fail("script host: no command");
-    // argv is built before fork: the child may only make async-signal-safe calls.
-    std::vector<char *> argv;
-    for (auto &a : options.command) argv.push_back(const_cast<char *>(a.c_str()));
-    argv.push_back(nullptr);
-    int sv[2];
-    if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0)
-      return fail(std::string("script host: socketpair: ") + std::strerror(errno));
-    pid = ::fork();
-    if (pid < 0) {
-      ::close(sv[0]);
-      ::close(sv[1]);
-      return fail(std::string("script host: fork: ") + std::strerror(errno));
-    }
-    if (pid == 0) {
-      ::dup2(sv[1], 0);
-      ::dup2(sv[1], 1);
-      // Nothing of the embedder's leaks into the host but stderr.
-      bool closed = false;
-#ifdef SYS_close_range
-      closed = ::syscall(SYS_close_range, 3u, ~0u, 0u) == 0;
+  std::unique_ptr<ScriptHostLink> makeLink() {
+    if (options.link) return options.link();
+#if X3DRC_HAVE_PROCESS_LINK
+    if (!options.command.empty()) return makeProcessLink(options.command);
 #endif
-      if (!closed) {
-        const long max = ::sysconf(_SC_OPEN_MAX);
-        for (long f = 3; f < (max > 0 && max < 65536 ? max : 65536); ++f) ::close(static_cast<int>(f));
-      }
-      ::execvp(argv[0], argv.data());
-      ::_exit(127);
+    return nullptr;
+  }
+
+  bool spawn(Host &host) {
+    host.everStarted = true;
+    host.inbuf.clear();
+    host.busy = false;
+    host.link = makeLink();
+    if (!host.link) return fail(host, "script host: no command");
+    std::string why;
+    if (!host.link->open(why)) {
+      host.link.reset();
+      return fail(host, "script host: " + why);
     }
-    ::close(sv[1]);
-    fd = sv[0];
-    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
     // The host speaks first: session.hello, as any X3DRC client.
     const auto deadline = Clock::now() + options.startBudget;
     std::string line;
-    if (!readLine(line, deadline)) return fail("script host: no session.hello (" + lastError + ")");
+    if (!readLine(host, line, deadline)) return fail(host, "script host: no session.hello (" + lastError + ")");
     x3d::json::Document msg;
     try {
       msg = json::parseComplete(line);
     } catch (const std::exception &) {
-      return fail("script host: malformed session.hello");
+      return fail(host, "script host: malformed session.hello");
     }
     const JsonValue *method = msg->member("method");
     const JsonValue *id = msg->member("id");
     if (!method || !method->isString() || method->str() != "session.hello" || !id)
-      return fail("script host: the first message must be session.hello");
+      return fail(host, "script host: the first message must be session.hello");
     const JsonValue *params = msg->member("params");
     const JsonValue *want = params ? params->member("want") : nullptr;
     const bool wantsHost = want && want->isArray() &&
                            std::any_of(want->array().begin(), want->array().end(),
                                        [](const auto &w) { return w.isString() && w.str() == "script.host"; });
     if (!wantsHost) {
-      sendLine(errorResponse(jsonText(*id), {-32012, "denied", "this connection only serves script.host"}), deadline);
-      return fail("script host: hello did not ask for script.host");
+      sendLine(host, errorResponse(jsonText(*id), {-32012, "denied", "this connection only serves script.host"}),
+               deadline);
+      return fail(host, "script host: hello did not ask for script.host");
     }
     Arr granted;
     granted.str("script.host");
-    if (!sendLine(response(*id, Obj()
+    if (!sendLine(host,
+                  response(*id, Obj()
                                     .str("protocol", "0.1")
                                     .raw("server", Obj().str("name", "x3d-cpp").done())
                                     .str("role", "scriptHost")
                                     .raw("granted", granted.done())
                                     .done()),
                   deadline))
-      return fail("script host: hello reply not taken");
+      return fail(host, "script host: hello reply not taken");
     return true;
   }
 
-  bool fail(const std::string &why) {
+  bool fail(Host &host, const std::string &why) {
     note(why);
-    stop(true);
+    stop(host, true);
     return false;
   }
 
-  /// Close the link and reap the host; kill it first when `kill`.
-  void stop(bool kill) {
-    if (fd >= 0) {
-      ::close(fd);
-      fd = -1;
-      deathPending = true;
+  /// Close the link and end the host; kill it first when `kill`. Returns how
+  /// the host ended, when the link can tell.
+  std::string stop(Host &host, bool kill) {
+    std::string how;
+    if (host.link) {
+      how = host.link->close(kill);
+      host.link.reset();
+      host.deathPending = true;
     }
-    busy = false;
-    if (pid > 0) {
-      if (kill) ::kill(pid, SIGKILL);
-      int status = 0;
-      // Closing the socket ends the host's input; give it a moment, then kill.
-      for (int i = 0; i < 50 && ::waitpid(pid, &status, WNOHANG) == 0; ++i) ::usleep(10000);
-      if (::waitpid(pid, &status, WNOHANG) == 0) {
-        ::kill(pid, SIGKILL);
-        ::waitpid(pid, &status, 0);
-      }
-      pid = -1;
-    }
+    host.busy = false;
+    return how;
   }
 
-  void hostGone(const std::string &why) {
-    if (!running()) return;
-    int status = 0;
-    std::string how = why;
-    // The host's socket closes as it exits; give the exit a moment to land.
-    pid_t reaped = 0;
-    for (int i = 0; pid > 0 && i < 40 && (reaped = ::waitpid(pid, &status, WNOHANG)) == 0; ++i) ::usleep(5000);
-    if (pid > 0 && reaped == pid) {
-      pid = -1;
-      how = WIFEXITED(status)     ? "exited with status " + std::to_string(WEXITSTATUS(status))
-            : WIFSIGNALED(status) ? "was killed by signal " + std::to_string(WTERMSIG(status))
-                                  : why;
-    }
-    note("script host " + how);
-    stop(false);
+  void hostGone(Host &host, const std::string &why) {
+    if (!host.running()) return;
+    const std::string how = stop(host, false);
+    note("script host " + (how.empty() ? why : how));
   }
 
   /// Make sure a host is up and answering. A busy host gets its late reply
   /// drained; one busy past hangLimit, or gone, is (re)started within the
   /// restart allowance, and its Scripts are reloaded and re-initialized.
-  bool ensureHost(bool allowRestart, double sceneTime) {
-    if (running() && busy) {
-      drainBusy();
-      if (running() && busy) {
-        if (Clock::now() - busySince < options.hangLimit) return false;
+  bool ensureHost(Host &host, bool allowRestart, double sceneTime) {
+    if (host.running() && host.busy) {
+      drainBusy(host);
+      if (host.running() && host.busy) {
+        if (Clock::now() - host.busySince < options.hangLimit) return false;
         note("script host: no reply for " + std::to_string(options.hangLimit.count()) + " ms; killed");
-        stop(true);
-        deathPending = false; // it already cost hangLimit: restart now
-        diedAt = sceneTime - 1;
+        stop(host, true);
+        host.deathPending = false; // it already cost hangLimit: restart now
+        host.diedAt = sceneTime - 1;
       }
     }
-    if (running()) return true;
-    if (!everStarted) return allowRestart && spawn();
-    if (deathPending) {
-      deathPending = false;
-      diedAt = sceneTime;
+    if (host.running()) return true;
+    if (!host.everStarted) return allowRestart && spawn(host);
+    if (host.deathPending) {
+      host.deathPending = false;
+      host.diedAt = sceneTime;
     }
-    if (!allowRestart || restarting || scripts.empty() || !(sceneTime > diedAt)) return false;
-    const auto now = Clock::now();
-    while (!restartTimes.empty() && now - restartTimes.front() > options.restartWindow) restartTimes.pop_front();
-    if (static_cast<int>(restartTimes.size()) >= options.maxRestarts) return false;
-    restartTimes.push_back(now);
-    ++stats.restarts;
-    if (!spawn()) return false;
-    note("script host restarted; reloading " + std::to_string(scripts.size()) + " scripts (their state is lost)");
-    restarting = true;
     std::vector<ScriptHandle> handles;
-    for (auto &entry : scripts) {
-      dropWatches(entry.second); // the new process has no listeners
-      handles.push_back(entry.first);
-    }
+    for (auto &entry : scripts)
+      if (hostKey(entry.first) == host.key) handles.push_back(entry.first);
+    if (!allowRestart || host.restarting || handles.empty() || !(sceneTime > host.diedAt)) return false;
+    const auto now = Clock::now();
+    while (!host.restartTimes.empty() && now - host.restartTimes.front() > options.restartWindow)
+      host.restartTimes.pop_front();
+    if (static_cast<int>(host.restartTimes.size()) >= options.maxRestarts) return false;
+    host.restartTimes.push_back(now);
+    ++stats.restarts;
+    if (!spawn(host)) return false;
+    note("script host restarted; reloading " + std::to_string(handles.size()) + " scripts (their state is lost)");
+    host.restarting = true;
+    for (ScriptHandle h : handles) dropWatches(scripts.at(h)); // the new host has no listeners
     for (ScriptHandle h : handles) {
-      if (!running()) break;
+      if (!host.running()) break;
+      if (!scripts.count(h)) continue;
       if (!sendLoad(h)) {
-        dropWatches(scripts.at(h));
-        scripts.erase(h);
+        if (auto gone = scripts.find(h); gone != scripts.end()) {
+          dropWatches(gone->second);
+          scripts.erase(gone);
+        }
         continue;
       }
       // Nested calls during the load may have retired this Script.
       auto it = scripts.find(h);
       if (it != scripts.end() && it->second.initialize)
-        lifecycle(h, "script.initialize", Obj().num("time", it->second.sai->currentTime()));
+        lifecycle(h, "script.initialize", clockParams(it->second).num("time", it->second.sai->currentTime()));
     }
-    restarting = false;
-    return running();
+    host.restarting = false;
+    return host.running();
   }
 
   /// Read what the busy host has sent, without waiting, up to a bound: a
   /// host that never stops sending cannot hold the runtime here either.
-  void drainBusy() {
+  void drainBusy(Host &host) {
     std::string line;
-    for (int i = 0; i < 1024 && running() && busy && readLine(line, Clock::now()); ++i) handleStray(line);
+    for (int i = 0; i < 1024 && host.running() && host.busy && readLine(host, line, Clock::now()); ++i)
+      handleStray(host, line);
   }
 
   /// A message that arrived while no request of ours waits for it.
-  void handleStray(const std::string &line) {
+  void handleStray(Host &host, const std::string &line) {
     x3d::json::Document msg;
     try {
       msg = json::parseComplete(line);
@@ -450,99 +439,64 @@ struct ProxyScriptEngine::Impl {
     const JsonValue *mid = msg->member("id");
     if (msg->member("method")) {
       if (mid)
-        sendLine(errorResponse(jsonText(*mid), {-32025, "not_in_callback", "no call of the runtime is waiting"}),
+        sendLine(host,
+                 errorResponse(jsonText(*mid), {-32025, "not_in_callback", "no call of the runtime is waiting"}),
                  Clock::now());
       return;
     }
-    if (busy && wholeNumber(mid) == busyId) {
-      busy = false;
-      note("script host: late reply to request " + std::to_string(busyId) + " discarded; host answering again");
+    if (host.busy && wholeNumber(mid) == host.busyId) {
+      host.busy = false;
+      note("script host: late reply to request " + std::to_string(host.busyId) + " discarded; host answering again");
     }
   }
 
   // ---- framing -------------------------------------------------------------
 
-  static int waitMs(Clock::time_point deadline) {
-    if (deadline == Clock::time_point::max()) return -1;
-    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()).count();
-    return left <= 0 ? 0 : static_cast<int>(std::min<long long>(left, 1 << 30));
-  }
-
   /// Write one message, giving up at `deadline`: a host that stopped reading
   /// cannot hold the runtime past its budget.
-  bool sendLine(const std::string &message, Clock::time_point deadline) {
-    if (fd < 0) return false;
+  bool sendLine(Host &host, const std::string &message, Clock::time_point deadline) {
+    if (!host.running()) return false;
     std::string out = message;
     out += '\n';
-    std::size_t off = 0;
-    while (off < out.size()) {
-      const ssize_t n = ::send(fd, out.data() + off, out.size() - off, MSG_NOSIGNAL);
-      if (n > 0) {
-        off += static_cast<std::size_t>(n);
-        continue;
-      }
-      if (n < 0 && errno == EINTR) continue;
-      if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-        const int wait = waitMs(deadline);
-        if (wait == 0) {
-          lastError = "write timeout";
-          // Half a message on the wire cannot be taken back.
-          if (off > 0) {
-            note("script host stopped reading mid-message; killed");
-            stop(true);
-          }
-          return false;
-        }
-        pollfd p{fd, POLLOUT, 0};
-        ::poll(&p, 1, wait);
-        continue;
-      }
-      hostGone("stopped reading");
+    switch (host.link->write(out, deadline)) {
+    case ScriptHostLink::Io::Ok: return true;
+    case ScriptHostLink::Io::Timeout: lastError = "write timeout"; return false;
+    case ScriptHostLink::Io::Broken:
+      // Half a message on the wire cannot be taken back.
+      lastError = "write timeout";
+      note("script host stopped reading mid-message; killed");
+      stop(host, true);
       return false;
+    case ScriptHostLink::Io::Closed: break;
     }
-    return true;
+    hostGone(host, "stopped reading");
+    return false;
   }
 
   /// One line from the host, or false on timeout, end of input or overflow.
-  bool readLine(std::string &line, Clock::time_point deadline) {
+  bool readLine(Host &host, std::string &line, Clock::time_point deadline) {
     while (true) {
-      const auto nl = inbuf.find('\n');
+      const auto nl = host.inbuf.find('\n');
       if (nl != std::string::npos) {
         if (nl > options.maxMessageBytes) {
-          hostGone("sent a message over maxMessageBytes");
+          hostGone(host, "sent a message over maxMessageBytes");
           return false;
         }
-        line = inbuf.substr(0, nl);
-        inbuf.erase(0, nl + 1);
+        line = host.inbuf.substr(0, nl);
+        host.inbuf.erase(0, nl + 1);
         return true;
       }
-      if (inbuf.size() > options.maxMessageBytes) {
-        hostGone("sent a message over maxMessageBytes");
+      if (host.inbuf.size() > options.maxMessageBytes) {
+        hostGone(host, "sent a message over maxMessageBytes");
         return false;
       }
-      if (fd < 0) return false;
-      char buf[65536];
-      const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
-      if (n > 0) {
-        inbuf.append(buf, static_cast<std::size_t>(n));
-        continue;
+      if (!host.running()) return false;
+      switch (host.link->read(host.inbuf, deadline)) {
+      case ScriptHostLink::Io::Ok: continue;
+      case ScriptHostLink::Io::Timeout: lastError = "timeout"; return false;
+      case ScriptHostLink::Io::Broken:
+      case ScriptHostLink::Io::Closed: hostGone(host, "closed the connection"); return false;
       }
-      if (n == 0) {
-        hostGone("closed the connection");
-        return false;
-      }
-      if (errno == EINTR) continue;
-      if (errno != EAGAIN && errno != EWOULDBLOCK) {
-        hostGone(std::string("read failed: ") + std::strerror(errno));
-        return false;
-      }
-      const int wait = waitMs(deadline);
-      if (wait == 0) {
-        lastError = "timeout";
-        return false;
-      }
-      pollfd p{fd, POLLIN, 0};
-      ::poll(&p, 1, wait);
     }
   }
 
@@ -573,20 +527,22 @@ struct ProxyScriptEngine::Impl {
     } catch (const std::exception &) {
       allowRestart = false; // the context is retiring
     }
-    if (!ensureHost(allowRestart, sceneTime)) {
+    Host &host = hostOf(script);
+    if (!ensureHost(host, allowRestart, sceneTime)) {
       ++stats.dropped;
-      reply.error = busy ? "script host busy" : "script host not running";
+      reply.error = host.busy ? "script host busy" : "script host not running";
       return reply;
     }
     const std::int64_t id = nextId++;
     params.str("script", idOf(script));
     const auto t0 = Clock::now();
     const auto deadline = budget.count() > 0 ? t0 + budget : Clock::time_point::max();
-    if (!sendLine(Obj().str("jsonrpc", "2.0").num("id", id).str("method", method).raw("params", params.done()).done(),
+    if (!sendLine(host,
+                  Obj().str("jsonrpc", "2.0").num("id", id).str("method", method).raw("params", params.done()).done(),
                   deadline)) {
-      if (running()) {
+      if (host.running()) {
         note("script host: " + method + " for " + idOf(script) + " not taken within budget; host killed");
-        stop(true);
+        stop(host, true);
       }
       reply.error = lastError;
       return reply;
@@ -597,15 +553,23 @@ struct ProxyScriptEngine::Impl {
       ~Pop() { v.pop_back(); }
     } pop{active};
     std::string line;
-    while (running()) {
+    while (host.running()) {
       // A host that keeps talking still runs out of time.
-      if (!readLine(line, deadline) || Clock::now() > deadline) {
-        if (running()) {
-          busy = true;
-          busyId = id;
-          busySince = Clock::now();
-          note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
-               " ms; host busy, events dropped until it answers");
+      if (!readLine(host, line, deadline) || Clock::now() > deadline) {
+        if (host.running()) {
+          if (options.hangLimit.count() == 0) {
+            note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
+                 " ms; host killed");
+            stop(host, true);
+            host.deathPending = false; // restart at the next timestamp
+            host.diedAt = sceneTime;
+          } else {
+            host.busy = true;
+            host.busyId = id;
+            host.busySince = Clock::now();
+            note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
+                 " ms; host busy, events dropped until it answers");
+          }
         }
         reply.error = lastError;
         return reply;
@@ -614,7 +578,7 @@ struct ProxyScriptEngine::Impl {
       try {
         msg = json::parseComplete(line);
       } catch (const std::exception &e) {
-        sendLine(errorResponse("null", {-32700, "", e.what()}), deadline);
+        sendLine(host, errorResponse("null", {-32700, "", e.what()}), deadline);
         // We cannot tell what it answered: end this call as a script error.
         // A reply that still comes for `id` no longer matches anything.
         reply.error = std::string("malformed message from host: ") + e.what();
@@ -624,14 +588,14 @@ struct ProxyScriptEngine::Impl {
       if (!msg->isObject()) continue;
       const JsonValue *mid = msg->member("id");
       if (const JsonValue *m = msg->member("method"); m && m->isString()) {
-        serveNested(std::string(m->str()), msg->member("params"), mid);
+        serveNested(host, std::string(m->str()), msg->member("params"), mid);
         continue;
       }
       const auto replyId = wholeNumber(mid);
       if (!replyId) continue;
       const std::int64_t rid = *replyId;
-      if (busy && rid == busyId) {
-        busy = false;
+      if (host.busy && rid == host.busyId) {
+        host.busy = false;
         continue;
       }
       if (rid != id) continue;
@@ -660,6 +624,9 @@ struct ProxyScriptEngine::Impl {
   /// write order) as the Script's own writes: events at the current timestamp.
   void applyOutputs(ScriptHandle script, const Reply &reply) {
     if (!reply.ok || !reply.result) return;
+    // A host may report its hooks again after any call (an ECMAScript program
+    // can define eventsProcessed at run time).
+    if (auto it = scripts.find(script); it != scripts.end()) readHooks(it->second, *reply.result);
     const JsonValue *outputs = reply.result->member("outputs");
     if (!outputs || !outputs->isArray()) return;
     for (const auto &o : outputs->array()) {
@@ -674,7 +641,11 @@ struct ProxyScriptEngine::Impl {
       } catch (const std::exception &e) {
         err = {-32603, "", e.what()};
       }
-      if (err.code) note("script " + idOf(script) + " output " + std::string(field->str()) + ": " + err.message);
+      if (err.code) {
+        std::string text = jsonText(*value);
+        if (text.size() > 80) text = text.substr(0, 77) + "...";
+        note("script " + idOf(script) + " output " + std::string(field->str()) + ": " + err.message + " (" + text + ")");
+      }
     }
   }
 
@@ -777,7 +748,7 @@ struct ProxyScriptEngine::Impl {
 
   // ---- nested sai.* requests from the host ----------------------------------
 
-  void serveNested(const std::string &method, const JsonValue *params, const JsonValue *id) {
+  void serveNested(Host &host, const std::string &method, const JsonValue *params, const JsonValue *id) {
     ++stats.nested;
     std::string result;
     RpcError err;
@@ -797,7 +768,7 @@ struct ProxyScriptEngine::Impl {
     }
     if (!id) return; // a notification
     const auto deadline = active.empty() ? Clock::now() + std::chrono::milliseconds(100) : active.back().deadline;
-    sendLine(err.code ? errorResponse(jsonText(*id), err) : response(*id, result), deadline);
+    sendLine(host, err.code ? errorResponse(jsonText(*id), err) : response(*id, result), deadline);
   }
 
   /// The Script a nested request acts for: it must name a request of ours
@@ -872,7 +843,13 @@ struct ProxyScriptEngine::Impl {
       if (const std::optional<std::string> m = str(params, "message", err)) sai.print(*m);
       return "{}";
     }
-    if (method == "sai.loadClass") return loadClass(*caller, params, err);
+    if (method == "sai.loadClass") {
+      if (ecmascript) {
+        err = {-32601, "", "sai.loadClass serves Java hosts only"};
+        return {};
+      }
+      return loadClass(*caller, params, err);
+    }
     if (method == "sai.browser") return browserCall(*caller, params, err);
     if (method == "sai.watch") {
       nodes::X3DNode *node = resolve(*caller, params->member("at"), err);
@@ -987,7 +964,14 @@ struct ProxyScriptEngine::Impl {
       return {};
     }
     std::optional<std::string> v;
-    if (isValueType(info->type)) {
+    // `pending`: the value this call's direct writes have staged, if any, for
+    // merging a partial write (an element of a node's field).
+    std::any staged;
+    if (const JsonValue *p = params->member("pending"); p && p->isBool() && p->boolean)
+      staged = sai.pendingDirectWrite(*node, info->x3dName);
+    if (staged.has_value()) {
+      v = encodeAny(*caller, info->type, staged);
+    } else if (isValueType(info->type)) {
       if (auto fv = runtime::readFieldValue(*node, *info)) v = encodeValue(*fv);
     } else {
       v = encodeAny(*caller, info->type, info->get(*node));
@@ -996,7 +980,13 @@ struct ProxyScriptEngine::Impl {
       err = {-32603, "", "unreadable value"};
       return {};
     }
-    return Obj().str("type", wireTypeName(info->type)).raw("value", *v).done();
+    return Obj()
+        .str("type", wireTypeName(info->type))
+        .raw("value", *v)
+        .str("name", info->x3dName)
+        .str("access", accessName(info->access))
+        .flag("self", node == caller->node)
+        .done();
   }
 
   /// The running scene, as ScriptSystem gives it to the Script.
@@ -1363,6 +1353,68 @@ struct ProxyScriptEngine::Impl {
 
   // ---- lifecycle -----------------------------------------------------------
 
+  /// The clock an ECMAScript program reads without a round trip
+  /// (Browser.currentTime, currentFrameRate, Date). Other languages ask.
+  Obj clockParams(const Slot &slot) {
+    Obj o;
+    if (!ecmascript) return o;
+    double now = 0;
+    try {
+      if (slot.sai->active()) now = slot.sai->currentTime();
+    } catch (const std::exception &) {
+    }
+    o.num("now", now).num("frameRate", slot.sai->currentFrameRate());
+    return o;
+  }
+
+  /// The ECMAScript binding's shared parts, so every engine evaluates the
+  /// runtime's own text: field-type objects, Browser services, Date.
+  static std::string ecmascriptExtras() {
+    Arr ops;
+    for (const runtime::browser::Op &op : runtime::browser::allOps()) {
+      Arr args;
+      for (core::X3DFieldType t : op.args) args.str(wireTypeName(t));
+      Obj o;
+      o.str("name", op.name).raw("args", args.done());
+      if (op.result) o.str("result", wireTypeName(*op.result));
+      else o.raw("result", "null");
+      ops.raw(o.done());
+    }
+    // Each SF type's default, for the elements an MF write past the end adds.
+    Obj defaults;
+    for (int t = 0; t <= static_cast<int>(core::X3DFieldType::MFEnum); ++t) {
+      const auto type = static_cast<core::X3DFieldType>(t);
+      const std::string name = wireTypeName(type);
+      if (type == core::X3DFieldType::SFEnum || name.empty() || name[0] != 'S') continue;
+      if (type == core::X3DFieldType::SFNode) {
+        defaults.raw(name, "null");
+        continue;
+      }
+      if (auto fv = runtime::FieldValue::fromAny(type, runtime::fieldTypeDefault(type)))
+        defaults.raw(name, encodeValue(*fv));
+    }
+    return Obj()
+        .raw("defaults", defaults.done())
+        .str("fieldTypes", runtime::kFieldTypesPrelude)
+        .str("browserPrelude", runtime::browser::kBrowserPrelude)
+        .str("dateShim", runtime::detail::kDeterministicDateShim)
+        .str("clockName", runtime::detail::kClockMsGlobal)
+        .raw("ops", ops.done())
+        .done();
+  }
+
+  static void readHooks(Slot &s, const JsonValue &result) {
+    const JsonValue *hooks = result.member("hooks");
+    if (!hooks || !hooks->isArray()) return;
+    auto has = [&](const char *name) {
+      return std::any_of(hooks->array().begin(), hooks->array().end(),
+                         [&](const auto &v) { return v.isString() && v.str() == name; });
+    };
+    s.initialize = has("initialize");
+    s.prepareEvents = has("prepareEvents");
+    s.eventsProcessed = has("eventsProcessed");
+  }
+
   bool sendLoad(ScriptHandle h) {
     auto found = scripts.find(h);
     if (found == scripts.end()) return false;
@@ -1375,18 +1427,23 @@ struct ProxyScriptEngine::Impl {
       o.str("name", f.x3dName).str("type", wireTypeName(f.type)).str("access", accessName(f.access));
       if (f.access != core::AccessType::InputOnly && f.get)
         if (auto v = encodeAny(slot, f.type, f.get(node))) o.raw("value", *v);
+      // A field declared without a value holds its type's default (§5).
+      if (ecmascript)
+        if (auto d = encodeAny(slot, f.type, runtime::fieldTypeDefault(f.type))) o.raw("default", *d);
       fields.raw(o.done());
     }
     Arr url;
     for (const std::string &u : node.getUrl()) url.str(u);
-    Obj params;
+    Obj params = clockParams(slot);
     params.str("language", options.language)
         .raw("url", url.done())
         .flag("directOutput", node.getDirectOutput())
         .flag("mustEvaluate", node.getMustEvaluate())
         .raw("browser", Obj().str("name", sai.getName()).str("version", sai.getVersion()).done())
         .raw("fields", fields.done());
-    if (isClassFile(slot.source)) {
+    if (ecmascript) {
+      params.raw("ecmascript", ecmascriptExtras()).str("source", slot.source);
+    } else if (isClassFile(slot.source)) {
       // The runtime fetched the class through its resolver: remember which url
       // entry it was, so the host can ask for neighbours (sai.loadClass).
       // Without one (a direct load() call), the first .class entry.
@@ -1407,16 +1464,7 @@ struct ProxyScriptEngine::Impl {
     // A nested call during the load may have retired this Script.
     auto it = scripts.find(h);
     if (!r.ok || it == scripts.end()) return false;
-    if (const JsonValue *hooks = r.result ? r.result->member("hooks") : nullptr; hooks && hooks->isArray()) {
-      auto has = [&](const char *name) {
-        return std::any_of(hooks->array().begin(), hooks->array().end(),
-                           [&](const auto &v) { return v.isString() && v.str() == name; });
-      };
-      Slot &s = it->second;
-      s.initialize = has("initialize");
-      s.prepareEvents = has("prepareEvents");
-      s.eventsProcessed = has("eventsProcessed");
-    }
+    if (r.result) readHooks(it->second, *r.result);
     return true;
   }
 
@@ -1431,8 +1479,8 @@ struct ProxyScriptEngine::Impl {
   void unload(ScriptHandle h, bool outputs) {
     auto it = scripts.find(h);
     if (it == scripts.end()) return;
-    if (running() && !busy) {
-      Obj params;
+    if (scriptRunning(h)) {
+      Obj params = clockParams(it->second);
       if (outputs) params.num("time", it->second.sai->currentTime());
       Reply r = call(h, "script.shutdown", std::move(params), engine.callBudget(), false);
       if (outputs) applyOutputs(h, r);
@@ -1441,6 +1489,14 @@ struct ProxyScriptEngine::Impl {
       dropWatches(again->second);
       scripts.erase(again);
     }
+    // A Script's own host ends with it, unless a call of it is still waiting
+    // further up the stack (the program changed its own url).
+    if (options.hostPerScript &&
+        std::none_of(active.begin(), active.end(), [&](const Frame &f) { return f.script == h; }))
+      if (auto host = hosts.find(h); host != hosts.end()) {
+        stop(host->second, false);
+        hosts.erase(host);
+      }
   }
 };
 
@@ -1449,16 +1505,9 @@ ProxyScriptEngine::ProxyScriptEngine(ScriptHostOptions options)
 
 ProxyScriptEngine::~ProxyScriptEngine() = default;
 
-std::vector<std::string> javaHostCommand(const std::string &classpath) {
-  std::string java = "java";
-  if (const char *home = std::getenv("JAVA_HOME"); home && *home) {
-    const std::string candidate = std::string(home) + "/bin/java";
-    if (::access(candidate.c_str(), X_OK) == 0) java = candidate;
-  }
-  return {java, "-cp", classpath, "x3drc.script.ScriptHost"};
-}
-
 runtime::ScriptEngine::UrlUse ProxyScriptEngine::urlUse(std::string_view entry) const {
+  if (impl_->ecmascript)
+    return runtime::isJavaScriptUrl(entry) ? UrlUse::Skip : runtime::ScriptEngine::urlUse(entry);
   if (!runtime::isJavaScriptUrl(entry)) return UrlUse::Skip;
   if (entry.substr(0, 5) == "java:") return UrlUse::Direct;
   // Jar files are not loaded: the next entry is tried.
@@ -1467,6 +1516,7 @@ runtime::ScriptEngine::UrlUse ProxyScriptEngine::urlUse(std::string_view entry) 
 }
 
 bool ProxyScriptEngine::acceptsSource(std::string_view source) const {
+  if (impl_->ecmascript) return !runtime::isJavaClassFile(source);
   return runtime::isJavaClassFile(source) || source.substr(0, 5) == "java:";
 }
 
@@ -1486,8 +1536,7 @@ ScriptHandle ProxyScriptEngine::loadFromUrl(nodes::X3DNode &scriptNode, const st
   slot.urlEntry = urlEntry;
   impl_->scripts[h] = std::move(slot);
   if (!impl_->sendLoad(h)) {
-    if (auto it = impl_->scripts.find(h); it != impl_->scripts.end()) impl_->dropWatches(it->second);
-    impl_->scripts.erase(h);
+    impl_->unload(h, false);
     return kInvalidScriptHandle;
   }
   return h;
@@ -1496,7 +1545,7 @@ ScriptHandle ProxyScriptEngine::loadFromUrl(nodes::X3DNode &scriptNode, const st
 void ProxyScriptEngine::initialize(ScriptHandle h) {
   auto it = impl_->scripts.find(h);
   if (it == impl_->scripts.end() || !it->second.initialize) return;
-  impl_->lifecycle(h, "script.initialize", Obj().num("time", it->second.sai->currentTime()));
+  impl_->lifecycle(h, "script.initialize", impl_->clockParams(it->second).num("time", it->second.sai->currentTime()));
 }
 
 void ProxyScriptEngine::shutdown(ScriptHandle h) { impl_->unload(h, false); }
@@ -1506,15 +1555,24 @@ void ProxyScriptEngine::retire(ScriptHandle h) { impl_->unload(h, true); }
 void ProxyScriptEngine::prepareEvents(ScriptHandle h, double now) {
   auto it = impl_->scripts.find(h);
   if (it == impl_->scripts.end() || !it->second.prepareEvents) return;
-  impl_->lifecycle(h, "script.prepareEvents", Obj().num("time", now));
+  impl_->lifecycle(h, "script.prepareEvents", impl_->clockParams(it->second).num("time", now));
 }
 
 void ProxyScriptEngine::invoke(ScriptHandle h, const std::string &eventName, const std::any &value,
                                core::X3DFieldType type, double timestamp) {
   auto it = impl_->scripts.find(h);
   if (it == impl_->scripts.end()) return;
-  auto v = impl_->encodeAny(it->second, type, value);
-  Obj params;
+  Obj params = impl_->clockParams(it->second);
+  std::optional<std::string> v;
+  if (impl_->ecmascript) {
+    // An event without a value reads as its type's default, as in-process
+    // engines push it; the type travels too, for events the program did not
+    // declare as fields.
+    v = impl_->encodeAny(it->second, type, value.has_value() ? value : runtime::fieldTypeDefault(type));
+    params.str("type", wireTypeName(type));
+  } else {
+    v = impl_->encodeAny(it->second, type, value);
+  }
   params.str("field", eventName).num("time", timestamp).raw("value", v ? *v : "null");
   impl_->lifecycle(h, "script.invoke", std::move(params));
 }
@@ -1522,17 +1580,18 @@ void ProxyScriptEngine::invoke(ScriptHandle h, const std::string &eventName, con
 void ProxyScriptEngine::eventsProcessed(ScriptHandle h, double timestamp) {
   auto it = impl_->scripts.find(h);
   if (it == impl_->scripts.end() || !it->second.eventsProcessed) return;
-  impl_->lifecycle(h, "script.eventsProcessed", Obj().num("time", timestamp));
+  impl_->lifecycle(h, "script.eventsProcessed", impl_->clockParams(it->second).num("time", timestamp));
 }
 
 void ProxyScriptEngine::updateField(ScriptHandle h, const std::string &name, const std::any &value,
                                     core::X3DFieldType type) {
   auto it = impl_->scripts.find(h);
-  if (it == impl_->scripts.end() || !impl_->running() || impl_->busy) return;
+  if (it == impl_->scripts.end() || !impl_->scriptRunning(h)) return;
   auto v = impl_->encodeAny(it->second, type, value);
   if (!v) return;
   // A notification: ordered on the stream before the invoke that follows it.
-  impl_->sendLine(Obj()
+  impl_->sendLine(impl_->hostOf(h),
+                  Obj()
                       .str("jsonrpc", "2.0")
                       .str("method", "script.fieldChanged")
                       .raw("params", Obj().str("script", idOf(h)).str("field", name).raw("value", *v).done())
@@ -1540,8 +1599,17 @@ void ProxyScriptEngine::updateField(ScriptHandle h, const std::string &name, con
                   Clock::now() + callBudget());
 }
 
-bool ProxyScriptEngine::hostAlive() const { return impl_->running() && !impl_->busy; }
-bool ProxyScriptEngine::hostBusy() const { return impl_->running() && impl_->busy; }
+bool ProxyScriptEngine::hostAlive() const {
+  if (impl_->hosts.empty()) return false;
+  for (const auto &[key, host] : impl_->hosts)
+    if (!host.running() || host.busy) return false;
+  return true;
+}
+bool ProxyScriptEngine::hostBusy() const {
+  for (const auto &[key, host] : impl_->hosts)
+    if (host.running() && host.busy) return true;
+  return false;
+}
 const std::string &ProxyScriptEngine::lastError() const { return impl_->lastError; }
 const ScriptHostStats &ProxyScriptEngine::stats() const { return impl_->stats; }
 

@@ -163,6 +163,8 @@ export class X3DBrowser extends EventTarget {
     super();
     this.runtime = runtime; this.M = runtime.M; this.b = runtime.b;
     this.session = 0; this.baseURL = ''; this.time = 0;
+    // An X3DScriptHosts (x3d-script-host.js): Scripts run in Workers on the page engine.
+    this.scriptHost = null;
     this._listeners = new Map(); this._nodes = new Map();
     this._anchorFn = this.M.addFunction((user, act) => this._onAnchor(act), 'vii');
     this._browserFn = this.M.addFunction((user, req) => this._onBrowserRequest(req), 'vii');
@@ -184,8 +186,12 @@ export class X3DBrowser extends EventTarget {
     b.write('x3d_glyph_metrics', out, m);
     return C.X3D_GLYPH_READY;
   }
-  /** The script engine in this build ("quickjs"), or null. */
-  get scriptEngine() { const p = this.M._x3d_script_engine(); return p ? this.M.UTF8ToString(p) : null; }
+  /** The script engine in this build ("quickjs"), "page" when `scriptHost`
+   *  is set, or null. */
+  get scriptEngine() {
+    if (this.scriptHost) return 'page';
+    const p = this.M._x3d_script_engine(); return p ? this.M.UTF8ToString(p) : null;
+  }
 
   _onResource(urlPtr, kind, dataOut, sizeOut) {
     const url = this.M.UTF8ToString(urlPtr);
@@ -274,6 +280,7 @@ export class X3DBrowser extends EventTarget {
     const opts = a.struct('x3d_session_options', { struct_size: STRUCTS.x3d_session_options.size,
       interactive: this.interactive === false ? 0 : 1, anchor_handler: this._anchorFn, anchor_user: 0,
       resource_handler: this._resourceFn, resource_user: 0, scripts: this.scriptEngine ? 1 : 0,
+      script_host: this.scriptHost ? this.scriptHost.ptr : 0,
       browser_handler: this._browserFn, browser_user: 0, world_url: a.str(worldURL),
       glyph_handler: this.glyphs ? this._glyphFn : 0, glyph_user: 0 });
     this._check(b.fn.x3d_session_create_with_options(docOut, opts, sessOut));

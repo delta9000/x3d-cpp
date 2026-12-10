@@ -10,6 +10,9 @@
 #include "x3d/sdk.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "io/file/FileResolver.hpp"
+#if defined(X3D_C_SCRIPT_HOST)
+#include "x3drc/script_host.hpp"
+#endif
 #if defined(X3D_C_SCRIPT_QUICKJS)
 #include "QuickJsBackend.hpp"
 #elif defined(X3D_C_SCRIPT_ECMASCRIPT)
@@ -84,7 +87,7 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
-  bool inHook = false; // inside a shader or glyph callback
+  bool inHook = false; // inside a shader, glyph or script-host callback
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
@@ -297,7 +300,7 @@ void checkThread(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
-  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader or glyph callback");
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
   require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
   return session;
 }
@@ -1177,6 +1180,77 @@ std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
 #endif
 }
 
+#if defined(X3D_C_SCRIPT_HOST)
+// x3d_script_host as the byte link of one external Script host. The session
+// counts as inside a hook while a callback runs, so it cannot call back in.
+class CallbackScriptLink final : public x3d::x3drc::ScriptHostLink {
+public:
+  CallbackScriptLink(const x3d_script_host &host, x3d_session *state) : host_(host), state_(state) {}
+  ~CallbackScriptLink() override { close(true); }
+
+  bool open(std::string &error) override {
+    const bool ok = hook([&] { return host_.open(host_.user, &link_) == 0; });
+    if (!ok) error = "the host did not start";
+    open_ = ok;
+    return ok;
+  }
+  Io write(std::string_view bytes, Clock::time_point deadline) override {
+    if (!open_) return Io::Closed;
+    return io(hook([&] { return host_.write(host_.user, link_, bytes.data(), bytes.size(), ms(deadline)); }));
+  }
+  Io read(std::string &into, Clock::time_point deadline) override {
+    if (!open_) return Io::Closed;
+    char buffer[65536];
+    std::size_t size = 0;
+    const auto status =
+        hook([&] { return host_.read(host_.user, link_, buffer, sizeof buffer, &size, ms(deadline)); });
+    if (status != X3D_SCRIPT_IO_OK) return io(status);
+    if (size == 0) return Io::Timeout;
+    into.append(buffer, std::min(size, sizeof buffer));
+    return Io::Ok;
+  }
+  std::string close(bool kill) override {
+    if (open_) {
+      open_ = false;
+      hook([&] {
+        host_.close(host_.user, link_, kill ? 1 : 0);
+        return 0;
+      });
+    }
+    return {};
+  }
+
+private:
+  static double ms(Clock::time_point deadline) {
+    if (deadline == Clock::time_point::max()) return -1;
+    const auto left = std::chrono::duration<double, std::milli>(deadline - Clock::now()).count();
+    return left > 0 ? left : 0;
+  }
+  static Io io(x3d_script_io status) {
+    switch (status) {
+    case X3D_SCRIPT_IO_OK: return Io::Ok;
+    case X3D_SCRIPT_IO_TIMEOUT: return Io::Timeout;
+    case X3D_SCRIPT_IO_BROKEN: return Io::Broken;
+    default: return Io::Closed;
+    }
+  }
+  template <class F> auto hook(F &&f) -> decltype(f()) {
+    const bool outer = std::exchange(state_->inHook, true);
+    struct Restore {
+      bool &flag;
+      bool value;
+      ~Restore() { flag = value; }
+    } restore{state_->inHook, outer};
+    return f();
+  }
+
+  x3d_script_host host_;
+  x3d_session *state_;
+  std::uint64_t link_ = 0;
+  bool open_ = false;
+};
+#endif
+
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user) {
   if (!handler) return nullptr;
   return [handler, user](const std::string &url, runtime::extract::AssetKind kind) {
@@ -1641,7 +1715,34 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     if (has(offsetof(x3d_session_options, world_url), sizeof(const char *)) && opts->world_url)
       options.scripts.worldUrl = opts->world_url;
     if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
-      auto engine = makeScriptEngine();
+      const x3d_script_host *external =
+          has(offsetof(x3d_session_options, script_host), sizeof(const x3d_script_host *)) ? opts->script_host
+                                                                                            : nullptr;
+      std::shared_ptr<runtime::ScriptEngine> engine;
+      if (external) {
+#if defined(X3D_C_SCRIPT_HOST)
+        x3d_script_host host{};
+        require(external->struct_size >= offsetof(x3d_script_host, user) + sizeof(void *), X3D_ERR_ARGUMENT,
+                "x3d_script_host.struct_size is too small");
+        std::memcpy(&host, external, std::min<std::size_t>(external->struct_size, sizeof host));
+        require(host.open && host.write && host.read && host.close, X3D_ERR_ARGUMENT,
+                "x3d_script_host needs open, write, read and close");
+        x3d::x3drc::ScriptHostOptions hostOptions;
+        hostOptions.language = "ecmascript";
+        hostOptions.hostPerScript = true;
+        hostOptions.hangLimit = std::chrono::milliseconds(0);
+        hostOptions.link = [host, state = session.get()] {
+          return std::make_unique<CallbackScriptLink>(host, state);
+        };
+        auto proxy = std::make_shared<x3d::x3drc::ProxyScriptEngine>(std::move(hostOptions));
+        proxy->setCallBudget(std::chrono::milliseconds(host.call_budget_ms ? host.call_budget_ms : 2000));
+        engine = std::move(proxy);
+#else
+        throw Error{X3D_ERR_UNSUPPORTED, "this library was built without external Script hosts"};
+#endif
+      } else {
+        engine = makeScriptEngine();
+      }
       require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
       options.scripts.engines.push_back(std::move(engine));
       options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();

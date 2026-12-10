@@ -945,7 +945,9 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
 
   std::unordered_set<const ProtoDeclaration *> visitedDeclarations;
   while (!declarations.empty()) {
-    const auto [decl, profile] = declarations.back();
+    // Not a structured binding: lambdas below capture both (clang 14).
+    const auto decl = declarations.back().first;
+    const auto profile = declarations.back().second;
     declarations.pop_back();
     if (!visitedDeclarations.insert(decl).second) continue;
     checkInterface(profile, *decl);

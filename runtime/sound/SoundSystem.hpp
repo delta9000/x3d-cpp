@@ -212,8 +212,9 @@ public:
     }
     std::erase_if(streamDestinations_,
                   [node](const StreamDestination &d) { return d.node == node; });
-    for (auto &[listener, voices] : listenerMixes_) {
-      std::erase_if(voices, [&](const auto &entry) {
+    for (auto &mix : listenerMixes_) {
+      const auto *listener = mix.first; // not a binding: the lambda captures it (clang 14)
+      std::erase_if(mix.second, [&](const auto &entry) {
         if (listener != node &&
             std::find(entry.first.begin(), entry.first.end(), node) == entry.first.end()) return false;
         releasePlacementPanner(entry.second.handle);

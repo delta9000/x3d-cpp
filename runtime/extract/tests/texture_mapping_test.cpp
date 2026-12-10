@@ -306,7 +306,10 @@ TEST_CASE("X3D 4.0 material textures keep independent roles and the primary Appe
                             {"emissiveTexture", Slot::Emissive}, {"occlusionTexture", Slot::Occlusion}}},
       {"UnlitMaterial", {{"emissiveTexture", Slot::Emissive}}},
   };
-  for (const auto &[kind, roles] : models) {
+  for (const auto &unboundPair : models) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &kind = std::get<0>(unboundPair);
+    const auto &roles = std::get<1>(unboundPair);
     CAPTURE(kind);
     std::string body = "<" + std::string(kind) + " DEF='Material' transparency='0.375'";
     if (kind == std::string_view("Material"))
@@ -355,7 +358,9 @@ TEST_CASE("X3D 4.0 material textures keep independent roles and the primary Appe
       CHECK(item.material.emissive == SFColor{0.25f, 0.5f, 0.125f});
     }
     for (std::size_t i = 0; i < roles.size(); ++i) {
-      const auto &[field, slot] = roles[i];
+      // Not a structured binding: lambdas below capture these (clang 14).
+      const auto &field = roles[i].first;
+      const auto &slot = roles[i].second;
       const auto &refs = session->extractor().item(id).material.textures;
       const auto bySlot = [slot](const TextureRef &ref) { return ref.slot == slot; };
       const auto original = std::ranges::find_if(refs, bySlot);

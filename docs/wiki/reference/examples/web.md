@@ -1,12 +1,13 @@
 ---
 title: Browser viewer and WebGPU renderer
-summary: The C ABI compiled to WebAssembly, its page-script API, the three.js viewer, the WebGPU renderer and how the pixel models check it.
+summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the three.js viewer, the WebGPU renderer and how the pixel models check it.
 tags: [reference, examples, rendering, wasm, c-api]
 updated: 2026-12-10
 related:
   - index.md
   - cpu-raster.md
   - ../spec-models.md
+  - ../../explanation/decisions/0111-page-engine-scripts.md
 ---
 
 # Browser viewer and WebGPU renderer
@@ -21,9 +22,13 @@ pixel models on `main` and nightly (`examples-webgpu-pixels`, [gates](../gates.m
 
 | File | Role |
 |---|---|
-| `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check) |
+| `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `scriptEngine`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `scriptEngine`, `scriptHost`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
+| `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
+| `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
+| `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-three.js` | three.js renderer and input mapping (pointer, touch, wheel, keyboard) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
@@ -49,6 +54,68 @@ EXTERNPROTO and Script urls relative to the world. The loader returns
 loads on the tick after its bytes arrive. Set `browser.interactive = false`
 before loading for a session without user navigation: the session then does
 not move the bound Viewpoint for avatar collision.
+
+## Scripts on the page engine
+
+`x3d_viewer` runs Scripts on QuickJS inside the wasm module. `x3d_viewer_pagejs`
+leaves QuickJS out and runs each Script in a Worker on the page's own engine
+([ADR-0111](../../explanation/decisions/0111-page-engine-scripts.md)):
+
+```js
+const runtime = await loadRuntime({ moduleUrl: './x3d_viewer_pagejs.js' });
+const browser = runtime.createBrowser();
+browser.scriptHost = await X3DScriptHosts.create(runtime.M); // from x3d-script-host.js
+await browser.loadURL('worlds/scripts.x3d');
+```
+
+The server must send these headers:
+
+| Response | Header |
+|---|---|
+| Every response of the page | `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` (for `SharedArrayBuffer`) |
+| `x3d-script-worker.js` | `Content-Security-Policy: default-src 'none'; script-src blob:; worker-src 'none'` |
+
+`X3DScriptHosts.create(M, {callBudgetMs, pool, bootMs})` takes a call budget
+(default 2000 ms), a number of Workers kept started ahead of need (default 2)
+and a start timeout (default 5000 ms).
+
+| Layer | Holds |
+|---|---|
+| Worker | Own thread and heap, no DOM; `terminate()` ends a runaway Script while the page waits |
+| CSP | No network (fetch, XHR, WebSocket, `import`, `importScripts` of a url), no `eval` or `Function`, no nested Workers |
+| Boot check | Refuses to run (`stats.lastRefusal`) when `eval` works, or when a global holding an object or function cannot be removed |
+| Stripped global | Only ECMAScript built-ins stay: no storage, `BroadcastChannel`, `postMessage`, timers, `performance`, `Atomics`, `SharedArrayBuffer`, `WebAssembly` or `crypto` |
+| Shell | Built-ins it uses are captured before the strip and called through `Reflect.apply`; `Error.prepareStackTrace` is fixed to undefined; the shell and binding are strict code |
+| Page side | Lengths a Worker writes are checked against its buffer; a call past its budget kills the Worker and the Script restarts at the next timestamp |
+
+`mise run web-scripts` (Node with playwright, after `mise run web`) checked on
+2026-12-10, in Playwright's headless Chromium:
+
+| Check | Result |
+|---|---|
+| 52 page globals, `eval`, `Function` and the async, generator and function constructors, string timers, globals left on the prototype chain, `Function.caller`, `Error.prepareStackTrace` call sites | All absent or blocked; `Date.now()` is the scene clock |
+| Patched `TypedArray`, `Array` iterator, `String.indexOf`, `JSON.stringify` and `Object.prototype` | No shared buffer or loader reached the Script |
+| Worker served without its CSP | Refused to run Scripts |
+| `for (;;) {}` with a 300 ms budget | Tick returned after 303 ms; the other Script kept counting; the Script restarted at the next timestamp |
+| A Script that allocates without bound | The tab crashed: Chromium ends the renderer process when a Worker exhausts its heap, even under `--js-flags=--max-old-space-size=512`. QuickJS caps its heap and contains this |
+| Field traces of the suite's 15 Scripting scenes and the `scripts` and `portals` worlds, 41 ticks each | 25,666 values, all bit-identical to the QuickJS build; with Scripts off, 369 of the `scripts` world's values differ |
+
+| Timing (4-core container, headless Chromium; two runs) | QuickJS build | Page engine |
+|---|---|---|
+| Tick with no Script | 18 to 42 µs | – |
+| Tick with one Script event and one output | 40 to 79 µs | 112 to 177 µs |
+| Script with a 2-million-iteration math loop | 323 to 354 ms | 59 to 64 ms |
+| Load of a one-Script world | 3 to 31 ms | 12 to 69 ms |
+
+| Size | Raw | gzip |
+|---|---|---|
+| `x3d_viewer.wasm` (QuickJS) | 5,371,051 B | 1,879,703 B |
+| `x3d_viewer_pagejs.wasm` | 4,959,368 B | 1,686,008 B |
+
+The page engine also loads `x3d-script-worker.js` (36 KB). Not checked:
+Firefox and Safari, hardware other than this container, worlds with hundreds
+of Scripts (one Worker each), and Scripts that use `Browser.createX3DFromURL`
+or `loadURL`, which the traces do not reach.
 
 ## WebGPU renderer
 

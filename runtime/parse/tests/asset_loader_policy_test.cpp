@@ -189,9 +189,12 @@ TEST_CASE("external prototype field name diagnostics retain their source") {
         : parseDocument(root, Encoding::XML, base, loaders.proto, loaders.inlineScene);
     const auto report = validate(doc);
     const auto url = useFiles ? files.path("library.x3d") : base + "/library.x3d";
-    for (const auto &[owner, field] : {std::pair{"P", "bad name"},
+    for (const auto &unboundPair : {std::pair{"P", "bad name"},
                                      std::pair{"P", "duplicate"},
                                      std::pair{"Nested", "metadata_changed"}}) {
+      // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+      const auto &owner = unboundPair.first;
+      const auto &field = unboundPair.second;
       CHECK(std::ranges::count_if(report.diagnostics, [&](const auto &d) {
         return d.category == DiagnosticCategory::Proto && d.severity == DiagnosticSeverity::Error &&
                d.resource && d.resource->isAuthoredProtoFieldNameError() &&
