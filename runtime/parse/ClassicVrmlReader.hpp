@@ -5,8 +5,8 @@
 #ifndef X3D_PARSE_CLASSIC_VRML_READER_HPP
 #define X3D_PARSE_CLASSIC_VRML_READER_HPP
 
+#include "AuthoredNames.hpp"
 #include "Encoding.hpp"
-#include "NodeBuilder.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DReader.hpp"
 #include "X3DRuntime.hpp"
@@ -20,6 +20,10 @@
 #include "CoreTypes.hpp"
 
 namespace x3d::codec {
+
+namespace build {
+class ScriptFieldNames;
+} // namespace build
 
 class ClassicVrmlReader : public X3DReader {
 public:

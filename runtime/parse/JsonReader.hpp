@@ -4,9 +4,9 @@
 #ifndef X3D_PARSE_JSON_READER_HPP
 #define X3D_PARSE_JSON_READER_HPP
 
+#include "AuthoredNames.hpp"
 #include "X3DReader.hpp"
 #include "X3DRuntime.hpp"
-#include "NodeBuilder.hpp"
 
 #include <memory>
 #include <string>
@@ -18,6 +18,11 @@ class Value;
 }
 
 namespace x3d::codec {
+
+namespace build {
+class ScriptFieldNames;
+} // namespace build
+
 
 class JsonReader : public X3DReader {
 public:
