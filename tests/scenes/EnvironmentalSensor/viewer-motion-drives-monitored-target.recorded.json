@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Driver.isActive", "true"], ["Driver.orientation_changed", "0 0 1 0"], ["Monitor.isActive", "true"], ["Monitor.orientation_changed", "0 1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Driver.isActive", "true"], ["Monitor.isActive", "true"], ["Monitor.orientation_changed", "0 1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.2, "changes": [["Driver.position_changed", "1 0 0"], ["Target.translation", "1 0 0"], ["Monitor.position_changed", "1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Driver.position_changed", "-1 1 0"], ["Target.translation", "-1 1 0"], ["Monitor.position_changed", "-1 1 0"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],

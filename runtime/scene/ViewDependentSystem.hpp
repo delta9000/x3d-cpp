@@ -748,7 +748,7 @@ private:
       // valid value (identity before the first valid sample).
       Mat4 basis = rel;
       const SFRotation oriLocal = orthonormalizeRotation(basis)
-          ? rotationFromMatrix(basis) : (st.has ? st.ori : SFRotation{});
+          ? rotationFromMatrix(basis) : (st.has ? st.ori : SFRotation{0, 0, 1, 0});
       if (!st.has || !vecEq(posLocal, st.pos))
         ctx.postPhysicalEvent(node, "position_changed", std::any(posLocal));
       if (!st.has || !rotEq(oriLocal, st.ori))

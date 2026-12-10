@@ -210,7 +210,7 @@ private:
    */
   std::function<void(const SFFloat &)> _onSet_fractionHandler{};
 
-  SFRotation _value_changed{};
+  SFRotation _value_changed{SFRotation{0, 0, 1, 0}};
 
   MFDouble _weight{};
 };

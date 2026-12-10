@@ -23,6 +23,10 @@ The generator pipeline is the Python-side code-generation layer. It reads the X3
   here from data, not from hand-written code.
 - Running the pipeline again from the same UOM XML must produce byte-identical
   output (enforced by the golden gate).
+- A field member starts at its UOM default. A field without one (typically an
+  `outputOnly` output) starts at its type's Table 5.1 default: value
+  initialization for most types, and an explicit `0 0 1 0` for SFRotation
+  (`FieldDescriptor.type_default_expr`), whose `{}` would be a zero axis.
 
 The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `generated_cpp_bindings/`. The runtime (`runtime/`) consumes those files as a compiled node library but never imports from this layer.
 

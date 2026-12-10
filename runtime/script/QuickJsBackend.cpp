@@ -475,7 +475,7 @@ JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
                              has ? std::any_cast<SFColorRGBA>(v) : SFColorRGBA{});
     case X3DFieldType::SFRotation:
       return pushSFRotation(ctx,
-                            has ? std::any_cast<SFRotation>(v) : SFRotation{});
+                            has ? std::any_cast<SFRotation>(v) : SFRotation{0, 0, 1, 0});
     case X3DFieldType::SFNode:
       return pushNode(ctx, has ? std::any_cast<SFNode>(v) : SFNode{});
     // MF

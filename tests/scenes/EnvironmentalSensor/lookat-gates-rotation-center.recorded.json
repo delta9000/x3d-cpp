@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Region.isActive", "true"], ["Region.orientation_changed", "0 0 1 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Region.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.1, "changes": [["Region.position_changed", "0.0009 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.2, "changes": [["View.centerOfRotation", "1 2 3"], ["Region.centerOfRotation_changed", "1 2 3"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Navigation.type", "\"EXAMINE\""]], "delta": [0, 0, 0, 0, 0, 0]},

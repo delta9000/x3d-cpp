@@ -241,7 +241,7 @@ private:
 
   MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
 
-  SFRotation _orientation_changed{};
+  SFRotation _orientation_changed{SFRotation{0, 0, 1, 0}};
 
   SFVec3f _position_changed{};
 };

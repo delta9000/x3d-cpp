@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.1, "changes": [["Zone.enterTime", "0.055263155698776247"], ["Zone.isActive", "true"], ["Zone.orientation_changed", "0 0 1 0"], ["Zone.position_changed", "0.29999995 0.20000005 -0.4000001"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Zone.enterTime", "0.055263155698776247"], ["Zone.isActive", "true"], ["Zone.position_changed", "0.29999995 0.20000005 -0.4000001"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Zone.orientation_changed", "0.2860388 -0.09534626 0.9534626 3.2831852"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.5, "changes": [["Zone.orientation_changed", "-0.09950372 -0.9950372 9.511457e-09 0.90000004"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],

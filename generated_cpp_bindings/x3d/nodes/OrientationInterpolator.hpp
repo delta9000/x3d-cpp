@@ -94,7 +94,7 @@ public:
 private:
   MFRotation _keyValue{};
 
-  SFRotation _value_changed{};
+  SFRotation _value_changed{SFRotation{0, 0, 1, 0}};
 };
 
 } // namespace x3d::nodes

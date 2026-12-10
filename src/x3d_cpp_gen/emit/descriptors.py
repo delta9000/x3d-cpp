@@ -219,6 +219,16 @@ class FieldDescriptor:
         return self.default_init_expr is not None
 
     @property
+    def type_default_expr(self) -> Optional[str]:
+        """Member initializer for a field without a spec default.
+
+        Most types value-initialize to their Table 5.1 default; SFRotation does
+        not (``{}`` is the degenerate 0 0 0 0), so outputs such as
+        ``OrientationInterpolator.value_changed`` start at 0 0 1 0 instead.
+        """
+        return "SFRotation{0, 0, 1, 0}" if self.x3d_type is X3DType.SFRotation else None
+
+    @property
     def has_constraints(self) -> bool:
         return self.constraint_checks is not None
 
