@@ -10,6 +10,7 @@
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
 
+#include <algorithm>
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
@@ -90,6 +91,11 @@ TEST_CASE("GeoMetadata conveys summary pairs, equivalent MetadataSet values and 
   CHECK(metadata[1].appliesToScene());
   CHECK(metadata[0].summary == metadata[1].summary);
   REQUIRE(metadata[0].summary.size() == 15);
+  // 25.3.5: an unknown keyword and its value are ignored. The node field
+  // still carries the pair so writers can round-trip it.
+  for (const auto &geo : metadata)
+    CHECK(std::none_of(geo.summary.begin(), geo.summary.end(),
+                       [](const auto &pair) { return pair.first == "unknown"; }));
   CHECK(metadata[0].summary[6] == std::pair<std::string, std::string>{"extent", "180 -90 -180 90"});
   CHECK(metadata[0].summary[10] == std::pair<std::string, std::string>{"date", "-44 01 01 - 99 12 31 23:59"});
   CHECK(metadata[0].summary[12] == std::pair<std::string, std::string>{"dataUrl", "first.dem"});

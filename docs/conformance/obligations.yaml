@@ -7023,7 +7023,9 @@
   surface: runtime
   status: verified
   summary: "Nested rooted and relative references use the fetched document URL."
-  evidence: ["native:asset policy: fetched directory URLs give nested Inline its exact source directory"]
+  evidence:
+    - "native:asset policy: fetched directory URLs give nested Inline its exact source directory"
+    - "native:asset policy: rooted Inline URLs keep scheme-relative source authority"
 
 - id: networking-import-routes
   source: 9.2.5/prose/9
