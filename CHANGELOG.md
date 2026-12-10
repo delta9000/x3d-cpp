@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- `X3D_CPP_HARDEN` (default ON): bounds-checked standard containers in every
+  build, FORTIFY_SOURCE=3 and stack protection in optimized builds.
+- libFuzzer harnesses for Script-driven scene edits, binary decoders and
+  importers, and X3DRC requests beside the parser harness; `scripts/fuzz.sh`
+  runs them, and CI fuzzes each nightly for 15 minutes.
+
 - Preserve author-declared Script fields in older X3D documents when their names
   became built-in fields in a later edition.
 

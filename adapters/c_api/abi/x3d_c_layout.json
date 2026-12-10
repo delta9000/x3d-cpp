@@ -399,7 +399,7 @@
    ]
   },
   "x3d_texture_data": {
-   "size": 320,
+   "size": 328,
    "align": 8,
    "members": [
     [
@@ -545,6 +545,10 @@
     [
      "multi_alpha",
      316
+    ],
+    [
+     "components",
+     320
     ]
    ]
   },

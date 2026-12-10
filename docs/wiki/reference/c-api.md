@@ -249,7 +249,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. Sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
-| `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |
+| `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages (plus the composed volume in `rgba` once every slice is decoded, the only form a volume texture offers), or ImageTexture3D `urls`. |
 
 Use `x3d_mesh_texcoord_set3` to read the authored 3D coordinates for the
 selected stream. If that stream has no authored 3D coordinates,
@@ -267,7 +267,8 @@ the session was created with `emit_collision_proxies`.
 filters, mipmaps, anisotropy, and the border width, priority and compression
 hints), a TextureCoordinateGenerator mode with its
 parameters and the TextureTransform to apply after generation, the 3D
-texture transform, and `refresh_generation`, the source node's
+texture transform, `components` (the source image's channel count, which
+§41 volume normals and transfer functions depend on), and `refresh_generation`, the source node's
 [autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
 PointProperties and FillProperties, and `back_material_constraint_met` (the
 back material has the front's model and texture slots, §12.2.3).
@@ -481,8 +482,8 @@ struct that starts with `struct_size`. A new major rewrites the record with
 Major 2 added fields to `x3d_texture_data`,
 `x3d_material_data` and `x3d_session_options`, and the resource handler.
 Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
-`texture_compression` and the MultiTexture `multi_source`, `multi_function`,
-`multi_color` and `multi_alpha` to `x3d_texture_data`,
+`texture_compression`, the MultiTexture `multi_source`, `multi_function`,
+`multi_color` and `multi_alpha`, and `components` to `x3d_texture_data`,
 `vertex_attribute_count`, `fog_depths` and `color_alpha` to `x3d_mesh_data`,
 `back_material_constraint_met` to `x3d_material_data`, `X3D_ALPHA_AUTO` to
 `x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)

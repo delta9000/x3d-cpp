@@ -1032,14 +1032,18 @@ duk_ret_t node_field_set(duk_context *ctx) {
   if (!sai->mayWrite(node.get()))
     return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: directOutput=FALSE forbids writing '%s'", field.c_str());
 
+  // An MF write is either `length` or an element index.
+  if (multi && !length && !index)
+    return duk_error(ctx, DUK_ERR_TYPE_ERROR, "SFNode: invalid field element '%s'", field.c_str());
+  const duk_uarridx_t element = index.value_or(0);
   if (multi) {
-    const double extent = length ? duk_to_number(ctx, 2) : double(*index) + 1;
+    const double extent = length ? duk_to_number(ctx, 2) : double(element) + 1;
     if (!(extent >= 0 && extent <= ScriptEngine::kMaxMFLength) ||
         extent != std::floor(extent))
       return duk_error(ctx, DUK_ERR_RANGE_ERROR, "SFNode: invalid MF field length");
-    fillFieldGap(ctx, update, length ? static_cast<duk_uarridx_t>(extent) : *index,
+    fillFieldGap(ctx, update, length ? static_cast<duk_uarridx_t>(extent) : element,
                  info->type);
-  } else if (array && *index >= duk_get_length(ctx, update)) {
+  } else if (array && element >= duk_get_length(ctx, update)) {
     return duk_error(ctx, DUK_ERR_RANGE_ERROR, "SFNode: matrix index out of range");
   }
   putFieldProperty(ctx, update);
