@@ -301,8 +301,7 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance, bool pointS
 
 // materialOf — resolve an Appearance node to a tagged MaterialDesc.
 //
-//   * appearance == nullptr        => Unlit white  (always-draws debug fallback).
-//   * Appearance present, material null => Phong 0.8 grey (spec default Material).
+//   * An absent Appearance or material defaults to unlit white (§12.2.5).
 //   * Material         => Phong.
 //   * PhysicalMaterial => Physical.
 //   * UnlitMaterial    => Unlit.
@@ -333,7 +332,7 @@ inline MaterialDesc materialOf(const X3DNode *appearance, const X3DNode *geometr
     m.fill.hatchStyle = geombounds::getField<int>(*fp, "hatchStyle", 1);
   }
 
-  // §12.4.6 / §12.4.8: LineProperties / PointProperties children of the
+  // §12.4.4 and §12.4.7: LineProperties and PointProperties children of the
   // Appearance — read before the material dispatch so they are
   // surfaced even when the Appearance has no material (the usual lines/points
   // case, which hits the early "default UnlitMaterial" return below).

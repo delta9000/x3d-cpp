@@ -3058,7 +3058,7 @@ int main(int argc, char **argv) {
         // §18.4.3/§18.4.8 (texgen.glsl): mapping k samples texture t's UV set
         // (its channel) or, when t carries a TextureCoordinateGenerator, the
         // generated coordinates with their TextureTransform. Null t is UV set 0.
-        auto uploadMapping = [&](GLuint program, int k, const ex::TextureRef *t) {
+        auto uploadMapping = [&](GLuint program, int k, const ex::TextureRef *t, bool pointSprite) {
           auto loc = [&](const char *name) {
             return glGetUniformLocation(
                 program, (std::string(name) + "[" + std::to_string(k) + "]").c_str());
@@ -3081,9 +3081,11 @@ int main(int argc, char **argv) {
               param ? static_cast<int>(std::min<std::size_t>(param->size(), 6)) : 0;
           glUniform3i(locInfo, t ? std::max(t->channel, 0) : 0,
                       generated ? static_cast<int>(t->texCoordGen.mode) + 1 : 0, count);
-          const auto tt = ex::makeTextureTransform3x3(t ? t->generatedTransform
-                                                         : ex::TextureTransform2DParams{});
-          glUniformMatrix3fv(loc("uMapTransform"), 1, GL_TRUE, tt.data()); // row-major
+          if (generated || pointSprite) {
+            const auto transform = t ? t->generatedTransform : ex::TextureTransform2DParams{};
+            const auto tt = ex::makeTextureTransform3x3(transform);
+            glUniformMatrix3fv(loc("uMapTransform"), 1, GL_TRUE, tt.data()); // row-major
+          }
           if (!generated) return;
           std::array<float, 6> p{};
           std::copy_n(param->begin(), count, p.begin());
@@ -3163,7 +3165,7 @@ int main(int argc, char **argv) {
                                                                                       : 0);
             glUniform4f(loc("uStageFactor"), t.multiColor.r, t.multiColor.g,
                         t.multiColor.b, t.multiAlpha);
-            uploadMapping(program, kSlotMappings + i, &t);
+            uploadMapping(program, kSlotMappings + i, &t, m.point.sprite);
           }
           glActiveTexture(GL_TEXTURE0);
         };
@@ -3191,7 +3193,7 @@ int main(int argc, char **argv) {
           drawCubes.clear();
           int slotCube[5] = {0};
           for (int k = 0; k < kSlotMappings; ++k) {
-            uploadMapping(program, k, slots[k]);
+            uploadMapping(program, k, slots[k], m.point.sprite);
             if (k > 0 && k < 5 && slots[k] && slots[k]->source == ex::TextureRef::Source::Cube)
               slotCube[k] = cubeIndex(*slots[k], program == pbrProg && k == 2) + 1;
           }

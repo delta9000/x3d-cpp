@@ -1,5 +1,5 @@
-// linepoint_style_test.cpp — §12.4.6 LineProperties /
-// §12.4.8 PointProperties reach the seam (MaterialDesc::line / ::point) and
+// linepoint_style_test.cpp — §12.4.4 LineProperties /
+// §12.4.7 PointProperties reach the seam (MaterialDesc::line / ::point) and
 // the line/point raster honours them. Before the fix every IndexedLineSet drew
 // 1px and every PointSet a single pixel regardless of the authored properties.
 #include "MaterialSystem.hpp"
