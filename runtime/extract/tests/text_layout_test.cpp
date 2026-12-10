@@ -470,3 +470,78 @@ TEST_CASE("text layout: MIDDLE centers the union of overlapping line extents") {
     CHECK(layout.originY == 1.0f);
 }
 
+
+// Explicit 0 length entry keeps the line's natural length (§15.4.2).
+//
+// strings = {"abcdef", "abcdefgh"} (natural 6 and 8), length = {0, 4}
+//   line0: explicit 0 → unconstrained → effective = natural = 6
+//   line1: length 4 → compressed to 4
+TEST_CASE("text layout: explicit zero length keeps natural extent") {
+  FontStyleParams fs;
+  TextParams t;
+  t.strings = {"abcdef", "abcdefgh"};
+  t.length  = {0.0f, 4.0f};
+
+  auto withZero = computeTextLayout(fs, t, monoMetrics());
+
+  TextParams ref;
+  ref.strings = {"abcdef", "abcdefgh"};
+  auto natural = computeTextLayout(fs, ref, monoMetrics());
+
+  REQUIRE((withZero.lineBounds.size() == 2));
+  CHECK_MESSAGE((feq(withZero.lineBounds[0].width, 6.0f)), "explicit 0: line0 keeps natural 6");
+  CHECK_MESSAGE((feq(withZero.lineBounds[0].width, natural.lineBounds[0].width)),
+                "explicit 0: line0 extent equals no-length natural extent");
+  CHECK_MESSAGE((feq(withZero.lineBounds[1].width, 4.0f)), "explicit 0: line1 fitted to 4");
+}
+
+TEST_CASE("text layout: vertical max extent compresses y only") {
+  FontStyleParams fs;
+  fs.horizontal = false;  // §15.4.2/prose/3: major axis is Y for vertical text
+  TextParams t;
+  t.strings   = {"aaaa", "bb"};
+  t.maxExtent = 2.0f;
+
+  auto r = computeTextLayout(fs, t, monoMetrics());
+
+  // §15.4.2/prose/3: maxExtent compresses all lines along the major axis
+  // (Y here) when the longest line exceeds it: natural {4,2} → scale 2/4.
+  CHECK_MESSAGE((feq(r.lineBounds[0].height, 2.0f)), "maxExtent: line0 height");
+  CHECK_MESSAGE((feq(r.lineBounds[1].height, 1.0f)), "maxExtent: line1 height");
+  CHECK_MESSAGE((feq(r.textBoundsY, 2.0f)),          "maxExtent: textBoundsY");
+  // §15.4.2/prose/8: for vertical styles the X dimension is the minor axis,
+  // so compression must not touch it: each line is 1 char wide (1.0) and the
+  // 2-line block spans (N-1)*step + size = 1*1 + 1 = 2.0 in X.
+  CHECK_MESSAGE((feq(r.lineBounds[0].width, 1.0f)),  "maxExtent: line0 width untouched");
+  CHECK_MESSAGE((feq(r.lineBounds[1].width, 1.0f)),  "maxExtent: line1 width untouched");
+  CHECK_MESSAGE((feq(r.textBoundsX, 2.0f)),          "maxExtent: textBoundsX untouched");
+
+  // Boundary: longest line exactly at maxExtent → no compressing.
+  TextParams t2;
+  t2.strings   = {"aa", "bb"};
+  t2.maxExtent = 2.0f;
+  auto r2 = computeTextLayout(fs, t2, monoMetrics());
+  CHECK_MESSAGE((feq(r2.lineBounds[0].height, 2.0f)), "no-compress: line0 height");
+  CHECK_MESSAGE((feq(r2.textBoundsY, 2.0f)),          "no-compress: textBoundsY");
+}
+
+TEST_CASE("text layout: major BEGIN and FIRST put the right edge of an RTL line at the origin") {
+  FontStyleParams fs;
+  fs.leftToRight  = false;
+  fs.justifyMajor = "BEGIN";   // Table 15.2: FIRST/BEGIN with leftToRight=FALSE → right edge of each line at origin
+  TextParams t;
+  t.strings = {"abc"};
+
+  auto r = computeTextLayout(fs, t, monoMetrics());
+
+  // "abc" advance = 3, size = 1. RTL: signedAdvance = -3.
+  // BEGIN/FIRST → majorBaseline = 0 → baselineX = 0, line spans X ∈ [-3, 0].
+  CHECK_MESSAGE((feq(r.lineBaselineOrigins[0][0], 0.0f)), "RTL BEGIN: baselineX");
+  CHECK_MESSAGE((feq(r.originX, -3.0f)), "RTL BEGIN: originX");
+
+  // FIRST is equivalent to BEGIN for major alignment (Table 15.2 rows 2 and 3).
+  fs.justifyMajor = "FIRST";
+  auto r2 = computeTextLayout(fs, t, monoMetrics());
+  CHECK_MESSAGE((feq(r2.lineBaselineOrigins[0][0], 0.0f)), "RTL FIRST: baselineX");
+  CHECK_MESSAGE((feq(r2.originX, -3.0f)), "RTL FIRST: originX");
+}

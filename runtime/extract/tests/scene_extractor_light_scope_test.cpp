@@ -518,3 +518,93 @@ TEST_CASE("LightFrame tracks scoped light values and per-placement shadow eligib
     CHECK(ex.item(id).castShadow == (ex.item(id).path.front() == parent.get()));
   }
 }
+
+TEST_CASE("Shape bboxCenter and bboxSize are exposed as independent bounding hints") {
+  // §12.4.8/prose/4: bboxCenter and bboxSize of a Shape specify a bounding box
+  // that encloses the Shape's geometry; this is a hint for optimization.
+  // §10.2.2/prose/1: bboxSize -1 -1 -1 means "not specified" (behaves as if
+  // infinitely large), any nonnegative value is a real hint, and 0 0 0 is a
+  // valid point box. The hint is exposed independently of the mesh bounds.
+  auto makeHinted = [](SFVec3f center, SFVec3f size) {
+    auto coord = createX3DNode("Coordinate");
+    setF(coord, "point", std::any(std::vector<SFVec3f>{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}));
+    auto tri = createX3DNode("TriangleSet");
+    setF(tri, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+    auto shape = createX3DNode("Shape");
+    setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(tri)));
+    setF(shape, "bboxCenter", std::any(center));
+    setF(shape, "bboxSize", std::any(size));
+    return shape;
+  };
+
+  // Default hint: bboxCenter 0 0 0, bboxSize -1 -1 -1 (unspecified => infinite).
+  auto plain = makeHinted(SFVec3f{0, 0, 0}, SFVec3f{-1, -1, -1});
+  // Authored hint: bboxCenter 2 0 0, bboxSize 10 10 10 encloses the triangle.
+  auto hinted = makeHinted(SFVec3f{2, 0, 0}, SFVec3f{10, 10, 10});
+  // Boundary: bboxSize 0 0 0 is valid and represents a point (§10.2.2).
+  auto dot = makeHinted(SFVec3f{0, 0, 0}, SFVec3f{0, 0, 0});
+
+  Scene scene;
+  scene.rootNodes = {plain, hinted, dot};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+
+  // The authored hint fields are readable back through the field table.
+  const auto fieldOf = [](const X3DNode &n, const char *name) {
+    return findField(n, name);
+  };
+  REQUIRE(fieldOf(*plain, "bboxCenter") != nullptr);
+  REQUIRE(fieldOf(*plain, "bboxSize") != nullptr);
+  CHECK(std::any_cast<SFVec3f>(fieldOf(*plain, "bboxCenter")->get(*plain)) == SFVec3f{0, 0, 0});
+  CHECK(std::any_cast<SFVec3f>(fieldOf(*plain, "bboxSize")->get(*plain)) == SFVec3f{-1, -1, -1});
+  CHECK(std::any_cast<SFVec3f>(fieldOf(*hinted, "bboxCenter")->get(*hinted)) == SFVec3f{2, 0, 0});
+  CHECK(std::any_cast<SFVec3f>(fieldOf(*hinted, "bboxSize")->get(*hinted)) == SFVec3f{10, 10, 10});
+  CHECK(std::any_cast<SFVec3f>(fieldOf(*dot, "bboxSize")->get(*dot)) == SFVec3f{0, 0, 0});
+
+  // The authored bboxCenter 2 0 0 / bboxSize 10 10 10 become the Shape's local
+  // bounding box (centred on bboxCenter, dimension bboxSize), not the triangle's
+  // own extent of 0..1.
+  Aabb hintedB = ctx.localBounds(hinted.get());
+  Aabb plainB = ctx.localBounds(plain.get());
+  Aabb dotB = ctx.localBounds(dot.get());
+  CHECK(!hintedB.empty);
+  CHECK(hintedB.min == SFVec3f{-3, -5, -5});   // 2 0 0 minus 10 10 10 / 2
+  CHECK(hintedB.max == SFVec3f{7, 5, 5});      // 2 0 0 plus 10 10 10 / 2
+  CHECK(hintedB.size() == SFVec3f{10, 10, 10});
+  // Default -1 -1 -1 is "not specified": the box falls back to the geometry.
+  CHECK(!plainB.empty);
+  CHECK(plainB.size().x == doctest::Approx(1));
+  CHECK(plainB.min.x == doctest::Approx(0));
+  // Boundary: bboxSize 0 0 0 is a valid point box, not an error.
+  CHECK(!dotB.empty);
+  CHECK(dotB.size() == SFVec3f{0, 0, 0});
+  CHECK(dotB.min == SFVec3f{0, 0, 0});
+  CHECK(dotB.max == SFVec3f{0, 0, 0});
+}
+
+TEST_CASE("DirectionalLight direction composes through nested ancestor Transforms") {
+  // World = Outer * Inner * local. Local X -> (Inner: rotZ 90) -> +Y -> (Outer: rotX 90) -> +Z.
+  // Inner alone would give +Y; Outer alone would give +X.
+  auto light = createX3DNode("DirectionalLight");
+  setF(light, "direction", SFVec3f{1, 0, 0});
+  auto inner = createX3DNode("Transform");
+  setF(inner, "rotation", SFRotation{0, 0, 1, 1.57079632679f});
+  auto outer = createX3DNode("Transform");
+  setF(outer, "rotation", SFRotation{1, 0, 0, 1.57079632679f});
+  addChild(inner, light);
+  addChild(inner, makeTriShape());
+  addChild(outer, inner);
+
+  Scene scene;
+  scene.rootNodes = {outer};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  ex.fullSnapshot();
+  const auto frame = ex.lightFrame();
+  REQUIRE(frame->lights.size() == 1);
+  const auto &d = frame->lights.front();
+  CHECK(std::fabs(d.worldDirection.x) < 1e-4f);
+  CHECK(std::fabs(d.worldDirection.y) < 1e-4f);
+  CHECK(d.worldDirection.z == doctest::Approx(1).epsilon(1e-4));
+}

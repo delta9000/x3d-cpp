@@ -583,3 +583,28 @@ TEST_CASE("the builtin Panner follows the equal-power law and distance falloff")
                   "at maxDistance (linear): energy << referenceDistance");
   }
 }
+
+constexpr int kRescueFrames = 12000;
+TEST_CASE("ALLPASS qualityFactor changes the phase response away from cutoff") {
+  // RBJ all-pass, cutoff 4 kHz, 48 kHz rate. Steady-state in-phase gain Re(H) at a
+  // tone of 8 kHz (twice cutoff): Q=0.5 -> -0.1665, Q=5 -> 0.9724. Magnitude stays 1.
+  using Type = BiquadTypeFilterChoices;
+  // whole cycles of 8 kHz (period 6 samples)
+  auto inPhase = [](float q) {
+    Chain c = buildChain(8000, 4000, Type::ALLPASS, 1);
+    c.biquad->setQualityFactor(q);
+    SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+    X3DExecutionContext ctx;
+    sys.attach(c.dest.get(), ctx);
+    std::vector<float> out;
+    sys.render(kRescueFrames, kSR, out);
+    sys.render(kRescueFrames, kSR, out);
+    REQUIRE(out.size() == kRescueFrames);
+    double projection = 0;
+    for (int i = 0; i < kRescueFrames; ++i)
+      projection += out[i] * std::sin(i * std::numbers::pi / 3);
+    return 2 * projection / kRescueFrames;
+  };
+  CHECK(inPhase(0.5f) == doctest::Approx(-0.1665).epsilon(0.01));
+  CHECK(inPhase(5.0f) == doctest::Approx(0.9724).epsilon(0.01));
+}

@@ -1068,3 +1068,43 @@ TEST_CASE("BufferAudioSource reports length and loads its url") {
     CHECK_FALSE(src->getIsActive());
   }
 }
+
+TEST_CASE("StreamAudioDestination stops feeding the host sink once detached from the scene") {
+  auto osc = std::make_shared<OscillatorSource>();
+  osc->setFrequency(1000.0f);
+  auto dest = std::make_shared<StreamAudioDestination>();
+  dest->setStreamIdentifier(MFString{"outbound"});
+  dest->setChildren(MFNode{asNode(osc)});
+
+  LiveScene s;
+  s.clock->attach(osc.get(), s.ctx);
+  s.sound->attach(dest.get(), s.ctx);
+  CHECK(s.sound->streamDestinationCount() == 1);
+
+  int blocks = 0;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &o) {
+    CHECK(o.node == dest.get());
+    ++blocks;
+  });
+
+  // While attached and active, each render emits one output block.
+  s.step(0.0);
+  s.step(0.1);
+  CHECK_FALSE(dest->getIsActive());
+  s.sound->renderStreams(kFrames, kRate);
+  CHECK(blocks == 1);
+  s.step(0.2);
+  CHECK(dest->getIsActive());
+  s.sound->renderStreams(kFrames, kRate);
+  CHECK(blocks == 2);
+
+  // Detach: the destination leaves the scene, so the feed must stop.
+  s.sound->detach(dest.get(), s.ctx);
+  CHECK(s.sound->streamDestinationCount() == 0);
+  s.step(0.3);
+  s.step(0.4);
+  s.step(0.5);
+  s.sound->renderStreams(kFrames, kRate);
+  s.sound->renderStreams(kFrames, kRate);
+  CHECK(blocks == 2); // no further output blocks for the detached destination
+}

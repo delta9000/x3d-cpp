@@ -833,3 +833,119 @@ TEST_CASE("text extract: Text solid") {
   setF(text, "solid", std::any(SFBool{true}));
   CHECK(buildTextMesh(*text, FontMetrics{}).solid);
 }
+
+TEST_CASE("text extract: vertical two columns spacing") {
+  // §15.2.2.3/prose/3: for vertical text (horizontal = FALSE) successive lines
+  // (columns) are advanced by size × spacing along signed X: +X when
+  // leftToRight is TRUE, −X when FALSE. size = 2, spacing = 1.5 => step 3.
+  auto fontStyle = createX3DNode("FontStyle");
+  setF(fontStyle, "horizontal", std::any(false));
+  setF(fontStyle, "size", std::any(2.0f));
+  setF(fontStyle, "spacing", std::any(1.5f));
+
+  // leftToRight TRUE (default): column 1 baseline X = column 0 + 3.
+  {
+    auto text = makeText({"ab", "cd"}, fontStyle);
+    TextLayoutResult layout;
+    MeshData m = buildTextMesh(*text, makeMonospaceStub(), &layout);
+    REQUIRE(m.positions.size() == 16); // 2 columns × 2 glyphs × 4 verts
+    const float x0 = layout.lineBaselineOrigins[0][0];
+    const float x1 = layout.lineBaselineOrigins[1][0];
+    CHECK_MESSAGE(feq(x1 - x0, 3.0f), "vert: col1 baseline X = col0 + size*spacing");
+    // glyph quad X offsets mirror the horizontal test: cell spans
+    // [baseline - 0.4*size, baseline + 0.2*size] with the monospace stub.
+    CHECK_MESSAGE(feq(m.positions[0].x, x0 - 0.4f), "vert: col0 cell X left");
+    CHECK_MESSAGE(feq(m.positions[8].x, x1 - 0.4f), "vert: col1 cell X left");
+  }
+
+  // leftToRight FALSE: successive columns advance in negative X.
+  {
+    setF(fontStyle, "leftToRight", std::any(false));
+    auto text = makeText({"ab", "cd"}, fontStyle);
+    TextLayoutResult layout;
+    MeshData m = buildTextMesh(*text, makeMonospaceStub(), &layout);
+    REQUIRE(m.positions.size() == 16);
+    const float x0 = layout.lineBaselineOrigins[0][0];
+    const float x1 = layout.lineBaselineOrigins[1][0];
+    CHECK_MESSAGE(feq(x1 - x0, -3.0f), "vert rtl: col1 baseline X = col0 - size*spacing");
+    CHECK_MESSAGE(feq(m.positions[8].x, x1 - 0.4f), "vert rtl: col1 cell X left");
+  }
+}
+
+TEST_CASE("FontStyle leftToRight and language reach the shaper") {
+  // X3D FontStyle: language and leftToRight are passed to the shaper unchanged.
+  auto style = createX3DNode("FontStyle");
+  setF(style, "language", std::any(std::string("ar")));
+  setF(style, "leftToRight", std::any(false));
+  auto text = makeText({"ab"}, style);
+  bool sawRequest = false;
+  std::string seenLanguage;
+  bool seenLeftToRight = true;
+  x3d::runtime::extract::FontShaper shaper = [&](const TextShapingRequest &r) -> std::optional<ShapedTextLine> {
+    sawRequest = true;
+    seenLanguage = std::string(r.language);
+    seenLeftToRight = r.leftToRight;
+    return std::nullopt; // fall back to per-scalar metrics
+  };
+  TextLayoutResult layout;
+  buildTextMesh(*text, {}, &layout, nullptr, shaper);
+  CHECK(sawRequest);
+  CHECK(seenLanguage == "ar");
+  CHECK_FALSE(seenLeftToRight);
+}
+
+TEST_CASE("leftToRight FALSE places the second glyph at smaller X") {
+  auto style = createX3DNode("FontStyle");
+  setF(style, "leftToRight", std::any(false));
+  auto text = makeText({"ab"}, style);
+  TextLayoutResult layout;
+  const MeshData m = buildTextMesh(*text, makeMonospaceStub(), &layout);
+  REQUIRE(m.positions.size() == 8);
+  CHECK(m.positions[4].x < m.positions[0].x);
+}
+
+TEST_CASE("origin is the upper-left corner of the emitted textBounds") {
+  // textBounds is an axis-aligned box in local axes; origin is its upper-left corner.
+  // Ink of the emitted quads must span exactly [origin.x, origin.x + textBoundsX] by
+  // [origin.y - textBoundsY, origin.y].
+  auto text = makeText({"abc"});
+  TextLayoutResult layout;
+  const MeshData m = buildTextMesh(*text, makeMonospaceStub(), &layout);
+  REQUIRE(!m.positions.empty());
+  float minX = m.positions[0].x, maxX = minX, minY = m.positions[0].y, maxY = minY;
+  for (const auto &p : m.positions) {
+    minX = std::min(minX, p.x);
+    maxX = std::max(maxX, p.x);
+    minY = std::min(minY, p.y);
+    maxY = std::max(maxY, p.y);
+  }
+  CHECK(feq(layout.originX, minX));
+  CHECK(feq(layout.originY, maxY));
+  CHECK(feq(maxX - minX, layout.textBoundsX));
+  CHECK(feq(maxY - minY, layout.textBoundsY));
+}
+
+TEST_CASE("vertical topToBottom=FALSE advances glyphs along +Y") {
+  // horizontal FALSE, topToBottom FALSE: each glyph's pen moves by advanceEm * size
+  // in the +Y direction, so the second glyph sits 0.5 above the first.
+  auto style = createX3DNode("FontStyle");
+  setF(style, "horizontal", std::any(false));
+  setF(style, "topToBottom", std::any(false));
+  auto text = makeText({"ab"}, style);
+  FontMetrics fm = [](const FontKey&) {
+    GlyphMetrics gm;
+    gm.advanceEm = 0.5f;
+    gm.bearingX = 0.1f;
+    gm.sizeX = 0.4f;
+    gm.sizeY = 0.3f;
+    gm.top = 0.6f;
+    gm.hasGlyphBox = true;
+    return GlyphResult::makeReady(gm);
+  };
+  TextLayoutResult layout;
+  const MeshData m = buildTextMesh(*text, fm, &layout);
+  REQUIRE(m.positions.size() == 8);
+  CHECK(feq(m.positions[4].x, m.positions[0].x));
+  CHECK(feq(m.positions[4].y - m.positions[0].y, 0.5f));
+  CHECK(m.positions[4].y > m.positions[0].y);
+}

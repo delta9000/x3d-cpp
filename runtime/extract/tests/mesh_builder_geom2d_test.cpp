@@ -291,3 +291,154 @@ TEST_CASE("geom2d: ArcClose2D textures span the exact shape's box") {
   for (std::size_t i = 0; i < m.positions.size(); ++i)
     CHECK(std::fabs(m.texcoords[i].x - (m.positions[i].x - xmin) / (2.0f - xmin)) < 1e-5f);
 }
+
+TEST_CASE("geom2d: an ArcClose2D face points +Z whatever its closureType") {
+  // §14.2.1: each 2D face's front is the positive side of z = 0, and §14.3.2
+  // maps textures on the front (+Z) face; so every ArcClose2D face normal is +Z,
+  // for both closureTypes and for either way round the angles run.
+  const std::vector<std::pair<float, float>> angles = {
+      {0.0f, 1.5707963f}, {1.5707963f, 0.0f}}; // start < end and start > end
+  for (const auto closure : {ClosureTypeChoices::PIE, ClosureTypeChoices::CHORD}) {
+    for (const auto &a : angles) {
+      auto c = createX3DNode("ArcClose2D");
+      setF(c, "radius", std::any(2.0f));
+      setF(c, "startAngle", std::any(a.first));
+      setF(c, "endAngle", std::any(a.second));
+      setF(c, "closureType", std::any(closure));
+      MeshData m = buildLocalMesh(c.get(), geo::builtinProjection());
+      REQUIRE(!m.positions.empty());
+      CHECK(m.topology == Topology::Triangles);
+      CHECK(m.hasNormals);
+      REQUIRE(m.normals.size() == m.positions.size());
+      for (const auto &n : m.normals)
+        CHECK((feq(n.x, 0) && feq(n.y, 0) && feq(n.z, 1)));
+      // Every vertex lies in the z = 0 plane: the face is coplanar with it.
+      for (const auto &p : m.positions)
+        CHECK(feq(p.z, 0));
+    }
+  }
+}
+
+TEST_CASE("geom2d: ArcClose2D PIE joins each arc endpoint to the centre, CHORD does not") {
+  // §14.3.2/prose/5: PIE closes with two straight segments end->centre->start.
+  // §14.3.2/prose/7: CHORD closes with one segment endpoint->endpoint, so no
+  // vertex may sit at the centre (0,0). Only shared triangle edges are checked.
+  const auto corner = [](const SFVec3f &v, double x, double y) {
+    return feq(v.x, x) && feq(v.y, y) && feq(v.z, 0);
+  };
+  // True when one triangle has corners at both (ax, ay) and (bx, by).
+  const auto edge = [&](const MeshData &m, double ax, double ay, double bx, double by) {
+    for (std::size_t t = 0; t + 2 < m.positions.size(); t += 3) {
+      bool hasA = false;
+      bool hasB = false;
+      for (std::size_t k = t; k < t + 3; ++k) {
+        hasA = hasA || corner(m.positions[k], ax, ay);
+        hasB = hasB || corner(m.positions[k], bx, by);
+      }
+      if (hasA && hasB) return true;
+    }
+    return false;
+  };
+
+  auto p = createX3DNode("ArcClose2D"); // radius 1, startAngle 0, endAngle pi/2.
+  const MeshData pm = buildLocalMesh(p.get(), geo::builtinProjection());
+  REQUIRE(!pm.positions.empty());
+  CHECK(edge(pm, 0, 0, 1, 0)); // centre -> start point
+  CHECK(edge(pm, 0, 0, 0, 1)); // centre -> end point
+
+  auto c = createX3DNode("ArcClose2D");
+  setF(c, "closureType", std::any(ClosureTypeChoices::CHORD));
+  const MeshData cm = buildLocalMesh(c.get(), geo::builtinProjection());
+  REQUIRE(!cm.positions.empty());
+  CHECK_FALSE(edge(cm, 0, 0, 1, 0));
+  CHECK_FALSE(edge(cm, 0, 0, 0, 1));
+}
+
+TEST_CASE("geom2d: Arc2D sweep starts at the authored startAngle") {
+  // §14.3.1/prose/3: the arc extends from the startAngle counterclockwise to
+  // the endAngle. An authored, non-zero startAngle must be the first vertex.
+  const float r = 2.0f;
+  const float a0 = 1.5707963267948966f; // pi/2
+  const float a1 = 3.141592653589793f;  // pi
+  auto a = createX3DNode("Arc2D");
+  setF(a, "radius", std::any(r));
+  setF(a, "startAngle", std::any(a0));
+  setF(a, "endAngle", std::any(a1));
+  MeshData m = buildLocalMesh(a.get(), geo::builtinProjection());
+  CHECK(m.topology == Topology::Lines);
+  REQUIRE(m.positions.size() >= 4);
+
+  // First vertex sits at the authored startAngle on the radius-r circle.
+  CHECK(feq(m.positions.front().x, r * std::cos(a0)));
+  CHECK(feq(m.positions.front().y, r * std::sin(a0)));
+  CHECK(feq(m.positions.front().z, 0.0f));
+  // Last vertex sits at endAngle.
+  CHECK(feq(m.positions.back().x, r * std::cos(a1)));
+  CHECK(feq(m.positions.back().y, r * std::sin(a1)));
+  CHECK(feq(m.positions.back().z, 0.0f));
+
+  // Every vertex stays on the circle of the given radius.
+  for (const auto &p : m.positions) {
+    CHECK(feq(std::sqrt(p.x * p.x + p.y * p.y), r));
+  }
+
+  // Counterclockwise from startAngle: each chord turns left (positive z of
+  // the cross product p x q). The line strip repeats each interior vertex, so
+  // only the even-indexed chords are real steps; the duplicated ones are
+  // collinear (cross == 0).
+  for (size_t i = 0; i + 1 < m.positions.size(); ++i) {
+    const auto &p = m.positions[i];
+    const auto &q = m.positions[i + 1];
+    CHECK_MESSAGE(p.x * q.y - p.y * q.x >= 0.0f, "chord " << i << " turns CCW or is a duplicate");
+    if (i % 2 == 0) CHECK_MESSAGE(p.x * q.y - p.y * q.x > 0.0f, "chord " << i << " turns strictly CCW");
+  }
+  Aabb b = localGeometryBounds(a.get(), geo::builtinProjection());
+  CHECK(!b.empty);
+  CHECK((feq(b.min.x, -r) && feq(b.min.y, 0) && feq(b.max.x, 0) && feq(b.max.y, r)));
+}
+
+TEST_CASE("geom2d: TriangleSet2D ignores vertices beyond the last whole triangle") {
+  // §14.3.8/prose/2: "The number of vertices provided shall be evenly
+  // divisible by three. Excess vertices shall be ignored."
+  // 7 vertices -> floor(7/3) = 2 complete triangles; the 7th vertex is excess.
+  auto t = createX3DNode("TriangleSet2D");
+  setF(t, "vertices", std::any(v2({{0, 0}, {1, 0}, {0, 1}, {5, 5}, {6, 5}, {5, 6}, {9, 9}})));
+  MeshData m = buildLocalMesh(t.get(), geo::builtinProjection());
+  CHECK(m.topology == Topology::Triangles);
+  CHECK(m.positions.size() == 6); // 2 triangles, not 3: the 7th vertex is ignored.
+  CHECK(m.indices.size() == 6);
+  CHECK(m.texcoords.size() == 6); // default texcoords from the bbox, one per emitted vertex.
+  for (const auto &n : m.normals)
+    CHECK((feq(n.z, 1)));
+
+  // 8 vertices -> floor(8/3) = 2 complete triangles; the last two are excess.
+  auto e = createX3DNode("TriangleSet2D");
+  setF(e, "vertices", std::any(v2({{0, 0}, {1, 0}, {0, 1}, {5, 5}, {6, 5}, {5, 6}, {9, 9}, {8, 8}})));
+  MeshData m2 = buildLocalMesh(e.get(), geo::builtinProjection());
+  CHECK(m2.topology == Topology::Triangles);
+  CHECK(m2.positions.size() == 6);
+  CHECK(m2.indices.size() == 6);
+}
+
+static double rescueTriAreaSum(const MeshData &m) {
+  double s = 0;
+  for (std::size_t i = 0; i + 2 < m.positions.size(); i += 3) {
+    const auto &a = m.positions[i], &b = m.positions[i + 1], &c = m.positions[i + 2];
+    s += 0.5 * std::fabs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+  }
+  return s;
+}
+
+TEST_CASE("ArcClose2D CHORD with a full sweep covers the whole disc like PIE") {
+  // Radius 1, 64 segments on a full circle: area = 32 * sin(2pi/64), for any closureType.
+  const double full = 32.0 * std::sin(2.0 * 3.14159265358979 / 64.0);
+  for (auto ct : {ClosureTypeChoices::PIE, ClosureTypeChoices::CHORD}) {
+    auto n = createX3DNode("ArcClose2D");
+    setF(n, "startAngle", std::any(0.0f));
+    setF(n, "endAngle", std::any(-6.2831853f));
+    setF(n, "closureType", std::any(ct));
+    MeshData m = buildLocalMesh(n.get(), geo::builtinProjection());
+    REQUIRE(!m.positions.empty());
+    CHECK(rescueTriAreaSum(m) == doctest::Approx(full).epsilon(1e-4));
+  }
+}
