@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["StartRegion.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["StartRegion.enterTime", "0"], ["StartRegion.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.5, "changes": [["NavigationInfo#0.transitionComplete", "true"], ["Departure.bindTime", "0.5"], ["Departure.isBound", "false"], ["Arrival.bindTime", "0.5"], ["Arrival.isBound", "true"], ["StartRegion.exitTime", "0.5"], ["StartRegion.isActive", "false"], ["StartRegion.position_changed", "20 0 0"], ["EndRegion.enterTime", "0.5"], ["EndRegion.isActive", "true"], ["EndRegion.position_changed", "20 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []

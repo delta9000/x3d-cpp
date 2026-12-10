@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 1.0, "changes": [["Clock.cycleTime", "1"], ["Clock.isActive", "true"], ["Clock.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Clock.cycleTime", "1"], ["Clock.elapsedTime", "0"], ["Clock.isActive", "true"], ["Clock.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.25, "changes": [["Clock.elapsedTime", "0.25"], ["Clock.fraction_changed", "0.125"], ["Clock.time", "1.25"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.5, "changes": [["Clock.elapsedTime", "0.5"], ["Clock.fraction_changed", "0.25"], ["Clock.time", "1.5"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.75, "changes": [["Clock.elapsedTime", "0.75"], ["Clock.fraction_changed", "0.375"], ["Clock.time", "1.75"]], "delta": [0, 0, 0, 0, 0, 0]},

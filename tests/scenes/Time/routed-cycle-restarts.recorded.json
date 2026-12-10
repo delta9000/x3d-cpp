@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
-    {"t": 0.5, "changes": [["Leader.cycleTime", "0.5"], ["Leader.isActive", "true"], ["Leader.time", "0.5"], ["Follower.cycleTime", "0.5"], ["Follower.isActive", "true"], ["Follower.startTime", "0.5"], ["Follower.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Leader.cycleTime", "0.5"], ["Leader.elapsedTime", "0"], ["Leader.isActive", "true"], ["Leader.time", "0.5"], ["Follower.cycleTime", "0.5"], ["Follower.elapsedTime", "0"], ["Follower.isActive", "true"], ["Follower.startTime", "0.5"], ["Follower.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.75, "changes": [["Leader.elapsedTime", "0.25"], ["Leader.fraction_changed", "0.125"], ["Leader.time", "0.75"], ["Follower.elapsedTime", "0.25"], ["Follower.fraction_changed", "0.5"], ["Follower.time", "0.75"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.0, "changes": [["Leader.elapsedTime", "0.5"], ["Leader.fraction_changed", "0.25"], ["Leader.time", "1"], ["Follower.cycleComplete", "true"], ["Follower.cycleCompleteTime", "1"], ["Follower.cycleCount", "1"], ["Follower.elapsedTime", "0.5"], ["Follower.fraction_changed", "1"], ["Follower.isActive", "false"], ["Follower.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.25, "changes": [["Leader.elapsedTime", "0.75"], ["Leader.fraction_changed", "0.375"], ["Leader.time", "1.25"]], "delta": [0, 0, 0, 0, 0, 0]},

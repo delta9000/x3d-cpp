@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Probe.isActive", "true"], ["Probe.orientation_changed", "0 1 0 0.5"], ["Probe.position_changed", "-2.5 -1 4"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Probe.enterTime", "0"], ["Probe.isActive", "true"], ["Probe.orientation_changed", "0 1 0 0.5"], ["Probe.position_changed", "-2.5 -1 4"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.5, "changes": [["Start.bindTime", "0.5"], ["Start.isBound", "false"], ["Target.bindTime", "0.5"], ["Target.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.875, "changes": [["Parent.translation", "1.5 -2 -1"], ["Probe.position_changed", "-1.499999 -1 3.9999995"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],

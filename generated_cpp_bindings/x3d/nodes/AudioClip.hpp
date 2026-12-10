@@ -143,7 +143,7 @@ private:
       throw std::out_of_range("pitch not above exclusive minimum of 0");
   }
 
-  SFTime _duration_changed{};
+  SFTime _duration_changed{-1.0};
 
   SFBool _loop{false};
 

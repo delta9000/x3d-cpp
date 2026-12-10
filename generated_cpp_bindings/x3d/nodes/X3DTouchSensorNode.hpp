@@ -73,7 +73,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFTime _touchTime{};
+  SFTime _touchTime{-1.0};
 };
 
 } // namespace x3d::nodes

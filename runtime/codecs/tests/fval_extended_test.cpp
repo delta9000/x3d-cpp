@@ -5,6 +5,7 @@
 #include "FieldValueIO.hpp"
 #include "WriterOptions.hpp"
 #include "X3DRuntime.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <any>
 #include <clocale>
@@ -618,4 +619,60 @@ TEST_CASE("fval extended: negative zero keeps its sign through format and parse"
   const auto back = std::any_cast<core::SFVec3f>(parseValue(core::X3DFieldType::SFVec3f, wire));
   CHECK(std::signbit(back.x));
   CHECK_FALSE(std::signbit(back.y));
+}
+
+namespace {
+
+struct FieldDefaultRow {
+  const char *node;
+  const char *field;
+  const char *uomDefault;  // nullptr: the UOM states none
+};
+
+constexpr FieldDefaultRow kFieldDefaults[] = {
+#include "field_defaults_4_1.gen.inc"
+};
+
+// §5.3: "The default value of an uninitialized <type> field is ...".
+std::string uninitializedDefault(core::X3DFieldType type) {
+  using T = core::X3DFieldType;
+  switch (type) {
+    case T::SFBool: return "FALSE";
+    case T::SFTime: return "-1";
+    case T::SFRotation: return "0 0 1 0";
+    case T::SFMatrix3f: case T::SFMatrix3d: return "1 0 0 0 1 0 0 0 1";
+    case T::SFMatrix4f: case T::SFMatrix4d: return "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1";
+    case T::SFImage: return "0 0 0";
+    case T::SFInt32: case T::SFFloat: case T::SFDouble: return "0";
+    case T::SFVec2f: case T::SFVec2d: return "0 0";
+    case T::SFVec3f: case T::SFVec3d: case T::SFColor: return "0 0 0";
+    case T::SFColorRGBA: return "0 0 0 0";
+    case T::SFVec4f: case T::SFVec4d: return "0 0 0 1";
+    default: return "";  // SFString and every MF type: empty
+  }
+}
+
+}  // namespace
+
+TEST_CASE("every generated node field starts at its UOM or uninitialized type default") {
+  std::size_t checked = 0;
+  for (const auto &row : kFieldDefaults) {
+    const auto node = nodes::createX3DNode(row.node);
+    REQUIRE_MESSAGE(node, row.node);
+    const core::FieldInfo *info = nullptr;
+    for (const auto &field : node->fields())
+      if (field.x3dName == row.field) info = &field;
+    if (!info || !info->get) continue;  // document attributes such as DEF and class
+    CAPTURE(row.node);
+    CAPTURE(row.field);
+    if (info->getEnumString) {
+      // A closed enumeration without a stated default holds its first token.
+      if (row.uomDefault) CHECK(info->getEnumString(*node) == stripEnumQuotes(row.uomDefault));
+    } else {
+      const std::string expected = row.uomDefault ? row.uomDefault : uninitializedDefault(info->type);
+      CHECK(formatValue(info->type, info->get(*node)) == formatValue(info->type, parseValue(info->type, expected)));
+    }
+    ++checked;
+  }
+  CHECK(checked > 3000);
 }

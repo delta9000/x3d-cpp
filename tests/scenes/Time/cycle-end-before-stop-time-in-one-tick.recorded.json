@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Timer.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Timer.cycleTime", "0"], ["Timer.elapsedTime", "0"], ["Timer.isActive", "true"], ["Timer.time", "0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.0, "changes": [["Timer.cycleComplete", "true"], ["Timer.cycleCompleteTime", "0.625"], ["Timer.cycleCount", "1"], ["Timer.elapsedTime", "0.625"], ["Timer.fraction_changed", "1"], ["Timer.isActive", "false"], ["Timer.time", "0.625"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []

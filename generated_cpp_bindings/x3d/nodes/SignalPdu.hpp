@@ -591,7 +591,7 @@ private:
 
   SFInt32 _tdlType{0};
 
-  SFTime _timestamp{};
+  SFTime _timestamp{-1.0};
 
   SFInt32 _whichGeometry{1};
 

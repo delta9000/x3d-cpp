@@ -229,9 +229,9 @@ private:
 
   SFVec3f _centerOfRotation_changed{};
 
-  SFTime _enterTime{};
+  SFTime _enterTime{-1.0};
 
-  SFTime _exitTime{};
+  SFTime _exitTime{-1.0};
 
   SFVec3d _geoCenter{SFVec3d{0, 0, 0}};
 

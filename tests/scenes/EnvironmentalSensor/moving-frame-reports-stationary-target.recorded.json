@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.0, "changes": [["Monitor.isActive", "true"], ["Monitor.orientation_changed", "0 1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.0, "changes": [["Monitor.enterTime", "0"], ["Monitor.isActive", "true"], ["Monitor.orientation_changed", "0 1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.2, "changes": [["Frame.translation", "2 0 0"], ["Monitor.position_changed", "-2 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.4, "changes": [["Frame.rotation", "0 0 1 1.5707964"], ["Monitor.orientation_changed", "0 -0 -1 1.5707963"], ["Monitor.position_changed", "-1.192093e-07 2 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Frame.translation", "0 0 0"], ["Monitor.position_changed", "0 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
