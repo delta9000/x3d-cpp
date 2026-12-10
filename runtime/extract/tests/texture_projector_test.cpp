@@ -7,11 +7,13 @@
 // aspectRatio output TextureProjectorSystem emits for a PixelTexture and for
 // a url image once its width and height are reported.
 #include "RuntimeSession.hpp"
+#include "TextureOutputs.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"
 
 #include <any>
+#include <array>
 #include <cmath>
 #include <string>
 
@@ -176,4 +178,214 @@ TEST_CASE("Texture projectors: aspect ratio of a url image and the aspectRatio o
   s->context().postEvent(s->scene().resolve("I").get(), "image", std::any(tall));
   s->tick(0.1);
   CHECK(aspect("P") == doctest::Approx(0.25f));
+}
+
+TEST_CASE("X3D 4.0 projectors expose authored descriptions and routed edits") {
+  auto s = session(R"(
+    <TextureProjector DEF="Perspective" description="Camera A"/>
+    <TextureProjectorParallel DEF="Parallel"/>
+    <ROUTE fromNode="Perspective" fromField="description_changed"
+           toNode="Parallel" toField="set_description"/>
+  )", {}, "4.0");
+  const auto perspective = s->scene().resolve("Perspective");
+  const auto parallel = s->scene().resolve("Parallel");
+  REQUIRE(perspective);
+  REQUIRE(parallel);
+  CHECK(geombounds::getField<std::string>(*perspective, "description", "missing") == "Camera A");
+  CHECK(geombounds::getField<std::string>(*parallel, "description", "missing").empty());
+  s->context().postEvent(perspective.get(), "description", std::any(std::string("Camera B")));
+  s->tick(0);
+  CHECK(geombounds::getField<std::string>(*perspective, "description", "missing") == "Camera B");
+  CHECK(geombounds::getField<std::string>(*parallel, "description", "missing") == "Camera B");
+}
+
+TEST_CASE("X3D 4.0 overlapping projectors keep independent views, textures and light fields") {
+  auto s = session(R"(
+    <Transform translation="-1 0 5">
+      <TextureProjector DEF="Perspective" direction="0 0 -1"
+          color="1 0 0" intensity="0.6" ambientIntensity="0.1" shadows="true" shadowIntensity="0.3">
+        <PixelTexture DEF="Red" containerField="texture" image="1 1 3 0xff0000"/>
+      </TextureProjector>
+    </Transform>
+    <Transform translation="1 0 5">
+      <TextureProjectorParallel DEF="Parallel" direction="0 0 -1" fieldOfView="-3 -2 1 4"
+          color="0 0 1" intensity="0.9" ambientIntensity="0.4" shadowsIntensity="0.8">
+        <PixelTexture DEF="Blue" containerField="texture" image="1 1 3 0x0000ff"/>
+      </TextureProjectorParallel>
+    </Transform>
+    <ROUTE fromNode="Perspective" fromField="intensity_changed"
+           toNode="Parallel" toField="set_intensity"/>
+  )", {}, "4.0");
+
+  const auto check = [&](float perspectiveIntensity, float parallelIntensity, float parallelX,
+                         float parallelU) {
+    const auto out = s->extractor().projectors();
+    REQUIRE(out.size() == 2);
+    const auto &perspective = out[0];
+    const auto &parallel = out[1];
+    REQUIRE(perspective.type == ProjectorDesc::Type::Perspective);
+    REQUIRE(parallel.type == ProjectorDesc::Type::Parallel);
+    CHECK(perspective.color.r == doctest::Approx(1));
+    CHECK(perspective.color.b == doctest::Approx(0));
+    CHECK(parallel.color.r == doctest::Approx(0));
+    CHECK(parallel.color.b == doctest::Approx(1));
+    CHECK(perspective.intensity == doctest::Approx(perspectiveIntensity));
+    CHECK(parallel.intensity == doctest::Approx(parallelIntensity));
+    CHECK(perspective.ambientIntensity == doctest::Approx(0.1));
+    CHECK(parallel.ambientIntensity == doctest::Approx(0.4));
+    CHECK(perspective.shadows);
+    CHECK_FALSE(parallel.shadows);
+    CHECK(perspective.shadowIntensity == doctest::Approx(0.3));
+    CHECK(parallel.shadowIntensity == doctest::Approx(0.8));
+    CHECK(perspective.texture.sourceNode.lock() == s->scene().resolve("Red"));
+    CHECK(parallel.texture.sourceNode.lock() == s->scene().resolve("Blue"));
+    CHECK(perspective.worldLocation.x == doctest::Approx(-1));
+    CHECK(parallel.worldLocation.x == doctest::Approx(parallelX));
+    float u = 0, v = 0;
+    REQUIRE(perspective.project({0, 0, 0}, u, v));
+    CHECK(u == doctest::Approx(0.5 + 1.0 / (10.0 * std::tan(perspective.fieldOfView / 2.0))));
+    CHECK(v == doctest::Approx(0.5));
+    REQUIRE(parallel.project({0, 0, 0}, u, v));
+    CHECK(u == doctest::Approx(parallelU));
+    CHECK(v == doctest::Approx(1.0 / 3));
+    CHECK_FALSE(parallel.project({parallelX - 3.1f, 0, 0}, u, v));
+    CHECK_FALSE(parallel.project({parallelX + 1.1f, 0, 0}, u, v));
+    CHECK_FALSE(parallel.project({parallelX, -2.1f, 0}, u, v));
+    CHECK_FALSE(parallel.project({parallelX, 4.1f, 0}, u, v));
+  };
+  check(0.6f, 0.9f, 1, 0.5f);
+  s->context().postEvent(s->scene().resolve("Perspective").get(), "intensity", std::any(0.25f));
+  s->context().postEvent(s->scene().resolve("Parallel").get(), "location",
+                         std::any(x3d::core::SFVec3f{1, 0, 0}));
+  s->tick(0);
+  check(0.25f, 0.25f, 2, 0.25f);
+}
+
+TEST_CASE("X3D 4.0 projectors use the reported MovieTexture frame aspect") {
+  auto s = session(R"(
+    <TextureProjector DEF="Projector">
+      <MovieTexture DEF="Movie" containerField="texture" url='"clip.mp4"'/>
+    </TextureProjector>
+  )", {}, "4.0");
+  const auto movie = s->scene().resolve("Movie");
+  REQUIRE(movie);
+  const auto initial = s->extractor().projectors();
+  REQUIRE(initial.size() == 1);
+  const auto &ref = initial.front().texture;
+  CHECK(ref.source == extract::TextureRef::Source::Movie);
+  CHECK(ref.sourceNode.lock() == movie);
+  REQUIRE(ref.url.size() == 1);
+  CHECK(ref.url.front() == "clip.mp4");
+  CHECK(initial.front().aspectRatio == doctest::Approx(1));
+
+  extract::reportTextureLoaded(s->context(), *movie, {4, 2, 3});
+  s->tick(0);
+  const auto out = s->extractor().projectors();
+  REQUIRE(out.size() == 1);
+  CHECK(geombounds::getField<float>(*s->scene().resolve("Projector"), "aspectRatio", -1) ==
+        doctest::Approx(2));
+  CHECK(out.front().aspectRatio == doctest::Approx(2));
+  float u = 0, v = 0;
+  REQUIRE(out.front().project({0.6f, 0, 1}, u, v));
+  CHECK(u < 0.5f);
+  CHECK(v == doctest::Approx(0.5));
+}
+
+TEST_CASE("X3D 4.0 projector texture writes and ROUTEs reject non-2D nodes") {
+  auto s = session(R"(
+    <TextureProjector DEF="Perspective">
+      <PixelTexture DEF="Pixels" containerField="texture" image="1 1 3 0"/>
+    </TextureProjector>
+    <TextureProjectorParallel DEF="Parallel"/>
+    <Shape><Appearance DEF="Source"><MultiTexture DEF="Multi"/></Appearance><Box/></Shape>
+    <ROUTE fromNode="Source" fromField="texture_changed"
+           toNode="Parallel" toField="set_texture"/>
+  )", {}, "4.0");
+  const auto perspective = s->scene().resolve("Perspective");
+  const auto parallel = s->scene().resolve("Parallel");
+  const auto pixels = s->scene().resolve("Pixels");
+  const auto multi = s->scene().resolve("Multi");
+  auto &ctx = s->context();
+  CHECK(ctx.writeField(perspective.get(), "texture", x3d::core::SFNode{multi}) ==
+        FieldWriteResult::Filtered);
+  CHECK(ctx.postEvent(parallel.get(), "texture", std::any(x3d::core::SFNode{multi})) ==
+        FieldWriteResult::Filtered);
+  const auto source = s->scene().resolve("Source");
+  REQUIRE(ctx.postEvent(source.get(), "texture", std::any(x3d::core::SFNode{pixels})) ==
+          FieldWriteResult::Ok);
+  s->tick(0);
+  CHECK(geombounds::getNode(*parallel, "texture") == pixels);
+  REQUIRE(ctx.postEvent(source.get(), "texture", std::any(x3d::core::SFNode{multi})) ==
+          FieldWriteResult::Ok);
+  s->tick(1);
+  CHECK(geombounds::getNode(*parallel, "texture") == pixels);
+  CHECK(geombounds::getNode(*perspective, "texture") == pixels);
+  REQUIRE(ctx.postEvent(source.get(), "texture", std::any(x3d::core::SFNode{})) ==
+          FieldWriteResult::Ok);
+  s->tick(2);
+  CHECK_FALSE(geombounds::getNode(*parallel, "texture"));
+}
+
+TEST_CASE("X3D 4.0 projector signatures and component levels match Table 42.2") {
+  using Type = x3d::core::X3DFieldType;
+  using Access = x3d::core::AccessType;
+  const std::array common{
+      std::pair{"ambientIntensity", Type::SFFloat}, std::pair{"color", Type::SFColor},
+      std::pair{"description", Type::SFString}, std::pair{"direction", Type::SFVec3f},
+      std::pair{"farDistance", Type::SFFloat}, std::pair{"global", Type::SFBool},
+      std::pair{"intensity", Type::SFFloat}, std::pair{"location", Type::SFVec3f},
+      std::pair{"metadata", Type::SFNode}, std::pair{"nearDistance", Type::SFFloat},
+      std::pair{"on", Type::SFBool}, std::pair{"shadows", Type::SFBool},
+      std::pair{"shadowIntensity", Type::SFFloat}, std::pair{"texture", Type::SFNode},
+  };
+  constexpr x3d::core::X3DVersion edition{4, 0};
+  for (const auto &[name, level] : {std::pair{"TextureProjector", 1},
+                                    std::pair{"TextureProjectorParallel", 2}}) {
+    CAPTURE(name);
+    auto s = session(std::string("<") + name + " DEF='Projector'/>", {}, "4.0");
+    const auto node = s->scene().resolve("Projector");
+    REQUIRE(node);
+    const auto check = [&](const char *field, Type type, Access access) {
+      CAPTURE(field);
+      const auto *info = findField(*node, field);
+      REQUIRE(info);
+      CHECK(info->since <= edition);
+      CHECK(info->type == type);
+      CHECK(info->access == access);
+    };
+    for (const auto &[field, type] : common)
+      check(field, type, Access::InputOutput);
+    check("aspectRatio", Type::SFFloat, Access::OutputOnly);
+    check("fieldOfView", level == 1 ? Type::SFFloat : Type::SFVec4f, Access::InputOutput);
+    if (level == 1) check("upVector", Type::SFVec3f, Access::InputOutput);
+    const auto *up = findField(*node, "upVector");
+    if (level == 2) CHECK((!up || up->since > edition));
+
+    const auto uncovered = profileShortfalls(s->scene(), Profile::Core, {}, edition);
+    REQUIRE(uncovered.size() == 1);
+    CHECK(uncovered.front().component == "TextureProjection");
+    CHECK(uncovered.front().level == level);
+    CHECK(uncovered.front().nodeTypes == std::vector<std::string>{name});
+    const std::array declared{x3d::runtime::Component{"TextureProjection", level}};
+    CHECK(profileShortfalls(s->scene(), Profile::Core, declared, edition).empty());
+  }
+}
+
+TEST_CASE("X3D 4.0 projectors preserve one through four PixelTexture components") {
+  const std::array<std::vector<unsigned char>, 4> components{
+      std::vector<unsigned char>{0x73}, {0x73, 0x91},
+      {0x73, 0x5b, 0x29}, {0x73, 0x5b, 0x29, 0x91},
+  };
+  auto s = session(R"(
+    <TextureProjector><PixelTexture containerField="texture" image="1 1 1 0x73"/></TextureProjector>
+    <TextureProjectorParallel><PixelTexture containerField="texture" image="1 1 2 0x7391"/></TextureProjectorParallel>
+    <TextureProjector><PixelTexture containerField="texture" image="1 1 3 0x735b29"/></TextureProjector>
+    <TextureProjectorParallel><PixelTexture containerField="texture" image="1 1 4 0x735b2991"/></TextureProjectorParallel>
+  )", {}, "4.0");
+  const auto out = s->extractor().projectors();
+  REQUIRE(out.size() == components.size());
+  for (std::size_t i = 0; i < components.size(); ++i) {
+    CHECK(out[i].texture.source == extract::TextureRef::Source::Inline);
+    CHECK(out[i].texture.inlinePixels == x3d::core::SFImage{1, 1, static_cast<int>(i + 1), components[i]});
+  }
 }

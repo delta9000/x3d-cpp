@@ -5,6 +5,8 @@
 #include "AppearanceFieldTypes.hpp"
 #include "x3d/nodes/AcousticProperties.hpp"
 #include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/X3DTexture2DNode.hpp"
+#include "x3d/nodes/X3DTextureProjectorNode.hpp"
 #include "X3DScene.hpp"
 #include "X3DProtoExpand.hpp"
 
@@ -515,6 +517,14 @@ bool acceptsAppearanceInput(const X3DNode &node, std::string_view field, const s
   return std::ranges::all_of(std::any_cast<const MFNode &>(value), accepts);
 }
 
+bool acceptsProjectorTextureInput(const X3DNode &node, std::string_view field,
+                                  const std::any &value) {
+  const auto *texture = std::any_cast<SFNode>(&value);
+  return field != "texture" || !texture || !*texture ||
+         !dynamic_cast<const nodes::X3DTextureProjectorNode *>(&node) ||
+         dynamic_cast<const nodes::X3DTexture2DNode *>(texture->get());
+}
+
 bool acceptsTransformSensorInput(const X3DNode &node, std::string_view field, const std::any &value) {
   const auto *target = std::any_cast<SFNode>(&value);
   return field != "targetObject" || !target || !*target ||
@@ -935,6 +945,7 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   const auto *physical = info->isNode() ? findField(*node, canonical) : nullptr;
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
+      !acceptsProjectorTextureInput(*node, canonical, value) ||
       !acceptsTransformSensorInput(*node, canonical, value) ||
       !acceptsHAnimJointArrayInput(*this, scene_, *node, canonical, value) ||
       !acceptsHAnimMotionInput(*this, scene_, *node, canonical, value) ||
@@ -1404,6 +1415,7 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (isStaticGroupField(a.node, a.field)) return false;
     if (!acceptsTextInput(*a.node, a.field, value) ||
         !acceptsAppearanceInput(*a.node, a.field, value) ||
+        !acceptsProjectorTextureInput(*a.node, a.field, value) ||
         !acceptsTransformSensorInput(*a.node, a.field, value) ||
         !acceptsHAnimJointArrayInput(*this, scene_, *a.node, a.field, value) ||
         !acceptsHAnimMotionInput(*this, scene_, *a.node, a.field, value) ||

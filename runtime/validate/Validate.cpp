@@ -1,6 +1,8 @@
 #include "Validate.hpp"
 
 #include "AppearanceFieldTypes.hpp"
+#include "x3d/nodes/X3DTexture2DNode.hpp"
+#include "x3d/nodes/X3DTextureProjectorNode.hpp"
 #include "FieldRead.hpp"
 #include "FieldValueIO.hpp"
 #include "GeoMetadataSummary.hpp"
@@ -1836,6 +1838,14 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                 "Appearance." + field.x3dName + " requires " + std::string(required) +
                     ", got " + child->nodeTypeName());
         }
+        if (field.x3dName == "texture" &&
+            dynamic_cast<const nodes::X3DTextureProjectorNode *>(node) &&
+            !dynamic_cast<const nodes::X3DTexture2DNode *>(child.get()) &&
+            !dynamic_cast<const UnknownNode *>(child.get()) &&
+            !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
+          add(out, Category::Value, Severity::Error,
+              node->nodeTypeName() + ".texture requires X3DTexture2DNode, got " +
+                  child->nodeTypeName());
         if (x3d40 && field.x3dName == "targetObject" &&
             dynamic_cast<const nodes::TransformSensor *>(node) &&
             !dynamic_cast<const UnknownNode *>(child.get()) &&
