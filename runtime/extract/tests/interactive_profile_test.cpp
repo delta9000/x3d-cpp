@@ -7,13 +7,16 @@
 // sensor 1, key device sensor 1, environmental sensor 1, navigation 1, event
 // utilities 1, Anchor activation and the viewpoint bind stack.
 #include "RuntimeSession.hpp"
+#include "Validate.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
+#include "x3d/nodes/StringSensor.hpp"
 
 #include <any>
 #include <cmath>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -291,7 +294,9 @@ TEST_CASE("Interactive: KeySensor and StringSensor follow keyboard input") {
   host.tick();
   CHECK(host.get<SFBool>("K", "isActive"));
   CHECK(host.get<SFString>("K", "keyPress") == "a");
-  CHECK(host.get<SFBool>("S", "isActive"));
+  CHECK_FALSE(host.get<SFBool>("S", "enabled"));
+  CHECK_FALSE(host.get<SFBool>("S", "isActive"));
+  CHECK(host.get<SFString>("S", "enteredText").empty());
   ctx.pushModifierKey(1, true);
   ctx.pushActionKey(13, true); // HOME
   host.tick();
@@ -306,18 +311,20 @@ TEST_CASE("Interactive: KeySensor and StringSensor follow keyboard input") {
   CHECK(host.get<SFString>("K", "keyRelease") == "a");
   CHECK_FALSE(host.get<SFBool>("K", "isActive"));
 
+  host.post("S", "set_enabled", SFBool{true});
   for (const char *c : {"b", "c"}) {
     ctx.pushKeyCharacter(c, true);
     ctx.pushKeyCharacter(c, false);
   }
   host.tick();
-  CHECK(host.get<SFString>("S", "enteredText") == "abc");
+  CHECK_FALSE(host.get<SFBool>("K", "enabled"));
+  CHECK(host.get<SFString>("S", "enteredText") == "bc");
   ctx.pushStringDeletion();
   host.tick();
-  CHECK(host.get<SFString>("S", "enteredText") == "ab");
+  CHECK(host.get<SFString>("S", "enteredText") == "b");
   ctx.pushStringTerminator();
   host.tick();
-  CHECK(host.get<SFString>("S", "finalText") == "ab");
+  CHECK(host.get<SFString>("S", "finalText") == "b");
   CHECK_FALSE(host.get<SFBool>("S", "isActive"));
   CHECK(host.count("S.finalText") == 1);
 
@@ -328,6 +335,121 @@ TEST_CASE("Interactive: KeySensor and StringSensor follow keyboard input") {
   ctx.pushKeyCharacter("z", false);
   host.tick();
   CHECK(host.count("K.keyPress") == presses);
+}
+
+TEST_CASE("Interactive: keyboard ownership follows attachment order and the last accepted enable") {
+  Host host("<Group DEF='Holder'><StringSensor DEF='Words'/><KeySensor DEF='Keys'/></Group>");
+  auto &ctx = host.ctx();
+  CHECK(host.get<SFBool>("Words", "enabled"));
+  CHECK_FALSE(host.get<SFBool>("Keys", "enabled"));
+  CHECK(host.count("Keys.enabled") == 1);
+  CHECK_FALSE(host.last<SFBool>("Keys.enabled"));
+  ctx.pushKeyCharacter("a", true);
+  host.tick();
+  CHECK(host.get<SFString>("Words", "enteredText") == "a");
+  CHECK(host.get<SFString>("Keys", "keyPress").empty());
+
+  REQUIRE(ctx.postEvent(&host.node("Words"), "set_enabled", true) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(&host.node("Keys"), "set_enabled", true) == FieldWriteResult::Ok);
+  ctx.pushKeyCharacter("b", true);
+  host.tick();
+  CHECK_FALSE(host.get<SFBool>("Words", "enabled"));
+  CHECK_FALSE(host.get<SFBool>("Words", "isActive"));
+  CHECK(host.get<SFString>("Words", "enteredText") == "a");
+  CHECK(host.get<SFBool>("Keys", "enabled"));
+  CHECK(host.get<SFBool>("Keys", "isActive"));
+  CHECK(host.get<SFString>("Keys", "keyPress") == "b");
+
+  auto added = std::make_shared<x3d::nodes::StringSensor>();
+  host.post("Holder", "addChildren", MFNode{added});
+  CHECK_FALSE(std::any_cast<SFBool>(findField(*added, "enabled")->get(*added)));
+  host.post("Holder", "removeChildren", MFNode{host.session->scene().resolve("Keys")});
+  ctx.pushKeyCharacter("c", true);
+  host.tick();
+  CHECK(host.get<SFString>("Words", "enteredText") == "a");
+  CHECK(std::any_cast<SFString>(findField(*added, "enteredText")->get(*added)).empty());
+}
+
+TEST_CASE("KeyDeviceSensor levels expose all declared fields and defaults") {
+  const auto document = [](int level, const char *content) {
+    return x3d::codec::parseDocument("<X3D profile='Core' version='4.0'><head>"
+        "<component name='KeyDeviceSensor' level='" + std::to_string(level) +
+        "'/></head><Scene>" + content + "</Scene></X3D>");
+  };
+  const auto doc = document(2, "<KeySensor DEF='K'/><StringSensor DEF='S'/>");
+  REQUIRE(validate(doc).valid());
+  const auto key = doc.scene.resolve("K");
+  const auto text = doc.scene.resolve("S");
+  REQUIRE(key);
+  REQUIRE(text);
+  const auto check = []<class T>(const X3DNode &node, const char *name, X3DFieldType type,
+                                 AccessType access, const T &initial) {
+    CAPTURE(node.nodeTypeName());
+    CAPTURE(name);
+    const auto *field = findField(node, name);
+    REQUIRE(field);
+    CHECK(field->type == type);
+    CHECK(field->access == access);
+    CHECK(std::any_cast<T>(field->get(node)) == initial);
+  };
+  for (const auto *device : {key.get(), text.get()}) {
+    check(*device, "enabled", X3DFieldType::SFBool, AccessType::InputOutput, true);
+    check(*device, "description", X3DFieldType::SFString, AccessType::InputOutput, SFString{});
+    check(*device, "metadata", X3DFieldType::SFNode, AccessType::InputOutput, SFNode{});
+    check(*device, "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, false);
+  }
+  for (const char *field : {"actionKeyPress", "actionKeyRelease"})
+    check(*key, field, X3DFieldType::SFInt32, AccessType::OutputOnly, SFInt32{});
+  for (const char *field : {"altKey", "controlKey", "shiftKey"})
+    check(*key, field, X3DFieldType::SFBool, AccessType::OutputOnly, false);
+  for (const char *field : {"keyPress", "keyRelease"})
+    check(*key, field, X3DFieldType::SFString, AccessType::OutputOnly, SFString{});
+  check(*text, "deletionAllowed", X3DFieldType::SFBool, AccessType::InputOutput, true);
+  for (const char *field : {"enteredText", "finalText"})
+    check(*text, field, X3DFieldType::SFString, AccessType::OutputOnly, SFString{});
+
+  const auto admitted = [](int level) {
+    SessionOptions options;
+    options.hostCapabilities = HostCapabilities{{{"Core", 1}, {"KeyDeviceSensor", level}}, {}};
+    return options;
+  };
+  CHECK(RuntimeSession::create(document(1, "<KeySensor/>"), admitted(1)));
+  CHECK(RuntimeSession::create(document(1, "<KeySensor/>"), admitted(2)));
+  CHECK(RuntimeSession::create(document(2, "<StringSensor/>"), admitted(2)));
+  CHECK_THROWS_WITH_AS(RuntimeSession::create(document(2, "<StringSensor/>"), admitted(1)),
+                       doctest::Contains("KeyDeviceSensor:2"), std::invalid_argument);
+}
+
+TEST_CASE("StringSensor completes 100 consecutive strings at the annex character capacity") {
+  for (const auto profile : {"Immersive", "Full"}) {
+    CAPTURE(profile);
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='" + std::string(profile) +
+        "'><Scene><StringSensor DEF='Text'/></Scene></X3D>"));
+    const auto sensor = session->scene().resolve("Text");
+    REQUIRE(sensor);
+    std::string prefix;
+    for (int i = 0; i < 99; ++i) prefix += "\xc3\xa9";
+    std::vector<SFString> finals;
+    auto &ctx = session->context();
+    ctx.observe(sensor.get(), "finalText", [&](const auto &event) {
+      finals.push_back(std::any_cast<SFString>(event.value));
+    });
+    const auto *entered = findField(*sensor, "enteredText");
+    REQUIRE(entered);
+    for (int line = 0; line < 100; ++line) {
+      for (int i = 0; i < 99; ++i) ctx.pushKeyCharacter("\xc3\xa9", true);
+      const std::string last(1, static_cast<char>('0' + line % 10));
+      ctx.pushKeyCharacter(last, true);
+      session->tick(2 * line);
+      CHECK(std::any_cast<SFString>(entered->get(*sensor)) == prefix + last);
+      ctx.pushStringTerminator();
+      session->tick(2 * line + 1);
+      REQUIRE(finals.size() == static_cast<std::size_t>(line + 1));
+      CHECK(finals.back() == prefix + last);
+      CHECK(std::any_cast<SFString>(entered->get(*sensor)).empty());
+    }
+  }
 }
 
 TEST_CASE("Interactive: ProximitySensor tracks the bound viewer in its own frame") {

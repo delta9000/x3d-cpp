@@ -2991,25 +2991,27 @@
 - id: key-device-exclusive-enable
   source: 21.2/prose/10
   surface: runtime
-  status: partial
-  summary: Explicitly enabling a key device sensor disables other enabled sensors and activates the new sensor before typing.
+  status: verified
+  summary: "The first enabled sensor in scene attachment order owns initial input. Explicit enables transfer ownership, disable the displaced sensor, and activate the last accepted claimant in the cascade before keyboard delivery."
   evidence:
     - "model:KeySensor.exclusive"
     - "model:StringSensor.exclusive"
     - "model:KeySensor.enable-active"
     - "model:StringSensor.enable-active"
-  finding: KEYSENSOR-ENABLE-ACTIVATES
-  remaining: Establish initial keyboard ownership when multiple sensors are created with enabled TRUE. The tests exercise explicit handoff events.
+    - "native:Interactive: keyboard ownership follows attachment order and the last accepted enable"
+    - "native:C API exposes inherited keyboard fields and delivers input to one owner"
+  finding: KEY-DEVICE-INITIAL-OWNERSHIP
 
 - id: key-device-enabled-field
   source: 21.3.1/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: Both key device sensors inherit description, metadata, enabled and isActive.
   evidence:
     - "model:KeySensor.echo"
     - "model:StringSensor.echo"
-  remaining: Verify inherited field defaults and access signatures in both the document and bindings.
+    - "native:KeyDeviceSensor levels expose all declared fields and defaults"
+    - "native:C API exposes inherited keyboard fields and delivers input to one owner"
 
 - id: key-sensor-disabled
   source: 21.4.1/prose/1
@@ -3174,22 +3176,54 @@
 - id: key-device-level-one
   source: 21.5/table-21.3/4
   surface: host
-  status: partial
-  summary: Level 1 supports all KeySensor fields.
+  status: external
+  summary: "The configured browser provides the keyboard input and presentation required at KeyDeviceSensor level 1."
+  remaining: "Run the accepted physical or emulated input through the configured browser."
+  sdk:
+    disposition: host
+    owner: Windowed X3D application keyboard adapter
+    configuration: "An X3D 4.0 browser advertising KeyDeviceSensor level 1 with a physical or emulated keyboard"
+    acceptance: "With the world focused, exercise character and action presses and releases, and all three modifier keys. Observe the matching KeySensor outputs and active transitions."
+
+- id: key-device-level-one-sdk
+  source: 21.5/table-21.3/4
+  split_from: key-device-level-one
+  surface: runtime
+  status: verified
+  summary: "The SDK admits KeySensor at Level 1 and exposes all its fields and keyboard events."
   evidence:
+    - "native:KeyDeviceSensor levels expose all declared fields and defaults"
+    - "native:Interactive: KeySensor and StringSensor follow keyboard input"
+    - "native:C API exposes inherited keyboard fields and delivers input to one owner"
     - "scene:KeyDeviceSensor/key-sensor:Keys.keyPress"
-    - "model:KeySensor.modifier"
-  remaining: Verify every field signature and default and exercise translated physical inputs on a named host.
+  sdk:
+    disposition: sdk
 
 - id: key-device-level-two
   source: 21.5/table-21.3/7
   surface: host
-  status: partial
-  summary: Level 2 includes all Level 1 behavior and supports all StringSensor fields.
+  status: external
+  summary: "The configured browser provides the keyboard input and presentation required at KeyDeviceSensor level 2."
+  remaining: "Run the accepted physical or emulated input through the configured browser."
+  sdk:
+    disposition: host
+    owner: Windowed X3D application keyboard adapter
+    configuration: "An X3D 4.0 browser advertising KeyDeviceSensor level 2 with a physical or emulated keyboard"
+    acceptance: "Exercise Level 1 input, then type, delete, and terminate UTF-8 text through the host's mapped keys. Observe enteredText, finalText, and isActive."
+
+- id: key-device-level-two-sdk
+  source: 21.5/table-21.3/7
+  split_from: key-device-level-two
+  surface: runtime
+  status: verified
+  summary: "The SDK admits the inherited KeySensor and StringSensor at Level 2 and exposes their fields and keyboard events."
   evidence:
+    - "native:KeyDeviceSensor levels expose all declared fields and defaults"
+    - "native:Interactive: KeySensor and StringSensor follow keyboard input"
+    - "native:C API exposes inherited keyboard fields and delivers input to one owner"
     - "scene:KeyDeviceSensor/string-sensor:Words.finalText"
-    - "model:StringSensor.store"
-  remaining: Verify every field signature and default and exercise the local editing keys on the same named host.
+  sdk:
+    disposition: sdk
 
 - id: projector-image-formats
   source: 42.2.3/prose/1
@@ -13019,10 +13053,26 @@
 - id: immersive-prose-stringsensor
   source: E.5/table-E.3/72
   surface: host
-  status: partial
-  summary: "StringSensor file rule: 100 characters per string. 100 strings. Browser requirement: Full support. 100 characters per string. 100 strings."
-  evidence: ["native:Interactive: KeySensor and StringSensor follow keyboard input"]
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: external
+  summary: "The configured Immersive browser supports StringSensor at the annex minimum of 100 characters per string and 100 strings."
+  remaining: "Exercise the profile capacity using the application's input adapter."
+  sdk:
+    disposition: host
+    owner: Windowed X3D application keyboard adapter
+    configuration: "An X3D 4.0 browser advertising Immersive with a supported keyboard or text input adapter"
+    acceptance: "Enter and terminate 100 successive 100-character strings, including multibyte characters. Observe the full finalText values and a clean buffer after every termination."
+
+- id: immersive-prose-stringsensor-sdk
+  source: E.5/table-E.3/72
+  split_from: immersive-prose-stringsensor
+  surface: runtime
+  status: verified
+  summary: "The SDK completes 100 consecutive 100-character strings in Immersive. It preserves UTF-8 and clears enteredText each time. StringSensor has output-only text fields, so the file authors no buffer or list of strings."
+  evidence:
+    - "native:StringSensor completes 100 consecutive strings at the annex character capacity"
+    - "native:KeyDeviceSensor levels expose all declared fields and defaults"
+  sdk:
+    disposition: sdk
 
 - id: immersive-prose-switch
   source: E.5/table-E.3/73
@@ -15328,10 +15378,26 @@
 - id: full-prose-stringsensor
   source: F.5/table-F.3/197
   surface: host
-  status: partial
-  summary: "StringSensor file rule: 100 characters per string. 100 strings. Browser requirement: Full support. 100 characters per string. 100 strings."
-  evidence: ["native:Interactive: KeySensor and StringSensor follow keyboard input"]
-  remaining: "Verify authored limits and the stated behavior or capacity in the configured browser."
+  status: external
+  summary: "The configured Full browser supports StringSensor at the annex minimum of 100 characters per string and 100 strings."
+  remaining: "Exercise the profile capacity using the application's input adapter."
+  sdk:
+    disposition: host
+    owner: Windowed X3D application keyboard adapter
+    configuration: "An X3D 4.0 browser advertising Full with a supported keyboard or text input adapter"
+    acceptance: "Enter and terminate 100 successive 100-character strings, including multibyte characters. Observe the full finalText values and a clean buffer after every termination."
+
+- id: full-prose-stringsensor-sdk
+  source: F.5/table-F.3/197
+  split_from: full-prose-stringsensor
+  surface: runtime
+  status: verified
+  summary: "The SDK completes 100 consecutive 100-character strings in Full. It preserves UTF-8 and clears enteredText each time. StringSensor has output-only text fields, so the file authors no buffer or list of strings."
+  evidence:
+    - "native:StringSensor completes 100 consecutive strings at the annex character capacity"
+    - "native:KeyDeviceSensor levels expose all declared fields and defaults"
+  sdk:
+    disposition: sdk
 
 - id: full-prose-switch
   source: F.5/table-F.3/199
