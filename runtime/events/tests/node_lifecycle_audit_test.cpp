@@ -188,3 +188,60 @@ TEST_CASE("node lifecycle audit: scene routes weak ptr") {
   CHECK_MESSAGE((s.routes[0].from.lock() == nullptr), ("expired weak_ptr in route becomes null"));
 }
 
+
+// A node dropped by a direct setter (bypassing writeField) stays alive until
+// the context detaches it: systems read their enrolled nodes in beginTick,
+// which runs before the tick's scene sync, and beforeDetach/detach receive
+// the node once a later edit makes the context notice the drop.
+namespace {
+struct BeginTickProbe final : System {
+  std::weak_ptr<X3DNode> watched;
+  X3DNode *enrolled = nullptr;
+  int ticks = 0;
+  bool aliveAtBeginTick = true;
+  bool detached = false;
+  void attach(X3DNode *node, X3DExecutionContext &) override { enrolled = node; }
+  void detach(X3DNode *node, X3DExecutionContext &) override {
+    if (node == enrolled) {
+      detached = true;
+      enrolled = nullptr;
+    }
+  }
+  void beginTick(double, X3DExecutionContext &) override {
+    if (!enrolled) return;
+    ++ticks;
+    if (watched.expired()) aliveAtBeginTick = false;
+  }
+};
+} // namespace
+
+TEST_CASE("node lifecycle audit: an enrolled node outlives a direct-setter drop until detach") {
+  auto group = createX3DNode("Group");
+  auto child = createX3DNode("Transform");
+  setChildren(group, {child});
+  Scene scene;
+  scene.addRootNode(group);
+
+  auto probe = std::make_shared<BeginTickProbe>();
+  probe->watched = child;
+  X3DExecutionContext ctx;
+  ctx.addSystem(probe);
+  ctx.buildSceneGraph(scene);
+  probe->attach(child.get(), ctx); // a host enrolls its own system's nodes
+  ctx.tick(0.0);
+
+  std::weak_ptr<X3DNode> weak = child;
+  setChildren(group, {});
+  child.reset();
+  CHECK_MESSAGE((!weak.expired()), ("the context keeps an enrolled node alive"));
+
+  // The next scene edit through the cascade makes the context notice the drop.
+  const auto other = createX3DNode("Transform");
+  ctx.postEvent(group.get(), "addChildren", MFNode{other});
+  ctx.postEvent(group.get(), "removeChildren", MFNode{other});
+  ctx.tick(0.1);
+  CHECK(probe->ticks == 2);
+  CHECK_MESSAGE((probe->aliveAtBeginTick), ("beginTick never sees a freed enrolled node"));
+  CHECK(probe->detached);
+  CHECK_MESSAGE((weak.expired()), ("detach releases the node"));
+}

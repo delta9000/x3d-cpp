@@ -1085,6 +1085,11 @@ private:
   friend std::shared_ptr<NavigationSystem>
   attachInteraction(Scene &, X3DExecutionContext &, InteractionOptions,
                     std::function<void(const AnchorActivation &)>, std::string);
+  // Owners of the nodes enrolled in systems_, held from attach until their
+  // detach. Systems keep raw node pointers between those calls; this keeps
+  // every such pointer valid whichever path dropped the scene's last owner.
+  // Declared before systems_ so the nodes outlive the systems at teardown.
+  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> attachedOwners_;
   std::vector<std::shared_ptr<System>> systems_;
   std::vector<std::function<void()>> scriptShutdown_;
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;

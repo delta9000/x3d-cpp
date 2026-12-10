@@ -469,8 +469,15 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
   dirty_.removeNodes(nodes);
   pendingDirty_.removeNodes(nodes);
   bindings_.removeNodes(nodes);
+  // Released only after every node in `nodes` is detached: dropping one owner
+  // can destroy others in the set (its descendants).
+  std::vector<std::shared_ptr<X3DNode>> released;
   for (const X3DNode *n : nodes) {
     auto *node = const_cast<X3DNode *>(n);
+    if (const auto owned = attachedOwners_.find(n); owned != attachedOwners_.end()) {
+      released.push_back(std::move(owned->second));
+      attachedOwners_.erase(owned);
+    }
     for (const auto &s : systems_) s->detach(node, *this);
     if (!detachListeners_->empty()) {
       const auto listeners = detachListeners_;
@@ -492,6 +499,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     }
   }
   cascade_.suspendNodes(nodes); // discard unbind events addressed to removed nodes
+  released.clear();
 }
 
 namespace {
@@ -2026,6 +2034,7 @@ void X3DExecutionContext::purgeParkedRoutes() {
 }
 
 void X3DExecutionContext::attachNode(X3DNode *node) {
+  if (auto owner = sceneNodeRef(node)) attachedOwners_.insert_or_assign(node, std::move(owner));
   clearDeadLoose(node);
   cascade_.loose_.erase(node); // now tracked as a scene node
   if (auto parked = parkedRoutes_.find(node); parked != parkedRoutes_.end()) {
@@ -2115,6 +2124,8 @@ void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
   for (const auto &root : sceneRoots_)
     if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  for (const auto &[node, ref] : nodeRefs_)
+    if (auto owner = ref.lock()) attachedOwners_.try_emplace(node, std::move(owner));
   indexStaticInstancePeers(scene);
   rebuildStaticMembership(sceneNodes_);
   std::unordered_set<const X3DNode *> unattached;
