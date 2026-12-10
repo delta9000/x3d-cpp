@@ -93,6 +93,9 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimIK.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimMass.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
@@ -115,6 +118,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
         PROPERTIES COMPILE_OPTIONS "-O2")
 endif()
 
