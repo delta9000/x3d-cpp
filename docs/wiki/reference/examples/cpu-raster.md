@@ -2,7 +2,7 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-08
+updated: 2026-12-10
 related:
   - index.md
   - ../subsystems/layering.md
@@ -64,7 +64,8 @@ above 1 is written as 1, and 0 to the power 0 in the specular term is 1.
 | `Background` gradient | The bound `Background`'s `skyColor`/`skyAngle` and `groundColor`/`groundAngle` ramps fill the layer viewport. A lone `skyColor` gives a flat fill. `TextureBackground.transparency` controls the opacity of these colors. |
 | `Background` skybox | Each panorama face blends over the accumulated color with its own texel alpha. A CC0 cubemap is in `assets/skybox/` (`assets/skybox_smoke.x3d`) |
 | Two-sided materials | `Appearance.backMaterial`: back-facing fragments use the back material when present and model-compatible |
-| Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, and a back-to-front transparency pass. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
+| Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, and a back-to-front transparency pass. Triangle coverage is tested as a GPU tests it: on vertex positions snapped to 1/16 pixel, in integer arithmetic, with the top-left rule deciding a sample on an edge, so triangles that share an edge cover each sample once. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
+| Antialiasing | `--samples 4` is 4x multisampling at the standard positions (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875) from the pixel's top-left corner. Triangles test coverage and depth per sample and are shaded once per pixel at its centre; blending is per sample. Lines, points, splats, backgrounds and volumes cover every sample of a pixel they draw, and a volume ray ends at sample 0's depth. The image is the rounded mean of the samples. `RenderedTexture` and generated cube maps draw at 1 sample. The default is 1 sample, which the pixel models use |
 | GaussianSplats | X3D 4.1 splats drawn after transparent items in each layer's viewport from the SDK's sorted screen-space splats (`projectSplats`): ellipse kernel cut at 3 sigma, depth-tested without depth writes, `LIN_REC709_DISPLAY` colours encoded to sRGB per splat (`SplatRender.hpp`; see [Gaussian splats](../subsystems/extract-splats.md)) |
 | Particle systems (§40) | Each ParticleSystem expanded every frame by `SceneExtractor::particleMesh` with the camera's right and up axes (SPRITE faces the viewer); blended particle systems sort by their local origin (see [Particle systems](../subsystems/particles.md)) |
 | Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel through the SDK's reference evaluator (`traceVolume`), each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
@@ -101,6 +102,7 @@ cmake --build build-cpuraster
 | `[scene.x3d]` | scene to render (default `assets/raster_smoke.x3d`) |
 | `-o, --out <file.png>` | output image (default `cpu_raster.png`; a `.ppm` extension writes PPM) |
 | `-w, --width <px>` / `-H, --height <px>` | image size (default 800×600, each 1–16384) |
+| `--samples <1\|4>` | samples per pixel (default 1); 4 turns on 4x multisample antialiasing |
 | `--frag <file.glsl>` | override the fragment shader on the triangle material path |
 | `--gentex <dir>` | write the procedural test textures as PPM files to an existing directory and exit |
 | `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames (at most 100000) |
@@ -201,7 +203,7 @@ with the §13.3.4 surface winding (conformance EXT-003).
 
 ```
 cpuraster/glsl.hpp            GLSL-emulation vec/mat/builtins/sampler
-cpuraster/Framebuffer.hpp     RGBA8 + depth buffer + PPM writer
+cpuraster/Framebuffer.hpp     RGBA8 + depth per sample, resolve, PNG/PPM writer
 cpuraster/Texture.hpp         CPU sampler2D and 3D-texture sampling (§18.4.9 wrap/filter, sRGB-on-sample)
 cpuraster/Rasterizer.hpp      2x2-quad scan-convert, clip, z-buffer, cull
 cpuraster/MaterialShader.hpp  Phong/PBR/Unlit CPU ports

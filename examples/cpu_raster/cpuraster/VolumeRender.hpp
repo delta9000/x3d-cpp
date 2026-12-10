@@ -102,7 +102,7 @@ inline void drawVolumes(Framebuffer &fb,
       for (int px = x0; px < x1; ++px) {
         const float nx = (static_cast<float>(px - region.x) + 0.5f) / region.width * 2 - 1;
         const float ny = (static_cast<float>(py - region.y) + 0.5f) / region.height * 2 - 1;
-        const float depth = std::min(1.0f, fb.depth(px, py));
+        const float depth = std::min(1.0f, fb.depth(px, py));   // sample 0 under multisampling
         const SFVec3f nearW = unproject(nx, ny, -1);
         const SFVec3f endW = unproject(nx, ny, depth);
         const SFVec3f o = invWorld->transformPoint(nearW);

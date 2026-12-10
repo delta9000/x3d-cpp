@@ -1397,6 +1397,8 @@ export class X3DWebGPUView {
   constructor(device, browser, format = 'rgba8unorm', options = {}) {
     this.device = device; this.browser = browser; this.format = format;
     this.options = { clearColor: [0.10, 0.12, 0.18], fitCamera: true, ...options };
+    // options.samples 4: 4x MSAA at the standard sample positions, as cpu_raster --samples 4.
+    this.samples = this.options.samples === 4 ? 4 : 1;
     // Shader module, layouts and pipelines are shared by every view on a device.
     let shared = SHARED.get(device);
     if (!shared) {
@@ -1417,18 +1419,18 @@ export class X3DWebGPUView {
       shared.bgPipelines = new Map();
       const clearModule = device.createShaderModule({ code: CLEAR_WGSL });
       shared.clearPipelines = new Map();
-      shared.clearPipeline = fmt => {
-        let p = shared.clearPipelines.get(fmt);
-        if (!p) shared.clearPipelines.set(fmt, p = device.createRenderPipeline({ layout: 'auto',
+      shared.clearPipeline = (fmt, n) => {
+        let p = shared.clearPipelines.get(`${fmt}:${n}`);
+        if (!p) shared.clearPipelines.set(`${fmt}:${n}`, p = device.createRenderPipeline({ multisample: { count: n }, layout: 'auto',
           vertex: { module: clearModule, entryPoint: 'vs' },
           fragment: { module: clearModule, entryPoint: 'fs', targets: [{ format: fmt, writeMask: 0 }] },
           primitive: { topology: 'triangle-list' },
           depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'always' } }));
         return p;
       };
-      shared.bgPipeline = fmt => {
-        let p = shared.bgPipelines.get(fmt);
-        if (!p) shared.bgPipelines.set(fmt, p = device.createRenderPipeline({
+      shared.bgPipeline = (fmt, n) => {
+        let p = shared.bgPipelines.get(`${fmt}:${n}`);
+        if (!p) shared.bgPipelines.set(`${fmt}:${n}`, p = device.createRenderPipeline({ multisample: { count: n },
           layout: device.createPipelineLayout({ bindGroupLayouts: [shared.bgLayout] }),
           vertex: { module: bgModule, entryPoint: 'vs' },
           fragment: { module: bgModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
@@ -1440,9 +1442,9 @@ export class X3DWebGPUView {
       const splatModule = device.createShaderModule({ code: SPLAT_WGSL });
       shared.splatLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }] });
       shared.splatPipelines = new Map();
-      shared.splatPipeline = fmt => {
-        let p = shared.splatPipelines.get(fmt);
-        if (!p) shared.splatPipelines.set(fmt, p = device.createRenderPipeline({
+      shared.splatPipeline = (fmt, n) => {
+        let p = shared.splatPipelines.get(`${fmt}:${n}`);
+        if (!p) shared.splatPipelines.set(`${fmt}:${n}`, p = device.createRenderPipeline({ multisample: { count: n },
           layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, shared.splatLayout] }),
           vertex: { module: splatModule, entryPoint: 'vs' },
           fragment: { module: splatModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
@@ -1451,20 +1453,23 @@ export class X3DWebGPUView {
           depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' } }));
         return p;
       };
-      const volModule = device.createShaderModule({ code: VOL_WGSL });
-      shared.volLayout = device.createBindGroupLayout({ entries: [
+      // Volumes read the depth buffer; with MSAA they read sample 0 of the multisampled depth.
+      const volModule = { 1: device.createShaderModule({ code: VOL_WGSL }),
+        4: device.createShaderModule({ code: VOL_WGSL.replace('texture_depth_2d', 'texture_depth_multisampled_2d') }) };
+      const volLayout = multisampled => device.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } },
-        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled } },
         { binding: 3, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } }] });
+      shared.volLayout = { 1: volLayout(false), 4: volLayout(true) };
       shared.linearClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
       shared.volPipelines = new Map();
-      shared.volPipeline = fmt => {
-        let p = shared.volPipelines.get(fmt);
-        if (!p) shared.volPipelines.set(fmt, p = device.createRenderPipeline({
-          layout: device.createPipelineLayout({ bindGroupLayouts: [shared.volLayout] }),
-          vertex: { module: volModule, entryPoint: 'vs' },
-          fragment: { module: volModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
+      shared.volPipeline = (fmt, n) => {
+        let p = shared.volPipelines.get(`${fmt}:${n}`);
+        if (!p) shared.volPipelines.set(`${fmt}:${n}`, p = device.createRenderPipeline({ multisample: { count: n },
+          layout: device.createPipelineLayout({ bindGroupLayouts: [shared.volLayout[n]] }),
+          vertex: { module: volModule[n], entryPoint: 'vs' },
+          fragment: { module: volModule[n], entryPoint: 'fs', targets: [{ format: fmt, blend: {
             color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
           primitive: { topology: 'triangle-list' },
           depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } }));
@@ -1517,14 +1522,14 @@ export class X3DWebGPUView {
   }
 
   _pipeline(topology, solid, ccw, blend) {
-    const key = `${topology}:${solid}:${ccw}:${blend}`;
+    const key = `${topology}:${solid}:${ccw}:${blend}:${this.format}:${this.samples}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const tris = topology === C.X3D_TRIANGLES;
     const blendState = blend ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
     if (!tris) {
-      p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout,
+      p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout, multisample: { count: this.samples },
         vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint' },
         fragment: { module: this.module, entryPoint: 'fs', targets: [{ format: this.format, blend: blendState }] },
         primitive: { topology: 'point-list' },
@@ -1533,7 +1538,7 @@ export class X3DWebGPUView {
       return p;
     }
     p = this.device.createRenderPipeline({
-      layout: this.layout,
+      layout: this.layout, multisample: { count: this.samples },
       vertex: { module: this.module, entryPoint: 'vs', buffers: [{ arrayStride: STRIDE * 4, attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
         { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32' },
@@ -2422,8 +2427,10 @@ export class X3DWebGPUView {
     return m.alphaMode === C.X3D_ALPHA_AUTO && (m.transparency > 0 || it.mesh.hasColors === 2 || !!it.tex.alpha);
   }
 
-  /** Encode one frame into `colorView` (and a matching depth view) of size w x h. */
-  render(encoder, colorView, depthView, w, h) {
+  /** Encode one frame into `colorView` (and a matching depth view) of size w x h. With samples 4,
+   * both views are 4x multisampled and the frame resolves into `resolveView`. */
+  render(encoder, colorView, depthView, w, h, resolveView) {
+    const n = this.samples;
     const sky = this.options.clearColor;
     const items = [...this.items.values()];
     this._ensureItemBuffer(items.length);
@@ -2498,14 +2505,15 @@ export class X3DWebGPUView {
     }
     // Volumes read the layer's depth: they draw in a pass whose depth attachment is read-only.
     const begin = (first, readOnly) => encoder.beginRenderPass({
-      colorAttachments: [{ view: colorView, loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: sky[0], g: sky[1], b: sky[2], a: 1 } }],
+      colorAttachments: [{ view: colorView, resolveTarget: n > 1 ? resolveView : undefined,
+        loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: sky[0], g: sky[1], b: sky[2], a: 1 } }],
       depthStencilAttachment: readOnly ? { view: depthView, depthReadOnly: true }
         : { view: depthView, depthLoadOp: first ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: 1 } });
     let pass = begin(true, false);
     for (const step of plan) {
       pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
-      pass.setPipeline(this.shared.clearPipeline(this.format)); pass.draw(3);
-      if (step.bg) { pass.setPipeline(this.shared.bgPipeline(this.format)); pass.setBindGroup(0, step.bg); pass.draw(3); }
+      pass.setPipeline(this.shared.clearPipeline(this.format, n)); pass.draw(3);
+      if (step.bg) { pass.setPipeline(this.shared.bgPipeline(this.format, n)); pass.setBindGroup(0, step.bg); pass.draw(3); }
       for (const { it, slot: i, frame, scissor, prim } of step.draws) {
         const g = it.mesh, r = frame.region;
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
@@ -2527,10 +2535,10 @@ export class X3DWebGPUView {
       if (step.volumes.length) {
         pass.end(); pass = begin(false, true);
         pass.setViewport(...flip(step.region), 0, 1);
-        pass.setPipeline(this.shared.volPipeline(this.format));
+        pass.setPipeline(this.shared.volPipeline(this.format, n));
         for (const { res, rect } of step.volumes) {
           pass.setScissorRect(...flip(rect));
-          pass.setBindGroup(0, this.device.createBindGroup({ layout: this.shared.volLayout, entries: [
+          pass.setBindGroup(0, this.device.createBindGroup({ layout: this.shared.volLayout[n], entries: [
             { binding: 0, resource: { buffer: res.buf } }, { binding: 1, resource: res.atlas.createView() }, { binding: 2, resource: depthView },
             { binding: 3, resource: this.shared.linearClamp }] }));
           pass.draw(3);
@@ -2538,7 +2546,7 @@ export class X3DWebGPUView {
       }
       if (step.splats) {
         pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
-        pass.setPipeline(this.shared.splatPipeline(this.format));
+        pass.setPipeline(this.shared.splatPipeline(this.format, n));
         pass.setBindGroup(0, step.splats.frame); pass.setBindGroup(1, step.splats.group);
         pass.draw(4, step.splats.count);
       }
@@ -2552,18 +2560,20 @@ export class X3DWebGPUView {
 /** Render the current feed into an offscreen w x h image; resolves to RGBA bytes, top row first. */
 export async function renderToPixels(view, w, h) {
   const d = view.device;
+  const n = view.samples;
   const color = d.createTexture({ size: [w, h], format: view.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const msaa = n > 1 ? d.createTexture({ size: [w, h], format: view.format, sampleCount: n, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
   // Volumes sample the depth buffer, so it is also a texture.
-  const depth = d.createTexture({ size: [w, h], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const depth = d.createTexture({ size: [w, h], format: 'depth32float', sampleCount: n, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const row = Math.ceil(w * 4 / 256) * 256;
   const out = d.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const enc = d.createCommandEncoder();
-  view.render(enc, color.createView(), depth.createView(), w, h);
+  view.render(enc, (msaa || color).createView(), depth.createView(), w, h, color.createView());
   enc.copyTextureToBuffer({ texture: color }, { buffer: out, bytesPerRow: row }, [w, h]);
   d.queue.submit([enc.finish()]);
   await out.mapAsync(GPUMapMode.READ);
   const src = new Uint8Array(out.getMappedRange()), px = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) px.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
-  out.unmap(); out.destroy(); color.destroy(); depth.destroy();
+  out.unmap(); out.destroy(); color.destroy(); depth.destroy(); msaa?.destroy();
   return px;
 }

@@ -1,5 +1,5 @@
-// Framebuffer.hpp — an RGBA8 color buffer + a float depth buffer for the
-// headless CPU rasterizer, with PNG (default) and dependency-free PPM (P6)
+// Framebuffer.hpp — an RGBA8 color buffer + a float depth buffer, optionally
+// 4x multisampled, for the headless CPU rasterizer, with PNG (default) and dependency-free PPM (P6)
 // writers.
 //
 // PNG output uses a vendored stb_image_write (ImageWrite.cpp) — a consumer-side
@@ -23,16 +23,34 @@
 
 namespace x3d::cpuraster {
 
+// Multisampling (X3D leaves antialiasing to the browser; this follows the GPU
+// convention): each pixel holds
+// `samples` colour and depth samples. A triangle covers samples one by one and is
+// shaded once per pixel at the pixel centre; every other fragment (lines, points,
+// splats, volumes, backgrounds) covers the whole pixel. resolved() averages the
+// samples, as a GPU resolves a multisampled target.
 class Framebuffer {
 public:
-  Framebuffer(int width, int height)
-      : w_(width < 1 ? 1 : width), h_(height < 1 ? 1 : height),
-        color_(static_cast<std::size_t>(w_) * h_ * 4, 0),
-        depth_(static_cast<std::size_t>(w_) * h_,
+  // Standard 4x sample positions (D3D / Vulkan / WebGPU), as offsets in the pixel
+  // from its bottom-left corner: the top-left-origin pattern (0.375, 0.125),
+  // (0.875, 0.375), (0.125, 0.625), (0.625, 0.875) flipped to this buffer's
+  // bottom-up rows.
+  static constexpr float kOffsets4[4][2] = {{0.375f, 0.875f}, {0.875f, 0.625f},
+                                            {0.125f, 0.375f}, {0.625f, 0.125f}};
+
+  Framebuffer(int width, int height, int samples = 1)
+      : w_(width < 1 ? 1 : width), h_(height < 1 ? 1 : height), s_(samples == 4 ? 4 : 1),
+        color_(static_cast<std::size_t>(w_) * h_ * s_ * 4, 0),
+        depth_(static_cast<std::size_t>(w_) * h_ * s_,
                std::numeric_limits<float>::infinity()) {}
 
   int width() const { return w_; }
   int height() const { return h_; }
+  int samples() const { return s_; }
+  unsigned allSamples() const { return (1u << s_) - 1u; }
+  // Sample k's position within its pixel (the centre for one sample).
+  float sampleX(int k) const { return s_ == 1 ? 0.5f : kOffsets4[k][0]; }
+  float sampleY(int k) const { return s_ == 1 ? 0.5f : kOffsets4[k][1]; }
 
   // Clear color is given linear; stored as 8-bit. Depth clears to +inf (far).
   void clear(glsl::vec3 rgb) {
@@ -49,46 +67,82 @@ public:
 
   void clearDepth(int x, int y, int width, int height) {
     forRows(x, y, width, height, [&](int left, int right, int row) {
-      std::fill_n(depth_.begin() + idx(left, row), right - left,
+      std::fill_n(depth_.begin() + idx(left, row) * s_, (right - left) * s_,
                   std::numeric_limits<float>::infinity());
     });
   }
 
-  float depth(int x, int y) const { return depth_[idx(x, y)]; }
-  void setDepth(int x, int y, float z) { depth_[idx(x, y)] = z; }
+  // Pixel depth: sample 0 (all samples of a whole-pixel fragment agree).
+  float depth(int x, int y) const { return depth_[idx(x, y) * s_]; }
+  float sampleDepth(int x, int y, int k) const { return depth_[idx(x, y) * s_ + k]; }
 
-  // Read back a pixel as linear RGBA in [0,1] (8-bit → float).
-  glsl::vec4 colorAt(int x, int y) const {
-    const std::size_t i = idx(x, y) * 4;
+  // Read back a pixel as linear RGBA in [0,1] (8-bit → float): sample 0.
+  glsl::vec4 colorAt(int x, int y) const { return sampleColor(x, y, 0); }
+  glsl::vec4 sampleColor(int x, int y, int k) const {
+    const std::size_t i = (idx(x, y) * s_ + k) * 4;
     return {color_[i + 0] / 255.0f, color_[i + 1] / 255.0f,
             color_[i + 2] / 255.0f, color_[i + 3] / 255.0f};
   }
 
-  // Write a pixel. `rgba` is the FINAL framebuffer color (already gamma-encoded
+  // Write a whole pixel. `rgba` is the FINAL framebuffer color (already gamma-encoded
   // by the shader, as in GL). Values are clamped to [0,1] and quantised to 8-bit.
   void setColor(int x, int y, glsl::vec4 rgba) {
-    const std::size_t i = idx(x, y) * 4;
+    for (int k = 0; k < s_; ++k) setSampleColor(x, y, k, rgba);
+  }
+  void setDepth(int x, int y, float z) {
+    for (int k = 0; k < s_; ++k) depth_[idx(x, y) * s_ + k] = z;
+  }
+  void setSampleColor(int x, int y, int k, glsl::vec4 rgba) {
+    const std::size_t i = (idx(x, y) * s_ + k) * 4;
     color_[i + 0] = quant(rgba.x);
     color_[i + 1] = quant(rgba.y);
     color_[i + 2] = quant(rgba.z);
     color_[i + 3] = quant(rgba.w);
   }
+  void setSampleDepth(int x, int y, int k, float z) { depth_[idx(x, y) * s_ + k] = z; }
 
-  // Source-over blend a fragment onto the existing pixel (transparency pass).
+  // Source-over blend a fragment onto every sample of the pixel (transparency pass).
   void blendColor(int x, int y, glsl::vec4 src) {
-    glsl::vec4 dst = colorAt(x, y);
+    for (int k = 0; k < s_; ++k) blendSample(x, y, k, src);
+  }
+  void blendSample(int x, int y, int k, glsl::vec4 src) {
+    glsl::vec4 dst = sampleColor(x, y, k);
     const float a = glsl::clampf(src.w, 0.0f, 1.0f);
     glsl::vec4 out{glsl::mixf(dst.x, src.x, a), glsl::mixf(dst.y, src.y, a),
                    glsl::mixf(dst.z, src.z, a), dst.w + a * (1.0f - dst.w)};
-    setColor(x, y, out);
+    setSampleColor(x, y, k, out);
   }
 
-  const std::vector<std::uint8_t> &pixels() const { return color_; }
+  // A whole-pixel fragment at constant depth, tested per sample: an opaque one
+  // writes colour and depth where it is nearer, a blended one blends there.
+  void fragment(int x, int y, float z, glsl::vec4 rgba, bool blend) {
+    for (int k = 0; k < s_; ++k) {
+      if (!(z < sampleDepth(x, y, k))) continue;
+      if (blend) { blendSample(x, y, k, rgba); continue; }
+      setSampleDepth(x, y, k, z);
+      setSampleColor(x, y, k, rgba);
+    }
+  }
+
+  // RGBA8 rows bottom-up: the samples' average, rounded (the resolve).
+  std::vector<std::uint8_t> resolved() const {
+    if (s_ == 1) return color_;
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(w_) * h_ * 4);
+    for (std::size_t p = 0; p < static_cast<std::size_t>(w_) * h_; ++p)
+      for (int c = 0; c < 4; ++c) {
+        unsigned sum = 0;
+        for (int k = 0; k < s_; ++k) sum += color_[(p * s_ + k) * 4 + c];
+        out[p * 4 + c] = static_cast<std::uint8_t>((sum + s_ / 2) / s_);
+      }
+    return out;
+  }
+  std::vector<std::uint8_t> pixels() const { return resolved(); }
 
   // Write an RGB PNG (rows flipped to top-down, matching writePPM). Encoding
   // lives in ImageWrite.cpp (vendored stb_image_write).
   bool writePNG(const std::string &path) const {
-    return writePngRGB(path, w_, h_, color_.data());
+    const auto px = resolved();
+    return writePngRGB(path, w_, h_, px.data());
   }
 
   // Write a binary PPM (P6). GL/raster origin is bottom-left; PPM is top-down,
@@ -96,13 +150,14 @@ public:
   bool writePPM(const std::string &path) const {
     std::ofstream out(path, std::ios::binary);
     if (!out) return false;
+    const auto px = resolved();
     out << "P6\n" << w_ << " " << h_ << "\n255\n";
     for (int row = h_ - 1; row >= 0; --row) {
       for (int x = 0; x < w_; ++x) {
         const std::size_t i = (static_cast<std::size_t>(row) * w_ + x) * 4;
-        out.put(static_cast<char>(color_[i + 0]));
-        out.put(static_cast<char>(color_[i + 1]));
-        out.put(static_cast<char>(color_[i + 2]));
+        out.put(static_cast<char>(px[i + 0]));
+        out.put(static_cast<char>(px[i + 1]));
+        out.put(static_cast<char>(px[i + 2]));
       }
     }
     return static_cast<bool>(out);
@@ -129,9 +184,9 @@ private:
     return static_cast<std::uint8_t>(glsl::clampf(c, 0.0f, 1.0f) * 255.0f + 0.5f);
   }
 
-  int w_, h_;
-  std::vector<std::uint8_t> color_; // RGBA8, row-major, bottom-up (GL origin).
-  std::vector<float> depth_;        // smaller = nearer (NDC z in [-1,1]).
+  int w_, h_, s_;
+  std::vector<std::uint8_t> color_; // RGBA8 per sample, pixel-major, bottom-up (GL origin).
+  std::vector<float> depth_;        // per sample; smaller = nearer (NDC z in [-1,1]).
 };
 
 } // namespace x3d::cpuraster

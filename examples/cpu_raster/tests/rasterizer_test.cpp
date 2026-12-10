@@ -197,6 +197,42 @@ int main() {
     CHECK(near(out.w, 0.5f));
   }
 
+  // Top-left rule: the full-screen quad's diagonal runs through pixel centres, and a blended
+  // quad still covers each of them once.
+  {
+    Framebuffer fb(16, 16);
+    fb.clear({0, 0, 0});
+    Rasterizer r(fb);
+    auto halfRed = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 0.5f}; return true; };
+    r.drawTriangles(quad(0.0f), quadIdx(), I, I, I, I3, true, true, BlendMode::Blend, halfRed);
+    for (int k = 0; k < 16; ++k) CHECK(near(fb.colorAt(k, k).x, 0.5f));
+  }
+
+  // 4x MSAA: a quad whose right edge is at x = 8.5 px covers samples 0 and 2 of pixel 8
+  // (x 8.375 and 8.125), so it resolves to half red; at 1 sample the edge passes through the
+  // pixel centre and the top-left rule leaves a right edge's pixel uncovered.
+  for (const int samples : {1, 4}) {
+    Framebuffer fb(16, 16, samples);
+    fb.clear({0, 0, 0});
+    Rasterizer r(fb);
+    auto red = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 1}; return true; };
+    const float right = 8.5f / 16.0f * 2.0f - 1.0f;
+    const std::vector<Vertex> half = {{{-1, -1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+                                      {{right, -1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {1, 0}},
+                                      {{right, 1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {1, 1}},
+                                      {{-1, 1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {0, 1}}};
+    r.drawTriangles(half, quadIdx(), I, I, I, I3, true, true, BlendMode::Opaque, red);
+    CHECK(near(fb.colorAt(7, 4).x, 1.0f));
+    CHECK(near(fb.colorAt(9, 4).x, 0.0f));
+    if (samples == 4) {
+      const auto px = fb.resolved();
+      CHECK(px[(4 * 16 + 8) * 4] == 128);       // 2 of 4 samples, rounded mean of 255 and 0
+      CHECK(near(fb.sampleColor(8, 4, 0).x, 1.0f) && near(fb.sampleColor(8, 4, 1).x, 0.0f));
+    } else {
+      CHECK(near(fb.colorAt(8, 4).x, 0.0f));
+    }
+  }
+
   if (failures) { std::fprintf(stderr, "rasterizer_test: %d failure(s)\n", failures); return 1; }
   std::printf("rasterizer_test: OK\n");
   return 0;
