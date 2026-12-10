@@ -99,17 +99,38 @@ The `ci` preset enables `X3D_CPP_WERROR`; the `dev` preset leaves it disabled.
 ## Sanitizer and fuzz gates
 
 Use `mise run build-san` for the instrumented behavior suite. The `san` preset
-uses Debug. `mise run build-fuzz` builds the parser harness; run it directly:
+uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds the
+`fuzz` preset and runs each harness for SECONDS (default 60):
 
-```sh
-./build-fuzz/x3d_parse_fuzz -max_total_time=60
-./build-fuzz/x3d_parse_fuzz corpus/
-```
+| Harness | Source | Input |
+| --- | --- | --- |
+| `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding |
+| `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on Duktape |
+| `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH importers |
+| `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
+
+Corpora persist under `build-fuzz/corpus/<harness>` and start from repository
+fixtures; reproducers go to `build-fuzz/artifacts/<harness>/`. Replay one with
+`./build-fuzz/x3d_<harness>_fuzz <file>`. CI's `cpp-fuzz` job runs 45 s per
+harness on pushes and PRs and 15 minutes each nightly, keeping the corpora
+between runs.
 
 The compiled node and runtime libraries receive `fuzzer-no-link` coverage and
-ASan/UBSan instrumentation. The harness supplies the libFuzzer driver. Instrumenting
-only the harness would leave compiled parser code without coverage feedback.
+ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.
+Instrumenting only the harness would leave compiled code without coverage feedback.
 A bounded run is a smoke check, not exhaustive input coverage.
+
+## Hardening
+
+`X3D_CPP_HARDEN` (default ON, not MSVC) defines `_GLIBCXX_ASSERTIONS` and
+`_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST` for project targets in every
+configuration, so an out-of-range `operator[]` on a standard container aborts
+instead of reading or writing past it. In Release, RelWithDebInfo and MinSizeRel
+it also adds `-D_FORTIFY_SOURCE=3` (Linux) and `-fstack-protector-strong`
+(skipped for Emscripten and WASI). The `san` and `fuzz` presets keep the container
+checks and leave FORTIFY to ASan. Measured on GCC 13 Release: all ctests pass and
+ticks cost about 2 to 3%, within run-to-run noise. Turn it off with
+`-DX3D_CPP_HARDEN=OFF`.
 
 ## Optional dependency manifest
 
