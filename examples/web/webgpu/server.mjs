@@ -30,8 +30,9 @@ const server = http.createServer(async (req, res) => {
     const chunks = []; for await (const c of req) chunks.push(c);
     const text = Buffer.concat(chunks).toString('utf8');
     const w = Number(url.searchParams.get('w') || 64), h = Number(url.searchParams.get('h') || 64);
+    const samples = Number(url.searchParams.get('samples') || 1);
     const base = url.searchParams.get('base') || `http://localhost:${PORT}/`;
-    const job = queue.then(() => page.evaluate(([t, b, w, h]) => window.renderScene(t, b, w, h), [text, base, w, h]));
+    const job = queue.then(() => page.evaluate(([t, b, w, h, n]) => window.renderScene(t, b, w, h, n), [text, base, w, h, samples]));
     queue = job.catch(() => {});
     try {
       const rgba = Buffer.from(await job, 'base64'), rgb = Buffer.alloc(w * h * 3);

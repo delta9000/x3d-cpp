@@ -1,10 +1,11 @@
 """Render every .x3d under SCENES with x3d_cpu_raster and the WebGPU renderer at 96x96 and count pixels
-more than 2 steps apart. Usage: suite_diff.py SCENES OUTDIR X3D_CPU_RASTER"""
+more than 2 steps apart. Usage: suite_diff.py SCENES OUTDIR X3D_CPU_RASTER [SAMPLES]"""
 import sys, subprocess, pathlib, json, concurrent.futures as cf
 import os
 ROOT = pathlib.Path(sys.argv[1]); OUT = pathlib.Path(sys.argv[2]); OUT.mkdir(parents=True, exist_ok=True)
 CPU = sys.argv[3]; GPU = str(pathlib.Path(__file__).resolve().parent / 'x3d_webgpu_render')
 S = 96
+N = ['--samples', sys.argv[4]] if len(sys.argv) > 4 else []
 def ppm(p):
     d = p.read_bytes(); parts = d.split(b'\n', 3)
     if parts[0] != b'P6': raise ValueError('not P6')
@@ -14,9 +15,9 @@ def one(scene):
     c, g = OUT / f'{stem}.cpu.ppm', OUT / f'{stem}.gpu.ppm'
     r = {'scene': str(scene.relative_to(ROOT))}
     try:
-        p = subprocess.run([CPU, str(scene), '-o', str(c), '-w', str(S), '-H', str(S)], capture_output=True, timeout=120)
+        p = subprocess.run([CPU, str(scene), '-o', str(c), '-w', str(S), '-H', str(S), *N], capture_output=True, timeout=120)
         if p.returncode: r['status'] = 'cpu-fail'; return r
-        p = subprocess.run([GPU, str(scene), '-o', str(g), '-w', str(S), '-H', str(S)], capture_output=True, timeout=120)
+        p = subprocess.run([GPU, str(scene), '-o', str(g), '-w', str(S), '-H', str(S), *N], capture_output=True, timeout=120)
         if p.returncode: r['status'] = 'gpu-fail'; r['err'] = p.stderr.decode(errors='replace')[:200]; return r
         a, b = ppm(c), ppm(g)
         diffs = [max(abs(a[i]-b[i]), abs(a[i+1]-b[i+1]), abs(a[i+2]-b[i+2])) for i in range(0, len(a), 3)]

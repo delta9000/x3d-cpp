@@ -51,8 +51,8 @@ inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract
         const float power = -0.5f * (s.conicA * dx * dx + 2.0f * s.conicB * dx * dy + s.conicC * dy * dy);
         if (power > 0.0f || power < -4.5f) continue; // beyond 3 sigma
         color.w = std::min(0.99f, s.color.a * std::exp(power));
-        if (color.w < 1.0f / 255.0f || s.depth >= fb.depth(px, py)) continue;
-        fb.blendColor(px, py, color);
+        if (color.w < 1.0f / 255.0f) continue;
+        fb.fragment(px, py, s.depth, color, /*blend=*/true);   // depth-tested per sample
       }
   }
 }

@@ -296,21 +296,20 @@ private:
       sprite->dTexDy = {0, uvStep};
     }
     for (int py = y0; py < y1; ++py)
-      for (int px = x0; px < x1; ++px)
-        if (depth < fb_.depth(px, py)) {
-          auto shaded = color;
-          if (sprite) {
-            sprite->texcoord = {(static_cast<float>(px - left) + 0.5f) * uvStep,
-                               (static_cast<float>(py - bottom) + 0.5f) * uvStep};
-            if (!shader(*sprite, shaded)) continue;
-          }
-          if (primitiveBlend_ == BlendMode::Blend) {
-            fb_.blendColor(px, py, shaded); // as for triangles: no depth write
-            continue;
-          }
-          fb_.setDepth(px, py, depth);
-          fb_.setColor(px, py, shaded);
+      for (int px = x0; px < x1; ++px) {
+        // A stamp pixel covers every sample; it is shaded when any sample is behind it.
+        bool nearer = false;
+        for (int k = 0; k < fb_.samples() && !nearer; ++k) nearer = depth < fb_.sampleDepth(px, py, k);
+        if (!nearer) continue;
+        auto shaded = color;
+        if (sprite) {
+          sprite->texcoord = {(static_cast<float>(px - left) + 0.5f) * uvStep,
+                             (static_cast<float>(py - bottom) + 0.5f) * uvStep};
+          if (!shader(*sprite, shaded)) continue;
         }
+        // Blended, as for triangles: no depth write.
+        fb_.fragment(px, py, depth, shaded, primitiveBlend_ == BlendMode::Blend);
+      }
   }
 
   BlendMode primitiveBlend_ = BlendMode::Opaque;
@@ -394,6 +393,33 @@ private:
       toScreen(V[k]->clip, x[k], y[k], z[k]);
       invw[k] = 1.0f / V[k]->clip.w;
     }
+    // Coverage is tested as a GPU does: on positions snapped to 1/16 pixel (the subpixel
+    // precision Vulkan guarantees), in exact integer arithmetic, with the top-left rule deciding a
+    // sample that lies on an edge. Depth and varyings interpolate from the unsnapped positions.
+    long long xs[3], ys[3];
+    for (int k = 0; k < 3; ++k) {
+      xs[k] = std::llround(static_cast<double>(x[k]) * 16.0);
+      ys[k] = std::llround(static_cast<double>(y[k]) * 16.0);
+    }
+    const long long snappedArea = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0]);
+    const long long orient = snappedArea > 0 ? 1 : -1;
+    // Edge k runs from vertex k+1 to k+2. With the interior on its left (y up), it is a top edge
+    // when it runs in -x horizontally and a left edge when it runs downward.
+    bool topLeft[3];
+    for (int k = 0; k < 3; ++k) {
+      const int a = (k + 1) % 3, b = (k + 2) % 3;
+      const long long dx = orient * (xs[b] - xs[a]), dy = orient * (ys[b] - ys[a]);
+      topLeft[k] = dy < 0 || (dy == 0 && dx < 0);
+    }
+    const auto covers = [&](long long sx, long long sy) {
+      if (snappedArea == 0) return false;
+      for (int k = 0; k < 3; ++k) {
+        const int a = (k + 1) % 3, b = (k + 2) % 3;
+        const long long e = orient * ((xs[b] - xs[a]) * (sy - ys[a]) - (ys[b] - ys[a]) * (sx - xs[a]));
+        if (e < 0 || (e == 0 && !topLeft[k])) return false;
+      }
+      return true;
+    };
 
     // Twice the signed screen area. >0 == CCW in our bottom-left screen frame.
     const float area2 = (x[1] - x[0]) * (y[2] - y[0]) -
@@ -421,8 +447,9 @@ private:
 
     // Per-quad scratch for the 4 fragments.
     struct QuadPix {
-      bool inTri = false, inView = false;
-      float depth = 0.0f;
+      bool inView = false;
+      unsigned covered = 0;              // samples inside the triangle and the depth range
+      std::array<float, 4> sampleDepth{};
       FragmentInput frag;
     };
 
@@ -439,11 +466,19 @@ private:
           float b0 = edge(x[1], y[1], x[2], y[2], fx, fy) * invArea;
           float b1 = edge(x[2], y[2], x[0], y[0], fx, fy) * invArea;
           float b2 = edge(x[0], y[0], x[1], y[1], fx, fy) * invArea;
-          p.inTri = (b0 >= 0.0f && b1 >= 0.0f && b2 >= 0.0f) ||
-                    (b0 <= 0.0f && b1 <= 0.0f && b2 <= 0.0f);
-          // Perspective-correct varyings (helper pixels extrapolate — fine for
-          // derivatives). Linear depth in screen space.
-          p.depth = b0 * z[0] + b1 * z[1] + b2 * z[2];
+          // Coverage and depth per sample; one sample sits at the centre.
+          for (int k = 0; k < fb_.samples(); ++k) {
+            const float sx = px + fb_.sampleX(k), sy = py + fb_.sampleY(k);
+            const float s0 = edge(x[1], y[1], x[2], y[2], sx, sy) * invArea;
+            const float s1 = edge(x[2], y[2], x[0], y[0], sx, sy) * invArea;
+            const float s2 = edge(x[0], y[0], x[1], y[1], sx, sy) * invArea;
+            const bool in = covers(px * 16LL + std::lround(fb_.sampleX(k) * 16.0f),
+                                   py * 16LL + std::lround(fb_.sampleY(k) * 16.0f));
+            p.sampleDepth[k] = s0 * z[0] + s1 * z[1] + s2 * z[2];
+            if (in && p.sampleDepth[k] <= 1.0f) p.covered |= 1u << k;
+          }
+          // Perspective-correct varyings at the pixel centre (helper pixels and
+          // pixels covered only off-centre extrapolate, as a GPU does).
           const float iw = b0 * invw[0] + b1 * invw[1] + b2 * invw[2];
           const float rw = (std::fabs(iw) > 1e-12f) ? 1.0f / iw : 0.0f;
           auto pc3 = [&](glsl::vec3 A0, glsl::vec3 A1, glsl::vec3 A2) {
@@ -498,7 +533,7 @@ private:
 
         for (int sub = 0; sub < 4; ++sub) {
           QuadPix &p = q[sub];
-          if (!p.inView || !p.inTri || p.depth > 1.0f) continue;
+          if (!p.inView || !p.covered) continue;
           p.frag.dPosLocalDx = q[1].frag.posLocal - q[0].frag.posLocal;
           p.frag.dPosLocalDy = q[2].frag.posLocal - q[0].frag.posLocal;
           p.frag.dNormalLocalDx = q[1].frag.normalLocal - q[0].frag.normalLocal;
@@ -523,19 +558,25 @@ private:
           const int py = qy + (sub >> 1);
           const bool hatch = fill.hatched && hatchAt(px, py, fill.hatchStyle);
           if (!fill.filled && !hatch) continue; // hole: no color or depth write.
-          // Depth test (smaller == nearer).
-          if (!(p.depth < fb_.depth(px, py))) continue;
+          // Depth test per sample (smaller == nearer); shaded once when any passes.
+          unsigned pass = 0;
+          for (int k = 0; k < fb_.samples(); ++k)
+            if ((p.covered >> k & 1u) && p.sampleDepth[k] < fb_.sampleDepth(px, py, k)) pass |= 1u << k;
+          if (!pass) continue;
           p.frag.hatch = hatch;
           p.frag.dPosEyeDx = dPosX; p.frag.dPosEyeDy = dPosY;
           p.frag.dTexDx = dTexX;   p.frag.dTexDy = dTexY;
           glsl::vec4 out;
           if (!fs(p.frag, out)) continue; // discard.
-          if (blend == BlendMode::Opaque) {
-            fb_.setDepth(px, py, p.depth);
-            fb_.setColor(px, py, out);
-          } else {
-            // Transparency: test against opaque depth, do not write depth.
-            fb_.blendColor(px, py, out);
+          for (int k = 0; k < fb_.samples(); ++k) {
+            if (!(pass >> k & 1u)) continue;
+            if (blend == BlendMode::Opaque) {
+              fb_.setSampleDepth(px, py, k, p.sampleDepth[k]);
+              fb_.setSampleColor(px, py, k, out);
+            } else {
+              // Transparency: test against opaque depth, do not write depth.
+              fb_.blendSample(px, py, k, out);
+            }
           }
         }
       }

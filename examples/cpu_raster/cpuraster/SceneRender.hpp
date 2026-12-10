@@ -55,6 +55,8 @@ struct RenderOptions {
   int width = 800;
   int height = 600;
   glsl::vec3 clearColor{0.10f, 0.12f, 0.18f}; // overridden by bound Background.
+  // Samples per pixel of the frame: 1, or 4 for 4x multisampling (Framebuffer).
+  int samples = 1;
   // Optional glyph atlas (BuiltinFont::atlas). When set, Text glyph meshes
   // (MeshData::isGlyphMesh) sample it (alpha-tested) so text renders as letters
   // instead of solid cells. Must be paired with the matching FontMetrics passed
@@ -753,7 +755,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   using render_detail::renderedTexturePixels;
   using render_detail::v3norm;
 
-  Framebuffer fb(opt.width, opt.height);
+  Framebuffer fb(opt.width, opt.height, opt.samples);
   fb.fillColor(0, 0, fb.width(), fb.height(), opt.clearColor);
   // The CPU host refreshes the full snapshot before each frame.
   auto passes = examples::planLayers(extractor, fb.width(), fb.height(),
@@ -848,8 +850,8 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
                                                     {at.x, at.y, at.z}, {up.x, up.y, up.z});
         renderView(face, extractor, opt, *p.pass, faceCamera, faceRegion, p.node,
                    DrawnTextures{previous, images});
-        pixels.rgba.insert(pixels.rgba.end(), face.pixels().begin(),
-                           face.pixels().end());
+        const std::vector<std::uint8_t> facePixels = face.pixels();
+        pixels.rgba.insert(pixels.rgba.end(), facePixels.begin(), facePixels.end());
       }
       for (std::size_t i = 3; i < pixels.rgba.size(); i += 4)
         pixels.rgba[i] = 255; // an environment is opaque.

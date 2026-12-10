@@ -6,6 +6,7 @@
 //     -o, --out <file.png>   output image (default: cpu_raster.png; .ppm honored)
 //     -w, --width <px>       image width  (default 800)
 //     -H, --height <px>      image height (default 600)
+//     --samples <1|4>        samples per pixel: 4 is 4x multisample antialiasing
 //     --frag <file.glsl>     run an author fragment shader via the interpreter
 //     --headless             extract + self-check only; print counts, no image
 //   With no scene argument the bundled assets/raster_smoke.x3d is used.
@@ -93,12 +94,14 @@ int main(int argc, char **argv) {
   int fps = 30;
   double duration = 4.0;
   std::string framesDir;
+  int samples = 1;
 
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if ((a == "-o" || a == "--out") && i + 1 < argc) outPath = argv[++i];
     else if ((a == "-w" || a == "--width") && i + 1 < argc) width = std::atoi(argv[++i]);
     else if ((a == "-H" || a == "--height") && i + 1 < argc) height = std::atoi(argv[++i]);
+    else if (a == "--samples" && i + 1 < argc) samples = std::atoi(argv[++i]);
     else if (a == "--frag" && i + 1 < argc) fragPath = argv[++i];
     else if (a == "--gentex" && i + 1 < argc) genTexDir = argv[++i];
     else if (a == "--headless") headless = true;
@@ -112,6 +115,11 @@ int main(int argc, char **argv) {
   constexpr int kMaxImageSide = 16384;
   if (width < 1 || height < 1 || width > kMaxImageSide || height > kMaxImageSide) {
     std::fprintf(stderr, "[cpu-raster] -w/-H must be in 1..%d\n", kMaxImageSide);
+    return 1;
+  }
+
+  if (samples != 1 && samples != 4) {
+    std::fprintf(stderr, "[cpu-raster] --samples must be 1 or 4\n");
     return 1;
   }
 
@@ -196,6 +204,7 @@ int main(int argc, char **argv) {
   cr::RenderOptions opt;
   opt.width = width;
   opt.height = height;
+  opt.samples = samples;
   opt.glyphAtlas = &font.atlas;
   // §34.4.2: generated cube faces persist across --animate frames.
   cr::GeneratedCubeCache generatedCubes;

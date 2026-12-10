@@ -31,8 +31,8 @@ pixel models on `main` and nightly (`examples-webgpu-pixels`, [gates](../gates.m
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes with WebGPU |
 | `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
-| `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H`; starts the server when none is running |
-| `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer and counts pixels more than 2 steps apart |
+| `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
+| `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer, at 1 sample or at the sample count given, and counts pixels more than 2 steps apart |
 
 ## Build and run
 
@@ -53,9 +53,13 @@ not move the bound Viewpoint for avatar collision.
 ## WebGPU renderer
 
 `X3DWebGPUView(device, browser, format, options)` pulls the feed with
-`sync(full)` and encodes a frame with `render(encoder, colorView, depthView, w, h)`;
+`sync(full)` and encodes a frame with `render(encoder, colorView, depthView, w, h, resolveView)`;
 `depthView` must come from a texture with `TEXTURE_BINDING` usage, because
-volumes read it. The shaders evaluate the clauses as
+volumes read it. The option `samples: 4` turns on 4x multisampling as
+`x3d_cpu_raster --samples 4` does: `colorView` and `depthView` are then 4x
+multisampled and the frame resolves into `resolveView`. The GPU's standard
+sample positions, its 1/16 pixel vertex snapping and its top-left rule are the
+ones the CPU rasterizer uses, so edges match sample for sample. The shaders evaluate the clauses as
 [`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
 written without a transfer function and clamped at 1.
 
@@ -109,10 +113,10 @@ ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for
 SwiftShader; no hardware adapter has been checked.
 
-`python3 examples/web/webgpu/suite_diff.py tests/scenes OUT build-cpuraster/examples/cpu_raster/x3d_cpu_raster`
+`python3 examples/web/webgpu/suite_diff.py tests/scenes OUT build-cpuraster/examples/cpu_raster/x3d_cpu_raster [4]`
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
-96 × 96 and writes `OUT/results.json`. On 2026-12-10, 337 of 521 scenes were
-identical and 182 differed only at silhouette and colour edges (under 1 % of
-pixels). The other two, `NURBS/contour-2d.x3d` and
+96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. On 2026-12-10, of
+523 scenes, 501 were identical at 1 sample and 498 at 4 samples; 20 and 23
+differed only at silhouette and colour edges (under 1 % of pixels). The other two, `NURBS/contour-2d.x3d` and
 `NURBS/nurbs-trimmed-surface.x3d`, draw coplanar surfaces, whose visible
 order is undefined in both renderers.

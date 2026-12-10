@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Renderer contract of the pixel models: x3d_webgpu_render scene.x3d -o out.ppm -w W -H H.
+"""Renderer contract of the pixel models: x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4].
 Talks to the persistent WebGPU render server (server.mjs), starting it when it is not running."""
 import os, sys, time, socket, subprocess, urllib.request, urllib.parse, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 PORT = int(os.environ.get("X3D_WEBGPU_PORT", "8790"))
 args = sys.argv[1:]
-scene, out, w, h = None, "out.ppm", 64, 64
+scene, out, w, h, samples = None, "out.ppm", 64, 64, 1
 i = 0
 while i < len(args):
     a = args[i]
     if a == "-o": out = args[i + 1]; i += 2
     elif a == "-w": w = int(args[i + 1]); i += 2
     elif a == "-H": h = int(args[i + 1]); i += 2
+    elif a == "--samples": samples = int(args[i + 1]); i += 2
     else: scene = a; i += 1
+if samples not in (1, 4):
+    sys.stderr.write("--samples must be 1 or 4\n"); sys.exit(2)
 
 def up():
     try:
@@ -33,7 +36,7 @@ if not up():
     time.sleep(0.5)
 scene_path = pathlib.Path(scene).resolve()
 base = f"http://localhost:{PORT}/fs{urllib.parse.quote(str(scene_path.parent))}/"
-q = urllib.parse.urlencode({"w": w, "h": h, "base": base})
+q = urllib.parse.urlencode({"w": w, "h": h, "samples": samples, "base": base})
 for attempt in range(100):
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{PORT}/render?{q}", data=scene_path.read_bytes(), method="POST")

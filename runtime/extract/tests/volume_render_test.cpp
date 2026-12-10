@@ -426,6 +426,16 @@ TEST_CASE("Volume: SegmentedVolumeData styles and enables segments by id") {
   CHECK(traceDown(*off, -0.5f).a > 0.9f);
 }
 
+TEST_CASE("Volume: SegmentedVolumeData without render styles draws the default style") {
+  // No renderStyle children: every segment takes the default OpacityMap.
+  auto s = session("<SegmentedVolumeData dimensions='2 1 1'>"
+                   "<PixelTexture3D containerField='voxels' image='1 2 1 1 255 255'/>"
+                   "</SegmentedVolumeData>");
+  REQUIRE(volumeItem(*s)->volume->kind == VolumeDesc::Kind::Segmented);
+  REQUIRE(volumeItem(*s)->volume->styles.empty());
+  CHECK(traceDown(*s, -0.5f).a > 0.9f);
+}
+
 TEST_CASE("Volume: a volume is pickable against its box") {
   auto s = session("<Transform translation='0 0 -5'><TouchSensor DEF='T'/>"
                    + oneVoxel(255, "") + "</Transform>");

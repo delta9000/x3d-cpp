@@ -220,8 +220,9 @@ public:
     view_ = mul(dir_, -1.0f);
     switch (d_.kind) {
     case VolumeDesc::Kind::Volume: {
-      const VolumeStyle &s = d_.styles.front();
-      if (s.kind == VolumeStyle::Kind::Projection && s.enabled) return project(s, t0, t1, -1);
+      if (!d_.styles.empty() && d_.styles.front().kind == VolumeStyle::Kind::Projection &&
+          d_.styles.front().enabled)
+        return project(d_.styles.front(), t0, t1, -1);
       return composite(t0, t1);
     }
     case VolumeDesc::Kind::Segmented: return composite(t0, t1);
@@ -607,7 +608,7 @@ private:
     const March m = march(t0, t1, step_);
     for (int i = 0; i < m.count && m.at(t0, i + 0.5f) < t1 && acc.a < 0.995f; ++i) {
       const Point pt = at(m.at(t0, i + 0.5f));
-      const VolumeStyle *style = &d_.styles.front();
+      const VolumeStyle *style = d_.styles.empty() ? &kDefault : &d_.styles.front();
       if (segmented) {
         const int id = segmentAt(pt.stp);
         if (!d_.segmentOn(id)) continue;
