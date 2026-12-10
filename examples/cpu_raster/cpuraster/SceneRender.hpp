@@ -519,7 +519,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       continue;
     }
     const ex::MaterialDesc &mat = it.material;
-    if (!mat.blended()) { // §12.4.2: OPAQUE and MASK are never mixed
+    if (!mat.blended(it.mesh->colorsHaveAlpha)) { // §12.4.2: OPAQUE and MASK are never mixed
       opaque.push_back(id);
     } else {
       const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(*it.mesh).toSF();
@@ -665,8 +665,10 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       const float w = it.material.line.applied && it.material.line.linewidthScaleFactor > 0.0f
                           ? it.material.line.linewidthScaleFactor
                           : 1.0f;
+      // §12.4.4: linetype applies only when `applied` is TRUE.
+      const int linetype = it.material.line.applied ? it.material.line.linetype : 1;
       raster.drawLines(verts, mesh.indices, modelG, viewG, projG, linePointColor,
-                       mesh.hasColors, w, linePointShader);
+                       mesh.hasColors, w, linePointShader, linetype);
       return;
     }
     if (mesh.topology == ex::Topology::Points) {

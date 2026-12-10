@@ -425,7 +425,8 @@ They do not dirty the texture, so they republish no material.
 | `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | `RuntimeSession`, as for `ImageTexture`; `depth` is `TexturePixels::depth`. |
 
 `colorDepth` is the number of colour channels, 1 to 4 (§18.2.1). The decoder
-sets `TexturePixels::components` when it knows the file's channel count;
+sets `TexturePixels::components` when it knows the file's channel count (the
+stb seam does, from the file's channels);
 otherwise `colorDepthOf` infers it from the RGBA8 pixels (grey when R = G = B
 everywhere, alpha when any A is below 255).
 

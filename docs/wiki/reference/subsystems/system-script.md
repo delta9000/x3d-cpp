@@ -124,7 +124,9 @@ scene's Scripts in scene order, so the nodes an `initialize()` adds are enrolled
 Script an earlier `initialize()` removed never starts. It then drains the events the
 `initialize()` calls sent, and runs eventsProcessed for any Script they reached, in a cascade
 of their own before the first tick (§29.2.3: they have timestamps less than any other event of
-the Script). `RuntimeSession`, `x3d sim` and `x3drc-serve` use it. `X3DExecutionContext::addScriptSystem(sys)`, which it calls, registers
+the Script). `X3DExecutionContext::processBeforeNow` stamps that cascade, and the handlers'
+timestamp argument, one representable step before `now()`, so a first tick at `now()` itself
+is still later. `RuntimeSession`, `x3d sim` and `x3drc-serve` use it. `X3DExecutionContext::addScriptSystem(sys)`, which it calls, registers
 the system and wires three hooks:
 
 | Hook | Runs | Does |

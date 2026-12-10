@@ -432,6 +432,17 @@ public:
    */
   void process();
 
+  /** @brief process() with the clock one representable step before now().
+   * @details §29.2.3: the events a Script's initialize() sends at load have
+   *          timestamps less than any other event of that Script. Loading runs
+   *          before the first tick, which may come at the same now(), so this
+   *          drain stamps its events (and the handlers' timestamp argument) with
+   *          `std::nextafter(now(), -inf)`; `then`, when given, runs after the
+   *          drain under the same clock (Script eventsProcessed()). now() reads
+   *          its previous value afterwards. Inside tick() the clock is left alone.
+   */
+  void processBeforeNow(const std::function<void()> &then = {});
+
   double now() const { return now_; }
 
   /** @brief Monotonic count of completed tick() advances.
