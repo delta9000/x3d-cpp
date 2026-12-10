@@ -7,6 +7,8 @@
 //      scale multiplies it (uniform scale exact).
 //   4) fullSnapshot() flags fogChanged; delta() flags it only when the fog changed.
 #include "GeoFrame.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "SceneExtractor.hpp"
 
 #include "X3DDocument.hpp"
@@ -336,4 +338,66 @@ TEST_CASE("local fog placement: collection remains cycle depth and visit bounded
     REQUIRE(fogs.size() == 1);
     CHECK(fogs[0].scopePath == extract::PathKey{shared.get()});
   }
+}
+
+TEST_CASE("Fog descriptors retain scoped and bound distance frames through edits") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile="Full" version="4.0"><Scene>
+      <Transform DEF="GlobalFrame" translation="6 5 4" rotation="0 0 1 1.57079632679"
+                 scale="4 2 1">
+        <Fog color="0 0 1" visibilityRange="2"/>
+      </Transform>
+      <Transform DEF="LocalFrame" translation="1 2 3" rotation="0 1 0 1.57079632679"
+                 scale="1 2 4">
+        <LocalFog DEF="Local" color="0 1 0" fogType="EXPONENTIAL" visibilityRange="3"/>
+        <Shape>
+          <IndexedFaceSet coordIndex="0 1 2 -1">
+            <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+            <FogCoordinate depth="0.25 0.5 0.75"/>
+          </IndexedFaceSet>
+        </Shape>
+      </Transform>
+    </Scene></X3D>
+  )"));
+  auto &ex = session->extractor();
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto &item = ex.item(snapshot.added.front());
+  REQUIRE(item.localFog >= 0);
+  const auto &local = ex.snapshotLocalFogs().at(item.localFog);
+  const auto global = ex.fog();
+  CHECK(global.color == SFColor{0, 0, 1});
+  CHECK(global.fogType == extract::FogDesc::Type::Linear);
+  CHECK(local.color == SFColor{0, 1, 0});
+  CHECK(local.fogType == extract::FogDesc::Type::Exponential);
+  CHECK(local.scopeRoot == session->scene().resolve("LocalFrame").get());
+  const auto ratio = [](const auto &fog, const SFVec3f &delta) {
+    return vec3::length(fog.worldToFogDistance.transformDirection(delta)) / fog.visibilityRange;
+  };
+  CHECK(ratio(global, {0, 8, 0}) == doctest::Approx(1));
+  CHECK(ratio(global, {4, 0, 0}) == doctest::Approx(1));
+  CHECK(ratio(global, {0, 0, 2}) == doctest::Approx(1));
+  CHECK(ratio(local, {6, 0, 0}) == doctest::Approx(0.5));
+  CHECK(ratio(local, {0, 3, 0}) == doctest::Approx(0.5));
+  CHECK(ratio(local, {0, 0, -1.5f}) == doctest::Approx(0.5));
+  CHECK(item.mesh->fogDepths == std::vector<float>{0.25f, 0.5f, 0.75f});
+
+  const auto localFrame = session->scene().resolve("LocalFrame");
+  session->context().postEvent(localFrame.get(), "rotation", SFRotation{0, 1, 0, 0});
+  session->tick(1);
+  CHECK(session->delta().fogChanged);
+  REQUIRE(ex.snapshotLocalFogs().size() == 1);
+  CHECK(ratio(ex.snapshotLocalFogs().front(), {6, 0, 0}) == doctest::Approx(2));
+
+  session->context().postEvent(localFrame.get(), "removeChildren",
+                               MFNode{session->scene().resolve("Local")});
+  session->tick(2);
+  const auto detached = session->delta();
+  CHECK(detached.fogChanged);
+  REQUIRE(detached.added.size() == 1);
+  CHECK(ex.snapshotLocalFogs().empty());
+  CHECK(ex.item(detached.added.front()).localFog == -1);
+  CHECK(ex.item(detached.added.front()).mesh->fogDepths ==
+        std::vector<float>{0.25f, 0.5f, 0.75f});
+  CHECK(ex.fog().sameValue(global));
 }

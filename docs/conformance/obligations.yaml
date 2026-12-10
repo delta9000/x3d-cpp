@@ -8918,10 +8918,11 @@
 - id: environmental-prose-fog-interface
   source: 24.3.2/grammar/1
   surface: runtime
-  status: partial
+  status: verified
   summary: "Fog objects share color, fogType and visibilityRange with their declared ranges and defaults."
-  evidence: ["native:scene extractor fog: a bound Fog is surfaced verbatim"]
-  remaining: "Verify authored range diagnostics and generated binding defaults for both global and local fog."
+  evidence:
+  - "native:X3D 4.0 Fog and LocalFog expose the shared defaults and range diagnostics"
+  - "native:scene extractor fog: a bound Fog is surfaced verbatim"
 
 - id: environmental-prose-background-file-formats
   source: 24.4.1@9128c270ce5a
@@ -8934,10 +8935,32 @@
 - id: environmental-prose-global-fog-range
   source: 24.4.2@422896b62318
   surface: host
-  status: partial
+  status: verified
+  finding: FOG-AFFINE-DISTANCE
   summary: "The visibility range is nonnegative, zero disables Fog, and distances use the fog coordinate frame with ancestor scaling."
-  evidence: ["native:scene extractor fog: visibilityRange scales with the Transform", "native:scene extractor fog: no bound Fog gives defaults with fog off"]
-  remaining: "Verify nonuniform scale, translated or rotated Fog, and exact endpoint saturation on both hosts."
+  evidence:
+  - "native:x3d_cpuraster_fog_shader_test"
+  - "native:x3d_poc_local_fog_gl"
+  - "native:scene extractor fog: visibilityRange scales with the Transform"
+  - "native:scene extractor fog: no bound Fog gives defaults with fog off"
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer advertising EnvironmentalEffects with bound global Fog
+    acceptance: Sample linear and exponential fog at and beyond the local range after rotating and scaling the bound Fog. Verify zero range leaves geometry clear.
+
+- id: environmental-prose-global-fog-range-sdk
+  source: 24.4.2@422896b62318
+  surface: runtime
+  status: verified
+  finding: FOG-AFFINE-DISTANCE
+  summary: The SDK publishes the bound Fog range and distance transform in compatible units and validates both sides of the zero boundary.
+  split_from: environmental-prose-global-fog-range
+  evidence:
+    - "native:Fog descriptors retain scoped and bound distance frames through edits"
+    - "native:X3D 4.0 Fog and LocalFog expose the shared defaults and range diagnostics"
+  sdk:
+    disposition: sdk
 
 - id: environmental-prose-fog-stack
   source: 24.4.2/prose/2
@@ -8984,10 +9007,32 @@
 - id: environmental-prose-local-fog-range
   source: 24.4.4/prose/1
   surface: host
-  status: partial
+  status: verified
+  finding: FOG-AFFINE-DISTANCE
   summary: "Local Fog distance is in its coordinate frame, and zero range yields clear geometry in the scope."
-  evidence: ["model:ScopedFog.fog-scale", "model:ScopedFog.fog-zero"]
-  remaining: "Verify nonuniform scale and zero-range override cases under any alternate reading of disabled zero range."
+  evidence:
+  - "native:x3d_cpuraster_fog_shader_test"
+  - "native:x3d_poc_local_fog_gl"
+  - "model:ScopedFog.fog-scale"
+  - "model:ScopedFog.fog-zero"
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer advertising EnvironmentalEffects with overlapping global and local fog scopes
+    acceptance: Render a scaled LocalFog inside a globally fogged scene. Verify the local range in its frame and that an enabled zero-range LocalFog yields clear geometry.
+
+- id: environmental-prose-local-fog-range-sdk
+  source: 24.4.4/prose/1
+  surface: runtime
+  status: verified
+  finding: FOG-AFFINE-DISTANCE
+  summary: The SDK supplies each LocalFog placement distance transform and preserves the selected zero-range scope.
+  split_from: environmental-prose-local-fog-range
+  evidence:
+    - "native:Fog descriptors retain scoped and bound distance frames through edits"
+    - "native:X3D 4.0 Fog and LocalFog expose the shared defaults and range diagnostics"
+  sdk:
+    disposition: sdk
 
 - id: environmental-prose-local-fog-falloff
   source: 24.4.4/prose/2
@@ -17751,14 +17796,16 @@
 - id: lighting-prose-lighting-vectors-sdk
   source: 17.2.2.3/prose/36
   surface: runtime
-  status: gap
-  summary: The SDK supplies normals, tangent handedness, texture coordinates, and the light and view frames that
+  status: verified
+  finding: NORMAL-MAP-MIRRORED-V
+  summary: The SDK supplies the normals, UV orientation, normal texture mapping, and shape, light and view frames used to derive tangent-space lighting vectors.
     determine the lighting vectors.
-  remaining: Inspect the exported tangent frame and lights under asymmetric transforms and on mirrored UVs, then
-    verify inputs remain synchronized after scene edits.
   split_from: lighting-prose-lighting-vectors
   sdk:
     disposition: sdk
+  evidence:
+  - "native:Normal-map inputs preserve mirrored UVs and follow shape, light and view edits"
+  - "native:x3d_cpuraster_material_shader_test"
 
 - id: lighting-prose-shared-attenuation
   source: 17.2.2.3/prose/42
@@ -17840,14 +17887,15 @@
 - id: lighting-prose-fog-sdk
   source: 17.2.2.3/table-17.5/2
   surface: runtime
-  status: partial
+  status: verified
+  finding: FOG-AFFINE-DISTANCE
   summary: The SDK supplies the active fog color, visibility range, coordinate frame, and explicit depth input.
-  remaining: Compare a transformed LocalFog, a bound global Fog, and FogCoordinate using the per-item descriptor
-    and changes after detach.
   split_from: lighting-prose-fog
   sdk:
     disposition: sdk
   evidence:
+  - "native:Fog descriptors retain scoped and bound distance frames through edits"
+  - "native:A FogCoordinate depth event rebuilds the geometry"
   - 'native:scene extractor fog: a bound Fog is surfaced verbatim'
   - 'native:local fog placement: a shared enclosing group preserves each world range'
 
@@ -18951,9 +18999,28 @@
   source: 12.2.1/prose/1
   legacy: ["12.2.1@567a9d73374f"]
   surface: host
-  status: gap
+  status: partial
   summary: "Shape joins one geometry with an Appearance and renders when placed in the transform hierarchy. Null geometry produces no image."
+  evidence: ["native:Shape extraction requires a visual placement with attached geometry"]
   remaining: "Verify stray geometry, shared instances and nonvisual placements."
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer consuming the SDK Shape placement feed
+    acceptance: Draw two instances of the same Shape with a distinctive Appearance. Compare their transformed pixels and check that a null geometry and collision-only geometry contribute none.
+
+- id: shape-prose-placement-sdk
+  source: 12.2.1/prose/1
+  surface: runtime
+  status: verified
+  summary: The SDK pairs Appearance and geometry for each visual Shape placement, shares geometry across USE paths, and drops items when their geometry becomes NULL.
+  split_from: shape-prose-placement
+  evidence:
+    - "native:Shape extraction requires a visual placement with attached geometry"
+    - "native:scene extractor collision proxy: a Collision proxy is not rendered"
+  sdk:
+    disposition: sdk
+
 
 - id: shape-prose-visibility-bounds
   source: 12.4.8/prose/4
@@ -18962,6 +19029,25 @@
   summary: "Shape bounding hints enclose the geometry, and geometry outside the hint has undefined results. visible controls rendering, and an invisible shape cannot cast shadows even if castShadow is TRUE."
   evidence: ["native:castshadow extract: authored castShadow FALSE is carried"]
   remaining: "Verify actual shadow behavior and the explicit bounds optimization."
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer using Shape bounds and caster eligibility
+    acceptance: Render visible and hidden Shapes under shadow-casting lights with valid authored bounds and computed bounds. Verify both visibility and shadows while changing the bounds hint.
+
+- id: shape-prose-visibility-bounds-sdk
+  source: 12.4.8/prose/4
+  surface: runtime
+  status: verified
+  summary: The SDK exposes bounding hints independently of mesh bounds and omits hidden Shape placements from the caster feed.
+  split_from: shape-prose-visibility-bounds
+  evidence:
+    - "scene:Shape/bounding-box-hint-does-not-move-or-resize-the-geometry:items.Hinted.boundsMin"
+    - "scene:Shape/bounding-box-hint-does-not-move-or-resize-the-geometry:items.Dot.boundsMax"
+    - "native:LightFrame tracks scoped light values and per-placement shadow eligibility"
+  sdk:
+    disposition: sdk
+
 
 - id: shape-prose-back-material-pair
   source: 12.2.3/prose/10
@@ -19105,7 +19191,27 @@
   status: partial
   summary: "Normal maps decode texture RGB into signed tangent components, scale X and Y by normalScale, and normalize. The tangent frame follows texture UV with +Z outward. Alpha is outside the defined normal calculation."
   evidence: ["model:PhysicallyLitFace.normal", "model:PhysicallyLitFace.normal-scale", "model:PhysicallyLitFace.normal-alpha"]
-  remaining: "Verify tangent orientation for transformed and mirrored texture coordinates and all material uses."
+  finding: NORMAL-MAP-MIRRORED-V
+  remaining: Verify the currently selected material on solid=false back faces and normal mapping with dynamically generated coordinates.
+  sdk:
+    disposition: host
+    owner: X3D renderer integration maintainers
+    configuration: X3D 4.0 renderer supporting normal textures on both lit material models
+    acceptance: Render oblique lighting on front and back faces using distinct normal textures, a mirrored normal texture transform, and generated coordinates. Compare perturbation direction and opacity.
+
+- id: shape-prose-normal-map-sdk
+  source: 12.3.4/prose/6
+  surface: runtime
+  status: verified
+  finding: NORMAL-MAP-MIRRORED-V
+  summary: The SDK exposes the normal slot, linear texture data, scale, and selected coordinate frame including mirrored transforms.
+  split_from: shape-prose-normal-map
+  evidence:
+    - "native:Normal-map inputs preserve mirrored UVs and follow shape, light and view edits"
+    - "native:X3D 4.0 material textures keep independent roles and the primary Appearance fallback"
+    - "model:PhysicallyLitFace.normal-scale"
+  sdk:
+    disposition: sdk
 
 - id: shape-prose-emissive-map
   source: 12.3.4/prose/14

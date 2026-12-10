@@ -1,6 +1,7 @@
 // sdk::validate: document checks, routes, HAnim, profile exceedance, DEF
 // names, and the profile and version fit.
 #include "doctest/doctest.h"
+#include "FieldRead.hpp"
 #include "x3d/sdk.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
@@ -70,6 +71,41 @@ TEST_CASE("validate distinguishes local USE from a reference crossing a StaticGr
     REQUIRE(diagnostics.size() == 1);
     CHECK(diagnostics.front().severity == Severity::Error);
     CHECK(diagnostics.front().message.find("crosses a StaticGroup boundary") != std::string::npos);
+  }
+}
+
+TEST_CASE("X3D 4.0 Fog and LocalFog expose the shared defaults and range diagnostics") {
+  const auto parsed = parse(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Fog DEF='Global'/><LocalFog DEF='Local'/>
+  </Scene></X3D>)");
+  REQUIRE(sdk::validate(parsed).valid());
+  for (const auto name : {"Global", "Local"}) {
+    CAPTURE(name);
+    const auto node = parsed.scene.resolve(name);
+    REQUIRE(node);
+    const auto color = sdk::findField(*node, "color");
+    const auto range = sdk::findField(*node, "visibilityRange");
+    REQUIRE(color);
+    REQUIRE(range);
+    CHECK(std::any_cast<x3d::core::SFColor>(color->get(*node)) == x3d::core::SFColor{1, 1, 1});
+    CHECK(std::any_cast<float>(range->get(*node)) == 0);
+    CHECK(x3d::runtime::enumToken(*node, "fogType", "missing") == "LINEAR");
+  }
+  for (const auto &doc : {
+      parse(R"(<X3D profile='Full' version='4.0'><Scene>
+        <Fog color='1.1 0 0' visibilityRange='-1'/>
+        <LocalFog color='0 -0.1 0' visibilityRange='-1'/>
+      </Scene></X3D>)"),
+      sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+                         "Fog { color 1.1 0 0 visibilityRange -1 } "
+                         "LocalFog { color 0 -0.1 0 visibilityRange -1 }",
+                         sdk::Encoding::ClassicVRML),
+      sdk::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Fog":{"@color":[1.1,0,0],"@visibilityRange":-1}},
+        {"LocalFog":{"@color":[0,-0.1,0],"@visibilityRange":-1}}
+      ]}}})", sdk::Encoding::JSON)
+  }) {
+    CHECK(only(doc, Category::Range).size() == 4);
   }
 }
 

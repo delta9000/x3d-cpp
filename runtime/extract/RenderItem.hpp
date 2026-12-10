@@ -1162,8 +1162,8 @@ struct BackgroundDesc {
 // FogDesc — the bound Fog's colour/type/range (§24.4.2), read reflection-
 // generic. `visibilityRange` is surfaced already scaled into world units: the
 // spec defines it in the Fog node's local frame, so the extractor multiplies it
-// by the Fog's world scale (uniform scale exact; non-uniform uses the mean
-// upper-3x3 column norm). visibilityRange 0 disables fog.
+// by the mean ancestor scale. Apply worldToFogDistance to the displacement
+// from viewer to fragment before comparing with this scaled range.
 struct FogDesc {
   // §24.4.2 fogType: LINEAR=0, EXPONENTIAL=1 (matches ShaderUniformVocabulary
   // "FogDesc.fogType enum (LINEAR=0, EXPONENTIAL=1)").
@@ -1176,10 +1176,12 @@ struct FogDesc {
   // True when the fog differs from the previous one handed out for the same
   // layer (fog(layer), or the previous delta() for RenderDelta).
   bool fogChanged = false;
+  Mat4 worldToFogDistance = Mat4::identity();
 
-  // Value equality over everything above except fogChanged.
+  // Value equality omits the change notification flag.
   bool sameValue(const FogDesc &o) const {
-    return color == o.color && fogType == o.fogType && visibilityRange == o.visibilityRange;
+    return color == o.color && fogType == o.fogType && visibilityRange == o.visibilityRange &&
+           worldToFogDistance == o.worldToFogDistance;
   }
 };
 
@@ -1293,6 +1295,9 @@ struct LocalFogDesc {
   float visibilityRange = 0.0f; // world units; 0 disables fog.
   const X3DNode *scopeRoot = nullptr; // enclosing grouping node; not placement identity.
   PathKey scopePath{}; // full root..enclosing-group chain; empty = scene-wide.
+  Mat4 worldToFogDistance = Mat4::identity(); // same distance units as FogDesc
+
+  bool operator==(const LocalFogDesc &) const = default;
 };
 
 // ClipPlaneDesc / ClipPlaneList — the enabled ClipPlanes in scope for a

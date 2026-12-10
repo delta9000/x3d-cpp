@@ -7,14 +7,14 @@ import tempfile
 renderer = pathlib.Path(sys.argv[1])
 
 
-def render(tmp, name, light, material):
+def render(tmp, name, light, material, geometry='<Box size="3 3 1"/>'):
     scene = tmp / f'{name}.x3d'
     output = tmp / f'{name}.ppm'
     scene.write_text(f'''<X3D profile="Immersive" version="4.0"><Scene>
 <NavigationInfo headlight="false"/>
 <Viewpoint position="0 0 8"/>
 {light}
-<Shape><Appearance>{material}</Appearance><Box size="3 3 1"/></Shape>
+<Shape><Appearance>{material}</Appearance>{geometry}</Shape>
 </Scene></X3D>''')
     render_gl(renderer, scene, output)
     width, height, data = screenshot_pixels(output)
@@ -55,4 +55,16 @@ with tempfile.TemporaryDirectory() as directory:
         assert point > attenuated + 30, (index, point, attenuated)
         assert spot > feather + 30, (index, spot, feather)
         assert feather > away + 30, (index, feather, away)
-    print('positional GL lighting: Phong and PBR point, radius, attenuation, spot and nonuniform transforms OK')
+    plane = ('<IndexedFaceSet coordIndex="0 1 2 3 -1">'
+             '<Coordinate point="-1.5 -1.5 0 1.5 -1.5 0 1.5 1.5 0 -1.5 1.5 0"/>'
+             '<TextureCoordinate point="0 0 1 0 1 1 0 1"/></IndexedFaceSet>')
+    light = '<DirectionalLight direction="0 -1 -0.5"/>'
+    normal = '<PixelTexture containerField="normalTexture" image="1 1 3 0x80ffa0"/>'
+    for name, body in (('Material', 'diffuseColor="0.8 0.8 0.8"'),
+                       ('PhysicalMaterial', 'baseColor="0.8 0.8 0.8" roughness="1"')):
+        normal_material = f'<{name} {body}>{normal}</{name}>'
+        regular = render(tmp, f'{name}-regular', light, normal_material, plane)
+        mirrored = render(tmp, f'{name}-mirrored', light,
+                          normal_material + '<TextureTransform scale="1 -1"/>', plane)
+        assert regular > mirrored + 70, (name, regular, mirrored)
+    print('positional GL lighting: Phong and PBR point, radius, attenuation, spot, nonuniform transforms and mirrored normal maps OK')

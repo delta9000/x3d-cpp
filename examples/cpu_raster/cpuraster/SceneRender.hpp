@@ -490,14 +490,16 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
             shadowOf(projectorLights[p], projectors[p].shadowIntensity);
   }
 
-  // §24.4.2: the bound Fog reduced for the fragment shaders. visibilityRange is
-  // world-scaled by the extractor; 0 disables fog (applyFog no-ops).
+  // §24.4.2: both the selected range and the fragment distance use
+  // the same scaled fog frame.
+  const rt::Mat4 cameraToWorld = viewRT.inverse();
   FogParams globalFog;
   {
     const ex::FogDesc &fd = pass.layer.fog;
     globalFog.color = glsl::vec3(fd.color);
     globalFog.type = (fd.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
     globalFog.visibilityRange = fd.visibilityRange;
+    globalFog.eyeToFogDistance = fd.worldToFogDistance * cameraToWorld;
   }
 
   // Partition opaque and transparent items.
@@ -595,9 +597,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       fog.color = glsl::vec3(lf.color);
       fog.type = (lf.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
       fog.visibilityRange = lf.visibilityRange;
+      fog.eyeToFogDistance = lf.worldToFogDistance * cameraToWorld;
     }
     // §40: particles are expanded each frame, sprites facing the camera.
-    const rt::Mat4 cameraToWorld = viewRT.inverse();
     const ex::MeshData deformed = it.skin ? extractor.deformedMesh(id)
         : it.particles ? extractor.particleMesh(id, cameraToWorld.transformDirection({1, 0, 0}),
                                                 cameraToWorld.transformDirection({0, 1, 0}))
