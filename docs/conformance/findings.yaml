@@ -7302,13 +7302,12 @@
     X3D effects graph to the corresponding Web Audio interfaces, and
     §16.3.1 describes both splitting and merging the channels of a
     stream. The Web3D SplitChannels example recombines two selected
-    channels in one stream, and X_ITE connects the children to indexed
-    inputs of Web Audio ChannelMergerNode. Native tests exercise exact
+    channels in one stream, and Web Audio ChannelMergerNode connects the
+    children to indexed inputs. Native tests exercise exact
     channel identity, stereo downmix in a slot, and an empty slot.
 
     [Web Audio ChannelMergerNode](https://www.w3.org/TR/2021/REC-webaudio-20210617/#ChannelMergerNode),
-    [Web3D SplitChannels](https://web3d.org/x3d/content/examples/X3dForAdvancedModeling/AudioSpatialSound/SplitChannels.html),
-    [X_ITE ChannelMerger](https://github.com/create3000/x_ite/blob/209423735b259bc8c485e915879f048bb6bf433c/src/x_ite/Components/Sound/ChannelMerger.js).
+    [Web3D SplitChannels](https://web3d.org/x3d/content/examples/X3dForAdvancedModeling/AudioSpatialSound/SplitChannels.html).
 
 - id: SOUND-SPLITTER-OVERSIZED-BYPASS
   nodes: [ChannelSplitter]
@@ -7391,15 +7390,13 @@
   note: >-
     The Part 1 declaration and both checked-in 4.0 and draft 4.1
     object models specify a flat MFFloat without its impulse-response
-    plane count. X_ITE adds a numberOfChannels inputOutput field
-    and Web Audio carries the count in AudioBuffer. The standard X3D
+    plane count. Web Audio carries the count in AudioBuffer. The standard X3D
     graph can express a stereo response matrix using four mono
     convolvers, explicit routing, and ChannelMerger. That graph and
     the built-in mono interpretation are verified, while the flat
     buffer's multichannel representation remains open.
 
-    [Web Audio response configurations](https://www.w3.org/TR/2021/REC-webaudio-20210617/#channel-configurations-for-input-impulse-response-and-output),
-    [X_ITE Convolver](https://github.com/create3000/x_ite/blob/209423735b259bc8c485e915879f048bb6bf433c/src/x_ite/Components/Sound/Convolver.js).
+    [Web Audio response configurations](https://www.w3.org/TR/2021/REC-webaudio-20210617/#channel-configurations-for-input-impulse-response-and-output).
 
 - id: SOUND-LISTENER-LAYER-ROUTING
   nodes: [ListenerPointSource, SpatialSound, Layer]
@@ -7987,8 +7984,8 @@
     expanded fields in the units of the literal, interface default
     or instance override, including EXTERNPROTO values from a
     distinct source. The check recognizes values already normalized
-    by the runtime. Uninstantiated prototype declarations remain
-    tracked in the source obligation.
+    by the runtime. Uninstantiated prototype declarations are not
+    checked.
 
 - id: KEY-DEVICE-INITIAL-OWNERSHIP
   nodes: [KeySensor, StringSensor]
