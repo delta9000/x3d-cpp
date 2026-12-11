@@ -378,13 +378,13 @@
   nodes: [VisibilitySensor]
   clause: "22.4.3"
   severity: minor
-  status: open
-  summary: VisibilitySensor tests one symmetric frustum (bound Viewpoint fieldOfView plus the host's ViewVolume aspect); a stereo, CAVE or off-axis host cannot supply its real view volumes.
+  status: fixed
+  summary: VisibilitySensor tests the union of host-supplied view frusta.
   note: >-
-    A box visible only through a side wall of a CAVE, or only in one eye's
-    off-axis frustum, reads as not visible. Closure plan: ViewVolume accepts a
-    list of world-space view-projection matrices from the host and the sensor
-    is visible when its box meets any of them.
+    Covered by the doctests "view dependent: visibility uses either off-axis CAVE wall",
+    "view dependent: visibility at the edge of one stereo eye",
+    "view dependent: empty view volumes preserve visibility events", and
+    "C API sets and clears VisibilitySensor view volumes".
 
 # ── Architecture follow-ons ───────────────────────────────────────────────────
 - id: PIV-1

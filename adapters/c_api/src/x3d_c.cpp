@@ -5,6 +5,7 @@
 #include "Texture3D.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationSystem.hpp"
+#include "ViewDependentSystem.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 #include "x3d/sdk.hpp"
@@ -1799,6 +1800,21 @@ x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_
             "Anchor world checks require an active candidate callback");
     require(session.anchorCandidate->checkWorld(required(world).document.scene),
             X3D_ERR_UNSUPPORTED, "Anchor world exceeds its source document's component capabilities");
+  });
+}
+
+x3d_status x3d_session_set_view_volumes(x3d_session *pointer, const float *matrices16,
+                                        uint32_t count) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    require(count <= runtime::ViewDependentSystem::kMaxViewVolumes, X3D_ERR_ARGUMENT,
+            "view volume count must be at most 16");
+    require(count == 0 || matrices16, X3D_ERR_ARGUMENT, "view volume matrices are required");
+    std::array<sdk::Mat4, runtime::ViewDependentSystem::kMaxViewVolumes> matrices;
+    for (uint32_t i = 0; i < count; ++i)
+      std::copy_n(matrices16 + i * matrices[i].m.size(), matrices[i].m.size(), matrices[i].m.begin());
+    require(session.runtime->context().setViewVolumes(std::span{matrices}.first(count)),
+            X3D_ERR_UNSUPPORTED, "the session has no view-dependent system");
   });
 }
 

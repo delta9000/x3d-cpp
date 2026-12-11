@@ -198,6 +198,13 @@ X3D_C_API void x3d_diagnostics_free(x3d_diagnostics *diagnostics);
 /* After argument checks, consumes *doc and clears it even if construction fails.
  * All session calls belong to the creating thread. */
 X3D_C_API x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out);
+/* Set VisibilitySensor volumes from count consecutive column-major world-to-clip
+ * matrices (16 floats each, clip depth -w to +w). Non-finite matrices are ignored.
+ * If no usable matrices remain, the bound-viewpoint frustum is used. Count 0
+ * clears the list and permits NULL. Count above 16 or NULL with a positive
+ * count returns X3D_ERR_ARGUMENT. The matrix data is copied before return. */
+X3D_C_API x3d_status x3d_session_set_view_volumes(x3d_session *session, const float *matrices16,
+                                                 uint32_t count);
 X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
 /* A NULL session is a no-op. A caller in a session callback gets ERR_BUSY. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);

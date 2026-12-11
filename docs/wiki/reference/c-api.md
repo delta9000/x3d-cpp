@@ -105,6 +105,7 @@ the same handler to the document loader and the session. See
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
 | `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
+| `x3d_session_set_view_volumes` | Sets the view volumes for VisibilitySensor. Call before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
@@ -113,6 +114,16 @@ the same handler to the document loader and the session. See
 | `x3d_session_post_event` | Queues a value for an `inputOnly` or `inputOutput` field. |
 | `x3d_session_add_field_listener` | Registers a callback for observed writes to a readable `inputOutput` or `outputOnly` field. Returns a session-local ID. |
 | `x3d_session_remove_field_listener` | Removes the registration identified by the ID. |
+
+`x3d_session_set_view_volumes(session, matrices16, count)` takes up to 16
+consecutive column-major world-to-clip matrices of 16 floats each. Clip
+coordinates use `-w <= x,y,z <= w`. The call copies the data and replaces the
+stored volumes. A VisibilitySensor is visible when its world-space box may
+intersect any supplied frustum. Matrices containing NaN or infinity are
+ignored. A zero count clears the list and permits `NULL`. If the list has no
+usable matrices, the sensor uses its layer's bound-viewpoint frustum. A count
+above 16 or a positive count with `NULL` returns `X3D_ERR_ARGUMENT` and keeps
+the previous volumes.
 
 Field functions accept generated and author-declared reflected names. For an
 expanded PROTO instance, field lookup uses the expanded primary node; a name

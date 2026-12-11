@@ -54,6 +54,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <stdexcept>
 #include <unordered_map>
@@ -1001,6 +1002,12 @@ public:
   bool setViewerWorldPose(const Mat4 &pose);
   /// Resume the bound Viewpoint (or the default viewer) + stored head pose.
   void clearViewerWorldPose() { viewerWorldPose_.reset(); }
+
+  /// Set the world-to-clip matrices for VisibilitySensor. Matrices are
+  /// column-major with clip depth -w to +w. Non-finite matrices are ignored.
+  /// An empty effective list restores the bound-viewpoint frustum. Returns
+  /// false if the system is absent or the list has more than 16 entries.
+  bool setViewVolumes(std::span<const Mat4> worldToClip);
 
   // Relative head tracking, composed after navigation when no world override is set.
   // Writes remain stored while overridden and take effect when it is cleared.
