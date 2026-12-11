@@ -206,7 +206,7 @@ x3d::runtime::extract::FontMetrics makeStbttFaceMetrics(FontFaces faces) {
   };
 }
 
-FontFaces stbttFacesOf(std::shared_ptr<const std::vector<unsigned char>> bytes) {
+FontFaces stbttFacesOf(const std::shared_ptr<const std::vector<unsigned char>>& bytes) {
   FontFaces out;
   if (!bytes || bytes->size() < 12) return out;
   // A collection's count comes from the file: each face's offset is a 4-byte

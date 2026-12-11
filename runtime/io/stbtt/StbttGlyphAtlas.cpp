@@ -62,10 +62,10 @@ GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx) {
     face.bytes = std::move(bytes);
     loaded.push_back(std::move(face));
   }
-  return makeStbttFaceAtlas(std::move(loaded), emPx);
+  return makeStbttFaceAtlas(loaded, emPx);
 }
 
-GlyphAtlasResult makeStbttFaceAtlas(FontFaces faces, int emPx) {
+GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx) {
   GlyphAtlasResult result;
   if (emPx < 8) emPx = 8;
 
