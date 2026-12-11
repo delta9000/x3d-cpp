@@ -20,15 +20,15 @@ using namespace x3d::runtime::extract;
 
 namespace {
 using Node = std::shared_ptr<X3DNode>;
-void set(const Node &node, const char *name, std::any value) {
+void set(const Node &node, const char *name, const std::any &value) {
   for (const auto &field : node->fields())
     if (field.x3dName == name && field.set) {
-      field.set(*node, std::move(value));
+      field.set(*node, value);
       return;
     }
   FAIL("missing initialization field");
 }
-Node shape(Node geometry = createX3DNode("Box")) {
+Node shape(const Node &geometry = createX3DNode("Box")) {
   auto result = createX3DNode("Shape");
   set(result, "geometry", geometry);
   return result;

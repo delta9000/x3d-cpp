@@ -305,6 +305,7 @@ TEST_CASE("A light illuminates only its own layer") {
   for (RenderItemId id : snap.added) {
     const auto &item = ex.item(id);
     std::vector<std::string> lights;
+    lights.reserve(item.lights.size());
     for (std::size_t i : item.lights) lights.push_back(ex.snapshotLights()[i].node->getDEF());
     REQUIRE(lights.size() == 1);
     const std::string shape = item.path.back()->getDEF();

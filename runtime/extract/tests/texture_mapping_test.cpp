@@ -246,6 +246,7 @@ TEST_CASE("2D Appearance stages preserve positional transforms and identity for 
     const auto &item = session->extractor().item(id);
     REQUIRE(item.material.textures.size() == 4);
     std::vector<float> s;
+    s.reserve(item.material.textures.size());
     for (const auto &texture : item.material.textures)
       s.push_back(item.mesh->texcoordSets.at(static_cast<std::size_t>(texture.channel)).front().x);
     return s;

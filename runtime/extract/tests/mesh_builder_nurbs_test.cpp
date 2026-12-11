@@ -134,6 +134,7 @@ TEST_CASE("nurbs_set_tessellation_scale_and_shared_count") {
   auto snap = ex.fullSnapshot();
   REQUIRE(snap.added.size() == 3);
   std::vector<std::size_t> sizes;
+  sizes.reserve(snap.added.size());
   for (auto id : snap.added) sizes.push_back(ex.item(id).mesh->positions.size());
   std::sort(sizes.begin(), sizes.end());
   CHECK(sizes == std::vector<std::size_t>{96, 486, 486});

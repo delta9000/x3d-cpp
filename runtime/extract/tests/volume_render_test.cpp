@@ -32,7 +32,7 @@ const RenderItem *volumeItem(RuntimeSession &s) {
 }
 
 // Trace the session's volume along -Z through (x, y).
-SFColorRGBA traceDown(RuntimeSession &s, float x = 0, float y = 0, VolumeTraceOptions opt = {}) {
+SFColorRGBA traceDown(RuntimeSession &s, float x = 0, float y = 0, const VolumeTraceOptions &opt = {}) {
   const RenderItem *item = volumeItem(s);
   REQUIRE(item != nullptr);
   const PreparedVolume prep = prepareVolume(*item->volume);

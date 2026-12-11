@@ -20,6 +20,7 @@ TEST_CASE("Runtime diagnostics: distinct owner-thread worlds share race-free cou
   std::barrier phase(static_cast<std::ptrdiff_t>(owners + 1));
   std::array<bool, owners> correct{};
   std::vector<std::thread> threads;
+  threads.reserve(owners);
   for (std::size_t owner = 0; owner < owners; ++owner) {
     threads.emplace_back([&, owner] {
       // Every mutable scene, node and context is created, used and destroyed on

@@ -22,10 +22,11 @@ using x3d::test::setF;
 
 namespace {
 
-std::shared_ptr<X3DNode> colors(int n) {
+std::shared_ptr<X3DNode> colors(std::size_t n) {
   auto col = createX3DNode("Color");
   std::vector<SFColor> c;
-  for (int i = 0; i < n; ++i)
+  c.reserve(n);
+  for (std::size_t i = 0; i < n; ++i)
     c.push_back(SFColor{float(i) / float(n), 0.5f, 1.0f - float(i) / float(n)});
   setF(col, "color", std::any(c));
   return col;
@@ -37,9 +38,10 @@ std::shared_ptr<X3DNode> coord(const std::vector<SFVec3f> &p) {
   return c;
 }
 
-std::vector<SFVec3f> zigzag(int n) {
+std::vector<SFVec3f> zigzag(std::size_t n) {
   std::vector<SFVec3f> p;
-  for (int i = 0; i < n; ++i) p.push_back(SFVec3f{float(i), float(i % 2), 0});
+  p.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) p.push_back(SFVec3f{float(i), float(i % 2), 0});
   return p;
 }
 

@@ -521,13 +521,13 @@ TEST_CASE("Runtime retirement: standalone binding captures cannot reenter destro
       ++captureDestructions;
       viewpoint->onSet_bind(true);
     });
-    BindingSystem::Poster poster = [&](X3DNode *, const std::string &, std::any) { ++posted; };
+    BindingSystem::Poster poster = [&](X3DNode *, const std::string &, const std::any &) { ++posted; };
     BindingSystem::Clock clock = [] { return 0.0; };
     BindingSystem::TransitionSink sink;
     if (slot == 0) sink = [capture](BindTransition) {};
     if (slot == 1) clock = [capture] { return 0.0; };
     if (slot == 2)
-      poster = [capture, &posted](X3DNode *, const std::string &, std::any) { ++posted; };
+      poster = [capture, &posted](X3DNode *, const std::string &, const std::any &) { ++posted; };
     bindings->enrollScene(scene, std::move(poster), std::move(clock), std::move(sink));
     bindings->bindDefaults();
     capture.reset(); // BindingSystem holds the only capture owner.
@@ -624,7 +624,7 @@ TEST_CASE("Runtime retirement: standalone owner deletion inside its handler fail
         auto node = std::make_shared<Viewpoint>();
         scene.rootNodes = {node};
         auto owner = std::make_unique<BindingSystem>();
-        owner->enrollScene(scene, [](X3DNode *, const std::string &, std::any) {},
+        owner->enrollScene(scene, [](X3DNode *, const std::string &, const std::any &) {},
                            [] { return 0.0; }, [&](BindTransition) { owner.reset(); });
         node->onSet_bind(true);
       } else {

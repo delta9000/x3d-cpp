@@ -30,7 +30,7 @@ using x3d::test::feq;
 // Build a Text node with the given strings and an optional FontStyle child.
 static std::shared_ptr<X3DNode>
 makeText(const std::vector<std::string> &strs,
-         std::shared_ptr<X3DNode> fontStyle = nullptr) {
+         const std::shared_ptr<X3DNode> &fontStyle = nullptr) {
   auto text = createX3DNode("Text");
   setF(text, "string", std::any(std::vector<std::string>(strs)));
   if (fontStyle) setF(text, "fontStyle", std::any(std::shared_ptr<X3DNode>(fontStyle)));
