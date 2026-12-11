@@ -193,7 +193,7 @@ inline AssetDocumentResolvers nestedResolvers(Context &context,
 }
 
 inline AssetDocumentResolvers makeResolvers(Policy policy,
-                                           std::vector<std::string> active = {});
+                                           const std::vector<std::string> &active = {});
 
 // A fetched document has no host-facing lifetime of its own. Forward all its
 // warning channels as source-qualified prose on the enclosing load channel,
@@ -364,7 +364,7 @@ resolveInline(Context &context, const std::vector<std::string> &urls,
 }
 
 inline AssetDocumentResolvers makeResolvers(Policy policy,
-                                           std::vector<std::string> active) {
+                                           const std::vector<std::string> &active) {
   if (!policy.assets) policy.assets = runtime::extract::makeNullAssetResolver();
   return {
       [policy, active](const auto &urls, const auto &base) {
