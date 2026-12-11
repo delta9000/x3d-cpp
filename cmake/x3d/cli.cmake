@@ -4,6 +4,7 @@
 # as x3d_scene_run below.
 add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/view.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
@@ -19,6 +20,18 @@ elseif(UNIX)
     set_property(TARGET x3d_cli PROPERTY INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
 endif()
 install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+# `x3d view` serves the browser viewer staged by `mise run web`. From a build
+# tree it finds the checkout's build-web/site; X3D_CPP_WEB_SITE installs a
+# staged site as share/x3d_cpp/web for the installed tool.
+target_compile_definitions(x3d_cli PRIVATE
+    X3D_VIEW_CHECKOUT_SITE="${CMAKE_CURRENT_SOURCE_DIR}/build-web/site")
+set(X3D_CPP_WEB_SITE "" CACHE PATH "Staged browser viewer (build-web/site) to install for x3d view")
+if(X3D_CPP_WEB_SITE)
+    if(NOT EXISTS "${X3D_CPP_WEB_SITE}/x3d-view.html")
+        message(FATAL_ERROR "X3D_CPP_WEB_SITE='${X3D_CPP_WEB_SITE}' holds no x3d-view.html; run `mise run web` first")
+    endif()
+    install(DIRECTORY "${X3D_CPP_WEB_SITE}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp/web")
+endif()
 # `x3d import` reads glTF through the SDK; the optional Assimp and USD
 # backends and the stb decoder (non-PNG/JPEG textures) join when built.
 if(TARGET x3d_import_assimp)

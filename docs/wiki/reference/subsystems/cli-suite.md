@@ -1,7 +1,7 @@
 ---
 title: CLI suite
-summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim and run commands; the first SDK consumer.
-tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run]
+summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
+tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
 updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
@@ -29,6 +29,7 @@ The top-level CMake build produces `build/x3d`; `cmake --install` puts it in
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
 | `x3d run input scenario` | Run the scene under timed pointer, key, viewer and event input and print the [scene-suite](../scene-suite.md) JSON trace |
+| `x3d view input` | Serve the scene to the [browser viewer](../examples/web.md) on 127.0.0.1 and reload it when a file under its folder changes |
 
 Rules shared by every command:
 
@@ -146,6 +147,28 @@ log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
 grammar; `x3d run --batch` reads `scene scenario` pairs from stdin and writes
 one JSON line each. It rejects a scenario whose `fps`, `t0`, action times,
 action numbers or last tick time are not finite.
+
+## Live view
+
+`x3d view scene` is `tools/x3d-cli/view.cpp`, a single-threaded HTTP server
+on POSIX systems. [View a scene while you edit it](../../how-to/view-a-scene-live.md)
+walks through it.
+
+| Part | Behavior |
+|---|---|
+| Listener | `127.0.0.1` only, `--port` (default 8040; 0 picks a free port). A request whose `Host` is not `127.0.0.1:port` or `localhost:port` gets 403; methods other than GET and HEAD get 405 |
+| Site | The staged viewer from `mise run web`: `--site`, then `$X3D_VIEW_SITE`, then `share/x3d_cpp/web` beside the installed tool, then the checkout's `build-web/site`. A site must hold `x3d-view.html` |
+| Routes | `/` is `x3d-view.html`; `/scene/<path>` reads under the scene's folder; `/x3d-view/events` is a server-sent event stream; any other path reads under the site. Paths with `..`, `\` or NUL, or that resolve outside their folder, get 404 |
+| Headers | Every response: COOP `same-origin`, COEP `require-corp`, CORP `same-origin`, `nosniff`, `no-store`. `x3d-script-worker.js` also gets the Script Worker CSP ([browser viewer](../examples/web.md)) |
+| Watch | Polls the scene's folder every 300 ms (dotfiles skipped, 8 levels, 5,000 files). A change reloads once the folder has stayed the same for one poll, and prints `changed: <file> (reload N)` |
+| Event | `world` with `version`, `scene` (its url), `name` and `report`, the `validate --json` report of the scene, with Script compile errors |
+| Limits | 64 clients, 16 KiB request head, a ping every 15 s |
+| `--open` | Starts `xdg-open` (macOS: `open`) on the page url |
+
+The page, `x3d-view.html` with `x3d-view.js`, loads the world with
+`browser.loadURL`, runs Scripts in page Workers, draws with WebGPU where the
+browser has it and with three.js otherwise, and lists the report under the
+header.
 
 ## Differential checks
 

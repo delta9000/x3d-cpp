@@ -1,0 +1,73 @@
+---
+title: View a scene while you edit it
+summary: Run `x3d view` to see a scene in the browser, reloaded on every save, with its validate report and Script errors.
+tags: [how-to, cli, view, browser, wasm, webgpu]
+updated: 2026-12-11
+related:
+  - ../reference/subsystems/cli-suite.md
+  - ../reference/examples/web.md
+---
+
+# View a scene while you edit it
+
+`x3d view` serves a scene and the browser viewer from your machine. The page
+reloads the world each time you save a file in the scene's folder and lists
+what `x3d validate` reports, including Scripts that do not compile.
+
+## 1. Build the viewer and the tool
+
+The viewer is the C ABI compiled to WebAssembly. `mise run web` builds it with
+[emsdk](https://emscripten.org/docs/getting_started/downloads.html) and stages
+it in `build-web/site/`:
+
+```sh
+source /path/to/emsdk/emsdk_env.sh
+mise run web
+cmake --preset dev
+cmake --build --preset dev --target x3d_cli
+```
+
+A tool built in the checkout finds `build-web/site/` by itself. To install the
+viewer beside an installed `x3d`, configure with
+`-DX3D_CPP_WEB_SITE=$PWD/build-web/site`; `cmake --install` then copies it to
+`share/x3d_cpp/web/`.
+
+## 2. Start it
+
+```sh
+build/x3d view scene.x3d --open
+```
+
+```text
+x3d view: http://127.0.0.1:8040/  (scene.x3d; site /home/you/x3d-cpp/build-web/site; Ctrl-C stops)
+```
+
+`--open` opens the page in the default browser; without it, open the printed
+url. Pass `--port 0` when 8040 is taken. The page draws with WebGPU where the
+browser has it and falls back to three.js, which it loads from jsDelivr. Click, drag and use the keyboard as in any X3D browser;
+TouchSensors and Scripts run.
+
+## 3. Edit and save
+
+Each save prints a line and reloads the page:
+
+```text
+changed: scene.x3d (reload 2)
+```
+
+Textures, Inlines and Script files under the scene's folder count too. A save
+that breaks something turns the status chip red and opens the report:
+
+```text
+error [syntax] Script 'Shade': SyntaxError: parse error (line 2)
+```
+
+The world still loads, so the rest of the scene stays visible while you fix
+it. **Report** shows or hides the list.
+
+## What it reads
+
+The server answers only on 127.0.0.1, and only for files under the scene's
+folder and the viewer's folder. Scripts run in sandboxed Workers with no
+network. The [CLI reference](../reference/subsystems/cli-suite.md#live-view)
+lists the routes, headers and limits.

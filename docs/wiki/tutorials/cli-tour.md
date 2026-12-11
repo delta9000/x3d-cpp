@@ -261,4 +261,6 @@ imported a scene with seven subcommands. Each one is a thin layer over the SDK c
 
 - [CLI suite](../reference/subsystems/cli-suite.md) lists every option, the
   diagnostic categories and the loss rules for `convert`.
+- [View a scene while you edit it](../how-to/view-a-scene-live.md) shows the
+  scene in a browser and reloads it on every save.
 - [Add a CLI command](../how-to/add-a-cli-command.md) shows how to add another.

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x3d view</title>
+<link rel="icon" href="data:,">
+<!-- The page `x3d view` serves: one world, reloaded on every save, with the
+     validate report of the saved file. -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+:root { color-scheme: dark; --bg: #121316; --panel: rgba(27, 29, 33, .92); --ink: #e8e9ec; --muted: #9aa0aa;
+  --line: #2c2f35; --ok: #5fb87a; --warn: #e0b04a; --err: #e86a5f; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+header { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px;
+  align-items: center; pointer-events: none; }
+header > * { pointer-events: auto; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+.name { font-weight: 650; }
+.status[data-state="ok"]::before { content: "● "; color: var(--ok); }
+.status[data-state="warn"]::before { content: "● "; color: var(--warn); }
+.status[data-state="err"]::before { content: "● "; color: var(--err); }
+.muted { color: var(--muted); }
+button, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+button:hover, select:hover { border-color: #555b66; }
+.spacer { flex: 1; }
+#report { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40vh; overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+#report[hidden] { display: none; }
+#report ul { margin: 0; padding: 0; list-style: none; }
+#report li { padding: 2px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+#report .error { color: var(--err); }
+#report .warning { color: var(--warn); }
+#message { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+#message[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view"></canvas>
+<div id="message">Loading…</div>
+<header>
+  <span class="chip name" id="name"></span>
+  <span class="chip status" id="status" data-state="">Connecting…</span>
+  <span class="chip muted" id="renderer"></span>
+  <span class="spacer"></span>
+  <select id="viewpoints" aria-label="Viewpoint" hidden></select>
+  <button id="all" title="View all (End)">View all</button>
+  <button id="reset" title="Return to the viewpoint (Home)">Reset</button>
+  <button id="toggle" title="Show or hide the validate report">Report</button>
+</header>
+<section id="report" hidden aria-live="polite"><ul id="items"></ul></section>
+<script type="module" src="./x3d-view.js"></script>
+</body>
+</html>

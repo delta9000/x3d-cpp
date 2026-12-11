@@ -33,6 +33,7 @@
 #endif
 #include "sim_tracer.hpp"
 #include "scene_run.hpp"
+#include "view.hpp"
 
 // Profile-fit machinery (used by `validate --profile-fit`); promoted to a
 // reusable header so other tools/consumers can compute the narrowest profile.
@@ -452,6 +453,57 @@ std::string buildReport(const std::string &file, bool valid,
 
 // cmdValidate
 
+// Script programs carried in the file (sourceCode and inline url entries)
+// compile in the linked engine without running; each failure is a syntax error.
+void addScriptDiagnostics([[maybe_unused]] sdk::X3DDocument &doc,
+                          [[maybe_unused]] std::vector<sdk::Diagnostic> &diags) {
+#ifdef X3D_SIM_HAVE_SCRIPT
+    x3d::runtime::EcmaScriptBackend engine;
+    x3d::runtime::detail::forEachNode(doc.scene, [&](x3d::nodes::X3DNode *n) {
+        auto *script = dynamic_cast<x3d::nodes::Script *>(n);
+        if (!script) return;
+        const std::string name =
+            script->getDEF().empty() ? std::string("Script") : "Script '" + script->getDEF() + "'";
+        auto check = [&](const std::string &program, const std::string &where) {
+            if (!engine.acceptsSource(program)) return;
+            const std::string error = engine.syntaxError(program);
+            if (!error.empty())
+                diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
+                                 name + where + ": " + error, std::nullopt});
+        };
+        if (!script->getSourceCode().empty()) {
+            check(script->getSourceCode(), "");
+            return;
+        }
+        const auto &url = script->getUrl();
+        for (std::size_t i = 0; i < url.size(); ++i)
+            if (x3d::runtime::isInlineScriptUrl(url[i]))
+                check(url[i].substr(url[i].find(':') + 1), " url[" + std::to_string(i) + "]");
+    });
+#endif
+}
+
+// The `x3d validate --json` report of one file, for `x3d view`; a file that
+// does not parse gives {"file": ..., "error": ...}.
+std::string validateJson(const std::string &path) {
+    sdk::X3DDocument doc;
+    try {
+        doc = parseInput(path);
+    } catch (const std::exception &e) {
+        return "{\"file\": " + json_out::escapeString(path) + ", \"error\": " +
+               json_out::escapeString(e.what()) + "}\n";
+    }
+    sdk::ValidateOptions options;
+    options.fileHeader = true;
+    const sdk::ValidationReport report = sdk::validate(doc, options);
+    std::vector<sdk::Diagnostic> diags = report.diagnostics;
+    addScriptDiagnostics(doc, diags);
+    return json_out::buildReport(
+        path, diags.empty(),
+        report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)",
+        report.versionFit.str(), diags);
+}
+
 int cmdValidate(const std::vector<std::string> &args) {
     // x3d validate <in> [--json] [--assets]
     static const char *kUsage =
@@ -549,35 +601,7 @@ int cmdValidate(const std::vector<std::string> &args) {
             fs::absolute(inPath).parent_path().string());
     const sdk::ValidationReport report = sdk::validate(doc, options);
     std::vector<sdk::Diagnostic> diags = report.diagnostics;
-#ifdef X3D_SIM_HAVE_SCRIPT
-    // Script programs carried in the file (sourceCode and inline url entries)
-    // compile in the linked engine without running.
-    {
-        x3d::runtime::EcmaScriptBackend engine;
-        x3d::runtime::detail::forEachNode(doc.scene, [&](x3d::nodes::X3DNode *n) {
-            auto *script = dynamic_cast<x3d::nodes::Script *>(n);
-            if (!script) return;
-            const std::string name =
-                script->getDEF().empty() ? std::string("Script") : "Script '" + script->getDEF() + "'";
-            auto check = [&](const std::string &program, const std::string &where) {
-                if (!engine.acceptsSource(program)) return;
-                const std::string error = engine.syntaxError(program);
-                if (!error.empty())
-                    diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
-                                     name + where + ": " + error, std::nullopt});
-            };
-            if (!script->getSourceCode().empty()) {
-                check(script->getSourceCode(), "");
-                return;
-            }
-            const auto &url = script->getUrl();
-            for (std::size_t i = 0; i < url.size(); ++i)
-                if (x3d::runtime::isInlineScriptUrl(url[i]))
-                    check(url[i].substr(url[i].find(':') + 1),
-                          " url[" + std::to_string(i) + "]");
-        });
-    }
-#endif
+    addScriptDiagnostics(doc, diags);
     const std::string profileFitName =
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
     const std::string versionFitName = report.versionFit.str();
@@ -1718,6 +1742,10 @@ int cmdImport(const std::vector<std::string> &args) {
 
 int cmdRun(const std::vector<std::string> &args) { return x3d::scene_run::run(args); }
 
+// view
+
+int cmdView(const std::vector<std::string> &args) { return x3d::view::run(args, validateJson); }
+
 // top-level dispatch
 
 static const SubCmd kCmds[] = {
@@ -1729,6 +1757,7 @@ static const SubCmd kCmds[] = {
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", cmdSim},
     {"run",         "Run a scene under a scripted input scenario (JSON)", cmdRun},
+    {"view",        "Serve a scene to the browser viewer and reload it on save", cmdView},
 };
 
 static const char *kTopUsage =
@@ -1746,6 +1775,7 @@ static const char *kTopUsage =
     "  canonicalize Emit the X3D Canonical Form (X3DC14N)\n"
     "  sim          Headless behavior simulation + field-change trace\n"
     "  run          Run a scene under a scripted input scenario (JSON)\n"
+    "  view         Serve a scene to the browser viewer and reload it on save\n"
     "\n"
     "Run 'x3d <subcommand> --help' for subcommand-specific usage.\n";
 
