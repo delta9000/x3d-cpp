@@ -1,5 +1,5 @@
 {
- "abi": 3,
+ "abi": 4,
  "pointer": 8,
  "structs": {
   "x3d_buffer": {
@@ -901,7 +901,7 @@
    ]
   },
   "x3d_environment_light_data": {
-   "size": 120,
+   "size": 136,
    "align": 8,
    "members": [
     [
@@ -947,6 +947,14 @@
     [
      "has_specular_texture",
      118
+    ],
+    [
+     "layer",
+     120
+    ],
+    [
+     "target",
+     128
     ]
    ]
   },
