@@ -21,7 +21,9 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
+from queue import SimpleQueue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -366,7 +368,7 @@ SUFFIX = {"xml": ".x3d", "vrml": ".x3dv", "json": ".json"}
 # ---------------------------------------------------------------- running
 
 
-def observe(case: suite.Case, runner: str, scene: Path | None = None) -> dict:
+def observe(case: suite.Case, runner: str | suite.BatchRunner, scene: Path | None = None) -> dict:
     return suite.run(case, runner, watch=None, scene=scene)
 
 
@@ -381,7 +383,8 @@ def observed(result: dict) -> dict:
     }
 
 
-def check(case: suite.Case, relation: Relation, runner: str, x3d: str, base: dict) -> str | None:
+def check(case: suite.Case, relation: Relation, runner: str | suite.BatchRunner, x3d: str,
+          base: dict) -> str | None:
     """None when the relation holds, else the first place the behaviour differs."""
     text = case.scene.read_text()
     variant = relation.make(case, text)
@@ -406,7 +409,7 @@ def check(case: suite.Case, relation: Relation, runner: str, x3d: str, base: dic
     return suite.differs(observed(base), observed(variant.restore(result)))
 
 
-def check_scene(case: suite.Case, relations: list[Relation], runner: str, x3d: str
+def check_scene(case: suite.Case, relations: list[Relation], runner: str | suite.BatchRunner, x3d: str
                 ) -> dict[str, str | None]:
     """Per relation: None (holds), "n/a: reason", or the difference."""
     base = observe(case, runner)
@@ -433,14 +436,20 @@ def cmd_check(args) -> int:
     errors = bad
 
     unbuilt = 0
+    runners: SimpleQueue[suite.BatchRunner] = SimpleQueue()
 
     def one(case):
+        runner = runners.get()
         try:
-            return case, check_scene(case, relations, args.runner, args.x3d), None
+            return case, check_scene(case, relations, runner, args.x3d), None
         except (suite.SceneError, Unbuilt) as e:
             return case, None, e
+        finally:
+            runners.put(runner)
 
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+    with ExitStack() as resources, concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        for _ in range(min(args.jobs, len(cases))):
+            runners.put(resources.enter_context(suite.BatchRunner(args.runner)))
         for case, found, error in pool.map(one, cases):
             if isinstance(error, Unbuilt):
                 unbuilt += 1
