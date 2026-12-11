@@ -40,8 +40,9 @@ ctest --preset dev -R x3d_extract_tests --output-on-failure
 
 CTest selects executable-level tests. To select a doctest case, run its grouped
 binary with `--test-case`. Case names are not separate CTest registrations. The exception is
-`x3d_extract_capacity_tests`: it runs the two full-capacity `RuntimeSession`
-cases of `x3d_extract_tests`, which `x3d_extract_tests` excludes.
+the full-capacity `RuntimeSession` cases of `x3d_extract_tests`: each runs as its own
+`x3d_extract_capacity_*` entry so `ctest -j` runs them in parallel, and `x3d_extract_tests`
+excludes them.
 Each case covers one scenario and is named `<file stem>: <scenario>` (for example
 `mat4 inverse: rank-2 matrix has no tryInverse`), so
 `--test-case="mat4 inverse:*"` runs one file's cases.

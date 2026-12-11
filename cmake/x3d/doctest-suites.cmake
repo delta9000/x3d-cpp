@@ -244,16 +244,32 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_compile_definitions(x3d_extract_tests PRIVATE
         "X3D_LAYERING_FIXTURE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/layering\""
         "X3D_NURBS_FIXTURE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/nurbs\"")
-    # The two full-capacity session cases allocate profile-limit arrays and take
-    # most of the suite's time in Debug; they run as their own CTest entry.
-    set(_x3d_extract_capacity_cases
-        "RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays,RuntimeSession: extracts line and triangle runs at authored profile capacities")
+    # The full-capacity session cases allocate profile-limit arrays and take
+    # most of the suite's time in Debug. Each runs as its own CTest entry so
+    # `ctest -j` runs them in parallel; the main entry excludes them.
+    set(_x3d_extract_capacity_authored
+        "RuntimeSession: extracts line and triangle runs at authored profile capacities")
+    set(_x3d_extract_capacity_cad_prefix "RuntimeSession: CADInterchange geometry limits: ")
     add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests
-        "--test-case-exclude=${_x3d_extract_capacity_cases}")
+        "--test-case-exclude=${_x3d_extract_capacity_authored},${_x3d_extract_capacity_cad_prefix}*")
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
-    add_test(NAME x3d_extract_capacity_tests COMMAND x3d_extract_tests
-        "--test-case=${_x3d_extract_capacity_cases}")
-    set_tests_properties(x3d_extract_capacity_tests PROPERTIES TIMEOUT 300)
+    set(X3D_EXTRACT_CAPACITY_TESTS x3d_extract_capacity_authored)
+    add_test(NAME x3d_extract_capacity_authored COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_authored}")
+    foreach(_part IN ITEMS lines indexed_sets coordinate_sets indexed_faces strip_quad_faces)
+        list(APPEND X3D_EXTRACT_CAPACITY_TESTS x3d_extract_capacity_${_part})
+    endforeach()
+    add_test(NAME x3d_extract_capacity_lines COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_cad_prefix}lines")
+    add_test(NAME x3d_extract_capacity_indexed_sets COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_cad_prefix}indexed triangle and quad sets")
+    add_test(NAME x3d_extract_capacity_coordinate_sets COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_cad_prefix}coordinate-only triangle sets")
+    add_test(NAME x3d_extract_capacity_indexed_faces COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_cad_prefix}indexed triangle faces beyond the index limit")
+    add_test(NAME x3d_extract_capacity_strip_quad_faces COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_cad_prefix}strip and quad faces beyond the index limit")
+    set_tests_properties(${X3D_EXTRACT_CAPACITY_TESTS} PROPERTIES TIMEOUT 300)
 endif()
 
 if(X3D_CPP_BUILD_TESTS AND X3D_CPP_BUILD_CPURASTER)
