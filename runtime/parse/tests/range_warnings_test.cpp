@@ -284,6 +284,7 @@ TEST_CASE("range warnings: exclusive UOM bounds are checked and name the DEF") {
       "</Scene></X3D>";
   const auto doc = x3d::codec::parseDocument(xml);
   std::vector<std::string> messages;
+  messages.reserve(doc.rangeWarnings.size());
   for (const auto &d : doc.rangeWarnings) messages.push_back(d.message());
   CHECK(std::find(messages.begin(), messages.end(),
                   "Sphere DEF Ball.radius: radius not above exclusive minimum of 0") !=

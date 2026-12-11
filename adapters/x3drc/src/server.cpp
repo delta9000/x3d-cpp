@@ -606,13 +606,19 @@ struct Server::Impl {
   }
 
   FieldTarget resolveField(Session &s, X3DNode *node, const std::string &name) {
-    auto table = fieldTable(*node);
-    const std::string canonical = runtime::resolveFieldAlias(table, name);
-    for (auto &f : table) {
-      if (f.x3dName != canonical) continue;
+    const bool hasAuthorFields = ctx().authorFields().hasAuthorFields(*node);
+    // Only a node with author fields needs its effective interface assembled.
+    x3d::core::FieldTable effective;
+    if (hasAuthorFields) effective = fieldTable(*node);
+    const auto &table = hasAuthorFields ? effective : node->fields();
+    const auto *f = runtime::resolveReflectedField(table, name);
+    if (f && (hasAuthorFields || !encodingAttribute(f->x3dName))) {
+      const auto &canonical = f->x3dName;
       if (!fieldExposed(s, node, canonical))
         throw denied(canonical + " is not exposed to the " + std::string(roleName(s.role)) + " role");
-      return {canonical, f, runtime::findField(*node, canonical) == nullptr};
+      // A generated and an author field can share the canonical name.
+      if (hasAuthorFields && canonical != name) f = runtime::resolveReflectedField(table, canonical);
+      return {canonical, *f, hasAuthorFields && runtime::findField(*node, canonical) == nullptr};
     }
     throw notFound(node->nodeTypeName() + " has no field " + name);
   }
@@ -1206,7 +1212,8 @@ struct Server::Impl {
     sub.id = "u-" + std::to_string(nextSubmission++);
     ++s.queued;
     s.queuedBytes += bytes;
-    audit("accepted submission=" + sub.id + " " + who(s) + " ops=" + std::to_string(sub.ops.size()));
+    if (options.audit)
+      audit("accepted submission=" + sub.id + " " + who(s) + " ops=" + std::to_string(sub.ops.size()));
     const std::string result = Obj().str("submission", sub.id).str("state", "accepted").done();
     send(s, response(rpcId, result));
     if (!s.ended) queue.push_back(std::move(sub));
@@ -1662,7 +1669,8 @@ struct Server::Impl {
                                                      .str("state", "submitted")
                                                      .num("tick", at)
                                                      .done()));
-      audit("submitted submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(at));
+      if (options.audit)
+        audit("submitted submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(at));
     }
     std::optional<Fail> early;
     std::vector<runtime::X3DExecutionContext::RetainedInput> ingress;
@@ -1749,11 +1757,7 @@ struct Server::Impl {
             for (std::size_t k : sub->targets[ti].ops)
               if (std::string_view(perOp[k]) == "applied") perOp[k] = "filtered";
         Arr ops;
-        std::string summary;
-        for (const char *o : perOp) {
-          ops.str(o);
-          summary += summary.empty() ? o : std::string(",") + o;
-        }
+        for (const char *o : perOp) ops.str(o);
         send(*owner, notification("update.status", Obj()
                                                        .str("submission", sub->id)
                                                        .str("state", "processed")
@@ -1762,8 +1766,12 @@ struct Server::Impl {
                                                        .num("time", time)
                                                        .raw("ops", ops.done())
                                                        .done()));
-        audit("processed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
-              " ops=" + summary);
+        if (options.audit) {
+          std::string summary;
+          for (const char *o : perOp) summary += summary.empty() ? o : std::string(",") + o;
+          audit("processed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
+                " ops=" + summary);
+        }
       }
     }
     removeEnded();

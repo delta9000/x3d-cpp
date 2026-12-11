@@ -373,7 +373,7 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
         if (context.pending) throw ProtoPendingError(context.pendingUrl);
         return declaration;
       },
-      [policy, active](const auto &urls, const auto &base) {
+      [policy, active = std::move(active)](const auto &urls, const auto &base) {
         Context context{policy, active, false, {}};
         return resolveInline(context, urls, base);
       }};

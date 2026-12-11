@@ -14,10 +14,11 @@
 namespace x3d::test {
 
 /// Set a field by its X3D name through reflection; a no-op if there is no such settable field.
-inline void setF(const std::shared_ptr<x3d::nodes::X3DNode> &n, std::string_view name, std::any v) {
+inline void setF(const std::shared_ptr<x3d::nodes::X3DNode> &n, std::string_view name,
+                 const std::any &v) {
   for (auto &f : n->fields())
     if (f.x3dName == name && f.set) {
-      f.set(*n, std::move(v));
+      f.set(*n, v);
       return;
     }
 }

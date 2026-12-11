@@ -142,16 +142,15 @@ if [ -n "$leaks" ]; then
   exit 1
 fi
 
-# Dynamic half: copy the prefix, HIDE the original, then configure + build +
-# run the embed pair against the copy from a fresh build dir — proving no
+# Dynamic half: move the installed prefix and rebuild the consumers against
+# it from a fresh build dir. This proves that no
 # configure, link, or runtime step still reaches into the original install
 # location (e.g. via a baked absolute RPATH or cached import path).
 moved="$work_dir/relocated/prefix"
 moved_build="$work_dir/relocated/product-build"
 rm -rf "$moved" "$moved_build"
-cp -R "$prefix" "$moved"
-mv "$prefix" "$prefix.hidden"
-trap 'mv -f "$prefix.hidden" "$prefix" 2>/dev/null || true' EXIT
+mv "$prefix" "$moved"
+trap 'mv "$moved" "$prefix"' EXIT
 echo "Checking relocated installed targets ..."
 cmake -S "$targets_src" -B "$work_dir/installed-targets" "${configure_args[@]}" \
   -Ux3d_cpp_DIR -DCMAKE_PREFIX_PATH="$moved" \
@@ -173,6 +172,6 @@ CCACHE_BASEDIR="$cache_base" cmake --build "$moved_build" >/dev/null
 "$moved_build/x3d_embed_native_host"
 if [ "$ext_enabled" = ON ]; then "$moved_build/x3d_embed_ext" "$moved/share/x3d_cpp/ext"; fi
 if [ "$script_enabled" = ON ]; then "$moved_build/x3d_embed_script"; fi
-mv "$prefix.hidden" "$prefix"
+mv "$moved" "$prefix"
 trap - EXIT
 echo "relocatable: embed consumers configured, built, and ran against a moved prefix with the original hidden"

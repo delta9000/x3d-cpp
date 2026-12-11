@@ -245,14 +245,28 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_compile_definitions(x3d_extract_tests PRIVATE
         "X3D_LAYERING_FIXTURE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/layering\""
         "X3D_NURBS_FIXTURE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/nurbs\"")
-    # The full-capacity session cases allocate profile-limit arrays and take
-    # most of the suite's time in Debug. Each runs as its own CTest entry so
-    # `ctest -j` runs them in parallel; the main entry excludes them.
+    # The largest profile-capacity cases run in separate CTest entries so
+    # `ctest -j` can run them alongside the main extraction suite.
     set(_x3d_extract_capacity_authored
         "RuntimeSession: extracts line and triangle runs at authored profile capacities")
     set(_x3d_extract_capacity_cad_prefix "RuntimeSession: CADInterchange geometry limits: ")
+    set(_x3d_extract_capacity_cad_properties
+        "CADInterchange accepts the geometric property limits and extracts the last indexed tuple")
+    string(JOIN "," _x3d_extract_capacity_profile_fixtures
+        "Full profile extracts NURBS geometry and texture coordinates at order 30"
+        "Annex grouping limits count authored placements and keep 500 shared shapes"
+        "Full profile extracts the last of 16000 authored grid heights"
+        "validate checks profile-specific geometric property array limits"
+        "Annex profile arrays count typed tuples and times across encodings"
+        "RuntimeSession: PointSet reaches the authored capacity of each profile"
+        "RuntimeSession: mesh extraction reaches the last geometric property at profile capacity")
+    string(JOIN "," _x3d_extract_capacity_cases
+        "${_x3d_extract_capacity_authored}"
+        "${_x3d_extract_capacity_cad_prefix}*"
+        "${_x3d_extract_capacity_cad_properties}"
+        "${_x3d_extract_capacity_profile_fixtures}")
     add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests
-        "--test-case-exclude=${_x3d_extract_capacity_authored},${_x3d_extract_capacity_cad_prefix}*")
+        "--test-case-exclude=${_x3d_extract_capacity_cases}")
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
     set(X3D_EXTRACT_CAPACITY_TESTS x3d_extract_capacity_authored)
     add_test(NAME x3d_extract_capacity_authored COMMAND x3d_extract_tests
@@ -271,6 +285,14 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     add_test(NAME x3d_extract_capacity_strip_quad_faces COMMAND x3d_extract_tests
         "--test-case=${_x3d_extract_capacity_cad_prefix}strip and quad faces beyond the index limit")
     set_tests_properties(${X3D_EXTRACT_CAPACITY_TESTS} PROPERTIES TIMEOUT 300)
+    add_test(NAME x3d_extract_capacity_cad_properties COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_cad_properties}")
+    add_test(NAME x3d_extract_capacity_profile_fixtures COMMAND x3d_extract_tests
+        "--test-case=${_x3d_extract_capacity_profile_fixtures}")
+    set_tests_properties(x3d_extract_capacity_cad_properties x3d_extract_capacity_profile_fixtures
+        PROPERTIES TIMEOUT 180)
+    list(APPEND X3D_EXTRACT_CAPACITY_TESTS
+        x3d_extract_capacity_cad_properties x3d_extract_capacity_profile_fixtures)
 endif()
 
 if(X3D_CPP_BUILD_TESTS AND X3D_CPP_BUILD_CPURASTER)

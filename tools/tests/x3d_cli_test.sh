@@ -35,10 +35,8 @@ check() {
     fi
 }
 
-ec=$("$CLI" --help >/dev/null 2>&1; echo $?)
-check "--help exits 0" "$ec" "0"
-
-help_out=$("$CLI" --help 2>&1 || true)
+help_out=$("$CLI" --help 2>&1)
+check "--help exits 0" "$?" "0"
 if [[ "$help_out" == *"convert"* ]]; then
     echo "ok:   --help mentions 'convert'"
 else
@@ -46,9 +44,8 @@ else
     failures=$(( failures + 1 ))
 fi
 
-ec=$("$CLI" convert --help >/dev/null 2>&1; echo $?)
-check "convert --help exits 0" "$ec" "0"
 convert_help=$("$CLI" convert --help)
+check "convert --help exits 0" "$?" "0"
 check "convert help lists --precision" "$(grep -oF -- '[--precision N]' <<< "$convert_help")" '[--precision N]'
 
 ec=$("$CLI" frobnicate >/dev/null 2>&1; echo $?)
@@ -193,8 +190,8 @@ FIXTURE_RANGE="$FIXTURES/validate-range-violation.x3d"
 FIXTURE_PROFILE="$FIXTURES/validate-profile-exceed.x3d"
 FIXTURE_SPECIAL_WARNINGS="$FIXTURES/validate-special-warnings.x3d"
 
-ec=$("$CLI" validate --help >/dev/null 2>&1; echo $?)
-check "validate --help exits 0" "$ec" "0"
+validate_help=$("$CLI" validate --help)
+check "validate --help exits 0" "$?" "0"
 
 ec=$("$CLI" validate "$FIXTURE_CLEAN" >/dev/null 2>&1; echo $?)
 check "validate clean scene exits 0" "$ec" "0"
@@ -211,9 +208,8 @@ for missing_header in "$TD/missing-version.x3d" "$TD/missing-header.x3dv" "$TD/m
         "$(grep -cE '^parsed as: +Core 3\.0$' <<< "$out")" "1"
 done
 
-out=$("$CLI" validate "$FIXTURE_RANGE" 2>&1 || true)
-ec=$("$CLI" validate "$FIXTURE_RANGE" >/dev/null 2>&1; echo $?)
-check "validate range-violation exits 3" "$ec" "3"
+out=$("$CLI" validate "$FIXTURE_RANGE" 2>&1)
+check "validate range-violation exits 3" "$?" "3"
 if [[ "$out" == *"diffuseColor"* ]]; then
     echo "ok:   validate range-violation output mentions diffuseColor"
 else
@@ -230,9 +226,8 @@ else
     failures=$(( failures + 1 ))
 fi
 
-out=$("$CLI" validate "$FIXTURE_PROFILE" 2>&1 || true)
-ec=$("$CLI" validate "$FIXTURE_PROFILE" >/dev/null 2>&1; echo $?)
-check "validate profile-exceed exits 3" "$ec" "3"
+out=$("$CLI" validate "$FIXTURE_PROFILE" 2>&1)
+check "validate profile-exceed exits 3" "$?" "3"
 if [[ "$out" == *"TouchSensor"* || "$out" == *"PointingDeviceSensor"* ]]; then
     echo "ok:   validate profile-exceed output mentions TouchSensor or its component"
 else
@@ -275,9 +270,8 @@ FIXTURE_UNUSED_PROTO="$FIXTURES/validate-unused-proto.x3d"
 FIXTURE_IFS_NO_CI="$FIXTURES/validate-ifs-no-coordindex.x3d"
 FIXTURE_ILS_NO_CI="$FIXTURES/validate-ils-no-coordindex.x3d"
 
-out=$("$CLI" validate "$FIXTURE_DUP_META" 2>&1 || true)
-ec=$("$CLI" validate "$FIXTURE_DUP_META" >/dev/null 2>&1; echo $?)
-check "validate dup-meta exits 3" "$ec" "3"
+out=$("$CLI" validate "$FIXTURE_DUP_META" 2>&1)
+check "validate dup-meta exits 3" "$?" "3"
 if [[ "$out" == *"dup-meta"* || "$out" == *"duplicate"* ]]; then
     echo "ok:   validate dup-meta output mentions duplicate meta"
 else
@@ -285,9 +279,8 @@ else
     failures=$(( failures + 1 ))
 fi
 
-out=$("$CLI" validate "$FIXTURE_UNUSED_PROTO" 2>&1 || true)
-ec=$("$CLI" validate "$FIXTURE_UNUSED_PROTO" >/dev/null 2>&1; echo $?)
-check "validate unused-proto exits 3" "$ec" "3"
+out=$("$CLI" validate "$FIXTURE_UNUSED_PROTO" 2>&1)
+check "validate unused-proto exits 3" "$?" "3"
 if [[ "$out" == *"unused-proto"* || "$out" == *"ProtoInstance"* || "$out" == *"ProtoDeclare"* ]]; then
     echo "ok:   validate unused-proto output mentions proto"
 else
@@ -336,9 +329,8 @@ else
     failures=$(( failures + 1 ))
 fi
 
-out=$("$CLI" validate "$FIXTURE_IFS_NO_CI" 2>&1 || true)
-ec=$("$CLI" validate "$FIXTURE_IFS_NO_CI" >/dev/null 2>&1; echo $?)
-check "validate ifs-no-coordindex exits 3" "$ec" "3"
+out=$("$CLI" validate "$FIXTURE_IFS_NO_CI" 2>&1)
+check "validate ifs-no-coordindex exits 3" "$?" "3"
 if [[ "$out" == *"ifs-coord"* || "$out" == *"IndexedFaceSet"* || "$out" == *"coordIndex"* ]]; then
     echo "ok:   validate ifs-no-coordindex output mentions IFS coordIndex"
 else
@@ -346,9 +338,8 @@ else
     failures=$(( failures + 1 ))
 fi
 
-out=$("$CLI" validate "$FIXTURE_ILS_NO_CI" 2>&1 || true)
-ec=$("$CLI" validate "$FIXTURE_ILS_NO_CI" >/dev/null 2>&1; echo $?)
-check "validate ils-no-coordindex exits 3" "$ec" "3"
+out=$("$CLI" validate "$FIXTURE_ILS_NO_CI" 2>&1)
+check "validate ils-no-coordindex exits 3" "$?" "3"
 if [[ "$out" == *"ils-coord"* || "$out" == *"IndexedLineSet"* || "$out" == *"coordIndex"* ]]; then
     echo "ok:   validate ils-no-coordindex output mentions ILS coordIndex"
 else
@@ -555,7 +546,8 @@ check "sim malformed exits 2" "$ec" "2"
 ec=$("$CLI" sim "$FIXTURE_ANIM" --move "garbage spec" >/dev/null 2>&1; echo $?)
 check "sim bad --move exits 1" "$ec" "1"
 
-out=$("$CLI" sim "$FIXTURE_ANIM" --fps 4 --ticks 4 2>/dev/null || true)
+out=$("$CLI" sim "$FIXTURE_ANIM" --fps 4 --ticks 4 2>/dev/null)
+anim_exit=$?
 if [[ -n "$out" ]]; then
     echo "ok:   sim anim broad trace non-empty"
 else
@@ -622,8 +614,7 @@ else
 fi
 
 # Pointer-form any_cast in FieldTracer::buildNodeIndex handles differing field types.
-ec=$("$CLI" sim "$FIXTURE_ANIM" --fps 4 --ticks 4 >/dev/null 2>&1; echo $?)
-check "sim tracer crash-safety (DEF-rich scene exits 0)" "$ec" "0"
+check "sim tracer crash-safety (DEF-rich scene exits 0)" "$anim_exit" "0"
 
 if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-anim.trace.json" ]]; then
     got_anim=$("$CLI" sim "$FIXTURE_ANIM" --fps 4 --ticks 8 --watch Mover.translation --json 2>/dev/null || true)
@@ -1042,9 +1033,9 @@ check "explicit lossy opt-in accepted" "$ec" "0"
 cat > "$TD/unknown-statements.x3d" <<'XML'
 <X3D version="4.1"><Scene><VendorLight><field name="foo" type="SFFloat" value="1"/></VendorLight></Scene></X3D>
 XML
-ec=$("$CLI" convert "$TD/unknown-statements.x3d" -f vrml >/dev/null 2>&1; echo $?)
-check "author field on an unknown node converts" "$ec" "0"
-"$CLI" convert "$TD/unknown-statements.x3d" -f vrml 2>/dev/null | grep -q 'inputOutput SFFloat foo 1'
+out=$("$CLI" convert "$TD/unknown-statements.x3d" -f vrml 2>/dev/null)
+check "author field on an unknown node converts" "$?" "0"
+grep -q 'inputOutput SFFloat foo 1' <<< "$out"
 check "author field on an unknown node retained" "$?" "0"
 
 cat > "$TD/unknown-proto-child.x3d" <<'XML'
@@ -1314,7 +1305,6 @@ check "validate output carries no raw ESC or BEL byte" "$(LC_ALL=C grep -c $'[\0
 check "validate output shows the escape as \\x1b" "$(grep -q 'x1b\]0;pwned\\x07' "$TD/esc.out" && echo shown)" "shown"
 
 # validate --help lists every diagnostic category.
-validate_help=$("$CLI" validate --help)
 for cat in value route range proto inline node use version profile dup-meta unused-proto ifs-coord-index ils-coord-index hanim def; do
     if grep -qE "^    $cat " <<< "$validate_help"; then
         echo "ok:   validate --help lists $cat"

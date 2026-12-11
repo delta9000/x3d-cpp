@@ -10,6 +10,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::nodes {
@@ -53,7 +54,7 @@ public:
   explicit XmlGraphBuilder(
       XmlGraphPolicy policy,
       const runtime::DynamicFieldStore *authorFields = nullptr)
-      : policy_(policy), authorFields_(authorFields) {}
+      : policy_(std::move(policy)), authorFields_(authorFields) {}
 
   void writeSceneInto(xml::Element *element, const runtime::Scene &scene,
                       const std::vector<runtime::Unit> *units = nullptr);
