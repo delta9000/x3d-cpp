@@ -592,15 +592,15 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
 // approach in lit.frag/pbr.frag (no precomputed tangents). Returns the perturbed
 // eye-space normal, or Ngeo unchanged when the UV jacobian is degenerate.
 inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
-                                 const Texture &normalTex, float normalScale,
-                                 const TextureSampleCoordinates &coordinates,
-                                 const TextureCoordinates *source = nullptr) {
+                                 const MaterialTextures &tx, float normalScale) {
+  const Texture &normalTex = tx.normal;
   if (!normalTex.bound()) return Ngeo;
+  const auto &source = tx.coordinates[static_cast<std::size_t>(ex::TextureRef::Slot::Normal)];
+  const auto coordinates = textureCoordinates(source, f);
   const glsl::vec4 texel =
-      normalTex.isCube() && source ? normalTex.sampleCube(environmentDirection(*source, f))
-      : normalTex.isVolume()       ? normalTex.sample3D(source ? volumeTextureCoordinate(*source, f)
-                                                          : f.texcoord3)
-                                   : normalTex.sample(coordinates.uv, coordinates.dx, coordinates.dy);
+      normalTex.isCube() ? normalTex.sampleCube(environmentDirection(source, f))
+      : normalTex.isVolume() ? normalTex.sample3D(volumeTextureCoordinate(source, f))
+                             : normalTex.sample(coordinates.uv, coordinates.dx, coordinates.dy);
   glsl::vec3 tsN = texel.xyz() * 2.0f - glsl::vec3(1.0f);
   tsN.x *= normalScale;
   tsN.y *= normalScale;
@@ -722,10 +722,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
     glsl::vec3 Ngeo = glsl::normalize(f.normalEye);
     if (!f.frontFacing)
       Ngeo = -Ngeo;
-    glsl::vec3 N = detail::applyNormalMap(
-        f, Ngeo, tx.normal, normalScale,
-        detail::textureCoordinates(tx, ex::TextureRef::Slot::Normal, f),
-        &tx.coordinates[static_cast<std::size_t>(ex::TextureRef::Slot::Normal)]);
+    glsl::vec3 N = detail::applyNormalMap(f, Ngeo, tx, normalScale);
 
     glsl::vec3 emissive = uEmissive;
     if (tx.emissive.bound())
@@ -867,10 +864,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
     glsl::vec3 Ngeo = glsl::normalize(f.normalEye);
     if (!f.frontFacing)
       Ngeo = -Ngeo;
-    glsl::vec3 N = detail::applyNormalMap(
-        f, Ngeo, tx.normal, normalScale,
-        detail::textureCoordinates(tx, ex::TextureRef::Slot::Normal, f),
-        &tx.coordinates[static_cast<std::size_t>(ex::TextureRef::Slot::Normal)]);
+    glsl::vec3 N = detail::applyNormalMap(f, Ngeo, tx, normalScale);
 
     const glsl::vec3 V = glsl::normalize(-f.posEye);
     const float NdV = glsl::maxf(glsl::dot(N, V), 0.0f);

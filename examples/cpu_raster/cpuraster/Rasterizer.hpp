@@ -119,6 +119,8 @@ public:
                       m[4] * (m[1] * m[10] - m[2] * m[9]) +
                       m[8] * (m[1] * m[6] - m[2] * m[5]);
     const bool frontCCW = ccw != (det < 0.0f);
+    const auto raster = fb_.samples() == 1 ? &Rasterizer::rasterTriangle<1>
+                                           : &Rasterizer::rasterTriangle<4>;
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
       std::array<ClipVertex, 3> tri;
       for (int k = 0; k < 3; ++k) {
@@ -140,8 +142,8 @@ public:
       // Near-plane clip -> 0,1, or 2 triangles (fan).
       std::vector<ClipVertex> poly = clipNear({tri[0], tri[1], tri[2]});
       for (std::size_t t = 0; t + 2 < poly.size(); ++t)
-        rasterTriangle(poly[0], poly[t + 1], poly[t + 2], frontCCW, solid,
-                       blend, fs, fill, clipPlanesEye);
+        (this->*raster)(poly[0], poly[t + 1], poly[t + 2], frontCCW, solid,
+                        blend, fs, fill, clipPlanesEye);
     }
   }
 
@@ -381,6 +383,7 @@ private:
     sz = nz;
   }
 
+  template <int samples>
   void rasterTriangle(const ClipVertex &a, const ClipVertex &b,
                       const ClipVertex &c, bool ccw, bool solid, BlendMode blend,
                       const FragmentShader &fs,
@@ -447,23 +450,68 @@ private:
     const int maxX = static_cast<int>(rightX), maxY = static_cast<int>(topY);
     minX &= ~1; minY &= ~1; // snap quad origin to even pixel.
 
-    const int samples = fb_.samples();
     struct SampleOffset {
       float x, y;
       long long snappedX, snappedY;
     };
-    std::array<SampleOffset, 4> offsets{};
+    std::array<SampleOffset, samples> offsets{};
     for (int k = 0; k < samples; ++k) {
-      const float sx = fb_.sampleX(k), sy = fb_.sampleY(k);
+      const float sx = samples == 1 ? 0.5f : Framebuffer::kOffsets4[k][0];
+      const float sy = samples == 1 ? 0.5f : Framebuffer::kOffsets4[k][1];
       // The framebuffer's sample positions are exact multiples of 1/16.
       offsets[k] = {sx, sy, static_cast<long long>(sx * 16.0f),
                             static_cast<long long>(sy * 16.0f)};
     }
 
+    // An edge is linear across the 32x32 subpixel positions of a quad. Walk its
+    // maximum between quads; subtracting its span gives the minimum. Only quads
+    // crossing an edge need the individual snapped sample tests.
+    std::array<long long, 3> rowMax{}, span{}, stepX{}, stepY{};
+    for (int k = 0; k < 3; ++k) {
+      const int start = (k + 1) % 3;
+      // The quad corners can extend beyond the tested samples. For very large
+      // projected edges leave the quad partial and use the sample tests below.
+      // With 32-bit pixel coordinates, these bounds keep both products in int64.
+      constexpr long long limit = 1LL << 24;
+      const auto bounded = [](long long v) { return v >= -limit && v <= limit; };
+      if (!bounded(xs[start]) || !bounded(ys[start]) || !bounded(dx[k]) || !bounded(dy[k])) {
+        span[k] = 1;
+        continue;
+      }
+      const long long sx = minX * 16LL + (dy[k] < 0 ? 31 : 0);
+      const long long sy = minY * 16LL + (dx[k] > 0 ? 31 : 0);
+      rowMax[k] = dx[k] * (sy - ys[start]) - dy[k] * (sx - xs[start]) - !topLeft[k];
+      span[k] = 31 * (std::abs(dx[k]) + std::abs(dy[k]));
+      stepX[k] = -32 * dy[k];
+      stepY[k] = 32 * dx[k];
+    }
+
+    // The varying layout and draw state are shared by every quad of this triangle.
+    const auto sets = std::min({a.texcoordSets.size(), b.texcoordSets.size(), c.texcoordSets.size()});
+    const auto sets3 = std::min({a.texcoordSets3.size(), b.texcoordSets3.size(), c.texcoordSets3.size()});
+    std::array<FragmentInput, 4> q; // (0,0)(1,0)(0,1)(1,1)
+    for (auto &f : q) {
+      f.texcoordSets.resize(sets);
+      f.dTexSetsDx.resize(sets);
+      f.dTexSetsDy.resize(sets);
+      f.texcoordSets3.resize(sets3);
+      f.frontFacing = frontFacing;
+      f.eyeToWorld = &eyeToWorld_;
+      f.texcoord3Authored = texcoords3Authored_;
+      f.texcoord3BoxDefault = texcoords3BoxDefault_;
+    }
+
     for (int qy = minY; qy <= maxY; qy += 2) {
+      auto quadMax = rowMax;
+      for (int k = 0; k < 3; ++k) rowMax[k] += stepY[k];
       for (int qx = minX; qx <= maxX; qx += 2) {
+        const auto maxEdge = quadMax;
+        for (int k = 0; k < 3; ++k) quadMax[k] += stepX[k];
+        if (maxEdge[0] < 0 || maxEdge[1] < 0 || maxEdge[2] < 0) continue;
+        const bool inside = maxEdge[0] >= span[0] && maxEdge[1] >= span[1] &&
+                            maxEdge[2] >= span[2];
         std::array<unsigned, 4> covered{};
-        std::array<std::array<float, 4>, 4> sampleDepth{};
+        std::array<std::array<float, samples>, 4> sampleDepth{};
         bool anyCovered = false;
         for (int sub = 0; sub < 4; ++sub) {
           const int px = qx + (sub & 1);
@@ -471,7 +519,7 @@ private:
           if (!inViewport(px, py)) continue;
           for (int k = 0; k < samples; ++k) {
             const auto &offset = offsets[k];
-            if (!covers(px * 16LL + offset.snappedX, py * 16LL + offset.snappedY))
+            if (!inside && !covers(px * 16LL + offset.snappedX, py * 16LL + offset.snappedY))
               continue;
             const float sx = px + offset.x, sy = py + offset.y;
             const float s0 = edge(x[1], y[1], x[2], y[2], sx, sy) * invArea;
@@ -488,7 +536,6 @@ private:
         if (!anyCovered) continue;
 
         // Interpolate helper lanes too, including those outside the scissor.
-        std::array<FragmentInput, 4> q; // (0,0)(1,0)(0,1)(1,1)
         for (int sub = 0; sub < 4; ++sub) {
           const int px = qx + (sub & 1);
           const int py = qy + (sub >> 1);
@@ -523,25 +570,13 @@ private:
                         c.fogDepth * (b2 * invw[2])) * rw;
           f.texcoord = pc2(a.texcoord, b.texcoord, c.texcoord);
           f.texcoord3 = pc3(a.texcoord3, b.texcoord3, c.texcoord3);
-          for (std::size_t i = 0;
-               i < std::min({a.texcoordSets.size(), b.texcoordSets.size(),
-                             c.texcoordSets.size()});
-               ++i)
-            f.texcoordSets.push_back(
-                pc2(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]));
-          for (std::size_t i = 0;
-               i < std::min({a.texcoordSets3.size(), b.texcoordSets3.size(),
-                             c.texcoordSets3.size()});
-               ++i) {
+          for (std::size_t i = 0; i < sets; ++i)
+            f.texcoordSets[i] = pc2(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]);
+          for (std::size_t i = 0; i < sets3; ++i) {
             const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i],
                        &third = c.texcoordSets3[i];
-            auto &set = f.texcoordSets3.emplace_back();
-            if (first && second && third) set = pc3(*first, *second, *third);
+            if (first && second && third) f.texcoordSets3[i] = pc3(*first, *second, *third);
           }
-          f.frontFacing = frontFacing;
-          f.eyeToWorld = &eyeToWorld_;
-          f.texcoord3Authored = texcoords3Authored_;
-          f.texcoord3BoxDefault = texcoords3BoxDefault_;
         }
 
         // Coarse screen-space derivatives (one pair per quad, as GL coarse mode):
@@ -560,9 +595,9 @@ private:
           f.dNormalLocalDy = q[2].normalLocal - q[0].normalLocal;
           f.dNormalEyeDx = q[1].normalEye - q[0].normalEye;
           f.dNormalEyeDy = q[2].normalEye - q[0].normalEye;
-          for (std::size_t i = 0; i < q[0].texcoordSets.size(); ++i) {
-            f.dTexSetsDx.push_back(q[1].texcoordSets[i] - q[0].texcoordSets[i]);
-            f.dTexSetsDy.push_back(q[2].texcoordSets[i] - q[0].texcoordSets[i]);
+          for (std::size_t i = 0; i < sets; ++i) {
+            f.dTexSetsDx[i] = q[1].texcoordSets[i] - q[0].texcoordSets[i];
+            f.dTexSetsDy[i] = q[2].texcoordSets[i] - q[0].texcoordSets[i];
           }
           // (§11.4.1): a clip plane is satisfied where
           // a*x+b*y+c*z+d >= 0; discard the fragment in the clipped half-space.
