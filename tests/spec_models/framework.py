@@ -15,10 +15,14 @@ from __future__ import annotations
 import collections
 import json
 import math
+import os
 import random
+import selectors
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass, field, replace
+from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Callable
 
@@ -368,6 +372,120 @@ class RunnerError(Exception):
     pass
 
 
+_RUNNER_TIMEOUT = 120
+
+
+def _quote_batch_path(path: Path) -> bytes:
+    escaped = os.fsencode(path).replace(b"\\", b"\\\\").replace(b'"', b'\\"')
+    return b'"' + escaped + b'"'
+
+
+class _BatchRunner:
+    """One runner in the calling worker, with one request in flight."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.cwd = Path.cwd()
+        self.pid = os.getpid()
+        self.process = None
+        # Process pool workers run multiprocessing finalizers even after fork.
+        self.finalizer = Finalize(None, self.close, exitpriority=0)
+
+    def close(self) -> None:
+        proc, self.process = self.process, None
+        if proc is None:
+            return
+        proc.stdin.close()
+        try:
+            if self.pid == os.getpid():
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        finally:
+            proc.stdout.close()
+            self.stderr.close()
+
+    def request(self, scene: Path, scenario: Path) -> dict:
+        if self.process is None:
+            self.stderr = tempfile.TemporaryFile()
+            try:
+                self.process = subprocess.Popen(
+                    [self.path, "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=self.stderr, bufsize=0)
+            except OSError:
+                self.stderr.close()
+                raise
+            os.set_blocking(self.process.stdin.fileno(), False)
+        proc = self.process
+        error_start = self.stderr.tell()
+        request = memoryview(_quote_batch_path(scene) + b" " + _quote_batch_path(scenario) + b"\n")
+        response = bytearray()
+        deadline = time.monotonic() + _RUNNER_TIMEOUT
+
+        try:
+            with selectors.DefaultSelector() as ready:
+                ready.register(proc.stdin, selectors.EVENT_WRITE)
+                while request:
+                    self._wait_ready(ready, deadline)
+                    request = request[os.write(proc.stdin.fileno(), request):]
+                ready.unregister(proc.stdin)
+                ready.register(proc.stdout, selectors.EVENT_READ)
+                while not response.endswith(b"\n"):
+                    self._wait_ready(ready, deadline)
+                    chunk = os.read(proc.stdout.fileno(), 65536)
+                    if not chunk:
+                        raise BrokenPipeError
+                    response.extend(chunk)
+        except BrokenPipeError:
+            # Read diagnostics without changing the file offset the child shares.
+            detail = os.pread(self.stderr.fileno(), 4096, error_start).decode(errors="replace")
+            self.close()
+            raise RunnerError(f"the runner exited {proc.returncode}: "
+                              f"{detail.strip()[:400] or 'missing batch result'}") from None
+        except subprocess.TimeoutExpired as e:
+            # The protocol cannot cancel a request. No other case is in flight.
+            proc.kill()
+            self.close()
+            raise RunnerError(f"the runner did not finish within {_RUNNER_TIMEOUT} s"
+                              " and will restart for the next case") from e
+
+        try:
+            reply = json.loads(response)
+        except ValueError:
+            reply = None
+        if isinstance(reply, dict):
+            if isinstance(reply.get("status"), int) and isinstance(reply.get("error"), str):
+                raise RunnerError(f"the runner exited {reply['status']}: {reply['error'].strip()[:400]}")
+            if isinstance(reply.get("result"), dict):
+                return reply["result"]
+        self.close()
+        raise RunnerError("the runner returned an invalid batch reply")
+
+    def _wait_ready(self, ready: selectors.BaseSelector, deadline: float) -> None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not ready.select(remaining):
+            raise subprocess.TimeoutExpired(self.process.args, _RUNNER_TIMEOUT)
+
+
+_batch_runner: _BatchRunner | None = None
+
+
+def _worker_runner(path: str) -> _BatchRunner:
+    global _batch_runner
+    if (_batch_runner is not None
+            and (_batch_runner.path != path or _batch_runner.cwd != Path.cwd()
+                 or _batch_runner.pid != os.getpid())):
+        # A forked worker closes its copies of the pipes without stopping the parent's runner.
+        _batch_runner.close()
+        _batch_runner.finalizer.cancel()
+        _batch_runner = None
+    if _batch_runner is None:
+        _batch_runner = _BatchRunner(path)
+    return _batch_runner
+
+
 class Skipped(Exception):
     """The runner lacks a backend the model needs (Model.requires)."""
 
@@ -449,11 +567,15 @@ def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str,
     scene_path, scenario_path = workdir / f"{stem}.x3d", workdir / f"{stem}.scenario"
     scene_path.write_text(scene)
     scenario_path.write_text(scenario)
+    # Windows selectors cannot wait on subprocess pipes, and a newline
+    # cannot be escaped within a line of the batch protocol.
+    if os.name == "posix" and "\n" not in str(scene_path):
+        return _worker_runner(runner).request(scene_path, scenario_path)
     try:
         proc = subprocess.run([runner, str(scene_path), str(scenario_path)],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=_RUNNER_TIMEOUT)
     except subprocess.TimeoutExpired as e:
-        raise RunnerError("the runner did not finish within 120 s") from e
+        raise RunnerError(f"the runner did not finish within {_RUNNER_TIMEOUT} s") from e
     if proc.returncode != 0:
         raise RunnerError(f"the runner exited {proc.returncode}: {proc.stderr.strip()[:400]}")
     return json.loads(proc.stdout)

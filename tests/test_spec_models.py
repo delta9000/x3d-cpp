@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -1213,6 +1214,10 @@ def test_a_model_skips_a_runner_built_without_its_backend() -> None:
 
 
 def test_a_model_s_files_are_written_beside_its_scene(tmp_path) -> None:
+    # A newline in the path exercises the single-launch fallback on POSIX.
+    if os.name == "posix":
+        tmp_path = tmp_path / "single\nlaunch"
+        tmp_path.mkdir()
     runner = tmp_path / "runner.sh"
     # A runner that reports the files it finds beside the scene as its initial values.
     runner.write_text('#!/bin/sh\nd=$(dirname "$1")\nprintf \'{"initial": {"files": "%s"}, '
@@ -1221,6 +1226,69 @@ def test_a_model_s_files_are_written_beside_its_scene(tmp_path) -> None:
     out = fw.run_runner(str(runner), "<X3D/>", "", tmp_path, "S-1", {"N0-child.x3d": "<X3D/>"})
     assert out["initial"]["files"].split() == ["N0-child.x3d", "S-1.scenario", "S-1.x3d"]
     assert (tmp_path / "S-1" / "N0-child.x3d").read_text() == "<X3D/>"
+
+
+@pytest.fixture
+def batch_runner(tmp_path):
+    if os.name != "posix":
+        pytest.skip("batch runner uses POSIX pipes")
+    runner = tmp_path / "runner"
+    runner.write_text('''#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+import time
+
+assert sys.argv[1:] == ["--batch"]
+for line in sys.stdin:
+    scene, scenario = map(Path, shlex.split(line))
+    mode = scenario.read_text()
+    if mode == "error":
+        reply = {"status": 7, "error": "invalid scenario"}
+    elif mode == "crash":
+        sys.exit("runner crashed")
+    elif mode == "timeout":
+        print('{"result":', end="", flush=True)
+        time.sleep(60)
+    else:
+        reply = {"result": {"pid": os.getpid(), "scene": scene.read_text()}}
+    print(json.dumps(reply), flush=True)
+''')
+    runner.chmod(0o755)
+
+    def run(scenario: str = "", scene: str = "<X3D/>") -> dict:
+        return fw.run_runner(str(runner), scene, scenario, tmp_path, 'space " and \\')
+
+    yield run
+    fw._worker_runner(str(runner)).close()
+
+
+def test_batch_runner_reuses_process_after_a_case_error(batch_runner) -> None:
+    first = batch_runner()
+    with pytest.raises(fw.RunnerError, match="exited 7: invalid scenario"):
+        batch_runner("error")
+    scene = "<X3D>" + " " * 150_000 + "</X3D>"
+    assert batch_runner(scene=scene) == {"pid": first["pid"], "scene": scene}
+
+
+def test_batch_runner_restarts_after_a_crash(batch_runner) -> None:
+    first = batch_runner()
+    with pytest.raises(fw.RunnerError, match="exited 1: runner crashed"):
+        batch_runner("crash")
+    assert batch_runner()["pid"] != first["pid"]
+
+
+def test_batch_runner_reaps_timed_out_process_before_next_case(batch_runner, monkeypatch) -> None:
+    first = batch_runner()
+    with monkeypatch.context() as patch:
+        patch.setattr(fw, "_RUNNER_TIMEOUT", 0.1)
+        with pytest.raises(fw.RunnerError, match="within 0.1 s and will restart"):
+            batch_runner("timeout")
+    with pytest.raises(ChildProcessError):
+        os.waitpid(first["pid"], os.WNOHANG)
+    assert batch_runner()["pid"] != first["pid"]
 
 
 def test_files_must_be_plain_names_of_their_instance() -> None:
