@@ -1062,7 +1062,8 @@ private:
 
   void attachNode(X3DNode *node);
 
-  void captureSceneNodes(const Scene &scene);
+  bool captureUnitlessSubtree(Scene &scene, const SFNode &node, std::size_t depth);
+  void captureSceneNodes(Scene &scene, bool initialize = false);
   void indexStaticInstancePeers(const Scene &scene);
   ProtoPeersByPrimary orderedProtoPeers() const;
   void freezeStaticChildren(const X3DNode *node, std::unordered_set<const X3DNode *> &frozen) const;
