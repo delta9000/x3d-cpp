@@ -1320,11 +1320,17 @@ typedef struct x3d_session_options {
    * the linked engine (a library built without one can run Scripts this way).
    * Copied; `user` must outlive the session. NULL: the linked engine. */
   const x3d_script_host *script_host;
+  /* Nonzero disables rigid-body physics for this session. Zero enables it
+   * when the library has a backend (see x3d_physics_backend). */
+  uint8_t disable_physics;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when none is (Scripts then run only on an x3d_script_host). Static
  * storage. */
 X3D_C_API const char *x3d_script_engine(void);
+/* The linked rigid-body physics backend ("jolt"), or NULL when unavailable.
+ * Static storage. */
+X3D_C_API const char *x3d_physics_backend(void);
 /* x3d_session_create with options. NULL options behave as x3d_session_create. */
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,
                                                     const x3d_session_options *options,

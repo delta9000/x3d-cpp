@@ -11,6 +11,9 @@
 #include "x3d/sdk.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "io/file/FileResolver.hpp"
+#if defined(X3D_HAVE_PHYSICS)
+#include "x3d/physics.hpp"
+#endif
 #if defined(X3D_C_SCRIPT_HOST)
 #include "x3drc/script_host.hpp"
 #endif
@@ -1362,6 +1365,13 @@ const char *x3d_script_engine(void) {
   return nullptr;
 #endif
 }
+const char *x3d_physics_backend(void) {
+#if defined(X3D_HAVE_PHYSICS)
+  return "jolt";
+#else
+  return nullptr;
+#endif
+}
 const char *x3d_last_error(void) { return lastError; }
 
 static void checkLoad(const sdk::LoadResult &loaded) {
@@ -1623,6 +1633,11 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     std::unique_ptr<x3d_doc> consumed(std::exchange(source, nullptr));
     auto session = std::make_unique<x3d_session>();
     sdk::SessionOptions options;
+#if defined(X3D_HAVE_PHYSICS)
+    if (!has(offsetof(x3d_session_options, disable_physics), sizeof(uint8_t)) ||
+        !opts->disable_physics)
+      options.physics.backend = sdk::makeJoltBackend();
+#endif
     options.baseUrl = std::move(consumed->baseDir);
     options.protoResolver = std::move(consumed->pendingProtoResolver);
     const bool deferInlineExterns = bool(consumed->deferredInlineResolver);
