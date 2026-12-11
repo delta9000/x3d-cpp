@@ -381,7 +381,7 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
   } else if (!ChildBatch::append(parent, *target, child)) { // MFNode: append
     auto value = target->get(parent);
     std::any_cast<MFNode &>(value).push_back(child);
-    target->set(parent, std::move(value));
+    target->set(parent, value);
   }
 
   if (scene)
@@ -409,7 +409,7 @@ void ChildBatch::flush() {
     else
       children.insert(children.end(), std::make_move_iterator(p.children.begin()),
                       std::make_move_iterator(p.children.end()));
-    p.field->set(parent_, std::move(value));
+    p.field->set(parent_, value);
   }
   pending_.clear();
 }
