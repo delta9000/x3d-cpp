@@ -88,7 +88,7 @@ protected:
 
 private:
   static x3d::nodes::TimeSensor *sensor(x3d::nodes::X3DTimeDependentNode *node) {
-    return dynamic_cast<x3d::nodes::TimeSensor *>(node);
+    return &x3d::core::nodeCast<x3d::nodes::TimeSensor>(*node);
   }
 };
 
