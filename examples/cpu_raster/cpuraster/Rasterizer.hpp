@@ -402,20 +402,22 @@ private:
       ys[k] = std::llround(static_cast<double>(y[k]) * 16.0);
     }
     const long long snappedArea = (xs[1] - xs[0]) * (ys[2] - ys[0]) - (xs[2] - xs[0]) * (ys[1] - ys[0]);
+    if (snappedArea == 0) return;
     const long long orient = snappedArea > 0 ? 1 : -1;
     // Edge k runs from vertex k+1 to k+2. With the interior on its left (y up), it is a top edge
     // when it runs in -x horizontally and a left edge when it runs downward.
+    long long dx[3], dy[3];
     bool topLeft[3];
     for (int k = 0; k < 3; ++k) {
       const int a = (k + 1) % 3, b = (k + 2) % 3;
-      const long long dx = orient * (xs[b] - xs[a]), dy = orient * (ys[b] - ys[a]);
-      topLeft[k] = dy < 0 || (dy == 0 && dx < 0);
+      dx[k] = orient * (xs[b] - xs[a]);
+      dy[k] = orient * (ys[b] - ys[a]);
+      topLeft[k] = dy[k] < 0 || (dy[k] == 0 && dx[k] < 0);
     }
     const auto covers = [&](long long sx, long long sy) {
-      if (snappedArea == 0) return false;
       for (int k = 0; k < 3; ++k) {
-        const int a = (k + 1) % 3, b = (k + 2) % 3;
-        const long long e = orient * ((xs[b] - xs[a]) * (sy - ys[a]) - (ys[b] - ys[a]) * (sx - xs[a]));
+        const int a = (k + 1) % 3;
+        const long long e = dx[k] * (sy - ys[a]) - dy[k] * (sx - xs[a]);
         if (e < 0 || (e == 0 && !topLeft[k])) return false;
       }
       return true;
@@ -445,38 +447,56 @@ private:
     const int maxX = static_cast<int>(rightX), maxY = static_cast<int>(topY);
     minX &= ~1; minY &= ~1; // snap quad origin to even pixel.
 
-    // Per-quad scratch for the 4 fragments.
-    struct QuadPix {
-      bool inView = false;
-      unsigned covered = 0;              // samples inside the triangle and the depth range
-      std::array<float, 4> sampleDepth{};
-      FragmentInput frag;
+    const int samples = fb_.samples();
+    struct SampleOffset {
+      float x, y;
+      long long snappedX, snappedY;
     };
+    std::array<SampleOffset, 4> offsets{};
+    for (int k = 0; k < samples; ++k) {
+      const float sx = fb_.sampleX(k), sy = fb_.sampleY(k);
+      // The framebuffer's sample positions are exact multiples of 1/16.
+      offsets[k] = {sx, sy, static_cast<long long>(sx * 16.0f),
+                            static_cast<long long>(sy * 16.0f)};
+    }
 
     for (int qy = minY; qy <= maxY; qy += 2) {
       for (int qx = minX; qx <= maxX; qx += 2) {
-        std::array<QuadPix, 4> q; // (0,0)(1,0)(0,1)(1,1)
+        std::array<unsigned, 4> covered{};
+        std::array<std::array<float, 4>, 4> sampleDepth{};
+        bool anyCovered = false;
         for (int sub = 0; sub < 4; ++sub) {
           const int px = qx + (sub & 1);
           const int py = qy + (sub >> 1);
-          QuadPix &p = q[sub];
-          p.inView = inViewport(px, py);
+          if (!inViewport(px, py)) continue;
+          for (int k = 0; k < samples; ++k) {
+            const auto &offset = offsets[k];
+            if (!covers(px * 16LL + offset.snappedX, py * 16LL + offset.snappedY))
+              continue;
+            const float sx = px + offset.x, sy = py + offset.y;
+            const float s0 = edge(x[1], y[1], x[2], y[2], sx, sy) * invArea;
+            const float s1 = edge(x[2], y[2], x[0], y[0], sx, sy) * invArea;
+            const float s2 = edge(x[0], y[0], x[1], y[1], sx, sy) * invArea;
+            const float depth = s0 * z[0] + s1 * z[1] + s2 * z[2];
+            if (depth <= 1.0f) {
+              sampleDepth[sub][k] = depth;
+              covered[sub] |= 1u << k;
+              anyCovered = true;
+            }
+          }
+        }
+        if (!anyCovered) continue;
+
+        // Interpolate helper lanes too, including those outside the scissor.
+        std::array<FragmentInput, 4> q; // (0,0)(1,0)(0,1)(1,1)
+        for (int sub = 0; sub < 4; ++sub) {
+          const int px = qx + (sub & 1);
+          const int py = qy + (sub >> 1);
           const float fx = px + 0.5f, fy = py + 0.5f;
           // Barycentric via edge functions, normalized by the signed area.
           float b0 = edge(x[1], y[1], x[2], y[2], fx, fy) * invArea;
           float b1 = edge(x[2], y[2], x[0], y[0], fx, fy) * invArea;
           float b2 = edge(x[0], y[0], x[1], y[1], fx, fy) * invArea;
-          // Coverage and depth per sample; one sample sits at the centre.
-          for (int k = 0; k < fb_.samples(); ++k) {
-            const float sx = px + fb_.sampleX(k), sy = py + fb_.sampleY(k);
-            const float s0 = edge(x[1], y[1], x[2], y[2], sx, sy) * invArea;
-            const float s1 = edge(x[2], y[2], x[0], y[0], sx, sy) * invArea;
-            const float s2 = edge(x[0], y[0], x[1], y[1], sx, sy) * invArea;
-            const bool in = covers(px * 16LL + std::lround(fb_.sampleX(k) * 16.0f),
-                                   py * 16LL + std::lround(fb_.sampleY(k) * 16.0f));
-            p.sampleDepth[k] = s0 * z[0] + s1 * z[1] + s2 * z[2];
-            if (in && p.sampleDepth[k] <= 1.0f) p.covered |= 1u << k;
-          }
           // Perspective-correct varyings at the pixel centre (helper pixels and
           // pixels covered only off-centre extrapolate, as a GPU does).
           const float iw = b0 * invw[0] + b1 * invw[1] + b2 * invw[2];
@@ -493,7 +513,7 @@ private:
             return (A0 * (b0 * invw[0]) + A1 * (b1 * invw[1]) +
                     A2 * (b2 * invw[2])) * rw;
           };
-          FragmentInput &f = p.frag;
+          FragmentInput &f = q[sub];
           f.posLocal = pc3(a.posLocal, b.posLocal, c.posLocal);
           f.normalLocal = pc3(a.normalLocal, b.normalLocal, c.normalLocal);
           f.posEye = pc3(a.posEye, b.posEye, c.posEye);
@@ -526,33 +546,31 @@ private:
 
         // Coarse screen-space derivatives (one pair per quad, as GL coarse mode):
         // ddx = right - left (subpix 1 - 0); ddy = top - bottom (subpix 2 - 0).
-        const glsl::vec3 dPosX = q[1].frag.posEye - q[0].frag.posEye;
-        const glsl::vec3 dPosY = q[2].frag.posEye - q[0].frag.posEye;
-        const glsl::vec2 dTexX = q[1].frag.texcoord - q[0].frag.texcoord;
-        const glsl::vec2 dTexY = q[2].frag.texcoord - q[0].frag.texcoord;
+        const glsl::vec3 dPosX = q[1].posEye - q[0].posEye;
+        const glsl::vec3 dPosY = q[2].posEye - q[0].posEye;
+        const glsl::vec2 dTexX = q[1].texcoord - q[0].texcoord;
+        const glsl::vec2 dTexY = q[2].texcoord - q[0].texcoord;
 
         for (int sub = 0; sub < 4; ++sub) {
-          QuadPix &p = q[sub];
-          if (!p.inView || !p.covered) continue;
-          p.frag.dPosLocalDx = q[1].frag.posLocal - q[0].frag.posLocal;
-          p.frag.dPosLocalDy = q[2].frag.posLocal - q[0].frag.posLocal;
-          p.frag.dNormalLocalDx = q[1].frag.normalLocal - q[0].frag.normalLocal;
-          p.frag.dNormalLocalDy = q[2].frag.normalLocal - q[0].frag.normalLocal;
-          p.frag.dNormalEyeDx = q[1].frag.normalEye - q[0].frag.normalEye;
-          p.frag.dNormalEyeDy = q[2].frag.normalEye - q[0].frag.normalEye;
-          for (std::size_t i = 0; i < q[0].frag.texcoordSets.size(); ++i) {
-            p.frag.dTexSetsDx.push_back(q[1].frag.texcoordSets[i] -
-                                        q[0].frag.texcoordSets[i]);
-            p.frag.dTexSetsDy.push_back(q[2].frag.texcoordSets[i] -
-                                        q[0].frag.texcoordSets[i]);
+          if (!covered[sub]) continue;
+          FragmentInput &f = q[sub];
+          f.dPosLocalDx = q[1].posLocal - q[0].posLocal;
+          f.dPosLocalDy = q[2].posLocal - q[0].posLocal;
+          f.dNormalLocalDx = q[1].normalLocal - q[0].normalLocal;
+          f.dNormalLocalDy = q[2].normalLocal - q[0].normalLocal;
+          f.dNormalEyeDx = q[1].normalEye - q[0].normalEye;
+          f.dNormalEyeDy = q[2].normalEye - q[0].normalEye;
+          for (std::size_t i = 0; i < q[0].texcoordSets.size(); ++i) {
+            f.dTexSetsDx.push_back(q[1].texcoordSets[i] - q[0].texcoordSets[i]);
+            f.dTexSetsDy.push_back(q[2].texcoordSets[i] - q[0].texcoordSets[i]);
           }
           // (§11.4.1): a clip plane is satisfied where
           // a*x+b*y+c*z+d >= 0; discard the fragment in the clipped half-space.
           // Planes are eye-space (the space the interpolated vPosEye lives in).
           bool clipped = false;
           for (const glsl::vec4 &pl : clipPlanesEye)
-            if (pl.x * p.frag.posEye.x + pl.y * p.frag.posEye.y +
-                pl.z * p.frag.posEye.z + pl.w < 0.0f) { clipped = true; break; }
+            if (pl.x * f.posEye.x + pl.y * f.posEye.y +
+                pl.z * f.posEye.z + pl.w < 0.0f) { clipped = true; break; }
           if (clipped) continue;
           const int px = qx + (sub & 1);
           const int py = qy + (sub >> 1);
@@ -560,18 +578,18 @@ private:
           if (!fill.filled && !hatch) continue; // hole: no color or depth write.
           // Depth test per sample (smaller == nearer); shaded once when any passes.
           unsigned pass = 0;
-          for (int k = 0; k < fb_.samples(); ++k)
-            if ((p.covered >> k & 1u) && p.sampleDepth[k] < fb_.sampleDepth(px, py, k)) pass |= 1u << k;
+          for (int k = 0; k < samples; ++k)
+            if ((covered[sub] >> k & 1u) && sampleDepth[sub][k] < fb_.sampleDepth(px, py, k)) pass |= 1u << k;
           if (!pass) continue;
-          p.frag.hatch = hatch;
-          p.frag.dPosEyeDx = dPosX; p.frag.dPosEyeDy = dPosY;
-          p.frag.dTexDx = dTexX;   p.frag.dTexDy = dTexY;
+          f.hatch = hatch;
+          f.dPosEyeDx = dPosX; f.dPosEyeDy = dPosY;
+          f.dTexDx = dTexX;   f.dTexDy = dTexY;
           glsl::vec4 out;
-          if (!fs(p.frag, out)) continue; // discard.
-          for (int k = 0; k < fb_.samples(); ++k) {
+          if (!fs(f, out)) continue; // discard.
+          for (int k = 0; k < samples; ++k) {
             if (!(pass >> k & 1u)) continue;
             if (blend == BlendMode::Opaque) {
-              fb_.setSampleDepth(px, py, k, p.sampleDepth[k]);
+              fb_.setSampleDepth(px, py, k, sampleDepth[sub][k]);
               fb_.setSampleColor(px, py, k, out);
             } else {
               // Transparency: test against opaque depth, do not write depth.
