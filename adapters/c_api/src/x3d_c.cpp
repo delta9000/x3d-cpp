@@ -3452,6 +3452,24 @@ x3d_status x3d_session_nav_reset(x3d_session *pointer) {
   return boundary([&] { navigationOf(checkedSession(pointer)).resetView(); });
 }
 
+x3d_status x3d_session_view_offset(const x3d_session *pointer, float *out16) {
+  return boundary([&] {
+    const auto &m = navigationOf(checkedSession(pointer)).viewOffset().m;
+    std::copy(m.begin(), m.end(), &output(out16));
+  });
+}
+
+x3d_status x3d_session_set_view_offset(x3d_session *pointer, const float *matrix16) {
+  return boundary([&] {
+    auto &nav = navigationOf(checkedSession(pointer));
+    runtime::Mat4 m;
+    std::copy(&required(matrix16), matrix16 + 16, m.m.begin());
+    require(std::all_of(m.m.begin(), m.m.end(), [](float v) { return std::isfinite(v); }),
+            X3D_ERR_ARGUMENT, "view offset must be finite");
+    nav.setViewOffset(m);
+  });
+}
+
 x3d_status x3d_session_set_nav_mode(x3d_session *pointer, x3d_nav_mode mode) {
   return boundary([&] {
     auto &nav = navigationOf(checkedSession(pointer));

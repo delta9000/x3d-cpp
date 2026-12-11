@@ -6,7 +6,8 @@
 <title>x3d view</title>
 <link rel="icon" href="data:,">
 <!-- The page `x3d view` serves: one world, reloaded on every save, with the
-     validate report of the saved file. -->
+     validate report of the saved file. With `x3d view --edit` it also edits
+     the scene and saves it back. -->
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 <style>
 :root { color-scheme: dark; --bg: #121316; --panel: rgba(27, 29, 33, .92); --ink: #e8e9ec; --muted: #9aa0aa;
@@ -37,6 +38,34 @@ button:hover, select:hover { border-color: #555b66; }
 #report .warning { color: var(--warn); }
 #message { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
 #message[hidden] { display: none; }
+#editor { position: fixed; top: 48px; left: 8px; bottom: 8px; width: min(380px, calc(100vw - 16px)); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+#editor[hidden] { display: none; }
+body.editing #report { left: calc(min(380px, calc(100vw - 16px)) + 16px); }
+#editor h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 0 4px; }
+#editor h2:first-child { margin-top: 0; }
+#tree { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+#tree details { margin-left: 12px; }
+#tree summary { cursor: pointer; padding: 1px 4px; border-radius: 4px; white-space: nowrap; list-style-position: outside; }
+#tree summary.leaf { list-style: none; }
+#tree summary.selected { background: #2f4d7a; }
+#tree .slot { color: var(--muted); margin-left: 12px; font-size: 11px; }
+#tree .def { color: #8fc3ff; }
+#tree .use { color: var(--muted); font-style: italic; }
+.row { display: grid; grid-template-columns: 9.5em 1fr; gap: 4px 8px; align-items: start; margin: 3px 0; }
+.row label { color: var(--muted); overflow: hidden; text-overflow: ellipsis; padding-top: 4px; }
+.row label small { display: block; font-size: 10px; opacity: .7; }
+input, textarea { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: #0d0e10;
+  border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; width: 100%; }
+textarea { resize: vertical; min-height: 3.2em; }
+input.bad, textarea.bad { border-color: var(--err); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.actions input { flex: 1; min-width: 8em; width: auto; }
+.routes li { display: flex; justify-content: space-between; gap: 6px; font-family: ui-monospace, monospace; font-size: 12px; padding: 2px 0; }
+.routes ul { margin: 0; padding: 0; list-style: none; }
+.routes button, .actions button { padding: 3px 8px; }
+#editError { color: var(--err); white-space: pre-wrap; margin: 4px 0; }
+#editError:empty { display: none; }
 </style>
 </head>
 <body>
@@ -51,7 +80,23 @@ button:hover, select:hover { border-color: #555b66; }
   <button id="all" title="View all (End)">View all</button>
   <button id="reset" title="Return to the viewpoint (Home)">Reset</button>
   <button id="toggle" title="Show or hide the validate report">Report</button>
+  <button id="undo" title="Undo the last edit (Ctrl+Z)" hidden disabled>Undo</button>
+  <button id="editToggle" title="Show or hide the scene editor" hidden>Edit</button>
 </header>
+<aside id="editor" hidden aria-label="Scene editor">
+  <div id="editError" role="alert"></div>
+  <h2>Scene</h2>
+  <div id="tree"></div>
+  <div class="actions"><input id="rootType" list="nodeTypes" placeholder="Node type" aria-label="Root node type"><button id="addRoot">Add root node</button></div>
+  <h2 id="inspectorTitle">Node</h2>
+  <div id="inspector"><p class="muted">Select a node in the scene tree.</p></div>
+  <h2>Routes</h2>
+  <div class="routes"><ul id="routeList"></ul>
+    <div class="actions"><input id="routeFrom" placeholder="FROM.field" aria-label="Route source"><input id="routeTo" placeholder="TO.field" aria-label="Route destination"><button id="addRoute">Add</button></div>
+  </div>
+  <p class="muted" id="editNote"></p>
+  <datalist id="nodeTypes"></datalist>
+</aside>
 <section id="report" hidden aria-live="polite"><ul id="items"></ul></section>
 <script type="module" src="./x3d-view.js"></script>
 </body>

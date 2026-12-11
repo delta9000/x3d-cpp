@@ -721,6 +721,22 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   x3d_camera_data camera{};
   REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
   CHECK(camera.view[14] == doctest::Approx(-5).epsilon(1e-3));
+  // The view offset reads back and restores the zoomed view after a reset.
+  float offset[16]{};
+  REQUIRE(x3d_session_view_offset(session, offset) == X3D_OK);
+  CHECK(offset[14] == doctest::Approx(-5).epsilon(1e-3));
+  REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.15) == X3D_OK);
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-10).epsilon(1e-3));
+  REQUIRE(x3d_session_set_view_offset(session, offset) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.18) == X3D_OK);
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-5).epsilon(1e-3));
+  float bad[16]{};
+  bad[3] = std::numeric_limits<float>::quiet_NaN();
+  CHECK(x3d_session_set_view_offset(session, bad) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_view_offset(session, nullptr) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
   REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);

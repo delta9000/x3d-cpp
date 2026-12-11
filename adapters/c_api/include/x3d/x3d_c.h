@@ -1483,6 +1483,14 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
 X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
+/* The user's navigation offset from the bound viewpoint as of the last tick:
+ * a column-major 4x4 matrix in the viewpoint's frame, identity before the
+ * first tick. Setting one replaces the offset on the next tick. A host keeps
+ * the view across a reload of the same world by reading the offset and the
+ * bound viewpoint before the reload, then binding that viewpoint and setting
+ * the offset after it. */
+X3D_C_API x3d_status x3d_session_view_offset(const x3d_session *session, float out16[16]);
+X3D_C_API x3d_status x3d_session_set_view_offset(x3d_session *session, const float matrix16[16]);
 /* Override NavigationInfo.type; X3D_NAV_SCENE restores it. Browser menus
  * use x3d_session_navigation().offered_modes to restrict user choices. */
 X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
