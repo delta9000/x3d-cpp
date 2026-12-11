@@ -15,6 +15,7 @@
 #define X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/X3DTimeDependentNode.hpp"
@@ -49,6 +50,7 @@ public:
   ~X3DTimeDependentSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindTimeDependent)) return;
     if (auto *tdn = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node)) {
       // §8.2.4.3's timing filter, once per context this system serves.
       if (filteredContexts_.insert(&ctx).second) {

@@ -13,6 +13,7 @@
 #define X3D_RUNTIME_TEXT_SYSTEM_HPP
 
 #include "FieldRead.hpp"
+#include "NodeKind.hpp"
 #include "FontMetrics.hpp"
 #include "TextExtract.hpp"
 #include "X3DExecutionContext.hpp"
@@ -48,7 +49,7 @@ public:
   }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (!dynamic_cast<x3d::nodes::Text *>(node)) return;
+    if (!hasNodeKind(node, kKindText)) return;
     if (texts_.try_emplace(node).second) order_.push_back(node);
     texts_[node].redraw = true;
     ctx.addFieldWriteListener(

@@ -33,6 +33,7 @@
 #define X3D_RUNTIME_DIS_SYSTEM_HPP
 
 #include "DisMath.hpp"
+#include "NodeKind.hpp"
 #include "DisPdu.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
@@ -102,6 +103,7 @@ public:
   }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindDis)) return;
     const Kind kind = kindOf(node);
     if (kind == Kind::None) return;
     NodeState &s = nodes_[node];

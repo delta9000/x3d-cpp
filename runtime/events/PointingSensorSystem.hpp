@@ -24,6 +24,7 @@
 #define X3D_RUNTIME_POINTING_SENSOR_SYSTEM_HPP
 
 #include "FieldRead.hpp"
+#include "NodeKind.hpp"
 #include "GeoNodes.hpp"
 #include "GeometryBounds.hpp" // geombounds::getField (reflection-generic reads)
 #include "Mat4.hpp"
@@ -94,7 +95,7 @@ public:
   // stays false and the system picks exactly as before — conservative by default.
   void attach(X3DNode *node, X3DExecutionContext & /*ctx*/) override {
     inventoried_ = true;
-    if (isPointingSensor(node))
+    if (hasNodeKind(node, kKindTouchSensor) || isDragSensor(node))
       ++sensorCount_;
   }
 

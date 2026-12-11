@@ -26,6 +26,7 @@
 #define X3D_RUNTIME_PICK_SENSOR_SYSTEM_HPP
 
 #include "ConvexOverlap.hpp"
+#include "NodeKind.hpp"
 #include "FieldRead.hpp"
 #include "GeometryBounds.hpp" // geombounds::getField/getNode/hasField, localGeometryBounds
 #include "Intersect.hpp"
@@ -68,7 +69,7 @@ public:
   explicit PickSensorSystem(const Scene *scene = nullptr) : scene_(scene) {}
 
   void attach(X3DNode *node, X3DExecutionContext & /*ctx*/) override {
-    if (node && dynamic_cast<const x3d::nodes::X3DPickSensorNode *>(node) != nullptr &&
+    if (hasNodeKind(node, kKindPickSensor) &&
         std::find(sensors_.begin(), sensors_.end(), node) == sensors_.end())
       sensors_.push_back(node);
   }

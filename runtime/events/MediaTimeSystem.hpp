@@ -19,6 +19,7 @@
 #define X3D_RUNTIME_MEDIA_TIME_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DTimeDependentSystem.hpp"
 
 #include "x3d/nodes/AudioClip.hpp"
@@ -45,10 +46,9 @@ public:
   ~MediaTimeSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(x3d::nodes::X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindMediaTime)) return;
     auto *media = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node);
-    if (!media || (!dynamic_cast<x3d::nodes::AudioClip *>(node) &&
-                   !dynamic_cast<x3d::nodes::MovieTexture *>(node) &&
-                   !dynamic_cast<x3d::nodes::BufferAudioSource *>(node))) return;
+    if (!media) return;
     if (filterContext_ != &ctx) {
       // §16.4.2 / §18.4.2: active pitch and speed inputs (MovieTexture: both) are ignored, including
       // ROUTEs; §16.4.5 models BufferAudioSource the same way (playbackRate +

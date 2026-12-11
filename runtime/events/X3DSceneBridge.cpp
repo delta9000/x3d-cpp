@@ -2,6 +2,7 @@
 // X3DSceneBridge.hpp. Compiled once into x3d_cpp_runtime so that including the
 // bridge does not pull every system header into the consumer's TU.
 #include "X3DSceneBridge.hpp"
+#include "NodeKind.hpp"
 
 #include "AnchorSystem.hpp"
 #include "DynamicField.hpp"
@@ -37,7 +38,6 @@
 
 #include <algorithm>
 #include <optional>
-#include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -375,15 +375,11 @@ namespace {
 
 // Attaching these systems leaves the scene topology unchanged, so they can
 // share a candidate list while keeping the original system-major order.
-template <typename Matches>
 void attachSystemGroup(Scene &scene, X3DExecutionContext &ctx,
-                       std::vector<std::shared_ptr<System>> systems, Matches matches) {
-  std::unordered_map<std::type_index, bool> eligible;
+                       std::vector<std::shared_ptr<System>> systems, NodeKindBits kind) {
   std::vector<X3DNode *> candidates;
   detail::forEachLiveNode(scene, ctx, [&](X3DNode *node) {
-    auto [entry, inserted] = eligible.try_emplace(typeid(*node), false);
-    if (inserted) entry->second = matches(node);
-    if (entry->second) candidates.push_back(node);
+    if (hasNodeKind(node, kind)) candidates.push_back(node);
   });
   for (auto &system : systems) {
     for (X3DNode *node : candidates) system->attach(node, ctx);
@@ -394,19 +390,11 @@ void attachSystemGroup(Scene &scene, X3DExecutionContext &ctx,
 } // namespace
 
 void attachInterpolators(Scene &scene, X3DExecutionContext &ctx) {
-  attachSystemGroup(scene, ctx, makeInterpolatorSystems(), [](const X3DNode *node) {
-    return dynamic_cast<const xn::X3DInterpolatorNode *>(node) ||
-           dynamic_cast<const xn::EaseInEaseOut *>(node) ||
-           dynamic_cast<const xn::NurbsPositionInterpolator *>(node) ||
-           dynamic_cast<const xn::NurbsOrientationInterpolator *>(node) ||
-           dynamic_cast<const xn::NurbsSurfaceInterpolator *>(node);
-  });
+  attachSystemGroup(scene, ctx, makeInterpolatorSystems(), kKindInterpolator);
 }
 
 void attachFollowers(Scene &scene, X3DExecutionContext &ctx) {
-  attachSystemGroup(scene, ctx, makeFollowerSystems(), [](const X3DNode *node) {
-    return dynamic_cast<const xn::X3DFollowerNode *>(node) != nullptr;
-  });
+  attachSystemGroup(scene, ctx, makeFollowerSystems(), kKindFollower);
 }
 
 void attachEventUtilities(Scene &scene, X3DExecutionContext &ctx) {
@@ -419,10 +407,7 @@ void attachEventUtilities(Scene &scene, X3DExecutionContext &ctx) {
       std::make_shared<SequencerSystem<x3d::nodes::BooleanSequencer, SFBool>>(),
       std::make_shared<SequencerSystem<x3d::nodes::IntegerSequencer, SFInt32>>(),
   };
-  for (auto &sys : systems) {
-    detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
-    ctx.addSystem(std::move(sys));
-  }
+  attachSystemGroup(scene, ctx, std::move(systems), kKindEventUtility);
 }
 
 void attachKeyDeviceSensors(Scene &scene, X3DExecutionContext &ctx) {
@@ -487,7 +472,9 @@ attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
 
 std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<UrlRefreshSystem>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) {
+    if (hasNodeKind(n, kKindUrlObject)) sys->attach(n, ctx);
+  });
   for (const auto &[_, original] : scene.expandedInlines) sys->attach(original.get(), ctx);
   ctx.addSystem(sys);
   return sys;
@@ -528,10 +515,14 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { soundTime->attach(n, ctx); });
   ctx.addSystem(soundTime);
   auto motions = std::make_shared<hanim::HAnimMotionSystem>(); // §26 H-Anim motion
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { motions->attach(n, ctx); });
+  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) {
+    if (hasNodeKind(n, kKindHAnimMotion | kKindHAnimHumanoid)) motions->attach(n, ctx);
+  });
   ctx.addSystem(motions);
   auto poses = std::make_shared<hanim::HAnimPoseSystem>(); // X3D 4.1 HAnimPose
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { poses->attach(n, ctx); });
+  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) {
+    if (hasNodeKind(n, kKindHAnimHumanoid)) poses->attach(n, ctx);
+  });
   ctx.addSystem(poses);
   attachInterpolators(scene, ctx);    // §19 keyframe animation
   attachFollowers(scene, ctx);        // §39 damper/chaser smoothing

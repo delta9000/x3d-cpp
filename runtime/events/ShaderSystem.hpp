@@ -18,6 +18,7 @@
 #define X3D_RUNTIME_SHADER_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "ShaderExtract.hpp"
@@ -45,6 +46,7 @@ public:
   ~ShaderSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindShaderAttachment)) return;
     if (dynamic_cast<x3d::nodes::Appearance *>(node)) {
       appearances_.insert(node);
       dirty_ = true;

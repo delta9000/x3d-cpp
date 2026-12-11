@@ -13,6 +13,7 @@
 #define X3D_RUNTIME_TIME_SENSOR_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DTimeDependentSystem.hpp"
 
 #include "x3d/nodes/TimeSensor.hpp"
@@ -40,9 +41,8 @@ public:
   ~TimeSensorSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(x3d::nodes::X3DNode *node, X3DExecutionContext &ctx) override {
-    if (dynamic_cast<x3d::nodes::TimeSensor *>(node)) {
+    if (hasNodeKind(node, kKindTimeSensor))
       X3DTimeDependentSystem::attach(node, ctx);
-    }
   }
 
   void sampleContinuous(double now, X3DExecutionContext &ctx) override {

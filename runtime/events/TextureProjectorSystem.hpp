@@ -12,6 +12,7 @@
 #define X3D_RUNTIME_TEXTURE_PROJECTOR_SYSTEM_HPP
 
 #include "GeometryBounds.hpp"
+#include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/X3DTextureProjectorNode.hpp"
@@ -26,7 +27,7 @@ public:
   ~TextureProjectorSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (!dynamic_cast<x3d::nodes::X3DTextureProjectorNode *>(node)) return;
+    if (!hasNodeKind(node, kKindTextureProjector)) return;
     projectors_[node] = 0.0f;
     report(node, ctx);
     ctx.addFieldWriteListener(

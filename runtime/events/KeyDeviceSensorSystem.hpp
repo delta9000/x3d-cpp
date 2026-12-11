@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_KEY_DEVICE_SENSOR_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/KeySensor.hpp"
@@ -24,6 +25,7 @@ public:
   ~KeyDeviceSensorSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindKeyDeviceSensor)) return;
     auto *device = dynamic_cast<Device *>(node);
     if (!device || std::find(devices_.begin(), devices_.end(), device) != devices_.end()) return;
     devices_.push_back(device);

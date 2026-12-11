@@ -4,6 +4,7 @@
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DExecutionContext.hpp"
+#include "x3d/nodes/BooleanToggle.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <cmath>
@@ -50,6 +51,32 @@ TEST_CASE("standard runtime: TimeSensor drives an interpolator into a Transform"
 
   const float x2 = t->getTranslation().x;
   CHECK_MESSAGE((x2 > 1.0f), ("standard runtime animates: TimeSensor→PositionInterpolator→Transform.translation"));
+}
+
+TEST_CASE("standard runtime attaches event utilities in the scene and on insertion") {
+  struct DerivedToggle : BooleanToggle {
+    std::string nodeTypeName() const override { return "DerivedToggle"; }
+  };
+
+  auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<Shape><Box/></Shape><BooleanToggle DEF='Toggle'/>"
+      "</Scene></X3D>");
+  Scene &scene = doc.getScene();
+  const auto authored = std::dynamic_pointer_cast<BooleanToggle>(scene.resolve("Toggle"));
+  REQUIRE(authored);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  REQUIRE(ctx.buildFrom(scene).ok());
+  attachStandardRuntime(scene, ctx);
+  authored->onSet_boolean(true);
+  CHECK(authored->getToggle());
+
+  const auto inserted = std::make_shared<DerivedToggle>();
+  REQUIRE(ctx.addRootNode(scene, inserted));
+  inserted->onSet_boolean(true);
+  CHECK(inserted->getToggle());
 }
 
 TEST_CASE("particle pick meshes follow geometry writes after a system is added") {
