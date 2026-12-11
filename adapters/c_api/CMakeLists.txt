@@ -33,6 +33,22 @@ foreach(_target IN ITEMS x3d_c x3d_c_static)
     target_link_libraries(${_target} PRIVATE x3d_cpp::x3d_cpp)
 endforeach()
 
+# The optional backend and C ABI tests are declared after this directory.
+function(_x3d_c_link_physics)
+    if(TARGET x3d_cpp::physics_jolt)
+        set_target_properties(x3d_physics_jolt Jolt PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3d_cpp::physics_jolt)
+            endif()
+        endforeach()
+        if(TARGET x3d_c_api_doctest)
+            target_compile_definitions(x3d_c_api_doctest PRIVATE X3D_HAVE_PHYSICS=1)
+        endif()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_physics)
+
 if(NOT X3D_CPP_SHARED_NODES)
     # A shared C library can also embed the static implementation archives.
     set_target_properties(x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime

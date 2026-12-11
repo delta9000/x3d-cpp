@@ -1665,7 +1665,7 @@
    ]
   },
   "x3d_session_options": {
-   "size": 160,
+   "size": 168,
    "align": 8,
    "members": [
     [
@@ -1751,6 +1751,10 @@
     [
      "script_host",
      152
+    ],
+    [
+     "disable_physics",
+     160
     ]
    ]
   },

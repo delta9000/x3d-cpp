@@ -105,7 +105,7 @@ the same handler to the document loader and the session. See
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `disable_physics` opts out of [rigid-body physics](#rigid-body-physics). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_set_view_volumes` | Sets the view volumes for VisibilitySensor. Call before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
@@ -390,11 +390,21 @@ the element type and required alignment of the array at `x3d_value.data`.
 | SF/MFEnum | `x3d_string` | 1 per token; a write with a token the field does not define fails with `X3D_ERR_ARGUMENT` |
 
 SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
-The C adapter attaches no audio or physics backend; it attaches a script engine
-only when `scripts` is set. Interactive input is installed only by
-`x3d_session_create_with_options`. It uses the
-SDK defaults for texture decoding and asset resolution outside local
-document includes.
+The C adapter attaches no audio backend. Interactive input is installed only
+by `x3d_session_create_with_options`. The adapter uses the SDK defaults for
+texture decoding and asset resolution outside local document includes.
+
+## Rigid-body physics
+
+With `X3D_CPP_BUILD_PHYSICS=ON`, sessions attach Jolt by default.
+`x3d_session_tick` advances rigid bodies, joints and collision sensors using
+the SDK's default fixed-step clock. Set `x3d_session_options.disable_physics`
+to a nonzero value to disable physics for that session. Zero, an older
+`struct_size` that ends before the field, or omitted options keep the default.
+
+`x3d_physics_backend()` returns `"jolt"` when the library includes Jolt and
+NULL otherwise. A build without physics ignores `disable_physics`. The
+browser WebAssembly build omits Jolt. See [Physics](subsystems/physics.md).
 
 ## Scripts
 
