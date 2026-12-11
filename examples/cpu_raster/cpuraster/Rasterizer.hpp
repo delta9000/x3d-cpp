@@ -78,7 +78,7 @@ struct Vertex {
   std::vector<std::optional<glsl::vec3>> texcoordSets3{};
 };
 
-enum class BlendMode { Opaque, Blend };
+enum class BlendMode { Opaque, Blend, ShadowDepth };
 
 class Rasterizer {
 public:
@@ -99,7 +99,8 @@ public:
 
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
-  // transparency (source-over, no depth-write) path.
+  // transparency (source-over, no depth-write) path. ShadowDepth uses a
+  // single-sample [0,1] depth target and only needs a shader for discard.
   void drawTriangles(const std::vector<Vertex> &verts,
                      const std::vector<std::uint32_t> &indices,
                      const glsl::mat4 &model, const glsl::mat4 &view,
@@ -139,8 +140,9 @@ public:
         cv.texcoordSets3 = v.texcoordSets3;
         tri[k] = cv;
       }
-      // Near-plane clip -> 0,1, or 2 triangles (fan).
-      std::vector<ClipVertex> poly = clipNear({tri[0], tri[1], tri[2]});
+      auto poly = blend == BlendMode::ShadowDepth
+                      ? clipShadow(tri)
+                      : clipPlane(tri, [](const auto &c) { return c.z + c.w; });
       for (std::size_t t = 0; t + 2 < poly.size(); ++t)
         (this->*raster)(poly[0], poly[t + 1], poly[t + 2], frontCCW, solid,
                         blend, fs, fill, clipPlanesEye);
@@ -355,23 +357,46 @@ private:
     return r;
   }
 
-  // Clip a triangle against the near plane (clip.z >= -clip.w). Sutherland-
-  // Hodgman against one plane -> a convex polygon (3 or 4 verts), or empty.
-  static std::vector<ClipVertex> clipNear(const std::array<ClipVertex, 3> &in) {
+  // Sutherland-Hodgman against one homogeneous half-space.
+  template <typename Polygon, typename Distance>
+  static std::vector<ClipVertex> clipPlane(const Polygon &in, Distance dist) {
     std::vector<ClipVertex> out;
-    auto dist = [](const ClipVertex &v) { return v.clip.z + v.clip.w; };
-    for (int i = 0; i < 3; ++i) {
+    for (std::size_t i = 0; i < in.size(); ++i) {
       const ClipVertex &cur = in[i];
-      const ClipVertex &nxt = in[(i + 1) % 3];
-      float dc = dist(cur), dn = dist(nxt);
+      const ClipVertex &nxt = in[(i + 1) % in.size()];
+      const auto dc = dist(cur.clip), dn = dist(nxt.clip);
       bool inCur = dc >= 0.0f, inNxt = dn >= 0.0f;
       if (inCur) out.push_back(cur);
       if (inCur != inNxt) {
-        float t = dc / (dc - dn);
+        const float t = static_cast<float>(dc / (dc - dn));
         out.push_back(lerpCV(cur, nxt, t));
       }
     }
     return out;
+  }
+
+  // A light can sit inside a caster. Clip to the whole face before
+  // perspective division so the fixed-point edge tests stay bounded.
+  static std::vector<ClipVertex> clipShadow(const std::array<ClipVertex, 3> &tri) {
+    std::vector<ClipVertex> poly(tri.begin(), tri.end());
+    const auto clip = [&](auto dist) {
+      if (std::any_of(poly.begin(), poly.end(), [&](const auto &v) { return dist(v.clip) < 0; }))
+        poly = clipPlane(poly, dist);
+    };
+    clip([](const auto &c) { return double(c.z); });
+    clip([](const auto &c) { return double(c.w) - c.z; });
+    for (int axis : {0, 1})
+      for (int sign : {1, -1})
+        clip([=](const auto &c) { return double(c.w) + sign * c[axis]; });
+    for (auto &v : poly) {
+      auto &c = v.clip;
+      if (!(c.w > 0 && std::isfinite(1 / c.w) && std::isfinite(c.w) &&
+            std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z))) return {};
+      c.x = std::clamp(c.x, -c.w, c.w);
+      c.y = std::clamp(c.y, -c.w, c.w);
+      c.z = std::clamp(c.z, 0.0f, c.w);
+    }
+    return poly;
   }
 
   // clip -> screen. sx,sy in pixels (origin bottom-left); sz is NDC z in [-1,1].
@@ -437,6 +462,17 @@ private:
     if (solid && !frontFacing) return; // back-face cull.
 
     const float invArea = 1.0f / area2;
+    // Shadow depth bias slope scale 1. The depth plane uses unsnapped
+    // coordinates, just like interpolation. Constant bias is at lookup.
+    float slope = 0;
+    if (blend == BlendMode::ShadowDepth) {
+      const float dz1 = z[1] - z[0], dz2 = z[2] - z[0];
+      const float dx = (dz1 * (y[2] - y[0]) - dz2 * (y[1] - y[0])) * invArea;
+      const float dy = (dz2 * (x[1] - x[0]) - dz1 * (x[2] - x[0])) * invArea;
+      slope = std::max(std::abs(dx), std::abs(dy));
+    }
+    const bool depthOnly = blend == BlendMode::ShadowDepth && !fs &&
+                           clipPlanesEye.empty() && fill.filled;
 
     // Bounding box clamped to the viewport, snapped to even coords so 2x2 quads
     // align (helper invocations cover the same quad grid a GPU would use).
@@ -525,7 +561,12 @@ private:
             const float s0 = edge(x[1], y[1], x[2], y[2], sx, sy) * invArea;
             const float s1 = edge(x[2], y[2], x[0], y[0], sx, sy) * invArea;
             const float s2 = edge(x[0], y[0], x[1], y[1], sx, sy) * invArea;
-            const float depth = s0 * z[0] + s1 * z[1] + s2 * z[2];
+            float depth = s0 * z[0] + s1 * z[1] + s2 * z[2];
+            if (blend == BlendMode::ShadowDepth) depth = std::clamp(depth + slope, 0.0f, 1.0f);
+            if (depthOnly) {
+              if (depth < fb_.sampleDepth(px, py, k)) fb_.setSampleDepth(px, py, k, depth);
+              continue;
+            }
             if (depth <= 1.0f) {
               sampleDepth[sub][k] = depth;
               covered[sub] |= 1u << k;
@@ -620,10 +661,12 @@ private:
           f.dPosEyeDx = dPosX; f.dPosEyeDy = dPosY;
           f.dTexDx = dTexX;   f.dTexDy = dTexY;
           glsl::vec4 out;
-          if (!fs(f, out)) continue; // discard.
+          if (fs && !fs(f, out)) continue; // discard.
           for (int k = 0; k < samples; ++k) {
             if (!(pass >> k & 1u)) continue;
-            if (blend == BlendMode::Opaque) {
+            if (blend == BlendMode::ShadowDepth) {
+              fb_.setSampleDepth(px, py, k, sampleDepth[sub][k]);
+            } else if (blend == BlendMode::Opaque) {
               fb_.setSampleDepth(px, py, k, sampleDepth[sub][k]);
               fb_.setSampleColor(px, py, k, out);
             } else {

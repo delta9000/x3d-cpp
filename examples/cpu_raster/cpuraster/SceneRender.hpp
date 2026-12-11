@@ -13,6 +13,7 @@
 #include "Rasterizer.hpp"
 #include "CameraFit.hpp"
 #include "SceneExtractor.hpp"
+#include "ShadowMap.hpp"
 #include "SplatRender.hpp"
 #include "VolumeRender.hpp"
 #include "X3DExecutionContext.hpp"
@@ -409,6 +410,162 @@ struct DrawnTextures {
   const RenderedTextureCache &rendered;
 };
 
+inline const rt::extract::RenderItem &resolveTextures(const rt::extract::RenderItem &item,
+                                                      const DrawnTextures &drawn,
+                                                      rt::extract::RenderItem &withFaces) {
+  namespace ex = rt::extract;
+  // §34.4.2: give generated cube refs their rendered faces, as if decoded
+  // from a six-layer image (Texture::fromCubeRef); §18.4.7: give rendered
+  // texture refs their last drawn image.
+  bool generated = false;
+  auto scan = [&](const ex::TextureRef &r) {
+    generated = generated || r.generatedCube.node || r.rendered.node;
+  };
+  forEachItemTextureRef(item, scan);
+  if (!generated) return item;
+
+  withFaces = item;
+  auto patch = [&](ex::TextureRef &r) {
+    if (r.rendered.node) {
+      auto found = drawn.rendered.images.find(r.rendered.node);
+      r.resolvedPixels = found == drawn.rendered.images.end()
+                             ? ex::TexturePixelResult::makeFailed()
+                             : ex::TexturePixelResult::makeReady(found->second);
+      return;
+    }
+    if (!r.generatedCube.node) return;
+    auto found = drawn.cubes.faces.find(r.generatedCube.node);
+    r.resolvedPixels = found == drawn.cubes.faces.end()
+                           ? ex::TexturePixelResult::makeFailed()
+                           : ex::TexturePixelResult::makeReady(found->second);
+  };
+  forEachItemTextureRef(withFaces, patch);
+  return withFaces;
+}
+
+// Use the same skinned positions and camera-facing §40 sprites in both passes.
+inline const rt::extract::MeshData &meshForView(const rt::extract::SceneExtractor &extractor,
+                                                rt::extract::RenderItemId id,
+                                                const rt::Mat4 &cameraToWorld,
+                                                rt::extract::MeshData &deformed) {
+  const auto &it = extractor.item(id);
+  if (it.skin) deformed = extractor.deformedMesh(id);
+  else if (it.particles)
+    deformed = extractor.particleMesh(id, cameraToWorld.transformDirection({1, 0, 0}),
+                                     cameraToWorld.transformDirection({0, 1, 0}));
+  else return *it.mesh;
+  return deformed;
+}
+
+inline std::vector<glsl::vec4> clipPlanes(const rt::extract::RenderItem &it,
+                                          const rt::Mat4 &viewRT) {
+  namespace ex = rt::extract;
+  // (§11.4.1): the descriptor carries world-space clip planes;
+  // the rasterizer tests them in eye space, so map each through the view
+  // matrix as a plane (p_eye = view^-T p_world).
+  std::vector<glsl::vec4> clipEye;
+  for (const ex::ClipPlaneDesc &cp : it.clipPlanes) {
+    const SFVec4f q = rt::transformPlane(viewRT, cp.planeWorld);
+    clipEye.push_back(glsl::vec4{q.x, q.y, q.z, q.w});
+  }
+  return clipEye;
+}
+
+inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
+                           const rt::extract::SceneExtractor &extractor,
+                           const RenderOptions &opt, const examples::LayerPass &pass,
+                           const rt::Mat4 &cameraToWorld, const void *exclude,
+                           const DrawnTextures &drawn) {
+  namespace ex = rt::extract;
+  const auto enabled = [](const auto &l) { return l.shadows && l.shadowIntensity > 0; };
+  if (std::none_of(pass.lights.begin(), pass.lights.end(), enabled)) return;
+
+  // Compute world bounds once per placement, then fit each directional
+  // light to its own scope. Retain no copies of the expanded meshes.
+  struct Placement {
+    ex::RenderItemId id;
+    rt::Aabb bounds;
+    bool casts;
+  };
+  const bool fit = std::any_of(pass.lights.begin(), pass.lights.end(), [&](const auto &l) {
+    return enabled(l) && l.type == ex::LightDesc::Type::Directional;
+  });
+  std::vector<Placement> items;
+  for (auto id : pass.items) {
+    const auto &it = extractor.item(id);
+    if (it.volume || it.mesh->splats || usesGeneratedCube(it, exclude)) continue;
+    ex::MeshData deformed;
+    const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
+    if (mesh.positions.empty() || mesh.indices.empty()) continue;
+    const bool casts = it.castShadow && mesh.topology == ex::Topology::Triangles &&
+                       !it.material.blended(it.mesh->colorsHaveAlpha);
+    rt::Aabb bounds;
+    if (fit)
+      for (const auto &p : mesh.positions) bounds.expand(it.worldTransform.transformPoint(p));
+    items.push_back({id, bounds, casts});
+  }
+
+  std::size_t remaining = shadow::maxFaces;
+  for (std::size_t i = 0; i < pass.lights.size() && remaining; ++i) {
+    const auto &light = pass.lights[i];
+    if (!enabled(light)) continue;
+    rt::Aabb bounds;
+    std::vector<ex::RenderItemId> casters;
+    for (const auto &item : items) {
+      if (!ex::lightApplies(light, extractor.item(item.id))) continue;
+      bounds.unionWith(item.bounds);
+      if (item.casts) casters.push_back(item.id);
+    }
+    if (casters.empty()) continue;
+    const auto views = shadow::frusta(light, bounds);
+    if (views.empty() || views.size() > remaining) continue;
+    remaining -= views.size();
+    std::vector<Framebuffer> targets;
+    targets.reserve(views.size());
+    for (std::size_t f = 0; f < views.size(); ++f)
+      targets.emplace_back(shadow::side, shadow::side);
+
+    for (auto id : casters) {
+      ex::RenderItem withFaces;
+      const auto &it = resolveTextures(extractor.item(id), drawn, withFaces);
+      ex::MeshData deformed;
+      const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
+      const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
+      const auto verts = toVertices(mesh, boxDefault);
+      FragmentShader discard;
+      if (it.material.alphaMode == ex::AlphaMode::Mask)
+        discard = makeMaterialShader(it.material, {}, VertexColors::of(mesh), !mesh.hasNormals);
+      if (mesh.isGlyphMesh && mesh.atlas && opt.glyphAtlas)
+        discard = [atlas = opt.glyphAtlas, mask = std::move(discard)](
+                      const FragmentInput &f, glsl::vec4 &out) {
+          return atlas->sample(f.texcoord).w >= 0.5f && (!mask || mask(f, out));
+        };
+      for (std::size_t f = 0; f < views.size(); ++f) {
+        const auto &[view, proj] = views[f];
+        Rasterizer raster(targets[f]);
+        raster.setTexcoords3BoxDefault(boxDefault);
+        raster.setTexcoords3Authored(!mesh.texcoords3.empty() &&
+                                     mesh.texcoords3.size() == mesh.positions.size());
+        raster.drawTriangles(verts, mesh.indices, glsl::mat4(it.worldTransform),
+                             glsl::mat4(view), glsl::mat4(proj),
+                             glsl::normalMatrix(view * it.worldTransform), mesh.ccw,
+                             false, BlendMode::ShadowDepth, discard, it.material.fill,
+                             clipPlanes(it, view));
+      }
+    }
+    auto map = std::make_shared<shadow::Map>();
+    for (std::size_t f = 0; f < views.size(); ++f) {
+      const auto &[view, proj] = views[f];
+      map->faces.push_back({glsl::mat4(proj * (view * cameraToWorld)),
+                            std::move(targets[f]).takeDepth()});
+    }
+    const float intensity = std::min(1.0f, light.shadowIntensity);
+    eyeLights[i].shadowVisibility = [map, intensity](const glsl::vec3 &posEye) {
+      return map->occluded(posEye) ? 1.0f - intensity : 1.0f;
+    };
+  }
+}
+
 // Draw one layer into the target. A generated cube face uses the same draw
 // path with a face camera and excludes the geometry sampling that cube. A
 // RenderedTexture pass (examples::renderedTexturePass) draws its scene into
@@ -435,12 +592,11 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   std::vector<EyeLight> projectorLights = buildProjectorLights(projectors, viewRT);
   const std::vector<EyeLight> environmentLights =
       buildEnvironmentLights(pass.environmentLights, viewRT, drawn.cubes);
-  // §17.2.2 shadowTest: only visible Shapes with castShadow TRUE occlude.
-  // Build eye-space triangles once, shared by every shadow-enabled light and
-  // texture projector (§42.3.1 shadows, as for a light).
-  const auto casts = [](const auto &l) { return l.shadows; };
-  if (std::any_of(lights.begin(), lights.end(), casts) ||
-      std::any_of(projectors.begin(), projectors.end(), casts)) {
+  const rt::Mat4 cameraToWorld = viewRT.inverse();
+  drawShadowMaps(eyeLights, extractor, opt, pass, cameraToWorld, exclude, drawn);
+
+  // §42.3.1 texture projectors retain their eye-space ray test.
+  if (std::any_of(projectors.begin(), projectors.end(), [](const auto &p) { return p.shadows; })) {
     const auto extent = examples::layerBounds(extractor, pass).size();
     const float scale = std::hypot(extent.x, extent.y, extent.z);
     const float inverseScale = scale > 0 ? 1.0f / scale : 1.0f;
@@ -483,9 +639,6 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
         return 1.0f;
       };
     };
-    for (std::size_t i = 0; i < lights.size(); ++i)
-      if (lights[i].shadows)
-        eyeLights[i].shadowVisibility = shadowOf(eyeLights[i], lights[i].shadowIntensity);
     for (std::size_t p = 0; p < projectors.size(); ++p)
       if (projectors[p].shadows)
         projectorLights[p].shadowVisibility =
@@ -494,7 +647,6 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   // §24.4.2: both the selected range and the fragment distance use
   // the same scaled fog frame.
-  const rt::Mat4 cameraToWorld = viewRT.inverse();
   FogParams globalFog;
   {
     const ex::FogDesc &fd = pass.layer.fog;
@@ -534,37 +686,10 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
             [](const auto &a, const auto &b) { return a.first < b.first; });
 
   auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
-    const ex::RenderItem *source = &extractor.item(id);
-    // §34.4.2: give generated cube refs their rendered faces, as if decoded
-    // from a six-layer image (Texture::fromCubeRef); §18.4.7: give rendered
-    // texture refs their last drawn image.
+    const auto &source = extractor.item(id);
+    if (usesGeneratedCube(source, exclude)) return;
     ex::RenderItem withFaces;
-    bool generated = false;
-    auto scan = [&](const ex::TextureRef &r) {
-      generated = generated || r.generatedCube.node || r.rendered.node;
-    };
-    forEachItemTextureRef(*source, scan);
-    if (generated) {
-      if (usesGeneratedCube(*source, exclude)) return;
-      withFaces = *source;
-      auto patch = [&](ex::TextureRef &r) {
-        if (r.rendered.node) {
-          auto found = drawn.rendered.images.find(r.rendered.node);
-          r.resolvedPixels = found == drawn.rendered.images.end()
-                                 ? ex::TexturePixelResult::makeFailed()
-                                 : ex::TexturePixelResult::makeReady(found->second);
-          return;
-        }
-        if (!r.generatedCube.node) return;
-        auto found = drawn.cubes.faces.find(r.generatedCube.node);
-        r.resolvedPixels = found == drawn.cubes.faces.end()
-                               ? ex::TexturePixelResult::makeFailed()
-                               : ex::TexturePixelResult::makeReady(found->second);
-      };
-      forEachItemTextureRef(withFaces, patch);
-      source = &withFaces;
-    }
-    const ex::RenderItem &it = *source;
+    const auto &it = resolveTextures(source, drawn, withFaces);
     const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(it.viewport, fb.width(), fb.height());
     if (itemRegion.empty()) return;
     // §36.4.3: a LayoutLayer's content is drawn only inside its rectangle.
@@ -601,12 +726,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       fog.visibilityRange = lf.visibilityRange;
       fog.eyeToFogDistance = lf.worldToFogDistance * cameraToWorld;
     }
-    // §40: particles are expanded each frame, sprites facing the camera.
-    const ex::MeshData deformed = it.skin ? extractor.deformedMesh(id)
-        : it.particles ? extractor.particleMesh(id, cameraToWorld.transformDirection({1, 0, 0}),
-                                                cameraToWorld.transformDirection({0, 1, 0}))
-                       : ex::MeshData{};
-    const ex::MeshData &mesh = it.skin || it.particles ? deformed : *it.mesh;
+    ex::MeshData deformed;
+    const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
     if (mesh.positions.empty() || mesh.indices.empty()) return;
     const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
     std::vector<Vertex> verts = toVertices(mesh, boxDefault);
@@ -622,14 +743,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     const glsl::vec4 baseColor = glsl::vec4(it.material.toRGBA());
     const ex::FillPropertiesDesc &fill = it.material.fill;
 
-    // (§11.4.1): the descriptor carries world-space clip planes;
-    // the rasterizer tests them in eye space, so map each through the view
-    // matrix as a plane (p_eye = view^-T p_world).
-    std::vector<glsl::vec4> clipEye;
-    for (const ex::ClipPlaneDesc &cp : it.clipPlanes) {
-      const SFVec4f q = rt::transformPlane(viewRT, cp.planeWorld);
-      clipEye.push_back(glsl::vec4{q.x, q.y, q.z, q.w});
-    }
+    const auto clipEye = clipPlanes(it, viewRT);
 
     // Glyph coverage uses atlas UVs. The material shader samples the
     // independent Text appearance coordinates from the surface UV sets.
