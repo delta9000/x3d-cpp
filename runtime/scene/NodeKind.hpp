@@ -38,6 +38,8 @@ enum NodeKindBits : std::uint32_t {
   kKindNurbsSet = 1u << 16,
   kKindLOD = 1u << 17,
   kKindGeoLOD = 1u << 18,
+  kKindGeometry = 1u << 19,
+  kKindGeometricProperty = 1u << 20,
 };
 
 /// Classification bits of `n`'s dynamic type; 0 for null. Each distinct C++

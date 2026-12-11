@@ -43,8 +43,9 @@ std::uint32_t classify(const X3DNode &n) {
   if (t == "GeoTransform") k |= kKindGeoTransform;
   if (t == "EspduTransform") k |= kKindEspduTransform;
   if (t == "CollidableShape" || t == "CollidableOffset") k |= kKindCollidable;
-  if (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(&n) ||
-      dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(&n) ||
+  if (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(&n)) k |= kKindGeometry;
+  if (dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(&n)) k |= kKindGeometricProperty;
+  if ((k & (kKindGeometry | kKindGeometricProperty)) ||
       dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(&n) ||
       dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(&n) ||
       dynamic_cast<const x3d::nodes::Contour2D *>(&n) ||

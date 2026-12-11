@@ -22,6 +22,7 @@
 #include "Aabb.hpp"
 #include "Interpolation.hpp"
 #include "MeshBuilder.hpp"
+#include "NodeKind.hpp"
 #include "Particles.hpp"
 #include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
@@ -42,8 +43,6 @@
 #include "x3d/nodes/TextureCoordinate.hpp"
 #include "x3d/nodes/VolumeEmitter.hpp"
 #include "x3d/nodes/WindPhysicsModel.hpp"
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-#include "x3d/nodes/X3DGeometryNode.hpp"
 
 #include <algorithm>
 #include <any>
@@ -66,16 +65,28 @@ public:
   explicit ParticleSystemSim(std::uint32_t seed = 0x5eedu) : seed_(seed) {}
   ~ParticleSystemSim() override { retireCallbacksBeforeDestruction(); }
 
-  void attach(X3DNode *node, X3DExecutionContext &) override {
+  void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto *ps = dynamic_cast<x3d::nodes::ParticleSystem *>(node); ps && !states_.contains(ps)) {
       State state;
       state.rng.seed(seed_ + order_++);
       states_.emplace(ps, std::move(state));
+      if (!meshListener_) {
+        meshListener_ = ctx.addFieldWriteListener(
+            [invalidate = ctx.guardCallback(*this, [this] { invalidateMeshes(); })](
+                const FieldAddress &a) mutable {
+              if (hasNodeKind(a.node, kKindGeometry | kKindGeometricProperty)) invalidate();
+            });
+      }
     }
   }
 
-  void detach(X3DNode *node, X3DExecutionContext &) override {
-    states_.erase(dynamic_cast<x3d::nodes::ParticleSystem *>(node));
+  void detach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (states_.erase(dynamic_cast<x3d::nodes::ParticleSystem *>(node)) && states_.empty()) {
+      ctx.removeListener(meshListener_);
+      meshListener_ = 0;
+      // Geometry may change while no particle system is attached.
+      invalidateMeshes();
+    }
   }
 
   /**
@@ -687,6 +698,7 @@ private:
   std::uint32_t order_ = 0;
   const geo::GeoProjection *projection_ = nullptr;
   std::unordered_map<x3d::nodes::ParticleSystem *, State> states_;
+  X3DExecutionContext::ListenerId meshListener_ = 0;
   struct CachedMesh {
     std::weak_ptr<const X3DNode> owner;
     ParticleMesh data;
@@ -697,8 +709,7 @@ private:
 
 /**
  * @brief Register `sim` with `ctx`: as a System (attach/detach), as the
- *        post-cascade step, as the pick source for particle surfaces, and as
- *        a listener that drops cached meshes when geometry is written.
+ *        post-cascade step, and as the pick and bounds source for particles.
  */
 inline void installParticleSystems(const std::shared_ptr<ParticleSystemSim> &sim,
                                    X3DExecutionContext &ctx) {
@@ -716,11 +727,6 @@ inline void installParticleSystems(const std::shared_ptr<ParticleSystemSim> &sim
         const auto s = weak.lock();
         return s ? s->pickMesh(node) : nullptr;
       });
-  ctx.addFieldWriteListener([weak = std::weak_ptr<ParticleSystemSim>(sim)](const FieldAddress &a) {
-    if (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(a.node) ||
-        dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node))
-      if (const auto s = weak.lock()) s->invalidateMeshes();
-  });
 }
 
 } // namespace x3d::runtime
