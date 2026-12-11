@@ -16,8 +16,11 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 
-#include <any>
+#include <algorithm>
+#include <cstring>
 #include <functional>
+#include <limits>
+#include <map>
 #include <memory>
 #include <string>
 #include <typeinfo>
@@ -62,97 +65,134 @@ public:
   const Aabb &localBounds(const X3DNode *n) const {
     static const Aabb kEmpty{};
     auto it = local_.find(n);
-    return it == local_.end() ? kEmpty : it->second;
+    return it == local_.end() ? kEmpty : it->second.box;
   }
 
   Aabb worldBounds(const X3DNode *n, const TransformSystem &ts) const {
     return localBounds(n).transformed(ts.worldTransform(n));
   }
 
-  // Recompute dirtied subtrees bottom-up; mark each recomputed node DirtyBounds.
   void propagate(DirtyTracker &dirty, const TransformSystem &ts) {
-    // Snapshot the changed nodes (markDirty during the walk would mutate the list).
-    // World-only changes leave local boxes and parent-local unions unchanged.
-    // Keep generic field seeds: FontStyle and geometry fields also affect bounds.
-    std::vector<const X3DNode *> seed;
-    for (const X3DNode *n : dirty.changedNodes()) {
-      const unsigned flags = dirty.flags(n);
-      if (flags & (DirtyChildren | DirtyBounds | DirtyField)) seed.push_back(n);
-      else if (flags & DirtyLocalTransform) {
-        // Its own local box is unchanged; only its contribution to parents moves.
-        auto it = parents_.find(n);
-        if (it != parents_.end()) seed.insert(seed.end(), it->second.begin(), it->second.end());
-      }
-    }
-    // A node-reference write can destroy the old child before this pass. Compare
-    // identities without dereferencing cached pointers; rebuild only on an actual
-    // edge change (including an expired old node at a reused address). Check
-    // every seed, not only DirtyChildren ones: a node-reference field set
-    // without a classified write (e.g. pickingGeometry) still frees the old child.
-    bool topologyChanged = false;
-    for (const X3DNode *n : seed) {
-      auto it = lifetime_.find(n);
-      if (it == lifetime_.end()) continue;
-      auto live = it->second.lock();
-      if (!live || childrenChanged(*live)) {
-        topologyChanged = true;
-        break;
-      }
-    }
-    if (topologyChanged) {
-      auto before = std::move(local_);
-      rebuild(ts);
-      bool changed = before.size() != local_.size();
-      for (const auto &[n, now] : local_) {
-        auto it = before.find(n);
-        if (it == before.end() || !equalish(it->second, now)) {
-          dirty.markDirty(n, DirtyBounds);
-          changed = true;
-        }
-      }
-      if (changed) ++revision_;
+    // A malformed cycle has no bottom-up update order. Reuse the bounded
+    // build walk so even geometry reading fields across a back edge refreshes.
+    if (hasCycle_ && !dirty.changedNodes().empty()) {
+      rebuildDirty(dirty, ts);
       return;
     }
-
-    // Invalidate the complete ancestor closure before recomputing. A single
-    // parent pointer misses USE placements; recursive recompute-up can process a
-    // diamond's common ancestor before its second branch has refreshed. Memoized
-    // post-order computation visits each affected node once, even on dense DAGs.
-    // Include ancestors even when the seed's local box is unchanged: changing a
-    // Transform's local matrix changes its contribution in its parent's frame.
-    std::unordered_set<const X3DNode *> affected;
-    std::vector<const X3DNode *> pending = seed;
-    while (!pending.empty()) {
-      const X3DNode *n = pending.back();
-      pending.pop_back();
-      if (!local_.count(n) || !affected.insert(n).second) continue;
+    // Postorder indices put a shared parent after every contributing child.
+    // A pending entry combines all placements and all reasons to refresh it.
+    std::map<std::size_t, bool> pending;
+    auto scheduleParents = [&](const X3DNode *n, bool fieldsChanged) {
       auto it = parents_.find(n);
-      if (it != parents_.end())
-        pending.insert(pending.end(), it->second.begin(), it->second.end());
+      if (it == parents_.end()) return;
+      for (const X3DNode *p : it->second)
+        pending[local_.at(p).order] |= fieldsChanged;
+    };
+    std::unordered_set<const X3DNode *> checkedParents;
+    for (const X3DNode *n : dirty.changedNodes()) {
+      const unsigned flags = dirty.flags(n);
+      if (!(flags & (DirtyChildren | DirtyBounds | DirtyField | DirtyLocalTransform))) continue;
+      auto it = local_.find(n);
+      if (it == local_.end()) continue;
+      const Entry &entry = it->second;
+      if (flags & (DirtyChildren | DirtyBounds | DirtyField)) {
+        // Unclassified field writes can replace node references too. Validate
+        // all such seeds before recomputing through any cached child pointer.
+        if (childrenChanged(entry)) {
+          rebuildDirty(dirty, ts);
+          return;
+        }
+        if (entry.kind.author || entry.kind.geometry || entry.kind.particles)
+          pending[entry.order] = true;
+        // A Coordinate or FontStyle can change the geometry that reads it
+        // even though its own box stays empty.
+        if (entry.fieldsReadAbove) scheduleParents(n, true);
+      } else if (auto it = parents_.find(n); it != parents_.end()) {
+        // Validate each containing node once: a field setter may have
+        // detached another child before the transform write.
+        for (const auto *p : it->second) {
+          if (checkedParents.insert(p).second && childrenChanged(local_.at(p))) {
+            rebuildDirty(dirty, ts);
+            return;
+          }
+        }
+      }
+      // A matrix write moves a nonempty contribution in every parent's frame.
+      // A simultaneous local-box change will also reach these parents below.
+      if (entry.transform && !entry.box.empty) scheduleParents(n, false);
     }
-    std::unordered_map<const X3DNode *, Aabb> before;
-    for (const X3DNode *n : affected) {
-      before.emplace(n, local_.at(n));
-      local_.erase(n);
-    }
+
     bool changed = false;
-    for (const X3DNode *n : affected) {
-      Aabb now = compute(n, ts);
-      dirty.markDirty(n, DirtyBounds);
-      if (!equalish(before.at(n), now)) changed = true;
+    while (!pending.empty()) {
+      const auto [order, fieldsChanged] = *pending.begin();
+      pending.erase(pending.begin());
+      const X3DNode *n = postorder_[order];
+      Entry &entry = local_.at(n);
+      const Aabb before = entry.box;
+      refresh(n, entry, ts, fieldsChanged);
+      // A sub-epsilon change can grow under an ancestor's scale. Only the
+      // public revision uses the tolerance; propagation compares float bits.
+      const bool boxChanged = !identical(before, entry.box);
+      if (boxChanged) {
+        dirty.markDirty(n, DirtyBounds);
+        changed |= !equalish(before, entry.box);
+      }
+      const bool forwardFields = fieldsChanged && entry.fieldsReadAbove;
+      if (boxChanged || forwardFields || (fieldsChanged && entry.geoFrame && !entry.box.empty))
+        scheduleParents(n, forwardFields);
     }
     if (changed) ++revision_;
   }
 
 private:
-  bool childrenChanged(const X3DNode &n) const {
+  struct BoundsKind {
+    bool author;
+    bool geometry;
+    bool particles;
+    bool baseChildrenOnly;
+  };
+
+  static constexpr auto kUnvisited = std::numeric_limits<std::size_t>::max();
+  static constexpr auto kInProgress = kUnvisited - 1;
+  struct Entry {
+    std::weak_ptr<X3DNode> lifetime;
+    Aabb box;
+    Aabb geometry;
+    BoundsKind kind{};
+    std::size_t order = kUnvisited;
+    bool indexed = false;
+    bool baseLeaf = false;
+    bool transform = false;
+    bool geoFrame = false;
+    bool fieldsReadAbove = false;
+  };
+
+  void rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts) {
+    auto before = std::move(local_);
+    rebuild(ts);
+    bool changed = before.size() != local_.size();
+    for (const auto &[n, entry] : local_) {
+      auto it = before.find(n);
+      if (it == before.end() || !equalish(it->second.box, entry.box)) {
+        dirty.markDirty(n, DirtyBounds);
+        changed = true;
+      }
+    }
+    if (changed) ++revision_;
+  }
+
+  bool childrenChanged(const Entry &entry) const {
+    auto live = entry.lifetime.lock();
+    if (!live) return true;
+    if (entry.baseLeaf && !live->getIS() && !live->getMetadata()) return false;
+    const auto &n = *live;
     std::unordered_set<const X3DNode *> now;
     bool expired = false;
     forEachChildNode(n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       if (reportsOnly(f)) return;
       now.insert(c.get());
-      auto it = lifetime_.find(c.get());
-      if (it == lifetime_.end() || it->second.expired()) expired = true;
+      auto it = local_.find(c.get());
+      if (it == local_.end() || it->second.lifetime.expired()) expired = true;
     });
     auto it = children_.find(&n);
     if (expired) return true;
@@ -164,12 +204,21 @@ private:
   }
 
   void rebuild(const TransformSystem &ts) {
-    parents_.clear(); children_.clear(); local_.clear(); indexed_.clear();
-    computing_.clear(); lifetime_.clear();
+    hasCycle_ = false;
+    parents_.clear(); children_.clear(); local_.clear(); postorder_.clear();
     for (const auto &root : roots_)
       if (auto live = root.lock()) index(live, nullptr);
     for (const auto &root : roots_)
-      if (auto live = root.lock()) compute(live.get(), ts);
+      if (auto live = root.lock()) buildLocal(live.get(), ts);
+    // Geometry and geographic frames can read fields several references away
+    // (e.g. trajectoryCurve.controlPoint.point and geoOrigin.geoCoords).
+    for (auto it = postorder_.rbegin(); it != postorder_.rend(); ++it) {
+      const Entry &entry = local_.at(*it);
+      if (!(entry.kind.geometry || entry.geoFrame || entry.fieldsReadAbove)) continue;
+      if (auto kids = children_.find(*it); kids != children_.end())
+        for (const auto *c : kids->second)
+          local_.at(c).fieldsReadAbove = true;
+    }
   }
 
   // Record every distinct parent edge, but recurse each shared subtree once.
@@ -180,19 +229,15 @@ private:
     const X3DNode *n = node.get();
     if (parent && parents_[n].insert(parent).second)
       children_[parent].push_back(n);
-    if (depth >= kMaxNestingDepth || !indexed_.insert(n).second) return;
-    lifetime_[n] = node;
+    Entry &entry = local_[n];
+    entry.lifetime = node;
+    if (depth >= kMaxNestingDepth || entry.indexed) return;
+    entry.indexed = true;
     forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       if (reportsOnly(f)) return;
       index(c, n, depth + 1);
     });
   }
-
-  struct BoundsKind {
-    bool author;
-    bool geometry;
-    bool particles;
-  };
 
   static BoundsKind classifyBounds(const X3DNode &n) {
     const bool particles = dynamic_cast<const x3d::nodes::ParticleSystem *>(&n) != nullptr;
@@ -200,18 +245,26 @@ private:
     // fields for every instance. Extensions keep the full dispatch.
     const auto builtin = x3d::nodes::createX3DNode(n.nodeTypeName());
     if (!builtin || typeid(*builtin) != typeid(n))
-      return {true, true, particles};
+      return {true, true, particles, false};
 
     // GeometryBounds also reads coordinate fields on nodes outside the
     // geometry hierarchy, for example HAnimSegment.
     const auto *controlPoint = findField(n, "controlPoint");
+    // Generated field views are stable. Some types shadow the base fields,
+    // so check the actual storage before using the base accessors.
+    const auto baseField = [&](const FieldInfo &f) {
+      if (!f.isNode() || reportsOnly(f)) return true;
+      if (f.type != X3DFieldType::SFNode) return false;
+      const auto *slot = fieldPtr<SFNode>(n, f);
+      return slot == &n.getIS() || slot == &n.getMetadata();
+    };
     return {findField(n, "bboxSize") != nullptr,
             dynamic_cast<const x3d::nodes::X3DGeometryNode *>(&n) ||
                 dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n) ||
                 dynamic_cast<const x3d::nodes::GaussianSplats *>(&n) ||
                 findField(n, "coord") ||
                 (controlPoint && controlPoint->type == X3DFieldType::SFNode),
-            particles};
+            particles, std::all_of(n.fields().begin(), n.fields().end(), baseField)};
   }
 
   BoundsKind boundsKind(const X3DNode &n) {
@@ -230,19 +283,34 @@ private:
     return true;
   }
 
-  // Compute a node's local AABB in its own frame (post-order build). Every node
-  // gets a local_ entry — including geometry leaves (Box/IFS/...), reached as graph
-  // children via the Shape's "geometry" SFNode field — so a later change to a leaf
-  // is found by propagate. A node's bounds = its own geometry (non-empty only if it
-  // is a geometry node) unioned with its children (child-Transform frames mapped in
-  // via their local matrix). An author bbox overrides (children still get computed
-  // for their own entries, but are not unioned into this node).
-  Aabb compute(const X3DNode *n, const TransformSystem &ts) {
-    // Local bounds are path-independent; memoize shared nodes to avoid O(paths) work.
-    if (auto it = local_.find(n); it != local_.end()) return it->second;
-    // The memo contains only completed nodes. An in-progress node marks a cycle;
-    // contribute no geometry on re-entry.
-    if (!computing_.insert(n).second) return kCycleEmpty;
+  void buildLocal(const X3DNode *n, const TransformSystem &ts) {
+    Entry &entry = local_.at(n);
+    if (entry.order != kUnvisited) {
+      if (entry.order == kInProgress) hasCycle_ = true;
+      return;
+    }
+    entry.order = kInProgress;
+    if (auto kids = children_.find(n); kids != children_.end())
+      for (const X3DNode *c : kids->second) buildLocal(c, ts);
+    entry.order = postorder_.size();
+    postorder_.push_back(n);
+    entry.kind = boundsKind(*n);
+    entry.baseLeaf = entry.kind.baseChildrenOnly && !children_.contains(n);
+    const auto kind = nodeKind(n);
+    entry.transform = kind & kKindTransform;
+    entry.geoFrame = kind & (kKindGeoLocation | kKindGeoTransform | kKindEspduTransform);
+    refresh(n, entry, ts, true);
+  }
+
+  void refresh(const X3DNode *n, Entry &entry, const TransformSystem &ts, bool fieldsChanged) {
+    if (entry.kind.author && authorBounds(n, entry.box)) return;
+    if (entry.kind.particles) {
+      entry.box = particleSource_ ? particleSource_(n) : Aabb{};
+      return;
+    }
+    if (entry.kind.geometry && fieldsChanged)
+      entry.geometry = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_);
+
     Aabb childUnion;
     auto it = children_.find(n);
     if (it != children_.end()) {
@@ -256,26 +324,21 @@ private:
           proxyOnly = proxy.get();
       }
       for (const X3DNode *c : it->second) {
-        Aabb cb = compute(c, ts); // post-order: child entry set first
-        if (c == proxyOnly) continue;
-        if (TransformSystem::isTransform(c)) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
+        const Entry &child = local_.at(c);
+        // A DFS back edge contributed an empty box during the initial build.
+        if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
+        Aabb cb = child.box;
+        if (child.transform) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
         childUnion.unionWith(cb);
       }
     }
-    Aabb a;
-    const auto kind = boundsKind(*n);
-    if (!kind.author || !authorBounds(n, a)) {
-      if (kind.particles) {
-        if (particleSource_) a = particleSource_(n); // the live particles only
-      } else {
-        if (kind.geometry)
-          a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_);
-        a.unionWith(childUnion);
-      }
-    }
-    local_[n] = a;
-    computing_.erase(n);   // finished: subsequent visits hit the local_ memo above
-    return a;
+    entry.box = entry.geometry;
+    entry.box.unionWith(childUnion);
+  }
+
+  static bool identical(const Aabb &a, const Aabb &b) {
+    return a.empty == b.empty && std::memcmp(&a.min, &b.min, sizeof(a.min)) == 0 &&
+           std::memcmp(&a.max, &b.max, sizeof(a.max)) == 0;
   }
 
   static bool equalish(const Aabb &a, const Aabb &b) {
@@ -287,14 +350,12 @@ private:
   }
 
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> parents_;
-  std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>> lifetime_;
   std::vector<std::weak_ptr<X3DNode>> roots_;
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> children_;
-  std::unordered_map<const X3DNode *, Aabb> local_;
+  std::unordered_map<const X3DNode *, Entry> local_;
+  std::vector<const X3DNode *> postorder_;
+  bool hasCycle_ = false;
   std::unordered_map<const std::type_info *, BoundsKind> boundsKinds_;
-  std::unordered_set<const X3DNode *> indexed_;   // subtrees already recursed (cycle/sharing guard)
-  std::unordered_set<const X3DNode *> computing_; // nodes in-progress in compute() (cycle break)
-  static inline const Aabb kCycleEmpty{};         // back-edge contribution on a cycle
   extract::FontMetrics fontMetrics_{};
   extract::FontShaper fontShaper_{};
   ParticleSource particleSource_;            // empty => heuristic Text bounds
