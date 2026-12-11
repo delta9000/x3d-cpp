@@ -33,7 +33,7 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 | `physics`, `examples-gate` | yes (on `physics` / `examples`) | yes | yes |
 | `examples-gl-pixels` (500-case GL pixel models) | no | yes | yes |
 | `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | yes | yes |
-| `cpp-san` (ASan + UBSan behavior suite) | no | yes | yes |
+| `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | yes | yes |
 | `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | yes | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | yes |
 
@@ -49,6 +49,19 @@ A new push to a pull request cancels that pull request's older run. Runs on
 `main`, nightly and dispatch runs are never cancelled, so every merge gets a
 sanitizer run. Run `mise run build-san` locally before pushing a change with
 memory-safety risk.
+
+`cpp-san` builds `x3d_sanitizer_tests` once (45-minute limit) and uploads the
+build tree without object files. The two `cpp-san-test` jobs download it and
+run CTest with a 30-minute limit each:
+
+| Shard | Tests |
+|---|---|
+| a | `-L san-shard-a`: `x3d_scene_suite`, with one worker per runner CPU |
+| b | `-L behavior -LE san-shard-a`: the rest of the behavior label |
+
+Sanitized builds leave `x3d_spec_models`, `x3d_spec_models_selfcheck`,
+`x3d_scene_relations` and `x3d_cli_test` out of the behavior label and do not
+register `x3d_scene_suite_mutation`; the unsanitized gates run all five.
 
 ## Generated bindings
 
@@ -120,8 +133,8 @@ registrations; it does not prove that an optional target is configured locally.
   `scripts/scene_suite.py` `check` and `mutate` and `scripts/scene_relations.py`
   `check` over `tests/scenes/`. CTest registers `x3d_scene_suite` and
   `x3d_scene_relations` under the `behavior` label and adds
-  `x3d_scene_suite_mutation` in unsanitized builds. The `cpp-san` job runs
-  `x3d_scene_suite` with one worker per runner CPU.
+  `x3d_scene_suite_mutation` in unsanitized builds. Sanitized builds keep
+  only `x3d_scene_suite` in the label (see [GitHub jobs](#github-jobs)).
 - `check` fails on an assertion that does not hold, a rejected ROUTE, a
   recorded baseline that moved, and a `finding`-marked assertion that holds.
 - `mutate` fails on a scene whose assertions all hold when the scene is broken.
