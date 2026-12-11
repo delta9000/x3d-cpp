@@ -2,7 +2,7 @@
 title: Browser viewer and WebGPU renderer
 summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the three.js viewer, the WebGPU renderer and how the pixel models check it.
 tags: [reference, examples, rendering, wasm, c-api]
-updated: 2026-12-10
+updated: 2026-12-11
 related:
   - index.md
   - cpu-raster.md
@@ -126,13 +126,16 @@ volumes read it. The option `samples: 4` turns on 4x multisampling as
 `x3d_cpu_raster --samples 4` does: `colorView` and `depthView` are then 4x
 multisampled and the frame resolves into `resolveView`. The GPU's standard
 sample positions, its 1/16 pixel vertex snapping and its top-left rule are the
-ones the CPU rasterizer uses, so edges match sample for sample. The shaders evaluate the clauses as
+ones the CPU rasterizer uses. For 8-bit unorm readback, `renderToPixels`
+averages the four stored colour samples and rounds half steps up. The shaders evaluate the clauses as
 [`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
 written without a transfer function and clamped at 1.
 
 | Feature | Drawn as cpu_raster draws it | Not drawn |
 |---|---|---|
-| Geometry | Triangle meshes; indexed lines (DDA, 1 pixel, LineProperties `linetype` 1 to 5 carried along each chain of segments) and points (1 pixel), lit when they carry normals | Line width, point size above 1 pixel, point sprites, textures on lines and points, particles, skinned and morphed meshes |
+| Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. | Texture-coordinate streams on lines and non-sprite points, skinned and morphed meshes |
+| Point sprites | A 2D colour texture covers the square footprint of a point with non-default size or attenuation. The shader samples at pixel centres and applies the material’s alpha mode. | Point-sprite TextureTransform and exact sprite selection (the C ABI omits the sprite flag and supplies an identity transform for PointSet textures) |
+| Particle systems | Each layer expands the live particles with the camera’s world right and up axes. Blended systems sort by the eye depth of their local origin. | |
 | Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with alpha: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | Author shader programs |
 | Textures | Every material slot, sampled texel-exact (wrap, border, filters, mipmaps, anisotropy); PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, 3D textures, TextureProjector and TextureProjectorParallel (first 4) | GeneratedCubeMapTexture, RenderedTexture, ImageCubeMapTexture urls |
 | Lights and fog | Directional, point and spot lights in scope (first 8), the headlight, Fog, LocalFog, FogCoordinate, ClipPlane | Shadows, EnvironmentLight |
@@ -182,8 +185,10 @@ SwiftShader; no hardware adapter has been checked.
 
 `python3 examples/web/webgpu/suite_diff.py tests/scenes OUT build-cpuraster/examples/cpu_raster/x3d_cpu_raster [4]`
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
-96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. On 2026-12-10, of
-523 scenes, 501 were identical at 1 sample and 498 at 4 samples; 20 and 23
-differed only at silhouette and colour edges (under 1 % of pixels). The other two, `NURBS/contour-2d.x3d` and
-`NURBS/nurbs-trimmed-surface.x3d`, draw coplanar surfaces, whose visible
-order is undefined in both renderers.
+96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. For particle
+scenes it uses frame zero of `x3d_cpu_raster --animate`, which runs the particle
+simulator. On 2026-12-11, 486 of 523 scenes were byte-identical at 1 sample
+and 485 at 4 samples. Including differences of up to two colour steps, the
+counts were 502 and 499. At both settings, two scenes exceeded that tolerance
+on at least 1 % of pixels. They draw coplanar surfaces in
+`NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`.
