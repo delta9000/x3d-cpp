@@ -39,46 +39,29 @@ constexpr const char *kStashSaiKey = "sai";  // global-stash slot: SaiContext*
 // global-stash slot: field-type name -> prototype (FieldTypesPrelude.hpp)
 constexpr const char *kStashProtosKey = "fieldProtos";
 constexpr const char *kOutputOnlyKey = "\xff" "x3dOutputOnly";
+constexpr const char *kAssignedKey = "\xff" "x3dAssignedKey";
 
 std::string outputOnlyValueKey(const std::string &name) {
   return "\xff" "x3dOutputOnly:" + name;
 }
 
-std::string outputOnlyAssignedKey(const std::string &name) {
-  return outputOnlyValueKey(name) + ":assigned";
-}
-
 duk_ret_t outputOnlyGet(duk_context *ctx) {
+  duk_push_this(ctx);
   duk_push_current_function(ctx);
   duk_get_prop_string(ctx, -1, kOutputOnlyKey);
-  const char *keyString = duk_get_string(ctx, -1);
-  std::string key = keyString ? keyString : "";
-  duk_pop_2(ctx);
-  duk_push_this(ctx);
-  if (!key.empty())
-    duk_get_prop_string(ctx, -1, key.c_str());
-  else
-    duk_push_undefined(ctx);
+  duk_get_prop(ctx, -3);
   return 1;
 }
 
 duk_ret_t outputOnlySet(duk_context *ctx) {
+  duk_push_this(ctx);
   duk_push_current_function(ctx);
   duk_get_prop_string(ctx, -1, kOutputOnlyKey);
-  const char *keyString = duk_get_string(ctx, -1);
-  if (!keyString) {
-    duk_pop_2(ctx);
-    return 0;
-  }
-  std::string key = keyString;
-  std::string assignedKey = key + ":assigned";
-  duk_pop_2(ctx);
-
-  duk_push_this(ctx);
   duk_dup(ctx, 0);
-  duk_put_prop_string(ctx, -2, key.c_str());
+  duk_put_prop(ctx, -4);
+  duk_get_prop_string(ctx, -1, kAssignedKey);
   duk_push_true(ctx);
-  duk_put_prop_string(ctx, -2, assignedKey.c_str());
+  duk_put_prop(ctx, -4);
   return 0;
 }
 
@@ -313,28 +296,31 @@ void putNumberProp(duk_context *ctx, const char *name, double v) {
 
 double getNumberProp(duk_context *ctx, duk_idx_t objIdx, const char *name) {
   duk_get_prop_string(ctx, objIdx, name);
-  double v = duk_is_number(ctx, -1) ? duk_get_number(ctx, -1) : 0.0;
+  const double v = duk_get_number_default(ctx, -1, 0.0);
   duk_pop(ctx);
   return v;
 }
 
-// Give the object on top of the stack the prototype of field type `type`
-// (methods and index accessors from FieldTypesPrelude.hpp). The table lives in
-// the global stash, so a script that overwrites the global constructor cannot
-// change what pushed values get. A no-op when the prelude is not installed.
-void adopt(duk_context *c, const char *type) {
+// Look up the prototype in the prelude's private table, independent of the
+// script's global constructor. Leave it on the stack if it exists.
+bool pushFieldPrototype(duk_context *c, const char *type) {
   duk_push_global_stash(c);
   duk_get_prop_string(c, -1, kStashProtosKey);
   if (duk_is_object(c, -1)) {
     duk_get_prop_string(c, -1, type);
     if (duk_is_object(c, -1)) {
-      duk_set_prototype(c, -4);
-      duk_pop_2(c);
-      return;
+      duk_replace(c, -3);
+      duk_pop(c);
+      return true;
     }
     duk_pop(c);
   }
   duk_pop_2(c);
+  return false;
+}
+
+void adopt(duk_context *c, const char *type) {
+  if (pushFieldPrototype(c, type)) duk_set_prototype(c, -2);
 }
 
 // Single-SF pushers (used directly and as MF element pushers).
@@ -347,9 +333,12 @@ void pushSFVec2d(duk_context *c, const SFVec2d &v) {
   duk_push_object(c); putNumberProp(c, "x", v.x); putNumberProp(c, "y", v.y);
   adopt(c, "SFVec2d");
 }
-void pushSFVec3f(duk_context *c, const SFVec3f &v) {
+void pushSFVec3fObject(duk_context *c, const SFVec3f &v) {
   duk_push_object(c); putNumberProp(c, "x", v.x); putNumberProp(c, "y", v.y);
   putNumberProp(c, "z", v.z);
+}
+void pushSFVec3f(duk_context *c, const SFVec3f &v) {
+  pushSFVec3fObject(c, v);
   adopt(c, "SFVec3f");
 }
 void pushSFVec3d(duk_context *c, const SFVec3d &v) {
@@ -440,6 +429,22 @@ void pushMF(duk_context *c, const Vec &v, PushElem pushElem) {
   }
 }
 
+void pushMFVec3f(duk_context *c, const MFVec3f &points) {
+  if (points.empty() || !pushFieldPrototype(c, "SFVec3f")) {
+    pushMF(c, points, pushSFVec3f);
+    return;
+  }
+  // All elements use the same prototype. Keep it on the stack for the loop
+  // and attach it after writing the components, as for a standalone SFVec3f.
+  const duk_idx_t prototype = duk_get_top_index(c);
+  pushMF(c, points, [prototype](duk_context *ctx, const SFVec3f &v) {
+    pushSFVec3fObject(ctx, v);
+    duk_dup(ctx, prototype);
+    duk_set_prototype(ctx, -2);
+  });
+  duk_remove(c, prototype);
+}
+
 template <typename Vec, typename ToElem>
 Vec toMF(duk_context *c, duk_idx_t arrIdx, ToElem toElem) {
   Vec out;
@@ -459,6 +464,29 @@ Vec toMF(duk_context *c, duk_idx_t arrIdx, ToElem toElem) {
     duk_pop(c);
   }
   return out;
+}
+
+MFVec3f toMFVec3f(duk_context *c, duk_idx_t i) {
+  const duk_idx_t array = duk_normalize_index(c, i);
+  // Reuse the interned component names for the entire array. Ordinary
+  // property reads still honor getters and proxies on script-supplied values.
+  duk_push_literal(c, "x");
+  duk_push_literal(c, "y");
+  duk_push_literal(c, "z");
+  const duk_idx_t x = duk_get_top(c) - 3;
+  auto points = toMF<MFVec3f>(c, array, [x](duk_context *ctx, duk_idx_t element) {
+    element = duk_normalize_index(ctx, element);
+    auto component = [&](duk_idx_t key) {
+      duk_dup(ctx, key);
+      duk_get_prop(ctx, element);
+      const auto value = static_cast<float>(duk_get_number_default(ctx, -1, 0.0));
+      duk_pop(ctx);
+      return value;
+    };
+    return SFVec3f{component(x), component(x + 1), component(x + 2)};
+  });
+  duk_pop_3(c);
+  return points;
 }
 
 // SFMatrix <-> JS: a flat row-major array of N*N numbers (19777-1 ECMAScript).
@@ -657,8 +685,9 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType
       pushMF(ctx, d, pushSFVec2d); return;
     }
     case X3DFieldType::MFVec3f: {
-      MFVec3f d = has ? std::any_cast<MFVec3f>(v) : MFVec3f{};
-      pushMF(ctx, d, pushSFVec3f); return;
+      if (has) pushMFVec3f(ctx, std::any_cast<const MFVec3f &>(v));
+      else duk_push_array(ctx);
+      return;
     }
     case X3DFieldType::MFVec3d: {
       MFVec3d d = has ? std::any_cast<MFVec3d>(v) : MFVec3d{};
@@ -812,7 +841,7 @@ std::any ecmascript::toValue(duk_context *ctx, duk_idx_t i, X3DFieldType type) {
     case X3DFieldType::MFVec2d:
       return toMF<MFVec2d>(ctx, i, toSFVec2d);
     case X3DFieldType::MFVec3f:
-      return toMF<MFVec3f>(ctx, i, toSFVec3f);
+      return toMFVec3f(ctx, i);
     case X3DFieldType::MFVec3d:
       return toMF<MFVec3d>(ctx, i, toSFVec3d);
     case X3DFieldType::MFVec4f:
@@ -1329,7 +1358,14 @@ struct Entry {
   // An unassigned outputOnly global emits only when it differs from this
   // (an in-place change), so a fresh program does not re-send its defaults
   // over values an earlier program emitted.
-  std::unordered_map<std::string, std::any> lastOutput;
+  struct OutputState {
+    explicit OutputState(const std::string &name)
+        : assignedKey(outputOnlyValueKey(name) + ":assigned") {}
+
+    std::string assignedKey;
+    std::any lastValue;
+  };
+  std::unordered_map<std::string, OutputState> outputs;
 };
 
 } // namespace ecmascript
@@ -1460,6 +1496,7 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       for (const FieldInfo &info : sai.context().authorFields().authorFields(scriptNode)) {
         if (info.access != AccessType::OutputOnly) continue;
         const std::string valueKey = outputOnlyValueKey(info.x3dName);
+        const auto &output = entry.outputs.try_emplace(info.x3dName, info.x3dName).first->second;
         duk_push_string(c, info.x3dName.c_str());
         duk_push_c_function(c, outputOnlyGet, 0);
         duk_push_string(c, valueKey.c_str());
@@ -1467,6 +1504,8 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
         duk_push_c_function(c, outputOnlySet, 1);
         duk_push_string(c, valueKey.c_str());
         duk_put_prop_string(c, -2, kOutputOnlyKey);
+        duk_push_string(c, output.assignedKey.c_str());
+        duk_put_prop_string(c, -2, kAssignedKey);
         duk_def_prop(c, -4,
                      DUK_DEFPROP_HAVE_GETTER | DUK_DEFPROP_HAVE_SETTER |
                          DUK_DEFPROP_SET_ENUMERABLE |
@@ -1645,10 +1684,14 @@ void readbackAuthorGlobals(Entry &e) {
     // Read the global and convert it under protection: the value may be an
     // accessor, carry a toJSON, or be a Proxy, and any of those can throw. A
     // throw drops this field's event for this callback (logged), nothing else.
-    std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
-    // Never emitted / declared without a value: compare with the type default
-    // the global was seeded with.
-    if (!prev.has_value()) prev = fieldTypeDefault(info.type);
+    Entry::OutputState *output = nullptr;
+    std::any prev;
+    if (info.access == AccessType::OutputOnly) {
+      output = &e.outputs.try_emplace(info.x3dName, info.x3dName).first->second;
+    } else {
+      prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
+      if (!prev.has_value()) prev = fieldTypeDefault(info.type);
+    }
     std::any value;
     protectedRun(ctx, "readback of '" + info.x3dName + "'",
                  [&](duk_context *c) {
@@ -1659,12 +1702,9 @@ void readbackAuthorGlobals(Entry &e) {
       // The flag is cleared only once the value has been read and converted:
       // a throw there leaves the assignment pending for the next readback.
       bool assigned = false;
-      const std::string assignedKey =
-          info.access == AccessType::OutputOnly ? outputOnlyAssignedKey(info.x3dName)
-                                                : std::string();
-      if (info.access == AccessType::OutputOnly) {
+      if (output) {
         duk_push_global_object(c);
-        duk_get_prop_string(c, -1, assignedKey.c_str());
+        duk_get_prop_string(c, -1, output->assignedKey.c_str());
         if (duk_is_boolean(c, -1))
           assigned = duk_get_boolean(c, -1) != 0;
         duk_pop_2(c);
@@ -1673,7 +1713,7 @@ void readbackAuthorGlobals(Entry &e) {
         if (!assigned) return;
         duk_push_global_object(c);
         duk_push_false(c);
-        duk_put_prop_string(c, -2, assignedKey.c_str());
+        duk_put_prop_string(c, -2, output->assignedKey.c_str());
         duk_pop(c);
       };
       duk_get_global_string(c, info.x3dName.c_str());
@@ -1689,14 +1729,16 @@ void readbackAuthorGlobals(Entry &e) {
       // every node as {} and NaN/Infinity as null.
       std::any current = toValue(c, -1, info.type);
       clearAssigned();
-      if (info.access == AccessType::OutputOnly) {
+      if (output) {
         if (!current.has_value()) return;
-        auto last = e.lastOutput.find(info.x3dName);
-        const std::any before =
-            last != e.lastOutput.end() ? last->second : fieldTypeDefault(info.type);
-        if (!assigned && sameFieldValue(info.type, current, before)) return;
-        e.lastOutput[info.x3dName] = current;
-      } else if (!assigned && prev.has_value() &&
+        if (!assigned) {
+          const bool unchanged = output->lastValue.has_value()
+              ? sameFieldValue(info.type, current, output->lastValue)
+              : sameFieldValue(info.type, current, fieldTypeDefault(info.type));
+          if (unchanged) return;
+        }
+        output->lastValue = current;
+      } else if (prev.has_value() &&
                  (!current.has_value() || sameFieldValue(info.type, current, prev))) {
         return;
       }
@@ -1705,9 +1747,9 @@ void readbackAuthorGlobals(Entry &e) {
     if (!value.has_value()) continue;
     // Output-only readback is published by the cascade when it admits the
     // event. The JS global already holds the script's own assigned value.
-    if (info.access != AccessType::OutputOnly)
+    if (!output)
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
-    e.sai->setField(e.node, info.x3dName, value);
+    e.sai->setField(e.node, info.x3dName, std::move(value));
   }
 }
 
