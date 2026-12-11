@@ -320,6 +320,9 @@ void tessellateCone(MeshData &m, float bottomRadius, float height, int slices,
 void tessellateCylinder(MeshData &m, float radius, float height, int slices,
                         bool side, bool top, bool bottom);
 
+void smoothHeightGrid(MeshData &m, int xDim, int zDim, float creaseAngle,
+                      bool reverseWinding);
+
 // lattice-grid emitter. Shared by ElevationGrid and GeoElevationGrid.
 //
 // A height grid is a regular xDim x zDim lattice of vertices; cell (i,j) is
@@ -419,7 +422,7 @@ inline void emitHeightGrid(MeshData &m, int xDim, int zDim, PosFn pos,
   // (§13.3.4, §11.3.2).
   const bool perVertexNormals = !attrs || attrs->normalPerVertex;
   if (!authoredNormal && perVertexNormals && creaseAngle > 0.0f)
-    creaseSmoothNormals(m, m.latticeIndex, creaseAngle);
+    smoothHeightGrid(m, xDim, zDim, creaseAngle, reverseWinding);
   m.hasNormals = !m.normals.empty();
   m.hasColors = !m.colors.empty();
 }

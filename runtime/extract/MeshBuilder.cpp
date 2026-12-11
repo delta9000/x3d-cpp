@@ -266,6 +266,55 @@ void creaseSmoothNormals(MeshData &m,
   m.normals.swap(out);
 }
 
+void smoothHeightGrid(MeshData &m, int xDim, int zDim, float creaseAngle,
+                      bool reverseWinding) {
+  const std::size_t stride = static_cast<std::size_t>(xDim - 1) * 6;
+  if (m.normals.size() != stride * (zDim - 1)) {
+    // A grid appended to an existing mesh can share its lattice indices.
+    creaseSmoothNormals(m, m.latticeIndex, creaseAngle);
+    return;
+  }
+  const float threshold = std::cos(std::min(creaseAngle, 3.14159265358979323846f)) - 1e-6f;
+  const int second = reverseWinding ? 2 : 1;
+  const int third = reverseWinding ? 1 : 2;
+  for (int j = 0; j < zDim; ++j) {
+    for (int i = 0; i < xDim; ++i) {
+      // Incident corners in triangle emission order. In the four cells
+      // around (i,j) this vertex is respectively v11, v01, v10 and v00.
+      const std::size_t cell = j * stride + static_cast<std::size_t>(i) * 6;
+      std::array<std::size_t, 6> corners;
+      int count = 0;
+      if (j > 0 && i > 0) {
+        corners[count++] = cell - stride - 6 + second;
+        corners[count++] = cell - stride - 6 + 3 + third;
+      }
+      if (j > 0 && i + 1 < xDim)
+        corners[count++] = cell - stride + 3 + second;
+      if (j + 1 < zDim && i > 0)
+        corners[count++] = cell - 6 + third;
+      if (j + 1 < zDim && i + 1 < xDim) {
+        corners[count++] = cell;
+        corners[count++] = cell + 3;
+      }
+
+      // Each expanded corner belongs to just this vertex. Keep its original
+      // normal for the crease tests, then write the results in place.
+      std::array<SFVec3f, 6> flat;
+      for (int k = 0; k < count; ++k)
+        flat[k] = m.normals[corners[k]];
+      for (int k = 0; k < count; ++k) {
+        SFVec3f sum{};
+        for (int n = 0; n < count; ++n)
+          if (vec3::dot(flat[k], flat[n]) >= threshold)
+            sum = vec3::add(sum, flat[n]);
+        const float len = vec3::length(sum);
+        if (len > 1e-12f)
+          m.normals[corners[k]] = {sum.x / len, sum.y / len, sum.z / len};
+      }
+    }
+  }
+}
+
 void generateDefaultTexCoords(MeshData &m) {
   if (m.positions.empty())
     return;
@@ -786,6 +835,14 @@ SFVec3f rotateAxisAngle(const SFVec3f &v, const SFVec3f &axis, float angle) {
                  v.z * c + kxv.z * s + k.z * kdv * (1.0f - c)};
 }
 
+// Both lattice emitters expand each triangle into three parallel corners.
+static void reserveLatticeCorners(MeshData &m, std::size_t count) {
+  m.positions.reserve(m.positions.size() + count);
+  m.normals.reserve(m.normals.size() + count);
+  m.indices.reserve(m.indices.size() + count);
+  m.latticeIndex.reserve(m.latticeIndex.size() + count);
+}
+
 void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
                          const std::vector<SFVec3f> &spine,
                          const std::vector<SFRotation> &orientation,
@@ -1044,6 +1101,26 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
                    (crossSection[k].y - csLo.y) * invCs};
   };
 
+  const int capCount = csClosed ? nc - 1 : nc; // skip duplicate closing vertex.
+  std::vector<std::array<int, 3>> capTriangles;
+  if (!convex && capCount >= 3) {
+    std::vector<SFVec3f> capPoints;
+    capPoints.reserve(capCount);
+    for (int k = 0; k < capCount; ++k)
+      capPoints.push_back({crossSection[k].x, 0, crossSection[k].y});
+    // §13.3.5.6 / §11.2.3: a concave cap still covers only its polygon.
+    capTriangles = earClipPolygon(capPoints);
+  } else {
+    for (int k = 1; k + 1 < capCount; ++k)
+      capTriangles.push_back({0, k, k + 1});
+  }
+
+  const std::size_t sideCorners = static_cast<std::size_t>(ns - 1) * (nc - 1) * 6;
+  const std::size_t corners = sideCorners + capTriangles.size() * 3 * (beginCap + endCap);
+  reserveLatticeCorners(m, corners);
+  if (genTexCoords)
+    m.texcoords.reserve(m.texcoords.size() + corners);
+
   const auto lid = [&](int i, int k) {
     return static_cast<std::uint32_t>(i * nc + k);
   };
@@ -1052,11 +1129,9 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   // UV (ua,ub,uc) parallel to positions. As for the other generated geometry,
   // ccw=FALSE keeps the vertex order (MeshData::ccw tells the renderer which
   // winding is front) and reverses the generated normal (§13.3.5).
-  const auto emit = [&](int ia, int ka, int ib, int kb, int ic, int kc,
-                        SFVec2f ua, SFVec2f ub, SFVec2f uc) {
-    const SFVec3f a = verts[lid(ia, ka)], b = verts[lid(ib, kb)],
-                  c = verts[lid(ic, kc)];
-    const std::uint32_t la = lid(ia, ka), lb = lid(ib, kb), lc = lid(ic, kc);
+  const auto emit = [&](std::uint32_t la, std::uint32_t lb, std::uint32_t lc,
+                        const SFVec3d &area, SFVec2f ua, SFVec2f ub, SFVec2f uc) {
+    const SFVec3f &a = verts[la], &b = verts[lb], &c = verts[lc];
     auto base = static_cast<std::uint32_t>(m.positions.size());
     m.positions.push_back(a);
     m.positions.push_back(b);
@@ -1067,15 +1142,15 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
     m.latticeIndex.push_back(la);
     m.latticeIndex.push_back(lb);
     m.latticeIndex.push_back(lc);
-    SFVec3f n = faceNormal(a, b, c);
-    // A triangle on (nearly) collinear corners covers nothing; float rounding
-    // must not give it a direction that crease smoothing would then average.
-    const auto area = triangleAreaVector(a, b, c);
+    // The side split already computed this triangle's area vector. Its
+    // magnitude serves both the normal and the near-collinearity test.
+    const double len = std::hypot(area.x, area.y, area.z);
     const double edge = std::max({double(vec3::length(vec3::sub(b, a))),
                                   double(vec3::length(vec3::sub(c, b))),
                                   double(vec3::length(vec3::sub(a, c)))});
-    if (std::hypot(area.x, area.y, area.z) <= 1e-6 * edge * edge)
-      n = SFVec3f{0.0f, 0.0f, 0.0f};
+    const bool degenerate = len == 0 || len <= 1e-6 * edge * edge;
+    SFVec3f n = degenerate ? SFVec3f{} : SFVec3f{float(area.x / len), float(area.y / len),
+                                                  float(area.z / len)};
     if (!ccw)
       n = SFVec3f{-n.x, -n.y, -n.z};
     m.normals.push_back(n);
@@ -1101,8 +1176,9 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   };
   for (int i = 0; i + 1 < ns; ++i)
     for (int k = 0; k + 1 < nc; ++k) {
-      const SFVec3f a = verts[lid(i, k)], b = verts[lid(i, k + 1)],
-                    c = verts[lid(i + 1, k + 1)], d = verts[lid(i + 1, k)];
+      const auto la = lid(i, k), lb = lid(i, k + 1);
+      const auto lc = lid(i + 1, k + 1), ld = lid(i + 1, k);
+      const SFVec3f &a = verts[la], &b = verts[lb], &c = verts[lc], &d = verts[ld];
       const SFVec3d abc = triangleAreaVector(a, b, c),
                     acd = triangleAreaVector(a, c, d),
                     abd = triangleAreaVector(a, b, d),
@@ -1111,14 +1187,14 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
       const double first = std::min(along(abc, quad), along(acd, quad));
       const double second = std::min(along(abd, quad), along(bcd, quad));
       if (first >= second) {
-        emit(i, k, i, k + 1, i + 1, k + 1, sideUv(i, k), sideUv(i, k + 1),
+        emit(la, lb, lc, abc, sideUv(i, k), sideUv(i, k + 1),
              sideUv(i + 1, k + 1));
-        emit(i, k, i + 1, k + 1, i + 1, k, sideUv(i, k), sideUv(i + 1, k + 1),
+        emit(la, lc, ld, acd, sideUv(i, k), sideUv(i + 1, k + 1),
              sideUv(i + 1, k));
       } else {
-        emit(i, k, i, k + 1, i + 1, k, sideUv(i, k), sideUv(i, k + 1),
+        emit(la, lb, ld, abd, sideUv(i, k), sideUv(i, k + 1),
              sideUv(i + 1, k));
-        emit(i, k + 1, i + 1, k + 1, i + 1, k, sideUv(i, k + 1),
+        emit(lb, lc, ld, bcd, sideUv(i, k + 1),
              sideUv(i + 1, k + 1), sideUv(i + 1, k));
       }
     }
@@ -1129,31 +1205,18 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   // flips the normal in emit(). beginCap uses reversed order so its outward face opposes
   // endCap. Cap UVs use the cross-section's own 2D coords normalized to the
   // bbox.
-  const int capCount = csClosed ? nc - 1 : nc; // skip duplicate closing vertex.
-  std::vector<std::array<int, 3>> capTriangles;
-  if (!convex && capCount >= 3) {
-    std::vector<SFVec3f> capPoints;
-    capPoints.reserve(capCount);
-    for (int k = 0; k < capCount; ++k)
-      capPoints.push_back({crossSection[k].x, 0, crossSection[k].y});
-    // §13.3.5.6 / §11.2.3: a concave cap still covers only its polygon.
-    capTriangles = earClipPolygon(capPoints);
-  } else {
-    for (int k = 1; k + 1 < capCount; ++k)
-      capTriangles.push_back({0, k, k + 1});
-  }
-  if (beginCap && capCount >= 3) {
+  const auto emitCap = [&](int section, int a, int b, int c) {
+    const auto la = lid(section, a), lb = lid(section, b), lc = lid(section, c);
+    emit(la, lb, lc, triangleAreaVector(verts[la], verts[lb], verts[lc]),
+         capUv(a), capUv(b), capUv(c));
+  };
+  if (beginCap)
     for (const auto &tri : capTriangles)
-      emit(0, tri[0], 0, tri[2], 0, tri[1], capUv(tri[0]), capUv(tri[2]),
-           capUv(tri[1]));
-  }
+      emitCap(0, tri[0], tri[2], tri[1]);
   const std::size_t endCapStart = m.normals.size();
-  if (endCap && capCount >= 3) {
-    const int last = ns - 1;
+  if (endCap)
     for (const auto &tri : capTriangles)
-      emit(last, tri[0], last, tri[1], last, tri[2], capUv(tri[0]),
-           capUv(tri[1]), capUv(tri[2]));
-  }
+      emitCap(ns - 1, tri[0], tri[1], tri[2]);
 
   // creaseAngle smoothing over the sides (§11.2.3): faces sharing a vertex
   // position are adjacent, so the seam of a closed crossSection or spine is
@@ -1162,10 +1225,10 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   // creaseAngle==0 => flat output.
   if (creaseAngle > 0.0f) {
     const std::size_t n = m.normals.size();
-    const std::size_t sideCorners =
-        static_cast<std::size_t>(ns - 1) * static_cast<std::size_t>(nc - 1) * 6;
     std::vector<std::uint32_t> key(n), face(n / 3);
     std::map<std::array<float, 3>, std::uint32_t> byPosition;
+    constexpr auto unassigned = std::numeric_limits<std::uint32_t>::max();
+    std::vector<std::uint32_t> vertexKey(verts.size(), unassigned);
     auto next = static_cast<std::uint32_t>(0);
     for (std::size_t c = 0; c < n; ++c) {
       const bool side = c >= firstCorner && c < firstCorner + sideCorners;
@@ -1174,15 +1237,18 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
         continue;
       }
       // The last vertex of a closed crossSection is its first.
-      const std::uint32_t la = m.latticeIndex[c];
-      std::uint32_t k = la % static_cast<std::uint32_t>(nc);
-      if (csClosed && k == static_cast<std::uint32_t>(nc - 1))
-        k = 0;
-      const SFVec3f &p = verts[la - la % static_cast<std::uint32_t>(nc) + k];
-      const auto [it, added] = byPosition.try_emplace({p.x, p.y, p.z}, next);
-      if (added)
-        ++next;
-      key[c] = it->second;
+      auto la = m.latticeIndex[c];
+      if (csClosed && la % nc == static_cast<std::uint32_t>(nc - 1))
+        la -= nc - 1;
+      auto &id = vertexKey[la];
+      if (id == unassigned) {
+        const SFVec3f &p = verts[la];
+        const auto [it, added] = byPosition.try_emplace({p.x, p.y, p.z}, next);
+        if (added)
+          ++next;
+        id = it->second;
+      }
+      key[c] = id;
     }
     for (std::size_t t = 0; t < n / 3; ++t) {
       const std::size_t c = t * 3;
@@ -2180,6 +2246,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     if (xd >= 2 && zd >= 2 &&
         static_cast<std::size_t>(xd) * static_cast<std::size_t>(zd) <=
             h.size()) {
+      // Inferred dimensions also have to fit the expansion budget.
+      if (static_cast<std::size_t>(xd - 1) > opt.maxMeshVertices / 6 / (zd - 1)) {
+        MeshData dropped;
+        dropped.droppedForSize = true;
+        return dropped;
+      }
       // Lattice-index-retaining emission. Synthesize each lattice vertex
       // (col=i, row=j) from height + spacing; the shared emitter records the
       // (row*xDim+col) source id per expanded corner (for crease-angle smoothing).
@@ -2188,6 +2260,10 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       // resolve authored color/normal + colorPerVertex/normalPerVertex
       // (ElevationGrid is a grid node, not composed: no *Index fields).
       const AttrResolvers attrs = buildAttrs(*geom);
+      const std::size_t corners = static_cast<std::size_t>(xd - 1) * (zd - 1) * 6;
+      reserveLatticeCorners(mesh, corners);
+      if (attrs.hasColor)
+        mesh.colors.reserve(corners);
       emitHeightGrid(
           mesh, xd, zd,
           [&](int i, int j) {
