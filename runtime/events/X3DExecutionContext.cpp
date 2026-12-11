@@ -46,6 +46,8 @@
 #include <cmath>
 #include <limits>
 #include <iterator>
+#include <memory_resource>
+#include <typeinfo>
 #include <unordered_map>
 
 namespace x3d::runtime {
@@ -74,6 +76,12 @@ std::string viewpointFragment(std::string_view url) {
 }
 
 } // namespace
+
+struct X3DExecutionContext::InitialTree {
+  bool spatialForest = true;
+  std::vector<SceneTreeEntry> placements;
+  std::optional<Scene> bindingRoots;
+};
 
 const char * fieldWriteResultName(FieldWriteResult r) {
   switch (r) {
@@ -181,10 +189,12 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   cascade_.removed_.clear();
-  captureSceneNodes(scene, /*initialize=*/true);
+  InitialTree tree;
+  captureSceneNodes(scene, &tree);
   indexProtoInterfaces(scene);
-  transforms_.buildIndex(scene);
-  bounds_.buildBounds(scene, transforms_);
+  const auto *placements = tree.placements.empty() ? nullptr : &tree.placements;
+  transforms_.buildInitialIndex(scene, placements);
+  bounds_.buildInitialBounds(scene, transforms_, placements);
   layersValid_ = false;
   bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
                              [this] { return activeLayer(); });
@@ -195,7 +205,7 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
       });
   const auto name = viewpointFragment(worldUrl);
   const auto initialViewpoint = name.empty() ? nullptr : scene.resolve(name);
-  bindings_.enrollScene(scene,
+  bindings_.enrollScene(tree.bindingRoots && !initialViewpoint ? *tree.bindingRoots : scene,
       [this](X3DNode *n, const std::string &f, std::any v) {
         if (f != "isBound") {
           postPhysicalEvent(n, f, std::move(v));
@@ -2147,39 +2157,128 @@ void X3DExecutionContext::rebuildStaticMembership(const std::unordered_set<const
   for (const auto *node : nodes) freezeStaticChildren(node, cascade_.frozen_);
 }
 
+namespace {
+// Generated slots provide a borrowed view. Only synthesized slots need a
+// FieldRef to own a boxed value while the child is visited.
+template<class T, class Visit>
+void visitFieldValue(const X3DNode &node, const FieldInfo &field, Visit &&visit) {
+  if (field.view) {
+    if (const T *value = fieldPtr<T>(node, field)) visit(*value);
+  } else if (const FieldRef<T> value(node, field); value) {
+    visit(*value);
+  }
+}
+
+// Identity conversions only mark authored scalar fields. Read child slots in
+// the same field-table pass; extensions without a borrowed view still use get.
+template<class Visit>
+void visitUnitlessFields(Scene &scene, const SFNode &node, Visit &&visit) {
+  for (const auto &field : node->fields()) {
+    if (field.type == X3DFieldType::SFNode) {
+      visitFieldValue<SFNode>(*node, field, [&](const SFNode &child) {
+        if (child) visit(field, child);
+      });
+    } else if (field.type == X3DFieldType::MFNode) {
+      visitFieldValue<MFNode>(*node, field, [&](const MFNode &children) {
+        for (const auto &child : children)
+          if (child) visit(field, child);
+      });
+    } else if (field.get && field.set && scene.authoredScalarFields.contains(node, field.x3dName)) {
+      scene.normalizedUnitFields.record(node, field.x3dName);
+    }
+  }
+}
+
+bool hasImplicitUnits(const Scene &scene) {
+  return scene.sourceUnits.empty() && scene.unitFieldSources.empty() &&
+         scene.expandedInlineScenes.empty();
+}
+} // namespace
+
+void X3DExecutionContext::normalizeBridgeUnits(Scene &scene) {
+  if (!hasImplicitUnits(scene)) {
+    normalizeRuntimeUnits(scene);
+    return;
+  }
+  // buildFrom also accepts a directly edited graph. Inspect its current roots
+  // and fields, including nodes outside this context's previous membership.
+  std::pmr::monotonic_buffer_resource arena;
+  std::pmr::unordered_set<const X3DNode *> seen(&arena);
+  seen.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
+  const auto walk = [&](auto &self, const SFNode &node, std::size_t depth) -> void {
+    if (!node || depth >= kMaxNestingDepth || !seen.insert(node.get()).second) return;
+    visitUnitlessFields(scene, node, [&](const FieldInfo &, const SFNode &child) {
+      self(self, child, depth + 1);
+    });
+  };
+  for (const auto &root : scene.rootNodes) walk(walk, root, 0);
+  for (const auto &peer : scene.protoPeerNodes) walk(walk, peer, 0);
+}
+
 // Capture a DAG with implicit (identity) units. A visited node without a completed
 // reference is an ancestor on the current path. On a back-edge or depth limit,
 // let the iterative cycle breaker repair the graph before indexing it.
-bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &node, std::size_t depth) {
+bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &node,
+                                                const X3DNode *parent, std::size_t depth,
+                                                InitialTree &tree) {
   if (!node) return true;
   if (depth >= kMaxNestingDepth) return false;
-  if (!sceneNodes_.insert(node.get()).second) return nodeRefs_.contains(node.get());
-  // The values are already in runtime units. Preserve the per-field marks
-  // even for identity conversions, so a subsequent build cannot rescale them.
-  for (const auto &field : node->fields()) {
-    if (!field.isNode() && field.get && field.set &&
-        scene.authoredScalarFields.contains(node, field.x3dName))
-      scene.normalizedUnitFields.record(node, field.x3dName);
+  if (!sceneNodes_.insert(node.get()).second) {
+    tree.spatialForest = false;
+    return nodeRefs_.contains(node.get());
   }
+  if (tree.spatialForest) tree.placements.push_back({node, parent});
   bool acyclic = true;
-  forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
-    if (acyclic) acyclic = captureUnitlessSubtree(scene, child, depth + 1);
+  visitUnitlessFields(scene, node, [&](const FieldInfo &field, const SFNode &child) {
+    // Humanoid placement aliases and reported nodes require the spatial walk's filters.
+    if (reportsOnly(field) || field.x3dName == "joints" || field.x3dName == "segments" ||
+        field.x3dName == "sites" || field.x3dName == "viewpoints") tree.spatialForest = false;
+    if (acyclic) acyclic = captureUnitlessSubtree(scene, child, node.get(), depth + 1, tree);
   });
   if (acyclic) nodeRefs_.emplace(node.get(), node);
   return acyclic;
 }
 
-void X3DExecutionContext::captureSceneNodes(Scene &scene, bool initialize) {
+// Install ownership in traversal order while the strong references are at hand.
+// Keep whole root subtrees for binding enrollment so its StaticGroup and
+// RenderedTexture exclusions still apply.
+void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
+  struct Roles { bool bindable, staticGroup; };
+  std::unordered_map<const std::type_info *, Roles> roles;
+  cascade_.frozen_.clear();
+  SFNode root;
+  for (const auto &[node, parent] : tree.placements) {
+    attachedOwners_.try_emplace(node.get(), node);
+    const X3DNode &n = *node;
+    auto [it, inserted] = roles.try_emplace(&typeid(n));
+    if (inserted)
+      it->second = {dynamic_cast<const X3DBindableNode *>(&n) != nullptr,
+                    dynamic_cast<const nodes::StaticGroup *>(&n) != nullptr};
+    if (it->second.staticGroup) freezeStaticChildren(&n, cascade_.frozen_);
+    if (!parent) root = node;
+    if (tree.bindingRoots && root && it->second.bindable)
+      tree.bindingRoots->rootNodes.push_back(std::move(root));
+  }
+}
+
+void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTree) {
   bool captured = false;
-  if (initialize) {
+  if (initialTree) {
     // Inline and PROTO sources can use different units. Dynamic fields can
     // contain live nodes outside the edges inspected by the cycle breaker.
-    if (sceneNodes_.empty() && nodeRefs_.empty() && scene.sourceUnits.empty() &&
-        scene.unitFieldSources.empty() && scene.expandedInlineScenes.empty() &&
+    if (sceneNodes_.empty() && nodeRefs_.empty() && hasImplicitUnits(scene) &&
         authorFields_->entryCount() == 0) {
-      const auto capture = [&](const SFNode &root) { return captureUnitlessSubtree(scene, root, 0); };
+      const auto roots = scene.rootNodes.size() + scene.protoPeerNodes.size();
+      sceneNodes_.reserve(roots);
+      nodeRefs_.reserve(roots);
+      initialTree->spatialForest = scene.protoPeerNodes.empty();
+      if (initialTree->spatialForest) initialTree->placements.reserve(roots);
+      const auto capture = [&](const SFNode &root) {
+        return captureUnitlessSubtree(scene, root, nullptr, 0, *initialTree);
+      };
       captured = std::all_of(scene.rootNodes.begin(), scene.rootNodes.end(), capture) &&
                  std::all_of(scene.protoPeerNodes.begin(), scene.protoPeerNodes.end(), capture);
+      if (!captured || !initialTree->spatialForest) initialTree->placements.clear();
     }
     if (!captured) {
       normalizeRuntimeUnits(scene);
@@ -2199,10 +2298,15 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, bool initialize) {
   }
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
   if (attachedOwners_.empty()) attachedOwners_.reserve(nodeRefs_.size());
-  for (const auto &[node, ref] : nodeRefs_)
-    if (auto owner = ref.lock()) attachedOwners_.try_emplace(node, std::move(owner));
   indexStaticInstancePeers(scene);
-  rebuildStaticMembership(sceneNodes_);
+  if (initialTree && !initialTree->placements.empty() && retainedNodes_.empty()) {
+    if (scene.expandedInlines.empty()) initialTree->bindingRoots.emplace();
+    attachTreeOwners(*initialTree);
+  } else {
+    for (const auto &[node, ref] : nodeRefs_)
+      if (auto owner = ref.lock()) attachedOwners_.try_emplace(node, std::move(owner));
+    rebuildStaticMembership(sceneNodes_);
+  }
   std::unordered_set<const X3DNode *> unattached;
   for (const auto *node : pendingDirty_.changedNodes())
     if (!sceneNodes_.count(node)) unattached.insert(node);
