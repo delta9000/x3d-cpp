@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -1054,35 +1055,25 @@ TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile c
   }
 }
 
-TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-sized arrays") {
-  struct Case {
-    std::string_view type, field;
-    std::size_t coordinateCount;
-    std::size_t indexCount;
-    int groupSize;
-    std::size_t outputCount;
-    Topology topology = Topology::Triangles;
-    bool browserFaceProbe = false;
-  };
-  constexpr int limit = 5'592'405;
-  for (const auto &c : {
-      Case{"LineSet", "vertexCount", limit, 0, 3, 2 * (limit - 1), Topology::Lines},
-      Case{"IndexedLineSet", "coordIndex", 3, limit, 3, 2 * (limit - 1), Topology::Lines},
-      Case{"IndexedTriangleSet", "index", 3, limit, 3, limit},
-      Case{"IndexedTriangleFanSet", "index", 3, limit, 3, 3 * (limit - 2)},
-      Case{"IndexedTriangleStripSet", "index", 3, limit, 3, 3 * (limit - 2)},
-      Case{"IndexedQuadSet", "index", 4, limit, 4, (limit / 4) * 6},
-      Case{"TriangleSet", "", 3 * limit, 0, 3, 3 * limit},
-      Case{"TriangleFanSet", "fanCount", limit + 2, 0, 3, 3 * limit},
-      Case{"TriangleStripSet", "stripCount", limit + 2, 0, 3, 3 * limit},
-      // A host must handle the face count independently of the file's
-      // index and point limits. Exercise it with typed runtime geometry.
-      Case{"IndexedTriangleSet", "index", 3, 3 * limit, 3, 3 * limit, Topology::Triangles, true},
-      Case{"IndexedTriangleFanSet", "index", 3, limit + 2, 3, 3 * limit, Topology::Triangles, true},
-      Case{"IndexedTriangleStripSet", "index", 3, limit + 2, 3, 3 * limit, Topology::Triangles, true},
-      Case{"IndexedQuadSet", "index", 4, 4 * limit, 4, 6 * limit, Topology::Triangles, true},
-      Case{"QuadSet", "", 4 * limit, 0, 4, 6 * limit, Topology::Triangles, true},
-  }) {
+namespace {
+
+// CADInterchange geometry at the profile limit (5,592,405 elements). Each
+// TEST_CASE below runs a few of these, and CTest registers each case on its
+// own so they run in parallel.
+constexpr int kCadLimit = 5'592'405;
+
+struct CadCapacityCase {
+  std::string_view type, field;
+  std::size_t coordinateCount;
+  std::size_t indexCount;
+  int groupSize;
+  std::size_t outputCount;
+  Topology topology = Topology::Triangles;
+  bool browserFaceProbe = false;
+};
+
+void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
+  for (const auto &c : cases) {
     CAPTURE(c.type);
     CAPTURE(c.browserFaceProbe);
     const auto xml = "<X3D version='4.0' profile='CADInterchange'><Scene><Shape><" +
@@ -1152,6 +1143,54 @@ TEST_CASE("RuntimeSession: CADInterchange exercises geometry limits with full-si
     CHECK(mesh->topology == c.topology);
     CHECK(mesh->indices.size() == c.outputCount);
   }
+}
+
+} // namespace
+
+TEST_CASE("RuntimeSession: CADInterchange geometry limits: lines") {
+  constexpr int limit = kCadLimit;
+  checkCadCapacity({
+      CadCapacityCase{"LineSet", "vertexCount", limit, 0, 3, 2 * (limit - 1), Topology::Lines},
+      CadCapacityCase{"IndexedLineSet", "coordIndex", 3, limit, 3, 2 * (limit - 1), Topology::Lines},
+  });
+}
+
+TEST_CASE("RuntimeSession: CADInterchange geometry limits: indexed triangle and quad sets") {
+  constexpr int limit = kCadLimit;
+  checkCadCapacity({
+      CadCapacityCase{"IndexedTriangleSet", "index", 3, limit, 3, limit},
+      CadCapacityCase{"IndexedTriangleFanSet", "index", 3, limit, 3, 3 * (limit - 2)},
+      CadCapacityCase{"IndexedTriangleStripSet", "index", 3, limit, 3, 3 * (limit - 2)},
+      CadCapacityCase{"IndexedQuadSet", "index", 4, limit, 4, (limit / 4) * 6},
+  });
+}
+
+TEST_CASE("RuntimeSession: CADInterchange geometry limits: coordinate-only triangle sets") {
+  constexpr int limit = kCadLimit;
+  checkCadCapacity({
+      CadCapacityCase{"TriangleSet", "", 3 * limit, 0, 3, 3 * limit},
+      CadCapacityCase{"TriangleFanSet", "fanCount", limit + 2, 0, 3, 3 * limit},
+      CadCapacityCase{"TriangleStripSet", "stripCount", limit + 2, 0, 3, 3 * limit},
+  });
+}
+
+TEST_CASE("RuntimeSession: CADInterchange geometry limits: indexed triangle faces beyond the index limit") {
+  constexpr int limit = kCadLimit;
+  // A host must handle the face count independently of the file's
+  // index and point limits. Exercise it with typed runtime geometry.
+  checkCadCapacity({
+      CadCapacityCase{"IndexedTriangleSet", "index", 3, 3 * limit, 3, 3 * limit, Topology::Triangles, true},
+      CadCapacityCase{"IndexedTriangleFanSet", "index", 3, limit + 2, 3, 3 * limit, Topology::Triangles, true},
+  });
+}
+
+TEST_CASE("RuntimeSession: CADInterchange geometry limits: strip and quad faces beyond the index limit") {
+  constexpr int limit = kCadLimit;
+  checkCadCapacity({
+      CadCapacityCase{"IndexedTriangleStripSet", "index", 3, limit + 2, 3, 3 * limit, Topology::Triangles, true},
+      CadCapacityCase{"IndexedQuadSet", "index", 4, 4 * limit, 4, 6 * limit, Topology::Triangles, true},
+      CadCapacityCase{"QuadSet", "", 4 * limit, 0, 4, 6 * limit, Topology::Triangles, true},
+  });
 }
 
 TEST_CASE("RuntimeSession: a ROUTE populates a spline before the next fraction") {

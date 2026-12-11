@@ -7,6 +7,7 @@
 #include "validate/ProfileFit.hpp"
 
 #include <span>
+#include <unordered_set>
 
 namespace x3d::runtime::proto_detail {
 
@@ -229,6 +230,33 @@ std::shared_ptr<X3DNode> materializeCallerNode(
     }
   }
   return source;
+}
+
+// True when `target` is `root` or a node beneath it, through reflected node
+// fields, author node fields or unknown-node children.
+bool containsNode(const std::shared_ptr<X3DNode> &root, const X3DNode *target,
+                  const DynamicFieldStore &authorFields) {
+  std::unordered_set<const X3DNode *> seen;
+  std::vector<const X3DNode *> pending{root.get()};
+  while (!pending.empty()) {
+    const X3DNode *node = pending.back();
+    pending.pop_back();
+    if (!node || !seen.insert(node).second) continue;
+    if (node == target) return true;
+    forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+      pending.push_back(child.get());
+    });
+    for (const FieldInfo &field : authorFields.authorFields(*node)) {
+      const std::any value = authorFields.getValue(*node, field.x3dName);
+      if (const auto *child = std::any_cast<SFNode>(&value))
+        pending.push_back(child->get());
+      else if (const auto *children = std::any_cast<MFNode>(&value))
+        for (const auto &child : *children) pending.push_back(child.get());
+    }
+    if (const auto *opaque = dynamic_cast<const UnknownNode *>(node))
+      for (const auto &child : opaque->children) pending.push_back(child.node.get());
+  }
+  return false;
 }
 
 } // namespace x3d::runtime::proto_detail
@@ -721,6 +749,23 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       copies.push_back(cloneGraph(source));
     return copies;
   };
+  // An interface default can USE a body node when the ProtoBody precedes the
+  // ProtoInterface. A forwarded value that contains its receiving node would
+  // make that node contain itself, so it is dropped, as readers drop a USE of
+  // an enclosing node.
+  auto withoutReceiver = [&](std::vector<std::shared_ptr<X3DNode>> nodes,
+                             const X3DNode &receiver, const std::string &field) {
+    std::erase_if(nodes, [&](const std::shared_ptr<X3DNode> &node) {
+      if (!node || !proto_detail::containsNode(node, &receiver, *scene.authorFields))
+        return false;
+      warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
+                          field + ": value contains its receiving " +
+                              receiver.nodeTypeName() +
+                              " and was dropped (a node cannot contain itself)"});
+      return true;
+    });
+    return nodes;
+  };
   forwardNestedIs = [&](ProtoInstance &nested) {
     for (const auto &is : nested.isConnections) {
       if (is.nodeField.empty() || is.protoField.empty()) continue;
@@ -765,6 +810,14 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       if (!outerOverride && (outerPf->type == X3DFieldType::SFNode ||
                              outerPf->type == X3DFieldType::MFNode))
         forwarded.nodeValue = cloneNodes(forwarded.nodeValue);
+      // The nested expansion is placed under its parent's clone.
+      if (const auto parent = nested.parent.lock()) {
+        const auto clone = cloneMap.find(parent.get());
+        if (clone != cloneMap.end() && clone->second)
+          forwarded.nodeValue = withoutReceiver(std::move(forwarded.nodeValue),
+                                                *clone->second,
+                                                is.nodeField + " IS " + is.protoField);
+      }
       proto_detail::setInstanceFieldValue(nested, std::move(forwarded));
     }
   };
@@ -860,7 +913,9 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       ProtoFieldValue eff;
       if (!proto_detail::resolveForwardedValue(override_, *pf, eff)) continue;
       if (pf->type == X3DFieldType::SFNode || pf->type == X3DFieldType::MFNode) {
-        for (const auto &child : override_ ? eff.nodeValue : cloneNodes(eff.nodeValue))
+        for (const auto &child :
+             withoutReceiver(override_ ? eff.nodeValue : cloneNodes(eff.nodeValue), cloned,
+                             is.nodeField + " IS " + is.protoField))
           if (child) opaqueNode->children.push_back({is.nodeField, child});
         continue;
       }
@@ -893,9 +948,9 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     if (!proto_detail::resolveForwardedValue(
             override_, *pf, eff))
       continue;
-    if (!override_ && (pf->type == X3DFieldType::SFNode ||
-                       pf->type == X3DFieldType::MFNode))
-      eff.nodeValue = cloneNodes(eff.nodeValue);
+    if (pf->type == X3DFieldType::SFNode || pf->type == X3DFieldType::MFNode)
+      eff.nodeValue = withoutReceiver(override_ ? eff.nodeValue : cloneNodes(eff.nodeValue),
+                                      cloned, is.nodeField + " IS " + is.protoField);
     // The override value's stored type may not match the body field's setter —
     // e.g. an EXTERN instance whose <fieldValue> the reader could only type as
     // the SFString fallback (no local decl to resolve the real type) being
@@ -1282,7 +1337,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       if (proto_detail::resolveForwardedValue(override_, field, eff)) {
         if (field.type == X3DFieldType::SFNode ||
             field.type == X3DFieldType::MFNode) {
-          if (!override_) eff.nodeValue = cloneNodes(eff.nodeValue);
+          eff.nodeValue = withoutReceiver(override_ ? eff.nodeValue : cloneNodes(eff.nodeValue),
+                                          *primary, field.name);
           if (field.type == X3DFieldType::SFNode)
             d.initialValue = eff.nodeValue.empty()
                 ? std::shared_ptr<X3DNode>{} : eff.nodeValue.front();

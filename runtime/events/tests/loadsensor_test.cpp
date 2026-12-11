@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -57,7 +58,7 @@ struct ScriptState {
 };
 
 AssetResolver scripted(std::shared_ptr<ScriptState> s) {
-  return [s](const std::string &u, AssetKind) { return s->next(u); };
+  return [s = std::move(s)](const std::string &u, AssetKind) { return s->next(u); };
 }
 
 std::shared_ptr<x3d::nodes::ImageTexture> tex(std::vector<std::string> urls) {

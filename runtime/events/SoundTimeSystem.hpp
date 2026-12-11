@@ -5,6 +5,7 @@
 #define X3D_RUNTIME_SOUND_TIME_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DTimeDependentSystem.hpp"
 
 #include "x3d/nodes/ListenerPointSource.hpp"
@@ -22,11 +23,7 @@ public:
   ~SoundTimeSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(x3d::nodes::X3DNode *node, X3DExecutionContext &ctx) override {
-    if (dynamic_cast<x3d::nodes::OscillatorSource *>(node) ||
-        dynamic_cast<x3d::nodes::StreamAudioSource *>(node) ||
-        dynamic_cast<x3d::nodes::MicrophoneSource *>(node) ||
-        dynamic_cast<x3d::nodes::ListenerPointSource *>(node) ||
-        dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
+    if (hasNodeKind(node, kKindSoundTime))
       X3DTimeDependentSystem::attach(node, ctx);
   }
 

@@ -51,6 +51,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -295,7 +296,8 @@ GLuint linkAuthorProgram(const x3d::runtime::extract::ShaderProgramDesc &p, std:
 x3d::runtime::extract::ShaderValidator makeGlShaderValidator(std::shared_ptr<bool> glReady) {
   namespace ex = x3d::runtime::extract;
   auto cache = std::make_shared<std::unordered_map<std::string, ex::ShaderValidation>>();
-  return [glReady, cache](const ex::ShaderProgramDesc &p) -> ex::ShaderValidation {
+  return [glReady = std::move(glReady), cache](
+             const ex::ShaderProgramDesc &p) -> ex::ShaderValidation {
     ex::ShaderValidation v = ex::structuralShaderValidation(p);
     if (!v.valid || !*glReady) return v;
     std::string key;
@@ -2269,8 +2271,8 @@ int main(int argc, char **argv) {
   const GLint uUsdOpacityMode         = pbrProg ? glGetUniformLocation(pbrProg, "uOpacityMode") : -1;
   const GLint uUsdOpacityThreshold    = pbrProg ? glGetUniformLocation(pbrProg, "uOpacityThreshold") : -1;
 
-  // Background gradient program (bg.vert/bg.frag)
-  // Paints the bound Background's full sky/ground gradient as a fullscreen
+  // Background program (bg.vert/bg.frag)
+  // Paints the bound background's gradient and panorama as a fullscreen
   // dome before scene geometry (see the render loop below). No VBO — the
   // vertex shader synthesizes a covering triangle from gl_VertexID, so a bare
   // VAO is enough to issue the draw call.
@@ -2280,7 +2282,7 @@ int main(int argc, char **argv) {
   if (bvs) glDeleteShader(bvs);
   if (bfs) glDeleteShader(bfs);
   if (!bgProg) {
-    std::fprintf(stderr, "[poc] Background gradient shader unavailable; "
+    std::fprintf(stderr, "[poc] Background shader unavailable; "
                          "flat first-skyColor clear only\n");
   }
   const GLint uBgOpacity = bgProg ? glGetUniformLocation(bgProg, "uOpacity") : -1;
@@ -2295,6 +2297,14 @@ int main(int argc, char **argv) {
   const GLint uBgGroundAngle      = bgProg ? glGetUniformLocation(bgProg, "uGroundAngle") : -1;
   const GLint uBgGroundColorCount = bgProg ? glGetUniformLocation(bgProg, "uGroundColorCount") : -1;
   const GLint uBgGroundAngleCount = bgProg ? glGetUniformLocation(bgProg, "uGroundAngleCount") : -1;
+  const GLint uBgHasPanorama = bgProg ? glGetUniformLocation(bgProg, "uHasPanorama") : -1;
+  constexpr int kPanoramaFaces = 6;
+  if (bgProg) {
+    const GLint units[kPanoramaFaces] = {0, 1, 2, 3, 4, 5};
+    glUseProgram(bgProg);
+    glUniform1iv(glGetUniformLocation(bgProg, "uPanorama"), kPanoramaFaces, units);
+    glUseProgram(0);
+  }
   GLuint bgVao = 0;
   glGenVertexArrays(1, &bgVao);
 
@@ -2358,7 +2368,7 @@ int main(int argc, char **argv) {
     }
     GpuSkin skin = uploadSkin(it, fallback ? extractor.deformedMesh(id) : bindMesh, fallback);
     if (!fallback) updateSkinPose(skin, it, ctx.geoProjection());
-    gpuSkins.emplace(id, std::move(skin));
+    gpuSkins.emplace(id, skin);
     std::fprintf(stderr, "[poc] skin item %u: %s, %zu influences\n",
                  static_cast<unsigned>(id), fallback ? "CPU reference" : "GPU palette",
                  it.skin->binding->influences.size());
@@ -2433,6 +2443,31 @@ int main(int argc, char **argv) {
   // a resolver that returns Pending without blocking the frame.
   ex::AssetResolver assetResolver = makeLocalFileResolver(dirOf(scenePath));
   TextureCache texCache;
+  const unsigned char kTransparentPixel[4] = {0, 0, 0, 0};
+  const GLuint transparentTex = bgProg ? uploadGlTexture(kTransparentPixel, 1, 1, {}, false) : 0;
+  // Key decoded faces by their actual pixels, including fallback and refreshed
+  // images, and allow the extractor to release superseded pixel buffers.
+  std::map<std::weak_ptr<const ex::TexturePixels>,
+           std::unordered_map<std::string, GLuint>, std::owner_less<>> panoramaTextures;
+  auto resolvePanoramaFace = [&](const ex::TextureRef &face) -> GLuint {
+    using Src = ex::TextureRef::Source;
+    if (face.source == Src::Inline)
+      return resolveTexRef(&face, texCache, assetResolver);
+    if (face.source != Src::Url || !face.resolvedPixels.ready()) return 0;
+    const auto &pixels = face.resolvedPixels.pixels;
+    if (!pixels->width || !pixels->height ||
+        pixels->rgba.size() / 4 / pixels->width < pixels->height)
+      return 0;
+    auto &textures = panoramaTextures[pixels];
+    const auto [it, inserted] = textures.try_emplace(
+        samplerKey(face.extSampler, face.sampler.generateMipmaps), 0);
+    if (inserted) {
+      it->second = uploadGlTexture(pixels->rgba.data(), static_cast<int>(pixels->width),
+                                   static_cast<int>(pixels->height), face.extSampler,
+                                   face.sampler.generateMipmaps);
+    }
+    return it->second;
+  };
   MovieState movieState;
   movieState.rootBase = sceneDir;
   movieState.context = &ctx;
@@ -2659,13 +2694,36 @@ int main(int argc, char **argv) {
       glClear(GL_DEPTH_BUFFER_BIT);
 
       const auto &bg = pass.layer.background;
-      if (bg.node && bg.transparency < 1.0f) {
+      if (bg.node) {
         const bool hasRamp = bg.skyColor.size() > 1 || !bg.groundColor.empty();
-        if (bgProg && (hasRamp || bg.transparency > 0.0f)) {
+        std::array<GLuint, kPanoramaFaces> faces{};
+        bool hasPanorama = false;
+        if (bgProg) {
+          // Order matches uPanorama in bg.frag.
+          const ex::TextureRef *const refs[] = {
+              &bg.front, &bg.back, &bg.right, &bg.left, &bg.top, &bg.bottom};
+          glActiveTexture(GL_TEXTURE0);
+          for (int i = 0; i < kPanoramaFaces; ++i) {
+            faces[i] = resolvePanoramaFace(*refs[i]);
+            hasPanorama = hasPanorama || faces[i] != 0;
+          }
+        }
+        if (bgProg && (hasPanorama ||
+                       (bg.transparency < 1.0f && (hasRamp || bg.transparency > 0.0f)))) {
           glDisable(GL_DEPTH_TEST);
           glEnable(GL_BLEND);
-          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+          // Panorama RGB is premultiplied. The second output carries the
+          // fraction of the layer below that shows through the gradient and face.
+          if (hasPanorama)
+            glBlendFuncSeparate(GL_ONE, GL_SRC1_ALPHA, GL_ONE, GL_ZERO);
+          else
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
           glUseProgram(bgProg);
+          glUniform1i(uBgHasPanorama, hasPanorama);
+          for (int i = 0; i < kPanoramaFaces; ++i) {
+            glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + i));
+            glBindTexture(GL_TEXTURE_2D, faces[i] ? faces[i] : transparentTex);
+          }
           const Mat4 eyeToBackground = bg.orientation.inverse() * view.inverse();
           const Mat4 proj = ex::projection(camera, region.aspect);
           glUniformMatrix4fv(uBgInvView, 1, GL_FALSE, eyeToBackground.m.data());
@@ -2698,6 +2756,12 @@ int main(int argc, char **argv) {
           glBindVertexArray(bgVao);
           glDrawArrays(GL_TRIANGLES, 0, 3);
           glBindVertexArray(0);
+          for (int i = 0; i < kPanoramaFaces; ++i) {
+            glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + i));
+            glBindTexture(GL_TEXTURE_2D, 0);
+          }
+          glActiveTexture(GL_TEXTURE0);
+          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
           glDisable(GL_BLEND);
           glEnable(GL_DEPTH_TEST);
         } else if (bg.transparency <= 0.0f) {
@@ -4226,6 +4290,11 @@ int main(int argc, char **argv) {
     //   * added: a new placement — acquire its mesh, shadow its GeomId.
     //   * removed: a placement left — release its mesh, drop the shadow.
     ex::RenderDelta d = extractor.delta();
+    std::erase_if(panoramaTextures, [](const auto &entry) {
+      if (!entry.first.expired()) return false;
+      for (const auto &[sampler, texture] : entry.second) glDeleteTextures(1, &texture);
+      return true;
+    });
     pruneGpuVolumes();
     // FontLibrary fonts that arrived (or changed) re-lay Text on the next
     // delta and rebake the atlas, whose glyph UVs that layout uses.
@@ -4260,7 +4329,7 @@ int main(int argc, char **argv) {
       if (skin->second.cpuFallback) {
         GpuSkin next = uploadSkin(extractor.item(id), extractor.deformedMesh(id), true);
         destroySkin(skin->second);
-        skin->second = std::move(next);
+        skin->second = next;
       } else {
         updateSkinPose(skin->second, extractor.item(id), ctx.geoProjection());
       }
@@ -4298,7 +4367,7 @@ int main(int argc, char **argv) {
         if (extractor.item(id).particles) {
           GpuSkin next = particleSkin(id, passes.front().layer.camera.viewMatrix);
           destroySkin(skin);
-          skin = std::move(next);
+          skin = next;
         }
 
     // §18.4.7 RenderedTexture: draw each texture due this frame (nested ones
@@ -4417,6 +4486,11 @@ int main(int argc, char **argv) {
   if (pbrProg)   glDeleteProgram(pbrProg);
   if (splatProg) glDeleteProgram(splatProg);
   if (volumeProg) glDeleteProgram(volumeProg);
+  if (bgProg) glDeleteProgram(bgProg);
+  glDeleteVertexArrays(1, &bgVao);
+  glDeleteTextures(1, &transparentTex);
+  for (const auto &[pixels, textures] : panoramaTextures)
+    for (const auto &[sampler, texture] : textures) glDeleteTextures(1, &texture);
   for (auto &[key, g] : gpuVolumes)
     for (GLuint t : g.textures)
       if (t) glDeleteTextures(1, &t);

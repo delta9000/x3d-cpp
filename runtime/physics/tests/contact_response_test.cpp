@@ -58,7 +58,7 @@ private:
 // One-body collection whose collider is a CollisionCollection configured with
 // the given appliedParameters, frictionCoefficients, and bounce.
 static std::shared_ptr<RigidBodyCollection>
-makeColl(std::vector<AppliedParametersChoices> ap, SFVec2f fc, float bounce) {
+makeColl(const std::vector<AppliedParametersChoices> &ap, SFVec2f fc, float bounce) {
   auto box = std::make_shared<Box>(); box->setSizeUnchecked(SFVec3f{1, 1, 1});
   auto shp = std::make_shared<Shape>();
   shp->setGeometry(std::static_pointer_cast<X3DNode>(box));

@@ -84,7 +84,7 @@ per-corner values a host receives for one geometry node.
 | `spec_oracle.py run --renderer BIN` | Checks 20 seeds of 25 cases for every pixel model against a renderer | Yes |
 | `spec_oracle.py run ... --models A,B --seeds N --first S --batch K` | The chosen models, `N` seeds from seed `S`, `K` cases per seed | Yes |
 | `spec_oracle.py run ... --requires physics` | Only the models that need that runner backend; fails if the runner lacks it | Yes |
-| `spec_oracle.py run --renderer BIN --jobs J` | Renders `J` seeds of pixel cases at a time (default: the processor count, at most 8); the result does not depend on `J` | Yes |
+| `spec_oracle.py run ... --jobs J` | Runs `J` seeds of every model family at a time, and `selfcheck` checks `J` models at a time (default: the processor count, at most 8); the result does not depend on `J` | Yes |
 | `spec_oracle.py run --renderer BIN --tolerance STEPS` | Compares pixels at `STEPS` 8-bit steps in place of 1.02, for a renderer with fixed-point stages (see [Pixel models](#pixel-models)); also on `selfcheck` | Yes |
 | `spec_oracle.py run ... --report FILE` | Also writes the per-rule counts as JSON | Yes |
 | `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene (and scenario) of each difference | Yes |

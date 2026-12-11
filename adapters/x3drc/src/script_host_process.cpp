@@ -30,6 +30,7 @@ public:
     }
     // argv is built before fork: the child may only make async-signal-safe calls.
     std::vector<char *> argv;
+    argv.reserve(argv_.size() + 1);
     for (auto &a : argv_) argv.push_back(const_cast<char *>(a.c_str()));
     argv.push_back(nullptr);
     int sv[2];

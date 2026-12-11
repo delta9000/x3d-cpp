@@ -17,13 +17,17 @@ import argparse
 import functools
 import json
 import math
+import os
 import re
+import selectors
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -349,7 +353,84 @@ def watched(case: Case) -> list[str]:
     return out
 
 
-def run(case: Case, runner: str, *, watch: list[str] | None, scene: Path | None = None,
+class BatchRunner:
+    """Send requests to one runner, with at most one request in flight."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.resources = ExitStack()
+        self.process = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self) -> None:
+        if self.process is None:
+            return
+        try:
+            with suppress(BrokenPipeError):
+                self.process.stdin.close()
+            try:
+                self.process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        finally:
+            self.resources.close()
+            self.process = None
+
+    def request(self, scene: Path, scenario: str) -> dict:
+        def quote(path):
+            escaped = os.fsencode(path).replace(b"\\", b"\\\\").replace(b'"', b'\\"')
+            return b'"' + escaped + b'"'
+
+        if self.process is None:
+            self.stderr = self.resources.enter_context(tempfile.TemporaryFile())
+            try:
+                self.process = self.resources.enter_context(subprocess.Popen(
+                    [self.path, "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=self.stderr))
+            except OSError:
+                self.resources.close()
+                raise
+        proc = self.process
+        # The child shares this file's offset. Read diagnostics without moving it.
+        error_start = self.stderr.tell()
+        timeout = 120
+        deadline = time.monotonic() + timeout
+        response = bytearray()
+        try:
+            proc.stdin.write(quote(scene) + b" " + quote(scenario) + b"\n")
+            proc.stdin.flush()
+            with selectors.DefaultSelector() as ready:
+                ready.register(proc.stdout, selectors.EVENT_READ)
+                while not response.endswith(b"\n"):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not ready.select(remaining):
+                        raise subprocess.TimeoutExpired(proc.args, timeout)
+                    chunk = os.read(proc.stdout.fileno(), 65536)
+                    if not chunk:
+                        raise BrokenPipeError
+                    response.extend(chunk)
+        except BrokenPipeError:
+            status = proc.wait(timeout=timeout)
+            detail = os.pread(self.stderr.fileno(), self.stderr.tell() - error_start,
+                              error_start).decode(errors="replace").strip()
+            self.close()
+            raise SceneError(f"runner exit {status}: {detail or 'missing batch result'}") from None
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            self.close()
+            raise
+        reply = json.loads(response)
+        if "status" in reply:
+            raise SceneError(f"runner exit {reply['status']}: {reply['error'].strip()}")
+        return reply["result"]
+
+
+def run(case: Case, runner: str | BatchRunner, *, watch: list[str] | None, scene: Path | None = None,
         inputs: bool = True, frozen: bool = False) -> dict:
     lines = [f"fps {case.fps:g}", f"ticks {case.ticks}",
              f"t0 {float(case.doc['run'].get('t0', 0)):.9g}"]
@@ -367,7 +448,13 @@ def run(case: Case, runner: str, *, watch: list[str] | None, scene: Path | None 
     with tempfile.NamedTemporaryFile("w", suffix=".scenario", delete=False) as f:
         f.write("\n".join(lines) + "\n")
     try:
-        proc = subprocess.run([runner, str(scene or case.scene), f.name],
+        path = scene or case.scene
+        if isinstance(runner, BatchRunner):
+            # Windows selectors cannot wait on subprocess pipes.
+            if os.name == "posix" and "\n" not in str(path) and "\n" not in f.name:
+                return runner.request(path, f.name)
+            runner = runner.path
+        proc = subprocess.run([runner, str(path), f.name],
                               capture_output=True, text=True, timeout=120)
     finally:
         Path(f.name).unlink()
@@ -674,7 +761,17 @@ def cmd_check(args) -> int:
     failed = bad
     xfail = skipped = assertions = 0
     check = functools.partial(check_case, runner=args.runner, record=args.record)
-    with ThreadPoolExecutor(max_workers=args.jobs) if args.jobs > 1 else nullcontext() as pool:
+    workers = ExitStack()
+    if args.jobs > 1:
+        # A BatchRunner serves one request at a time: give each worker its own.
+        path = args.runner.path if isinstance(args.runner, BatchRunner) else args.runner
+        local = threading.local()
+
+        def check(case: Case) -> CheckResult:
+            if not hasattr(local, "runner"):
+                local.runner = workers.enter_context(BatchRunner(path))
+            return check_case(case, local.runner, args.record)
+    with workers, ThreadPoolExecutor(max_workers=args.jobs) if args.jobs > 1 else nullcontext() as pool:
         results = pool.map(check, cases) if pool else map(check, cases)
         # Report and write baselines in discovery order, even for repeated paths.
         for case, result in zip(cases, results):
@@ -809,6 +906,10 @@ def main() -> int:
                            help="rewrite the recorded baselines")
     args = ap.parse_args()
     try:
+        if args.cmd in ("check", "mutate"):
+            with BatchRunner(args.runner) as runner:
+                args.runner = runner
+                return args.fn(args)
         return args.fn(args)
     except SceneError as e:
         print(f"error: {e}", file=sys.stderr)

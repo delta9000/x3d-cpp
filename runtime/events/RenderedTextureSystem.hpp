@@ -19,6 +19,7 @@
 #define X3D_RUNTIME_RENDERED_TEXTURE_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/RenderedTexture.hpp"
 
@@ -42,6 +43,7 @@ public:
   ~RenderedTextureSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindRenderedTexture)) return;
     auto *texture = dynamic_cast<x3d::nodes::RenderedTexture *>(node);
     if (!texture) return;
     nodes_[texture] = State{};

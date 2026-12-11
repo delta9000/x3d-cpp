@@ -94,8 +94,8 @@ MovieDecoder makeFakeMovieDecoder(AssetResolver resolver, unsigned w, unsigned h
   struct State { bool decided = false; bool ok = false; };
   auto states = std::make_shared<std::map<std::string, State>>();
   static const std::uint8_t kMagic[8] = {'F', 'A', 'K', 'E', 'M', 'O', 'V', '1'};
-  return [resolver, states, w, h](const std::string &url,
-                                  double) -> FrameResult {
+  return [resolver = std::move(resolver), states, w, h](const std::string &url,
+                                                       double) -> FrameResult {
     State &s = (*states)[url];
     if (!s.decided) {
       if (!resolver) { s.decided = true; s.ok = false; return FrameResult::makeFailed(); }
@@ -181,7 +181,7 @@ TEST_CASE("MovieDecoder: the multi-format composer is itself a conforming backen
     std::map<MovieFormat, MovieDecoder> backends;
     backends[MovieFormat::Mpeg1] =
         x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(r);
-    return makeMultiFormatMovieDecoder(r, std::move(backends));
+    return makeMultiFormatMovieDecoder(std::move(r), std::move(backends));
   };
   runContract(composed, m1v, 32, 32);
 }

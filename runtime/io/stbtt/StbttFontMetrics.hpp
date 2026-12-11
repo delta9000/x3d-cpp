@@ -44,7 +44,7 @@ x3d::runtime::extract::FontMetrics makeStbttFaceMetrics(FontFaces faces);
 /// The faces in a font file, one per font (a collection holds several), each
 /// named by its typographic family (name ID 16, else ID 1) with the style its
 /// head.macStyle bits give. Empty when stb_truetype cannot read the bytes.
-FontFaces stbttFacesOf(std::shared_ptr<const std::vector<unsigned char>> bytes);
+FontFaces stbttFacesOf(const std::shared_ptr<const std::vector<unsigned char>>& bytes);
 
 }  // namespace x3d::runtime::io::stbtt
 

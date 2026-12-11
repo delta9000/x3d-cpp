@@ -1,8 +1,10 @@
 #include "doctest/doctest.h"
 // An authored TimeSensor -> Interpolator -> Transform chain animates on tick.
+#include "ParticleSystemSim.hpp"
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DExecutionContext.hpp"
+#include "x3d/nodes/BooleanToggle.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <cmath>
@@ -49,4 +51,85 @@ TEST_CASE("standard runtime: TimeSensor drives an interpolator into a Transform"
 
   const float x2 = t->getTranslation().x;
   CHECK_MESSAGE((x2 > 1.0f), ("standard runtime animates: TimeSensor→PositionInterpolator→Transform.translation"));
+}
+
+TEST_CASE("standard runtime attaches event utilities in the scene and on insertion") {
+  struct DerivedToggle : BooleanToggle {
+    std::string nodeTypeName() const override { return "DerivedToggle"; }
+  };
+
+  auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<Shape><Box/></Shape><BooleanToggle DEF='Toggle'/>"
+      "</Scene></X3D>");
+  Scene &scene = doc.getScene();
+  const auto authored = std::dynamic_pointer_cast<BooleanToggle>(scene.resolve("Toggle"));
+  REQUIRE(authored);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  REQUIRE(ctx.buildFrom(scene).ok());
+  attachStandardRuntime(scene, ctx);
+  authored->onSet_boolean(true);
+  CHECK(authored->getToggle());
+
+  const auto inserted = std::make_shared<DerivedToggle>();
+  REQUIRE(ctx.addRootNode(scene, inserted));
+  inserted->onSet_boolean(true);
+  CHECK(inserted->getToggle());
+}
+
+TEST_CASE("particle pick meshes follow geometry writes after a system is added") {
+  auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene/></X3D>");
+  auto particleDoc = x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <ParticleSystem DEF='P' geometryType='GEOMETRY' maxParticles='4'
+                      particleLifetime='4' lifetimeVariation='0'>
+        <PointEmitter speed='0'/>
+        <IndexedFaceSet DEF='Mesh' containerField='geometry' coordIndex='0 1 2 -1'>
+          <Coordinate DEF='Points' point='0 0 0, 0 1 0, 0 0 1, 2 0 0, 2 1 0, 2 0 1'/>
+        </IndexedFaceSet>
+      </ParticleSystem>
+    </Scene></X3D>)");
+  auto &scene = doc.getScene();
+  auto &particleScene = particleDoc.getScene();
+  const auto particle = particleScene.resolve("P");
+  const auto geometry = particleScene.resolve("Mesh");
+  const auto points = particleScene.resolve("Points");
+  REQUIRE(particle);
+  REQUIRE(geometry);
+  REQUIRE(points);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  REQUIRE(ctx.buildFrom(scene).ok());
+  const auto sim = attachParticleSystems(scene, ctx);
+  REQUIRE(ctx.addRootNode(scene, particle));
+
+  ctx.tick(0.0);
+  ctx.tick(1.25);
+  const auto checkMeshX = [&](float x) {
+    const auto mesh = sim->pickMesh(particle.get());
+    REQUIRE(mesh);
+    REQUIRE_FALSE(mesh->positions.empty());
+    for (const auto &position : mesh->positions) CHECK(position.x == x);
+  };
+
+  checkMeshX(0.0f);
+  REQUIRE(ctx.writeField(geometry.get(), "set_coordIndex", MFInt32{3, 4, 5, -1}) ==
+          FieldWriteResult::Ok);
+  checkMeshX(2.0f);
+  REQUIRE(ctx.writeField(points.get(), "point",
+                         MFVec3f{{0, 0, 0}, {0, 1, 0}, {0, 0, 1},
+                                 {4, 0, 0}, {4, 1, 0}, {4, 0, 1}}) == FieldWriteResult::Ok);
+  checkMeshX(4.0f);
+
+  REQUIRE(ctx.removeRootNode(scene, particle.get()));
+  REQUIRE(ctx.addRootNode(scene, particle));
+  ctx.tick(2.5);
+  ctx.tick(3.75);
+  checkMeshX(4.0f);
+  REQUIRE(ctx.writeField(geometry.get(), "set_coordIndex", MFInt32{0, 1, 2, -1}) ==
+          FieldWriteResult::Ok);
+  checkMeshX(0.0f);
 }

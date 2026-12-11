@@ -11,41 +11,64 @@
 
 namespace x3d::runtime {
 
-enum NodeKindBits : std::uint32_t {
+enum NodeKindBits : std::uint64_t {
   /// Carries a TRS frame and joins the transform hierarchy (TransformSystem::isTransform).
-  kKindTransform = 1u << 0,
+  kKindTransform = 1ull << 0,
   /// localMatrix variants (all also kKindTransform).
-  kKindGeoLocation = 1u << 1,
-  kKindGeoTransform = 1u << 2,
-  kKindEspduTransform = 1u << 3,
-  kKindCollidable = 1u << 4, // CollidableShape / CollidableOffset: no scale
+  kKindGeoLocation = 1ull << 1,
+  kKindGeoTransform = 1ull << 2,
+  kKindEspduTransform = 1ull << 3,
+  kKindCollidable = 1ull << 4, // CollidableShape / CollidableOffset: no scale
   /// A write to it can change a tessellated pick mesh (geometry, geometric
   /// property, NURBS control curve, NurbsTextureCoordinate, Contour2D,
   /// GaussianSplats, volume data).
-  kKindPickMeshSource = 1u << 5,
-  kKindBillboard = 1u << 6,
-  kKindSwitch = 1u << 7,
-  kKindLayerSet = 1u << 8,
-  kKindHAnimJoint = 1u << 9,
+  kKindPickMeshSource = 1ull << 5,
+  kKindBillboard = 1ull << 6,
+  kKindSwitch = 1ull << 7,
+  kKindLayerSet = 1ull << 8,
+  kKindHAnimJoint = 1ull << 9,
   /// ImageTexture, ImageTexture3D or MovieTexture (load outputs are not edits).
-  kKindTextureLoad = 1u << 10,
-  kKindGeoOrigin = 1u << 11,
+  kKindTextureLoad = 1ull << 10,
+  kKindGeoOrigin = 1ull << 11,
   /// DirectionalLight, PointLight or SpotLight (LightSystem::lightType).
-  kKindLight = 1u << 12,
-  kKindLocalFog = 1u << 13,
-  kKindRenderedTexture = 1u << 14,
-  kKindFontLibrary = 1u << 15,
-  kKindNurbsSet = 1u << 16,
-  kKindLOD = 1u << 17,
-  kKindGeoLOD = 1u << 18,
+  kKindLight = 1ull << 12,
+  kKindLocalFog = 1ull << 13,
+  kKindRenderedTexture = 1ull << 14,
+  kKindFontLibrary = 1ull << 15,
+  kKindNurbsSet = 1ull << 16,
+  kKindLOD = 1ull << 17,
+  kKindGeoLOD = 1ull << 18,
+  kKindGeometry = 1ull << 19,
+  kKindGeometricProperty = 1ull << 20,
+  kKindTimeSensor = 1ull << 21,
+  kKindTimeDependent = 1ull << 22,
+  kKindMediaTime = 1ull << 23,
+  kKindSoundTime = 1ull << 24,
+  kKindInterpolator = 1ull << 25,
+  kKindFollower = 1ull << 26,
+  kKindEventUtility = 1ull << 27,
+  kKindKeyDeviceSensor = 1ull << 28,
+  kKindPickSensor = 1ull << 29,
+  kKindLoadSensor = 1ull << 30,
+  kKindShaderAttachment = 1ull << 31,
+  kKindGeneratedCubeMap = 1ull << 32,
+  kKindTextureProjector = 1ull << 33,
+  kKindText = 1ull << 34,
+  kKindParticleSystem = 1ull << 35,
+  kKindDis = 1ull << 36,
+  kKindInline = 1ull << 37,
+  kKindTouchSensor = 1ull << 38,
+  kKindAnchor = 1ull << 39,
+  kKindUrlObject = 1ull << 40,
+  kKindHAnimMotion = 1ull << 41,
+  kKindHAnimHumanoid = 1ull << 42,
 };
 
 /// Classification bits of `n`'s dynamic type; 0 for null. Each distinct C++
-/// type is classified once per thread (the same rules the original string
-/// and dynamic_cast checks applied), so a call costs one hash lookup.
-std::uint32_t nodeKind(const x3d::nodes::X3DNode *n);
+/// type is classified once per thread using the original name and RTTI checks.
+std::uint64_t nodeKind(const x3d::nodes::X3DNode *n);
 
-inline bool hasNodeKind(const x3d::nodes::X3DNode *n, std::uint32_t bits) {
+inline bool hasNodeKind(const x3d::nodes::X3DNode *n, std::uint64_t bits) {
   return (nodeKind(n) & bits) != 0;
 }
 

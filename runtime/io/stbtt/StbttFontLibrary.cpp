@@ -52,7 +52,7 @@ struct StbttFontLibrary::State {
     }
     all.insert(all.end(), builtin.begin(), builtin.end());
     if (atlasEmPx > 0) {
-      GlyphAtlasResult baked = makeStbttFaceAtlas(std::move(all), atlasEmPx);
+      GlyphAtlasResult baked = makeStbttFaceAtlas(all, atlasEmPx);
       atlas = std::move(baked.atlas);
       current = std::move(baked.fontMetrics);
       ++atlasRevision;

@@ -43,9 +43,9 @@ private:
   const double scale_;
 };
 
-void author(const SFNode &n, const char *name, std::any value) {
+void author(const SFNode &n, const char *name, const std::any &value) {
   for (const auto &f : n->fields())
-    if (f.x3dName == name && f.set) { f.set(*n, std::move(value)); return; }
+    if (f.x3dName == name && f.set) { f.set(*n, value); return; }
   throw std::runtime_error(std::string("missing test field: ") + name);
 }
 template<class T> T read(const SFNode &n, const char *name) {

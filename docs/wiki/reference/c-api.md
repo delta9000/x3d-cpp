@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-10
+updated: 2026-12-11
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -105,8 +105,9 @@ the same handler to the document loader and the session. See
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `disable_physics` opts out of [rigid-body physics](#rigid-body-physics). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
+| `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](#audio). |
 | `x3d_session_set_view_volumes` | Sets the view volumes for VisibilitySensor. Call before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
@@ -390,11 +391,51 @@ the element type and required alignment of the array at `x3d_value.data`.
 | SF/MFEnum | `x3d_string` | 1 per token; a write with a token the field does not define fails with `X3D_ERR_ARGUMENT` |
 
 SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
-The C adapter attaches no audio or physics backend; it attaches a script engine
-only when `scripts` is set. Interactive input is installed only by
-`x3d_session_create_with_options`. It uses the
-SDK defaults for texture decoding and asset resolution outside local
-document includes.
+The C adapter attaches no audio backend. Interactive input is installed only
+by `x3d_session_create_with_options`. The adapter uses the SDK defaults for
+texture decoding and asset resolution outside local document includes.
+
+## Rigid-body physics
+
+With `X3D_CPP_BUILD_PHYSICS=ON`, sessions attach Jolt by default.
+`x3d_session_tick` advances rigid bodies, joints and collision sensors using
+the SDK's default fixed-step clock. Set `x3d_session_options.disable_physics`
+to a nonzero value to disable physics for that session. Zero, an older
+`struct_size` that ends before the field, or omitted options keep the default.
+
+`x3d_physics_backend()` returns `"jolt"` when the library includes Jolt and
+NULL otherwise. A build without physics ignores `disable_physics`. The
+browser WebAssembly build omits Jolt. See [Physics](subsystems/physics.md).
+
+## Audio
+
+Set `x3d_session_options.enable_audio` to a nonzero value to attach the built-in
+DSP backend. The default is off, including for options structs that end before
+this field. An audio-enabled tick updates the sound graph and listener pose.
+Audio samples are computed only when the host calls
+`x3d_session_render_audio(session, out, frames, channels, sample_rate)`.
+
+| Parameter or result | Contract |
+|---|---|
+| `out` | Caller-owned storage for at least `frames * channels` floats, interleaved by frame. Stereo is left then right. |
+| `frames`, `channels`, `sample_rate` | 1 to 16,384 frames, 1 to 32 channels, and a finite rate greater than zero and at most 384,000 Hz. |
+| `X3D_OK` | Renders the first enrolled destination, as in the SDK's default `SoundSystem::renderChannels` call. With no destination, fills the buffer with zeros. |
+| `X3D_ERR_ARGUMENT` | A required pointer is NULL, or a frame count, channel count or rate is out of range. |
+| `X3D_ERR_UNSUPPORTED` | Audio was disabled at session creation. |
+
+Each pull advances DSP state, including oscillator phase, even when several
+pulls use the same scene timestamp. `x3d_session_tick` advances the scene clock
+and delivers queued events. Spatialization follows the destination's graph and
+the current scene listener. Output uses the SDK's speaker mixing rules for
+mono, stereo, quad and 5.1 and discrete mixing for other widths. Output lanes
+beyond the destination's channel capacity are silent. See
+[Sound](subsystems/sound.md) for listener selection and mixing.
+
+The adapter resolves audio URLs against the session's document directory. It
+fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
+the local file system when no handler is set.
+Movie audio and live audio input and output require additional host hooks in
+the C++ SDK.
 
 ## Scripts
 
@@ -499,10 +540,10 @@ the adapter.
 | `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
 | `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
-| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
-| `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, the shader validator made a session call, or a different thread attempted a session call. |
+| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
+| `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or a different thread attempted a session call. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
-| `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
+| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only destruction is available. |
 | `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
 | `X3D_ERR_CANCELLED` | An `x3d_cancel` was requested or `timeout_seconds` passed. The session stays usable. |
 

@@ -498,7 +498,7 @@ TEST_CASE("a box landing on a floor reports contacts") {
 TEST_CASE("first-contact data is deterministic") {
   // Determinism: a second identical run must yield the same first-contact data.
   auto run_once = []() -> std::tuple<float, float, float> {
-    auto up = [](auto p) { return std::static_pointer_cast<X3DNode>(p); };
+    auto up = [](const auto &p) { return std::static_pointer_cast<X3DNode>(p); };
     auto floorBox = std::make_shared<Box>(); floorBox->setSizeUnchecked(SFVec3f{10,1,10});
     auto fsw = std::make_shared<Shape>(); fsw->setGeometry(up(floorBox));
     auto fc = std::make_shared<CollidableShape>(); fc->setShapeUnchecked(up(fsw));
@@ -627,7 +627,7 @@ TEST_CASE("a rear-wheel-drive vehicle drives forward") {
   //                     + frictionCoefficients={1,1} → FRICTION_COEFFICIENT-2
   //                     selector absent → Jolt 0.2 default friction (slip).
   auto driveDistance = [](bool gripFriction) -> DriveResult {
-    auto up = [](auto p) { return std::static_pointer_cast<X3DNode>(p); };
+    auto up = [](const auto &p) { return std::static_pointer_cast<X3DNode>(p); };
     auto makeBox = [&](SFVec3f half) {
       auto b = std::make_shared<Box>();
       b->setSizeUnchecked(SFVec3f{half.x * 2, half.y * 2, half.z * 2});
@@ -832,8 +832,8 @@ TEST_CASE("autoDisable lets a resting body sleep end to end") {
   //     false); one whose autoDisable=FALSE keeps integrating (isBodyActive true)
   //     after the same number of ticks.
   auto restActive = [](bool bodyAutoDisable) {
-    auto up = [](auto p) { return std::static_pointer_cast<X3DNode>(p); };
-    auto makeCollidable = [&](auto geom) {
+    auto up = [](const auto &p) { return std::static_pointer_cast<X3DNode>(p); };
+    auto makeCollidable = [&](const auto &geom) {
       auto s = std::make_shared<Shape>();
       s->setGeometry(up(geom));
       auto c = std::make_shared<CollidableShape>();

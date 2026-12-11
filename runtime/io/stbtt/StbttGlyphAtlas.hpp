@@ -44,7 +44,7 @@ GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx = 64);
 
 /// The same bake over in-memory faces, choosing a key's face by style as
 /// makeStbttFaceMetrics does.
-GlyphAtlasResult makeStbttFaceAtlas(FontFaces faces, int emPx = 64);
+GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx = 64);
 
 }  // namespace x3d::runtime::io::stbtt
 

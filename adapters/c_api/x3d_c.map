@@ -62,6 +62,7 @@ X3D_C_3 {
     x3d_projectors_get;
     x3d_projectors_texture;
     x3d_script_engine;
+    x3d_physics_backend;
     x3d_session_action_key;
     x3d_session_add_field_listener;
     x3d_session_bbox_display;
@@ -118,6 +119,7 @@ X3D_C_3 {
     x3d_session_post_event;
     x3d_session_projectors;
     x3d_session_remove_field_listener;
+    x3d_session_render_audio;
     x3d_session_rendered_texture;
     x3d_session_rendered_texture_count;
     x3d_session_rendered_texture_environment;

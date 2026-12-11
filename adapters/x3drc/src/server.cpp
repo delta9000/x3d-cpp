@@ -128,7 +128,7 @@ bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
   };
   if (isUrl(field) || code.count(type) || (dis.count(type) && endpoints.count(field))) return true;
   if (field != "load") return false;
-  const auto fields = node.fields();
+  const auto &fields = node.fields();
   return std::any_of(fields.begin(), fields.end(),
                      [&](const FieldInfo &f) { return isUrl(f.x3dName); });
 }

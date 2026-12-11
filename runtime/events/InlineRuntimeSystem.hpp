@@ -2,6 +2,7 @@
 #define X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 
 #include "InlineExpand.hpp"
+#include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
@@ -58,8 +59,9 @@ public:
   }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (ctx.isStaticDescendant(node)) return;
-    if (inline_detail::isInlineLike(node) && seen_.insert(node).second) {
+    const auto kind = nodeKind(node);
+    if (!(kind & (kKindInline | kKindGeoLOD)) || ctx.isStaticDescendant(node)) return;
+    if ((kind & kKindInline) && seen_.insert(node).second) {
       inlines_.push_back(node);
       // §9.4.2: a url set while loaded replaces the content, even when the
       // value is the one already loaded, so count every write.
@@ -94,6 +96,7 @@ public:
 
   void update(double, X3DExecutionContext &ctx) override {
     std::vector<X3DNode *> lods;
+    lods.reserve(geoLods_.size());
     for (const auto &[node, _] : geoLods_) lods.push_back(node);
     for (auto *node : lods)
       if (auto it = geoLods_.find(node); it != geoLods_.end())
@@ -152,6 +155,7 @@ public:
     const std::size_t oldRoutes = scene_.resolvedInlineRoutes.size();
     const std::size_t oldPeers = scene_.protoPeerNodes.size();
     std::vector<bool> routeBound;
+    routeBound.reserve(scene_.routes.size());
     for (const Route &r : scene_.routes)
       routeBound.push_back(!r.from.expired() && !r.to.expired());
 

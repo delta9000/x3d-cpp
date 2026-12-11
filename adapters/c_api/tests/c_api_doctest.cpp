@@ -3,6 +3,8 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <stdexcept>
@@ -13,6 +15,7 @@
 #include <thread>
 #include <atomic>
 #include <limits>
+#include <numbers>
 
 TEST_CASE("C API loads, validates and converts documents") {
   CHECK(x3d_c_test_document() == 0);
@@ -23,6 +26,201 @@ TEST_CASE("C API reads and queues each SF and MF value representation") {
 TEST_CASE("C API reentrant listeners, routed input and render deltas") {
   CHECK(x3d_c_test_runtime() == 0);
 }
+
+namespace {
+
+void checkRigidBodyMotion(const x3d_session_options *options, bool enabled) {
+  const char xml[] = R"(<X3D version='4.0' profile='Full'><Scene>
+    <Transform DEF='BallPose' translation='0 3 0'><Shape><Sphere radius='0.5'/></Shape></Transform>
+    <RigidBodyCollection>
+      <RigidBody containerField='bodies' fixed='true' position='0 -0.5 0'>
+        <CollidableShape containerField='geometry'>
+          <Shape containerField='shape'><Box size='20 1 20'/></Shape>
+        </CollidableShape>
+      </RigidBody>
+      <RigidBody DEF='Ball' containerField='bodies' position='0 3 0'>
+        <CollidableShape containerField='geometry'>
+          <Shape containerField='shape'><Sphere radius='0.5'/></Shape>
+        </CollidableShape>
+      </RigidBody>
+    </RigidBodyCollection>
+    <ROUTE fromNode='Ball' fromField='position' toNode='BallPose' toField='translation'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  if (options)
+    REQUIRE(x3d_session_create_with_options(&doc, options, &session) == X3D_OK);
+  else
+    REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "BallPose", &node) == X3D_OK);
+  const auto height = [&] {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, "translation", &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFVEC3F);
+    const float y = static_cast<const float *>(view.data)[1];
+    x3d_field_value_free(value);
+    return y;
+  };
+
+  CHECK(height() == 3.0f);
+  for (int frame = 0; frame <= 20; ++frame)
+    REQUIRE(x3d_session_tick(session, frame / 60.0) == X3D_OK);
+  if (enabled) {
+    CHECK(height() < 2.8f);
+    CHECK(height() > 1.0f);
+  } else {
+    CHECK(height() == 3.0f);
+  }
+  for (int frame = 21; frame <= 180; ++frame)
+    REQUIRE(x3d_session_tick(session, frame / 60.0) == X3D_OK);
+  // The floor's top is at y=0, so the center of the resting sphere is at y=0.5.
+  const float expected = enabled ? 0.5f : 3.0f;
+  CHECK(height() == doctest::Approx(expected).epsilon(0.02));
+  for (int frame = 181; frame <= 240; ++frame)
+    REQUIRE(x3d_session_tick(session, frame / 60.0) == X3D_OK);
+  CHECK(height() == doctest::Approx(expected).epsilon(0.02));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+} // namespace
+
+TEST_CASE("C API: rigid-body physics runs by default when available") {
+#if defined(X3D_HAVE_PHYSICS)
+  REQUIRE(x3d_physics_backend() != nullptr);
+  CHECK(std::string(x3d_physics_backend()) == "jolt");
+  constexpr bool enabled = true;
+#else
+  CHECK(x3d_physics_backend() == nullptr);
+  constexpr bool enabled = false;
+#endif
+  x3d_session_options options{};
+  SUBCASE("no options") {
+    checkRigidBodyMotion(nullptr, enabled);
+  }
+  SUBCASE("zero-initialized options") {
+    options.struct_size = sizeof options;
+    checkRigidBodyMotion(&options, enabled);
+  }
+  SUBCASE("older options end before disable_physics") {
+    options.struct_size = offsetof(x3d_session_options, disable_physics);
+    options.disable_physics = 1;
+    checkRigidBodyMotion(&options, enabled);
+  }
+}
+
+TEST_CASE("C API: rigid-body physics can be disabled per session") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.disable_physics = 1;
+  checkRigidBodyMotion(&options, false);
+}
+
+TEST_CASE("C API pulls stereo audio at the current scene time") {
+  const char xml[] = R"(<X3D version='4.1' profile='Full'><Scene>
+    <Viewpoint position='0 0 0'/>
+    <Sound location='0 0 0'>
+      <OscillatorSource containerField='children' frequency='440' startTime='0.1'/>
+    </Sound>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.enable_audio = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
+
+  constexpr uint32_t frames = 1024;
+  constexpr float rate = 8000.0f;
+  std::array<float, 2 * frames> block{};
+  REQUIRE(x3d_session_render_audio(session, block.data(), frames, 2, rate) == X3D_OK);
+  double energy = 0;
+  double stereoError = 0;
+  for (uint32_t i = 0; i < frames; ++i) {
+    const double left = block[2 * i], right = block[2 * i + 1];
+    energy += left * left;
+    stereoError += (left - right) * (left - right);
+  }
+  REQUIRE(energy / frames > 0.01);
+  CHECK(stereoError < 1e-6);
+
+  // Find the peak across the nonnegative DFT bins of the left channel.
+  uint32_t peakBin = 0;
+  double peakPower = 0;
+  for (uint32_t bin = 0; bin <= frames / 2; ++bin) {
+    double real = 0, imaginary = 0;
+    for (uint32_t i = 0; i < frames; ++i) {
+      const double phase = 2 * std::numbers::pi * bin * i / frames;
+      real += block[2 * i] * std::cos(phase);
+      imaginary += block[2 * i] * std::sin(phase);
+    }
+    const double power = real * real + imaginary * imaginary;
+    if (power > peakPower) {
+      peakPower = power;
+      peakBin = bin;
+    }
+  }
+  CHECK(std::abs(peakBin * rate / frames - 440.0f) <= rate / frames);
+
+  // The next block starts at sample 1024 even though the scene did not tick.
+  std::array<float, 2> next{};
+  REQUIRE(x3d_session_render_audio(session, next.data(), 1, 2, rate) == X3D_OK);
+  const double step = 2 * std::numbers::pi * 440 / rate;
+  const double expected = 2 * std::cos(step) * block[2 * frames - 2] - block[2 * frames - 4];
+  CHECK(next[0] == doctest::Approx(expected));
+  CHECK(next[1] == doctest::Approx(expected));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API audio opt-in and pull argument checks") {
+  const char xml[] = "<X3D version='4.0' profile='Full'><Scene/></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  x3d_session *session = nullptr;
+  std::array<float, 2> out{1.0f, 1.0f};
+  SUBCASE("default options") {
+    REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+    CHECK(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_ERR_UNSUPPORTED);
+  }
+  SUBCASE("zero-initialized options") {
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    CHECK(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_ERR_UNSUPPORTED);
+  }
+  SUBCASE("older options end before the audio flag") {
+    options.struct_size = offsetof(x3d_session_options, enable_audio);
+    options.enable_audio = 1;
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    CHECK(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_ERR_UNSUPPORTED);
+  }
+  SUBCASE("enabled without a destination") {
+    options.enable_audio = 1;
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    CHECK(x3d_session_render_audio(nullptr, out.data(), 1, 2, 48000) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_render_audio(session, nullptr, 1, 2, 48000) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_render_audio(session, out.data(), 0, 2, 48000) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_render_audio(session, out.data(), 16385, 2, 48000) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_render_audio(session, out.data(), 1, 0, 48000) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_render_audio(session, out.data(), 1, 33, 48000) == X3D_ERR_ARGUMENT);
+    for (float rate : {0.0f, -1.0f, 384001.0f, std::numeric_limits<float>::infinity(),
+                       std::numeric_limits<float>::quiet_NaN()})
+      CHECK(x3d_session_render_audio(session, out.data(), 1, 2, rate) == X3D_ERR_ARGUMENT);
+    CHECK(out[0] == 1.0f);
+    CHECK(out[1] == 1.0f);
+    REQUIRE(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_OK);
+    CHECK(out[0] == 0.0f);
+    CHECK(out[1] == 0.0f);
+  }
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API rejects foreign and detached node bindings") {
   CHECK(x3d_c_test_retirement() == 0);
 }

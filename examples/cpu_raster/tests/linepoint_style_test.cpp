@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
-#include <utility>
 #include <vector>
 
 using namespace x3d::cpuraster;
@@ -37,7 +36,7 @@ static int failures = 0;
 static void setF(const std::shared_ptr<X3DNode> &n, const char *nm, std::any v) {
   for (auto &f : n->fields())
     if (f.x3dName == nm && f.set) {
-      f.set(*n, std::move(v));
+      f.set(*n, v);
       return;
     }
 }

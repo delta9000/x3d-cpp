@@ -1,6 +1,6 @@
 #version 330 core
 // bg.vert — fullscreen triangle (no VBO) covering the whole viewport, so
-// bg.frag can paint every pixel of the §Background sky/ground gradient
+// bg.frag can paint every pixel of the §Background gradient and panorama
 // before scene geometry draws. gl_VertexID selects one of 3 over-sized
 // corners; the two beyond [-1,1] get clipped away, leaving exactly the
 // viewport. NDC z is irrelevant — the pass runs with depth test disabled.
