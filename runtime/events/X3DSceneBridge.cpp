@@ -37,6 +37,8 @@
 
 #include <algorithm>
 #include <optional>
+#include <typeindex>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -369,18 +371,42 @@ void attachViewDependent(Scene &scene, X3DExecutionContext &ctx) {
   ctx.addSystem(vds);
 }
 
-void attachInterpolators(Scene &scene, X3DExecutionContext &ctx) {
-  for (auto &sys : makeInterpolatorSystems()) {
-    detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
-    ctx.addSystem(std::move(sys));
+namespace {
+
+// Attaching these systems leaves the scene topology unchanged, so they can
+// share a candidate list while keeping the original system-major order.
+template <typename Matches>
+void attachSystemGroup(Scene &scene, X3DExecutionContext &ctx,
+                       std::vector<std::shared_ptr<System>> systems, Matches matches) {
+  std::unordered_map<std::type_index, bool> eligible;
+  std::vector<X3DNode *> candidates;
+  detail::forEachLiveNode(scene, ctx, [&](X3DNode *node) {
+    auto [entry, inserted] = eligible.try_emplace(typeid(*node), false);
+    if (inserted) entry->second = matches(node);
+    if (entry->second) candidates.push_back(node);
+  });
+  for (auto &system : systems) {
+    for (X3DNode *node : candidates) system->attach(node, ctx);
+    ctx.addSystem(std::move(system));
   }
 }
 
+} // namespace
+
+void attachInterpolators(Scene &scene, X3DExecutionContext &ctx) {
+  attachSystemGroup(scene, ctx, makeInterpolatorSystems(), [](const X3DNode *node) {
+    return dynamic_cast<const xn::X3DInterpolatorNode *>(node) ||
+           dynamic_cast<const xn::EaseInEaseOut *>(node) ||
+           dynamic_cast<const xn::NurbsPositionInterpolator *>(node) ||
+           dynamic_cast<const xn::NurbsOrientationInterpolator *>(node) ||
+           dynamic_cast<const xn::NurbsSurfaceInterpolator *>(node);
+  });
+}
+
 void attachFollowers(Scene &scene, X3DExecutionContext &ctx) {
-  for (auto &sys : makeFollowerSystems()) {
-    detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
-    ctx.addSystem(std::move(sys));
-  }
+  attachSystemGroup(scene, ctx, makeFollowerSystems(), [](const X3DNode *node) {
+    return dynamic_cast<const xn::X3DFollowerNode *>(node) != nullptr;
+  });
 }
 
 void attachEventUtilities(Scene &scene, X3DExecutionContext &ctx) {
