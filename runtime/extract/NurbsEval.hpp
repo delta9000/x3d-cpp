@@ -6,6 +6,7 @@
 // MeshBuilder dependency.
 #include "x3d/core/X3Dtypes.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -217,32 +218,50 @@ inline SurfaceSample evalSurface(const std::vector<SFVec3f>& cp,
   std::vector<double> Nu(uOrder), dNu(uOrder), Nv(vOrder), dNv(vOrder);
   basisFuns(su, u, uOrder, uKnot, Nu.data(), dNu.data());
   basisFuns(sv, v, vOrder, vKnot, Nv.data(), dNv.data());
-  long double Sx = 0, Sy = 0, Sz = 0, Sw = 0, Ux = 0, Uy = 0, Uz = 0, Uw = 0,
-              Vx = 0, Vy = 0, Vz = 0, Vw = 0;
-  for (int b = 0; b <= pv; ++b) {
-    int jv = sv - pv + b;
-    for (int a = 0; a <= pu; ++a) {
-      int iu = su - pu + a;
-      const auto idx = std::size_t(jv) * uDim + iu;
-      double wi = w.empty() ? 1.0 : w[idx];
-      const SFVec3f& P = cp[idx];
-      // Premultiplied: cp already holds w*P, use verbatim. Euclidean: scale by w.
-      long double sc = mode == NurbsWeightMode::Euclidean ? wi : 1.0;
-      long double hx = sc * P.x, hy = sc * P.y, hz = sc * P.z, hw = wi;
-      long double nN = Nu[a] * Nv[b], nU = dNu[a] * Nv[b], nV = Nu[a] * dNv[b];
-      Sx+=nN*hx; Sy+=nN*hy; Sz+=nN*hz; Sw+=nN*hw;
-      Ux+=nU*hx; Uy+=nU*hy; Uz+=nU*hz; Uw+=nU*hw;
-      Vx+=nV*hx; Vy+=nV*hy; Vz+=nV*hz; Vw+=nV*hw;
+  struct HomogeneousPoint {
+    long double x = 0, y = 0, z = 0, w = 0;
+  };
+  // Accumulate each of S, dS/du and dS/dv in its own pass to keep fewer
+  // long-double values live. Each sum visits the control points in the same order.
+  const auto sum = [&]<bool euclidean>(const double *uBasis, const double *vBasis) {
+    HomogeneousPoint result;
+    for (int b = 0; b <= pv; ++b) {
+      const auto row = std::size_t(sv - pv + b) * uDim + (su - pu);
+      for (int a = 0; a <= pu; ++a) {
+        const auto idx = row + a;
+        const long double wi = w.empty() ? 1.0 : w[idx];
+        const SFVec3f &point = cp[idx];
+        const long double n = uBasis[a] * vBasis[b];
+        if constexpr (euclidean) {
+          result.x += n * (wi * point.x);
+          result.y += n * (wi * point.y);
+          result.z += n * (wi * point.z);
+        } else {
+          result.x += n * point.x;
+          result.y += n * point.y;
+          result.z += n * point.z;
+        }
+        result.w += n * wi;
+      }
     }
-  }
-  if (Sw == 0)
+    return result;
+  };
+  const auto evaluate = [&]<bool euclidean>() {
+    return std::array{sum.template operator()<euclidean>(Nu.data(), Nv.data()),
+                      sum.template operator()<euclidean>(dNu.data(), Nv.data()),
+                      sum.template operator()<euclidean>(Nu.data(), dNv.data())};
+  };
+  const auto [s, du, dv] = mode == NurbsWeightMode::Euclidean
+                              ? evaluate.template operator()<true>()
+                              : evaluate.template operator()<false>();
+  if (s.w == 0)
     return {};
-  const long double x = Sx / Sw, y = Sy / Sw, z = Sz / Sw;
+  const long double x = s.x / s.w, y = s.y / s.w, z = s.z / s.w;
   SFVec3f Pt{float(x), float(y), float(z)};
   // The common denominator does not affect the normal direction. Scale both
   // tangents before the cross product to keep small and large patches alike.
-  const long double ux = Ux - Uw * x, uy = Uy - Uw * y, uz = Uz - Uw * z;
-  const long double vx = Vx - Vw * x, vy = Vy - Vw * y, vz = Vz - Vw * z;
+  const long double ux = du.x - du.w * x, uy = du.y - du.w * y, uz = du.z - du.w * z;
+  const long double vx = dv.x - dv.w * x, vy = dv.y - dv.w * y, vz = dv.z - dv.w * z;
   const long double us = std::max({std::abs(ux), std::abs(uy), std::abs(uz)});
   const long double vs = std::max({std::abs(vx), std::abs(vy), std::abs(vz)});
   SFVec3f nrm{};

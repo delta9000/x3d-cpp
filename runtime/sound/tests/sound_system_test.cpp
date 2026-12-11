@@ -414,7 +414,7 @@ TEST_CASE("the builtin Panner follows the equal-power law and distance falloff")
 
   // Build a minimal Panner graph via the backend API directly (NodeParams
   // carries positions; no SpatialSound scene node needed for this tier).
-  auto makePannerGraph = [&](NodeParams pannerP) -> std::pair<std::shared_ptr<BuiltinDspBackend>, NodeHandle> {
+  auto makePannerGraph = [&](const NodeParams &pannerP) -> std::pair<std::shared_ptr<BuiltinDspBackend>, NodeHandle> {
     auto dsp = std::make_shared<BuiltinDspBackend>();
 
     NodeParams oscP;

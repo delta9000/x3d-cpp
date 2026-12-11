@@ -785,7 +785,7 @@ private:
     if (op == "/=") return cur / r;
     throw GlslError("bad assign op " + op);
   }
-  Value applyAssign(const std::string &op, Value cur, Value rhs, bool fresh) {
+  Value applyAssign(const std::string &op, const Value &cur, Value rhs, bool fresh) {
     if (op == "=" || fresh) return rhs;
     return evalBinary(std::string(1, op[0]), cur, rhs); // += -> +, etc.
   }
@@ -1013,7 +1013,7 @@ private:
     return Value::flt(fn(a.scalar(), b.scalar()));
   }
   static Value clampFn(std::vector<Value> &a) {
-    Value x = a[0], lo = a[1], hi = a[2];
+    const Value &x = a[0], &lo = a[1], &hi = a[2];
     Value r = x; for (int i = 0; i < x.comps(); ++i) {
       float l = lo.isVec() ? lo.f[i] : lo.scalar();
       float h = hi.isVec() ? hi.f[i] : hi.scalar();
@@ -1022,7 +1022,7 @@ private:
     return r;
   }
   static Value mixFn(std::vector<Value> &a) {
-    Value x = a[0], y = a[1], t = a[2];
+    const Value &x = a[0], &y = a[1], &t = a[2];
     Value r = x; for (int i = 0; i < x.comps(); ++i) {
       float tt = t.isVec() ? t.f[i] : t.scalar();
       r.f[i] = glsl::mixf(x.f[i], y.f[i], tt);
@@ -1030,7 +1030,7 @@ private:
     return r;
   }
   static Value smoothstepFn(std::vector<Value> &a) {
-    Value e0 = a[0], e1 = a[1], x = a[2];
+    const Value &e0 = a[0], &e1 = a[1], &x = a[2];
     Value r = x; for (int i = 0; i < x.comps(); ++i) {
       float a0 = e0.isVec()?e0.f[i]:e0.scalar();
       float a1 = e1.isVec()?e1.f[i]:e1.scalar();

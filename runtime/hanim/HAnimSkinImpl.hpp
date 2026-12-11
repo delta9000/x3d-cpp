@@ -72,12 +72,16 @@ inline SFVec3f deformNormalWithCoordinate(const SkinBinding &b,
   if (source + 1 >= b.influenceOffset.size()) return bind;
   const auto first = b.influenceOffset[source];
   const auto last = b.influenceOffset[source + 1];
-  if (first == last) return bind;
+  if (first >= last || last > b.influences.size()) return bind;
+  const Influence *influence = b.influences.data() + first;
+  const Influence *end = b.influences.data() + last;
+  const Mat4 *matrices = inversePalette.data();
+  const std::size_t matrixCount = inversePalette.size();
   SFVec3f sum{0,0,0};
-  for (auto k = first; k < last; ++k) {
-    const auto &in = b.influences[k];
-    if (in.joint < inversePalette.size())
-      sum = vec3::add(sum, vec3::scale(normalByInverse(inversePalette[in.joint], bind), in.weight));
+  for (; influence != end; ++influence) {
+    if (influence->joint < matrixCount)
+      sum = vec3::add(sum, vec3::scale(normalByInverse(matrices[influence->joint], bind),
+                                      influence->weight));
   }
   return unit(sum, bind);
 }
@@ -282,16 +286,15 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
   using detail::normalByInverse;
   using detail::unit;
   // Humanoid displacers reshape the bind mesh before skinning.
-  std::vector<SFVec3f> source=b.bindPositions;
+  positions=b.bindPositions;
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
     const auto &item=b.displacers[d];
     if (item.joint!=JointDisplacer::kHumanoid) continue;
     for (size_t k=0;k<item.index.size();++k)
-      if (item.index[k]<source.size())
-        source[item.index[k]]=vec3::add(source[item.index[k]],
+      if (item.index[k]<positions.size())
+        positions[item.index[k]]=vec3::add(positions[item.index[k]],
           vec3::scale(item.displacement[k],pose.displacerWeight[d]));
   }
-  positions=source;
   std::vector<Mat4> inverse;
   if (normals) {
     *normals=b.bindNormals;
@@ -300,11 +303,12 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
   for (size_t i=0;i<positions.size() && i+1<b.influenceOffset.size();++i) {
     auto first=b.influenceOffset[i], last=b.influenceOffset[i+1];
     if (first==last) continue;
+    const SFVec3f source=positions[i];
     SFVec3f p{0,0,0},n{0,0,0};
     for (size_t k=first;k<last;++k) {
       const auto &in=b.influences[k];
       if (in.joint>=pose.palette.size()) continue;
-      p=vec3::add(p,vec3::scale(pose.palette[in.joint].transformPoint(source[i]),in.weight));
+      p=vec3::add(p,vec3::scale(pose.palette[in.joint].transformPoint(source),in.weight));
       if (normals && i<normals->size())
         n=vec3::add(n,vec3::scale(normalByInverse(inverse[in.joint],b.bindNormals[i]),in.weight));
     }

@@ -277,6 +277,7 @@ SFVec3f bodyPos(JoltBackend &b, WorldHandle w, BodyHandle h) {
 // The unit cube's corners, as hull or mesh points.
 std::vector<SFVec3f> cubeCorners(float half) {
   std::vector<SFVec3f> pts;
+  pts.reserve(8);
   for (int i = 0; i < 8; ++i)
     pts.push_back(SFVec3f{i & 1 ? half : -half, i & 2 ? half : -half, i & 4 ? half : -half});
   return pts;

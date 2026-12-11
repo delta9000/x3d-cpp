@@ -48,7 +48,8 @@ bool UrlRefreshSystem::refreshable(const X3DNode *node) {
 }
 
 void UrlRefreshSystem::attach(X3DNode *node, X3DExecutionContext &) {
-  if (urlObject(node)) nodes_.try_emplace(node);
+  if (dynamic_cast<const x3d::nodes::X3DUrlObject *>(node) && refreshable(node))
+    nodes_.try_emplace(node);
 }
 
 void UrlRefreshSystem::detach(X3DNode *node, X3DExecutionContext &) {

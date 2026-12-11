@@ -579,8 +579,7 @@ int main() {
   }
 
   // Annex F.6: exercise the same payload in the document and the live cascade.
-  auto arrayCapacity = [](X3DFieldType type, auto value, std::size_t count) {
-    using T = decltype(value);
+  auto arrayCapacity = []<typename T>(X3DFieldType type, const T &value, std::size_t count) {
     std::vector<T> values(count, value);
     if constexpr (std::is_same_v<T, SFString>) {
       values.back().replace(0, 2, "ab");

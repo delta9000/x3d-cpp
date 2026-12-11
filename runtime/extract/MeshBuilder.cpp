@@ -18,6 +18,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <unordered_map>
 
 namespace x3d::runtime::extract::mesh_detail {
@@ -170,13 +171,62 @@ void creaseSmoothNormals(MeshData &m,
   for (std::size_t t = 0; t < triCount; ++t)
     faceN[t] = m.normals[t * 3];
 
-  // Bucket triangles by source vertex id (one entry per incident corner; the
-  // triangle ordinal is corner/3). Keyed on the source id so distinct-but-
-  // coincident verts never cross-pollinate.
-  std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> incident;
-  incident.reserve(triCount * 2);
-  for (std::size_t c = 0; c < n; ++c)
-    incident[sourceId[c]].push_back(static_cast<std::uint32_t>(c / 3));
+  // Store one triangle ordinal per incident corner. A compact range per
+  // source vertex avoids a hash lookup and separate allocation per vertex.
+  // Keep the hash buckets for sparse indices, where a large unused coordinate
+  // prefix would otherwise dominate the allocation.
+  const auto maxId = *std::max_element(sourceId.begin(), sourceId.end());
+  std::vector<std::size_t> offsets;
+  std::vector<std::uint32_t> triangles;
+  std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> sparse;
+  if (maxId < n && maxId < std::numeric_limits<std::size_t>::max() - 1) {
+    offsets.resize(static_cast<std::size_t>(maxId) + 2);
+    for (auto id : sourceId)
+      ++offsets[id];
+    std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
+    triangles.resize(n);
+    // Filling backwards turns bucket ends into starts and preserves the
+    // original triangle order within each vertex's range.
+    for (std::size_t c = n; c-- > 0;)
+      triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c / 3);
+  } else {
+    sparse.reserve(triCount * 2);
+    for (std::size_t c = 0; c < n; ++c)
+      sparse[sourceId[c]].push_back(static_cast<std::uint32_t>(c / 3));
+  }
+  if (triangleFace) {
+    std::vector<std::uint32_t> counted;
+    // Select the first nonzero triangle normal per polygon at this vertex.
+    // Selection is independent of which corner's crease test uses the list.
+    const auto keepFaces = [&](std::span<const std::uint32_t> incident,
+                               std::uint32_t *dest) {
+      counted.clear();
+      for (auto tri : incident) {
+        const auto &normal = faceN[tri];
+        if (normal.x == 0.0f && normal.y == 0.0f && normal.z == 0.0f)
+          continue;
+        const auto face = (*triangleFace)[tri];
+        if (std::find(counted.begin(), counted.end(), face) != counted.end())
+          continue;
+        counted.push_back(face);
+        *dest++ = tri;
+      }
+      return counted.size();
+    };
+    if (!offsets.empty()) {
+      std::size_t write = 0;
+      for (std::size_t id = 0; id + 1 < offsets.size(); ++id) {
+        const std::size_t start = offsets[id];
+        offsets[id] = write;
+        write += keepFaces(std::span(triangles).subspan(start, offsets[id + 1] - start),
+                           triangles.data() + write);
+      }
+      offsets.back() = write;
+    } else {
+      for (auto &[id, incident] : sparse)
+        incident.resize(keepFaces(incident, incident.data()));
+    }
+  }
 
   // cos(creaseAngle): clamp the angle to [0, PI]. A negative creaseAngle (or 0)
   // gives cosTheta >= 1 so only exactly-equal face normals fuse (faceted).
@@ -189,30 +239,18 @@ void creaseSmoothNormals(MeshData &m,
   const float cosTheta = std::cos(ca);
 
   std::vector<SFVec3f> out(n);
-  std::vector<std::uint32_t> counted; // polygons already summed at this corner
   for (std::size_t c = 0; c < n; ++c) {
     const std::size_t tri = c / 3;
     const SFVec3f &fn = faceN[tri];
     SFVec3f acc{0.0f, 0.0f, 0.0f};
-    const auto &tris = incident[sourceId[c]];
-    counted.clear();
+    const std::size_t id = sourceId[c];
+    const auto tris = offsets.empty()
+                          ? std::span<const std::uint32_t>(sparse.at(sourceId[c]))
+                          : std::span<const std::uint32_t>(triangles.data() + offsets[id],
+                                                           offsets[id + 1] - offsets[id]);
     for (std::uint32_t ot : tris) {
       const SFVec3f &on = faceN[ot];
-      if (triangleFace) {
-        // A polygon's triangles share its normal; sum it once. A sliver's
-        // zero normal stands for nothing, so it does not claim the polygon.
-        if (on.x == 0.0f && on.y == 0.0f && on.z == 0.0f)
-          continue;
-        const std::uint32_t f = (*triangleFace)[ot];
-        if (std::find(counted.begin(), counted.end(), f) != counted.end())
-          continue;
-        counted.push_back(f);
-      }
-      // Dihedral test against this corner's face. A >= cosTheta dot means the
-      // angle between the two face normals is <= creaseAngle. ot == tri always
-      // passes (dot 1 >= cosTheta for any clamped angle) so the corner's own
-      // face is always counted. Degenerate (zero) normals dot to 0 and are
-      // naturally excluded unless creaseAngle >= PI/2.
+      // Include incident normals within the corner's crease angle.
       const float d = fn.x * on.x + fn.y * on.y + fn.z * on.z;
       if (d >= cosTheta - 1e-6f) {
         acc.x += on.x;

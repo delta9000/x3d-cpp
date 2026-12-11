@@ -13,6 +13,7 @@
 #define X3D_RUNTIME_LOAD_SENSOR_SYSTEM_HPP
 
 #include "X3DSystem.hpp"
+#include "NodeKind.hpp"
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DExecutionContext.hpp"
@@ -137,6 +138,7 @@ public:
   }
 
   void attach(X3DNode *node, X3DExecutionContext &) override {
+    if (!hasNodeKind(node, kKindLoadSensor)) return;
     if (auto *ls = dynamic_cast<x3d::nodes::LoadSensor *>(node))
       state_.emplace(ls, SensorState{});
   }

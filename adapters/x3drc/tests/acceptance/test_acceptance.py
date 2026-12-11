@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import select
 import signal
 import socket
 import subprocess
@@ -19,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 
 from x3drc import Client, ConnectionClosed, RpcError
@@ -60,7 +62,6 @@ class Server:
 
     def toggle_clock(self) -> None:
         self.proc.send_signal(signal.SIGUSR1)
-        time.sleep(0.2)
 
     def audit_lines(self) -> list[str]:
         return Path(self.audit.name).read_text().splitlines()
@@ -78,7 +79,7 @@ class Server:
         os.unlink(self.audit.name)
 
 
-def wait_for(cond, timeout: float = 5.0, step: float = 0.01) -> bool:
+def wait_for(cond, timeout: float = 10.0, step: float = 0.01) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if cond():
@@ -249,16 +250,24 @@ class PendingUpgrades(unittest.TestCase):
         try:
             for _ in range(16):  # WebSocketOptions::maxPendingHandshakes
                 idle.append(socket.create_connection(("127.0.0.1", server.port), timeout=5))
-            time.sleep(0.2)
-            extra = socket.create_connection(("127.0.0.1", server.port), timeout=5)
-            self.assertEqual(extra.recv(1), b"")  # closed at once, not after the 5 s timeout
-            extra.close()
+            with socket.create_connection(("127.0.0.1", server.port), timeout=10) as extra:
+                self.assertEqual(extra.recv(1), b"")
+            # The earlier connections still occupy their slots when the extra is refused.
+            self.assertFalse(select.select(idle, [], [], 0)[0])
             for s in idle:
                 s.close()
             idle.clear()
-            time.sleep(0.2)
-            with server.connect() as c:
-                self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+
+            def slot_released():
+                try:
+                    transport = WebSocketTransport(server.url, timeout=1)
+                except (ConnectionClosed, OSError):
+                    return False
+                with Client(transport, token="op-token") as c:
+                    self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+                return True
+
+            self.assertTrue(wait_for(slot_released))
         finally:
             for s in idle:
                 s.close()
@@ -303,7 +312,7 @@ class AdmissionAndPreflight(AcceptanceBase):
             self.assertEqual(e.exception.kind, "invalid_value")
             self.assertEqual(e.exception.data["op"], 1)
             self.assertEqual(e.exception.data["range"], [0, 1])
-            time.sleep(0.1)
+            c.submit([{"op": "set", "at": "Marker#translation", "value": [1, 0, 0]}]).wait()
             self.assertEqual(c.read(["Lamp#color"])["fields"][0]["value"], before)
 
     def test_clear_then_set_index_fails_admission(self):
@@ -341,7 +350,6 @@ class AdmissionAndPreflight(AcceptanceBase):
             with srv.connect() as c:
                 h = c.query(name="Victim")["nodes"][0]["h"]
                 c.submit([{"op": "set", "at": "Marker#visible", "value": False}]).wait()
-                time.sleep(0.05)
                 with self.assertRaises(RpcError) as e:
                     c.describe(f"${h}")
                 self.assertEqual(e.exception.kind, "stale_handle")
@@ -404,12 +412,12 @@ class Submit(AcceptanceBase):
             a = srv.connect()
             a.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.9}])
             a.transport.close()  # drop the connection without session.close
-            time.sleep(0.2)
+            self.assertTrue(wait_for(lambda: any("cancelled" in line for line in srv.audit_lines())))
             with srv.connect() as b:
+                after = b.submit([{"op": "set", "at": "Marker#translation", "value": [1, 0, 0]}])
                 srv.toggle_clock()
-                time.sleep(0.2)
+                after.wait()
                 self.assertEqual(b.read(["Lamp#intensity"])["fields"][0]["value"], 0.5)
-            self.assertTrue(any("cancelled" in line for line in srv.audit_lines()))
         finally:
             srv.stop()
 
@@ -530,7 +538,7 @@ class Events(AcceptanceBase):
             self.assertEqual([x["state"] for x in s.statuses], ["submitted", "processed"])
             c.unsubscribe(sub)
             n = len(order)
-            time.sleep(0.2)
+            c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.3}]).wait()
             self.assertNotIn("events.frame", order[n:])
 
     def test_deleted_node_ends_selection(self):
@@ -583,11 +591,13 @@ class BackPressure(unittest.TestCase):
             stalled.send("events.subscribe", {"select": [{"at": "Big#point"}], "policy": "every"})
             with srv.connect() as live:
                 lsub = live.subscribe(["Big#point"], policy="every")
-                start, ticks = time.monotonic(), []
-                while time.monotonic() - start < 3:
-                    ticks.append(lsub.next(timeout=2)["tick"])
-                # The live client keeps its 100 Hz frames while the other stalls.
-                self.assertGreater(len(ticks), 150)
+                deadline = time.monotonic() + 10
+                ticks = []
+                for _ in range(300):
+                    remaining = deadline - time.monotonic()
+                    self.assertGreater(remaining, 0, "live client stalled before receiving 300 frames")
+                    ticks.append(lsub.next(timeout=remaining)["tick"])
+                # The live client keeps receiving frames while the other stalls.
                 self.assertEqual(ticks, sorted(ticks))
             overflow, frames_after = None, 0
             deadline = time.monotonic() + 30
@@ -611,21 +621,33 @@ class BackPressure(unittest.TestCase):
         try:
             raw = RawSession(srv.url)
             raw.send("session.hello", {"protocol": {"min": "0.1", "max": "0.1"}, "auth": {"token": "op-token"}})
-            # Responses are never dropped: unread ones pile up until one no
-            # longer fits under the hard cap, and the server closes.
-            for _ in range(300):
-                try:
-                    raw.send("scene.read", {"fields": ["Big#point"] * 8})
-                except OSError:
-                    break
-            time.sleep(1)  # read nothing while the server answers them all
-            code = None
-            try:
-                for _ in raw.messages(timeout=10):
-                    pass
-            except ConnectionClosed as e:
-                code = e.code
-            self.assertEqual(code, 4008)
+            self.assertTrue(wait_for(lambda: any(line.startswith("hello ") for line in srv.audit_lines())))
+            with ExitStack() as sessions:
+                probe = sessions.enter_context(srv.connect())
+                # The clock drives the interpolator that fills Big#point.
+                self.assertTrue(wait_for(lambda: probe.read(["Big#point"])["fields"][0]["value"]))
+                # With all 16 session slots occupied, an upgrade succeeds only
+                # after the server releases the raw session's slot.
+                for _ in range(14):
+                    sessions.enter_context(srv.connect())
+
+                def upgrade_status():
+                    return raw_upgrade(srv.port, {"Host": "127.0.0.1", "Sec-WebSocket-Protocol": "x3drc.0"})
+
+                self.assertEqual(upgrade_status(), 503)
+                # Responses are never dropped: unread ones pile up until one no
+                # longer fits under the hard cap, and the server closes.
+                for _ in range(300):
+                    try:
+                        raw.send("scene.read", {"fields": ["Big#point"] * 8})
+                    except OSError:
+                        break
+                self.assertTrue(wait_for(lambda: upgrade_status() == 101), "raw session slot stayed occupied")
+                with self.assertRaises(ConnectionClosed) as closed:
+                    for _ in raw.messages(timeout=10):
+                        pass
+                self.assertEqual(closed.exception.code, 4008)
+                self.assertEqual(closed.exception.reason, "outgoing queue full")
         finally:
             srv.stop()
 
@@ -635,11 +657,10 @@ class Liveness(unittest.TestCase):
         srv = Server(paused=True)
         try:
             with srv.connect() as c:
-                time.sleep(0.1)
                 p = c.ping()
                 self.assertFalse(p["ticking"])
                 s = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.1}])
-                time.sleep(0.3)
+                self.assertFalse(c.ping()["ticking"])
                 self.assertEqual(s.state, "accepted")
                 srv.toggle_clock()
                 self.assertEqual(s.wait()["state"], "processed")

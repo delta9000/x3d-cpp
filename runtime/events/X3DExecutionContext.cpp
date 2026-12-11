@@ -505,6 +505,12 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
 }
 
 namespace {
+// A newer Script built-in can be shadowed by a declared field. Other
+// exact reflected matches already identify the effective field.
+bool isEffectiveReflectedField(const X3DNode &node, const FieldInfo &field) {
+  return field.since <= core::X3DVersion{3, 0} || node.nodeTypeName() != "Script";
+}
+
 // True when `value` holds what the field's setter takes: its C++ storage type,
 // or token text for an enum field (the cascade checks the tokens). An empty
 // value is a re-read request.
@@ -945,14 +951,22 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   if (removedNode(node)) return FieldWriteResult::DetachedNode;
   // Check the value now: a wrong type queued here would throw out of the
   // cascade at the next tick.
-  const std::string canonical = resolveFieldAlias(node, *authorFields_, field);
+  const auto *reflected = findField(*node, field);
+  std::string resolved;
+  if (!reflected) resolved = resolveFieldAlias(node, *authorFields_, field);
+  const auto &canonical = reflected ? field : resolved;
   if (isStaticDescendant(node) || isStaticGroupField(node, canonical)) return FieldWriteResult::Filtered;
-  const auto info = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
-    return f.x3dName == canonical || f.x3dName == field;
-  });
+  const auto *info = reflected;
+  std::optional<FieldInfo> effective;
+  if (!info || !isEffectiveReflectedField(*node, *info)) {
+    effective = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
+      return f.x3dName == canonical || f.x3dName == field;
+    });
+    info = effective ? &*effective : nullptr;
+  }
   if (!info) return FieldWriteResult::UnknownField;
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
-  const auto *physical = info->isNode() ? findField(*node, canonical) : nullptr;
+  const auto *physical = info->isNode() ? (reflected ? reflected : findField(*node, canonical)) : nullptr;
   if (!acceptsTextInput(*node, canonical, value) ||
       !acceptsAppearanceInput(*node, canonical, value) ||
       !acceptsProjectorTextureInput(*node, canonical, value) ||
@@ -2265,11 +2279,12 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
   // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
   if (retained.has_value() && (ticking_ || cascade_.processDepth_ != 0))
     retainedNodeValues_.push_back(std::move(retained));
-  classifyDirty(a, known ? &replaced : nullptr);
-  if (vpWorldValid_ && a.node && TransformSystem::isTransform(a.node) &&
+  const auto kind = nodeKind(a.node);
+  classifyDirty(a, kind, known ? &replaced : nullptr);
+  if (vpWorldValid_ && (kind & kKindTransform) &&
       std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
     vpWorldValid_ = false;
-  if (hasNodeKind(a.node, kKindPickMeshSource)) pick_.invalidateMeshes();
+  if (kind & kKindPickMeshSource) pick_.invalidateMeshes();
   // Snapshots: a listener may add or remove listeners while it runs. The
   // write is offered to the set registered before it, less any removed
   // since (checked only once a removal has happened during this dispatch).
@@ -2324,13 +2339,6 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
   }
 }
 
-bool X3DExecutionContext::isTextureLoadOutput(const FieldAddress &a) {
-  if (a.field != "width" && a.field != "height" && a.field != "colorDepth" &&
-      a.field != "depth" && a.field != "hasSound")
-    return false;
-  return hasNodeKind(a.node, kKindTextureLoad);
-}
-
 bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
                                               const std::vector<const X3DNode *> &replaced) {
   std::vector<std::shared_ptr<X3DNode>> children;
@@ -2376,25 +2384,37 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
   return true;
 }
 
-void X3DExecutionContext::classifyDirty(const FieldAddress &a,
+void X3DExecutionContext::classifyDirty(const FieldAddress &a, std::uint32_t kind,
                                         const std::vector<const X3DNode *> *replaced) {
-  if (!a.node || isTextureLoadOutput(a)) return;
+  if (!a.node) return;
+  const std::string_view field = a.field;
+  // X3D 4.1 load reports describe the loaded image without changing what is drawn.
+  if ((kind & kKindTextureLoad) &&
+      (field == "width" || field == "height" || field == "depth" ||
+       field == "colorDepth" || field == "hasSound")) return;
   // An unattached node can be edited immediately without its lifetime
   // extending to the next scene tick.
   if (!ticking_ && sceneGraphBuilt_ && !sceneNodes_.count(a.node)) return;
-  static const char *kTRS[] = {"translation", "rotation", "scale", "center",
-                               "scaleOrientation"};
-  static const char *kChildren[] = {"children", "addChildren", "removeChildren"};
+  static constexpr std::string_view kTRS[] = {
+      "translation", "rotation", "scale", "center", "scaleOrientation"};
+  static constexpr std::string_view kChildren[] = {"children", "addChildren", "removeChildren"};
   unsigned flags = DirtyField;
   bool nodeReferencesChanged = false;
-  bool isTransformNode = TransformSystem::isTransform(a.node);
-  for (const char *f : kChildren)
-    if (a.field == f) { flags = DirtyChildren; nodeReferencesChanged = true; }
+  const bool isTransformNode = kind & kKindTransform;
+  for (std::string_view f : kChildren)
+    if (field == f) { flags = DirtyChildren; nodeReferencesChanged = true; }
   // Every node-valued field participates in the scene indexes, not just
   // grouping children. Shape.geometry and geometry.coord replacements can
   // release their old node immediately and must refresh both indexes.
-  if (const auto f = findEffectiveField(*a.node, *authorFields_, a.field);
-      f && (f->type == X3DFieldType::SFNode || f->type == X3DFieldType::MFNode)) {
+  const auto *reflected = findField(*a.node, field);
+  bool isNodeField;
+  if (reflected && isEffectiveReflectedField(*a.node, *reflected)) {
+    isNodeField = reflected->isNode();
+  } else {
+    const auto effective = findEffectiveField(*a.node, *authorFields_, field);
+    isNodeField = effective && effective->isNode();
+  }
+  if (isNodeField) {
     flags |= DirtyChildren;
     nodeReferencesChanged = true;
     markSceneTopologyChanged();
@@ -2402,32 +2422,32 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
   // Switch selection changes preserve node references and the transform
   // index. A PROTO/Script field that happens to be named whichChoice is an
   // ordinary field write and keeps DirtyField.
-  if (a.field == "whichChoice" && hasNodeKind(a.node, kKindSwitch))
+  if ((kind & kKindSwitch) && field == "whichChoice")
     flags = DirtyActiveChild;
   // visible changes active traversal even when the hidden branch emitted no
   // RenderItems, so it must invalidate the extraction baseline.
-  if (a.field == "visible") flags |= DirtyChildren;
+  if (field == "visible") flags |= DirtyChildren;
   // ISO/IEC 19775-1 §35.4.2: order selects the rendered Layer placements.
-  if (a.field == "order" && hasNodeKind(a.node, kKindLayerSet))
+  if ((kind & kKindLayerSet) && field == "order")
     flags |= DirtyChildren;
   if (isTransformNode)
-    for (const char *f : kTRS)
-      if (a.field == f) flags = DirtyLocalTransform;
-  if ((a.field == "llimit" || a.field == "ulimit" ||
-       a.field == "limitOrientation" || a.field == "stiffness") &&
-      hasNodeKind(a.node, kKindHAnimJoint))
+    for (std::string_view f : kTRS)
+      if (field == f) flags = DirtyLocalTransform;
+  if ((kind & kKindHAnimJoint) &&
+      (field == "llimit" || field == "ulimit" ||
+       field == "limitOrientation" || field == "stiffness"))
     flags = DirtyHint;
-  if (isTransformNode && (a.field == "geoCoords" || a.field == "geoCenter"))
+  if (isTransformNode && (field == "geoCoords" || field == "geoCenter"))
     flags = DirtyLocalTransform; // §25.3.3 / §25.3.10 dynamic tangent anchors
   // geoSystem selects the frame's spatial reference, so it changes the local
   // matrix too; TransformSystem's cached local matrix refreshes only on this bit.
-  if (isTransformNode && a.field == "geoSystem") flags |= DirtyLocalTransform;
+  if (isTransformNode && field == "geoSystem") flags |= DirtyLocalTransform;
 
-  static const char *kBounds[] = {"size", "radius", "height", "bottomRadius",
+  static constexpr std::string_view kBounds[] = {"size", "radius", "height", "bottomRadius",
       "point", "coord", "controlPoint", "crossSection", "spine", "scale",
       "geometry", "bboxSize", "string", "maxExtent"};
-  for (const char *f : kBounds)
-    if (a.field == f) { flags |= DirtyBounds; break; }
+  for (std::string_view f : kBounds)
+    if (field == f) { flags |= DirtyBounds; break; }
   if (flags & DirtyChildren) flags |= DirtyBounds;
   dirty_.markDirty(a.node, flags);
   if (!ticking_) pendingDirty_.markDirty(a.node, flags);

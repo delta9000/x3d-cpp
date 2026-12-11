@@ -3,6 +3,7 @@
 
 #include "../InlineExpand.hpp"
 #include "ClassicVrmlReader.hpp"
+#include "FieldRead.hpp"
 #include "FieldValueIO.hpp"
 #include "Inflate.hpp"
 #include "JsonReader.hpp"
@@ -147,13 +148,21 @@ void validateUnits(const runtime::X3DDocument &doc) {
   }
 }
 
+struct SourceFeatures {
+  bool hasProtos = false;
+  bool hasInlines = false;
+};
+
 // Reader-created declarations can also be reached through instances inside a
 // ProtoBody's local scope. Walk those handles before expansion, while every
 // declaration still belongs to this parsed document. External declarations
 // are resolved later and retain source units and URL provenance from their
 // own parseDocument call.
-void snapshotSourceProvenance(runtime::X3DDocument &doc,
-                              const std::string &baseUrl) {
+SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
+                                        const std::string &baseUrl) {
+  SourceFeatures features{!doc.scene.protoDeclarations.empty() ||
+                          !doc.scene.externProtoDeclarations.empty() ||
+                          !doc.scene.protoInstances.empty()};
   if (runtime::isKnownProfileToken(doc.profileRaw))
     doc.scene.sourceProfile = doc.profile;
   doc.scene.sourceVersion = runtime::parseX3DVersion(doc.version);
@@ -168,14 +177,14 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
     decl->sourceComponents = doc.scene.sourceComponents;
   };
   std::unordered_set<runtime::ProtoDeclaration *> visited;
-  std::unordered_set<const x3d::nodes::X3DNode *> visitedNodes;
   auto visitNode = [&](auto &&self,
                        const std::shared_ptr<x3d::nodes::X3DNode> &node,
                        auto &&visitDecl) -> void {
-    if (!node || !visitedNodes.insert(node.get()).second) return;
-    doc.scene.nodeBaseUrls.try_emplace(node, baseUrl);
-    if (auto wrapper =
-            std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node)) {
+    // Reader-created nodes have one owner identity, shared by every USE.
+    // The provenance map starts empty and doubles as the visitation guard.
+    if (!node || !doc.scene.nodeBaseUrls.try_emplace(node, baseUrl).second) return;
+    if (auto *wrapper = dynamic_cast<runtime::ProtoInstanceTemplate *>(node.get())) {
+      features.hasProtos = true;
       visitDecl(wrapper->instance.declaration);
       visitExtern(wrapper->instance.externDeclaration);
       for (auto &value : wrapper->instance.fieldValues) {
@@ -185,19 +194,11 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
           self(self, child, visitDecl);
       }
     }
-    for (const auto &field : node->fields()) {
-      if (!field.isReadable() || !field.isNode() || !field.get) continue;
-      auto value = field.get(*node);
-      if (field.type == core::X3DFieldType::SFNode) {
-        if (auto child =
-                std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(value))
-          self(self, child, visitDecl);
-      } else if (field.type == core::X3DFieldType::MFNode) {
-        for (const auto &child : std::any_cast<
-                 std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(value))
-          self(self, child, visitDecl);
-      }
-    }
+    if (!features.hasProtos && !features.hasInlines)
+      features.hasInlines = runtime::inline_detail::isInlineLike(node.get());
+    runtime::forEachChildNode(*node, [&](const core::FieldInfo &, const auto &child) {
+      self(self, child, visitDecl);
+    });
   };
   auto visit = [&](auto &&self,
                    const std::shared_ptr<runtime::ProtoDeclaration> &decl) -> void {
@@ -256,6 +257,7 @@ void snapshotSourceProvenance(runtime::X3DDocument &doc,
   auto visitDecl = [&](const auto &nested) { visit(visit, nested); };
   for (const auto &root : doc.scene.rootNodes)
     visitNode(visitNode, root, visitDecl);
+  return features;
 }
 
 /// Quarantine PROTO/EXTERNPROTO declarations that reuse a built-in node type
@@ -474,7 +476,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
          "input is not valid UTF-8 (first malformed byte at offset " + std::to_string(bad) +
              "); writers replace each malformed byte with U+FFFD"});
   validateUnits(doc);
-  snapshotSourceProvenance(doc, baseUrl);
+  const auto sourceFeatures = snapshotSourceProvenance(doc, baseUrl);
   for (auto &warning : doc.readerWarnings) {
     if (!warning.resource.present()) continue;
     warning.resource.sourceUrl = baseUrl;
@@ -485,7 +487,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
       declaration->sourceDocumentUrl = documentUrl;
   // ADR-0033: drop any PROTO/EXTERNPROTO that reuses a built-in node name (the
   // built-in keeps precedence) before instances are expanded against it.
-  quarantineBuiltinShadowingProtos(doc);
+  if (sourceFeatures.hasProtos) quarantineBuiltinShadowingProtos(doc);
   // Authored nodes and fields newer than the declared version (ADR-0077). Run
   // before expansion so only authored content counts, not PROTO/Inline output.
   runtime::collectVersionWarnings(doc);
@@ -504,10 +506,10 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   // splicing primaries into their parent slots. Local PROTOs always expand;
   // EXTERN instances resolve through `resolver` (default: sibling-file lookup).
   runtime::expandScene(doc.scene, resolver, baseUrl, doc.protoWarnings);
-  // Expand load=TRUE Inlines: resolve each url to a sub-scene and splice it in.
-  // Mirrors the PROTO pass above; nested Inlines recurse via parseFile.
-  runtime::expandInlines(doc.scene, inlineResolver, baseUrl,
-                         doc.inlineWarnings);
+  // PROTO expansion can introduce Inlines even when the authored graph has
+  // none. Otherwise the provenance walk already checked for Inline sites.
+  if (sourceFeatures.hasProtos || sourceFeatures.hasInlines)
+    runtime::expandInlines(doc.scene, inlineResolver, baseUrl, doc.inlineWarnings);
   // Bind IMPORT names to retained Inline exports before resolving ROUTEs.
   runtime::wireInlineImports(doc.scene);
   doc.scene.resolveRoutes();

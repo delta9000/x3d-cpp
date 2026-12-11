@@ -1,5 +1,5 @@
 #version 330 core
-// bg.frag — X3D Background sky/ground gradient (§Background),
+// bg.frag — X3D Background sky/ground gradient and panorama (§Background),
 // painted as an infinite dome behind the scene. Each pixel's view ray is
 // unprojected to a world direction (mirrors the perspective() matrix built
 // on the C++ side: xn/proj[0][0], yn/proj[1][1], -1, then rotated by the
@@ -15,12 +15,15 @@
 // BackgroundDesc; that independence is the point of the Consumer/RenderDelta
 // seam-genericity proof).
 in vec2 vNdc;
-out vec4 FragColor;
+layout(location = 0, index = 0) out vec4 FragColor;
+layout(location = 0, index = 1) out vec4 BlendFactor;
 
 uniform mat4 uInvView;
 uniform float uOpacity;
 uniform float uInvP0; // 1 / proj[0][0]
 uniform float uInvP5; // 1 / proj[1][1]
+uniform bool uHasPanorama;
+uniform sampler2D uPanorama[6];
 
 const int kMaxBands = 8;
 uniform vec3  uSkyColor[kMaxBands];
@@ -33,6 +36,28 @@ uniform int   uGroundColorCount;
 uniform int   uGroundAngleCount;
 
 const float kPi = 3.14159265358979323846;
+
+vec2 faceUv(vec2 uv, float axis) {
+    return clamp(uv / axis * 0.5 + 0.5, 0.0, 1.0);
+}
+
+vec4 panoramaTexel(vec3 dir) {
+    vec3 axis = abs(dir);
+    // Front = -Z. Adjacent faces follow the inside view of the cube.
+    // Sample the base image with the magnification filter, even on small viewports.
+    // Keep sampler indices constant for GLSL 3.30.
+    const float lod = -1.0;
+    if (axis.z >= axis.x && axis.z >= axis.y) {
+        if (dir.z < 0.0) return textureLod(uPanorama[0], faceUv(dir.xy, axis.z), lod);
+        return textureLod(uPanorama[1], faceUv(vec2(-dir.x, dir.y), axis.z), lod);
+    }
+    if (axis.x >= axis.y) {
+        if (dir.x > 0.0) return textureLod(uPanorama[2], faceUv(dir.zy, axis.x), lod);
+        return textureLod(uPanorama[3], faceUv(vec2(-dir.z, dir.y), axis.x), lod);
+    }
+    if (dir.y > 0.0) return textureLod(uPanorama[4], faceUv(dir.xz, axis.y), lod);
+    return textureLod(uPanorama[5], faceUv(vec2(dir.x, -dir.z), axis.y), lod);
+}
 
 vec3 colorRamp(float ang, vec3 cols[kMaxBands], int colorCount,
                float angs[kMaxBands - 1], int angleCount) {
@@ -69,5 +94,13 @@ void main() {
                                 uGroundAngle, uGroundAngleCount);
         }
     }
-    FragColor = vec4(result, uOpacity);
+    if (uHasPanorama) {
+        vec4 face = panoramaTexel(dir);
+        float uncovered = 1.0 - face.a;
+        FragColor = vec4(face.rgb * face.a + result * (uOpacity * uncovered), 1.0);
+        BlendFactor = vec4(0.0, 0.0, 0.0, (1.0 - uOpacity) * uncovered);
+    } else {
+        FragColor = vec4(result, uOpacity);
+        BlendFactor = vec4(0.0);
+    }
 }

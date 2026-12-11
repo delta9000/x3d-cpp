@@ -17,6 +17,37 @@ using x3d::test::setF;
 using x3d::test::addChild;
 using x3d::test::feq;
 
+TEST_CASE("bounds propagation retains metadata child bounds on animation nodes") {
+  for (const char *type : {"TimeSensor", "PositionInterpolator", "OrientationInterpolator",
+                           "ScalarInterpolator", "BooleanSequencer"}) {
+    auto node = createX3DNode(type);
+    auto metadata = createX3DNode("MetadataSet");
+    auto box = createX3DNode("Box");
+    setF(metadata, "value", MFNode{box});
+    setF(node, "metadata", metadata);
+    Scene scene;
+    scene.addRootNode(node);
+    TransformSystem transforms;
+    transforms.buildIndex(scene);
+    BoundsSystem bounds;
+    bounds.buildBounds(scene, transforms);
+
+    DirtyTracker dirty;
+    const auto revision = bounds.revision();
+    dirty.markDirty(node.get(), DirtyField);
+    bounds.propagate(dirty, transforms);
+    CHECK(bounds.revision() == revision);
+    CHECK(bounds.localBounds(node.get()).max == SFVec3f{1, 1, 1});
+
+    dirty.clear();
+    setF(box, "size", SFVec3f{4, 2, 2});
+    dirty.markDirty(box.get(), DirtyBounds);
+    bounds.propagate(dirty, transforms);
+    CHECK(bounds.revision() == revision + 1);
+    CHECK(bounds.localBounds(node.get()).max == SFVec3f{2, 1, 1});
+  }
+}
+
 TEST_CASE("bounds system: local and world bounds grow incrementally") {
   // Transform(translate +10x) > Shape > Box(size 2) : local bounds of the Transform
   // is the box [-1,1] (children share T's frame; Shape has no transform). World

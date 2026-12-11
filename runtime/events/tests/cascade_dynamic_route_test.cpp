@@ -47,6 +47,7 @@ TEST_CASE("cascade dynamic route: mid cascade addroute no crash") {
   // not fake pointers — lets EventGraph dereference every key safely for
   // §4.4.2.2 alias resolution.)
   std::vector<std::shared_ptr<Transform>> fillers;
+  fillers.reserve(64);
   for (int i = 0; i < 64; ++i) fillers.push_back(std::make_shared<Transform>());
 
   EventCascade cascade(graph);
@@ -112,6 +113,36 @@ TEST_CASE("a new ROUTE cannot forward a second inputOutput value in the same tim
   CHECK(added.getTranslation() == SFVec3f{3, 0, 0});
 }
 
+TEST_CASE("ROUTE fan-out keeps its snapshot order when the source observer rewires it") {
+  for (const std::size_t fanOut : {2u, 3u}) {
+    CAPTURE(fanOut);
+    Transform source, first, second, third, added;
+    std::vector<X3DNode *> original{&first, &second, &third};
+    original.resize(fanOut);
+    const FieldAddress output{&source, "rotation"};
+    EventGraph graph;
+    for (auto *sink : original) graph.addRoute(output, {sink, "set_rotation"});
+
+    EventCascade cascade(graph);
+    std::vector<X3DNode *> seen;
+    cascade.setFieldObserver([&](const FieldAddress &address) {
+      if (address == output) {
+        graph.removeRoute(output, {&second, "set_rotation"});
+        graph.addRoute(output, {&added, "set_rotation"});
+      } else {
+        seen.push_back(address.node);
+      }
+    });
+    cascade.postEvent(&source, "set_rotation", SFRotation{0, 1, 0, 1});
+    cascade.process();
+
+    CHECK(seen == original);
+    for (auto *sink : original)
+      CHECK(dynamic_cast<Transform &>(*sink).getRotation().angle == 1);
+    CHECK(added.getRotation().angle == 0);
+  }
+}
+
 TEST_CASE("removing and reattaching a live ROUTE source keeps its timestamp guard") {
   auto source = std::make_shared<ScalarInterpolator>();
   auto sink = std::make_shared<ScalarInterpolator>();
@@ -159,6 +190,36 @@ TEST_CASE("cascade dynamic route: remove route stops delivery") {
   cascade.process();
   CHECK_MESSAGE((veq(tr(a), 9, 9, 9)), ("source still set"));
   CHECK_MESSAGE((veq(tr(b), 0, 0, 0)), ("removed route delivers nothing to sink"));
+}
+
+TEST_CASE("removing nodes preserves ROUTEs from other nodes and fields") {
+  Transform source, otherSource, removed, sink;
+  EventGraph graph;
+  const FieldAddress translation{&source, "translation"};
+  const FieldAddress rotation{&source, "rotation"};
+  const FieldAddress destination{&sink, "translation"};
+  graph.addRoute(translation, {&removed, "set_translation"});
+  graph.addRoute({&removed, "translation_changed"}, destination);
+  graph.addRoute({&otherSource, "translation_changed"}, destination);
+  graph.addRoute(rotation, {&sink, "set_rotation"});
+  graph.addRoute({&source, "rotation_changed"}, {&sink, "rotation"});
+  REQUIRE(graph.routeCount() == 4);
+
+  graph.removeNodes({&removed});
+  CHECK(graph.routeCount() == 2);
+  CHECK(graph.sinks(translation).empty());
+  CHECK(graph.sinks({&removed, "translation"}).empty());
+
+  EventCascade cascade(graph);
+  cascade.postEvent(&source, "set_translation", SFVec3f{1, 2, 3});
+  cascade.postEvent(&source, "set_rotation", SFRotation{0, 1, 0, 1});
+  cascade.process();
+  CHECK(removed.getTranslation() == SFVec3f{});
+  CHECK(sink.getRotation().angle == 1);
+
+  cascade.postEvent(&otherSource, "set_translation", SFVec3f{4, 5, 6});
+  cascade.process();
+  CHECK(sink.getTranslation() == SFVec3f{4, 5, 6});
 }
 
 } // namespace

@@ -5,8 +5,8 @@
 # find_package(x3d_cpp) — proving the actual downstream embedder path.
 set -euo pipefail
 
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-  echo "usage: $0 <build-dir> <work-dir> [generator]" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then
+  echo "usage: $0 <build-dir> <work-dir> [generator] [cxx-compiler-launcher]" >&2
   exit 2
 fi
 
@@ -15,19 +15,26 @@ work_dir="$2"
 # Default to Ninja (every CMake preset uses it); the caller forwards the parent
 # build's CMAKE_GENERATOR so the downstream configure can't pick a different one.
 generator="${3:-Ninja}"
+configure_args=(-G "$generator")
+if [ -n "${4:-}" ]; then
+  configure_args+=("-DCMAKE_CXX_COMPILER_LAUNCHER=$4")
+fi
 
 if [ -z "$build_dir" ] || [ -z "$work_dir" ]; then
   echo "build-dir and work-dir must both be non-empty" >&2
   exit 2
 fi
 
-prefix="$work_dir/prefix"
+# Matching relative paths let ccache reuse objects after checking the moved
+# headers, while CMake still configures and links against each prefix separately.
+prefix="$work_dir/original/prefix"
 product_src="$work_dir/product-src"
-product_build="$work_dir/product-build"
+product_build="$work_dir/original/product-build"
 example_src="$(cd "$(dirname "$0")/.." && pwd)/examples/embed_minimal"
 
 rm -rf "$prefix" "$product_src" "$product_build"
-mkdir -p "$work_dir"
+mkdir -p "$work_dir/original" "$work_dir/relocated"
+cache_base="$(cd "$work_dir" && pwd)"
 if [ ! -d "$example_src" ]; then
   echo "missing embed example: $example_src" >&2
   exit 1
@@ -110,9 +117,9 @@ if grep -q '^X3D_CPP_BUILD_C_API:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
   c_api_enabled=ON
 fi
 
-cmake -S "$product_src" -B "$product_build" -G "$generator" \
+cmake -S "$product_src" -B "$product_build" "${configure_args[@]}" \
   -DCMAKE_PREFIX_PATH="$prefix" -DX3D_EMBED_EXT="$ext_enabled" -DX3D_EMBED_SCRIPT="$script_enabled"
-cmake --build "$product_build"
+CCACHE_BASEDIR="$cache_base" cmake --build "$product_build"
 # The two halves of the README quickstart, chained: the authoring hello world
 # writes hello.x3d into the scratch work dir, the consumer parses it back and
 # must extract real mesh data (author -> serialize -> parse -> extract).
@@ -139,14 +146,14 @@ fi
 # run the embed pair against the copy from a fresh build dir — proving no
 # configure, link, or runtime step still reaches into the original install
 # location (e.g. via a baked absolute RPATH or cached import path).
-moved="$work_dir/prefix-moved"
-moved_build="$work_dir/product-build-moved"
+moved="$work_dir/relocated/prefix"
+moved_build="$work_dir/relocated/product-build"
 rm -rf "$moved" "$moved_build"
 cp -R "$prefix" "$moved"
 mv "$prefix" "$prefix.hidden"
 trap 'mv -f "$prefix.hidden" "$prefix" 2>/dev/null || true' EXIT
 echo "Checking relocated installed targets ..."
-cmake -S "$targets_src" -B "$work_dir/installed-targets" -G "$generator" \
+cmake -S "$targets_src" -B "$work_dir/installed-targets" "${configure_args[@]}" \
   -Ux3d_cpp_DIR -DCMAKE_PREFIX_PATH="$moved" \
   -DEXPECT_C_API="$c_api_enabled" -DEXPECT_PHYSICS="$physics_enabled" >/dev/null
 if [ "$physics_enabled" = ON ]; then
@@ -158,9 +165,9 @@ if [ "$c_api_enabled" = ON ]; then
   "$work_dir/installed-targets/c_api_host"
   "$work_dir/installed-targets/c_api_static_host"
 fi
-cmake -S "$product_src" -B "$moved_build" -G "$generator" \
+cmake -S "$product_src" -B "$moved_build" "${configure_args[@]}" \
   -DCMAKE_PREFIX_PATH="$moved" -DX3D_EMBED_EXT="$ext_enabled" -DX3D_EMBED_SCRIPT="$script_enabled" >/dev/null
-cmake --build "$moved_build" >/dev/null
+CCACHE_BASEDIR="$cache_base" cmake --build "$moved_build" >/dev/null
 (cd "$work_dir" && "$moved_build/x3d_embed_authoring")
 (cd "$work_dir" && "$moved_build/x3d_embed_minimal")
 "$moved_build/x3d_embed_native_host"

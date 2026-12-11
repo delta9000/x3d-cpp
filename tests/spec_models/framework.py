@@ -17,10 +17,12 @@ import json
 import math
 import os
 import random
+import selectors
 import subprocess
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+import time
 from dataclasses import dataclass, field, replace
+from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Callable
 
@@ -248,6 +250,14 @@ class Prediction:
     pending: list[str] = field(default_factory=list)
     frames: dict[int, list[FrameCheck]] = field(default_factory=dict)
 
+    def copy_for_falsification(self) -> Prediction:
+        # break_rule replaces entries in these containers. The expectations
+        # and check functions they hold are shared by all the rule trials.
+        return replace(self, initial=self.initial.copy(),
+                       events={tick: outs.copy() for tick, outs in self.events.items()},
+                       stored={tick: fields.copy() for tick, fields in self.stored.items()},
+                       frames={tick: checks.copy() for tick, checks in self.frames.items()})
+
     def note(self, rule: str) -> None:
         """Credit a rule that shaped the next emitted value besides the one it names."""
         self.pending.append(rule)
@@ -362,6 +372,120 @@ class RunnerError(Exception):
     pass
 
 
+_RUNNER_TIMEOUT = 120
+
+
+def _quote_batch_path(path: Path) -> bytes:
+    escaped = os.fsencode(path).replace(b"\\", b"\\\\").replace(b'"', b'\\"')
+    return b'"' + escaped + b'"'
+
+
+class _BatchRunner:
+    """One runner in the calling worker, with one request in flight."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.cwd = Path.cwd()
+        self.pid = os.getpid()
+        self.process = None
+        # Process pool workers run multiprocessing finalizers even after fork.
+        self.finalizer = Finalize(None, self.close, exitpriority=0)
+
+    def close(self) -> None:
+        proc, self.process = self.process, None
+        if proc is None:
+            return
+        proc.stdin.close()
+        try:
+            if self.pid == os.getpid():
+                try:
+                    proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        finally:
+            proc.stdout.close()
+            self.stderr.close()
+
+    def request(self, scene: Path, scenario: Path) -> dict:
+        if self.process is None:
+            self.stderr = tempfile.TemporaryFile()
+            try:
+                self.process = subprocess.Popen(
+                    [self.path, "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    stderr=self.stderr, bufsize=0)
+            except OSError:
+                self.stderr.close()
+                raise
+            os.set_blocking(self.process.stdin.fileno(), False)
+        proc = self.process
+        error_start = self.stderr.tell()
+        request = memoryview(_quote_batch_path(scene) + b" " + _quote_batch_path(scenario) + b"\n")
+        response = bytearray()
+        deadline = time.monotonic() + _RUNNER_TIMEOUT
+
+        try:
+            with selectors.DefaultSelector() as ready:
+                ready.register(proc.stdin, selectors.EVENT_WRITE)
+                while request:
+                    self._wait_ready(ready, deadline)
+                    request = request[os.write(proc.stdin.fileno(), request):]
+                ready.unregister(proc.stdin)
+                ready.register(proc.stdout, selectors.EVENT_READ)
+                while not response.endswith(b"\n"):
+                    self._wait_ready(ready, deadline)
+                    chunk = os.read(proc.stdout.fileno(), 65536)
+                    if not chunk:
+                        raise BrokenPipeError
+                    response.extend(chunk)
+        except BrokenPipeError:
+            # Read diagnostics without changing the file offset the child shares.
+            detail = os.pread(self.stderr.fileno(), 4096, error_start).decode(errors="replace")
+            self.close()
+            raise RunnerError(f"the runner exited {proc.returncode}: "
+                              f"{detail.strip()[:400] or 'missing batch result'}") from None
+        except subprocess.TimeoutExpired as e:
+            # The protocol cannot cancel a request. No other case is in flight.
+            proc.kill()
+            self.close()
+            raise RunnerError(f"the runner did not finish within {_RUNNER_TIMEOUT} s"
+                              " and will restart for the next case") from e
+
+        try:
+            reply = json.loads(response)
+        except ValueError:
+            reply = None
+        if isinstance(reply, dict):
+            if isinstance(reply.get("status"), int) and isinstance(reply.get("error"), str):
+                raise RunnerError(f"the runner exited {reply['status']}: {reply['error'].strip()[:400]}")
+            if isinstance(reply.get("result"), dict):
+                return reply["result"]
+        self.close()
+        raise RunnerError("the runner returned an invalid batch reply")
+
+    def _wait_ready(self, ready: selectors.BaseSelector, deadline: float) -> None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not ready.select(remaining):
+            raise subprocess.TimeoutExpired(self.process.args, _RUNNER_TIMEOUT)
+
+
+_batch_runner: _BatchRunner | None = None
+
+
+def _worker_runner(path: str) -> _BatchRunner:
+    global _batch_runner
+    if (_batch_runner is not None
+            and (_batch_runner.path != path or _batch_runner.cwd != Path.cwd()
+                 or _batch_runner.pid != os.getpid())):
+        # A forked worker closes its copies of the pipes without stopping the parent's runner.
+        _batch_runner.close()
+        _batch_runner.finalizer.cancel()
+        _batch_runner = None
+    if _batch_runner is None:
+        _batch_runner = _BatchRunner(path)
+    return _batch_runner
+
+
 class Skipped(Exception):
     """The runner lacks a backend the model needs (Model.requires)."""
 
@@ -443,11 +567,15 @@ def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str,
     scene_path, scenario_path = workdir / f"{stem}.x3d", workdir / f"{stem}.scenario"
     scene_path.write_text(scene)
     scenario_path.write_text(scenario)
+    # Windows selectors cannot wait on subprocess pipes, and a newline
+    # cannot be escaped within a line of the batch protocol.
+    if os.name == "posix" and "\n" not in str(scene_path):
+        return _worker_runner(runner).request(scene_path, scenario_path)
     try:
         proc = subprocess.run([runner, str(scene_path), str(scenario_path)],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=_RUNNER_TIMEOUT)
     except subprocess.TimeoutExpired as e:
-        raise RunnerError("the runner did not finish within 120 s") from e
+        raise RunnerError(f"the runner did not finish within {_RUNNER_TIMEOUT} s") from e
     if proc.returncode != 0:
         raise RunnerError(f"the runner exited {proc.returncode}: {proc.stderr.strip()[:400]}")
     return json.loads(proc.stdout)
@@ -471,28 +599,60 @@ def _own(name: str, key: str) -> str | None:
 
 
 def observe(result: dict, name: str, watched: set[str]) -> Observed:
-    initial = {f: v for k, v in result["initial"].items() if (f := _own(name, k)) is not None}
-    events: dict[int, dict[str, list[str]]] = {}
-    stored: dict[int, dict[str, str]] = {}
-    current = dict(initial)
+    return observe_cases(result, {name: watched})[name]
+
+
+def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Observed]:
+    """Read a shared scene's trace once for all its cases."""
+    observed = {name: Observed({}, {}, {}) for name in watched}
+    current: dict[str, dict[str, str]] = {name: {} for name in watched}
+    addresses: dict[str, tuple[str, str | None]] = {}
+    single = next(iter(watched)) if len(watched) == 1 else None
+
+    def field_address(key: str) -> tuple[str, str | None]:
+        if key not in addresses:
+            # A shared scene names its cases N0, N1, ... and parts N0_Sub, ...
+            name = single if single is not None else key.partition(".")[0].partition("_")[0]
+            addresses[key] = name, _own(name, key)
+        return addresses[key]
+
+    for key, value in result["initial"].items():
+        name, fname = field_address(key)
+        if name in observed and fname is not None:
+            observed[name].initial[fname] = value
+            if fname in watched[name]:
+                current[name][fname] = value
     for tick in result["ticks"]:
         k = tick["tick"]
         for key, value in tick["events"]:
-            if (f := _own(name, key)) is not None:
-                events.setdefault(k, {}).setdefault(f, []).append(value)
+            name, fname = field_address(key)
+            if name in observed and fname is not None:
+                observed[name].events.setdefault(k, {}).setdefault(fname, []).append(value)
         for key, value in tick["changes"]:
-            if (f := _own(name, key)) is not None:
-                current[f] = value
-        stored[k] = {f: current[f] for f in watched if f in current}
-    frames = {}
+            name, fname = field_address(key)
+            if fname is not None and name in watched and fname in watched[name]:
+                current[name][fname] = value
+        for name, case in observed.items():
+            case.stored[k] = current[name].copy()
     for stream, kind in (("feed", "feeds"), ("mesh", "meshes")):
         for entry in result.get(kind, ()):
             items = entry["feed"]["items"] if stream == "feed" else entry["items"]
-            frames[stream, entry["tick"]] = {
-                key.removeprefix(name).removeprefix("_"): value
-                for key, value in items.items() if key == name or key.startswith(name + "_")
-            }
-    return Observed(initial, events, stored, frames)
+            frame = stream, entry["tick"]
+            for case in observed.values():
+                case.frames[frame] = {}
+            for key, value in items.items():
+                name = single if single is not None else key.partition("_")[0]
+                if name in observed and (key == name or key.startswith(name + "_")):
+                    observed[name].frames[frame][key.removeprefix(name).removeprefix("_")] = value
+    return observed
+
+
+def observe_scenes(cases: list[tuple[str, Model, list[Send]]], results: list[dict]
+                   ) -> list[Observed]:
+    watched = {name: set(model.outputs) | set(model.stored) for name, model, _ in cases}
+    if results and all(result is results[0] for result in results):
+        return list(observe_cases(results[0], watched).values())
+    return [observe(result, name, watched[name]) for name, result in zip(watched, results)]
 
 
 # --------------------------------------------------------------- comparing
@@ -757,19 +917,18 @@ def selfcheck_seed(runner: str, model_cls: type[Model], seed: int, batch: int, w
     clock, models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
     results = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-self-{seed}")
-    observed, decided, plain = [], collections.Counter(), []
-    for (name, model, sends), result in zip(cases, results):
-        seen = observe(result, name, set(model.outputs) | set(model.stored))
+    observed = observe_scenes(cases, results)
+    decided, plain = collections.Counter(), []
+    for (_, model, sends), seen in zip(cases, observed):
         prediction = model.predict(sends)
         _, hits = compare(model, prediction, seen, clock.ticks)
         decided.update(hits)
-        observed.append(seen)
         plain.append(prediction)
     caught: set[str] = set()
     tried: set[str] = set()
     for rule in model_cls.rules:
-        for (name, model, sends), seen in zip(cases, observed):
-            prediction = model.predict(sends)
+        for (_, model, _), seen, original in zip(cases, observed, plain):
+            prediction = original.copy_for_falsification()
             if not break_rule(model, prediction, rule):
                 continue
             tried.add(rule)
@@ -858,13 +1017,12 @@ def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Sen
                             scene_files(cases))
         check_backends(model_cls, result)
         return [result] * len(cases)
-    # One runner process per case; they are independent, so run them side by side.
-    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-        results = list(pool.map(
-            lambda job: run_runner(runner, scene_text([(job[1][0], job[1][1])]),
-                                   scenario_text(clock, [job[1]]), workdir, f"{stem}-{job[0]}",
-                                   case_files(job[1][0], job[1][1])),
-            enumerate(cases)))
+    results = [
+        run_runner(runner, scene_text([(name, model)]),
+                   scenario_text(clock, [(name, model, sends)]), workdir, f"{stem}-{i}",
+                   case_files(name, model))
+        for i, (name, model, sends) in enumerate(cases)
+    ]
     for result in results:
         check_backends(model_cls, result)
     return results
@@ -885,8 +1043,8 @@ def run_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir
     scenes = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-{seed}")
     results: list[CaseResult] = []
     hits: collections.Counter = collections.Counter()
-    for i, ((name, model, sends), result) in enumerate(zip(cases, scenes)):
-        seen = observe(result, name, set(model.outputs) | set(model.stored))
+    observed = observe_scenes(cases, scenes)
+    for i, ((_, model, sends), seen) in enumerate(zip(cases, observed)):
         mismatches, case_hits = compare(model, model.predict(sends), seen, clock.ticks)
         hits.update(case_hits)
         if mismatches:

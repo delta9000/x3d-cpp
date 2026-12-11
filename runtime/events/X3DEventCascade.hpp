@@ -13,6 +13,7 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
+#include <array>
 #include <any>
 #include <cstdint>
 #include <stdexcept>
@@ -20,8 +21,10 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -34,10 +37,8 @@ namespace x3d::runtime {
 inline std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &store,
                                      const std::string &name) {
   if (!node) return name;
-  const FieldTable &fields = node->fields();
-  for (const auto &f : fields)
-    if (f.x3dName == name) return name;
-  if (std::string base = resolveFieldAlias(fields, name); base != name) return base;
+  if (const auto *field = resolveReflectedField(node->fields(), name))
+    return field->x3dName;
   const std::vector<FieldInfo> author = store.authorFields(*node);
   return author.empty() ? name : resolveFieldAlias(author, name);
 }
@@ -258,8 +259,20 @@ public:
       // Normalize field aliases before cap-check + delivery so that a seed
       // posted as `set_translation` and a ROUTE to `translation` share the
       // same per-field entry. §4.4.2.2 alias resolution.
-      FieldAddress norm{d.target.node,
-                        resolveFieldAlias(d.target.node, *authorFields_, d.target.field)};
+      FieldAddress &norm = d.target;
+      const FieldInfo *reflected = nullptr;
+      if (norm.node) {
+        reflected = resolveReflectedField(norm.node->fields(), norm.field);
+        if (reflected) {
+          if (reflected->x3dName != norm.field) norm.field = reflected->x3dName;
+        } else {
+          const auto author = authorFields_->authorFields(*norm.node);
+          if (!author.empty()) {
+            norm.field = resolveFieldAlias(author, norm.field);
+            reflected = findField(*norm.node, norm.field);
+          }
+        }
+      }
 
       if (d.origin != Origin::Output && d.origin != Origin::Staged &&
           !acceptsInput(norm, d.value))
@@ -270,9 +283,8 @@ public:
 
       // Normalize an incoming MFString only for an MFEnum setter. Plain
       // MFString fields and handlers receive the original list.
-      const auto *enumField = norm.node && carriesEnumTokens(d.value)
-          ? findField(*norm.node, norm.field) : nullptr;
-      if (enumField && !enumField->isEnum()) enumField = nullptr;
+      const auto *enumField = reflected && reflected->isEnum() && carriesEnumTokens(d.value)
+          ? reflected : nullptr;
       if (enumField && !normalizeEnumList(*norm.node, *enumField, d.value)) continue;
       const auto *tokens = std::any_cast<std::string>(&d.value);
       if (!tokens) enumField = nullptr;
@@ -280,7 +292,7 @@ public:
           !acceptsEnumString(*norm.node, *enumField, *tokens))
         continue;
 
-      const bool firstProduction = produced_.insert(norm).second;
+      const bool firstProduction = produced_.insert(norm);
 
       // Admit the selected output before reflection mutates its backing field.
       // A suppressed value must never leak into readback or observers. Keep
@@ -297,8 +309,19 @@ public:
       // Snapshot sinks before callbacks can mutate the graph. A later input
       // can change an inputOutput value, but it cannot produce a second output
       // for an edge added after the first production of this timestamp.
-      const std::vector<FieldAddress> sinks = firstProduction || isInputOnly(norm)
-          ? graph_.sinks(norm) : std::vector<FieldAddress>{};
+      std::array<FieldAddress, 2> inlineSinks;
+      std::vector<FieldAddress> extraSinks;
+      std::span<const FieldAddress> sinks;
+      if (firstProduction || isInputOnly(norm)) {
+        const auto &current = reflected ? graph_.canonicalSinks(norm) : graph_.sinks(norm);
+        if (current.size() <= inlineSinks.size()) {
+          std::copy(current.begin(), current.end(), inlineSinks.begin());
+          sinks = std::span(inlineSinks).first(current.size());
+        } else {
+          extraSinks = current;
+          sinks = extraSinks;
+        }
+      }
 
       for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
 
@@ -307,7 +330,7 @@ public:
         // and supply them to the topology observer to account for removals.
         if (observer_)
           observer_(norm, std::move(d.previousNodes), d.value);
-        if (norm.node && !authorInputListeners_.empty() && !findField(*norm.node, norm.field))
+        if (norm.node && !authorInputListeners_.empty() && !reflected)
           if (auto info = findEffectiveField(*norm.node, *authorFields_, norm.field))
             for (const auto &listener : authorInputListeners_)
               listener(norm, *info, d.value);
@@ -321,7 +344,7 @@ public:
           ~OriginGuard() { slot = previous; }
         } guard{deliveryOrigin_, deliveryOrigin_};
         deliveryOrigin_ = d.origin;
-        deliver(norm, d.value);
+        deliver(norm, reflected, d.value);
       }
       if (firstProduction) {
         ++newProductions; // only first-time productions count toward quiescence
@@ -329,22 +352,27 @@ public:
 
       // A generated enum uses its X3D field type on the wire, including
       // multiple distinct SFString elements for MFEnum.
-      std::any forwarded = d.value;
-      if (!sinks.empty() && norm.node && d.value.has_value()) {
-        const auto *info = enumField ? enumField : findField(*norm.node, norm.field);
-        if (info && info->getEnumString && info->type == X3DFieldType::MFEnum) {
+      if (sinks.empty()) continue;
+      std::any forwarded;
+      if (reflected && reflected->getEnumString && d.value.has_value()) {
+        if (reflected->type == X3DFieldType::MFEnum) {
           std::string normalized;
-          forwarded = tokens ? parseEnumTokens(normalizedEnumInput(*norm.node, *info, *tokens, normalized))
-                             : parseEnumTokens(info->getEnumString(*norm.node));
-        } else if (info && info->getEnumString && info->type == X3DFieldType::SFEnum && !tokens) {
-          forwarded = info->getEnumString(*norm.node);
+          forwarded = tokens ? parseEnumTokens(normalizedEnumInput(*norm.node, *reflected, *tokens, normalized))
+                             : parseEnumTokens(reflected->getEnumString(*norm.node));
+        } else if (reflected->type == X3DFieldType::SFEnum && !tokens) {
+          forwarded = reflected->getEnumString(*norm.node);
         }
       }
+      if (!forwarded.has_value()) forwarded = std::move(d.value);
 
       for (const auto &sink : sinks) {
-        RouteEdge edge{norm, sink};
-        if (fired_.insert(edge).second) {
-          pending_.push_back(Delivery{sink, forwarded, Origin::Route});
+        const bool last = &sink == &sinks.back();
+        // The delivery no longer needs its address once the last edge is tested.
+        if (fired_.insert(RouteEdge{last ? std::move(norm) : norm, sink})) {
+          if (last)
+            pending_.push_back(Delivery{sink, std::move(forwarded), Origin::Route});
+          else
+            pending_.push_back(Delivery{sink, forwarded, Origin::Route});
         }
       }
     }
@@ -417,6 +445,77 @@ private:
       std::size_t h2 = std::hash<FieldAddress>{}(e.to);
       return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
     }
+  };
+
+  // These sets are built and cleared as a unit each timestamp. Keep their
+  // keys packed to reuse storage without allocating a hash node per delivery.
+  template <class Key, class Hash = std::hash<Key>>
+  class DispatchSet {
+  public:
+    template <class Value>
+    bool insert(Value &&key) {
+      const auto hash = Hash{}(key);
+      if (slots_.empty()) slots_.resize(16);
+      auto slot = slotFor(hash);
+      while (slots_[slot]) {
+        const auto &entry = entries_[slots_[slot] - 1];
+        if (entry.hash == hash && entry.key == key) return false;
+        slot = next(slot);
+      }
+      // Linear probing needs spare slots. Grow only when adding a new key.
+      if (entries_.size() >= slots_.size() / 2) {
+        slots_.resize(slots_.size() * 2);
+        rebuildSlots();
+        slot = vacantSlot(hash);
+      }
+      entries_.push_back({hash, std::forward<Value>(key)});
+      slots_[slot] = entries_.size();
+      return true;
+    }
+
+    void clear() {
+      if (entries_.empty()) return;
+      entries_.clear();
+      std::fill(slots_.begin(), slots_.end(), 0);
+    }
+
+    template <class Predicate>
+    void eraseIf(Predicate remove) {
+      if (std::erase_if(entries_, [&](const Entry &entry) { return remove(entry.key); }))
+        rebuildSlots();
+    }
+
+  private:
+    struct Entry {
+      std::size_t hash;
+      Key key;
+    };
+
+    std::size_t slotFor(std::size_t hash) const {
+      // Mix in the upper bits before masking, since node pointers are aligned.
+      hash = (hash ^ (hash >> 16)) * 0x9e3779b9u;
+      return (hash ^ (hash >> 16)) & (slots_.size() - 1);
+    }
+
+    std::size_t next(std::size_t slot) const {
+      return (slot + 1) & (slots_.size() - 1);
+    }
+
+    std::size_t vacantSlot(std::size_t hash) const {
+      auto slot = slotFor(hash);
+      while (slots_[slot]) slot = next(slot);
+      return slot;
+    }
+
+    void rebuildSlots() {
+      std::fill(slots_.begin(), slots_.end(), 0);
+      for (std::size_t i = 0; i < entries_.size(); ++i)
+        slots_[vacantSlot(entries_[i].hash)] = i + 1;
+    }
+
+    std::vector<Entry> entries_;
+    // Zero is empty; an occupied slot holds the entry index plus one.
+    std::vector<std::size_t> slots_;
   };
 
   static bool carriesEnumTokens(const std::any &value) {
@@ -510,25 +609,18 @@ private:
   // notify the field observer (the dirty-tracking feed). Fields with no writable
   // thunk are ignored; a ROUTE to an undeliverable field is a no-op.
   // See also X3DExecutionContext::writeField for the System-side equivalent.
-  void deliver(const FieldAddress &addr, const std::any &value) {
-    if (!addr.node) {
-      return;
-    }
-    for (const auto &info : addr.node->fields()) {
-      if (info.x3dName == addr.field) {
-        if (info.set) {
-          std::any retained = info.get &&
-              (info.type == X3DFieldType::SFNode || info.type == X3DFieldType::MFNode)
-              ? info.get(*addr.node) : std::any{};
-          if (info.access == AccessType::InputOnly &&
-              info.type == X3DFieldType::MFNode)
-            retained = editNodeList(addr, value, true);
-          info.set(*addr.node, value);
-          if (observer_) observer_(addr, std::move(retained), value);
-          replaceInitialValue(addr, info, value);
-        }
-        return;
+  void deliver(const FieldAddress &addr, const FieldInfo *info, const std::any &value) {
+    if (!addr.node) return;
+    if (info) {
+      if (info->set) {
+        std::any retained = info->get && info->isNode() ? info->get(*addr.node) : std::any{};
+        if (info->access == AccessType::InputOnly && info->type == X3DFieldType::MFNode)
+          retained = editNodeList(addr, value, true);
+        info->set(*addr.node, value);
+        if (observer_) observer_(addr, std::move(retained), value);
+        replaceInitialValue(addr, *info, value);
       }
+      return;
     }
     // Author fields (e.g. a Script node's <field> children) are not in the static
     // fields() table — they live in the per-node dynamic-field store. Fall back to
@@ -618,11 +710,10 @@ private:
 
   void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes) {
     if (nodes.empty()) return;
-    for (auto it = produced_.begin(); it != produced_.end();)
-      if (nodes.count(it->node)) it = produced_.erase(it); else ++it;
-    for (auto it = fired_.begin(); it != fired_.end();)
-      if (nodes.count(it->from.node) || nodes.count(it->to.node)) it = fired_.erase(it);
-      else ++it;
+    produced_.eraseIf([&](const FieldAddress &addr) { return nodes.contains(addr.node); });
+    fired_.eraseIf([&](const RouteEdge &edge) {
+      return nodes.contains(edge.from.node) || nodes.contains(edge.to.node);
+    });
   }
 
   friend class X3DExecutionContext;
@@ -654,8 +745,8 @@ private:
   // Per-timestamp guards (reset by beginTimestamp). They persist across the
   // several process() calls one tick may make (the §4.4.8.3 step-4 re-eval
   // loop), so the per-field cap bounds the whole tick — not just one drain.
-  std::unordered_set<RouteEdge, RouteEdgeHash> fired_;  // per-ROUTE-edge guard
-  std::unordered_set<FieldAddress> produced_;  // reachability + scoped output cap
+  DispatchSet<RouteEdge, RouteEdgeHash> fired_;  // per-ROUTE-edge guard
+  DispatchSet<FieldAddress> produced_;  // reachability + scoped output cap
 };
 
 } // namespace x3d::runtime

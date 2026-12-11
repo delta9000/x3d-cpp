@@ -203,7 +203,7 @@ private:
       directWrites_[slot->second].value = std::move(value);
       return;
     }
-    directWrites_.push_back({node, owner, owner != nullptr, std::move(field), std::move(value)});
+    directWrites_.push_back({node, owner, owner != nullptr, field, std::move(value)});
   }
 
 public:

@@ -29,6 +29,22 @@ def main(renderer, fixture):
         directory = Path(directory)
         output = directory / "frame.ppm"
 
+        # A URL face with four quadrants checks both texture axes. The failed
+        # first URL also checks that the resolved fallback reaches the shader.
+        row_top = bytes(red) * 4 + bytes(green) * 4
+        row_bottom = bytes(blue) * 4 + bytes(yellow) * 4
+        (directory / "face.ppm").write_bytes(b"P6\n8 8\n255\n" + row_top * 4 + row_bottom * 4)
+        panorama_url = directory / "panorama-url.x3d"
+        panorama_url.write_text("""<X3D profile='Full' version='4.0'><Scene>
+<Viewpoint/><Background frontUrl='"missing.ppm" "face.ppm"'/>
+</Scene></X3D>""")
+        check(renderer, panorama_url, output,
+              [(0.2, 0.2, red), (0.8, 0.2, green), (0.2, 0.8, blue), (0.8, 0.8, yellow)],
+              "-w", "64", "-H", "64")
+
+        panorama = """<TextureBackground skyColor='0 0 1' transparency='0.5'>
+          <PixelTexture containerField='frontTexture' image='1 1 4 0x00ff0080'/>
+        </TextureBackground>"""
         samples = [(0.499, 0.5, green), (0.5, 0.5, yellow), (0.75, 0.2, blue)]
         check(renderer, fixture, output, samples)
         check(renderer, fixture, output, samples, "--front")
@@ -46,6 +62,14 @@ def main(renderer, fixture):
               (0.75, 0.38, green), (0.75, 0.2, red)]),
             ("background-opacity", main_xml.replace(
                 overlay, "<TextureBackground skyColor='0 0 1' transparency='0.5'/>"),
+             [(0.75, 0.2, (128, 0, 128))]),
+            ("panorama-opacity", main_xml.replace(overlay, panorama),
+             [(0.25, 0.2, red), (0.75, 0.2, (64, 128, 64)), (0.75, 0.5, yellow)]),
+            ("panorama-transparent-gradient", main_xml.replace(
+                overlay, panorama.replace("0.5", "1")),
+             [(0.75, 0.2, (127, 128, 0))]),
+            ("panorama-missing-face", main_xml.replace(
+                overlay, panorama.replace("frontTexture", "backTexture")),
              [(0.75, 0.2, (128, 0, 128))]),
             ("fog", main_xml.replace(overlay, overlay + "<Fog color='0 1 1' visibilityRange='1'/>"),
              [(0.499, 0.5, green), (0.5, 0.5, cyan)]),

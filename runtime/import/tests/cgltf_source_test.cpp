@@ -2,11 +2,13 @@
 // and small .gltf files written by the tests (buffers as data: URIs).
 #include "AssetImport.hpp"
 #include "gltf/CgltfSource.hpp"
+#include "gltf/vendor/meshoptimizer/meshoptimizer.h"
 
 #include "x3d/sdk.hpp"
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -91,6 +93,128 @@ std::string triangleGltf(Buffer &b, const std::string &primitiveExtra, const std
          rest + "}";
 }
 
+struct MeshoptFixture {
+  std::string extension;
+  bool required = true;
+  bool indexSequence = false;
+  bool missingPayload = false;
+  bool truncated = false;
+  std::size_t positionStride = 12;
+  std::size_t positionCount = 3;
+  std::string indexFilter = "NONE";
+  std::string filterOverride;
+  std::string zeroFilterScale;
+  std::size_t positionLength = 36;
+
+  std::string gltf() const {
+    Buffer plain, payload;
+    std::string views;
+    const auto addView = [&](const void *decoded, const void *encoded, std::size_t count,
+                             std::size_t stride, std::size_t viewLength,
+                             const std::string &mode, const std::string &filter,
+                             std::size_t streamCount, std::size_t streamStride, bool truncate = false) {
+      if (!views.empty()) views += ',';
+      views += "{\"buffer\":0,\"byteOffset\":" + std::to_string(plain.bytes.size()) +
+               ",\"byteLength\":" + std::to_string(viewLength);
+      if (mode == "ATTRIBUTES") views += ",\"byteStride\":" + std::to_string(stride);
+      const auto *bytes = static_cast<const std::uint8_t *>(decoded);
+      plain.bytes.insert(plain.bytes.end(), bytes, bytes + count * stride);
+      while (plain.bytes.size() % 4 != 0) plain.bytes.push_back(0);
+      if (!extension.empty()) {
+        const std::size_t offset = payload.bytes.size();
+        std::size_t size;
+        if (mode == "ATTRIBUTES") {
+          payload.bytes.resize(offset + meshopt_encodeVertexBufferBound(count, stride));
+          // EXT specifies vertex codec version 0, while KHR also accepts version 1.
+          size = meshopt_encodeVertexBufferLevel(payload.bytes.data() + offset, payload.bytes.size() - offset,
+                                                 encoded, count, stride, 2, extension.starts_with("EXT") ? 0 : 1);
+        } else {
+          const auto *indices = static_cast<const unsigned int *>(encoded);
+          payload.bytes.resize(offset + meshopt_encodeIndexSequenceBound(count, 3) +
+                               meshopt_encodeIndexBufferBound(3, 3));
+          size = indexSequence
+                     ? meshopt_encodeIndexSequence(payload.bytes.data() + offset, payload.bytes.size() - offset,
+                                                   indices, count)
+                     : meshopt_encodeIndexBuffer(payload.bytes.data() + offset, payload.bytes.size() - offset,
+                                                 indices, count);
+        }
+        REQUIRE(size > 1);
+        if (truncate) size /= 2;
+        payload.bytes.resize(offset + size);
+        views += ",\"extensions\":{\"" + extension + "\":{\"buffer\":1,\"byteOffset\":" + std::to_string(offset) +
+                 ",\"byteLength\":" + std::to_string(size) + ",\"byteStride\":" + std::to_string(streamStride) +
+                 ",\"count\":" + std::to_string(streamCount) + ",\"mode\":\"" + mode +
+                 "\",\"filter\":\"" + filter + "\"}}";
+      }
+      views += '}';
+    };
+
+    const float positions[] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+    const float uvs[] = {0, 0, 1, 0, 0, 1};
+    const float normals[] = {0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0, 0};
+    const float rotations[] = {0, 0, 0, 1, 0, 1, 0, 0};
+    // Multiples of four survive the filter's integer YCoCg transform exactly.
+    constexpr float channel = 252.0f / 255.0f;
+    const float colors[] = {channel, 0, 0, 1, 0, channel, 0, 1, 0, 0, channel, 1};
+    const std::int8_t normalBytes[] = {0, 0, 127, 0, 0, 0, -127, 0, 0, 127, 0, 0};
+    const std::int16_t rotationBytes[] = {0, 0, 0, 32767, 0, 32767, 0, 0};
+    const std::uint8_t colorBytes[] = {252, 0, 0, 255, 0, 252, 0, 255, 0, 0, 252, 255};
+    std::uint32_t filteredUvs[6];
+    std::uint8_t filteredNormals[12], filteredColors[12];
+    std::uint16_t filteredRotations[8];
+    meshopt_encodeFilterExp(filteredUvs, 3, 8, 24, uvs, meshopt_EncodeExpSeparate);
+    meshopt_encodeFilterOct(filteredNormals, 3, 4, 8, normals);
+    meshopt_encodeFilterQuat(filteredRotations, 2, 8, 16, rotations);
+    meshopt_encodeFilterColor(filteredColors, 3, 4, 8, colors);
+    if (zeroFilterScale == "OCTAHEDRAL") filteredNormals[2] = 0;
+    if (zeroFilterScale == "COLOR") filteredColors[3] = 0;
+
+    addView(positions, positions, 3, 12, positionLength, "ATTRIBUTES",
+            filterOverride.empty() ? "NONE" : filterOverride, positionCount, positionStride, truncated);
+    addView(uvs, filteredUvs, 3, 8, 24, "ATTRIBUTES", "EXPONENTIAL", 3, 8);
+    addView(normalBytes, filteredNormals, 3, 4, 12, "ATTRIBUTES", "OCTAHEDRAL", 3, 4);
+    const std::uint16_t indices[] = {0, 1, 2};
+    const unsigned int indexInput[] = {0, 1, 2};
+    addView(indices, indexInput, 3, 2, 6, indexSequence ? "INDICES" : "TRIANGLES", indexFilter, 3, 2);
+    addView(rotationBytes, filteredRotations, 2, 8, 16, "ATTRIBUTES", "QUATERNION", 2, 8);
+    const bool colorFilter = extension == "KHR_meshopt_compression";
+    addView(colorBytes, colorFilter ? filteredColors : colorBytes, 3, 4, 12, "ATTRIBUTES",
+            colorFilter ? "COLOR" : "NONE", 3, 4);
+    Buffer times;
+    times.floats({0, 1});
+    views += ",{\"buffer\":2,\"byteLength\":8}";
+    std::string buffers = "{\"byteLength\":" + std::to_string(std::max(positionLength, plain.bytes.size()));
+    if (extension.empty()) buffers += ",\"uri\":\"" + plain.uri() + "\"";
+    // The optional fallback intentionally uses different data.
+    if (!extension.empty() && !required) {
+      for (auto &byte : plain.bytes) byte = 0xff;
+      buffers += ",\"uri\":\"" + plain.uri() + "\"";
+    }
+    const std::string compressedUri = extension.empty() || missingPayload ? "" : ",\"uri\":\"" + payload.uri() + "\"";
+    buffers += "},{\"byteLength\":" + std::to_string(std::max<std::size_t>(1, payload.bytes.size())) + compressedUri +
+               "},{\"byteLength\":8,\"uri\":\"" + times.uri() + "\"}";
+    std::string extensions = ",\"extensionsUsed\":[\"KHR_mesh_quantization\"";
+    if (!extension.empty()) extensions += ",\"" + extension + "\"";
+    extensions += "]";
+    extensions += ",\"extensionsRequired\":[\"KHR_mesh_quantization\"";
+    if (!extension.empty() && required) extensions += ",\"" + extension + "\"";
+    extensions += "]";
+    return R"({"asset":{"version":"2.0"},"buffers":[)" + buffers + "],\"bufferViews\":[" + views + R"(],
+      "accessors":[
+        {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+        {"bufferView":1,"componentType":5126,"count":3,"type":"VEC2"},
+        {"bufferView":2,"componentType":5120,"normalized":true,"count":3,"type":"VEC3"},
+        {"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR"},
+        {"bufferView":4,"componentType":5122,"normalized":true,"count":2,"type":"VEC4"},
+        {"bufferView":5,"componentType":5121,"normalized":true,"count":3,"type":"VEC4"},
+        {"bufferView":6,"componentType":5126,"count":2,"type":"SCALAR","min":[0],"max":[1]}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1,"NORMAL":2,"COLOR_0":5},"indices":3}]}],
+      "nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0,
+      "animations":[{"samplers":[{"input":6,"output":4}],
+                     "channels":[{"sampler":0,"target":{"node":0,"path":"rotation"}}]}])" + extensions + '}';
+  }
+};
+
 } // namespace
 
 TEST_CASE("cgltf: twobox.glb carries meshes, material, texture, camera and light") {
@@ -116,6 +240,76 @@ TEST_CASE("cgltf: twobox.glb carries meshes, material, texture, camera and light
   REQUIRE(s.lights.size() == 1);
   CHECK(s.lights[0].kind == imp::ImportLight::Kind::Point);
   CHECK(s.lights[0].range == doctest::Approx(20.0f));
+}
+
+TEST_CASE("cgltf: meshopt modes and filters match the uncompressed mesh") {
+  const auto baseline = imp::CgltfSource{}.load(write("meshopt-reference.gltf", MeshoptFixture{}.gltf()));
+  for (const auto *extension : {"EXT_meshopt_compression", "KHR_meshopt_compression"}) {
+    for (const bool indexSequence : {false, true}) {
+      for (const bool required : {false, true}) {
+        CAPTURE(indexSequence);
+        CAPTURE(required);
+        MeshoptFixture fixture;
+        fixture.extension = extension;
+        CAPTURE(fixture.extension);
+        fixture.required = required;
+        fixture.indexSequence = indexSequence;
+        const auto scene = imp::CgltfSource{}.load(write("meshopt.gltf", fixture.gltf()));
+        REQUIRE(scene.meshes.size() == 1);
+        CHECK(scene.warnings.empty());
+        const auto &mesh = scene.meshes.front();
+        const auto &expected = baseline.meshes.at(0);
+        CHECK(mesh.indices == expected.indices);
+        REQUIRE(mesh.positions.size() == expected.positions.size());
+        REQUIRE(mesh.normals.size() == expected.normals.size());
+        REQUIRE(mesh.colors.size() == expected.colors.size());
+        REQUIRE(mesh.uvSets.size() == 1);
+        REQUIRE(mesh.uvSets.at(0).size() == expected.uvSets.at(0).size());
+        for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+          CHECK(mesh.positions[i].x == expected.positions[i].x);
+          CHECK(mesh.positions[i].y == expected.positions[i].y);
+          CHECK(mesh.positions[i].z == expected.positions[i].z);
+          CHECK(mesh.normals[i].x == expected.normals[i].x);
+          CHECK(mesh.normals[i].y == expected.normals[i].y);
+          CHECK(mesh.normals[i].z == expected.normals[i].z);
+          CHECK(mesh.uvSets[0][i].x == expected.uvSets[0][i].x);
+          CHECK(mesh.uvSets[0][i].y == expected.uvSets[0][i].y);
+          CHECK(mesh.colors[i].x == expected.colors[i].x);
+          CHECK(mesh.colors[i].y == expected.colors[i].y);
+          CHECK(mesh.colors[i].z == expected.colors[i].z);
+          CHECK(mesh.colors[i].w == expected.colors[i].w);
+        }
+        REQUIRE(scene.animations.size() == 1);
+        REQUIRE(scene.animations.front().channels.size() == 1);
+        CHECK(scene.animations.front().channels.front().values == baseline.animations.at(0).channels.at(0).values);
+      }
+    }
+  }
+}
+
+TEST_CASE("cgltf: malformed meshopt buffer views fail cleanly") {
+  MeshoptFixture fixture;
+  fixture.extension = "EXT_meshopt_compression";
+  SUBCASE("truncated payload") { fixture.truncated = true; }
+  SUBCASE("wrong stride") { fixture.positionStride = 10; }
+  SUBCASE("overflowing count") { fixture.positionCount = std::numeric_limits<std::size_t>::max() / 2; }
+  SUBCASE("decoded size exceeds the import budget") {
+    fixture.positionCount = (std::size_t{1} << 30) / 12;
+    fixture.positionLength = fixture.positionCount * 12;
+  }
+  SUBCASE("filter on an index stream") { fixture.indexFilter = "EXPONENTIAL"; }
+  SUBCASE("wrong color filter stride") {
+    fixture.extension = "KHR_meshopt_compression";
+    fixture.filterOverride = "COLOR";
+  }
+  SUBCASE("zero octahedral scale") { fixture.zeroFilterScale = "OCTAHEDRAL"; }
+  SUBCASE("zero color scale") {
+    fixture.extension = "KHR_meshopt_compression";
+    fixture.zeroFilterScale = "COLOR";
+  }
+  SUBCASE("missing compressed buffer") { fixture.missingPayload = true; }
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("meshopt-invalid.gltf", fixture.gltf())),
+                       doctest::Contains("glTF: meshopt buffer view"), std::runtime_error);
 }
 
 TEST_CASE("cgltf: texture coordinates flip to X3D's bottom-left origin") {

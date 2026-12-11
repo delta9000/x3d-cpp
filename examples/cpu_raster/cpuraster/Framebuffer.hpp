@@ -152,13 +152,15 @@ public:
     if (!out) return false;
     const auto px = resolved();
     out << "P6\n" << w_ << " " << h_ << "\n255\n";
+    std::vector<char> rgbRow(static_cast<std::size_t>(w_) * 3);
     for (int row = h_ - 1; row >= 0; --row) {
-      for (int x = 0; x < w_; ++x) {
-        const std::size_t i = (static_cast<std::size_t>(row) * w_ + x) * 4;
-        out.put(static_cast<char>(px[i + 0]));
-        out.put(static_cast<char>(px[i + 1]));
-        out.put(static_cast<char>(px[i + 2]));
+      const auto *src = px.data() + static_cast<std::size_t>(row) * w_ * 4;
+      for (std::size_t dst = 0; dst < rgbRow.size(); dst += 3, src += 4) {
+        rgbRow[dst + 0] = static_cast<char>(src[0]);
+        rgbRow[dst + 1] = static_cast<char>(src[1]);
+        rgbRow[dst + 2] = static_cast<char>(src[2]);
       }
+      out.write(rgbRow.data(), static_cast<std::streamsize>(rgbRow.size()));
     }
     return static_cast<bool>(out);
   }

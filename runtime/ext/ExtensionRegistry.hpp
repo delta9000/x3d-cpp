@@ -82,8 +82,8 @@ public:
   /// Register by literal URN, including any version suffix. Duplicate or empty
   /// URNs throw std::invalid_argument.
   void add(ExtensionNodeSpec spec) {
-    auto urn = spec.urn;
-    add(std::move(urn), [spec = std::move(spec)] { return makeExtensionProto(spec); });
+    auto urn = std::move(spec.urn);
+    add(urn, [spec = std::move(spec)] { return makeExtensionProto(spec); });
   }
 
 private:
@@ -91,7 +91,7 @@ private:
   std::unordered_map<std::string, DeclarationFactory> factories_;
 
   // Also supports the built-in RoomGroup's composed body.
-  void add(std::string urn, DeclarationFactory factory) {
+  void add(const std::string &urn, DeclarationFactory factory) {
     if (urn.empty()) throw std::invalid_argument("Extension URN must be nonempty");
     if (!factories_.try_emplace(urn, std::move(factory)).second)
       throw std::invalid_argument("Duplicate extension URN: " + urn);

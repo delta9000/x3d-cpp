@@ -852,13 +852,17 @@ private:
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
   // (= worldM, the matrix in effect above n) is cached per interior path-node so
   // a later DirtyChildren subtree re-walk can resume correctly.
+  struct SnapshotMemo;
   void walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
-            RenderDelta &delta, ExternalGeometryAnswers &externalAnswers);
+            RenderDelta &delta, ExternalGeometryAnswers &externalAnswers,
+            SnapshotMemo *memo = nullptr);
 
   // Intern this path into a dense RenderItemId; store the per-path record and
   // populate the three reverse indices for it.
+  RenderItemId internPath(const PathKey &path);
   void emit(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
-            const X3DNode *geom, MeshRef mesh, RenderDelta &delta);
+            const X3DNode *geom, MeshRef mesh, RenderDelta &delta,
+            SnapshotMemo *memo = nullptr);
 
   // The resolved VolumeDesc of a volume data placement, else null.
   std::shared_ptr<const VolumeDesc> volumeFor(const X3DNode &n);
@@ -875,12 +879,20 @@ private:
   // after the RenderItem record is in items_[id]. lights_ must be populated
   // before emit() is first called (fullSnapshot() does this).
   void tagLights(RenderItem &rec, const PathKey &path);
+  void lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const;
 
   // §24.4.4: the nearest enabled LocalFog whose scopePath is a prefix of the
   // item's path wins (nested LocalFogs: the innermost grouping node's fog). A
   // root-level LocalFog (empty scopePath, collected as scene-wide) applies
   // to every item but any deeper scoped LocalFog overrides it.
   void tagLocalFog(RenderItem &rec, const PathKey &path);
+  int localFogAlong(const PathKey &path, bool inRenderedScene) const;
+
+  struct SelectionTags {
+    std::vector<std::size_t> lights;
+    int localFog = -1;
+  };
+  const SelectionTags *selectionTags_ = nullptr;
 
   template <typename Visit>
   void forEachGeometrySource(const X3DNode *geom, const PathKey &path,
@@ -989,11 +1001,15 @@ private:
   struct Census {
     bool valid = false;
     std::uint64_t revision = 0;
+    std::size_t geometries = 0;
     bool lights = false, localFogs = false, renderedTextures = false, fontLibraries = false;
     // Some node keeps per-path state a subtree re-walk cannot rebuild alone
     // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
     bool scopedSelectionBlocked = false;
+    // Includes inactive choices and all USE placements' ancestors.
+    std::unordered_set<const X3DNode *> lightOrFogSubtrees;
+    bool selectionCanChangeLightOrFog = false;
     std::vector<const X3DNode *> nurbsSets; // forEachNode order
   };
   Census census_;
@@ -1044,7 +1060,7 @@ private:
   // per (geometry, owner), so one geometry under two owners gets each one's result;
   // every other build stays shared per geometry (ADR-0045).
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
-                        const X3DNode *segment = nullptr);
+                        const X3DNode *segment = nullptr, SnapshotMemo *memo = nullptr);
 
   // Share baked streams for placements with the same raw mesh and bake plan.
   MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
@@ -1099,7 +1115,11 @@ private:
 
   std::vector<RenderItem> items_; // dense, indexed by RenderItemId.
   std::unordered_set<RenderItemId> liveIds_;
-  std::unordered_map<PathKey, RenderItemId, PathKeyHash, PathKeyEqual> index_;
+  // Hash buckets only. A candidate's full path lives in items_[id] and
+  // must compare equal, including for different USEs of the same node.
+  using PathIndex = std::unordered_multimap<std::size_t, RenderItemId>;
+  PathIndex index_;
+  PathIndex::const_iterator findPath(const PathKey &path, std::size_t hash) const;
 
   // ISO/IEC 19775-1 §17.3.1: world-resolved active lights indexed by items.
   // Populated before each snapshot or selection walk and refreshed by

@@ -17,7 +17,7 @@ using namespace x3d::runtime::hanim;
 using x3d::test::setF;
 
 namespace {
-std::shared_ptr<X3DNode> segment(float mass, SFVec3f com, MFFloat moments = {}) {
+std::shared_ptr<X3DNode> segment(float mass, SFVec3f com, const MFFloat &moments = {}) {
   auto s = createX3DNode("HAnimSegment");
   setF(s, "mass", std::any(SFFloat{mass}));
   setF(s, "centerOfMass", std::any(com));
