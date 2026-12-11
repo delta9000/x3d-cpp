@@ -316,3 +316,4 @@ nav:
           - "ADR-0112: Host-ticked 3D Tiles selection": explanation/decisions/0112-3d-tiles.md
           - "ADR-0113: Reference shadow maps": explanation/decisions/0113-reference-shadow-maps.md
           - "ADR-0114: Typed animation delivery in the event cascade": explanation/decisions/0114-typed-animation-delivery.md
+          - "ADR-0115: Reuse the initial scene walk and defer duplicate mesh copies": explanation/decisions/0115-session-load.md

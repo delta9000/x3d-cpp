@@ -2,7 +2,7 @@
 title: Dirty tracking, transforms and bounds
 summary: Dirty-flag propagation, world-transform accumulation, and bounding-volume computation across the scene graph.
 tags: [subsystem, dirty-tracking, transforms, bounds, cycle-breaker]
-updated: 2026-12-10
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - scene-graph.md
@@ -85,6 +85,7 @@ int breakContainmentCycles(Scene &scene);
 Key properties:
 
 - Side-table design. Nothing is stored on the node objects. `DirtyTracker`, `TransformSystem`, and `BoundsSystem` each hold their own `unordered_map<const X3DNode *, …>` keyed by pointer. This keeps the generated node bindings unchanged and means any consumer can hold a raw pointer and query the tables.
+- For an initial tree, construction stores the original parent edges and weak node identities in preorder. The first `DirtyChildren` comparison expands this list into mutable adjacency and lifetime tables. The expansion uses the captured edges even when an edit has already removed a child. Shared graphs build the tables at load time. See [ADR-0115](../../explanation/decisions/0115-session-load.md).
 - Incremental propagation — `TransformSystem::propagate` visits two kinds of change.
     - For a `DirtyLocalTransform` it finds the minimal set of subtree roots (dirtied, no dirtied ancestor) and re-accumulates world matrices down from each.
     - For a `DirtyChildren` (any `SFNode`/`MFNode` field, including `Shape.geometry`, or `visible` changing active traversal) it re-walks only that node's changed direct children: new children (and their whole subtrees, across every DEF/USE edge) are indexed and their worlds computed, removed children are dropped when no other parent still reaches them, and unchanged children are left untouched — `reindexChildren` (`runtime/scene/TransformSystem.hpp`).

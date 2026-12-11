@@ -43,6 +43,7 @@
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <array>
@@ -84,6 +85,7 @@ std::string viewpointFragment(std::string_view url) {
 
 struct X3DExecutionContext::InitialTree {
   bool spatialForest = true;
+  bool reusable = false;
   std::vector<SceneTreeEntry> placements;
   std::optional<Scene> bindingRoots;
 };
@@ -189,18 +191,38 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene) {
 }
 
 void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUrl) {
+  initializeSceneGraph(scene, worldUrl, false);
+}
+
+std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
+    Scene &scene, std::string_view worldUrl, bool forSession) {
   forcedLodLevels_.clear();
   protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   cascade_.removed_.clear();
   InitialTree tree;
+  tree.reusable = forSession;
   captureSceneNodes(scene, &tree);
   indexProtoInterfaces(scene);
   const auto *placements = tree.placements.empty() ? nullptr : &tree.placements;
   transforms_.buildInitialIndex(scene, placements);
   bounds_.buildInitialBounds(scene, transforms_, placements);
   layersValid_ = false;
+  // The session bridges and attaches immediately. Its ordinary tree has
+  // exactly the same preorder for membership, layer zero and system attach.
+  std::vector<X3DNode *> ordered;
+  if (placements && tree.reusable && scene.expandedSources.empty() &&
+      scene.expandedInlines.empty() && protoPeerPlacements_.empty()) {
+    ordered.reserve(placements->size());
+    for (const auto &entry : *placements) ordered.push_back(entry.node.get());
+    if (std::none_of(scene.rootNodes.begin(), scene.rootNodes.end(),
+                     [](const auto &root) { return layering::isLayerSet(root.get()); })) {
+      layers_.buildLayerZero(ordered);
+      layersTopology_ = sceneTopologyRevision_;
+      layersValid_ = true;
+    }
+  }
   bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
                              [this] { return activeLayer(); });
   bindings_.setViewpointSelectionResolver(
@@ -240,6 +262,7 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
   bindings_.bindDefaults();
   pick_.build(scene);
   vpWorldValid_ = false;
+  return ordered;
 }
 
 void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
@@ -2295,9 +2318,19 @@ void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
     attachedOwners_.try_emplace(node.get(), node);
     const X3DNode &n = *node;
     auto [it, inserted] = roles.try_emplace(&typeid(n));
-    if (inserted)
+    if (inserted) {
       it->second = {dynamic_cast<const X3DBindableNode *>(&n) != nullptr,
                     dynamic_cast<const nodes::StaticGroup *>(&n) != nullptr};
+      // Custom fields, text measurement and geographic projections can
+      // call host code between membership capture and the route bridge.
+      if (tree.reusable) {
+        const auto name = n.nodeTypeName();
+        const auto builtin = nodes::createX3DNode(name);
+        const auto *generated = builtin.get();
+        tree.reusable = generated && typeid(*generated) == typeid(n) && name != "Text" &&
+                        name != "EspduTransform" && !name.starts_with("Geo");
+      }
+    }
     if (it->second.staticGroup) freezeStaticChildren(&n, cascade_.frozen_);
     if (!parent) root = node;
     if (tree.bindingRoots && root && it->second.bindable)

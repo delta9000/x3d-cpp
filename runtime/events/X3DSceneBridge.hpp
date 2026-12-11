@@ -107,6 +107,8 @@ void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
 class SceneNodeListScope {
 public:
   SceneNodeListScope(const Scene &scene, const X3DExecutionContext &ctx);
+  SceneNodeListScope(const Scene &scene, const X3DExecutionContext &ctx,
+                     std::vector<X3DNode *> initial);
   ~SceneNodeListScope();
   SceneNodeListScope(const SceneNodeListScope &) = delete;
   SceneNodeListScope &operator=(const SceneNodeListScope &) = delete;

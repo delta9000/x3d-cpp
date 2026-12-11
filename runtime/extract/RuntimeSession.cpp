@@ -194,15 +194,13 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   if (options.meshOptions.fontShaper)
     ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
   budget_.check("RuntimeSession::create");
-  ctx_.buildSceneGraph(doc_.scene, options.scripts.worldUrl);
+  auto ordered = ctx_.initializeSceneGraph(doc_.scene, options.scripts.worldUrl, true);
   budget_.check("RuntimeSession::create");
-  bridge_ = ctx_.buildFrom(doc_.scene);
+  bridge_ = ordered.empty() ? ctx_.buildFrom(doc_.scene) : ctx_.bridgeInitialTree(doc_.scene);
   budget_.check("RuntimeSession::create");
-  // Systems are attached after both builds and before any tick(), which is the
-  // one ordering here that is real: attachStandardRuntime walks the scene the
-  // buildSceneGraph pass just sanitized, and a System added after the first
-  // tick() misses that tick's update.
-  const detail::SceneNodeListScope nodeList(doc_.scene, ctx_); // one scene walk for every attach
+  // Keep the captured order only through attachment. A later full snapshot
+  // must see even direct edits to the document made after create returns.
+  const detail::SceneNodeListScope nodeList(doc_.scene, ctx_, std::move(ordered));
   if (options.standardRuntime) {
     auto resolver = std::move(options.protoResolver);
     if (!resolver && options.assetResolver)

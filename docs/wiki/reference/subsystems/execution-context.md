@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-07
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -377,7 +377,8 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
     - Pre-resolved PROTO-body and Inline-internal routes bypass DEF-name lookup but receive the same physical endpoint checks through `effectiveFields()`, without another PROTO redirect lookup.
     - `BridgeResult` counts added edges; `RouteError::scope` identifies the Scene, PROTO-body, or Inline route collection for its relative `index`.
     - Dangling Scene DEFs are skipped silently.
-    - The attach helpers walk rendered roots and non-rendered PROTO peers via `detail::forEachNode`.
+    - During `RuntimeSession::create`, a tree of generated nodes with implicit units can supply the membership preorder to both spatial indexes, layer zero and system attachment. The route bridge uses the unit marks recorded during capture. A separate call to `buildFrom` checks the current fields again so edits made after `buildSceneGraph` take effect.
+    - Shared nodes, PROTO peers, mounted Inlines, custom fields and nodes that can invoke host measurement or projection callbacks retain the independent attachment walk. It visits rendered roots and non-rendered PROTO peers via `detail::forEachNode`. A topology revision or changed root count during attachment invalidates either list. See [ADR-0115](../../explanation/decisions/0115-session-load.md).
     - `InlineRuntimeSystem` enrolls a newly loaded subtree and installs its dynamic routes through a separate path; it also refreshes transform, bounds, and pick indices before extraction.
     - Unconnected PROTO interface fields use Scene-owned entries.
 

@@ -275,6 +275,7 @@ private:
     world_.clear(); children_.clear(); walked_.clear();
     nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
     roots_.clear(); lifetime_.clear();
+    initialEdges_.clear();
     ++structureRevision_;
     roots_.reserve(scene.rootNodes.size());
     if (tree) {
@@ -321,21 +322,15 @@ private:
   }
 
   void indexTree(const std::vector<SceneTreeEntry> &tree) {
-    lifetime_.reserve(tree.size());
-    walked_.reserve(tree.size());
+    initialEdges_.reserve(tree.size());
+    nearestTransform_.reserve(tree.size());
     // The captured preorder lets descendants inherit their frame directly.
     struct Frame { const X3DNode *node, *transform; };
     std::vector<Frame> path;
     for (const auto &[owner, parent] : tree) {
       const auto *node = owner.get();
-      walked_.insert(node);
-      lifetime_.emplace(node, owner);
-      if (parent) {
-        // Most containing nodes have one or two children.
-        directChildren_.try_emplace(parent, 2).first->second.insert(node);
-      } else {
-        roots_.push_back(node);
-      }
+      initialEdges_.push_back({node, parent, owner});
+      if (!parent) roots_.push_back(node);
       while (!path.empty() && path.back().node != parent) path.pop_back();
       const auto *ancestor = path.empty() ? nullptr : path.back().transform;
       if (isTransform(node)) {
@@ -346,6 +341,20 @@ private:
       }
       path.push_back({node, ancestor});
     }
+  }
+
+  // Only a child-set diff needs the mutable, all-node adjacency tables.
+  // Recreate them from the original edges, never from the already edited
+  // fields. Even an expired child must still be present on the old side.
+  void expandInitialEdges() {
+    lifetime_.reserve(initialEdges_.size());
+    walked_.reserve(initialEdges_.size());
+    for (const auto &[node, parent, owner] : initialEdges_) {
+      walked_.insert(node);
+      lifetime_.emplace(node, owner);
+      if (parent) directChildren_.try_emplace(parent, 2).first->second.insert(node);
+    }
+    std::vector<InitialEdge>().swap(initialEdges_);
   }
 
   // Record a Transform node's edge to `parentTransform`: canonical parent/world
@@ -494,6 +503,7 @@ private:
   // no other parent still references them), and unchanged children are left
   // untouched. Returns true when the index changed.
   bool reindexChildren(const X3DNode *g, DirtyTracker &dirty) {
+    if (!initialEdges_.empty()) expandInitialEdges();
     if (!walked_.count(g)) return false; // g is not part of the indexed graph
     auto live = lifetime_.at(g).lock();
     if (!live) return false; // removed earlier in the same batch of field writes
@@ -524,6 +534,12 @@ private:
   }
 
   const std::shared_ptr<const geo::GeoProjection> geoProjection_;
+
+  struct InitialEdge {
+    const X3DNode *node, *parent;
+    std::weak_ptr<X3DNode> owner;
+  };
+  std::vector<InitialEdge> initialEdges_;
 
   // Non-owning lifetime tokens: field replacement can destroy indexed nodes
   // before propagate gets a chance to remove their cached edges.

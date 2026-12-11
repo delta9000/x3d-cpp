@@ -154,6 +154,50 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   return tris;
 }
 
+// All corners at one coordinate use the same ordered list of incident
+// triangles. Keep small lists together so the sums can advance independently
+// without reassociating any one corner's additions.
+static void smoothCorners(std::vector<SFVec3f> &normals, std::span<const SFVec3f> flat,
+                          std::span<const std::uint32_t> corners, float threshold) {
+  const auto store = [&](std::uint32_t c, SFVec3f sum) {
+    const float len = vec3::length(sum);
+    normals[c] = len > 1e-12f ? SFVec3f{sum.x / len, sum.y / len, sum.z / len} : flat[c / 3];
+  };
+  constexpr std::size_t width = 8;
+  // Nonfinite inputs need the literal test: zero times NaN is still NaN.
+  const auto finite = [&](std::uint32_t c) {
+    const auto &normal = flat[c / 3];
+    return std::isfinite(normal.x) && std::isfinite(normal.y) && std::isfinite(normal.z);
+  };
+  if (corners.size() > width || !std::all_of(corners.begin(), corners.end(), finite)) {
+    for (auto c : corners) {
+      SFVec3f sum{};
+      for (auto other : corners)
+        if (vec3::dot(flat[c / 3], flat[other / 3]) >= threshold)
+          sum = vec3::add(sum, flat[other / 3]);
+      store(c, sum);
+    }
+    return;
+  }
+  std::array<float, width> x{}, y{}, z{}, sx{}, sy{}, sz{};
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    const auto &normal = flat[corners[i] / 3];
+    x[i] = normal.x;
+    y[i] = normal.y;
+    z[i] = normal.z;
+  }
+  for (std::size_t j = 0; j < corners.size(); ++j) {
+    for (std::size_t i = 0; i < width; ++i) {
+      const int include = x[i] * x[j] + y[i] * y[j] + z[i] * z[j] >= threshold;
+      sx[i] += include * x[j];
+      sy[i] += include * y[j];
+      sz[i] += include * z[j];
+    }
+  }
+  for (std::size_t i = 0; i < corners.size(); ++i)
+    store(corners[i], {sx[i], sy[i], sz[i]});
+}
+
 void creaseSmoothNormals(MeshData &m,
                          const std::vector<std::uint32_t> &sourceId,
                          float creaseAngle,
@@ -171,8 +215,11 @@ void creaseSmoothNormals(MeshData &m,
   for (std::size_t t = 0; t < triCount; ++t)
     faceN[t] = m.normals[t * 3];
 
-  // Store one triangle ordinal per incident corner. A compact range per
-  // source vertex avoids a hash lookup and separate allocation per vertex.
+  const float threshold =
+      std::cos(std::clamp(creaseAngle, 0.0f, 3.14159265358979323846f)) - 1e-6f;
+
+  // A compact range of incidents per source vertex avoids a hash lookup
+  // and separate allocation per vertex.
   // Keep the hash buckets for sparse indices, where a large unused coordinate
   // prefix would otherwise dominate the allocation.
   const auto maxId = *std::max_element(sourceId.begin(), sourceId.end());
@@ -185,8 +232,18 @@ void creaseSmoothNormals(MeshData &m,
       ++offsets[id];
     std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
     triangles.resize(n);
-    // Filling backwards turns bucket ends into starts and preserves the
-    // original triangle order within each vertex's range.
+    // Filling backwards turns bucket ends into starts and preserves order.
+    if (!triangleFace && maxId < n / 2 && n <= UINT32_MAX) {
+      // With one triangle per face we need no polygon filter. Keep the
+      // corner ordinal so each vertex can write its own results in place.
+      for (std::size_t c = n; c-- > 0;)
+        triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c);
+      for (std::size_t id = 0; id + 1 < offsets.size(); ++id)
+        smoothCorners(m.normals, faceN,
+                      std::span(triangles).subspan(offsets[id], offsets[id + 1] - offsets[id]),
+                      threshold);
+      return;
+    }
     for (std::size_t c = n; c-- > 0;)
       triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c / 3);
   } else {
@@ -228,16 +285,6 @@ void creaseSmoothNormals(MeshData &m,
     }
   }
 
-  // cos(creaseAngle): clamp the angle to [0, PI]. A negative creaseAngle (or 0)
-  // gives cosTheta >= 1 so only exactly-equal face normals fuse (faceted).
-  const float pi = 3.14159265358979323846f;
-  float ca = creaseAngle;
-  if (ca < 0.0f)
-    ca = 0.0f;
-  if (ca > pi)
-    ca = pi;
-  const float cosTheta = std::cos(ca);
-
   std::vector<SFVec3f> out(n);
   for (std::size_t c = 0; c < n; ++c) {
     const std::size_t tri = c / 3;
@@ -252,7 +299,7 @@ void creaseSmoothNormals(MeshData &m,
       const SFVec3f &on = faceN[ot];
       // Include incident normals within the corner's crease angle.
       const float d = fn.x * on.x + fn.y * on.y + fn.z * on.z;
-      if (d >= cosTheta - 1e-6f) {
+      if (d >= threshold) {
         acc.x += on.x;
         acc.y += on.y;
         acc.z += on.z;
@@ -353,12 +400,11 @@ void generateDefaultTexCoords(MeshData &m) {
 
   m.texcoords.clear();
   m.texcoords.reserve(m.positions.size());
-  for (const SFVec3f &p : m.positions) {
-    const float pc[3] = {p.x, p.y, p.z};
-    const float s = (pc[sDim] - mn[sDim]) * invS;
-    const float t = (pc[tDim] - mn[tDim]) * invS;
-    m.texcoords.push_back(SFVec2f{s, t});
-  }
+  // Select the two components once for the whole stream.
+  constexpr float SFVec3f::*axis[] = {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
+  const auto s = axis[sDim], t = axis[tDim];
+  for (const SFVec3f &p : m.positions)
+    m.texcoords.push_back({(p.*s - mn[sDim]) * invS, (p.*t - mn[tDim]) * invS});
 }
 
 void generateGridTexCoords(MeshData &m, int xDim, int zDim) {
@@ -2013,7 +2059,8 @@ void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh) {
 
 static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                                        const geo::GeoProjection &projection,
-                                       const MeshBuildOptions &opt, bool *recognized);
+                                       const MeshBuildOptions &opt, bool *recognized,
+                                       float *pendingCrease);
 
 int nurbsSetSegments(const X3DNode &set) {
   if (set.nodeTypeName() != "NurbsSet") return 0;
@@ -2065,13 +2112,19 @@ std::size_t estimatedPositions(const X3DNode &geom) {
 MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projection,
                         const MeshBuildOptions &opt,
                         bool *recognized) {
+  return mesh_detail::buildMesh(geom, projection, opt, recognized, nullptr);
+}
+
+MeshData mesh_detail::buildMesh(const X3DNode *geom, const geo::GeoProjection &projection,
+                                const MeshBuildOptions &opt, bool *recognized, float *pendingCrease) {
+  if (pendingCrease) *pendingCrease = 0.0f;
   if (geom && estimatedPositions(*geom) > opt.maxMeshVertices) {
     if (recognized) *recognized = true;
     MeshData dropped;
     dropped.droppedForSize = true;
     return dropped;
   }
-  MeshData mesh = buildLocalMeshUnfogged(geom, projection, opt, recognized);
+  MeshData mesh = buildLocalMeshUnfogged(geom, projection, opt, recognized, pendingCrease);
   if (mesh.positions.size() > opt.maxMeshVertices) {
     MeshData dropped;
     dropped.droppedForSize = true;
@@ -2086,9 +2139,75 @@ MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projectio
   return mesh;
 }
 
+namespace {
+SFColorRGBA cornerColor(const mesh_detail::AttrResolvers &attrs, const mesh_detail::Corner &corner) {
+  const int index = mesh_detail::AttrResolvers::pickIndex(attrs.colors, attrs.colorIndex,
+                                                         attrs.colorPerVertex, corner);
+  return index < 0 ? SFColorRGBA{1, 1, 1, 1} : attrs.colors[index];
+}
+
+void appendFlatNormals(MeshData &mesh, const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
+  // ccw=FALSE reverses generated normals without changing the authored winding.
+  auto n = mesh_detail::faceNormal(a, b, c);
+  if (!mesh.ccw) n = {-n.x, -n.y, -n.z};
+  mesh.normals.push_back(n);
+  mesh.normals.push_back(n);
+  mesh.normals.push_back(n);
+}
+
+// Already triangulated IndexedFaceSets need no polygon scratch space.
+// Validate every face before reserving, including a possible unterminated
+// final triangle. Other index layouts use the polygon path below.
+bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
+                      std::span<const int> idx, const mesh_detail::AttrResolvers &attrs,
+                      std::size_t limit) {
+  using namespace mesh_detail;
+  if (attrs.hasNormal || attrs.hasTangent || attrs.hasTexCoord ||
+      !attrs.vertexAttributes.empty() || (idx.size() % 4 != 0 && idx.size() % 4 != 3))
+    return false;
+  for (std::size_t p = 0; p < idx.size(); p += 4) {
+    for (std::size_t k = 0; k < 3; ++k)
+      if (static_cast<std::size_t>(idx[p + k]) >= points.size()) return false;
+    if (p + 3 < idx.size() && idx[p + 3] >= 0) return false;
+  }
+
+  const std::size_t count = (idx.size() + 1) / 4 * 3;
+  if (count > limit) {
+    mesh = {};
+    mesh.droppedForSize = true;
+    return true;
+  }
+  mesh.positions.reserve(count);
+  mesh.normals.reserve(count);
+  mesh.sourceCoordIndex.reserve(count);
+  mesh.indices.resize(count);
+  std::iota(mesh.indices.begin(), mesh.indices.end(), 0u);
+  for (std::size_t p = 0; p < idx.size(); p += 4) {
+    const auto &a = points[idx[p]], &b = points[idx[p + 1]], &c = points[idx[p + 2]];
+    mesh.positions.push_back(a);
+    mesh.positions.push_back(b);
+    mesh.positions.push_back(c);
+    appendFlatNormals(mesh, a, b, c);
+    for (std::size_t k = 0; k < 3; ++k)
+      mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(idx[p + k]));
+  }
+  if (attrs.hasColor) {
+    mesh.colors.reserve(count);
+    for (std::size_t p = 0; p < idx.size(); p += 4) {
+      for (std::size_t k = 0; k < 3; ++k) {
+        const Corner cr{idx[p + k], static_cast<int>(p + k), static_cast<int>(p / 4)};
+        mesh.colors.push_back(cornerColor(attrs, cr));
+      }
+    }
+  }
+  return true;
+}
+} // namespace
+
 static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                                        const geo::GeoProjection &projection,
-                                       const MeshBuildOptions &opt, bool *recognized) {
+                                       const MeshBuildOptions &opt, bool *recognized,
+                                       float *pendingCrease) {
   using namespace mesh_detail;
   buildLocalMeshCalls_.fetch_add(1, std::memory_order_relaxed);
   MeshData mesh;
@@ -2473,16 +2592,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     }
   };
 
-  // source-index adjacency: when no Normal is authored, record per emitted
-  // corner the coord index it came from, so a creaseAngle post-pass can fuse
-  // face normals across shared coordinate verts without re-indexing. Only
-  // IndexedFaceSet carries creaseAngle among composed sets; the funnel always
-  // captures this (cheap) and the post-pass runs solely for IFS.
-  std::vector<std::uint32_t> sourceId;
-  std::vector<std::uint32_t> triangleFace; // face ordinal per emitted triangle
+  // The emitted sourceCoordIndex is also the adjacency key for smoothing.
+  std::vector<std::uint32_t> triangleFace; // polygon ordinal for split faces
+  const bool trackFaces = t == "IndexedFaceSet" || t == "IndexedQuadSet";
   bool tangentGap = false; // a corner's tangent did not resolve.
 
-  // Single triangle funnel. Each Corner carries its coord index, its positional
+  // General triangle path. Each Corner carries its coord index, its positional
   // index within the index stream (for *Index / per-vertex order), and the face
   // ordinal (for per-face attributes). Positions are pushed expanded; authored
   // attributes resolved per corner; flat normal computed when no Normal node.
@@ -2498,14 +2613,11 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     mesh.indices.push_back(base);
     mesh.indices.push_back(base + 1);
     mesh.indices.push_back(base + 2);
-    sourceId.push_back(static_cast<std::uint32_t>(ca.coord));
-    sourceId.push_back(static_cast<std::uint32_t>(cb.coord));
-    sourceId.push_back(static_cast<std::uint32_t>(cc.coord));
-    triangleFace.push_back(static_cast<std::uint32_t>(ca.face));
-    mesh.sourceCoordIndex.insert(mesh.sourceCoordIndex.end(),
-                                 {static_cast<std::uint32_t>(ca.coord),
-                                  static_cast<std::uint32_t>(cb.coord),
-                                  static_cast<std::uint32_t>(cc.coord)});
+    if (trackFaces)
+      triangleFace.push_back(static_cast<std::uint32_t>(ca.face));
+    mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(ca.coord));
+    mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cb.coord));
+    mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cc.coord));
 
     if (mesh.vertexAttributes.empty() && !attrs.vertexAttributes.empty()) {
       mesh.vertexAttributes = attrs.vertexAttributes;
@@ -2543,18 +2655,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
         mesh.sourceNormalIndex.push_back(s < 0 ? UINT32_MAX : static_cast<std::uint32_t>(s));
       }
     } else {
-      // generated face normal. Per rendering.md §11.4.x / geometry3D.md
-      // §13.3.x, ccw=FALSE reverses the direction of the generated normal. We
-      // negate here (rather than swapping the winding) so the index/position
-      // order stays the authored order, as ElevationGrid and Extrusion do.
-      // mesh.ccw is still reported verbatim, and authored Normal nodes (the
-      // branch above) are never flipped.
-      SFVec3f n = faceNormal(pa, pb, pc);
-      if (!mesh.ccw)
-        n = SFVec3f{-n.x, -n.y, -n.z};
-      mesh.normals.push_back(n);
-      mesh.normals.push_back(n);
-      mesh.normals.push_back(n);
+      appendFlatNormals(mesh, pa, pb, pc);
     }
 
     // Tangents (X3D 4.1): indexed like normals. A corner that does not
@@ -2573,14 +2674,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
 
     // Colors: per-vertex/per-face Color or ColorRGBA (Color promoted alpha=1).
     if (attrs.hasColor) {
-      const auto pickC = [&](const Corner &cr) -> SFColorRGBA {
-        int s = AttrResolvers::pickIndex(attrs.colors, attrs.colorIndex,
-                                         attrs.colorPerVertex, cr);
-        return s < 0 ? SFColorRGBA{1.0f, 1.0f, 1.0f, 1.0f} : attrs.colors[s];
-      };
-      mesh.colors.push_back(pickC(ca));
-      mesh.colors.push_back(pickC(cb));
-      mesh.colors.push_back(pickC(cc));
+      for (const Corner &corner : corners)
+        mesh.colors.push_back(cornerColor(attrs, corner));
     }
 
     // TexCoords: per-vertex only (texCoordIndex or coordIndex fallback).
@@ -2638,44 +2733,47 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     // concave, so we ear-clip in its best-fit plane to avoid the fan's
     // inverted/overlapping triangles.
     const bool convex = geombounds::getField<SFBool>(*geom, "convex", true);
-    // A face is a maximal run between -1 separators. `pos` tracks the
-    // positional offset within `idx` (so normalIndex/colorIndex/texCoordIndex
-    // line up with coordIndex element-for-element). face counts faces (per-face
-    // attributes).
-    std::vector<Corner> face;
-    int faceNo = 0;
-    const auto flush = [&] {
-      if (convex) {
-        for (std::size_t k = 1; k + 1 < face.size(); ++k)
-          if (ok(face[0].coord) && ok(face[k].coord) && ok(face[k + 1].coord))
-            addTriangle(face[0], face[k], face[k + 1]);
-      } else {
-        // Gather the in-range corners (preserving order), ear-clip their
-        // positions, then emit each ear via addTriangle (which owns
-        // normal/ccw/attribute resolution).
-        std::vector<Corner> valid;
-        std::vector<SFVec3f> poly;
-        valid.reserve(face.size());
-        poly.reserve(face.size());
-        for (const Corner &c : face)
-          if (ok(c.coord)) {
-            valid.push_back(c);
-            poly.push_back(pts[c.coord]);
-          }
-        for (const auto &tri : earClipPolygon(poly))
-          addTriangle(valid[tri[0]], valid[tri[1]], valid[tri[2]]);
+    const bool triangles = convex && emitTriangleList(mesh, pts, idx, attrs, opt.maxMeshVertices);
+    if (!triangles) {
+      // A face is a maximal run between -1 separators. `pos` tracks the
+      // positional offset within `idx` (so normalIndex/colorIndex/texCoordIndex
+      // line up with coordIndex element-for-element). face counts faces (per-face
+      // attributes).
+      std::vector<Corner> face;
+      int faceNo = 0;
+      const auto flush = [&] {
+        if (convex) {
+          for (std::size_t k = 1; k + 1 < face.size(); ++k)
+            if (ok(face[0].coord) && ok(face[k].coord) && ok(face[k + 1].coord))
+              addTriangle(face[0], face[k], face[k + 1]);
+        } else {
+          // Gather the in-range corners (preserving order), ear-clip their
+          // positions, then emit each ear via addTriangle (which owns
+          // normal/ccw/attribute resolution).
+          std::vector<Corner> valid;
+          std::vector<SFVec3f> poly;
+          valid.reserve(face.size());
+          poly.reserve(face.size());
+          for (const Corner &c : face)
+            if (ok(c.coord)) {
+              valid.push_back(c);
+              poly.push_back(pts[c.coord]);
+            }
+          for (const auto &tri : earClipPolygon(poly))
+            addTriangle(valid[tri[0]], valid[tri[1]], valid[tri[2]]);
+        }
+        face.clear();
+        ++faceNo;
+      };
+      for (std::size_t p = 0; p < idx.size(); ++p) {
+        if (idx[p] < 0)
+          flush();
+        else
+          face.push_back(Corner{idx[p], static_cast<int>(p), faceNo});
       }
-      face.clear();
-      ++faceNo;
-    };
-    for (std::size_t p = 0; p < idx.size(); ++p) {
-      if (idx[p] < 0)
+      if (face.size() >= 3)
         flush();
-      else
-        face.push_back(Corner{idx[p], static_cast<int>(p), faceNo});
     }
-    if (face.size() >= 3)
-      flush();
     // creaseAngle smoothing — IFS is the only composed set with
     // creaseAngle. Runs only when no Normal node is authored, normalPerVertex
     // is TRUE (FALSE applies one normal to each face, §11.3.2) and
@@ -2685,8 +2783,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     if (!attrs.hasNormal && attrs.normalPerVertex) {
       const float crease =
           geombounds::getField<float>(*geom, "creaseAngle", 0.0f);
-      if (crease > 0.0f)
-        creaseSmoothNormals(mesh, sourceId, crease, &triangleFace);
+      if (crease > 0.0f && !mesh.normals.empty()) {
+        if (pendingCrease && triangles)
+          *pendingCrease = crease;
+        else
+          creaseSmoothNormals(mesh, mesh.sourceCoordIndex, crease, triangles ? nullptr : &triangleFace);
+      }
     }
   } else if (t == "IndexedTriangleSet") {
     const auto idx = geombounds::getField<std::vector<int>>(*geom, "index", {});
@@ -2899,7 +3001,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
         !mesh.normals.empty())
       // An IndexedQuadSet quad weighs once at each corner, not once per
       // triangle it was split into (§32.4.5).
-      creaseSmoothNormals(mesh, sourceId, 3.14159265358979323846f,
+      creaseSmoothNormals(mesh, mesh.sourceCoordIndex, 3.14159265358979323846f,
                           t == "IndexedQuadSet" ? &triangleFace : nullptr);
   }
 

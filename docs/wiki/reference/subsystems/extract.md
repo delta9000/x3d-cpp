@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-12-07
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -150,10 +150,17 @@ std::size_t tooLarge = ex.droppedForSize();
 - Visits per node: each walk spends one visit per node on each placement path
   it enters, so a scene of N nodes, each placed once, needs N visits per walk
   (a Transform, Shape and Box placement is three).
+- A full snapshot reads live fields even when the session has just been
+  created. For a simple Shape with a Box, Cone, Cylinder or Sphere and
+  either no Appearance or a plain Phong Material, it can read the typed
+  fields and register dependencies directly, including inside a loaded
+  Inline. Each child still spends its visit in field order and records
+  the incoming transform.
 - `RenderDelta::truncated` is set when any of those walks hit its cap or a
   geometry was dropped for `MeshBuildOptions::maxMeshVertices` (default
-  64,000,000 positions; ElevationGrid, GeoElevationGrid and Extrusion are
-  checked from their fields before tessellation, others after it). The
+  64,000,000 positions). ElevationGrid, GeoElevationGrid, Extrusion and
+  [validated triangle lists](extract-geometry.md#triangular-indexedfacesets)
+  are checked before tessellation. Other geometries are checked after it. The
   field-based estimate saturates, so grid dimensions whose product would wrap
   `size_t` are still over the cap.
 - Other per-input bounds, each taken without throwing:
@@ -336,6 +343,15 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   item points at a non-null `emptyMeshRef()` for compatibility, as covered by
   `external_geom_seam_test.cpp`. A content change builds a new mesh and bumps
   `GeomId::contentVersion`. [ADR-0045](../../explanation/decisions/0045-shared-mesh-instancing.md)
+  Equal Box, Sphere, Cone and Cylinder inputs can reuse tessellated bytes
+  within a full snapshot. For a duplicate geometry node, the first
+  `item(id)` accessing its raw mesh can allocate and copy those frozen
+  bytes. For a triangular IndexedFaceSet, the first read or texture bake
+  can complete crease smoothing from the snapshot's flat normals, source
+  indices and angle. All USE placements of the raw mesh share the
+  resulting handle. A host reading every placement should include that
+  access in its load and memory measurements.
+  See [ADR-0115](../../explanation/decisions/0115-session-load.md).
 - `lights` — indices into `snapshotLights()` for lights whose scope covers this placement.
   When `lightsChanged` is set, re-read the cache and each placement's `lightsOf()`
   indices together.

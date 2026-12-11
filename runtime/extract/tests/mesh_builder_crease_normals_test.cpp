@@ -52,6 +52,52 @@ static SFVec3f triGeoNormal(const MeshData &m, std::size_t t) {
 
 static const float PI = 3.14159265358979323846f;
 
+TEST_CASE("triangular IndexedFaceSets match polygon emission at creases and index gaps") {
+  auto g = createX3DNode("IndexedFaceSet");
+  setF(g, "coord", std::any(makeCoord({{0, 0, 0}, {1, 0, 0}, {0, 1, .1f},
+                                       {-1, 0, .3f}, {0, -1, -.5f}, {1, 0, 0}})));
+  auto color = createX3DNode("Color");
+  setF(color, "color", std::any(MFColor{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}));
+  setF(g, "color", std::any(color));
+  setF(g, "colorIndex", std::any(MFInt32{2, 0, 1, -1, 0, 1, 2, -1, 4, 1, 0}));
+  setF(g, "ccw", std::any(false));
+  for (int repeats : {1, 3}) {
+    // The centre has either four or twelve incident faces. Include a
+    // degenerate triangle and leave the last face unterminated.
+    MFInt32 indices;
+    for (int i = 0; i < repeats; ++i)
+      indices.insert(indices.end(), {0, 1, 2, -1, 0, 2, 3, -1, 0, 3, 4, -1, 0, 4, 5, -1});
+    indices.insert(indices.end(), {1, 1, 2});
+    for (float crease : {0.5f, PI}) {
+      setF(g, "creaseAngle", std::any(crease));
+      setF(g, "coordIndex", std::any(indices));
+      const auto actual = buildLocalMesh(g.get(), geo::builtinProjection());
+      // A trailing empty face forces the general polygon path.
+      auto padded = indices;
+      padded.insert(padded.end(), {-1, -1});
+      setF(g, "coordIndex", std::any(padded));
+      const auto expected = buildLocalMesh(g.get(), geo::builtinProjection());
+      REQUIRE(actual.positions.size() == static_cast<std::size_t>(12 * repeats + 3));
+      CHECK(actual.positions == expected.positions);
+      CHECK(actual.indices == expected.indices);
+      CHECK(actual.sourceCoordIndex == expected.sourceCoordIndex);
+      CHECK(actual.colors == expected.colors);
+      CHECK(actual.texcoords == expected.texcoords);
+      REQUIRE(actual.normals.size() == expected.normals.size());
+      using Bits = std::array<std::uint32_t, 3>;
+      for (std::size_t i = 0; i < actual.normals.size(); ++i)
+        CHECK(std::bit_cast<Bits>(actual.normals[i]) == std::bit_cast<Bits>(expected.normals[i]));
+    }
+  }
+
+  MeshBuildOptions limit;
+  limit.maxMeshVertices = 3;
+  setF(g, "coordIndex", std::any(MFInt32{0, 1, 2, -1, 0, 2, 3, -1}));
+  CHECK(buildLocalMesh(g.get(), geo::builtinProjection(), limit).droppedForSize);
+  setF(g, "coordIndex", std::any(MFInt32{0, 1, 2, -1, 0, 2, 99, -1}));
+  CHECK(buildLocalMesh(g.get(), geo::builtinProjection(), limit).positions.size() == 3);
+}
+
 TEST_CASE("height grid preserves incident triangle order at creases and borders") {
   const float heights[3][4] = {{1, 0.3f, 0.1f, 2}, {1, 0.2f, 0, 2}, {0, 0.1f, 0, 2}};
   const auto pos = [&](int i, int j) { return SFVec3f{float(i), heights[j][i], float(j)}; };
