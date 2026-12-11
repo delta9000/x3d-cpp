@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -16,34 +17,31 @@
 namespace x3d::runtime {
 
 
-/// Resolve inputOutput field aliases per ISO/IEC 19775-1 §4.4.2.2.
-/// An inputOutput field named `xxx` can be referred to as `set_xxx` (input side)
-/// or `xxx_changed` (output side).  Returns the base name when the alias maps
-/// to an inputOutput field, otherwise returns `name` unchanged.
+/// An exact reflected field takes precedence over inputOutput aliases
+/// (§4.4.2.2). Return the canonical entry so callers can reuse the lookup.
+inline const FieldInfo *resolveReflectedField(const FieldTable &fields,
+                                               std::string_view name) {
+  for (const auto &f : fields)
+    if (f.x3dName == name) return &f;
+
+  if (name.starts_with("set_")) {
+    const auto base = name.substr(4);
+    for (const auto &f : fields)
+      if (f.x3dName == base && f.access == AccessType::InputOutput) return &f;
+  }
+
+  if (name.size() > 8 && name.ends_with("_changed")) {
+    const auto base = name.substr(0, name.size() - 8);
+    for (const auto &f : fields)
+      if (f.x3dName == base && f.access == AccessType::InputOutput) return &f;
+  }
+
+  return nullptr;
+}
+
 inline std::string resolveFieldAlias(const FieldTable &fields,
                                      const std::string &name) {
-  // Fast path: exact match already exists.
-  for (const auto &f : fields) {
-    if (f.x3dName == name) return name;
-  }
-
-  // set_xxx -> xxx (input side alias)
-  if (name.rfind("set_", 0) == 0) {
-    std::string base = name.substr(4);
-    for (const auto &f : fields) {
-      if (f.x3dName == base && f.access == AccessType::InputOutput) return base;
-    }
-  }
-
-  // xxx_changed -> xxx (output side alias)
-  if (name.size() > 8 &&
-      name.compare(name.size() - 8, 8, "_changed") == 0) {
-    std::string base = name.substr(0, name.size() - 8);
-    for (const auto &f : fields) {
-      if (f.x3dName == base && f.access == AccessType::InputOutput) return base;
-    }
-  }
-
+  if (const auto *field = resolveReflectedField(fields, name)) return field->x3dName;
   return name;
 }
 
@@ -102,10 +100,7 @@ public:
    * @brief Sinks routed from a source endpoint, or an empty list if none.
    */
   const std::vector<FieldAddress> &sinks(const FieldAddress &from) const {
-    static const std::vector<FieldAddress> empty;
-    FieldAddress norm{from.node, resolveFieldAlias(from.node, from.field)};
-    auto it = routes_.find(norm);
-    return it == routes_.end() ? empty : it->second;
+    return canonicalSinks({from.node, resolveFieldAlias(from.node, from.field)});
   }
 
   /// Call `f(from, to)` for every ROUTE, in no particular order.
@@ -138,6 +133,14 @@ public:
   }
 
 private:
+  friend class EventCascade;
+
+  const std::vector<FieldAddress> &canonicalSinks(const FieldAddress &from) const {
+    static const std::vector<FieldAddress> empty;
+    auto it = routes_.find(from);
+    return it == routes_.end() ? empty : it->second;
+  }
+
   std::unordered_map<FieldAddress, std::vector<FieldAddress>> routes_;
 };
 
