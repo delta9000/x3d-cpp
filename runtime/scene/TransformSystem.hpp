@@ -10,6 +10,7 @@
 #include "Mat4.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
@@ -203,6 +204,11 @@ public:
   // reflection. Public so BoundsSystem/PickSystem/LightSystem can reuse it.
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection) {
     localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
+    if (n && typeid(*n) == typeid(x3d::nodes::Transform)) {
+      const auto &transform = x3d::core::nodeCast<const x3d::nodes::Transform>(*n);
+      return transformMatrix(transform.getTranslation(), transform.getRotation(), transform.getScale(),
+                             transform.getCenter(), transform.getScaleOrientation());
+    }
     const std::uint32_t kind = nodeKind(n);
     if (kind & kKindGeoLocation) {
       Mat4 frame;

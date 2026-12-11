@@ -1036,6 +1036,9 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
+  friend class TimeSensorSystem;
+  void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
+
   friend class NavigationSystem;
   friend class ViewpointBindSystem;
   X3DNode *navigationViewpoint();

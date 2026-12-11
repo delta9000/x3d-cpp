@@ -80,8 +80,7 @@ public:
           return false;
       }
     }
-    pending_.push_back(
-        Delivery{FieldAddress{node, field}, std::move(value), Origin::Seed});
+    pending_.emplace_back(FieldAddress{node, field}, std::move(value), Origin::Seed);
     return true;
   }
 
@@ -195,9 +194,14 @@ public:
   /// endpoints throw invalid_argument; value types follow postEvent's contract.
   void postOutputEvent(X3DNode *node, const std::string &field, std::any value) {
     if (node) {
-      const auto info = findEffectiveField(*node, *authorFields_, field);
+      const auto *info = findField(*node, field);
+      std::optional<FieldInfo> authored;
+      if (!info || !isEffectiveReflectedField(*node, *info)) {
+        authored = findEffectiveField(*node, *authorFields_, field);
+        info = authored ? &*authored : nullptr;
+      }
       if (info && info->access == AccessType::OutputOnly && info->set) {
-        pending_.push_back(Delivery{FieldAddress{node, field}, std::move(value), Origin::Output});
+        pending_.emplace_back(FieldAddress{node, field}, std::move(value), Origin::Output);
         return;
       }
     }
@@ -284,7 +288,7 @@ public:
       const auto *enumField = reflected && reflected->isEnum() && carriesEnumTokens(d.value)
           ? reflected : nullptr;
       if (enumField && !normalizeEnumList(*norm.node, *enumField, d.value)) continue;
-      const auto *tokens = std::any_cast<std::string>(&d.value);
+      const auto *tokens = enumField ? std::any_cast<std::string>(&d.value) : nullptr;
       if (!tokens) enumField = nullptr;
       if (enumField && d.origin != Origin::Seed &&
           !acceptsEnumString(*norm.node, *enumField, *tokens))
@@ -353,15 +357,15 @@ public:
           forwarded = reflected->getEnumString(*norm.node);
         }
       }
-      if (!forwarded.has_value()) forwarded = std::move(d.value);
+      auto &routeValue = forwarded.has_value() ? forwarded : d.value;
 
       for (const auto &sink : *sinks) {
         const bool last = &sink == &sinks->back();
         if (fired_.insert(RouteEdge::View{norm, sink})) {
           if (last)
-            pending_.push_back(Delivery{sink, std::move(forwarded), Origin::Route});
+            pending_.emplace_back(sink, std::move(routeValue), Origin::Route);
           else
-            pending_.push_back(Delivery{sink, forwarded, Origin::Route});
+            pending_.emplace_back(sink, routeValue, Origin::Route);
         }
       }
     }
@@ -615,13 +619,13 @@ private:
                            const std::any &value) {
     if (input.access != AccessType::InputOnly || addr.field.rfind("set_", 0) != 0)
       return;
-    const std::string base = addr.field.substr(4);
+    const auto base = std::string_view(addr.field).substr(4);
     for (const auto &paired : addr.node->fields()) {
       if (paired.x3dName != base) continue;
       if (paired.access == AccessType::InitializeOnly && paired.type == input.type &&
           paired.set) {
         paired.set(*addr.node, value);
-        if (observer_) observer_(FieldAddress{addr.node, base}, {}, value);
+        if (observer_) observer_(FieldAddress{addr.node, std::string(base)}, {}, value);
       }
       return;
     }
