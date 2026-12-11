@@ -296,7 +296,8 @@ GLuint linkAuthorProgram(const x3d::runtime::extract::ShaderProgramDesc &p, std:
 x3d::runtime::extract::ShaderValidator makeGlShaderValidator(std::shared_ptr<bool> glReady) {
   namespace ex = x3d::runtime::extract;
   auto cache = std::make_shared<std::unordered_map<std::string, ex::ShaderValidation>>();
-  return [glReady, cache](const ex::ShaderProgramDesc &p) -> ex::ShaderValidation {
+  return [glReady = std::move(glReady), cache](
+             const ex::ShaderProgramDesc &p) -> ex::ShaderValidation {
     ex::ShaderValidation v = ex::structuralShaderValidation(p);
     if (!v.valid || !*glReady) return v;
     std::string key;
@@ -2367,7 +2368,7 @@ int main(int argc, char **argv) {
     }
     GpuSkin skin = uploadSkin(it, fallback ? extractor.deformedMesh(id) : bindMesh, fallback);
     if (!fallback) updateSkinPose(skin, it, ctx.geoProjection());
-    gpuSkins.emplace(id, std::move(skin));
+    gpuSkins.emplace(id, skin);
     std::fprintf(stderr, "[poc] skin item %u: %s, %zu influences\n",
                  static_cast<unsigned>(id), fallback ? "CPU reference" : "GPU palette",
                  it.skin->binding->influences.size());
@@ -4328,7 +4329,7 @@ int main(int argc, char **argv) {
       if (skin->second.cpuFallback) {
         GpuSkin next = uploadSkin(extractor.item(id), extractor.deformedMesh(id), true);
         destroySkin(skin->second);
-        skin->second = std::move(next);
+        skin->second = next;
       } else {
         updateSkinPose(skin->second, extractor.item(id), ctx.geoProjection());
       }
@@ -4366,7 +4367,7 @@ int main(int argc, char **argv) {
         if (extractor.item(id).particles) {
           GpuSkin next = particleSkin(id, passes.front().layer.camera.viewMatrix);
           destroySkin(skin);
-          skin = std::move(next);
+          skin = next;
         }
 
     // §18.4.7 RenderedTexture: draw each texture due this frame (nested ones
