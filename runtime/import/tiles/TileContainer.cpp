@@ -1,4 +1,4 @@
-#include "TileData.hpp"
+#include "Metadata.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -180,7 +180,7 @@ void instances(Part &p, const Table &t, SFVec3d rtc) {
 struct ContainerReader {
   const Limits &limits;
   std::vector<Part> parts;
-  std::size_t pointsLeft, instancesLeft, tilesLeft, memory;
+  std::size_t pointsLeft, instancesLeft, tilesLeft, memory, metadataLeft;
 
   void charge(std::size_t n, std::size_t size) {
     if (n > memory/size) invalid("decoded content budget");
@@ -210,7 +210,7 @@ struct ContainerReader {
     auto rest = bytes.subspan(kind == "i3dm" ? 32 : 28);
     auto json = readJson(take(rest,ftJson),limits);
     auto bin = take(rest,ftBin);
-    take(rest,btJson); take(rest,btBin);
+    auto batchJson=take(rest,btJson), batchBin=take(rest,btBin);
     Table t{*json,bin,0};
     Part p;
     SFVec3d rtc{};
@@ -247,6 +247,37 @@ struct ContainerReader {
         p.instances.push_back(product(translation(rtc),yToZ));
       }
     }
+    std::size_t rows=t.n;
+    if (json->member("BATCH_LENGTH")) rows=t.cardinality("BATCH_LENGTH",limits.metadataValues);
+    if (auto *desc=json->member("BATCH_ID")) {
+      if (kind=="b3dm") invalid("unexpected batch ID in b3dm feature table");
+      const auto *ct=desc->member("componentType");
+      auto type=ct ? ct->str() : "UNSIGNED_SHORT";
+      unsigned width=type=="UNSIGNED_BYTE" ? 1 : type=="UNSIGNED_SHORT" ? 2 : type=="UNSIGNED_INT" ? 4 : 0;
+      if (!width) invalid("invalid batch ID component");
+      auto ids=t.attribute("BATCH_ID",width);
+      if (t.n>metadataLeft) invalid("batch ID count");
+      metadataLeft-=t.n;
+      charge(t.n,sizeof(std::int32_t));
+      p.batchIds.reserve(t.n);
+      auto maxId=std::size_t{};
+      for (std::size_t i=0;i<t.n;++i) {
+        auto id=width==4 ? word(ids,4*i) : width==2 ? shortValue(ids,i) : ids[i];
+        if (id>=limits.metadataValues || id>INT32_MAX) invalid("batch ID limit");
+        maxId=std::max(maxId,std::size_t(id)+1);
+        p.batchIds.push_back(static_cast<std::int32_t>(id));
+      }
+      if (kind=="i3dm") rows=maxId;
+      if (maxId>rows) invalid("batch ID out of range");
+    }
+    if (!batchJson.empty()) {
+      auto table=readJson(batchJson,limits);
+      MetadataBudget budget{metadataLeft,memory};
+      p.batch=batchTable(*table,batchBin,rows,budget);
+      p.metadataBytes=memory-budget.bytes;
+      metadataLeft=budget.values;
+      memory=budget.bytes;
+    } else if (!batchBin.empty()) invalid("missing batch table JSON");
     parts.push_back(std::move(p));
   }
 };
@@ -272,7 +303,7 @@ void checkGlb(Bytes b, const Limits &limits) {
 }
 
 std::vector<Part> readContainer(Bytes bytes, const Limits &limits) {
-  ContainerReader reader{limits,{},limits.points,limits.instances,limits.tiles,limits.residentBytes};
+  ContainerReader reader{limits,{},limits.points,limits.instances,limits.tiles,limits.residentBytes,limits.metadataValues};
   reader.read(bytes,0);
   return std::move(reader.parts);
 }

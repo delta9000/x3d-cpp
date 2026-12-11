@@ -27,9 +27,13 @@ if(X3D_CPP_FUZZ)
     endif()
 
     x3d_add_fuzzer(x3d_tiles_fuzz runtime/import/tiles/tests/tiles_fuzz.cpp)
-    target_sources(x3d_tiles_fuzz PRIVATE runtime/import/tiles/TileTree.cpp runtime/import/tiles/TileContainer.cpp)
+    target_sources(x3d_tiles_fuzz PRIVATE
+        runtime/import/tiles/Metadata.cpp
+        runtime/import/tiles/Subtree.cpp
+        runtime/import/tiles/TileTree.cpp
+        runtime/import/tiles/TileContainer.cpp)
     target_include_directories(x3d_tiles_fuzz PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-    target_link_libraries(x3d_tiles_fuzz PRIVATE x3d_cpp_headers)
+    target_link_libraries(x3d_tiles_fuzz PRIVATE x3d_cpp_headers x3d_cpp_nodes)
 
     x3d_add_fuzzer(x3d_decode_fuzz runtime/io/tests/decode_fuzz.cpp)
     target_link_libraries(x3d_decode_fuzz PRIVATE x3d_cpp::sdk x3d_cpp::import)

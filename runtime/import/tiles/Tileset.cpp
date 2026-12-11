@@ -1,4 +1,5 @@
-#include "TileData.hpp"
+#include "Metadata.hpp"
+#include "x3d/nodes/Group.hpp"
 
 #include "AssetDocumentResolvers.hpp"
 #include "X3DScene.hpp"
@@ -45,6 +46,8 @@ struct Resident {
   std::size_t modelUriCharge = 0;
   std::vector<std::shared_ptr<const Content>> decoded;
   std::unique_ptr<Tile> external;
+  std::optional<Subtree> subtree;
+  std::size_t nextBuffer=0;
   std::shared_ptr<const Document> document;
   bool ready = false, standalone = false, outstanding = false;
   std::optional<std::size_t> retryBelow;
@@ -120,6 +123,20 @@ bool visible(const Bound &b, const View &v) {
   return !v.worldToClip || b.visible(*v.worldToClip);
 }
 
+detail::Tile documentTree(json::Document doc,const Limits &limits,std::size_t depth,
+                          std::size_t &left,const Matrix &parent,const runtime::geo::OriginFrame &origin,
+                          std::size_t &metadataBytes) {
+  if (!doc->member("schema")) return readTree(*doc,limits,depth,left,parent,origin,{},&metadataBytes);
+  auto owner=std::make_shared<json::Document>(std::move(doc));
+  std::shared_ptr<const Value> schema(owner,(*owner)->member("schema"));
+  auto root=readTree(**owner,limits,depth,left,parent,origin,std::move(schema),&metadataBytes);
+  if (owner.use_count()>1) {
+    if (owner->storageBytes()>limits.residentBytes-metadataBytes) invalid("implicit schema byte budget");
+    metadataBytes+=owner->storageBytes();
+  }
+  return root;
+}
+
 struct Work {
   Source *source;
   Tile *tile;
@@ -146,7 +163,7 @@ struct Tileset::Impl {
     document = std::make_shared<detail::Document>(detail::Document{url,documentBaseDir(url),{}});
     auto doc = detail::readJson(json,limits);
     std::size_t remaining = limits.tiles;
-    root = detail::readTree(*doc,limits,0,remaining,identity,origin);
+    root = documentTree(std::move(doc),limits,0,remaining,identity,origin,usage.bytes);
     usage.tiles = limits.tiles-remaining;
   }
 
@@ -180,6 +197,28 @@ struct Tileset::Impl {
       r.charge -= r.modelUriCharge;
       r.modelUriCharge = 0;
     }
+    core::MFNode scopes;
+    for (const auto &meta:{w.tile->tilesetMetadata,w.tile->metadata,w.source->groupMetadata,w.source->metadata})
+      if (meta) scopes.push_back(meta);
+    if (part.batch || !part.batchIds.empty()) {
+      core::MFNode features;
+      if (!part.batchIds.empty()) features.push_back(detail::featureIds(std::move(part.batchIds)));
+      if (part.batch) features.push_back(part.batch);
+      scopes.push_back(detail::metadataSet("batch",std::move(features)));
+    }
+    if (!scopes.empty()) {
+      auto metadata=detail::metadataSet("3DTiles",std::move(scopes));
+      if (part.pointCloud) {
+        auto shape=std::dynamic_pointer_cast<nodes::Shape>(content->scene->rootNodes.front());
+        shape->setMetadata(metadata);
+      } else {
+        auto group=std::make_shared<nodes::Group>();
+        group->setMetadata(metadata);
+        group->setChildren(content->scene->rootNodes);
+        content->scene=std::make_shared<runtime::Scene>(*content->scene);
+        content->scene->rootNodes={group};
+      }
+    }
     content->tilesetUri = w.document->uri;
     content->uri = r.url;
     content->group = w.source->group;
@@ -195,7 +234,50 @@ struct Tileset::Impl {
     }
   }
 
+  void loadSubtree(detail::Resident &r, const Work &w) {
+    auto &subtree=*r.subtree;
+    while (r.nextBuffer<subtree.buffers.size()) {
+      auto &b=subtree.buffers[r.nextBuffer];
+      if (!b.uri.empty()) {
+        auto url=contentUrl(b.uri,documentBaseDir(r.url));
+        auto answer=assets(url,runtime::extract::AssetKind::Inline);
+        if (answer.pending()) { r.setOutstanding(true); return; }
+        r.setOutstanding(false);
+        if (!answer.ready() || answer.bytes.size()!=b.size) detail::invalid("invalid external subtree buffer");
+        r.admit(b.size,limits);
+        b.data=std::move(answer.bytes);
+        ++r.nextBuffer;
+        return;
+      }
+      ++r.nextBuffer;
+    }
+    if (subtree.json->member("propertyTables") && !w.tile->implicit->schema && !subtree.schema &&
+        !w.tile->implicit->schemaUri.empty()) {
+      auto url=contentUrl(w.tile->implicit->schemaUri,w.document->directory);
+      auto answer=assets(url,runtime::extract::AssetKind::Inline);
+      if (answer.pending()) { r.setOutstanding(true); return; }
+      r.setOutstanding(false);
+      if (!answer.ready()) detail::invalid("schema resolver failed");
+      auto owner=std::make_shared<json::Document>(detail::readJson(answer.bytes,limits));
+      r.admit(owner->storageBytes(),limits);
+      subtree.schema={owner,owner->get()};
+      return;
+    }
+    auto left=limits.tiles-usage.tiles, memory=limits.residentBytes-usage.bytes;
+    const auto nodes=left, budget=memory;
+    r.external=std::make_unique<detail::Tile>(
+        detail::expandSubtree(subtree,*w.tile,limits,left,memory,origin));
+    r.admit(budget-memory,limits);
+    r.nodes=nodes-left;
+    usage.tiles+=r.nodes;
+    r.document=w.document; // templates remain relative to the declaring tileset
+    r.subtree.reset();
+    std::vector<std::uint8_t>().swap(r.bytes);
+    r.ready=true;
+  }
+
   void fetch(detail::Resident &r, const Work &w) {
+    if (r.subtree) { loadSubtree(r,w); return; }
     if (!r.parts.empty()) { materialize(r,w); return; }
     r.url = contentUrl(w.source->uri,w.document->directory);
     if (!assets) detail::invalid("missing AssetResolver");
@@ -208,6 +290,14 @@ struct Tileset::Impl {
     r.admit(answer.bytes.size(),limits);
     r.bytes = std::move(answer.bytes);
     detail::Bytes bytes = r.bytes;
+    if (w.tile->implicit) {
+      Limits available=limits;
+      available.residentBytes-=usage.bytes;
+      r.subtree=detail::readSubtree(bytes,available);
+      for (const auto &buf:r.subtree->buffers) r.admit(buf.data.size(),limits);
+      r.admit(r.subtree->json.storageBytes(),limits);
+      return;
+    }
     std::string_view magic(reinterpret_cast<const char *>(bytes.data()),std::min<std::size_t>(4,bytes.size()));
     if (magic=="b3dm" || magic=="i3dm" || magic=="pnts" || magic=="cmpt") {
       Limits available = limits;
@@ -224,7 +314,12 @@ struct Tileset::Impl {
           const auto nodeBudget = std::min(limits.tiles-usage.tiles,
                                            (limits.residentBytes-usage.bytes)/sizeof(detail::Tile));
           auto left = nodeBudget;
-          r.external = std::make_unique<detail::Tile>(detail::readTree(*doc,limits,w.depth+1,left,w.tile->transform,origin));
+          auto available=limits;
+          available.residentBytes-=usage.bytes;
+          std::size_t metadataBytes=0;
+          r.external = std::make_unique<detail::Tile>(documentTree(std::move(doc),available,w.depth+1,left,
+                                                                   w.tile->transform,origin,metadataBytes));
+          r.admit(metadataBytes,limits);
           r.document = std::make_shared<detail::Document>(
               detail::Document{r.url,documentBaseDir(r.url),w.document});
           r.nodes = nodeBudget-left;
@@ -246,7 +341,7 @@ struct Tileset::Impl {
     for (const auto &p : r.parts) {
       r.admit(p.instances.size()*sizeof(Matrix) + p.positions.size()*sizeof(core::SFVec3f)
           + p.normals.size()*sizeof(core::SFVec3f) + p.colors.size()*sizeof(core::SFColorRGBA)
-          + sizeof(Content) + sizeof(detail::Part),limits);
+          + p.metadataBytes + p.batchIds.size()*sizeof(std::int32_t) + sizeof(Content) + sizeof(detail::Part),limits);
     }
   }
 
@@ -302,7 +397,7 @@ struct Tileset::Impl {
           result.pending = true;
           if (collect) requests.push_back({&src,&tile,depth,document});
         } else if (r.external) {
-          if (!visit(*r.external,depth+1,r.document)) own = false;
+          if (!visit(*r.external,depth+(tile.implicit ? 0 : 1),r.document)) own = false;
         } else {
           result.contents.insert(result.contents.end(),r.decoded.begin(),r.decoded.end());
         }

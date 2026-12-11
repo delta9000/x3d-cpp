@@ -29,6 +29,8 @@
 #include "x3d/nodes/IndexedTriangleSet.hpp"
 #include "x3d/nodes/LocalFog.hpp"
 #include "x3d/nodes/Material.hpp"
+#include "x3d/nodes/MetadataInteger.hpp"
+#include "x3d/nodes/MetadataSet.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/Normal.hpp"
 #include "x3d/nodes/NormalInterpolator.hpp"
@@ -972,6 +974,7 @@ private:
       normal->setVector(toNormals(morphed(mesh.normals, mesh.morphTargets, w, true)));
     }
     auto shape = std::make_shared<Shape>();
+    if (mesh.featureMetadata) shape->setMetadata(mesh.featureMetadata);
     const bool linear = mesh.topology != ImportMesh::Topology::Triangles;
     shape->setAppearance(appearance(mesh.materialIndex, linear).appearance);
     const std::size_t nv = mesh.positions.size();
@@ -1160,6 +1163,7 @@ private:
     const ImportMesh &mesh = s_.meshes[static_cast<std::size_t>(meshIndex)];
     const ImportSplats &in = *mesh.splats;
     auto g = std::make_shared<GaussianSplats>();
+    if (mesh.featureMetadata) g->setMetadata(mesh.featureMetadata);
     g->setPositions(toMF(mesh.positions));
     g->setScales(toMF(in.scales));
     MFQuaternion q;
@@ -1896,6 +1900,19 @@ private:
                          const std::shared_ptr<Coordinate> &coord,
                          const std::shared_ptr<Normal> &normal) {
     auto shape = std::make_shared<Shape>();
+    if (const auto &meta=m.featureMetadata) {
+      if (part.offset && m.topology!=ImportMesh::Topology::Points) {
+        auto base=std::make_shared<MetadataInteger>();
+        base->setName("vertexOffset");
+        base->setValue({static_cast<int>(part.offset)});
+        auto fields=meta->getValue();
+        fields.push_back(base);
+        auto placed=std::make_shared<MetadataSet>();
+        placed->setName(meta->getName());
+        placed->setValue(std::move(fields));
+        shape->setMetadata(placed);
+      } else shape->setMetadata(meta);
+    }
     const bool linear = m.topology != ImportMesh::Topology::Triangles;
     shape->setAppearance(appearance(m.materialIndex, linear).appearance);
     const int off = static_cast<int>(part.offset);

@@ -128,6 +128,15 @@ binaries you distribute that link it.
                      default build does not link it, and it is not installed
                      with the SDK.)
 
+  TriangleFeatures.gltf  KhronosGroup/glTF-Sample-Assets     CC0-1.0
+                    Adapted from Marco Hutter's TriangleWithoutIndices (2017).
+                    See runtime/import/tiles/tests/fixtures/LICENSE.txt.
+  3D Tiles samples  github.com/CesiumGS/3d-tiles-samples
+                    FeatureIdAttributeAndPropertyTable.gltf is CC0-1.0
+                    (runtime/import/tiles/tests/fixtures/LICENSE.txt).
+                    Optional sample tests fetch revision a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56.
+                    Each sample carries its own license.
+
 The optional libcurl backend can link these transitive dependencies, depending
 on the installed libcurl build:
 

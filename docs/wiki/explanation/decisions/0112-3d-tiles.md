@@ -1,6 +1,6 @@
 ---
 title: "ADR-0112: Host-ticked 3D Tiles selection"
-summary: "Keep the explicit tile hierarchy alongside the X3D scenes that supply its drawable content."
+summary: "Keep the tile hierarchy alongside the X3D scenes that supply its drawable content."
 tags: [adr, geospatial, import]
 updated: 2026-12-11
 related:
@@ -29,6 +29,10 @@ The host initiates I/O across the boundary in [ADR-0001](0001-ext-firewall.md). 
 
 Compose column-major transforms as parent times child in double precision. Boxes and spheres are tile-local. Regions are WGS84 longitude/latitude radians and ellipsoidal heights in metres, independent of tile transforms. Apply RTC_CENTER in tile coordinates and convert glTF Y-up to tile Z-up before tile placement. Use the same GeoOrigin subtraction and optional east/up/south rotation as other X3D geospatial content. See [Geospatial](../../reference/subsystems/geospatial.md).
 
+Expand each requested implicit subtree into the same tile records traversed by the controller. Subtree availability controls which records and content URIs exist. A child subtree occupies a request slot when its branch becomes visible. Keep template coordinates in the declaring tileset's grid across subtree boundaries.
+
+Bind tileset, tile, content and group properties to named X3D MetadataSets on the selected tile Group or point Shape. A model resolver may share a scene across tiles. Put tile-specific properties on a placement Group so that model reuse preserves the properties of each placement. Bind legacy batch and structural property tables as indexed row sets with typed property children. Store feature IDs on the primitive Shape, point Shape or placement Group that owns their indexing domain. A picker can resolve an ID to a row without changing the renderer or inferring a property from a triangle number.
+
 ## Consequences
 
-Explicit 1.0 and 1.1 hierarchies, multiple glTF contents and their group indices fit this controller. Legacy feature tables supply geometry and instance transforms. Batch-table properties, implicit subtree availability, structural metadata and feature identity from EXT_mesh_features require additional representations. The controller exposes group membership independently of group metadata. The host owns selection lifetime and scene attachment.
+Explicit and implicit hierarchies use the same screen-space error, pending fallback and unload rules. Selected X3D graphs carry ordinary metadata nodes that hosts can inspect or serialize with the displayed geometry. The host owns selection lifetime, scene attachment and texture sampling for texture-based feature IDs.

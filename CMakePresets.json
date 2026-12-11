@@ -28,6 +28,7 @@
         "X3D_CPP_BUILD_CURL": "ON",
         "X3D_CPP_BUILD_QUICKJS": "ON",
         "X3D_CPP_BUILD_DIS": "ON",
+        "X3D_CPP_FETCH_TILES_SAMPLES": "ON",
         "X3D_CPP_BUILD_PLMPEG": "ON",
         "X3D_CPP_BUILD_PHYSICS": "ON"
       }

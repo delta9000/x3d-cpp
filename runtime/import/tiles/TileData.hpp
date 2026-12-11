@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <string_view>
 
+namespace x3d::nodes { class MetadataSet; }
+
 namespace x3d::tiles::detail {
 
 using Bytes = std::span<const std::uint8_t>;
@@ -52,6 +54,20 @@ struct Source {
   std::optional<std::size_t> group;
   std::optional<Bound> bound;
   std::shared_ptr<Resident> resident;
+  std::shared_ptr<nodes::MetadataSet> groupMetadata, metadata;
+};
+struct Implicit {
+  unsigned branches, subtreeLevels, levels;
+  std::string subtreeUri;
+  std::vector<Source> contents;
+  std::shared_ptr<const Value> schema;
+  std::string schemaUri;
+  std::optional<std::array<double,6>> region;
+  Bound box;
+};
+struct Address {
+  unsigned level = 0;
+  std::uint64_t x = 0, y = 0, z = 0;
 };
 struct Tile {
   Matrix transform = identity; // tile to ECEF
@@ -61,17 +77,43 @@ struct Tile {
   bool add = false;
   std::vector<Source> sources;
   std::vector<Tile> children;
+  std::shared_ptr<const Implicit> implicit; // subtree request placeholder
+  Address address;
+  std::shared_ptr<nodes::MetadataSet> tilesetMetadata, metadata;
 };
 
 Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
               std::size_t &remaining, const Matrix &parent,
-              const runtime::geo::OriginFrame &origin);
+              const runtime::geo::OriginFrame &origin, std::shared_ptr<const Value> schema = {},
+              std::size_t *metadataBytes = nullptr);
 Matrix relative(const Matrix &ecef, const runtime::geo::OriginFrame &origin);
+
+std::string expandUri(std::string_view pattern, Address address, unsigned branches,
+                      std::size_t limit = 16384);
+Bound implicitBound(const Implicit &, Address, const runtime::geo::OriginFrame &);
+void subtreeDimensions(const Implicit &, std::size_t &tiles, std::size_t &leaves, const Limits &);
+struct Subtree {
+  json::Document json;
+  Bytes internal;
+  std::shared_ptr<const Value> schema;
+  struct Buffer {
+    std::string uri;
+    std::size_t size;
+    std::vector<std::uint8_t> data;
+  };
+  std::vector<Buffer> buffers;
+};
+Subtree readSubtree(Bytes bytes, const Limits &limits);
+Tile expandSubtree(const Subtree &, const Tile &placeholder, const Limits &, std::size_t &remaining,
+                   std::size_t &memory, const runtime::geo::OriginFrame &);
 
 struct Part {
   Bytes model; // borrowed embedded GLB
   std::string modelUri;
   bool pointCloud = false;
+  std::shared_ptr<nodes::MetadataSet> batch;
+  core::MFInt32 batchIds;
+  std::size_t metadataBytes = 0;
   MFVec3f positions, normals;
   MFColorRGBA colors;
   std::vector<Matrix> instances; // model to tile, including RTC and axis conversion
