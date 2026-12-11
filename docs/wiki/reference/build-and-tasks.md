@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build configuration, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-11-05
+updated: 2026-12-10
 related: []
 ---
 
@@ -57,9 +57,11 @@ Each case covers one scenario and is named `<file stem>: <scenario>` (for exampl
 | `x3d_cpp::import` | Model import with the built-in glTF and BVH backends ([Mesh import](subsystems/asset-import.md)) |
 | `x3d_cpp::sdk` | Interface target for the full SDK |
 
-The implementation libraries are shared by default. Configure with
-`-DX3D_CPP_SHARED_NODES=OFF` to build all four as static libraries. Fetched
-dependencies (Jolt, QuickJS) build static without changing `BUILD_SHARED_LIBS`
+The four implementation libraries are static on Windows and shared by default
+elsewhere. Set `-DX3D_CPP_SHARED_NODES=OFF` to build static libraries on other
+platforms. On Windows, CMake rejects `X3D_CPP_SHARED_NODES=ON` because the
+C++ runtime exceeds the DLL export limit of 65,535 symbols. Fetched dependencies
+(Jolt, QuickJS) build static without changing `BUILD_SHARED_LIBS`
 for this project or a parent that adds it with `add_subdirectory()`.
 The runtime combines compiled sources and headers; it is not header-only.
 Optional backend libraries are configured in `cmake/x3d/backends.cmake`,

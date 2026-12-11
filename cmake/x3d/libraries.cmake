@@ -9,10 +9,21 @@ set(_x3d_generated_test_source
     "${CMAKE_CURRENT_SOURCE_DIR}/generated_cpp_bindings/x3d/nodes/test.cpp")
 list(REMOVE_ITEM X3D_CPP_NODE_SOURCES "${_x3d_generated_test_source}")
 
+if(WIN32)
+    set(_x3d_shared_nodes_default OFF)
+else()
+    set(_x3d_shared_nodes_default ON)
+endif()
 option(X3D_CPP_SHARED_NODES
-    "Build the generated node runtime as one shared library (OFF for a static archive)"
-    ON)
+    "Build the node and runtime libraries as shared libraries"
+    ${_x3d_shared_nodes_default})
+unset(_x3d_shared_nodes_default)
+
 if(X3D_CPP_SHARED_NODES)
+    if(WIN32)
+        message(FATAL_ERROR
+            "X3D_CPP_SHARED_NODES=ON is unsupported on Windows because the C++ runtime exceeds the DLL export table limit of 65,535 symbols.")
+    endif()
     set(_x3d_node_library_type SHARED)
     message(STATUS "x3d_cpp: generated node runtime = shared")
 else()
@@ -30,8 +41,7 @@ set_target_properties(x3d_cpp_nodes PROPERTIES
 if(X3D_CPP_SHARED_NODES)
     set_target_properties(x3d_cpp_nodes PROPERTIES
         VERSION "${PROJECT_VERSION}"
-        SOVERSION "${X3D_CPP_SOVERSION}"
-        WINDOWS_EXPORT_ALL_SYMBOLS ON)
+        SOVERSION "${X3D_CPP_SOVERSION}")
 endif()
 if(MSVC)
     # Unity batches of generated nodes exceed the default COFF section count.
@@ -42,9 +52,8 @@ target_compile_features(x3d_cpp_nodes PUBLIC cxx_std_20)
 
 # Compiled hand-written runtime layers. They follow the generated node
 # library's linkage mode so an implementation graph is either entirely shared
-# (the default) or entirely static (X3D_CPP_SHARED_NODES=OFF). Mixing modes can
-# absorb the same generated symbols into multiple DSOs, so it is deliberately
-# not exposed as a supported configuration.
+# or entirely static. Mixing modes can absorb the same generated symbols into
+# multiple DSOs.
 add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Utf8.cpp"
@@ -162,8 +171,7 @@ if(X3D_CPP_SHARED_NODES)
             x3d_cpp_import)
         set_target_properties(${_runtime_target} PROPERTIES
             VERSION "${PROJECT_VERSION}"
-            SOVERSION "${X3D_CPP_SOVERSION}"
-            WINDOWS_EXPORT_ALL_SYMBOLS ON)
+            SOVERSION "${X3D_CPP_SOVERSION}")
         # Each installed DSO resolves the next implementation layer beside
         # itself. Executable RUNPATH is not inherited for indirect dependencies.
         if(DEFINED _x3d_runtime_install_rpath)

@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-07
+updated: 2026-12-10
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -14,9 +14,11 @@ Include `<x3d/x3d_c.h>` from C99 or C++. Set
 `X3D_CPP_BUILD_C_API=ON` to build and install the adapter. The `dev` preset
 enables it. The CMake package exports `x3d_cpp::c_api` and
 `x3d_cpp::c_api_static`. A static consumer needs a C++ linker and the SDK
-implementation libraries. With `X3D_CPP_SHARED_NODES=ON`, the shared adapter
-loads the SDK runtime libraries beside it. With `X3D_CPP_SHARED_NODES=OFF`,
-the shared adapter embeds the SDK implementation.
+implementation libraries. On Windows, the shared adapter embeds the static SDK
+runtime and exports only the C entry points. On other platforms,
+`X3D_CPP_SHARED_NODES=ON` is the default and the shared adapter loads the SDK
+runtime libraries beside it. With `X3D_CPP_SHARED_NODES=OFF`, the shared
+adapter embeds the SDK implementation.
 
 ## Functions
 
