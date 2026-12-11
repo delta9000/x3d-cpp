@@ -717,44 +717,53 @@ MeshData SceneExtractor::particleMesh(RenderItemId id, const SFVec3f &cameraRigh
 
 MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   const RenderItem &rec = item(id);
-  MeshData out = *rec.mesh;
+  const auto &mesh = *rec.mesh;
+  MeshData out = mesh;
   if (!rec.skin) return out;
-  const auto &skin = *rec.skin;
-  auto pose = hanim::evaluatePose(*skin.binding, ctx_.geoProjection());
-  std::vector<SFVec3f> positions;
-  hanim::deform(*skin.binding, pose, positions, nullptr);
-  if (positions.empty()) return out; // temporary core stub has no bind data.
-  for (std::size_t i = 0; i < out.positions.size() && i < rec.mesh->sourceCoordIndex.size(); ++i)
-    if (rec.mesh->sourceCoordIndex[i] < positions.size())
-      out.positions[i] = positions[rec.mesh->sourceCoordIndex[i]];
-  // Normals: each corner's bind normal (authored skinNormal /
-  // skinBindingNormals via its normal index, else the normal the mesh
-  // builder generated for the bind pose) skinned with the influences of the
-  // corner's source coordinate, as the GPU path does (ADR-0055).
-  const bool authored = !skin.binding->bindNormals.empty() &&
-                        rec.mesh->sourceNormalIndex.size() == out.positions.size();
-  if (rec.mesh->sourceCoordIndex.size() == out.positions.size() &&
-      out.normals.size() == out.positions.size() && (authored || rec.mesh->hasNormals)) {
+  const auto &binding = *rec.skin->binding;
+  if (binding.empty()) return out;
+  const auto pose = hanim::evaluatePose(binding, ctx_.geoProjection());
+  const bool authored = !binding.bindNormals.empty() &&
+                        mesh.sourceNormalIndex.size() == mesh.positions.size();
+  const bool skinNormals = mesh.normals.size() == mesh.positions.size() &&
+                           mesh.sourceCoordIndex.size() == mesh.positions.size() &&
+                           (authored || mesh.hasNormals);
+  // On an expanded mesh with one authored normal per coordinate, blend both
+  // attributes in source order, then gather them with the same corner index.
+  const bool sourceNormals = skinNormals && authored &&
+      binding.bindNormals.size() == binding.bindPositions.size() &&
+      binding.bindNormals.size() < mesh.normals.size() &&
+      mesh.sourceNormalIndex == mesh.sourceCoordIndex;
+  std::vector<SFVec3f> positions, normals;
+  hanim::deform(binding, pose, positions, sourceNormals ? &normals : nullptr);
+  for (std::size_t i = 0; i < out.positions.size() && i < mesh.sourceCoordIndex.size(); ++i) {
+    const auto coord = mesh.sourceCoordIndex[i];
+    if (coord >= positions.size()) continue;
+    out.positions[i] = positions[coord];
+    if (sourceNormals) out.normals[i] = normals[coord];
+  }
+  // Split and generated normals follow the influences of the corner's
+  // coordinate, even when two corners share a normal (ADR-0055).
+  if (skinNormals && !sourceNormals) {
     std::vector<Mat4> inversePalette;
     inversePalette.reserve(pose.palette.size());
     for (const auto &matrix : pose.palette) inversePalette.push_back(matrix.inverse());
     for (std::size_t i = 0; i < out.normals.size(); ++i) {
-      if (authored && rec.mesh->sourceNormalIndex[i] < skin.binding->bindNormals.size())
+      if (authored && mesh.sourceNormalIndex[i] < binding.bindNormals.size())
         out.normals[i] = hanim::detail::deformCornerNormal(
-            *skin.binding, inversePalette, rec.mesh->sourceCoordIndex[i],
-            rec.mesh->sourceNormalIndex[i]);
+            binding, inversePalette, mesh.sourceCoordIndex[i], mesh.sourceNormalIndex[i]);
       else
         out.normals[i] = hanim::detail::deformNormalWithCoordinate(
-            *skin.binding, inversePalette, rec.mesh->sourceCoordIndex[i], rec.mesh->normals[i]);
+            binding, inversePalette, mesh.sourceCoordIndex[i], mesh.normals[i]);
     }
   }
   // Tangents (X3D 4.1) follow the surface: skinned by the palette itself,
   // keeping the authored bitangent sign in w.
-  if (out.hasTangents && rec.mesh->sourceCoordIndex.size() == out.tangents.size()) {
+  if (out.hasTangents && mesh.sourceCoordIndex.size() == out.tangents.size()) {
     for (std::size_t i = 0; i < out.tangents.size(); ++i) {
-      const SFVec4f &t = rec.mesh->tangents[i];
+      const SFVec4f &t = mesh.tangents[i];
       const SFVec3f d = hanim::detail::deformTangentWithCoordinate(
-          *skin.binding, pose.palette, rec.mesh->sourceCoordIndex[i], SFVec3f{t.x, t.y, t.z});
+          binding, pose.palette, mesh.sourceCoordIndex[i], SFVec3f{t.x, t.y, t.z});
       out.tangents[i] = SFVec4f{d.x, d.y, d.z, t.w};
     }
   }
