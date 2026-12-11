@@ -199,7 +199,10 @@ private:
     // Only generated classes guarantee the same type name and reflected
     // fields for every instance. Extensions keep the full dispatch.
     const auto builtin = x3d::nodes::createX3DNode(n.nodeTypeName());
-    if (!builtin || typeid(*builtin) != typeid(n))
+    if (!builtin)
+      return {true, true, particles};
+    const X3DNode &builtinNode = *builtin;
+    if (typeid(builtinNode) != typeid(n))
       return {true, true, particles};
 
     // GeometryBounds also reads coordinate fields on nodes outside the
