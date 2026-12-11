@@ -338,23 +338,25 @@ RenderDelta SceneExtractor::deltaWalk() {
       return replacementSnapshot();
   // A scale that became or stopped being zero changes which subtree is
   // displayed (§10.4.4); the transform-only path cannot add or remove items.
-  for (const X3DNode *n : ctx_.dirtyTracker().changedNodes())
-    if ((ctx_.dirtyTracker().flags(n) & DirtyLocalTransform) &&
+  LocalXfCache &localXf = deltaLocalXf_;
+  for (const X3DNode *n : ctx_.dirtyTracker().changedNodes()) {
+    const unsigned flags = ctx_.dirtyTracker().flags(n);
+    if ((flags & DirtyLocalTransform) &&
         zeroScale(n) != (zeroScaled_.count(n) != 0))
       return replacementSnapshot();
+    // World dirtiness propagates to descendants whose local fields are stable.
+    if (!(flags & (DirtyLocalTransform | DirtyField))) continue;
+    if (hasNodeKind(n, kKindGeoOrigin))
+      localXf.clear(); // Geographic frames also read the origin's fields.
+    else
+      localXf.erase(n);
+  }
 
   // Selection is per placement; a node's level_changed announcement
   // cannot describe every USE path. Retain even empty selections and compare
   // their current per-path choice before consuming this tick's baseline.
   bool selectionChanged = false;
   std::vector<PathKey> changedSelections;
-  // Local frames persist between deltas; this tick's changed nodes drop out.
-  // (A skipped tick or topology change replaces the baseline, which clears it.)
-  LocalXfCache &localXf = deltaLocalXf_;
-  for (const X3DNode *n : ctx_.dirtyTracker().changedNodes()) {
-    if (hasNodeKind(n, kKindGeoOrigin)) { localXf.clear(); break; } // read by geo frames
-    localXf.erase(n);
-  }
   for (const auto &[path, previous] : selectionPlacements_) {
     auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
                                    eyeWorld(path), &ctx_.forcedLodLevels(), path);
@@ -412,8 +414,6 @@ RenderDelta SceneExtractor::deltaWalk() {
   RenderDelta delta;
   const DirtyTracker &dirty = ctx_.dirtyTracker();
   std::unordered_set<RenderItemId> transformSeen, materialSeen;
-  // Shared across every reaccumulateWorld() in this delta() so a transform that
-  // sits on the path of many dirty items is recomposed once, not once per item.
 
   // A dormant (deselected, still cached) geometry whose source changed must
   // not be reselected with its old bytes or GeomId.
@@ -454,6 +454,32 @@ RenderDelta SceneExtractor::deltaWalk() {
   std::unordered_set<RenderItemId> geometrySeen(delta.updatedGeometry.begin(),
                                                 delta.updatedGeometry.end());
 
+  // Dependent placements often share a prefix. Reuse its accumulated matrices
+  // in publication order, comparing the full prefix so USE paths stay distinct.
+  const PathKey *previousPath = nullptr;
+  std::vector<Mat4> prefixWorld;
+  const auto updateWorld = [&](RenderItemId id) {
+    if (viewDependentItems_.contains(id)) {
+      reaccumulateWorld(id, localXf);
+      return;
+    }
+    auto &item = items_[id];
+    const auto &path = item.path;
+    const std::size_t shared = previousPath
+        ? std::mismatch(path.begin(), path.end(), previousPath->begin(), previousPath->end())
+              .first - path.begin()
+        : 0;
+    prefixWorld.resize(shared);
+    Mat4 world = shared ? prefixWorld.back() : Mat4::identity();
+    for (std::size_t i = shared; i < path.size(); ++i) {
+      const auto &local = localXfOf(path[i], localXf);
+      if (local.isXform) world = world * local.local;
+      prefixWorld.push_back(world);
+    }
+    item.worldTransform = world;
+    previousPath = &path;
+  };
+
   for (const X3DNode *n : dirty.changedNodes()) {
     const unsigned f = dirty.flags(n);
 
@@ -465,7 +491,7 @@ RenderDelta SceneExtractor::deltaWalk() {
         // dirtied subtree, so the same item is reached via several dirty
         // ancestors — but its full-path world matrix only needs computing once.
         if (transformSeen.insert(id).second) {
-          reaccumulateWorld(id, localXf);
+          updateWorld(id);
           delta.updatedTransform.push_back(id);
         }
       }
