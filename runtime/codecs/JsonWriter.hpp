@@ -144,13 +144,9 @@ private:
                         const WriterOptions &options = {},
                         const std::any *value = nullptr);
 
-  /// Emit one node child field as a "-field": [ children ] member, or "" if the
-  /// field holds no node.
   /// `"-slot": [ ... ]` members for `kids` grouped by slot, in first-seen order.
   std::vector<std::string> jsonChildGroups(
       const std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> &kids, int depth);
-  std::string jsonNodeField(const std::shared_ptr<X3DNode> &node,
-                            const FieldInfo &f, int depth);
 
   /// Emit author fields as declarations with scalar or structural defaults
   /// (ISO/IEC 19775-1, 29.4.1 and Clause 31). Return "" when none are stored.

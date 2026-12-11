@@ -6,7 +6,6 @@
 
 #include "WriterOptions.hpp"
 
-#include <iosfwd>
 #include <memory>
 #include <string>
 
@@ -47,9 +46,9 @@ public:
 private:
   WriterOptions options_;
 
-  static void indent(std::ostringstream &os, int depth);
+  static void indent(std::string &out, int depth);
 
-  void render(const xml::Element &el, std::ostringstream &os, int depth);
+  void render(const xml::Element &el, std::string &out, int depth);
 };
 
 } // namespace x3d::codec

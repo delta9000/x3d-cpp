@@ -85,9 +85,8 @@ void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
     if (type == X3DFieldType::SFEnum) type = X3DFieldType::SFString;
     if (type == X3DFieldType::MFEnum) type = X3DFieldType::MFString;
   }
-  const std::string val = value.has_value()
-                              ? formatValue(type, value, options_)
-                              : defaultVrmlValue(type);
+  std::string val = value.has_value() ? formatValue(type, value, options_)
+                                      : defaultVrmlValue(type);
   if (vrml97_)
     requireVrml97Literal(type, val);
   if (type == X3DFieldType::SFString)
@@ -95,9 +94,9 @@ void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
   else if (type == X3DFieldType::SFEnum)
     os << " " << (value.has_value() ? val : "\"\"");
   else if (type == X3DFieldType::MFNode || isMF(type))
-    os << " [ " << vrmlBoolCase(type, val) << " ]";
+    os << " [ " << vrmlBoolCase(type, std::move(val)) << " ]";
   else
-    os << " " << vrmlBoolCase(type, val);
+    os << " " << vrmlBoolCase(type, std::move(val));
 }
 
 const std::string &VrmlWriter::id(const std::string &name) const {
@@ -174,7 +173,7 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
       os << "EXPORT " << id(e.localDEF) << " AS "
          << id(e.as.empty() ? e.localDEF : e.as) << "\n";
   }
-  return os.str();
+  return std::move(os).str();
 }
 
 void VrmlWriter::writeRoute(std::ostringstream &os, const runtime::Route &r,
@@ -225,7 +224,7 @@ const runtime::IsConnection *VrmlWriter::connection(
   return nullptr;
 }
 
-std::string VrmlWriter::vrmlBoolCase(X3DFieldType type, const std::string &in) {
+std::string VrmlWriter::vrmlBoolCase(X3DFieldType type, std::string in) {
   if (type != X3DFieldType::SFBool && type != X3DFieldType::MFBool)
     return in;
   std::string out;
@@ -259,8 +258,14 @@ std::string VrmlWriter::vrmlEscapeString(const std::string &in) {
 }
 
 void VrmlWriter::pad(std::ostringstream &os, int depth) {
-  for (int i = 0; i < depth; ++i)
-    os << "  ";
+  constexpr std::string_view spaces =
+      "                                                                ";
+  auto count = static_cast<std::size_t>(depth) * 2;
+  while (count > spaces.size()) {
+    os << spaces;
+    count -= spaces.size();
+  }
+  os << spaces.substr(0, count);
 }
 
 X3DNode *VrmlWriter::defaultFor(const std::string &typeName) {
@@ -600,8 +605,10 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   os << outputType << " {\n";
 
   X3DNode *defaults = defaultFor(type);
+  const auto &fields = node->fields();
+  const auto *defaultFields = defaults ? &defaults->fields() : nullptr;
 
-  for (const FieldInfo &f : node->fields()) {
+  for (const FieldInfo &f : fields) {
     // outputOnly fields are runtime state (isBound, isActive): never authored.
     if (!f.isReadable() || f.access == AccessType::OutputOnly)
       continue;
@@ -630,8 +637,10 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
         value = f.get(*node);
       }
       text = formatValue(valueType, value);
-      if (defaults) {
-        for (const FieldInfo &df : defaults->fields()) {
+      if (defaultFields == &fields) {
+        defText = formatValue(f.type, f.get(*defaults));
+      } else if (defaultFields) {
+        for (const FieldInfo &df : *defaultFields) {
           if (df.x3dName == f.x3dName && df.isReadable()) {
             defText = formatValue(df.type, df.get(*defaults));
             break;
@@ -670,9 +679,9 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     else if (f.type == X3DFieldType::SFString || (vrml97_ && f.type == X3DFieldType::SFEnum))
       os << spelling << " \"" << vrmlEscapeString(text) << "\"\n";
     else if (f.type == X3DFieldType::MFNode || isMF(f.type))
-      os << spelling << " [ " << vrmlBoolCase(f.type, text) << " ]\n";
+      os << spelling << " [ " << vrmlBoolCase(f.type, std::move(text)) << " ]\n";
     else
-      os << spelling << " " << vrmlBoolCase(f.type, text) << "\n";
+      os << spelling << " " << vrmlBoolCase(f.type, std::move(text)) << "\n";
   }
 
   // A PROTO body can declare a prototype between complete field assignments.
