@@ -31,7 +31,9 @@
 #include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/LineProperties.hpp"
+#include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
+#include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
@@ -970,6 +972,24 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   return result;
 }
 
+void X3DExecutionContext::addTimingFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
+  // Keep registration order with general filters. This predicate is always
+  // neutral on the typed animation channels, even when the clock is active.
+  cascade_.inputFilters_.push_back([filter = std::move(filter)](const FieldAddress &a, const std::any &value) {
+    return (a.field != "startTime" && a.field != "stopTime") || filter(a, value);
+  });
+}
+
+void X3DExecutionContext::postElapsedTime(X3DNode *node, SFTime elapsed) {
+  if (typeid(*node) != typeid(nodes::TimeSensor)) {
+    postPhysicalEvent(node, "elapsedTime", elapsed);
+    return;
+  }
+  if (removedNode(node) || isStaticDescendant(node)) return;
+  cascade_.pending_.emplace_back(cascade_.endpoints_.animation(node, "elapsedTime", FieldWriteEffects::Slot::ElapsedTime),
+                                 EventCascade::Origin::Seed, elapsed);
+}
+
 void X3DExecutionContext::postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction) {
   if (typeid(*node) != typeid(nodes::TimeSensor)) {
     postPhysicalEvent(node, "time", time);
@@ -979,8 +999,22 @@ void X3DExecutionContext::postTimeSensorOutputs(X3DNode *node, SFTime time, SFFl
   if (removedNode(node) || isStaticDescendant(node)) return;
   // The built-in clock supplies both scalars with their declared types.
   // Queue ordinary seeds so each still passes the delivery-time input filters.
-  cascade_.pending_.emplace_back(cascade_.endpoints_.intern(node, "time"), time, EventCascade::Origin::Seed);
-  cascade_.pending_.emplace_back(cascade_.endpoints_.intern(node, "fraction_changed"), fraction, EventCascade::Origin::Seed);
+  cascade_.pending_.emplace_back(cascade_.endpoints_.animation(node, "time", FieldWriteEffects::Slot::Time),
+                                 EventCascade::Origin::Seed, time);
+  cascade_.pending_.emplace_back(cascade_.endpoints_.animation(node, "fraction_changed", FieldWriteEffects::Slot::Fraction),
+                                 EventCascade::Origin::Seed, fraction);
+}
+
+void X3DExecutionContext::postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value) {
+  if (typeid(*node) != typeid(nodes::PositionInterpolator) && typeid(*node) != typeid(nodes::OrientationInterpolator)) {
+    postOutputEvent(node, "value_changed", EventCascade::box(value));
+    return;
+  }
+  if (removedNode(node) || isStaticDescendant(node)) return;
+  const auto slot = std::holds_alternative<SFVec3f>(value)
+      ? FieldWriteEffects::Slot::PositionOutput : FieldWriteEffects::Slot::OrientationOutput;
+  cascade_.pending_.emplace_back(cascade_.endpoints_.animation(node, "value_changed", slot),
+                                 EventCascade::Origin::Output, value);
 }
 
 FieldWriteResult X3DExecutionContext::postPhysicalEvent(
@@ -1458,6 +1492,7 @@ FieldWriteEffects prepareField(const X3DNode &, const FieldInfo &);
 }
 
 void X3DExecutionContext::installFieldWriteObserver() {
+  cascade_.context_ = this;
   cascade_.prepareField_ = prepareField;
   cascade_.normalizeInput_ = normalizeMotionFrame;
   cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value,
@@ -2431,9 +2466,82 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
       retainedNodeValues_.push_back(std::move(retained));
   }
   classifyDirty(a, known ? &replaced : nullptr, effects);
-  if (fieldWriteListeners_->empty() && nodeFieldWriteListeners_->empty() &&
-      fieldObservers_->empty() && protoOutputsBySource_.empty()) return;
-  notifyFieldListeners(a, value);
+  if (hasFieldListeners()) notifyFieldListeners(a, value);
+}
+
+bool X3DExecutionContext::hasFieldListeners() const {
+  return !fieldWriteListeners_->empty() || !nodeFieldWriteListeners_->empty() ||
+         !fieldObservers_->empty() || !protoOutputsBySource_.empty();
+}
+
+// Only the first arrival at a known generated slot is eligible. A filter
+// or tap gets the ordinary boxed delivery, including its pre-admission
+// side effects. Recheck on every pop: callbacks can install either one.
+std::size_t EventCascade::processAnimation() {
+  std::size_t produced = 0;
+  while (!pending_.empty()) {
+    const auto &d = pending_.front();
+    const auto *payload = std::get_if<AnimationValue>(&d.payload);
+    if (!payload || !deliveryTaps_.empty()) break;
+    // These non-node channels have no domain constraint or normalization.
+    // Preserve the context filter's retirement check and all host filters.
+    if (d.origin != Origin::Output &&
+        (hasGeneralFilters_ || !context_->retiringBindingSources_.empty())) break;
+    const auto index = d.target;
+    auto &target = endpoints_.dispatch(index);
+    auto *n = target.node;
+    if (removed_.contains(n) || frozen_.contains(n) || destroyed(n)) break;
+    // Same order as AnimationValue. Incompatible programmatic ROUTEs
+    // retain the reflected setter's type checks and error behaviour.
+    constexpr X3DFieldType types[] = {X3DFieldType::SFTime, X3DFieldType::SFFloat,
+                                      X3DFieldType::SFVec3f, X3DFieldType::SFRotation};
+    if (target.produced == timestamp_ || target.slot == Slot::Generic ||
+        target.revision != graph_.revision_ || target.builtin != &typeid(*n) ||
+        target.type != types[payload->index()]) break;
+
+    // Snapshot everything needed after the setter before popping. A
+    // nested callback can grow the dispatch table or edit the graph.
+    const auto value = *payload;
+    const auto slot = target.slot;
+    const auto count = target.count;
+    const auto edges = target.edges;
+    const auto flags = target.flags;
+    markProduced(target);
+    ++produced;
+    OriginGuard guard{deliveryOrigin_, deliveryOrigin_};
+    deliveryOrigin_ = d.origin;
+    pending_.pop_front();
+    auto &node = *n;
+    // Call the installed input handler, which may itself post, drain,
+    // replace a handler or edit ROUTEs. Outputs still wait for their turn.
+    using x3d::core::nodeCast;
+    switch (slot) {
+    case Slot::ElapsedTime: nodeCast<nodes::TimeSensor>(node).emitElapsedTime(std::get<SFTime>(value)); break;
+    case Slot::Time: nodeCast<nodes::TimeSensor>(node).emitTime(std::get<SFTime>(value)); break;
+    case Slot::Fraction: nodeCast<nodes::TimeSensor>(node).emitFraction_changed(std::get<SFFloat>(value)); break;
+    case Slot::PositionInput: nodeCast<nodes::PositionInterpolator>(node).onSet_fraction(std::get<SFFloat>(value)); break;
+    case Slot::OrientationInput: nodeCast<nodes::OrientationInterpolator>(node).onSet_fraction(std::get<SFFloat>(value)); break;
+    case Slot::PositionOutput: nodeCast<nodes::PositionInterpolator>(node).emitValue_changed(std::get<SFVec3f>(value)); break;
+    case Slot::OrientationOutput: nodeCast<nodes::OrientationInterpolator>(node).emitValue_changed(std::get<SFRotation>(value)); break;
+    case Slot::Translation: nodeCast<nodes::Transform>(node).setTranslation(std::get<SFVec3f>(value)); break;
+    case Slot::Rotation: nodeCast<nodes::Transform>(node).setRotation(std::get<SFRotation>(value)); break;
+    case Slot::Generic: break;
+    }
+    // These slots only mark DirtyField or DirtyLocalTransform. Let the
+    // full observer handle between-tick marks and viewpoint invalidation.
+    if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->vpWorldValid_)) {
+      context_->dirty_.markDirty(n, flags);
+    } else {
+      const auto &endpoint = endpoints_[index];
+      const FieldWriteEffects effect{flags, false, false, flags == DirtyLocalTransform};
+      context_->classifyDirty(endpoint.address, nullptr, &effect);
+    }
+    if (context_->hasFieldListeners())
+      context_->notifyFieldListeners(endpoints_[index].address, box(value));
+    for (unsigned i = 0; i < count; ++i)
+      if (fire(edges[i])) pending_.emplace_back(edges[i].target, Origin::Route, value);
+  }
+  return produced;
 }
 
 void X3DExecutionContext::notifyFieldListeners(const FieldAddress &a, const std::any &value) {
@@ -2602,6 +2710,21 @@ FieldWriteEffects prepareField(const X3DNode &node, const FieldInfo &info) {
         ((kind & kKindTimeSensor) && info.access == AccessType::OutputOnly) ||
         ((kind & kKindInterpolator) && (name == "set_fraction" || name == "value_changed")) ||
         (typeid(node) == typeid(nodes::Transform) && effects.flags == DirtyLocalTransform);
+    using Slot = FieldWriteEffects::Slot;
+    if (typeid(node) == typeid(nodes::TimeSensor)) {
+      if (name == "elapsedTime") effects.slot = Slot::ElapsedTime;
+      if (name == "time") effects.slot = Slot::Time;
+      if (name == "fraction_changed") effects.slot = Slot::Fraction;
+    } else if (typeid(node) == typeid(nodes::PositionInterpolator)) {
+      if (name == "set_fraction") effects.slot = Slot::PositionInput;
+      if (name == "value_changed") effects.slot = Slot::PositionOutput;
+    } else if (typeid(node) == typeid(nodes::OrientationInterpolator)) {
+      if (name == "set_fraction") effects.slot = Slot::OrientationInput;
+      if (name == "value_changed") effects.slot = Slot::OrientationOutput;
+    } else if (typeid(node) == typeid(nodes::Transform)) {
+      if (name == "translation") effects.slot = Slot::Translation;
+      if (name == "rotation") effects.slot = Slot::Rotation;
+    }
   }
   return effects;
 }
