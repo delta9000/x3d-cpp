@@ -16,9 +16,9 @@
 // children and text inside that block, so the DOM costs at most about 13 times
 // the input size (a `[0,0,...]` array) and makes one allocation per document.
 //
-// Number values are kept both as a parsed double and as their original lexeme
-// so a reader can re-emit integers without a float artifact (e.g. `3` not
-// `3.0`) when round-tripping into the X3D wire-string form.
+// Numbers keep their lexeme for wire-string conversion. By default the DOM
+// owns the lexeme and stores its decoded double. A reader that consumes the
+// tree synchronously can borrow lexemes from the input and convert on demand.
 //
 // Header-only, namespace x3d::json. No external dependencies.
 #ifndef X3D_JSON_LITE_HPP
@@ -26,6 +26,7 @@
 
 #include "RecursionLimits.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -87,7 +88,7 @@ private:
 
 public:
   union {
-    double number = 0.0;
+    double number = 0.0; // populated by the owning parse functions
     std::size_t objectOffset; // opening brace offset for Object values
   };
 
@@ -106,6 +107,8 @@ public:
   std::string_view numberLexeme() const {
     return type == Type::Number ? text() : std::string_view{};
   }
+  /// Convert a Number's lexeme to double. Also works on borrowed lexemes.
+  inline double numberAsDouble() const;
   /// An Array's elements; empty for any other type.
   View<Value> array() const {
     if (type != Type::Array || size_ == 0)
@@ -181,11 +184,60 @@ private:
 
 namespace detail {
 
+// The number grammar is checked before this conversion. Match strtod's
+// signed zero and infinity for JSON values outside the range of double.
+inline bool decodeNumber(std::string_view lex, double &value) {
+  const char *first = lex.data();
+  const char *last = first + lex.size();
+  const auto [ptr, ec] = std::from_chars(first, last, value);
+  if (ec == std::errc::result_out_of_range) {
+    const bool negative = lex.front() == '-';
+    // Underflow or overflow follows the decimal order of magnitude: where
+    // the first non-zero digit sits relative to the point, plus the
+    // exponent (saturated; past double's range either way).
+    const auto e = lex.find_first_of("eE");
+    const std::size_t mantEnd = e == std::string_view::npos ? lex.size() : e;
+    long long intDigits = 0, leadingFractionZeros = 0;
+    bool found = false, seenPoint = false;
+    for (std::size_t k = negative ? 1 : 0; k < mantEnd; ++k) {
+      const char c = lex[k];
+      if (c == '.') {
+        seenPoint = true;
+      } else if (!seenPoint) {
+        if (intDigits > 0 || c != '0') ++intDigits;
+      } else if (!found && intDigits == 0) {
+        if (c == '0') ++leadingFractionZeros;
+        else found = true;
+      }
+    }
+    found = found || intDigits > 0;
+    const long long order = intDigits > 0 ? intDigits - 1 : -(leadingFractionZeros + 1);
+    long long exponent = 0;
+    if (e != std::string_view::npos) {
+      std::size_t k = e + 1;
+      const bool negExp = lex[k] == '-';
+      if (lex[k] == '+' || lex[k] == '-') ++k;
+      for (; k < lex.size(); ++k)
+        exponent = std::min<long long>(exponent * 10 + (lex[k] - '0'), 1'000'000);
+      if (negExp) exponent = -exponent;
+    }
+    const bool tiny = !found || order + exponent < 0;
+    value = tiny ? (negative ? -0.0 : 0.0)
+                 : (negative ? -std::numeric_limits<double>::infinity()
+                             : std::numeric_limits<double>::infinity());
+    return true;
+  }
+  return ec == std::errc{} && ptr == last;
+}
+
+enum class TextStorage { Owned, BorrowLexemes };
+
 /// Two-pass JSON parser over a string. Throws std::runtime_error on malformed
 /// input, with a byte offset for diagnostics.
 class Parser {
 public:
-  explicit Parser(const std::string &text) : s_(text) {}
+  explicit Parser(const std::string &text, TextStorage storage = TextStorage::Owned)
+      : s_(text), borrowLexemes_(storage == TextStorage::BorrowLexemes) {}
 
   Document parse() {
     if (s_.size() > std::numeric_limits<std::uint32_t>::max())
@@ -210,6 +262,7 @@ public:
 
 private:
   const std::string &s_;
+  const bool borrowLexemes_;
   std::size_t i_ = 0;
   std::size_t depth_ = 0; // value nesting depth (DoS guard).
 
@@ -464,6 +517,18 @@ private:
 
   void parseString(Value &out) {
     out.type = Type::String;
+    if (borrowLexemes_) {
+      const char *begin = s_.data() + i_ + 1;
+      const char *end = s_.data() + s_.size();
+      const char *p = begin;
+      while (p != end && *p != '"' && *p != '\\') ++p;
+      if (p != end && *p == '"') {
+        out.data_ = begin;
+        out.size_ = static_cast<std::uint32_t>(p - begin);
+        i_ = static_cast<std::size_t>(p - s_.data()) + 1;
+        return;
+      }
+    }
     char *const begin = text_;
     out.data_ = begin;
     ++i_; // opening quote
@@ -605,59 +670,19 @@ private:
         ++i_;
     }
     out.type = Type::Number;
-    const std::size_t len = i_ - start;
+    const auto len = i_ - start;
+    out.size_ = static_cast<std::uint32_t>(len);
+    if (borrowLexemes_) {
+      out.data_ = s_.data() + start;
+      return;
+    }
     if (std::size_t(textEnd_ - text_) < len)
       fail("text exceeds input");
     std::memcpy(text_, s_.data() + start, len);
     out.data_ = text_;
-    out.size_ = static_cast<std::uint32_t>(len);
     text_ += len;
-    // from_chars, not stod: it ignores LC_NUMERIC. The grammar was checked
-    // above, so the only failure left is range: a magnitude past double
-    // overflows to infinity and one below it underflows to zero, as in
-    // strtod, instead of rejecting a valid JSON number.
-    const std::string_view lex = out.numberLexeme();
-    const char *first = lex.data();
-    const char *last = first + lex.size();
-    const auto [ptr, ec] = std::from_chars(first, last, out.number);
-    if (ec == std::errc::result_out_of_range) {
-      const bool negative = lex.front() == '-';
-      // Underflow or overflow follows the decimal order of magnitude: where
-      // the first non-zero digit sits relative to the point, plus the
-      // exponent (saturated; past double's range either way).
-      const auto e = lex.find_first_of("eE");
-      const std::size_t mantEnd = e == std::string_view::npos ? lex.size() : e;
-      long long intDigits = 0, leadingFractionZeros = 0;
-      bool found = false, seenPoint = false;
-      for (std::size_t k = negative ? 1 : 0; k < mantEnd; ++k) {
-        const char c = lex[k];
-        if (c == '.') {
-          seenPoint = true;
-        } else if (!seenPoint) {
-          if (intDigits > 0 || c != '0') ++intDigits;
-        } else if (!found && intDigits == 0) {
-          if (c == '0') ++leadingFractionZeros;
-          else found = true;
-        }
-      }
-      found = found || intDigits > 0;
-      const long long order = intDigits > 0 ? intDigits - 1 : -(leadingFractionZeros + 1);
-      long long exponent = 0;
-      if (e != std::string_view::npos) {
-        std::size_t k = e + 1;
-        const bool negExp = lex[k] == '-';
-        if (lex[k] == '+' || lex[k] == '-') ++k;
-        for (; k < lex.size(); ++k)
-          exponent = std::min<long long>(exponent * 10 + (lex[k] - '0'), 1'000'000);
-        if (negExp) exponent = -exponent;
-      }
-      const bool tiny = !found || order + exponent < 0;
-      out.number = tiny ? (negative ? -0.0 : 0.0)
-                        : (negative ? -std::numeric_limits<double>::infinity()
-                                    : std::numeric_limits<double>::infinity());
-    } else if (ec != std::errc{} || ptr != last) {
+    if (!decodeNumber(out.numberLexeme(), out.number))
       fail("invalid number");
-    }
   }
 
   void parseBool(Value &out) {
@@ -688,6 +713,12 @@ private:
 
 } // namespace detail
 
+inline double Value::numberAsDouble() const {
+  double value = 0.0;
+  if (isNumber()) detail::decodeNumber(numberLexeme(), value);
+  return value;
+}
+
 /// Parse a JSON value prefix. Returns the document (its root is never absent
 /// on success); throws std::runtime_error on malformed input.
 inline Document parse(const std::string &text) {
@@ -700,6 +731,14 @@ inline Document parseComplete(const std::string &text) {
   detail::Parser p(text);
   return p.parseComplete();
 }
+
+/// Parse a complete value with borrowed numbers and unescaped strings. The
+/// source must outlive the document and remain unchanged while it is in use.
+inline Document parseCompleteBorrowed(const std::string &text) {
+  detail::Parser p(text, detail::TextStorage::BorrowLexemes);
+  return p.parseComplete();
+}
+inline Document parseCompleteBorrowed(const std::string &&) = delete;
 
 } // namespace x3d::json
 
