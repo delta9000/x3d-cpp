@@ -118,9 +118,10 @@ registrations; it does not prove that an optional target is configured locally.
 
 - `mise run scenes` builds `x3d_scene_run` and the `x3d` tool and runs
   `scripts/scene_suite.py` `check` and `mutate` and `scripts/scene_relations.py`
-  `check` over `tests/scenes/`. CTest registers them as `x3d_scene_suite`,
-  `x3d_scene_suite_mutation` and `x3d_scene_relations` under the `behavior`
-  label.
+  `check` over `tests/scenes/`. CTest registers `x3d_scene_suite` and
+  `x3d_scene_relations` under the `behavior` label and adds
+  `x3d_scene_suite_mutation` in unsanitized builds. The `cpp-san` job runs
+  `x3d_scene_suite` with one worker per runner CPU.
 - `check` fails on an assertion that does not hold, a rejected ROUTE, a
   recorded baseline that moved, and a `finding`-marked assertion that holds.
 - `mutate` fails on a scene whose assertions all hold when the scene is broken.

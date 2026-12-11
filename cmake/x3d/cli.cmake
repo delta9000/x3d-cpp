@@ -84,14 +84,22 @@ if(X3D_CPP_BUILD_TESTS)
     else()
         set(_x3d_scene_python python3)
     endif()
+    if(DEFINED X3D_CPP_SCENE_SUITE_JOBS)
+        set(_x3d_scene_jobs --jobs "${X3D_CPP_SCENE_SUITE_JOBS}")
+    endif()
     add_test(NAME x3d_scene_suite
         COMMAND ${_x3d_scene_python}
                 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" check
-                --runner "$<TARGET_FILE:x3d_scene_run>")
-    add_test(NAME x3d_scene_suite_mutation
-        COMMAND ${_x3d_scene_python}
-                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" mutate
-                --runner "$<TARGET_FILE:x3d_scene_run>")
+                --runner "$<TARGET_FILE:x3d_scene_run>" ${_x3d_scene_jobs})
+    if(DEFINED X3D_CPP_SCENE_SUITE_JOBS)
+        set_tests_properties(x3d_scene_suite PROPERTIES PROCESSORS "${X3D_CPP_SCENE_SUITE_JOBS}")
+    endif()
+    if(NOT X3D_CPP_SAN)
+        add_test(NAME x3d_scene_suite_mutation
+            COMMAND ${_x3d_scene_python}
+                    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" mutate
+                    --runner "$<TARGET_FILE:x3d_scene_run>")
+    endif()
     # Every scene rewritten in ways that cannot change its behaviour (other
     # encodings, other DEF names, a wrapping group, a later clock) and compared
     # with the original run, event by event.

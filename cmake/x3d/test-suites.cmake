@@ -161,7 +161,6 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_cli_test
         x3d_sim_behavior_test
         x3d_scene_suite
-        x3d_scene_suite_mutation
         x3d_scene_relations
         x3d_spec_models
         x3d_spec_models_selfcheck
@@ -208,7 +207,7 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_script_corpus_e2e)
     endif()
     if(NOT X3D_CPP_SAN)
-        list(APPEND _x3d_behavior_tests x3d_install_embed_smoke)
+        list(APPEND _x3d_behavior_tests x3d_install_embed_smoke x3d_scene_suite_mutation)
     endif()
 
     if(TARGET x3d_c_api_test)

@@ -39,13 +39,14 @@ claim of correctness.
 | Command | Does | Needs a build |
 |---|---|---|
 | `scene_suite.py lint [paths]` | Checks every expectation file against the rules below | No |
-| `scene_suite.py check --runner BIN [paths]` | Runs each scene, evaluates the assertions, compares with the recorded file | Yes |
+| `scene_suite.py check --runner BIN [--jobs N] [paths]` | Runs each scene, evaluates the assertions, compares with the recorded file | Yes |
 | `scene_suite.py check --runner BIN --record` | The same, and rewrites the recorded files | Yes |
 | `scene_suite.py mutate --runner BIN` | Reruns each scene broken (below) and reports scenes whose assertions all still hold | Yes |
 | `scene_suite.py coverage [-v]` | Lists, per component, the nodes named by a scene's `covers` | No |
 
-`mise run scenes` builds the runner and runs `check`. CTest runs the same check
-as `x3d_scene_suite`.
+`check` defaults to one worker. With `--jobs N`, it checks up to `N` scenes
+concurrently and prints results in discovery order. CTest runs the check as
+`x3d_scene_suite`.
 
 `scripts/scene_relations.py` rewrites each scene and compares the two runs
 ([Relations](#relations)).
