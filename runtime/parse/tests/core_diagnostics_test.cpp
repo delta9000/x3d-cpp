@@ -787,6 +787,7 @@ TEST_CASE("IMPORT follows its Inline in its own declaration and PROTO cannot EXP
     CHECK_FALSE(runtime::scene_names::exportedNode(doc.scene, "Leak"));
     CHECK_FALSE(runtime::scene_names::exportedNode(doc.scene, "InnerLeak"));
     std::vector<std::string> destinations;
+    destinations.reserve(doc.scene.resolvedInlineRoutes.size());
     for (const auto &route : doc.scene.resolvedInlineRoutes) destinations.push_back(route.to->getDEF());
     std::ranges::sort(destinations);
     const std::vector<std::string> expected{"inner", "local"};
