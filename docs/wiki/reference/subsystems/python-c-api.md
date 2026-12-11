@@ -1,0 +1,78 @@
+---
+title: Python C API binding
+summary: Load a scene in Python, drive its clock, read render changes and supply resource bytes.
+tags: [reference, subsystem, python, c-api]
+updated: 2026-12-11
+related:
+  - ../c-api.md
+---
+
+# Python C API binding
+
+The `x3d_c` package embeds the [C API](../c-api.md) in a Python process using
+the standard library's `ctypes`. It requires Python 3.10 or later and a shared
+library matching the recorded 64-bit ABI. From the repository root, install
+the package into an active virtual environment with
+`uv pip install ./adapters/c_api/python`.
+
+`Library()` loads the library named by `X3D_C_LIBRARY` or searches for the
+installed `x3d_c` library. Pass a path to `Library(path)` to select a particular
+build. The system loader must also be able to locate its shared dependencies.
+The binding checks `x3d_abi_version()` against `X3D_C_API_VERSION` before
+binding session functions. A mismatch raises `ImportError`.
+
+## Sessions
+
+Use `with library.load_file(path) as scene:` or
+`with library.load_string(source) as scene:` on the thread that will drive the
+session. A context manager releases the native session on exit. Call
+`scene.close()` on its creating thread when managing its lifetime explicitly.
+
+| Call | Result |
+| --- | --- |
+| `load_file(path, resolver=None)` | Loads the document and initial Inline and EXTERNPROTO files from disk, relative to the document. The resolver handles subsequent session requests. |
+| `load_string(source, base_dir=None, resolver=None)` | Accepts UTF-8 text or exact bytes and detects XML, Classic or JSON. Relative URLs resolve from `base_dir`, which defaults to the current directory. The resolver handles load-time and session requests. |
+| `scene.tick(now_seconds)` | Advances the session to the supplied absolute time and delivers queued writes. |
+| `scene.snapshot()` | Starts a new placement ID baseline. Its `added` tuple lists the current placements. |
+| `scene.delta()` | Returns changes since the last extraction. The first delta starts a baseline. Apply removals before additions, since IDs can be reused. |
+| `scene.get_field(def_name, field)` | Reads the named node's field into a Python value. |
+| `scene.set_field(def_name, field, value)` | Looks up the field's C type and queues a write to an inputOutput field. |
+
+Snapshot and delta return `RenderChanges`. ID tuples cover `added`, `removed`,
+`updated_transform`, `updated_geometry`, `updated_skin_pose` and
+`updated_material`. Boolean flags cover camera, background, fog and light
+changes. A true `truncated` flag marks a partial extraction. All values are
+Python-owned and remain readable after another tick or session closure.
+
+Numeric and boolean scalar fields use Python numbers and booleans. Strings
+and enum tokens use `str`, including embedded NULs in string values. Vectors,
+rotations, quaternions, colours and matrices use tuples in X3D component order.
+An MF value is a tuple of elements, possibly empty. Writes accept sequences
+with the same shape. The C field calls support scalar and multi-value fields
+through SFEnum and MFEnum. Node and image values have no C field payload.
+
+A failed native call raises `X3DError`. Its `status` attribute holds the C
+status code and its message comes from `x3d_last_error()`.
+
+## Resource callbacks
+
+Pass a callable as the `resolver` keyword argument. It receives a resolved,
+fragment-free URL string and a `ResourceKind` on the session thread. Return
+`bytes` for a ready resource, `None` to try the next candidate or
+`x3d_c.PENDING` for an outstanding request. A pending Inline is retried on
+later ticks. A pending load-time EXTERNPROTO raises `X3DError` with status 16
+and the caller can retry the load after its bytes arrive. Exceptions raised by
+the callback propagate to the Python caller after the native call returns.
+
+## Example and verification
+
+From the repository root, run
+`python adapters/c_api/python/examples/move_box.py` with the package and C
+library installed. The example takes a snapshot, moves its box, and prints the
+changed placement ID and the translation `(2.0, 0.0, 0.0)`.
+[Read the example](https://github.com/delta9000/x3d-cpp/blob/main/adapters/c_api/python/examples/move_box.py).
+
+The `x3d_c_python` behavior test compares a snapshot and 100 deltas per scene
+with a C reader. It also checks field values, resource callbacks and layout
+drift. Run `python adapters/c_api/python/generate.py` to regenerate the bound
+structs from the C header's field types and the ABI layout JSON.
