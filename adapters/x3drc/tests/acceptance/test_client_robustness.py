@@ -10,8 +10,8 @@ import json
 import queue
 import socket
 import threading
-import time
 import unittest
+from unittest.mock import patch
 
 from x3drc.client import (Client, ConnectionClosed, Submission, WebSocketTransport, Writer,
                           _WS_GUID)
@@ -62,16 +62,20 @@ class ClientRobustness(unittest.TestCase):
         t = FakeTransport(submit_answer)
         c = Client(t, hello=False)
         sub = c.submit([{"op": "set", "at": "A#x", "value": 1}])
-        threading.Timer(0.1, t.drop).start()
-        start = time.monotonic()
-        with self.assertRaises(ConnectionClosed):
-            sub.wait(timeout=10)
-        self.assertLess(time.monotonic() - start, 5)
+        wait = sub._wake.wait
+
+        def drop_while_waiting(timeout):
+            t.drop()
+            self.assertTrue(wait(timeout), "disconnect did not signal the submission waiter")
+
+        with patch.object(sub._wake, "wait", side_effect=drop_while_waiting):
+            with self.assertRaises(ConnectionClosed):
+                sub.wait(timeout=10)
 
     def test_a_request_cut_off_by_a_disconnect_raises_connection_closed(self):
         t = FakeTransport()
         c = Client(t, hello=False)
-        threading.Timer(0.1, t.drop).start()
+        t.answer = lambda _: t.drop()
         with self.assertRaises(ConnectionClosed) as closed:
             c.call("scene.read", {"fields": []}, timeout=10)
         self.assertEqual(closed.exception.code, 1006)
@@ -176,7 +180,7 @@ class WriterDisconnects(unittest.TestCase):
     def test_a_batch_cut_off_by_a_disconnect_is_kept(self):
         t = FakeTransport()
         c = Client(t, hello=False)
-        threading.Timer(0.1, t.drop).start()
+        t.answer = lambda _: t.drop()
         w = Writer(c)
         w.write("A#x", 1)
         self.assertIsInstance(w.errors[0], ConnectionClosed)
@@ -209,7 +213,6 @@ def fake_upgrade_server(family, host, respond):
         key = next(line.split(":", 1)[1].strip() for line in request.split("\r\n")
                    if line.lower().startswith("sec-websocket-key:"))
         conn.sendall(respond(request, key).encode())
-        time.sleep(0.2)
         conn.close()
         srv.close()
 

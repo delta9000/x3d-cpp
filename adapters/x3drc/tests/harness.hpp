@@ -3,19 +3,32 @@
 #ifndef X3DRC_TEST_HARNESS_HPP
 #define X3DRC_TEST_HARNESS_HPP
 
-#include "json.hpp"
+#include "JsonLite.hpp"
 #include "x3drc/server.hpp"
 
 #include <x3d/sdk.hpp>
 
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace x3drc_test {
 
-using x3d::x3drc::JsonValue;
+using JsonValue = x3d::json::Value;
 using Msg = std::shared_ptr<const JsonValue>; ///< shares its Document
+
+template <class F> bool waitUntil(F ready) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!ready()) {
+    if (std::chrono::steady_clock::now() >= deadline) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return true;
+}
 
 inline const char *kScene = R"(<X3D profile='Immersive' version='4.0'><Scene>
   <Transform DEF='Marker'/>
@@ -56,11 +69,12 @@ struct Harness {
   double now = 0;
 
   explicit Harness(x3d::x3drc::Limits limits = {}, const char *scene = kScene,
-                   const char *policy = kPolicy) {
+                   const char *policy = kPolicy, std::function<void(const std::string &)> audit = {}) {
     rt = x3d::sdk::RuntimeSession::create(x3d::sdk::parseDocument(scene, x3d::sdk::Encoding::XML));
     x3d::x3drc::ServerOptions o;
     o.policy = x3d::x3drc::Policy::parse(policy);
     o.limits = limits;
+    o.audit = std::move(audit);
     server = std::make_unique<x3d::x3drc::Server>(*rt, o);
   }
   void tick() { server->tick(now += 0.01); }
