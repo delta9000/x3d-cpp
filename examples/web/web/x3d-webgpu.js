@@ -76,7 +76,7 @@ struct Item {
   filled : u32, hatched : u32, hasBack : u32, framebufferHeight : i32,
   pointAttenuation : vec3f, lineWidth : f32,
   pointScale : f32, pointMin : f32, pointMax : f32, pointSprite : u32,
-  primitiveBlend : u32, envStart : u32, envCount : u32,
+  primitiveBlend : u32, envStart : u32, envCount : u32, indexed : u32,
 };
 @group(0) @binding(0) var<uniform> F : Frame;
 @group(0) @binding(1) var projectorAtlas : texture_2d<f32>;
@@ -324,15 +324,21 @@ fn genVec(mode : u32, slot : u32, pe : vec3f, ne : vec3f, pl : vec3f, nlIn : vec
     }
     case 2u: { return n; }
     case 3u, 7u: { return pe; }
-    case 4u: { return reflect(-normalize(-pe), n); }
+    case 4u: {
+      // glsl::normalize divides by length. A reciprocal multiply can move a
+      // filtered reflection across an 8-bit rounding boundary.
+      return reflect(pe / max(length(pe), 1e-12), ne / max(length(ne), 1e-12));
+    }
     default: { return n * 0.5 + vec3f(0.5); }
   }
 }
-fn genUv(slot : u32, pe : vec3f, ne : vec3f, pl : vec3f, nl : vec3f, front : bool) -> vec2f {
-  let v = genVec(T.t[slot].genMode, slot, pe, ne, pl, nl, front);
-  let s = vec3f(v.xy, 1.0);
+fn transformUv(slot : u32, uv : vec2f) -> vec2f {
+  let s = vec3f(uv, 1.0);
   let w = dot(T.t[slot].gx2.xyz, s);
   return vec2f(dot(T.t[slot].gx0.xyz, s), dot(T.t[slot].gx1.xyz, s)) / select(1.0, w, w != 0.0);
+}
+fn genUv(slot : u32, pe : vec3f, ne : vec3f, pl : vec3f, nl : vec3f, front : bool) -> vec2f {
+  return transformUv(slot, genVec(T.t[slot].genMode, slot, pe, ne, pl, nl, front).xy);
 }
 fn eyeSpaceGen(mode : u32) -> bool { return mode == 2u || mode == 3u || mode == 4u || mode == 7u || mode == 9u || mode == 10u; }
 
@@ -420,6 +426,9 @@ fn eyeNormal(n : vec3f) -> vec3f {
 @vertex fn vs(@location(0) p : vec3f, @location(1) n : vec3f, @location(2) c : vec4f,
               @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
               @location(6) tc3 : vec3f) -> VOut {
+  return triangleVertex(p, n, c, fd, uv01, uv23, tc3);
+}
+fn triangleVertex(p : vec3f, n : vec3f, c : vec4f, fd : f32, uv01 : vec4f, uv23 : vec4f, tc3 : vec3f) -> VOut {
   var o : VOut;
   o.uv01 = uv01; o.uv23 = uv23; o.posLocal = p; o.normalLocal = n; o.tc3 = tc3;
   let world = I.model * vec4f(p, 1.0);
@@ -704,13 +713,18 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
       if (I.hasTc3 != 0u) { str = v.tc3; }
       else if (mode != 0u) { str = vec3f(genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front), 0.0); }
       texels[k] = sample3D(k, str);
-    } else if (mode != 0u) {                       // MaterialShader textureCoordinates
-      let uv = genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
-      let ux = genUv(k, v.posEye + dPx, v.normalEye + dNx, v.posLocal + dLx, v.normalLocal + dMx, front) - uv;
-      let uy = genUv(k, v.posEye + dPy, v.normalEye + dNy, v.posLocal + dLy, v.normalLocal + dMy, front) - uv;
+    } else {                                       // MaterialShader textureCoordinates
+      var uv = uvs[c]; var ux = dxs[c]; var uy = dys[c];
+      if (sprite) {
+        uv = transformUv(k, uvs[c]);
+        ux = transformUv(k, uvs[c] + ux) - uv;
+        uy = transformUv(k, uvs[c] + uy) - uv;
+      } else if (mode != 0u) {
+        uv = genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
+        ux = genUv(k, v.posEye + dPx, v.normalEye + dNx, v.posLocal + dLx, v.normalLocal + dMx, front) - uv;
+        uy = genUv(k, v.posEye + dPy, v.normalEye + dNy, v.posLocal + dLy, v.normalLocal + dMy, front) - uv;
+      }
       texels[k] = sampleTex(k, uv, ux, uy);
-    } else {
-      texels[k] = sampleTex(k, uvs[c], dxs[c], dys[c]);
     }
   }
 
@@ -847,37 +861,73 @@ fn primColor(c : vec4f) -> vec4f {
   return primColor(vec4f(select(I.material.emissive, v.color.rgb, I.hasColors != 0u),
                          select(I.material.diffuse.a, v.color.a, I.hasColors == 2u)));
 }
-// Capture lookups can magnify a subpixel interpolation error across several
-// passes. Evaluate their varyings on the unsnapped triangle at the pixel centre,
-// as Rasterizer::rasterTriangle does. Attribute / w is affine in screen space.
-override captureCoordinates : bool = false;
-fn captureVaryings(v : VOut) -> VOut {
-  let pixel = vec2f(v.clip.x, f32(I.framebufferHeight) - v.clip.y);
-  let ndc = (pixel - F.origin) / F.viewport * 2.0 - 1.0;
-  let iw = v.clip.w;
-  let c = F.proj * vec4f(v.posEye * iw, iw);
-  let cx = dpdxFine(c); let cy = dpdyFine(c);
-  let x = cx.xy - ndc * cx.w; let y = cy.xy - ndc * cy.w;
-  let det = x.x * y.y - x.y * y.x;
-  let delta = ndc * c.w - c.xy;
-  let offset = vec2f(delta.x * y.y - delta.y * y.x, x.x * delta.y - x.y * delta.x) / select(1.0, det, det != 0.0);
-  let q = iw + offset.x * dpdxFine(iw) + offset.y * dpdyFine(iw);
-  let w = select(0.0, 1.0 / q, abs(q) > 1e-12);
-  var o = v;
-  ${['posEye', 'normalEye', 'color', 'posWorld', 'fogDepth', 'uv01', 'uv23', 'posLocal', 'normalLocal', 'tc3'].map(k =>
-    `let ${k} = v.${k} * iw; o.${k} = (${k} + offset.x * dpdxFine(${k}) + offset.y * dpdyFine(${k})) * w;`).join('\n  ')}
-  return o;
-}
-@fragment fn fs(vertex : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {
-  var v = vertex;
-  if (captureCoordinates || environmentLighting) { v = captureVaryings(vertex); }
+fn triangleColor(v : VOut, front : bool) -> vec4f {
   let color = shade(v, front, false);
   if (I.hatched != 0u && hatchAt(v.clip.xy)) {
     return vec4f(applyFog(I.hatchColor, v.posEye, v.fogDepth), color.a);
   }
   if (I.filled == 0u) { discard; }
-  if (captureCoordinates || environmentLighting) { return primColor(color); }
   return color;
+}
+@fragment fn fs(v : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {
+  return triangleColor(v, front);
+}
+
+// Capture lookups magnify interpolation errors. Keep hardware coverage, but
+// evaluate the original triangle as Rasterizer::rasterTriangle does. At a
+// silhouette the nearest face at a sample can differ from the one at the centre.
+struct Triangle {
+  @builtin(position) clip : vec4f,
+  @location(0) @interpolate(flat) ids : vec3u,
+  @location(1) @interpolate(flat) sampleIndex : u32,
+};
+@vertex fn vsCapture(@builtin(vertex_index) i : u32, @builtin(instance_index) sampleIndex : u32) -> Triangle {
+  let first = i - i % 3u;
+  var ids = vec3u(first, first + 1u, first + 2u);
+  if (I.indexed != 0u) { ids = vec3u(indices[ids.x], indices[ids.y], indices[ids.z]); }
+  return Triangle(primVertex(ids[i % 3u]).clip, ids, sampleIndex);
+}
+fn captureVertex(i : u32) -> VOut {
+  let o = i * ${STRIDE}u;
+  return triangleVertex(vec3f(verts[o], verts[o + 1u], verts[o + 2u]),
+    vec3f(verts[o + 3u], verts[o + 4u], verts[o + 5u]),
+    vec4f(verts[o + 6u], verts[o + 7u], verts[o + 8u], verts[o + 9u]), verts[o + 10u],
+    vec4f(verts[o + 11u], verts[o + 12u], verts[o + 13u], verts[o + 14u]),
+    vec4f(verts[o + 15u], verts[o + 16u], verts[o + 17u], verts[o + 18u]),
+    vec3f(verts[o + 19u], verts[o + 20u], verts[o + 21u]));
+}
+fn captureScreen(c : vec4f) -> vec4f {
+  let iw = 1.0 / select(1e-12, c.w, c.w != 0.0);
+  let n = c.xyz * iw;
+  return vec4f(F.origin + (n.xy * 0.5 + 0.5) * F.viewport, n.z, iw);
+}
+fn edge(a : vec2f, b : vec2f, p : vec2f) -> f32 {
+  return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+}
+fn edges(a : vec2f, b : vec2f, c : vec2f, p : vec2f) -> vec3f {
+  return vec3f(edge(b, c, p), edge(c, a, p), edge(a, b, p));
+}
+struct Fragment { @location(0) color : vec4f, @builtin(frag_depth) depth : f32, @builtin(sample_mask) mask : u32 };
+override msaa : bool = false;
+@fragment fn fsCapture(t : Triangle, @builtin(front_facing) front : bool) -> Fragment {
+  let A = captureVertex(t.ids.x); let B = captureVertex(t.ids.y); let C = captureVertex(t.ids.z);
+  let a = captureScreen(A.clip); let b = captureScreen(B.clip); let c = captureScreen(C.clip);
+  let area = edge(a.xy, b.xy, c.xy);
+  if (abs(area) < 1e-9) { discard; }
+  let inv = 1.0 / area;
+  let pixel = floor(t.clip.xy) + 0.5;
+  let p = vec2f(pixel.x, f32(I.framebufferHeight) - pixel.y);
+  let r = edges(a.xy, b.xy, c.xy, p) * inv * vec3f(a.w, b.w, c.w);
+  let iw = r.x + r.y + r.z;
+  let w = select(0.0, 1.0 / iw, abs(iw) > 1e-12);
+  var v : VOut;
+  v.clip = vec4f(pixel, t.clip.zw);
+  ${['posEye', 'normalEye', 'color', 'posWorld', 'fogDepth', 'uv01', 'uv23', 'posLocal', 'normalLocal', 'tc3'].map(k =>
+    `v.${k} = (A.${k} * r.x + B.${k} * r.y + C.${k} * r.z) * w;`).join('\n  ')}
+  // Framebuffer::kOffsets4 relative to the centre, in bottom-up coordinates.
+  let offsets = array<vec2f, 4>(vec2f(-0.125, 0.375), vec2f(0.375, 0.125), vec2f(-0.375, -0.125), vec2f(0.125, -0.375));
+  let s = edges(a.xy, b.xy, c.xy, p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)) * inv;
+  return Fragment(primColor(triangleColor(v, front)), dot(s, vec3f(a.z, b.z, c.z)), 1u << t.sampleIndex);
 }
 `;
 
@@ -1697,7 +1747,8 @@ export class X3DWebGPUView {
       const texLayout = device.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
         ...Array.from({ length: SLOTS }, (_, i) => ({ binding: i + 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }))] });
-      const primLayout = device.createBindGroupLayout({ entries: [0, 1, 2].map(binding => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
+      const primLayout = device.createBindGroupLayout({ entries: [0, 1, 2].map(binding => ({ binding,
+        visibility: GPUShaderStage.VERTEX | (binding === 0 ? GPUShaderStage.FRAGMENT : 0), buffer: { type: 'read-only-storage' } })) });
       shared = { module: device.createShaderModule({ code: WGSL }), frameLayout, itemLayout, texLayout, primLayout,
         primPipelineLayout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout, primLayout] }),
         layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout] }), pipelines: new Map() };
@@ -1836,13 +1887,15 @@ export class X3DWebGPUView {
       return p;
     }
     p = this.device.createRenderPipeline({
-      layout: this.layout, multisample: { count: samples },
-      vertex: { module: this.module, entryPoint: 'vs', constants: { environmentLighting }, buffers: [{ arrayStride: STRIDE * 4, attributes: [
+      layout: captureCoordinates ? this.shared.primPipelineLayout : this.layout, multisample: { count: samples },
+      vertex: captureCoordinates ? { module: this.module, entryPoint: 'vsCapture', constants: { environmentLighting } } :
+        { module: this.module, entryPoint: 'vs', constants: { environmentLighting }, buffers: [{ arrayStride: STRIDE * 4, attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
         { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32' },
         { shaderLocation: 4, offset: 44, format: 'float32x4' }, { shaderLocation: 5, offset: 60, format: 'float32x4' },
         { shaderLocation: 6, offset: 76, format: 'float32x3' }] }] },
-      fragment: { module: this.module, entryPoint: 'fs', constants: { captureCoordinates, environmentLighting }, targets: [{ format, blend: blendState }] },
+      fragment: { module: this.module, entryPoint: captureCoordinates ? 'fsCapture' : 'fs',
+        constants: { environmentLighting, msaa: samples === 4 }, targets: [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less' },
@@ -2136,10 +2189,15 @@ export class X3DWebGPUView {
     };
     const vb = upload(m.vertices, GPUBufferUsage.VERTEX, previous?.vb);
     const ib = m.indices ? upload(m.indices, GPUBufferUsage.INDEX, previous?.ib) : null;
-    const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? d.createBindGroup({ layout: this.shared.primLayout,
-      entries: [{ binding: 0, resource: { buffer: vb } }, { binding: 1, resource: { buffer: ib } }, { binding: 2, resource: { buffer: this.solidDash } }] }) : null;
+    const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? this._primGroup(vb, ib) : null;
     const lines = m.topology === C.X3D_LINES;
     return { ...m, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup };
+  }
+
+  _primGroup(vb, ib, dash = this.solidDash) {
+    return this.device.createBindGroup({ layout: this.shared.primLayout, entries: [
+      { binding: 0, resource: { buffer: vb } }, { binding: 1, resource: { buffer: ib || this.solidDash } },
+      { binding: 2, resource: { buffer: dash } }] });
   }
 
   // ---- textures ----
@@ -2453,7 +2511,7 @@ export class X3DWebGPUView {
         for (let i = 0; i < n; i++) {
           br._check(b.fn.x3d_environment_lights_get(lights, i, ld));
           const light = b.read('x3d_environment_light_data', ld), p = light.diffuse_coefficients >> 2;
-          this.environmentLights.push({ ...light, sh: p ? br.M.HEAPF32.slice(p, p + 27) : null, layers: new Set(),
+          this.environmentLights.push({ ...light, sh: p ? br.M.HEAPF32.slice(p, p + 27) : null,
             diffuse: light.has_diffuse_texture ? texture(i, 0) : null, specular: light.has_specular_texture ? texture(i, 1) : null });
         }
         const ids = a.bytes(n * 4), indices = [];
@@ -2462,8 +2520,9 @@ export class X3DWebGPUView {
           if (n) {
             br._check(b.fn.x3d_environment_lights_for_item(lights, br.session, id, ids, n, out));
             for (const i of br.M.HEAPU32.subarray(ids >> 2, (ids >> 2) + b.u32(out))) {
-              indices.push(i);
-              if (!it.target) this.environmentLights[i].layers.add(it.layer);
+              // planLayers scopes even global lights to their own pass.
+              const light = this.environmentLights[i];
+              if (light.target === it.target && (it.target || light.layer === it.layer)) indices.push(i);
             }
           }
           it.envCount = indices.length - it.envStart;
@@ -2805,12 +2864,7 @@ export class X3DWebGPUView {
       const mesh = this._mesh(id);
       const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TRIANGLES && !mesh.solid);
       const m = surface.material;
-      // The feed supplies sizes, but no PointProperties presence flag. Non-default values
-      // identify a styled point even when attenuation reduces its footprint to one pixel.
-      const styled = m.point_size_scale !== 1 || m.point_size_min !== 1 || m.point_size_max !== 1 ||
-        m.point_attenuation.some((v, k) => v !== (k === 0 ? 1 : 0));
-      const pointSprite = !particles && mesh.topology === C.X3D_POINTS && styled && surface.list.some(t =>
-        t.slot === C.X3D_TEXTURE_BASE_COLOR || (m.model === C.X3D_MATERIAL_UNLIT && t.slot === C.X3D_TEXTURE_EMISSIVE));
+      const pointSprite = !!m.point_sprite;
       this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
         tex: this._itemTextures(surface, pointSprite && !mesh.hasNormals ? C.X3D_MATERIAL_UNLIT : m.model),
         lights: this._itemLights(id), localFog: info.local_fog, layer: info.layer, target: info.target, viewport: Array.from(info.viewport),
@@ -2972,7 +3026,7 @@ export class X3DWebGPUView {
     f.set(m.point_attenuation, 116); f[119] = m.line_applied ? m.linewidth_scale : 1;
     f[120] = m.point_size_scale; f[121] = m.point_size_min; f[122] = m.point_size_max;
     u[123] = it.pointSprite ? 1 : 0;
-    u[124] = blend ? 1 : 0; u[125] = it.envStart; u[126] = it.envCount;
+    u[124] = blend ? 1 : 0; u[125] = it.envStart; u[126] = it.envCount; u[127] = it.mesh.ib ? 1 : 0;
     this.device.queue.writeBuffer(this.itemBuf, slot * ITEM_BYTES, buf);
   }
 
@@ -3013,8 +3067,7 @@ export class X3DWebGPUView {
       buf = this.dashPool[n] = this.device.createBuffer({ size: Math.max(16, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     }
     this.device.queue.writeBuffer(buf, 0, data);
-    return this.device.createBindGroup({ layout: this.shared.primLayout, entries: [{ binding: 0, resource: { buffer: g.vb } },
-      { binding: 1, resource: { buffer: g.ib } }, { binding: 2, resource: { buffer: buf } }] });
+    return this._primGroup(g.vb, g.ib, buf);
   }
 
   // Convert the top-down framebuffer to bottom-up texture pixels. Each material
@@ -3079,9 +3132,9 @@ export class X3DWebGPUView {
     for (const cube of this.cubes) {
       if (!cube.render || !layers.length) continue;
       const first = cube.users.values().next().value;
-      const lightLayers = this.environmentLights.filter(e => e.layers.size === 1 &&
-        (e.diffuse?.target === cube.target || e.specular?.target === cube.target));
-      const layer = layers.find(L => lightLayers.some(e => e.layers.has(L.ordinal))) ||
+      // generatedCubePass searches in draw order, including background-only layers.
+      const layer = layers.find(L => this.environmentLights.some(e => !e.target && e.layer === L.ordinal &&
+        (e.diffuse?.target === cube.target || e.specular?.target === cube.target))) ||
         layers.find(L => L.items.some(it => it.id === first)) || layers[0];
       const cameras = cubeFaceViews(cube.origin).map(view => ({ ...layer.camera, view, ortho: false, field_of_view: Math.PI / 2 }));
       captures.push({ desc: cube, layer, items: layer.items.filter(it => !cube.users.has(it.id)), cameras,
@@ -3216,7 +3269,8 @@ export class X3DWebGPUView {
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
         pass.setBindGroup(0, frame.group);
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, capture || samplesCapture, it.envCount > 0));
+        const captureCoordinates = capture || samplesCapture || it.envCount > 0;
+        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0));
         pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
         pass.setBindGroup(2, texGroup);
         if (g.topology !== C.X3D_TRIANGLES) {
@@ -3225,6 +3279,14 @@ export class X3DWebGPUView {
           // Each line instance walks one segment. Each point instance draws one square.
           if (g.topology === C.X3D_LINES) pass.draw((Math.max(r.width, r.height) + 2) * (wide ? 6 : 1), Math.floor(g.count / 2));
           else pass.draw(4, g.count);
+          continue;
+        }
+        if (captureCoordinates) {
+          // One masked instance per depth sample. Using sample_index here
+          // makes SwiftShader unroll the full material shader four times.
+          g.primGroup ??= this._primGroup(g.vb, g.ib);
+          pass.setBindGroup(3, g.primGroup);
+          pass.draw(g.count, n);
           continue;
         }
         pass.setVertexBuffer(0, g.vb);
