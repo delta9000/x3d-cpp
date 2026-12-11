@@ -193,6 +193,7 @@ private:
       mapped.collection = collection;
       mapped.config = configOf(*body);
       bodies_.push_back(std::move(mapped));
+      firstBodyIndex_.try_emplace(body, bodies_.size() - 1);
       handleFor.emplace(body, handle);
       // Record the resolution so drained contacts (world,handle) map back to the
       // scene nodes, with a stable ordinal for deterministic contact ordering.
@@ -220,14 +221,20 @@ private:
       if (joints_) joints_->detachWorld(world);
       if (backend_) backend_->destroyWorld(world);
     }
-    bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(), [&](const Mapped &m) {
+    if (world == kInvalidWorldHandle && !firstBodyIndex_.contains(node)) return;
+    const auto removed = std::erase_if(bodies_, [&](const Mapped &m) {
       if (world != kInvalidWorldHandle && m.world == world) return true;
       if (m.body != node) return false;
       // The collection stays: take the body out of the engine too, so it no
       // longer moves or collides (§37: only bodies in the scene are simulated).
       if (backend_) backend_->removeBody(m.world, m.handle);
       return true;
-    }), bodies_.end());
+    });
+    if (removed != 0) {
+      firstBodyIndex_.clear();
+      for (std::size_t i = 0; i < bodies_.size(); ++i)
+        firstBodyIndex_.try_emplace(bodies_[i].body, i);
+    }
     for (auto it = bodyRef_.begin(); it != bodyRef_.end();) {
       if (it->second.bodyNode.get() == node ||
           (world != kInvalidWorldHandle && it->first.first == world))
@@ -842,34 +849,33 @@ private:
     // Only the written field is compared: the step posts position before
     // orientation (and linearVelocity before angularVelocity), so while the
     // first is delivered the other still holds the previous step's value.
-    for (auto &m : bodies_) {
-      if (m.body != a.node) continue;
-      bool moved = false;
-      if (field == "position" && !same(m.body->getPosition(), m.pos)) {
-        m.pos = m.body->getPosition();
-        moved = true;
-      } else if (field == "orientation" && !same(m.body->getOrientation(), m.ori)) {
-        m.ori = m.body->getOrientation();
-        moved = true;
-      }
-      if (moved) {
-        // A fixed body moves kinematically, so what it touches responds; a
-        // dynamic body is placed there for the next step.
-        if (m.fixed) m.target.emplace(m.pos, m.ori);
-        else backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
-      }
-      bool pushed = false;
-      if (field == "linearVelocity" && !same(m.body->getLinearVelocity(), m.lin)) {
-        m.lin = m.body->getLinearVelocity();
-        pushed = true;
-      } else if (field == "angularVelocity" && !same(m.body->getAngularVelocity(), m.ang)) {
-        m.ang = m.body->getAngularVelocity();
-        pushed = true;
-      }
-      // A fixed body does not move (§37.4.10); the step reports it at rest.
-      if (pushed && !m.fixed) backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
-      return;
+    const auto it = firstBodyIndex_.find(a.node);
+    if (it == firstBodyIndex_.end()) return;
+    Mapped &m = bodies_[it->second];
+    bool moved = false;
+    if (field == "position" && !same(m.body->getPosition(), m.pos)) {
+      m.pos = m.body->getPosition();
+      moved = true;
+    } else if (field == "orientation" && !same(m.body->getOrientation(), m.ori)) {
+      m.ori = m.body->getOrientation();
+      moved = true;
     }
+    if (moved) {
+      // A fixed body moves kinematically, so what it touches responds; a
+      // dynamic body is placed there for the next step.
+      if (m.fixed) m.target.emplace(m.pos, m.ori);
+      else backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
+    }
+    bool pushed = false;
+    if (field == "linearVelocity" && !same(m.body->getLinearVelocity(), m.lin)) {
+      m.lin = m.body->getLinearVelocity();
+      pushed = true;
+    } else if (field == "angularVelocity" && !same(m.body->getAngularVelocity(), m.ang)) {
+      m.ang = m.body->getAngularVelocity();
+      pushed = true;
+    }
+    // A fixed body does not move (§37.4.10); the step reports it at rest.
+    if (pushed && !m.fixed) backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
   }
 
 
@@ -973,6 +979,8 @@ private:
   bool writeListener_ = false;
   std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
+  // Field writes resolve to the first enrollment when collections share a body.
+  std::unordered_map<const X3DNode *, std::size_t> firstBodyIndex_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;
   /// Every RigidBodyCollection in the scene, enabled or not.
   std::unordered_set<xn::RigidBodyCollection *> members_;

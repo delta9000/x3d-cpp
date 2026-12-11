@@ -59,9 +59,12 @@ public:
   }
 
   void fillColor(int x, int y, int width, int height, glsl::vec3 rgb) {
+    const std::uint8_t rgba[] = {quant(rgb.x), quant(rgb.y), quant(rgb.z), 255};
     forRows(x, y, width, height, [&](int left, int right, int row) {
-      for (int col = left; col < right; ++col)
-        setColor(col, row, {rgb.x, rgb.y, rgb.z, 1.0f});
+      auto *dst = color_.data() + idx(left, row) * s_ * 4;
+      const auto count = static_cast<std::size_t>(right - left) * s_;
+      for (std::size_t sample = 0; sample < count; ++sample, dst += 4)
+        std::copy_n(rgba, 4, dst);
     });
   }
 
@@ -127,13 +130,11 @@ public:
   // RGBA8 rows bottom-up: the samples' average, rounded (the resolve).
   std::vector<std::uint8_t> resolved() const {
     if (s_ == 1) return color_;
-    std::vector<std::uint8_t> out(static_cast<std::size_t>(w_) * h_ * 4);
-    for (std::size_t p = 0; p < static_cast<std::size_t>(w_) * h_; ++p)
-      for (int c = 0; c < 4; ++c) {
-        unsigned sum = 0;
-        for (int k = 0; k < s_; ++k) sum += color_[(p * s_ + k) * 4 + c];
-        out[p * 4 + c] = static_cast<std::uint8_t>((sum + s_ / 2) / s_);
-      }
+    std::vector<std::uint8_t> out(color_.size() / 4);
+    const auto *src = color_.data();
+    for (std::size_t dst = 0; dst < out.size(); dst += 4, src += 16)
+      for (int c = 0; c < 4; ++c)
+        out[dst + c] = resolve4(src + c);
     return out;
   }
   std::vector<std::uint8_t> pixels() const { return resolved(); }
@@ -150,22 +151,33 @@ public:
   bool writePPM(const std::string &path) const {
     std::ofstream out(path, std::ios::binary);
     if (!out) return false;
-    const auto px = resolved();
     out << "P6\n" << w_ << " " << h_ << "\n255\n";
-    std::vector<char> rgbRow(static_cast<std::size_t>(w_) * 3);
+    const auto width = static_cast<std::size_t>(w_);
+    const std::size_t rowStride = width * s_ * 4;
+    std::vector<std::uint8_t> rgbRow(width * 3);
     for (int row = h_ - 1; row >= 0; --row) {
-      const auto *src = px.data() + static_cast<std::size_t>(row) * w_ * 4;
-      for (std::size_t dst = 0; dst < rgbRow.size(); dst += 3, src += 4) {
-        rgbRow[dst + 0] = static_cast<char>(src[0]);
-        rgbRow[dst + 1] = static_cast<char>(src[1]);
-        rgbRow[dst + 2] = static_cast<char>(src[2]);
+      const auto *src = color_.data() + static_cast<std::size_t>(row) * rowStride;
+      if (s_ == 1) {
+        for (std::size_t dst = 0; dst < rgbRow.size(); dst += 3, src += 4)
+          std::copy_n(src, 3, rgbRow.data() + dst);
+      } else {
+        for (std::size_t dst = 0; dst < rgbRow.size(); dst += 3, src += 16)
+          for (int c = 0; c < 3; ++c)
+            rgbRow[dst + c] = resolve4(src + c);
       }
-      out.write(rgbRow.data(), static_cast<std::streamsize>(rgbRow.size()));
+      out.write(reinterpret_cast<const char *>(rgbRow.data()),
+                static_cast<std::streamsize>(rgbRow.size()));
     }
     return static_cast<bool>(out);
   }
 
 private:
+  // Average a channel across the four RGBA samples, rounding ties up.
+  static std::uint8_t resolve4(const std::uint8_t *channel) {
+    const unsigned sum = channel[0] + channel[4] + channel[8] + channel[12];
+    return static_cast<std::uint8_t>((sum + 2) / 4);
+  }
+
   template <typename F>
   void forRows(int x, int y, int width, int height, F visit) const {
     const int left = std::max(0, x);

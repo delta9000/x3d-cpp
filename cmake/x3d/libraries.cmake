@@ -192,6 +192,15 @@ if(X3D_CPP_SHARED_NODES)
         endif()
     endforeach()
     unset(_x3d_runtime_install_rpath)
+
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Resolve references to functions defined in the same DSO at link time.
+        # Data symbols such as RTTI and vtables retain normal interposition.
+        foreach(_runtime_target IN ITEMS
+                x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime)
+            target_link_options(${_runtime_target} PRIVATE "LINKER:-Bsymbolic-functions")
+        endforeach()
+    endif()
 endif()
 
 # Consumers of the complete interface receive all compiled definitions through

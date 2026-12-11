@@ -19,6 +19,7 @@
 #include "quickjs.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -135,6 +136,12 @@ struct CtxState {
   SaiContext *sai = nullptr;
   JSValue protos = JS_UNDEFINED;  // field-type name -> prototype
   JSValue slots = JS_UNDEFINED;   // outputOnly field name -> {v, assigned}
+  // Reused by every element of an MFVec3f.
+  JSValue vec3fProto = JS_UNDEFINED;
+  JSValue objectProto = JS_UNDEFINED;
+  std::array<JSAtom, 3> vec3fAxes{};
+  // Keep the empty, x, and x/y shapes alive for successive vector objects.
+  std::array<JSValue, 3> vec3fShapeAnchors{JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED};
 };
 
 CtxState *stateOf(JSContext *ctx) {
@@ -215,8 +222,31 @@ JSValue pushSFVec2d(JSContext *c, const SFVec2d &v) {
   return adopt(c, o, "SFVec2d");
 }
 JSValue pushSFVec3f(JSContext *c, const SFVec3f &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  setNum(c, o, "z", v.z); return adopt(c, o, "SFVec3f");
+  const auto &state = *stateOf(c);
+  const auto &[x, y, z] = state.vec3fAxes;
+  // Coordinate writes can invoke setters on Object.prototype before adoption.
+  // An array index setter can install one between elements.
+  if (JS_IsObject(state.vec3fProto) &&
+      !JS_HasProperty(c, state.objectProto, x) &&
+      !JS_HasProperty(c, state.objectProto, y) &&
+      !JS_HasProperty(c, state.objectProto, z)) {
+    JSValue o = JS_NewObjectProto(c, state.vec3fProto);
+    if (JS_IsException(o)) return o;
+    if (JS_DefinePropertyValue(c, o, x, JS_NewFloat64(c, v.x), JS_PROP_C_W_E) < 0 ||
+        JS_DefinePropertyValue(c, o, y, JS_NewFloat64(c, v.y), JS_PROP_C_W_E) < 0 ||
+        JS_DefinePropertyValue(c, o, z, JS_NewFloat64(c, v.z), JS_PROP_C_W_E) < 0) {
+      JS_FreeValue(c, o);
+      return JS_EXCEPTION;
+    }
+    return o;
+  }
+  JSValue o = JS_NewObject(c);
+  if (JS_IsException(o)) return o;
+  JS_SetProperty(c, o, x, JS_NewFloat64(c, v.x));
+  JS_SetProperty(c, o, y, JS_NewFloat64(c, v.y));
+  JS_SetProperty(c, o, z, JS_NewFloat64(c, v.z));
+  if (JS_IsObject(state.vec3fProto)) JS_SetPrototype(c, o, state.vec3fProto);
+  return o;
 }
 JSValue pushSFVec3d(JSContext *c, const SFVec3d &v) {
   JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
@@ -256,8 +286,12 @@ SFVec2d toSFVec2d(JSContext *c, JSValueConst i) {
   return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y")};
 }
 SFVec3f toSFVec3f(JSContext *c, JSValueConst i) {
-  return {(float)getNumberProp(c, i, "x"), (float)getNumberProp(c, i, "y"),
-          (float)getNumberProp(c, i, "z")};
+  const auto &[x, y, z] = stateOf(c)->vec3fAxes;
+  const auto read = [&](JSAtom axis) {
+    JsValue prop(c, JS_GetProperty(c, i, axis));
+    return static_cast<float>(toNumber(c, prop.get()));
+  };
+  return {read(x), read(y), read(z)};
 }
 SFVec3d toSFVec3d(JSContext *c, JSValueConst i) {
   return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
@@ -530,8 +564,8 @@ JSValue pushValue(JSContext *ctx, const std::any &value, X3DFieldType type) {
       return pushMF(ctx, d, pushSFVec2d);
     }
     case X3DFieldType::MFVec3f: {
-      MFVec3f d = has ? std::any_cast<MFVec3f>(v) : MFVec3f{};
-      return pushMF(ctx, d, pushSFVec3f);
+      if (!has) return JS_NewArray(ctx);
+      return pushMF(ctx, std::any_cast<const MFVec3f &>(v), pushSFVec3f);
     }
     case X3DFieldType::MFVec3d: {
       MFVec3d d = has ? std::any_cast<MFVec3d>(v) : MFVec3d{};
@@ -845,6 +879,12 @@ struct QuickJsBackend::Impl {
     if (e.ctx && e.state) {
       JS_FreeValue(e.ctx, std::exchange(e.state->protos, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
+      JS_FreeValue(e.ctx, std::exchange(e.state->vec3fProto, JS_UNDEFINED));
+      JS_FreeValue(e.ctx, std::exchange(e.state->objectProto, JS_UNDEFINED));
+      for (auto &anchor : e.state->vec3fShapeAnchors)
+        JS_FreeValue(e.ctx, std::exchange(anchor, JS_UNDEFINED));
+      for (auto &axis : e.state->vec3fAxes)
+        JS_FreeAtom(e.ctx, std::exchange(axis, JS_ATOM_NULL));
     }
     if (e.ctx) JS_FreeContext(e.ctx);
     if (e.rt) JS_FreeRuntime(e.rt);
@@ -1320,7 +1360,28 @@ bool installFieldTypes(JSContext *ctx) {
     logException(ctx, "field types");
     return false;
   }
-  stateOf(ctx)->protos = protos;  // owned; freed with the context
+  auto &state = *stateOf(ctx);
+  state.protos = protos;  // owned; freed with the context
+  state.vec3fProto = JS_GetPropertyStr(ctx, protos, "SFVec3f");
+  state.objectProto = JS_GetPrototype(ctx, protos);
+  state.vec3fAxes = {JS_NewAtom(ctx, "x"), JS_NewAtom(ctx, "y"), JS_NewAtom(ctx, "z")};
+  if (!JS_HasException(ctx) && JS_IsObject(state.vec3fProto)) {
+    auto &anchors = state.vec3fShapeAnchors;
+    for (std::size_t i = 0; i < anchors.size(); ++i) {
+      anchors[i] = JS_NewObjectProto(ctx, state.vec3fProto);
+      if (JS_IsException(anchors[i])) break;
+      for (std::size_t axis = 0; axis < i; ++axis) {
+        if (JS_DefinePropertyValue(ctx, anchors[i], state.vec3fAxes[axis],
+                                   JS_NewInt32(ctx, 0), JS_PROP_C_W_E) < 0)
+          break;
+      }
+      if (JS_HasException(ctx)) break;
+    }
+  }
+  if (JS_HasException(ctx)) {
+    logException(ctx, "field types");
+    return false;
+  }
   return true;
 }
 

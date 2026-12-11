@@ -8,14 +8,97 @@
 #include "NodeBuilder.hpp"
 #include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
+#include "ResourceBudget.hpp"
 #include "x3d/nodes/Script.hpp"
 
-#include <optional>
-
+#include <charconv>
 #include <cmath>
 #include <limits>
+#include <optional>
+#include <type_traits>
 
 namespace x3d::codec {
+namespace {
+
+template <class Number>
+bool readJsonNumber(const json::Value &value, Number &out) {
+  if (!value.isNumber()) return false;
+  const auto lexeme = value.numberLexeme();
+  const char *end = lexeme.data() + lexeme.size();
+  const auto result = std::from_chars(lexeme.data(), end, out);
+  if (result.ec != std::errc{} || result.ptr != end) return false;
+  if constexpr (std::is_same_v<Number, float>) {
+    // The shared decoder checks float range in double precision. A value at
+    // either rounded float limit can still need a diagnostic.
+    constexpr float max = std::numeric_limits<float>::max();
+    return out > -max && out < max;
+  }
+  return true;
+}
+
+template <class Triple>
+bool readJsonTriple(const json::Value *items, Triple &value) {
+  float x, y, z;
+  if (!readJsonNumber(items[0], x) || !readJsonNumber(items[1], y) ||
+      !readJsonNumber(items[2], z))
+    return false;
+  value = Triple{x, y, z};
+  return true;
+}
+
+template <class Triple>
+bool applyJsonTriples(X3DNode &node, const FieldInfo &field,
+                      json::View<json::Value> items, bool multiple) {
+  if (!multiple) {
+    Triple value;
+    if (items.size() != 3 || !readJsonTriple(items.begin(), value)) return false;
+    field.set(node, std::any(value));
+    return true;
+  }
+  if (items.size() % 3 != 0) return false;
+  std::vector<Triple> values;
+  values.reserve(items.size() / 3);
+  for (std::size_t i = 0; i < items.size(); i += 3) {
+    Triple value;
+    if (!readJsonTriple(items.begin() + i, value)) return false;
+    values.push_back(value);
+  }
+  field.set(node, std::any(std::move(values)));
+  return true;
+}
+
+bool applyJsonNumericArray(X3DNode &node, const FieldInfo &field,
+                           const json::Value &value) {
+  if (!value.isArray()) return false;
+  const auto items = value.array();
+  // Fall back before allocating if the array exceeds the field budget.
+  // Non-number entries may contribute a different number of wire tokens.
+  const auto *meter = parse_meter::active();
+  if (meter && items.size() > meter->limits.maxFieldElements) return false;
+  using T = X3DFieldType;
+  switch (field.type) {
+  case T::SFVec3f: return applyJsonTriples<SFVec3f>(node, field, items, false);
+  case T::MFVec3f: return applyJsonTriples<SFVec3f>(node, field, items, true);
+  case T::SFColor: return applyJsonTriples<SFColor>(node, field, items, false);
+  case T::MFColor: return applyJsonTriples<SFColor>(node, field, items, true);
+  case T::MFInt32: {
+    // PixelTexture3D.image uses a packed-texel decoder.
+    if (field.x3dName == "image") return false;
+    MFInt32 values;
+    values.reserve(items.size());
+    for (const auto &item : items) {
+      int component;
+      if (!readJsonNumber(item, component)) return false;
+      values.push_back(component);
+    }
+    field.set(node, std::any(std::move(values)));
+    return true;
+  }
+  default: return false;
+  }
+}
+
+} // namespace
 
 Encoding JsonReader::encoding() const { return Encoding::JSON; }
 
@@ -23,7 +106,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   readerWarnings_.clear();
   protoWarnings_.clear();
   authoredNames_.clear();
-  auto root = json::parseComplete(text);
+  auto root = json::parseCompleteBorrowed(text);
   runtime::X3DDocument doc;
   // An unversioned document reads as 3.0. Set here, not
   // via the X3DDocument member default (that is the 4.1 authoring default).
@@ -220,25 +303,22 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   }
 
   // Pass 1: value "@field" members (and @DEF).
+  const auto &fields = node->fields();
   for (const auto &kv : body->object()) {
-    const std::string key(kv.first);
-    const json::Value *val = &kv.second;
-    if (key.empty() || !val)
+    const auto key = kv.first;
+    if (!key.starts_with('@') || key == "@USE" || key == "@containerField")
       continue;
-    if (key[0] != '@')
-      continue; // child slots handled in pass 2
-    if (key == "@USE" || key == "@containerField")
-      continue;                          // handled above / structural
-    std::string x3dName = key.substr(1); // strip '@'
-    if (!build::findField(node->fields(), canonicalInputFieldName(typeName, x3dName))) {
+    const auto x3dName = key.substr(1);
+    const auto canonicalName = canonicalInputFieldName(typeName, x3dName);
+    const FieldInfo *field = build::findField(fields, canonicalName);
+    if (!field) {
       readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownField,
-                                 "unknown field '" + x3dName + "' on " + typeName +
-                                     " discarded"});
+                                 "unknown field '" + std::string(x3dName) +
+                                     "' on " + typeName + " discarded"});
       continue;
     }
-    if (applyJsonField(*node, x3dName, *val))
-      scene.authoredScalarFields.record(
-          node, std::string(canonicalInputFieldName(typeName, x3dName)));
+    if (applyJsonField(*node, *field, kv.second))
+      scene.authoredScalarFields.record(node, field->x3dName);
   }
 
   // Register DEF before recursing so a nested USE resolves to this node, and
@@ -262,14 +342,10 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   // writes each MFNode field once, so a parent with n children costs O(n).
   build::ChildBatch children(*node);
   for (const auto &kv : body->object()) {
-    const std::string key(kv.first);
-    const json::Value *val = &kv.second;
-    if (key.empty() || !val)
-      continue;
-    if (key[0] != '-')
-      continue;
-    std::string slot = key.substr(1); // strip '-'
-    attachChildren(*node, slot, *val, scene, node, currentProtoBody);
+    if (kv.first.starts_with('-')) {
+      const std::string slot(kv.first.substr(1));
+      attachChildren(*node, slot, kv.second, scene, node, currentProtoBody);
+    }
   }
   children.flush();
 
@@ -787,17 +863,14 @@ std::shared_ptr<X3DNode> JsonReader::readJsonInstanceTemplate(
   return node;
 }
 
-bool JsonReader::applyJsonField(X3DNode &node, const std::string &x3dName,
+bool JsonReader::applyJsonField(X3DNode &node, const FieldInfo &field,
                                 const json::Value &val) {
-  std::string_view canonicalName =
-      canonicalInputFieldName(node.nodeTypeName(), x3dName);
-  const FieldInfo *f = build::findField(node.fields(), canonicalName);
-  if (!f)
-    return false; // unknown field: ignore
-  const auto wireType = node.nodeTypeName() == "Layout" && f->type == X3DFieldType::MFEnum
-                            ? X3DFieldType::MFString : f->type;
-  std::string wire = jsonToWire(val, wireType);
-  return build::applyField(node, canonicalName, wire);
+  if (!field.isWritable()) return false;
+  if (applyJsonNumericArray(node, field, val)) return true;
+  const auto wireType = field.type == X3DFieldType::MFEnum &&
+                                node.nodeTypeName() == "Layout"
+                            ? X3DFieldType::MFString : field.type;
+  return build::applyField(node, field.x3dName, jsonToWire(val, wireType));
 }
 
 std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
@@ -888,12 +961,13 @@ int JsonReader::intMember(const json::Value &obj, const std::string &key,
   if (!v)
     return fallback;
   if (v->isNumber()) {
-    if (!std::isfinite(v->number) || std::trunc(v->number) != v->number ||
-        v->number < std::numeric_limits<int>::min() ||
-        v->number > std::numeric_limits<int>::max())
+    const double number = v->numberAsDouble();
+    if (!std::isfinite(number) || std::trunc(number) != number ||
+        number < std::numeric_limits<int>::min() ||
+        number > std::numeric_limits<int>::max())
       throw std::runtime_error(
           "JSON integer member out of range or fractional: " + key);
-    return static_cast<int>(v->number);
+    return static_cast<int>(number);
   }
   if (v->isString())
     return parseInt(std::string(v->str()));
@@ -906,7 +980,7 @@ double JsonReader::doubleMember(const json::Value &obj, const std::string &key,
   if (!v)
     return fallback;
   if (v->isNumber())
-    return v->number;
+    return v->numberAsDouble();
   if (v->isString())
     return parseDouble(std::string(v->str()));
   return fallback;
