@@ -452,8 +452,16 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   // ASCII space at the head), so a BOM-prefixed XML document would otherwise be
   // rejected with "expected root element". Sniffing already ignores a BOM, so
   // doing this first is harmless and idempotent.
-  std::string body = text;
-  stripUtf8Bom(body);
+  // Copy only when there is a BOM to strip; big documents stay single-copy.
+  std::string stripped;
+  const bool bom = text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
+                   static_cast<unsigned char>(text[1]) == 0xBB &&
+                   static_cast<unsigned char>(text[2]) == 0xBF;
+  if (bom) {
+    stripped = text;
+    stripUtf8Bom(stripped);
+  }
+  const std::string &body = bom ? stripped : text;
   Encoding enc = hint;
   if (enc == Encoding::Unknown)
     enc = sniffByContent(body);

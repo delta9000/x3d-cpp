@@ -182,6 +182,10 @@ private:
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);
+// noteValueSyntax followed by parseValue, with the same diagnostics and value.
+// A well-formed numeric MF value is checked and decoded in one pass.
+std::any parseCheckedValue(const std::string &node, const std::string &field,
+                           X3DFieldType type, const std::string &wire);
 
 // §33.4.3: the first four words are signed MFInt32 header values. Texels
 // also accept unsigned packed pixels from §5.3.6 and preserve their 32 bits.

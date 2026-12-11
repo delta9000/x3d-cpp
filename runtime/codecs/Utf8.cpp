@@ -1,5 +1,7 @@
 #include "Utf8.hpp"
 
+#include <cstring>
+
 namespace x3d::codec::utf8 {
 
 std::size_t sequenceLength(std::string_view s, std::size_t i) {
@@ -58,6 +60,14 @@ std::size_t codepointCount(std::string_view s) {
 
 std::size_t firstInvalid(std::string_view s) {
   for (std::size_t i = 0; i < s.size();) {
+    // Skip ASCII eight bytes at a time; any high bit falls through to the check.
+    while (s.size() - i >= 8) {
+      std::uint64_t word;
+      std::memcpy(&word, s.data() + i, sizeof word);
+      if (word & 0x8080808080808080u) break;
+      i += 8;
+    }
+    if (i == s.size()) break;
     const std::size_t len = sequenceLength(s, i);
     if (len == 0) return i;
     i += len;

@@ -253,7 +253,11 @@ inline std::string unescape(std::string_view s) {
 /// A minimal recursive-descent XML parser producing an Element tree.
 class Parser {
 public:
-  explicit Parser(std::string source) : src_(std::move(source)) {}
+  explicit Parser(std::string source) : owned_(std::move(source)), src_(owned_) {}
+  /// Parse `source` in place; it must outlive the parser.
+  static Parser borrowing(std::string_view source) { return Parser(source, Borrow{}); }
+  Parser(const Parser &) = delete; // src_ may view owned_
+  Parser &operator=(const Parser &) = delete;
 
   /// Parse and return the single root element. Throws std::runtime_error on a
   /// structural error (unbalanced tags, EOF inside a tag, etc.).
@@ -267,7 +271,11 @@ public:
   }
 
 private:
-  std::string src_;
+  struct Borrow {};
+  Parser(std::string_view source, Borrow) : src_(source) {}
+
+  std::string owned_;
+  std::string_view src_;
   std::size_t pos_ = 0;
   std::size_t depth_ = 0; // element nesting depth (DoS guard).
 
@@ -536,8 +544,7 @@ private:
 
 /// Convenience: parse a full XML document string into its root element.
 inline std::unique_ptr<Element> parse(const std::string &source) {
-  Parser p(source);
-  return p.parse();
+  return Parser::borrowing(source).parse();
 }
 
 } // namespace x3d::xml
