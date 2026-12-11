@@ -73,9 +73,10 @@ frame the bound camera's eye, vertical field of view, viewport height and
 world-to-clip matrix select content against `?error=` pixels (default 16). New
 content becomes a session of its own (`X3DBrowser.loadDocument`) with an
 `X3DWebGPUView` that the world's view draws at the content's placements, under the
-world's global lights and camera. A tileset whose root transform is earth-fixed is
-placed with its root translation as the origin and the local east, up and south
-directions as X3D +X, +Y and +Z. Particles and volumes inside tile content are not
+world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
+transform or bounding volume far from the earth's centre, or a region) at the
+origin, with its local east, up and south directions as X3D +X, +Y and +Z; any
+other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one. Particles and volumes inside tile content are not
 drawn.
 
 ## Scripts on the page engine

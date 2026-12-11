@@ -19,6 +19,39 @@ export function eastUpSouth(p) {
   return { east, up, south: cross(east, up) };
 }
 
+function geodeticToEcef(lon, lat, h) {
+  const a = 6378137, e2 = 6.69437999014e-3, n = a / Math.sqrt(1 - e2 * Math.sin(lat) ** 2);
+  return [(n + h) * Math.cos(lat) * Math.cos(lon), (n + h) * Math.cos(lat) * Math.sin(lon), (n * (1 - e2) + h) * Math.sin(lat)];
+}
+
+/** A frame for a tileset's root: `origin` and `basis` for the controller, and the root bounding
+ *  volume's `center` and `radius` in X3D coordinates. An earth-fixed root (a transform far from
+ *  the earth's centre, or a region) is centred on itself with its local east, up and south as
+ *  X3D +X, +Y and +Z; any other root keeps its origin and maps its Z-up tile frame to Y-up. */
+export function tilesetFrame(root = {}) {
+  const t = root.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], bv = root.boundingVolume || {};
+  const scale = Math.max(...[0, 1, 2].map(c => Math.hypot(t[c * 4], t[c * 4 + 1], t[c * 4 + 2])));
+  const place = l => [0, 1, 2].map(r => t[r] * l[0] + t[4 + r] * l[1] + t[8 + r] * l[2] + t[12 + r]);
+  let centre, radius;
+  if (bv.region) {
+    const [w, s, e, n, lo, hi] = bv.region;
+    centre = geodeticToEcef((w + e) / 2, (s + n) / 2, (lo + hi) / 2);
+    radius = Math.hypot((e - w) * 6378137 * Math.cos((s + n) / 2), (n - s) * 6378137, hi - lo) / 2;
+  } else if (bv.box) {
+    centre = place(bv.box.slice(0, 3));
+    radius = scale * [3, 6, 9].reduce((r, i) => r + Math.hypot(bv.box[i], bv.box[i + 1], bv.box[i + 2]), 0);
+  } else {
+    centre = place(bv.sphere ? bv.sphere.slice(0, 3) : [0, 0, 0]);
+    radius = scale * (bv.sphere ? bv.sphere[3] : 1);
+  }
+  const earthFixed = len(centre) > 1e6;
+  const origin = earthFixed ? (root.transform ? [t[12], t[13], t[14]] : centre) : [0, 0, 0];
+  const basis = earthFixed ? (f => [...f.east, ...f.up, ...f.south])(eastUpSouth(origin)) : [1, 0, 0, 0, 0, 1, 0, -1, 0];
+  const d = centre.map((v, i) => v - origin[i]);
+  const center = [0, 1, 2].map(k => basis[k * 3] * d[0] + basis[k * 3 + 1] * d[1] + basis[k * 3 + 2] * d[2]);
+  return { origin, basis, center, radius };
+}
+
 function invertRigid(m) {   // column-major world-to-eye -> eye position
   const r = [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]], t = [m[12], m[13], m[14]];
   return [-(r[0] * t[0] + r[1] * t[1] + r[2] * t[2]), -(r[3] * t[0] + r[4] * t[1] + r[5] * t[2]), -(r[6] * t[0] + r[7] * t[1] + r[8] * t[2])];
@@ -33,18 +66,14 @@ export class X3DTileset extends EventTarget {
     this.M = browser.M; this.b = browser.b;
   }
 
-  /** Fetch a tileset.json and create the controller. Without an `origin`, the root
-   *  transform's translation is the origin and east/up/south its basis. */
+  /** Fetch a tileset.json and create the controller. Without an `origin`, the frame is
+   *  `tilesetFrame(root)`'s. */
   async load(url) {
     const absolute = new URL(url, document.baseURI).href;
     const res = await fetch(absolute);
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
     const text = await res.text();
-    if (!this.origin) {
-      const t = JSON.parse(text).root?.transform;
-      this.origin = t ? [t[12], t[13], t[14]] : [0, 0, 0];
-      if (!this.basis && len(this.origin) > 1e6) { const f = eastUpSouth(this.origin); this.basis = [...f.east, ...f.up, ...f.south]; }
-    }
+    if (!this.origin) ({ origin: this.origin, basis: this.basis } = tilesetFrame(JSON.parse(text).root));
     const b = this.b, M = this.M;
     this.handle = b.scoped(a => {
       const bytes = M.lengthBytesUTF8(text), src = a.bytes(bytes + 1);
