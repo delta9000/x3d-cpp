@@ -26,6 +26,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d;
 using namespace x3d::runtime;
@@ -475,4 +476,23 @@ TEST_CASE("timesensor: a tiny cycleInterval keeps cycleTime and cycleCount in ra
   CHECK(r.ts->getCycleCount() >= 0);
   CHECK(r.ts->getFraction_changed() >= 0.0f);
   CHECK(r.ts->getFraction_changed() <= 1.0f);
+}
+
+TEST_CASE("continuous clock samples pass each output through the input filters in order") {
+  Rig r;
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  std::vector<std::string> filtered, written;
+  r.ctx.addInputFilter([&](const FieldAddress &address, const std::any &) {
+    filtered.push_back(address.field);
+    return address.field != "time";
+  });
+  r.ctx.addFieldWriteListener([&](const FieldAddress &address) {
+    written.push_back(address.field);
+  });
+  r.ctx.tick(0.25);
+  CHECK(filtered == std::vector<std::string>{"elapsedTime", "time", "fraction_changed"});
+  CHECK(written == std::vector<std::string>{"elapsedTime", "fraction_changed"});
+  CHECK(r.ts->getTime() == 0.0);
+  CHECK(r.ts->getFraction_changed() == 0.25f);
 }

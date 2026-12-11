@@ -680,3 +680,27 @@ TEST_CASE("write field: a write that would make a node its own ancestor is refus
   ctx.tick(1.0);
   CHECK(getField<Nodes>(*leaf, "children") == Nodes{shared});
 }
+
+TEST_CASE("authored fields of the same name retain their per-node dirty effects") {
+  auto scalar = std::make_shared<Script>();
+  auto reference = std::make_shared<Script>();
+  Scene scene;
+  scene.addRootNode(scalar);
+  scene.addRootNode(reference);
+  scene.authorFields->addAuthorField(*scalar, {"sample", X3DFieldType::SFFloat,
+                                              AccessType::InputOutput, SFFloat{0}});
+  scene.authorFields->addAuthorField(*reference, {"sample", X3DFieldType::SFNode,
+                                                 AccessType::InputOutput, SFNode{}});
+  X3DExecutionContext ctx(scene.authorFields);
+  ctx.buildSceneGraph(scene);
+  const auto revision = ctx.sceneTopologyRevision();
+  REQUIRE(ctx.writeField(scalar.get(), "sample", SFFloat{1}) == FieldWriteResult::Ok);
+  CHECK(ctx.dirtyTracker().flags(scalar.get()) == DirtyField);
+  CHECK(ctx.sceneTopologyRevision() == revision);
+
+  SFNode child = createX3DNode("Box");
+  REQUIRE(ctx.writeField(reference.get(), "sample", child) == FieldWriteResult::Ok);
+  CHECK((ctx.dirtyTracker().flags(reference.get()) & DirtyChildren) != 0);
+  CHECK(ctx.sceneTopologyRevision() > revision);
+  CHECK(ctx.sceneNodes().contains(child.get()));
+}
