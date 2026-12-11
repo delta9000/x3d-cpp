@@ -155,7 +155,9 @@ class Library:
     def load_tileset(self, source: str | bytes, document_uri: str, *, resolver: Resolver,
                      inline_resolver: Resolver | None = None, limits: TileLimits = TileLimits(),
                      origin: OriginFrame = OriginFrame()) -> Tileset:
-        """Resolve tile bytes with resolver and X3D model documents with inline_resolver."""
+        """Resolve tile bytes with resolver and model urls with inline_resolver (or resolver without one).
+
+        glTF and GLB models, embedded ones included, are imported by the adapter."""
         if isinstance(source, str):
             source = source.encode("utf-8")
         if not isinstance(source, bytes):

@@ -159,6 +159,12 @@ TEST_CASE("assetResolversWithGltf: Inlines load glTF through the host's asset po
   CHECK(std::find(asked.begin(), asked.end(), "https://example.org/missing.glb") != asked.end());
   CHECK(std::find(asked.begin(), asked.end(), "https://example.org/models/twobox.glb") != asked.end());
 
+  // An X3D document served under a model name is parsed, not imported.
+  served["https://example.org/x3d-named.glb"] = bytesOf(document("<Shape><Box/></Shape>"));
+  auto named = loaders.inlineScene({"x3d-named.glb"}, "https://example.org/");
+  REQUIRE(named);
+  CHECK(named->rootNodes.size() == 1);
+
   // An embedded model (3D Tiles hands b3dm/i3dm GLBs over this way) needs no fetch.
   const auto glb = readFile(fs::path(X3D_IMPORT_FIXTURES) / "twobox.glb");
   std::string uri = "data:model/gltf-binary;base64,";

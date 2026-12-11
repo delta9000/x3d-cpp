@@ -1597,14 +1597,16 @@ x3d_status x3d_tileset_create(const char *json, size_t size, const char *documen
     require(size <= limits.jsonBytes && size <= PTRDIFF_MAX, X3D_ERR_LIMIT,
             "tileset exceeds the JSON byte limit");
     auto assets = assetResolverFor(opts->asset_handler, opts->asset_user, limits.contentBytes);
-    runtime::InlineResolver models;
+    // Model urls go to the Inline handler, or to the asset handler without
+    // one; glTF models, embedded GLBs included, are imported here.
+    auto modelAssets = assets;
     if (auto handler = optionField(opts, offsetof(x3d_tileset_options, inline_handler),
                                    opts->inline_handler).value_or(nullptr)) {
       auto user = optionField(opts, offsetof(x3d_tileset_options, inline_user),
                               opts->inline_user).value_or(nullptr);
-      auto resolver = assetResolverFor(handler, user, x3d::codec::ParseLimits{}.maxInputBytes);
-      models = x3d::codec::assetResolversFrom(std::move(resolver)).inlineScene;
+      modelAssets = assetResolverFor(handler, user, x3d::codec::ParseLimits{}.maxInputBytes);
     }
+    auto models = runtime::importer::assetResolversWithGltf(std::move(modelAssets)).inlineScene;
     result = new x3d_tileset{tiles::Tileset({reinterpret_cast<const uint8_t *>(json), size},
         document_uri, std::move(assets), std::move(models), limits, tileOrigin(opts))};
   }, X3D_ERR_PARSE);

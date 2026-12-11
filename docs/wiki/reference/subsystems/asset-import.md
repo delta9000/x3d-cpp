@@ -276,9 +276,10 @@ inputs this way.
 For hosts that fetch bytes themselves, `assetResolversWithGltf(assets, ...)`
 (`sdk::assetResolversWithGltf`) returns the same pair of loaders as
 `x3d::codec::assetResolversFrom`, with an Inline loader that also reads glTF.
-A url ending in `.gltf` or `.glb`, or a `data:model/gltf…` url, is imported in
-memory by `importGltf(bytes, name, baseDir, assets)`; any other url is parsed as
-X3D, and its nested Inlines come back to the same loader. Nothing is written to
+A `data:model/gltf…` url, or a url ending in `.gltf` or `.glb` whose bytes are
+glTF (GLB magic, or a JSON object not rooted at `"X3D"`), is imported in memory
+by `importGltf(bytes, name, baseDir, assets)`; anything else is parsed as X3D,
+and its nested Inlines come back to the same loader. Nothing is written to
 disk and nothing is read from the file system:
 
 | Model part | Result |

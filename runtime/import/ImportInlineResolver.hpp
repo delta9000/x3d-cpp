@@ -79,6 +79,17 @@ inline bool isGltfUrl(const std::string &url) {
   return lower.ends_with(".glb") || lower.ends_with(".gltf");
 }
 
+// GLB magic, or a JSON object whose first key is not X3D's JSON encoding root.
+inline bool isGltfBytes(const std::vector<std::uint8_t> &bytes) {
+  if (bytes.size() >= 4 && std::equal(bytes.begin(), bytes.begin() + 4, "glTF")) return true;
+  auto it = std::find_if_not(bytes.begin(), bytes.end(),
+                             [](std::uint8_t c) { return std::isspace(c) != 0; });
+  if (it == bytes.end() || *it != '{') return false;
+  it = std::find_if_not(it + 1, bytes.end(), [](std::uint8_t c) { return std::isspace(c) != 0; });
+  static constexpr char x3dKey[] = "\"X3D\"";
+  return !(bytes.end() - it >= 5 && std::equal(it, it + 5, x3dKey));
+}
+
 struct AssetGltfPolicy {
   extract::AssetResolver assets;
   x3d::codec::Encoding hint;
@@ -131,6 +142,11 @@ struct AssetGltfLoader {
           if (result.pending()) throw InlinePendingError(url);
           if (!result.ready()) continue;
           bytes = std::move(result.bytes);
+          // An X3D document served under a model name is parsed as one.
+          if (!isGltfBytes(bytes)) {
+            if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
+            continue;
+          }
         }
         // A data: model has no directory of its own; its relative uris use
         // the including document's.
@@ -140,6 +156,10 @@ struct AssetGltfLoader {
                                    dir, policy->assets, options);
         return std::make_shared<Scene>(std::move(imported.document.scene));
       } catch (const InlinePendingError &) {
+        throw;
+      } catch (const InlineCycleError &) {
+        throw;
+      } catch (const ::x3d::ParseResourceLimitError &) {
         throw;
       } catch (const std::bad_alloc &) {
         throw;

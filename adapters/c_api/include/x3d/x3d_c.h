@@ -1466,15 +1466,17 @@ typedef struct x3d_pointer_target {
 X3D_C_API x3d_status x3d_session_pointer_target(const x3d_session *session, x3d_pointer_target *out);
 
 /* OGC 3D Tiles. Both handlers use the resource contract above. The asset
- * handler supplies original tile bytes. The Inline handler supplies X3D
- * documents for model URLs (including embedded GLB data URIs). Keep both
- * handlers and their user data valid until tileset destruction. */
+ * handler supplies original tile bytes. The Inline handler, or the asset
+ * handler without one, supplies model bytes: glTF/GLB is imported by the
+ * adapter, embedded GLB data URIs need no request, and anything else is
+ * parsed as X3D. Keep both handlers and their user data valid until
+ * tileset destruction. */
 typedef struct x3d_tileset_options {
   uint32_t struct_size;          /* Must cover asset_user. Zero limits and
                                   omitted trailing fields keep SDK defaults. */
   x3d_resource_handler asset_handler;
   void *asset_user;
-  x3d_resource_handler inline_handler; /* Optional for point clouds. */
+  x3d_resource_handler inline_handler; /* Optional. */
   void *inline_user;
   double origin[3];              /* Earth-fixed geocentric metres. */
   const double *basis;           /* Optional east, up, south vectors (9 doubles).
