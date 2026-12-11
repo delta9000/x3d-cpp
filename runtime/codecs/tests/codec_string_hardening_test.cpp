@@ -349,6 +349,24 @@ TEST_CASE("XML literal attribute whitespace normalizes but references survive") 
   }
 }
 
+TEST_CASE("XML graph retains plain and normalized attributes across scene roots") {
+  const std::string prefix(80, 'a');
+  const auto doc = codec::XmlReader().readDocument(
+      "<X3D version='4.0'><Scene><WorldInfo DEF='Plain' title='" + prefix +
+      "'/><WorldInfo title='" + prefix +
+      "\r\n&amp;&#xA;\tend'/><WorldInfo USE='Plain'/></Scene></X3D>");
+  const auto &roots = doc.scene.rootNodes;
+  REQUIRE(roots.size() == 3);
+  const auto plain = std::dynamic_pointer_cast<WorldInfo>(roots[0]);
+  const auto normalized = std::dynamic_pointer_cast<WorldInfo>(roots[1]);
+  REQUIRE(plain);
+  REQUIRE(normalized);
+  CHECK(plain->getTitle() == prefix);
+  CHECK(normalized->getTitle() == prefix + " &\n end");
+  CHECK(roots[2] == plain);
+  CHECK(doc.scene.authoredScalarFields.contains(roots[2], "title"));
+}
+
 TEST_CASE("XmlWriter keeps tab, LF and CR in attribute values across reparse") {
   const auto before = codec::XmlReader().readDocument(
       "<X3D version='4.0'><Scene><WorldInfo title='a&#x9;b&#xA;c&#xD;d'/>"
