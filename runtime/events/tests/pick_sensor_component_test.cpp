@@ -30,10 +30,10 @@ namespace {
 struct World {
   X3DDocument doc;
   X3DExecutionContext ctx;
-  explicit World(const std::string &body, InlineResolver inlines = {})
+  explicit World(const std::string &body, const InlineResolver &inlines = {})
       : doc(codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body +
                                  "</Scene></X3D>", codec::Encoding::XML, "",
-                                 codec::localFileProtoResolver, std::move(inlines))) {
+                                 codec::localFileProtoResolver, inlines)) {
     Scene &scene = doc.getScene();
     ctx.buildSceneGraph(scene);
     ctx.buildFrom(scene);
