@@ -9,10 +9,13 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # Nightly: the sanitizer, the baseline compiler matrix and the macOS/MSVC
-  # smoke on main.
+  # Heavy jobs run only on these schedules (on main) and on dispatch, not on
+  # pull requests or merges: 07:17 UTC is the nightly run (also the baseline
+  # compiler matrix and 15-minute fuzzing), the other three repeat the heavy
+  # jobs during the day.
   schedule:
     - cron: "17 7 * * *"
+    - cron: "17 1,13,19 * * *"
 
 permissions:
   contents: read
@@ -27,7 +30,7 @@ concurrency:
 
 # ccache cannot reuse objects compiled with a precompiled header unless these
 # are sloppy; without them every PCH test suite recompiled on every run.
-# Caches are written only by runs on main (push, nightly, dispatch); pull
+# Caches are written only by runs on main (push, schedules, dispatch); pull
 # requests restore them and never save, so PR runs cannot evict main's caches
 # from the repository's 10 GB cache store.
 env:
@@ -197,15 +200,15 @@ jobs:
           key: ccache-variants-${{ github.sha }}
 
   # The san preset instruments executed behavior tests in a separate build tree.
-  # Compiling it takes most of the time, so it runs after each merge to main,
-  # nightly and on dispatch, not on pull requests. `cpp-san` builds once and
+  # Compiling it takes most of the time, so it runs on the schedules and on
+  # dispatch, not on pull requests or merges. `cpp-san` builds once and
   # hands the build tree (without object files) to the two `cpp-san-test`
   # shards. Shard a runs the tests labelled `san-shard-a`, shard b the rest.
   # `mise run build-san` runs the whole suite locally before a risky push.
   cpp-san:
     name: C++ sanitizer build (ASan + UBSan)
     needs: changes
-    if: github.event_name != 'pull_request' && needs.changes.outputs.cpp == 'true'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -269,7 +272,8 @@ jobs:
 
   # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, Script-driven
   # scene edits, binary decoders/importers and X3DRC requests. 45 s per harness
-  # on pushes and PRs, 15 min each nightly with corpora kept between runs.
+  # on PRs, merges and the daytime schedules, 15 min each in the nightly run,
+  # with corpora kept between runs.
   # Sanitizer failures and crashes fail the job and upload the reproducers.
   cpp-fuzz:
     name: C++ fuzz gate (libFuzzer, four harnesses)
@@ -294,7 +298,7 @@ jobs:
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
       - name: Fuzz
-        run: scripts/fuzz.sh ${{ github.event_name == 'schedule' && 900 || 45 }}
+        run: scripts/fuzz.sh ${{ github.event.schedule == '17 7 * * *' && 900 || 45 }}
       - name: Save ccache
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -314,10 +318,12 @@ jobs:
           name: fuzz-artifacts
           path: build-fuzz/artifacts
 
+  # Runs on PRs that touch physics (the `physics` class) and on the schedules,
+  # not on merges.
   physics:
     name: Jolt physics backend, installed consumer and physics scenes
     needs: changes
-    if: needs.changes.outputs.physics == 'true'
+    if: needs.changes.outputs.physics == 'true' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -361,11 +367,13 @@ jobs:
           uv run python scripts/spec_oracle.py selfcheck --runner build-phys/x3d_scene_run --requires physics --seeds 4
 
   # Build the example consumers and exercise real GL under software rendering.
-  # See scripts/validate-examples.sh.
+  # See scripts/validate-examples.sh. Runs on PRs that touch the renderers or
+  # their pixel models (the `examples` class) and on the schedules, not on
+  # merges.
   examples-gate:
     name: Example consumers (cpu_raster + poc, headless GL)
     needs: changes
-    if: needs.changes.outputs.examples == 'true'
+    if: needs.changes.outputs.examples == 'true' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -393,13 +401,13 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-examples-${{ github.sha }}
 
-  # Full 500-case GL pixel model sweeps on main, nightly, and dispatch.
-  # PRs run the 20-case GL smoke in examples-gate plus the 500-case CPU
-  # rasterizer reference sweep.
+  # Full 500-case GL pixel model sweeps on the schedules and on dispatch.
+  # examples-gate runs the 20-case GL smoke plus the 500-case CPU rasterizer
+  # reference sweep.
   examples-gl-pixels:
     name: GL pixel models (500 cases, main + nightly)
     needs: changes
-    if: github.event_name != 'pull_request' && needs.changes.outputs.examples == 'true'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.examples == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -425,12 +433,12 @@ jobs:
           ctest --test-dir build-poc -L gl_pixel_models --output-on-failure --no-tests=error -j1
 
   # The WebGPU renderer (examples/web) against the pixel models in headless
-  # Chromium on SwiftShader, on main, nightly and dispatch. `mise run web` and
+  # Chromium on SwiftShader, on the schedules and on dispatch. `mise run web` and
   # `mise run web-webgpu` locally.
   examples-webgpu-pixels:
     name: WebGPU pixel models (main + nightly)
     needs: changes
-    if: github.event_name != 'pull_request' && needs.changes.outputs.examples == 'true'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.examples == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -467,12 +475,12 @@ jobs:
           mise run web
           mise run web-webgpu
 
-  # Exploratory macOS/MSVC smoke after each merge to main, nightly and on
-  # dispatch; failures do not block merges.
+  # Exploratory macOS/MSVC smoke on the schedules and on dispatch; failures do
+  # not fail the run.
   cross-platform-smoke:
     name: Cross-platform smoke (${{ matrix.os }}, exploratory)
     needs: changes
-    if: github.event_name != 'pull_request' && needs.changes.outputs.cpp == 'true'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cpp == 'true'
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -508,10 +516,11 @@ jobs:
           ctest --preset dev -R "x3d_events_tests|x3d_fileresolver_test" --output-on-failure
 
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
-  # compilers. Nightly and on dispatch (the 4× build is too heavy for every PR push).
+  # compilers. The nightly run and dispatch only (the 4× build is too heavy for
+  # every PR push).
   cpp-matrix:
     name: C++ baseline matrix (${{ matrix.name }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:

@@ -21,21 +21,30 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 
 ## GitHub jobs
 
-`.github/workflows/ci.yml` runs on pull requests, on pushes to `main`, nightly
-(07:17 UTC) and on manual dispatch. The C++ jobs run only when the change
-classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
-`main`, nightly and dispatch runs select every class.
+`.github/workflows/ci.yml` runs on pull requests, on pushes to `main`, on four
+schedules on `main` (nightly at 07:17 UTC, and 01:17, 13:17 and 19:17 UTC) and
+on manual dispatch. Pull requests and merges run the fast gate; the heavy jobs
+run only on the schedules and on dispatch. On pull requests, the change
+classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
+changes, `physics` for the physics backend and its scenes, `examples` for the
+renderers under `examples/` and their pixel models. Pushes, schedules and
+dispatch select every class.
 
-| Job | Pull request | Push to `main` | Nightly and dispatch |
+| Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `variants`, `cpp-fuzz` | yes (on `cpp`) | yes | yes |
-| `physics`, `examples-gate` | yes (on `physics` / `examples`) | yes | yes |
-| `examples-gl-pixels` (500-case GL pixel models) | no | yes | yes |
-| `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | yes | yes |
-| `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | yes | yes |
-| `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | yes | yes |
-| `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | yes |
+| `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 15 min per harness in the nightly run, 45 s otherwise) |
+| `physics` | on `physics` | no | yes |
+| `examples-gate` | on `examples` | no | yes |
+| `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
+| `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | no | yes |
+| `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
+| `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | no | yes |
+| `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
+
+A regression in a heavy job surfaces within about six hours of its merge, in
+the next scheduled run. Dispatch `ci.yml` on a branch to run every job on it
+before merging a risky change.
 
 | Job | Also covers |
 |---|---|
@@ -48,7 +57,7 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 A new push to a pull request cancels that pull request's older run. Pushes to
 `main` share one concurrency group that never cancels a running run: one runs at
 a time, and a newer merge replaces an older merge's run that is still waiting,
-so the next run covers both merges. Nightly and dispatch runs are never
+so the next run covers both merges. Scheduled and dispatch runs are never
 cancelled. Run `mise run build-san` locally before pushing a change with
 memory-safety risk.
 
@@ -56,7 +65,7 @@ memory-safety risk.
 
 | Rule | Why |
 |---|---|
-| Only runs on `main` (push, nightly, dispatch) save ccache and fuzz-corpus caches; pull requests restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Only runs on `main` (push, schedules, dispatch) save ccache and fuzz-corpus caches; pull requests restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
 | `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | Without it ccache refuses every compile that uses the doctest suites' precompiled headers (`X3D_CPP_TEST_PCH`), about half of the `cpp` job's compiles |
 
 `cpp-san` builds `x3d_sanitizer_tests` once (45-minute limit) and uploads the
