@@ -1135,6 +1135,7 @@ private:
 
   // The three reverse indices + the interior-node entry-matrix cache.
   DepMap transformDeps_;
+  std::vector<std::uint64_t> transformGeneration_;
   std::unordered_set<RenderItemId> viewDependentItems_;
   std::unordered_map<PathKey, const X3DNode *, PathKeyHash, PathKeyEqual> selectionPlacements_;
   LightDependencies lightDeps_;

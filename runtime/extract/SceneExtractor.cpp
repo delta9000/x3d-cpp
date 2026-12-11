@@ -19,8 +19,22 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <bit>
+#include <span>
 
 namespace x3d::runtime::extract {
+namespace {
+// Only the exact generated Transform has these fixed field accessors.
+const x3d::nodes::Transform *plainTransform(const X3DNode *n) {
+  return typeid(*n) == typeid(x3d::nodes::Transform)
+      ? &x3d::core::nodeCast<const x3d::nodes::Transform>(*n) : nullptr;
+}
+
+Mat4 localMatrixOf(const x3d::nodes::Transform &t) {
+  return transformMatrix(t.getTranslation(), t.getRotation(), t.getScale(),
+                         t.getCenter(), t.getScaleOrientation());
+}
+} // namespace
+
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
   // §18.4.7: a projector lights only the scene (main or RenderedTexture) it is in.
   if (p.renderedScene != item.renderedTexture) return false;
@@ -447,8 +461,7 @@ RenderDelta SceneExtractor::deltaWalk() {
   for (const X3DNode *n : ctx_.dirtyTracker().changedNodes()) {
     const unsigned flags = ctx_.dirtyTracker().flags(n);
     if (((flags & DirtyField) && (itemStateDeps_.count(n) ||
-                                 dynamic_cast<const x3d::nodes::HAnimHumanoid *>(n) != nullptr ||
-                                 dynamic_cast<const x3d::nodes::NurbsSet *>(n) != nullptr)) ||
+                                 hasNodeKind(n, kKindHAnimHumanoid | kKindNurbsSet))) ||
         ((flags & (DirtyField | DirtyLocalTransform | DirtyWorldTransform)) &&
          scopedStateDeps_.count(n)))
       return replacementSnapshot();
@@ -474,7 +487,7 @@ RenderDelta SceneExtractor::deltaWalk() {
 
   RenderDelta delta;
   const DirtyTracker &dirty = ctx_.dirtyTracker();
-  std::unordered_set<RenderItemId> transformSeen, materialSeen;
+  std::unordered_set<RenderItemId> materialSeen;
 
   // A dormant (deselected, still cached) geometry whose source changed must
   // not be reselected with its old bytes or GeomId.
@@ -515,9 +528,12 @@ RenderDelta SceneExtractor::deltaWalk() {
   std::unordered_set<RenderItemId> geometrySeen(delta.updatedGeometry.begin(),
                                                 delta.updatedGeometry.end());
 
+  // Geometry refresh can create new dense IDs. Each slot records the last
+  // tick that published its transform, including for overlapping subtrees.
+  transformGeneration_.resize(items_.size());
   // Dependent placements often share a prefix. Reuse its accumulated matrices
   // in publication order, comparing the full prefix so USE paths stay distinct.
-  const PathKey *previousPath = nullptr;
+  std::span<const X3DNode *const> previousPath;
   std::vector<Mat4> prefixWorld;
   const auto updateWorld = [&](RenderItemId id) {
     if (viewDependentItems_.contains(id)) {
@@ -525,11 +541,14 @@ RenderDelta SceneExtractor::deltaWalk() {
       return;
     }
     auto &item = items_[id];
-    const auto &path = item.path;
-    const std::size_t shared = previousPath
-        ? std::mismatch(path.begin(), path.end(), previousPath->begin(), previousPath->end())
-              .first - path.begin()
-        : 0;
+    std::span<const X3DNode *const> path = item.path;
+    // A Shape contributes no local matrix. Sibling Shapes can reuse the
+    // entire parent frame without adding their leaves to the local cache.
+    if (!TransformSystem::isTransform(path.back()))
+      path = path.first(path.size() - 1);
+    const auto mismatch = std::mismatch(path.begin(), path.end(),
+                                        previousPath.begin(), previousPath.end());
+    const std::size_t shared = mismatch.first - path.begin();
     prefixWorld.resize(shared);
     Mat4 world = shared ? prefixWorld.back() : Mat4::identity();
     for (std::size_t i = shared; i < path.size(); ++i) {
@@ -538,20 +557,22 @@ RenderDelta SceneExtractor::deltaWalk() {
       prefixWorld.push_back(world);
     }
     item.worldTransform = world;
-    previousPath = &path;
+    previousPath = path;
   };
 
   for (const X3DNode *n : dirty.changedNodes()) {
     const unsigned f = dirty.flags(n);
 
     // transform: re-accumulate worldM along each dependent's PathKey
-    if ((f & (DirtyLocalTransform | DirtyWorldTransform)) ||
-        ((f & DirtyField) && hasNodeKind(n, kKindBillboard | kKindGeoOrigin))) {
+    if (delta.updatedTransform.size() < items_.size() &&
+        ((f & (DirtyLocalTransform | DirtyWorldTransform)) ||
+         ((f & DirtyField) && hasNodeKind(n, kKindBillboard | kKindGeoOrigin)))) {
       for (RenderItemId id : depsOf(transformDeps_, n)) {
         // Dedup the re-accumulation itself: propagate() flags every node in a
         // dirtied subtree, so the same item is reached via several dirty
         // ancestors — but its full-path world matrix only needs computing once.
-        if (transformSeen.insert(id).second) {
+        if (transformGeneration_[id] != gen) {
+          transformGeneration_[id] = gen;
           updateWorld(id);
           delta.updatedTransform.push_back(id);
         }
@@ -587,28 +608,29 @@ RenderDelta SceneExtractor::deltaWalk() {
   // change does not dirty a scene node, so compare the affected placements
   // directly. Stable views retain both mesh payloads and transform uploads.
   for (RenderItemId id : viewDependentItems_) {
-    if (!liveIds_.count(id) || transformSeen.count(id) ||
+    if (!liveIds_.count(id) || transformGeneration_[id] == gen ||
         geometryRemoved.count(id))
       continue;
     Mat4 world = worldAlongPath(items_[id].path, localXf);
     if (world.m != items_[id].worldTransform.m) {
       items_[id].worldTransform = world;
-      transformSeen.insert(id);
       delta.updatedTransform.push_back(id);
     }
   }
 
-  for (RenderItemId id = 0; id < items_.size(); ++id) {
-    if (geometryRemoved.count(id) || geometryAdded.count(id))
-      continue;
-    if (!liveIds_.count(id)) continue;
-    auto &rec = items_[id];
-    if (!rec.skin || !rec.skin->binding) continue;
-    const X3DNode *humanoid = rec.skin->binding->humanoid;
-    if (changedSkins.count(humanoid)) {
-      rec.skin->binding = skinBinding(humanoid);
-      rec.skin->poseVersion = skinVersions_[humanoid];
-      delta.updatedSkinPose.push_back(id);
+  if (!changedSkins.empty()) {
+    for (RenderItemId id = 0; id < items_.size(); ++id) {
+      if (geometryRemoved.count(id) || geometryAdded.count(id))
+        continue;
+      if (!liveIds_.count(id)) continue;
+      auto &rec = items_[id];
+      if (!rec.skin || !rec.skin->binding) continue;
+      const X3DNode *humanoid = rec.skin->binding->humanoid;
+      if (changedSkins.count(humanoid)) {
+        rec.skin->binding = skinBinding(humanoid);
+        rec.skin->poseVersion = skinVersions_[humanoid];
+        delta.updatedSkinPose.push_back(id);
+      }
     }
   }
 
@@ -626,11 +648,12 @@ RenderDelta SceneExtractor::deltaWalk() {
   // Bounds-only dirtiness (BoundsSystem flags every ancestor of anything
   // that moves) cannot move, enable or reselect a light; only field,
   // transform, child and selection changes on a dependency can.
-  for (const X3DNode *n : dirty.changedNodes())
-    if ((dirty.flags(n) & ~unsigned(DirtyBounds)) && lightDeps_.nodes.count(n)) {
-      lightDirty = true;
-      break;
-    }
+  if (!lightDeps_.nodes.empty())
+    for (const X3DNode *n : dirty.changedNodes())
+      if ((dirty.flags(n) & ~unsigned(DirtyBounds)) && lightDeps_.nodes.count(n)) {
+        lightDirty = true;
+        break;
+      }
   for (std::size_t i = 0; !lightDirty && i < lightDeps_.lodSelections.size(); ++i) {
     const auto &sel = lightDeps_.lodSelections[i];
     lightDirty = traversedChild(*sel.path.back(), worldAlongPath(sel.path, localXf),
@@ -662,13 +685,9 @@ RenderDelta SceneExtractor::deltaWalk() {
   // written. Re-collecting every tick re-tagged every live item, which
   // dominated idle ticks of any lit scene.
   bool refreshLights = delta.lightsChanged;
-  for (const X3DNode *node : dirty.changedNodes()) {
-    const auto type = node->nodeTypeName();
-    if (type == "DirectionalLight" || type == "PointLight" || type == "SpotLight") {
-      refreshLights = true;
-      break;
-    }
-  }
+  if (census_.lights && !refreshLights)
+    refreshLights = std::any_of(dirty.changedNodes().begin(), dirty.changedNodes().end(),
+                                [](const X3DNode *n) { return hasNodeKind(n, kKindLight); });
   if (refreshLights) {
     WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
     lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
@@ -2089,6 +2108,7 @@ std::unordered_set<const X3DNode *> SceneExtractor::syncSkinChanges() {
   const auto gen = ctx_.tickGeneration();
   if (skinSyncGen_ == gen) return changed;
   skinSyncGen_ = gen;
+  if (skinBindingDeps_.empty()) return changed; // registerSkinDeps indexes every humanoid.
   const auto &dirty = ctx_.dirtyTracker();
   for (const X3DNode *node : dirty.changedNodes()) {
     const unsigned flags = dirty.flags(node);
@@ -2243,6 +2263,11 @@ bool SceneExtractor::visibilityHintsChanged(const VisibilityInputs &inputs, Loca
 auto SceneExtractor::localXfOf(const X3DNode *n, LocalXfCache &cache) const -> const LocalXf & {
   auto it = cache.find(n);
   if (it != cache.end()) return it->second;
+  if (const auto *t = plainTransform(n)) {
+    // Keep typed recompositions in delta's local-matrix work count.
+    TransformSystem::localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
+    return cache.emplace(n, LocalXf{true, false, {0, 1, 0}, localMatrixOf(*t)}).first->second;
+  }
   LocalXf v;
   v.isXform = TransformSystem::isTransform(n);
   v.isBillboard = hasNodeKind(n, kKindBillboard);
@@ -2588,6 +2613,10 @@ void SceneExtractor::walkExternalGeometry(const X3DNode &shape, const X3DNode *g
 }
 
 bool SceneExtractor::zeroScale(const X3DNode *n) {
+  if (const auto *t = plainTransform(n)) {
+    const auto &s = t->getScale();
+    return s.x == 0 || s.y == 0 || s.z == 0;
+  }
   if (!TransformSystem::isTransform(n) || !geombounds::hasField(*n, "scale")) return false;
   const SFVec3f s = geombounds::getField<SFVec3f>(*n, "scale", SFVec3f{1.0f, 1.0f, 1.0f});
   return s.x == 0.0f || s.y == 0.0f || s.z == 0.0f;
@@ -2608,8 +2637,7 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
   for (const X3DNode *ancestor : path)
     if (ancestor == n) return; // n is its own ancestor: containment cycle.
   const auto &nodeType = typeid(*n);
-  const auto *transform = nodeType == typeid(x3d::nodes::Transform)
-      ? dynamic_cast<const x3d::nodes::Transform *>(n) : nullptr;
+  const auto *transform = plainTransform(n);
   const auto *shape = nodeType == typeid(x3d::nodes::Shape)
       ? dynamic_cast<const x3d::nodes::Shape *>(n) : nullptr;
   // X3D 4.0 visibility: a node with visible=FALSE (and its subtree) is not displayed.
@@ -2630,8 +2658,7 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
       shape->getGeometry()->nodeTypeName() == "Text";
   Mat4 local;
   const Mat4 here = transform
-      ? worldM * transformMatrix(transform->getTranslation(), transform->getRotation(),
-                                 scale, transform->getCenter(), transform->getScaleOrientation())
+      ? worldM * localMatrixOf(*transform)
       : shape && !mayUseScreenText ? worldM : placementFrame(n, worldM, path, local);
   path.push_back(n);
   if (const auto type = n->nodeTypeName();
