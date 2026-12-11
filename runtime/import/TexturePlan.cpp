@@ -2,6 +2,7 @@
 #include "TexturePlan.hpp"
 
 #include "PathConfine.hpp"
+#include "../io/ktx2/Ktx2Input.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -78,16 +79,6 @@ std::string sniffExtension(const std::vector<std::uint8_t> &b) {
   return "";
 }
 
-bool readFile(const fs::path &path, std::vector<std::uint8_t> &out) {
-  std::ifstream f(path, std::ios::binary | std::ios::ate);
-  if (!f) return false;
-  const std::streamoff size = f.tellg();
-  if (size < 0) return false;
-  out.resize(static_cast<std::size_t>(size));
-  f.seekg(0);
-  return size == 0 || static_cast<bool>(f.read(reinterpret_cast<char *>(out.data()), size));
-}
-
 bool writeFile(const fs::path &path, const std::vector<std::uint8_t> &bytes) {
   std::ofstream f(path, std::ios::binary | std::ios::trunc);
   if (!f) return false;
@@ -150,6 +141,11 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
   TexturePlan plan;
   TexturePlanReport local;
   TexturePlanReport &rep = report ? *report : local;
+#ifdef X3D_CPP_BUILD_KTX2
+  const bool decodeKtx2 = static_cast<bool>(opts.decoder);
+#else
+  constexpr bool decodeKtx2 = false;
+#endif
 
   std::vector<const TextureRef *> refs;
   for (const ImportMaterial &mat : scene.materials) collectRefs(mat.textures, refs);
@@ -194,8 +190,11 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
         continue;
       }
       const fs::path p = *confined;
-      if (!readFile(p, bytes)) {
-        rep.missing.push_back(*ref.externalPath);
+      const bool loaded = decodeKtx2 ? io::ktx2::readTextureFile(p, bytes)
+                                     : io::detail::readFile(p, bytes);
+      if (!loaded) {
+        if (decodeKtx2 && fs::is_regular_file(p, ec)) rep.failed.push_back(key + ": could not read texture");
+        else rep.missing.push_back(*ref.externalPath);
         continue;
       }
       sourcePath = p;
@@ -207,6 +206,10 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
         continue;
       }
       const EmbeddedTexture &emb = scene.embedded[static_cast<std::size_t>(idx)];
+      if (decodeKtx2 && emb.bytes.size() > io::ktx2::maxInputBytes && extract::isKtx2(emb.bytes)) {
+        rep.failed.push_back(key + ": KTX2 exceeds the input limit");
+        continue;
+      }
       bytes = emb.bytes;
       rawW = emb.width;
       rawH = emb.height;

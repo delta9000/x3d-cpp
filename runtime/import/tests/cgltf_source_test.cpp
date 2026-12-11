@@ -1,6 +1,9 @@
 // cgltf_source_test.cpp — the built-in glTF backend: the committed twobox.glb
 // and small .gltf files written by the tests (buffers as data: URIs).
 #include "AssetImport.hpp"
+#ifdef X3D_CPP_BUILD_KTX2
+#include "Ktx2TextureResolver.hpp"
+#endif
 #include "gltf/CgltfSource.hpp"
 #include "gltf/vendor/meshoptimizer/meshoptimizer.h"
 
@@ -399,6 +402,60 @@ TEST_CASE("cgltf: a joint index past int's range names no joint") {
   REQUIRE(s.meshes.size() == 1);
   REQUIRE(s.meshes[0].influences.size() == 3);
   for (const auto &vertex : s.meshes[0].influences) CHECK(vertex.empty());
+}
+
+TEST_CASE("cgltf: KHR_texture_basisu source selection and required extension") {
+  const fs::path image = fs::path(X3D_REPO_ROOT) / "runtime/io/tests/fixtures/texture/ktx2/Dot_C.ktx2";
+  std::ifstream f(image, std::ios::binary);
+  const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(f), {}};
+  REQUIRE_FALSE(bytes.empty());
+  bool required = false;
+  Buffer b;
+  std::string imageJson = R"({"uri":"data:image/ktx2;base64,)" + base64(bytes) + R"("})";
+  std::string extraView;
+  SUBCASE("optional, with PNG fallback") {}
+  SUBCASE("required, without fallback") { required = true; }
+  SUBCASE("image in a buffer view") {
+    b.bytes = bytes;
+    while (b.bytes.size() % 4) b.bytes.push_back(0);
+    extraView = R"(,{"buffer":0,"byteLength":)" + std::to_string(bytes.size()) + "}";
+    imageJson = R"({"bufferView":3,"mimeType":"image/ktx2"})";
+  }
+#ifdef X3D_CPP_BUILD_KTX2
+  bool corrupt = false;
+  SUBCASE("corrupt KTX2 is reported as a texture failure") {
+    corrupt = true;
+    imageJson = R"({"uri":"data:image/ktx2;base64,AQID"})";
+  }
+#endif
+  const std::string declarations = required ? R"(,"extensionsRequired":["KHR_texture_basisu"])" : "";
+  const std::string fallback = required ? "" : R"("source":0,)";
+  const auto path = write("texture-basisu.gltf", triangleGltf(b, R"(,"material":0)",
+      declarations + R"(,"extensionsUsed":["KHR_texture_basisu"],"images":[{"uri":"fallback.png"},)" +
+      imageJson + R"(],"textures":[{)" + fallback + R"("extensions":{"KHR_texture_basisu":{"source":1}}}],)"
+      R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}])", "", extraView));
+#ifdef X3D_CPP_BUILD_KTX2
+  imp::ImportOptions opts;
+  opts.outputPath = (fs::path(path).parent_path() / "out.x3d").string();
+  opts.decoder = x3d::runtime::io::ktx2::makeKtx2TextureResolver();
+  const auto imported = imp::importFile(path, opts);
+  REQUIRE(imported.scene.embedded.size() == 1);
+  CHECK(imported.scene.embedded.front().hintExt == "ktx2");
+  REQUIRE(imported.scene.materials.at(0).textures.baseColor);
+  CHECK(imported.scene.materials.at(0).textures.baseColor->embeddedIndex == 0);
+  CHECK(imported.report.textures.failed.size() == (corrupt ? 1 : 0));
+  CHECK(imported.report.textures.reencoded == (corrupt ? 0 : 1));
+#else
+  if (required) {
+    CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(path), doctest::Contains("KHR_texture_basisu"),
+                         std::runtime_error);
+  } else {
+    const auto scene = imp::CgltfSource{}.load(path);
+    REQUIRE(scene.materials.at(0).textures.baseColor);
+    CHECK(scene.materials.at(0).textures.baseColor->externalPath == "fallback.png");
+    CHECK(scene.embedded.empty());
+  }
+#endif
 }
 
 TEST_CASE("cgltf: KHR_texture_transform is baked into a texture coordinate set") {

@@ -19,6 +19,9 @@ endif()
 if(TARGET x3d_stb)
     target_link_libraries(x3d_cli PRIVATE x3d_stb)
     target_compile_definitions(x3d_cli PRIVATE X3D_IMPORT_HAVE_STB=1)
+elseif(TARGET x3d_ktx2)
+    target_link_libraries(x3d_cli PRIVATE x3d_ktx2)
+    target_compile_definitions(x3d_cli PRIVATE X3D_IMPORT_HAVE_KTX2=1)
 endif()
 # `x3d sim` drives the behavior runtime; link the ECMAScript backend so Script
 # nodes actually run when it is available (it lives behind X3D_CPP_BUILD_SCRIPT,

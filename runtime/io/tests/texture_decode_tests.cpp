@@ -1,4 +1,8 @@
 // Texture decoding, failure handling, and format routing; see ADR-0024.
+#ifdef X3D_CPP_BUILD_KTX2
+#include "Ktx2Input.hpp"
+#include "Ktx2TextureResolver.hpp"
+#endif
 #include "MultiFormatTextureResolver.hpp"
 #include "StbTextureResolver.hpp"
 #include "TextureResolver.hpp"
@@ -6,6 +10,7 @@
 #include "doctest/doctest.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <limits>
@@ -102,6 +107,7 @@ TEST_CASE("texture_swap_failed_parity") {
 }
 
 TEST_CASE("multiformat_sniff") {
+  CHECK(sniffImageFormat(readBytes(fx("ktx2/Dot_C.ktx2"))) == ImageFormat::Ktx2);
   CHECK((sniffImageFormat(readBytes(fx("rgba_gradient.png"))) ==
          ImageFormat::Png));
   CHECK((sniffImageFormat(readBytes(fx("rgb_checker.bmp"))) ==
@@ -699,3 +705,87 @@ TEST_CASE("texture_volume_vol") {
     CHECK((r(hugeTypePath).failed()));
   }
 }
+
+#ifdef X3D_CPP_BUILD_KTX2
+TEST_CASE("KTX2 level zero matches the Car Concept PNG textures") {
+  using namespace x3d::runtime::io::ktx2;
+  const auto route = makeMultiFormatTextureResolver({{ImageFormat::Ktx2, makeKtx2TextureResolver()}});
+  for (const char *name : {"Dot_C", "Hex_N", "Hex_N_raw"}) {
+    CAPTURE(name);
+    const bool etc1s = std::string(name) == "Dot_C";
+    const auto reference = makeStbTextureResolver()(fx(etc1s ? "ktx2/Dot_C.png" : "ktx2/Hex_N.png"));
+    REQUIRE(reference.ready());
+    const std::string path = fx("ktx2/") + std::string(name) + ".ktx2";
+    const auto result = route(path);
+    REQUIRE(result.ready());
+    REQUIRE(result.pixels->width == reference.pixels->width);
+    REQUIRE(result.pixels->height == reference.pixels->height);
+    REQUIRE(result.pixels->rgba.size() == reference.pixels->rgba.size());
+    REQUIRE(result.pixels->components == 3);
+    std::uint64_t totalError = 0;
+    int peakError = 0, alphaError = 0;
+    for (std::size_t i = 0; i < result.pixels->rgba.size(); ++i) {
+      const int error = std::abs(int(result.pixels->rgba[i]) - int(reference.pixels->rgba[i]));
+      if (i % 4 == 3) alphaError = std::max(alphaError, error);
+      else {
+        totalError += error;
+        peakError = std::max(peakError, error);
+      }
+    }
+    const double meanError = double(totalError) / (3 * result.pixels->width * result.pixels->height);
+    CHECK(alphaError == 0);
+    CHECK(meanError <= (etc1s ? 5.0 : 3.0));
+    CHECK(peakError <= (etc1s ? 64 : 32));
+    for (const auto &resolver : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+      const auto decoded = resolver(path);
+      REQUIRE(decoded.ready());
+      CHECK(decoded.pixels->rgba == result.pixels->rgba);
+    }
+  }
+  const auto raw = readBytes(fx("ktx2/Hex_N_raw.ktx2"));
+  // A complete, aligned KTX2 file can start anywhere in a host's buffer.
+  std::vector<std::uint8_t> storage{0};
+  storage.insert(storage.end(), raw.begin(), raw.end());
+  const auto subspan = decodeKtx2(std::span(storage).subspan(1));
+  REQUIRE(subspan.ready());
+  CHECK(subspan.pixels->rgba == makeKtx2TextureResolver()(fx("ktx2/Hex_N.ktx2")).pixels->rgba);
+}
+
+TEST_CASE("KTX2 file input limit applies before a mixed resolver reads the payload") {
+  using x3d::runtime::io::detail::readFile;
+  std::vector<std::uint8_t> bytes;
+  CHECK_FALSE(readFile(fx("ktx2/Dot_C.ktx2"), bytes, 32, kKtx2Magic));
+  CHECK(bytes.capacity() == 0);
+  CHECK(readFile(fx("ktx2/Dot_C.png"), bytes, 32, kKtx2Magic));
+  CHECK(bytes == readBytes(fx("ktx2/Dot_C.png")));
+}
+
+TEST_CASE("KTX2 rejects invalid dimensions, counts, ranges and compressed payloads") {
+  using x3d::runtime::io::ktx2::decodeKtx2;
+  auto bytes = readBytes(fx("ktx2/Hex_N.ktx2"));
+  REQUIRE(decodeKtx2(bytes).ready());
+  SUBCASE("width over the side cap") { put32(bytes, 20, 16385); }
+  SUBCASE("RGBA output over the byte budget") { put32(bytes, 20, 16384); put32(bytes, 24, 16384); }
+  SUBCASE("zero height") { put32(bytes, 24, 0); }
+  SUBCASE("non-2D") { put32(bytes, 28, 16); }
+  SUBCASE("array layers") { put32(bytes, 32, 0xffffffff); }
+  SUBCASE("cube faces") { put32(bytes, 36, 6); }
+  SUBCASE("excess levels") { put32(bytes, 40, 8); }
+  SUBCASE("large metadata") { put32(bytes, 60, 0xffffffff); }
+  SUBCASE("64-bit level offset") { put32(bytes, 84, 0xffffffff); }
+  SUBCASE("length past end") { put32(bytes, 88, 0xffffffff); }
+  SUBCASE("forged zstd output size") { put32(bytes, 96, 256u << 20); }
+  SUBCASE("discarded mip's zstd size") { put32(bytes, 96 + 24, 0xffffffff); }
+  SUBCASE("truncated zstd frame") { bytes.pop_back(); put32(bytes, 88, 1761); }
+  SUBCASE("truncated header") { bytes.resize(79); }
+  SUBCASE("ETC1S global data past end") {
+    bytes = readBytes(fx("ktx2/Dot_C.ktx2"));
+    put32(bytes, 76, 1);
+  }
+  SUBCASE("ETC1S slice past its mip") {
+    bytes = readBytes(fx("ktx2/Dot_C.ktx2"));
+    put32(bytes, 376 + 20 + 8, 0xffffffff);
+  }
+  CHECK(decodeKtx2(bytes).failed());
+}
+#endif

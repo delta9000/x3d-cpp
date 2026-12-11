@@ -323,6 +323,37 @@ if(X3D_CPP_BUILD_TESTS)
     add_test(NAME x3d_fileresolver_test COMMAND x3d_fileresolver_test)
 endif()
 
+# KTX2 support uses only the transcoder and the zstd decoder from the same release.
+option(X3D_CPP_BUILD_KTX2 "Build the Basis Universal KTX2 texture decoder" OFF)
+if(X3D_CPP_BUILD_KTX2)
+    include(FetchContent)
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
+    FetchContent_Declare(basis_universal
+        URL https://codeload.github.com/BinomialLLC/basis_universal/tar.gz/refs/tags/v2_50
+        URL_HASH SHA256=216e49e1f4213d4bfa4afaa07527e16bac28533dddd444197d3aa19230ac130c
+        SOURCE_SUBDIR x3d-populate-only)
+    FetchContent_MakeAvailable(basis_universal)
+    add_library(x3d_basisu STATIC
+        "${basis_universal_SOURCE_DIR}/transcoder/basisu_transcoder.cpp"
+        "${basis_universal_SOURCE_DIR}/zstd/zstddeclib.c")
+    target_compile_features(x3d_basisu PRIVATE cxx_std_17)
+    set_target_properties(x3d_basisu PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(x3d_basisu SYSTEM PUBLIC "${basis_universal_SOURCE_DIR}/transcoder")
+    if(MSVC)
+        target_compile_options(x3d_basisu PRIVATE /w)
+    else()
+        target_compile_options(x3d_basisu PRIVATE -w -fno-strict-aliasing)
+    endif()
+
+    add_library(x3d_ktx2 STATIC runtime/io/ktx2/Ktx2TextureResolver.cpp)
+    set_target_properties(x3d_ktx2 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(x3d_ktx2 PUBLIC x3d_cpp::headers PRIVATE x3d_basisu)
+    target_include_directories(x3d_ktx2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/ktx2")
+    target_compile_definitions(x3d_cpp_import PRIVATE X3D_CPP_BUILD_KTX2=1)
+endif()
+
 # Optional stb_image decoder (ADR-0024).
 option(X3D_CPP_BUILD_STB "Build stb_image TextureResolver decode backend (OFF default)" OFF)
 
@@ -367,6 +398,15 @@ if(X3D_CPP_BUILD_WUFFS)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_wuffs PRIVATE -w)  # vendored amalgamation.
     endif()
+endif()
+
+if(TARGET x3d_ktx2)
+    foreach(_decoder IN ITEMS x3d_stb x3d_wuffs)
+        if(TARGET ${_decoder})
+            target_link_libraries(${_decoder} PRIVATE x3d_ktx2)
+            target_compile_definitions(${_decoder} PRIVATE X3D_CPP_BUILD_KTX2=1)
+        endif()
+    endforeach()
 endif()
 
 # Optional stb_truetype glyph metrics (ADR-0025).
@@ -455,6 +495,10 @@ if(TARGET x3d_stb AND TARGET x3d_wuffs AND X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/texture_decode_tests.cpp")
     target_link_libraries(x3d_texture_tests PRIVATE
         x3d_stb x3d_wuffs x3d_doctest_main)
+    if(TARGET x3d_ktx2)
+        target_link_libraries(x3d_texture_tests PRIVATE x3d_ktx2)
+        target_compile_definitions(x3d_texture_tests PRIVATE X3D_CPP_BUILD_KTX2=1)
+    endif()
     target_include_directories(x3d_texture_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract")
