@@ -33,6 +33,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -79,7 +80,7 @@ std::shared_ptr<World> makeWorld(std::vector<std::string> types,
   w->vp = createX3DNode("Viewpoint");
   setF(w->vp, "position", std::any(SFVec3f{vpPos}));
   w->nav = createX3DNode("NavigationInfo");
-  dynamic_cast<NavigationInfo &>(*w->nav).setType(types);
+  dynamic_cast<NavigationInfo &>(*w->nav).setType(std::move(types));
 
   Scene scene;
   scene.addRootNode(w->shape);

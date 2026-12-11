@@ -47,6 +47,7 @@ TEST_CASE("cascade dynamic route: mid cascade addroute no crash") {
   // not fake pointers — lets EventGraph dereference every key safely for
   // §4.4.2.2 alias resolution.)
   std::vector<std::shared_ptr<Transform>> fillers;
+  fillers.reserve(64);
   for (int i = 0; i < 64; ++i) fillers.push_back(std::make_shared<Transform>());
 
   EventCascade cascade(graph);

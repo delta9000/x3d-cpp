@@ -94,6 +94,7 @@ public:
 
   void update(double, X3DExecutionContext &ctx) override {
     std::vector<X3DNode *> lods;
+    lods.reserve(geoLods_.size());
     for (const auto &[node, _] : geoLods_) lods.push_back(node);
     for (auto *node : lods)
       if (auto it = geoLods_.find(node); it != geoLods_.end())
@@ -152,6 +153,7 @@ public:
     const std::size_t oldRoutes = scene_.resolvedInlineRoutes.size();
     const std::size_t oldPeers = scene_.protoPeerNodes.size();
     std::vector<bool> routeBound;
+    routeBound.reserve(scene_.routes.size());
     for (const Route &r : scene_.routes)
       routeBound.push_back(!r.from.expired() && !r.to.expired());
 
