@@ -33,6 +33,31 @@ using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 using namespace x3d::core;
 
+TEST_CASE("RuntimeSession initial membership ends at attachment, before live snapshot edits") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Viewpoint DEF="View"/>
+    <Transform DEF="Frame" translation="2 0 0"><Shape><Box DEF="Leaf"/></Shape></Transform>
+    <ScreenGroup DEF="Screen"/>
+    </Scene></X3D>)");
+  auto session = RuntimeSession::create(std::move(doc));
+  auto &scene = session->scene();
+  auto &ctx = session->context();
+  const auto frame = std::dynamic_pointer_cast<x3d::nodes::Transform>(scene.resolve("Frame"));
+  REQUIRE(frame);
+  CHECK(scene.normalizedUnitFields.contains(frame, "translation"));
+  CHECK(ctx.boundViewpoint() == scene.resolve("View").get());
+  CHECK(ctx.layerIndex().contains(scene.resolve("Leaf").get()));
+  CHECK(ctx.layerIndex().hasScreenNodes());
+  CHECK(ctx.worldBounds(frame.get()).min.x == 1);
+
+  frame->setTranslation({7, 0, 0});
+  scene.addRootNode(std::make_shared<x3d::nodes::DirectionalLight>());
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  CHECK(session->extractor().item(snapshot.added.front()).worldTransform.m[12] == 7);
+  CHECK(session->extractor().snapshotLights().size() == 1);
+}
+
 TEST_CASE("RuntimeSession uses the declared edition for programmatically authored HAnim") {
   auto human = std::make_shared<x3d::nodes::HAnimHumanoid>();
   auto joint = std::make_shared<x3d::nodes::HAnimJoint>();

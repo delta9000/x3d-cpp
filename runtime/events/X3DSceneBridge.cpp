@@ -330,6 +330,18 @@ SceneNodeListScope::SceneNodeListScope(const Scene &scene, const X3DExecutionCon
   activeNodeList = this;
 }
 
+SceneNodeListScope::SceneNodeListScope(const Scene &scene, const X3DExecutionContext &ctx,
+                                       std::vector<X3DNode *> initial)
+    : SceneNodeListScope(scene, ctx) {
+  if (initial.empty()) return;
+  nodes_ = std::move(initial);
+  for (auto *node : nodes_) kinds_ |= nodeKind(node);
+  revision_ = ctx.sceneTopologyRevision();
+  roots_ = scene.rootNodes.size();
+  peers_ = scene.protoPeerNodes.size();
+  valid_ = true;
+}
+
 SceneNodeListScope::~SceneNodeListScope() { activeNodeList = previous_; }
 
 const std::vector<X3DNode *> *SceneNodeListScope::nodes(const Scene &scene,
@@ -671,6 +683,14 @@ BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
   normalizeBridgeUnits(scene);
   indexProtoInterfaces(scene);
   return buildRoutes(scene, *this);
+}
+
+BridgeResult X3DExecutionContext::bridgeInitialTree(Scene &scene) {
+  // Membership already recorded the authored unit marks. Only ROUTEs
+  // change here, so the layer index still describes the new revision.
+  auto result = buildRoutes(scene, *this);
+  layersTopology_ = sceneTopologyRevision_;
+  return result;
 }
 
 std::vector<X3DNode *> resolvePointingSensors(const PickResult &pick) {

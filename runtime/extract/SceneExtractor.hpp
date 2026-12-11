@@ -336,7 +336,7 @@ private:
 public:
 
   // Dense-id accessors (the consumer keys arrays on RenderItemId).
-  const RenderItem &item(RenderItemId id) const { return items_.at(id); }
+  const RenderItem &item(RenderItemId id) const;
   // Allocated dense slots, including dormant removed items; consume deltas to
   // track the live set. Initially empty placements allocate no slot.
   std::size_t itemCount() const { return items_.size(); }
@@ -863,6 +863,7 @@ private:
   // (= worldM, the matrix in effect above n) is cached per interior path-node so
   // a later DirtyChildren subtree re-walk can resume correctly.
   struct SnapshotMemo;
+  struct PrimitiveShape;
   void walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
             RenderDelta &delta, ExternalGeometryAnswers &externalAnswers,
             SnapshotMemo *memo = nullptr);
@@ -872,7 +873,7 @@ private:
   RenderItemId internPath(const PathKey &path);
   void emit(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
             const X3DNode *geom, MeshRef mesh, RenderDelta &delta,
-            SnapshotMemo *memo = nullptr);
+            SnapshotMemo *memo = nullptr, const PrimitiveShape *primitive = nullptr);
 
   // The resolved VolumeDesc of a volume data placement, else null.
   std::shared_ptr<const VolumeDesc> volumeFor(const X3DNode &n);
@@ -980,6 +981,9 @@ private:
     MeshRef mesh = emptyMeshRef();
     bool recognized = false; // Cached alongside the mesh.
     bool pendingGlyphs = false;
+    // Equal primitives use one immutable source inside the extractor.
+    // All USEs of a duplicate share one distinct host allocation on demand.
+    std::shared_ptr<MeshRef> publication{};
   };
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a
@@ -1123,7 +1127,12 @@ private:
   std::string baseUrl_;
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
-  std::vector<RenderItem> items_; // dense, indexed by RenderItemId.
+  struct StoredItem : RenderItem {
+    std::shared_ptr<MeshRef> publication;
+  };
+  // item() can complete a pending copy without touching paths or versions.
+  mutable std::vector<StoredItem> items_; // dense, indexed by RenderItemId.
+  bool setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh);
   std::unordered_set<RenderItemId> liveIds_;
   // Hash buckets only. A candidate's full path lives in items_[id] and
   // must compare equal, including for different USEs of the same node.

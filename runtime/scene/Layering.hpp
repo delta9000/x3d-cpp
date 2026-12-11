@@ -105,6 +105,18 @@ inline const X3DNode *activeLayer(const X3DNode *set) {
 // topology change (the execution context does this lazily).
 class LayerIndex {
 public:
+  // A complete preorder with no LayerSet needs no second containment walk.
+  void buildLayerZero(const std::vector<X3DNode *> &nodes) {
+    layerSet_ = nullptr;
+    screenNodes_ = false;
+    layerOf_.clear();
+    layerOf_.reserve(nodes.size());
+    for (const auto *node : nodes) {
+      layerOf_.emplace(node, nullptr);
+      noteScreenNode(node);
+    }
+  }
+
   template <class Roots> void build(const Roots &roots, const ProtoPeersByPrimary &peers = {},
                                    const Scene::InlineScenes &inlines = {}) {
     layerOf_.clear();
@@ -142,14 +154,18 @@ public:
   }
 
 private:
+  void noteScreenNode(const X3DNode *n) {
+    if (screenNodes_) return;
+    const auto type = n->nodeTypeName();
+    screenNodes_ = type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
+                   type == "ScreenFontStyle";
+  }
+
   void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth,
             const ProtoPeersByPrimary &peers, const Scene::InlineScenes &inlines) {
     if (!n || depth >= kMaxNestingDepth) return;
     if (!layerOf_.emplace(n, layer).second) return;
-    const auto type = n->nodeTypeName();
-    if (type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
-        type == "ScreenFontStyle")
-      screenNodes_ = true;
+    noteScreenNode(n);
     forEachSceneChild(inlines, *n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
       walk(c.get(), layer, depth + 1, peers, inlines);
     });
