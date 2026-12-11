@@ -14,6 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace x3d::codec {
@@ -77,47 +78,54 @@ bool isMF(X3DFieldType type) {
   }
 }
 
-std::string fmtFloat(float v) {
-  if (v == 0.0f && std::signbit(v)) return "-0"; // keep the sign bit
-  if (std::fabs(v) < 1e15f && v == static_cast<long long>(v)) {
-    return std::to_string(static_cast<long long>(v));
-  }
-  // Shortest round-trip form (to_chars general): emits the fewest digits that
-  // parse back bit-identical, so an authored "0.9" serializes as "0.9", not
-  // the precision(9) "0.899999976". Locale-free by definition ('.' always).
-  // Same approach as canonFmtFloat in CanonicalXmlWriter (which is pinned
-  // separately and intentionally not shared — X3DC14N owns its own contract).
-  std::array<char, 32> buf;
-  auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), v,
-                                 std::chars_format::general);
-  if (ec == std::errc())
-    return std::string(buf.data(), ptr);
-  // Unreachable with a 32-byte buffer; keep the old path as a safe fallback.
-  std::ostringstream os;
-  os.imbue(std::locale::classic());
-  os.precision(9);
-  os << v;
-  return os.str();
-}
-
-std::string fmtDouble(double v) {
-  if (v == 0.0 && std::signbit(v)) return "-0";
-  if (std::fabs(v) < 1e15 && v == static_cast<long long>(v)) {
-    return std::to_string(static_cast<long long>(v));
-  }
-  std::array<char, 32> buf;
-  auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), v,
-                                 std::chars_format::general);
-  if (ec == std::errc())
-    return std::string(buf.data(), ptr);
-  std::ostringstream os;
-  os.imbue(std::locale::classic());
-  os.precision(17);
-  os << v;
-  return os.str();
-}
-
 namespace {
+
+template <typename T>
+  requires std::is_integral_v<T>
+void appendNumber(std::string &out, T value) {
+  char buffer[32];
+  const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+  out.append(buffer, result.ptr - buffer);
+}
+
+template <typename T>
+  requires std::is_floating_point_v<T>
+void appendNumber(std::string &out, T value) {
+  if (value == 0 && std::signbit(value)) {
+    out += "-0";
+    return;
+  }
+  if (std::fabs(value) < T(1e15) && value == static_cast<long long>(value)) {
+    appendNumber(out, static_cast<long long>(value));
+    return;
+  }
+  // Use the shortest round-trip spelling with a locale-independent point.
+  char buffer[32];
+  const auto [end, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value,
+                                       std::chars_format::general);
+  if (ec == std::errc()) {
+    out.append(buffer, end - buffer);
+    return;
+  }
+  std::ostringstream os;
+  os.imbue(std::locale::classic());
+  os.precision(std::numeric_limits<T>::max_digits10);
+  os << value;
+  out += std::move(os).str();
+}
+
+template <typename T, typename... Rest>
+void appendTuple(std::string &out, T first, Rest... rest) {
+  appendNumber(out, first);
+  ((out += ' ', appendNumber(out, rest)), ...);
+}
+
+template <typename... T>
+std::string formatTuple(T... values) {
+  std::string out;
+  appendTuple(out, values...);
+  return out;
+}
 
 template <typename T>
 void appendRoundedNumber(std::string &out, std::string_view text, int digits) {
@@ -155,6 +163,10 @@ void appendRoundedNumber(std::string &out, std::string_view text, int digits) {
 }
 
 } // namespace
+
+std::string fmtFloat(float v) { return formatTuple(v); }
+
+std::string fmtDouble(double v) { return formatTuple(v); }
 
 std::string fmtBool(bool b) { return b ? "true" : "false"; }
 
@@ -412,48 +424,43 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     return std::any_cast<std::string>(v);
   case X3DFieldType::SFColor: {
     auto c = std::any_cast<SFColor>(v);
-    return fmtFloat(c.r) + " " + fmtFloat(c.g) + " " + fmtFloat(c.b);
+    return formatTuple(c.r, c.g, c.b);
   }
   case X3DFieldType::SFColorRGBA: {
     auto c = std::any_cast<SFColorRGBA>(v);
-    return fmtFloat(c.r) + " " + fmtFloat(c.g) + " " + fmtFloat(c.b) + " " +
-           fmtFloat(c.a);
+    return formatTuple(c.r, c.g, c.b, c.a);
   }
   case X3DFieldType::SFVec2f: {
     auto p = std::any_cast<SFVec2f>(v);
-    return fmtFloat(p.x) + " " + fmtFloat(p.y);
+    return formatTuple(p.x, p.y);
   }
   case X3DFieldType::SFVec2d: {
     auto p = std::any_cast<SFVec2d>(v);
-    return fmtDouble(p.x) + " " + fmtDouble(p.y);
+    return formatTuple(p.x, p.y);
   }
   case X3DFieldType::SFVec3f: {
     auto p = std::any_cast<SFVec3f>(v);
-    return fmtFloat(p.x) + " " + fmtFloat(p.y) + " " + fmtFloat(p.z);
+    return formatTuple(p.x, p.y, p.z);
   }
   case X3DFieldType::SFVec3d: {
     auto p = std::any_cast<SFVec3d>(v);
-    return fmtDouble(p.x) + " " + fmtDouble(p.y) + " " + fmtDouble(p.z);
+    return formatTuple(p.x, p.y, p.z);
   }
   case X3DFieldType::SFVec4f: {
     auto p = std::any_cast<SFVec4f>(v);
-    return fmtFloat(p.x) + " " + fmtFloat(p.y) + " " + fmtFloat(p.z) + " " +
-           fmtFloat(p.w);
+    return formatTuple(p.x, p.y, p.z, p.w);
   }
   case X3DFieldType::SFVec4d: {
     auto p = std::any_cast<SFVec4d>(v);
-    return fmtDouble(p.x) + " " + fmtDouble(p.y) + " " + fmtDouble(p.z) + " " +
-           fmtDouble(p.w);
+    return formatTuple(p.x, p.y, p.z, p.w);
   }
   case X3DFieldType::SFQuaternion: {
     auto p = std::any_cast<SFQuaternion>(v);
-    return fmtDouble(p.x) + " " + fmtDouble(p.y) + " " + fmtDouble(p.z) + " " +
-           fmtDouble(p.w);
+    return formatTuple(p.x, p.y, p.z, p.w);
   }
   case X3DFieldType::SFRotation: {
     auto r = std::any_cast<SFRotation>(v);
-    return fmtFloat(r.x) + " " + fmtFloat(r.y) + " " + fmtFloat(r.z) + " " +
-           fmtFloat(r.angle);
+    return formatTuple(r.x, r.y, r.z, r.angle);
   }
   case X3DFieldType::MFBool: {
     const auto &vec = std::any_cast<std::vector<bool>>(v);
@@ -461,17 +468,18 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtBool(vec[i]);
+      out += vec[i] ? "true" : "false";
     }
     return out;
   }
   case X3DFieldType::MFInt32: {
     const auto &vec = std::any_cast<std::vector<int>>(v);
     std::string out;
+    if (!vec.empty()) out.reserve(2 * vec.size() - 1);
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += std::to_string(vec[i]);
+      appendNumber(out, vec[i]);
     }
     return out;
   }
@@ -481,7 +489,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i]);
+      appendNumber(out, vec[i]);
     }
     return out;
   }
@@ -492,7 +500,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtDouble(vec[i]);
+      appendNumber(out, vec[i]);
     }
     return out;
   }
@@ -504,8 +512,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i].r) + " " + fmtFloat(vec[i].g) + " " +
-             fmtFloat(vec[i].b);
+      appendTuple(out, vec[i].r, vec[i].g, vec[i].b);
     }
     return out;
   }
@@ -515,8 +522,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i].r) + " " + fmtFloat(vec[i].g) + " " +
-             fmtFloat(vec[i].b) + " " + fmtFloat(vec[i].a);
+      appendTuple(out, vec[i].r, vec[i].g, vec[i].b, vec[i].a);
     }
     return out;
   }
@@ -526,18 +532,18 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i].x) + " " + fmtFloat(vec[i].y);
+      appendTuple(out, vec[i].x, vec[i].y);
     }
     return out;
   }
   case X3DFieldType::MFVec3f: {
     const auto &vec = std::any_cast<std::vector<SFVec3f>>(v);
     std::string out;
+    if (!vec.empty()) out.reserve(6 * vec.size() - 1);
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i].x) + " " + fmtFloat(vec[i].y) + " " +
-             fmtFloat(vec[i].z);
+      appendTuple(out, vec[i].x, vec[i].y, vec[i].z);
     }
     return out;
   }
@@ -547,7 +553,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtDouble(vec[i].x) + " " + fmtDouble(vec[i].y);
+      appendTuple(out, vec[i].x, vec[i].y);
     }
     return out;
   }
@@ -557,8 +563,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtDouble(vec[i].x) + " " + fmtDouble(vec[i].y) + " " +
-             fmtDouble(vec[i].z);
+      appendTuple(out, vec[i].x, vec[i].y, vec[i].z);
     }
     return out;
   }
@@ -568,8 +573,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i].x) + " " + fmtFloat(vec[i].y) + " " +
-             fmtFloat(vec[i].z) + " " + fmtFloat(vec[i].w);
+      appendTuple(out, vec[i].x, vec[i].y, vec[i].z, vec[i].w);
     }
     return out;
   }
@@ -579,8 +583,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtDouble(vec[i].x) + " " + fmtDouble(vec[i].y) + " " +
-             fmtDouble(vec[i].z) + " " + fmtDouble(vec[i].w);
+      appendTuple(out, vec[i].x, vec[i].y, vec[i].z, vec[i].w);
     }
     return out;
   }
@@ -590,8 +593,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtDouble(vec[i].x) + " " + fmtDouble(vec[i].y) + " " +
-             fmtDouble(vec[i].z) + " " + fmtDouble(vec[i].w);
+      appendTuple(out, vec[i].x, vec[i].y, vec[i].z, vec[i].w);
     }
     return out;
   }
@@ -601,8 +603,7 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
         out += ' ';
-      out += fmtFloat(vec[i].x) + " " + fmtFloat(vec[i].y) + " " +
-             fmtFloat(vec[i].z) + " " + fmtFloat(vec[i].angle);
+      appendTuple(out, vec[i].x, vec[i].y, vec[i].z, vec[i].angle);
     }
     return out;
   }
