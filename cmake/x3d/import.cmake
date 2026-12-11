@@ -94,6 +94,10 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_compile_definitions(x3d_import_tests PRIVATE
         "X3D_IMPORT_FIXTURES=\"${_x3d_import_fixtures}\""
         "X3D_REPO_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+    if(TARGET x3d_ktx2)
+        target_link_libraries(x3d_import_tests PRIVATE x3d_ktx2)
+        target_compile_definitions(x3d_import_tests PRIVATE X3D_CPP_BUILD_KTX2=1)
+    endif()
     if(TARGET x3d_stb)
         target_link_libraries(x3d_import_tests PRIVATE x3d_stb)
         target_compile_definitions(x3d_import_tests PRIVATE X3D_IMPORT_HAVE_STB=1)

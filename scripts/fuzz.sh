@@ -4,6 +4,7 @@
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
 # SECONDS defaults to 60; HARNESS defaults to parse script decode x3drc.
+# Select ktx2 to enable the optional Basis Universal decoder.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -14,7 +15,11 @@ shift || true
 harnesses=("$@")
 [ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode x3drc)
 
-cmake --preset fuzz >/dev/null
+configure_args=()
+for h in "${harnesses[@]}"; do
+  if [ "$h" = ktx2 ]; then configure_args+=(-DX3D_CPP_BUILD_KTX2=ON); fi
+done
+cmake --preset fuzz "${configure_args[@]}" >/dev/null
 targets=()
 for h in "${harnesses[@]}"; do targets+=("x3d_${h}_fuzz"); done
 cmake --build --preset fuzz --target "${targets[@]}"
@@ -34,6 +39,8 @@ seed() { # name
       { printf '\x05'; cat runtime/import/tests/fixtures/twobox.glb; } > "$dir/glb"
       { printf '\x07'; cat runtime/import/tests/fixtures/mixed-order.bvh; } > "$dir/bvh"
       printf '\x01NRRD0004\ntype: uint8\ndimension: 3\nsizes: 2 2 2\nencoding: raw\n\n\x00\x40\x80\xff\x10\x20\x30\x40' > "$dir/nrrd" ;;
+    ktx2)
+      cp runtime/io/tests/fixtures/texture/ktx2/*.ktx2 "$dir"/ ;;
     x3drc)
       cp adapters/x3drc/tests/fuzz_corpus/* "$dir"/ ;;
   esac

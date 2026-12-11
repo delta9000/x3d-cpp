@@ -22,6 +22,9 @@
 #endif
 
 #include "CgltfSource.hpp"
+#ifdef X3D_CPP_BUILD_KTX2
+#include "../../io/ktx2/Ktx2Input.hpp"
+#endif
 #include "JsonLite.hpp"
 #include "vendor/meshoptimizer/meshoptimizer.h"
 #include "x3d/core/X3Denums.hpp"
@@ -119,6 +122,9 @@ std::vector<float> floats(const cgltf_accessor *a) {
 /// is refused, as the glTF specification asks.
 bool supportedRequired(const std::string &ext) {
   static const std::set<std::string> kSupported = {
+#ifdef X3D_CPP_BUILD_KTX2
+      "KHR_texture_basisu",
+#endif
       "KHR_lights_punctual",       "KHR_materials_unlit",
       "KHR_texture_transform",     "KHR_materials_emissive_strength",
       "KHR_mesh_quantization",     "KHR_animation_pointer",
@@ -341,7 +347,7 @@ bool meshoptAccessorInBounds(const cgltf_accessor &a) {
 /// Base64 decode for data: URIs (RFC 4648 §4, and the §5 URL-safe alphabet).
 /// Whitespace is skipped; any other character outside the alphabet, data after
 /// the '=' padding, or a dangling 6-bit group fails with an empty result.
-std::vector<std::uint8_t> b64decode(const char *s) {
+std::vector<std::uint8_t> b64decode(const char *s, std::size_t maxBytes) {
   auto digit = [](char c) -> int {
     if (c >= 'A' && c <= 'Z') return c - 'A';
     if (c >= 'a' && c <= 'z') return c - 'a' + 26;
@@ -367,6 +373,7 @@ std::vector<std::uint8_t> b64decode(const char *s) {
     ++groups;
     if (bits >= 8) {
       bits -= 8;
+      if (out.size() == maxBytes) throw std::runtime_error("glTF image exceeds the input limit");
       out.push_back(static_cast<std::uint8_t>((val >> bits) & 0xFF));
     }
   }
@@ -468,21 +475,30 @@ private:
     std::string ext;
     const std::string mime = str(img->mime_type);
     if (img->uri && std::strncmp(img->uri, "data:", 5) == 0) {
-      const std::string uri = img->uri;
+      const std::string_view uri = img->uri;
       if (const auto comma = uri.find(','); comma != std::string::npos) {
         if (uri.find(";base64") < comma) {
-          bytes = b64decode(uri.c_str() + comma + 1);
+          auto limit = std::numeric_limits<std::size_t>::max();
+#ifdef X3D_CPP_BUILD_KTX2
+          if (uri.starts_with("data:image/ktx2;")) limit = io::ktx2::maxInputBytes;
+#endif
+          bytes = b64decode(uri.data() + comma + 1, limit);
           if (bytes.empty())
             s_.warnings.push_back("glTF image " + std::to_string(indexOf(d_->images, img)) +
                                   ": data URI is not valid base64; image dropped");
         }
-        const std::string head = uri.substr(5, comma - 5);
+        const auto head = uri.substr(5, comma - 5);
         ext = head.find("jpeg") != std::string::npos ? "jpg"
               : head.find("png") != std::string::npos ? "png"
-              : head.find("webp") != std::string::npos ? "webp" : "";
+              : head.find("webp") != std::string::npos ? "webp"
+              : head.find("ktx2") != std::string::npos ? "ktx2" : "";
       }
     } else if (img->buffer_view && img->buffer_view->buffer && img->buffer_view->buffer->data) {
       const cgltf_buffer_view *bv = img->buffer_view;
+#ifdef X3D_CPP_BUILD_KTX2
+      if (mime == "image/ktx2" && bv->size > io::ktx2::maxInputBytes)
+        throw std::runtime_error("glTF KTX2 buffer view exceeds the input limit");
+#endif
       const auto *base = static_cast<const std::uint8_t *>(bv->buffer->data) + bv->offset;
       bytes.assign(base, base + bv->size);
       ext = mime.find("jpeg") != std::string::npos ? "jpg"
@@ -506,7 +522,10 @@ private:
   std::optional<TextureRef> textureRef(const cgltf_texture_view &view, std::size_t materialIndex) {
     const cgltf_texture *t = view.texture;
     if (!t) return std::nullopt;
-    const cgltf_image *img = t->image ? t->image : t->basisu_image;
+    const cgltf_image *img = t->image;
+#ifdef X3D_CPP_BUILD_KTX2
+    if (t->has_basisu) img = t->basisu_image;
+#endif
     if (!img) {
       s_.warnings.push_back("glTF texture " + std::to_string(indexOf(d_->textures, t)) +
                             " has no image this backend reads");

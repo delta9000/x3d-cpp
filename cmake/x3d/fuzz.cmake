@@ -3,6 +3,7 @@
 #   x3d_parse_fuzz   parseDocument over every encoding
 #   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
 #   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH importers
+#   x3d_ktx2_fuzz    KTX2 texture decoding (needs the Basis Universal backend)
 #   x3d_x3drc_fuzz   X3DRC request handling over a loopback channel (needs X3DRC)
 #
 # Expected exceptions are caught in each harness; sanitizer reports and crashes
@@ -24,6 +25,11 @@ if(X3D_CPP_FUZZ)
         target_link_libraries(x3d_script_fuzz PRIVATE x3d_cpp::sdk x3d_ecmascript_backend)
         target_include_directories(x3d_script_fuzz PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
+    endif()
+
+    if(TARGET x3d_ktx2)
+        x3d_add_fuzzer(x3d_ktx2_fuzz runtime/io/tests/ktx2_fuzz.cpp)
+        target_link_libraries(x3d_ktx2_fuzz PRIVATE x3d_ktx2)
     endif()
 
     x3d_add_fuzzer(x3d_decode_fuzz runtime/io/tests/decode_fuzz.cpp)

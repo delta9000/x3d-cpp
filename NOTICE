@@ -48,6 +48,14 @@ LayerSet HUD test scene (layers.x3d, github.com/coderextreme/layers), shared on
 the x3d-public mailing list in October 2026. Apache-2.0; used unmodified as a
 Layering test input.
 
+Car Concept texture fixtures in runtime/io/tests/fixtures/texture/ktx2/:
+Dot_C and Hex_N by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH.
+Creative Commons Attribution 4.0 International (CC BY 4.0), reproduced in
+runtime/io/tests/fixtures/texture/ktx2/LICENSE.txt.
+Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/CarConcept
+Hex_N_raw.ktx2 contains the original level-zero UASTC blocks with Zstandard
+compression removed. The other four images are unchanged.
+
 ===============================================================================
 2. Vendored libraries
 ===============================================================================
@@ -96,6 +104,13 @@ Layering test input.
 Each is pulled in only when its build flag is enabled; attribution applies to
 binaries you distribute that link it.
 
+  Basis Universal   github.com/BinomialLLC/basis_universal   Apache-2.0   (-DX3D_CPP_BUILD_KTX2=ON)
+                    (v2_50 transcoder, © 2016–2026 Binomial LLC. Basis Universal
+                     is a trademark of Binomial LLC. See LICENSE and NOTICE in
+                     the fetched release.)
+  Zstandard         zstd/ in the same Basis Universal release  BSD-3-Clause
+                    (v1.5.7 decompressor, © Meta Platforms, Inc. and affiliates.
+                     See zstd/LICENSE in the fetched release.)
   Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON;
                                                                          installs libJolt.a with
                                                                          x3d_cpp::physics_jolt)

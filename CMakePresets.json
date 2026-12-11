@@ -24,6 +24,7 @@
       "cacheVariables": {
         "X3D_CPP_BUILD_STB": "ON",
         "X3D_CPP_BUILD_WUFFS": "ON",
+        "X3D_CPP_BUILD_KTX2": "ON",
         "X3D_CPP_BUILD_STBTT": "ON",
         "X3D_CPP_BUILD_CURL": "ON",
         "X3D_CPP_BUILD_QUICKJS": "ON",

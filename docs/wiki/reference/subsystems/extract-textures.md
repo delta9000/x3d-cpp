@@ -2,7 +2,7 @@
 title: Texture, material and light extraction
 summary: Texture descriptor extraction, material system, light extraction, and the asset-resolver seam used by rendering consumers.
 tags: [subsystem, extract, textures, materials, lights, asset-resolver]
-updated: 2026-12-07
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -432,7 +432,7 @@ everywhere, alpha when any A is below 255).
 
 ### Seam points
 
-- `TextureResolver` seam — the consumer (or an adapter around stb_image/libpng) supplies a `TextureResolver` and calls `resolveTextureRefs()` after `materialOf()`; the SDK provides the stub `makeNullTextureResolver()` (always-failed, white-fallback rendering).
+- `TextureResolver` seam — the consumer supplies a `TextureResolver` (for example the [stb, Wuffs or KTX2 decoder](system-texture-decode.md)) and calls `resolveTextureRefs()` after `materialOf()`; the SDK provides the stub `makeNullTextureResolver()` (always-failed, white-fallback rendering).
 - `AssetResolver` seam — one callback for both render-time URL bytes and parse-time Inline/EXTERNPROTO bytes. `AssetKind` lets one resolver branch by intent and pick the appropriate async/sync policy.
 - `geombounds` reflection helpers — all field reads in `MaterialSystem`, `TextureExtract`, and `LightSystem` go through `geombounds::getField` / `geombounds::getNode` / `geombounds::hasField` so no generated node type is directly named; the subsystem stays valid across regeneration.
 - `SceneExtractor` integration — `SceneExtractor.hpp` includes `MaterialSystem.hpp` and `LightSystem.hpp`. It calls `materialOf(appearance)` for each Shape's Appearance, calls `LightSystem::collect(scene)` on full snapshots and deltas with active or changed lights, and calls `TextureExtract` helpers (via `textureTransformsForGeometry` + `applyTextureTransformsToMesh()` + `enrichTextureRefs()`) on extracted mesh data. `SceneExtractor` is the only caller in the production path; the free functions are also exercised directly by tests.
