@@ -4,6 +4,10 @@
 // scripts/scene_suite.py writes the scenario and checks the result.
 //
 // usage: x3d_scene_run <scene> <scenario>
+//        x3d_scene_run --batch
+// Batch input is one path pair per line. Double-quote paths containing spaces,
+// and escape double quotes and backslashes within quoted paths with a backslash.
+// Each output line is JSON with either a "result" or a "status" and "error".
 //
 // Scenario lines (blank lines and #-comments are skipped):
 //   fps F                      ticks per second (default 30)
@@ -49,13 +53,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sdk = x3d::sdk;
@@ -84,17 +91,17 @@ struct Scenario {
   std::vector<Action> actions;
 };
 
+struct ScenarioError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 [[noreturn]] void scenarioError(int line, const std::string &what) {
-  std::cerr << "error: scenario line " << line << ": " << what << "\n";
-  std::exit(1);
+  throw ScenarioError("error: scenario line " + std::to_string(line) + ": " + what);
 }
 
 Scenario readScenario(const std::string &path) {
   std::ifstream in(path);
-  if (!in) {
-    std::cerr << "error: cannot read scenario: " << path << "\n";
-    std::exit(1);
-  }
+  if (!in) throw ScenarioError("error: cannot read scenario: " + path);
   Scenario sc;
   std::string text;
   for (int line = 1; std::getline(in, text); ++line) {
@@ -153,16 +160,16 @@ Scenario readScenario(const std::string &path) {
       } else {
         scenarioError(line, "unknown directive '" + verb + "'");
       }
+    } catch (const ScenarioError &) {
+      throw;
     } catch (const std::exception &e) {
       scenarioError(line, e.what());
     }
   }
   // Every tick time t0 + k/fps must be finite, so the trace stays valid JSON.
   const double last = sc.t0 + static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
-  if (!std::isfinite(last)) {
-    std::cerr << "error: scenario: the last tick time is not finite\n";
-    std::exit(1);
-  }
+  if (!std::isfinite(last))
+    throw ScenarioError("error: scenario: the last tick time is not finite");
   std::stable_sort(sc.actions.begin(), sc.actions.end(),
                    [](const Action &a, const Action &b) { return a.t < b.t; });
   return sc;
@@ -667,14 +674,9 @@ std::vector<float> numbers(const Action &a, std::size_t count) {
   return out;
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
-  if (argc != 3) {
-    std::cerr << "usage: x3d_scene_run <scene> <scenario>\n";
-    return 1;
-  }
-  const Scenario sc = readScenario(argv[2]);
+int runScene(const std::string &scenePath, const std::string &scenarioPath,
+             std::string &out, std::ostream &errors) {
+  const Scenario sc = readScenario(scenarioPath);
 
   std::shared_ptr<x3d::runtime::SoundSystem> sound;
   std::unique_ptr<sdk::RuntimeSession> session;
@@ -687,7 +689,6 @@ int main(int argc, char **argv) {
     options.interaction.navigation = sc.navigation;
     // Deferred Inline loads and LoadSensor read local files beside the scene.
     {
-      const std::string scenePath = argv[1];
       const auto slash = scenePath.find_last_of('/');
       options.baseUrl = slash == std::string::npos ? "." : scenePath.substr(0, slash);
       options.inlineResolver = x3d::codec::localFileInlineResolver;
@@ -725,7 +726,7 @@ int main(int argc, char **argv) {
       if (sc.audioVoices) sound->setMaxVoices(*sc.audioVoices);
       options.systems.push_back(sound);
     }
-    session = sdk::RuntimeSession::create(x3d::codec::parseFile(argv[1]),
+    session = sdk::RuntimeSession::create(x3d::codec::parseFile(scenePath),
                                           std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
     scriptEngine = true;
@@ -738,7 +739,7 @@ int main(int argc, char **argv) {
     physics = true;
 #endif
   } catch (const std::exception &e) {
-    std::cerr << "error: cannot load '" << argv[1] << "': " << e.what() << "\n";
+    errors << "error: cannot load '" << scenePath << "': " << e.what() << "\n";
     return 2;
   }
 
@@ -753,7 +754,7 @@ int main(int argc, char **argv) {
   for (const auto &spec : sc.watch) {
     const std::string node = spec.substr(0, spec.find('.'));
     if (!tracer.nodeNamed(node)) {
-      std::cerr << "error: watch names no node: " << spec << "\n";
+      errors << "error: watch names no node: " << spec << "\n";
       return 1;
     }
   }
@@ -887,7 +888,7 @@ int main(int argc, char **argv) {
     }
   };
 
-  std::string out = "{\n";
+  out = "{\n";
   out += std::string("  \"scriptEngine\": ") + (scriptEngine ? "true" : "false");
   out += ", \"scripts\": " + std::to_string(scripts);
   out += std::string(", \"physics\": ") + (physics ? "true" : "false") + ",\n";
@@ -992,14 +993,62 @@ int main(int argc, char **argv) {
     }
     if (next < sc.actions.size())
       scenarioError(sc.actions[next].line, "action is after the last tick");
+  } catch (const ScenarioError &) {
+    throw;
   } catch (const std::exception &e) {
-    std::cerr << "error: run failed: " << e.what() << "\n";
+    errors << "error: run failed: " << e.what() << "\n";
     return 2;
   }
   out += "  ],\n  \"feeds\": [\n" + feeds + (feeds.empty() ? "" : "\n") + "  ]";
   // Only a scenario that asks for meshes gets the key.
   if (!meshes.empty()) out += ",\n  \"meshes\": [\n" + meshes + "\n  ]";
   out += "\n}\n";
-  std::cout << out;
   return 0;
+}
+
+int runRequest(const std::string &scene, const std::string &scenario,
+               std::string &result, std::ostream &errors) {
+  try {
+    return runScene(scene, scenario, result, errors);
+  } catch (const ScenarioError &e) {
+    errors << e.what() << '\n';
+    return 1;
+  }
+}
+
+int runBatch() {
+  for (std::string line; std::getline(std::cin, line);) {
+    std::istringstream request(line);
+    std::string scene, scenario, extra;
+    if (!(request >> std::quoted(scene) >> std::quoted(scenario)) || request >> extra) {
+      std::cout << "{\"status\":1,\"error\":\"expected a scene and a scenario path\"}"
+                << std::endl;
+      continue;
+    }
+    std::string result;
+    std::ostringstream errors;
+    const int status = runRequest(scene, scenario, result, errors);
+    if (status) {
+      std::cout << "{\"status\":" << status << ",\"error\":" << jstr(errors.str())
+                << '}' << std::endl;
+    } else {
+      std::erase(result, '\n');
+      std::cout << "{\"result\":" << result << '}' << std::endl;
+    }
+  }
+  return std::cin.bad() ? 1 : 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  if (argc == 2 && std::string_view(argv[1]) == "--batch") return runBatch();
+  if (argc != 3) {
+    std::cerr << "usage: x3d_scene_run <scene> <scenario>\n";
+    return 1;
+  }
+  std::string result;
+  const int status = runRequest(argv[1], argv[2], result, std::cerr);
+  if (!status) std::cout << result;
+  return status;
 }
