@@ -17,7 +17,7 @@ related:
 The View-Dependent System is the runtime subsystem that re-evaluates every scene-graph node whose correct behavior depends on the current viewer pose. It runs once per tick from the bound `Viewpoint` and is responsible for three distinct behaviors:
 
 1. LOD level selection — computes eye-to-center distance in each LOD node's local frame, applies the §23.4.3 step function, clamps to the child count, and fires `level_changed` on transitions.
-2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer-in-box, §22.4.1), `VisibilitySensor` (box-vs-six-plane view frustum, §22.4.3), and `TransformSensor` (§22.4.2: the targetObject's bounds, taken into the sensor's coordinate system, meet the sensor's box there, so ancestor Transforms move, scale and rotate the box and a rotated box senses only itself, not its world-aligned bounds; a target with no geometry, such as an empty Transform, is the point at its own origin; `position_changed` is the centre of the target's bounds and `orientation_changed` its axes, both in the sensor's coordinate system and not measured from `center`; both frames are read live, so a transform written earlier in the tick is reported in that tick). Removing an active sensor from the scene posts isActive FALSE and exitTime in the removal's timestamp (`beforeDetach`); disabling one posts isActive FALSE (the §20.4.2 rule for a sensor disabled while active) and exitTime in the tick that applies `enabled` (§22.4.1: exitTime is generated whenever isActive FALSE is).
+2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer-in-box, §22.4.1), `VisibilitySensor` (box vs. viewing volumes, §22.4.3), and `TransformSensor` (§22.4.2: the targetObject's bounds, taken into the sensor's coordinate system, meet the sensor's box there, so ancestor Transforms move, scale and rotate the box and a rotated box senses only itself, not its world-aligned bounds; a target with no geometry, such as an empty Transform, is the point at its own origin; `position_changed` is the centre of the target's bounds and `orientation_changed` its axes, both in the sensor's coordinate system and not measured from `center`; both frames are read live, so a transform written earlier in the tick is reported in that tick). Removing an active sensor from the scene posts isActive FALSE and exitTime in the removal's timestamp (`beforeDetach`); disabling one posts isActive FALSE (the §20.4.2 rule for a sensor disabled while active) and exitTime in the tick that applies `enabled` (§22.4.1: exitTime is generated whenever isActive FALSE is).
     - Proximity and Visibility sensors evaluate the union of their active DEF/USE paths.
     - A cached visit-once pass identifies subtrees with sensors; the active per-path walk skips other subtrees and uses ADR-0037's `WalkBudget` with a 100,000-visit per-update cap, exposing truncation through `budgetExceeded()`.
     - The cache refreshes after scene or child-structure changes; an animated transform keeps it.
@@ -77,13 +77,7 @@ public:
   // Test/observer seam: fired on each sensor active/inactive edge.
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h);
 
-  // Consumer-supplied view volume. VisibilitySensor tests the sensor box
-  // against the six view-frustum planes of the bound viewpoint; `aspect` (the
-  // consumer camera's width/height ratio, default 1.0) sets how much the
-  // horizontal half-angle exceeds the vertical one.
-  // Call each frame from the renderer's camera before ctx.tick().
-  struct ViewVolume { bool valid = false; float aspect = 1.0f; };
-  void setViewVolume(const ViewVolume &vv);
+  bool setViewVolumes(std::span<const Mat4> worldToClip);
 };
 ```
 
@@ -115,7 +109,8 @@ int lodSelectLevel(const X3DNode &lod, float distToCenter);
 - `attachViewDependent` (production wiring) — is declared in `runtime/events/X3DSceneBridge.hpp` and defined in `X3DSceneBridge.cpp`, so `ViewDependentSystem.hpp` stays out of the header chain (`X3DExecutionContext.hpp` → `PickSystem.hpp` → `Billboard.hpp`) and cannot close an include cycle. The caller invokes `attachViewDependent(scene, ctx)` after `ctx.buildSceneGraph(scene)`.
 - `SceneExtractor` (Billboard + LOD render-time) — `SceneExtractor` includes `Billboard.hpp` directly and calls `billboardLocalMatrix` during its per-path DFS walk (line ~497 of `runtime/extract/SceneExtractor.hpp`). It also calls `lodSelectLevel` during the LOD child-selection pass. These are render-time, per-path decisions; the `ViewDependentSystem` tick handles only the event side. See [Extract](extract.md).
 - `PickSystem` (Billboard render-time) — `PickSystem` also includes `Billboard.hpp` and applies `billboardLocalMatrix` so ray-pick resolves against the view-rotated geometry, not the unrotated local frame.
-- `ViewVolume` frustum seam — renderers call `vds->setViewVolume({true, aspect})` each frame to supply the camera aspect ratio; `VisibilitySensor` builds the six view-frustum planes from `boundViewpoint().fieldOfView` (the smaller of the horizontal/vertical angles, §23.4.6) and tests the sensor's world-space box against them.
+- Before ticking, an SDK host can call `session->context().setViewVolumes(worldToClip)` with up to 16 column-major world-to-clip matrices. Clip coordinates use `-w <= x,y,z <= w`. Each call replaces the stored list. If the count exceeds 16, the call returns `false` and keeps the previous volumes. Matrices containing NaN or infinity are ignored. With no usable matrices, each sensor uses its layer's symmetric bound-viewpoint frustum.
+- Each supplied matrix defines six planes. A VisibilitySensor box counts as visible if it may meet any supplied frustum. A frustum excludes a box when one plane has all eight world-space corners strictly outside it.
 - Active-path reachability — `update` walks `ctx.sceneRoots()` honouring `Switch.whichChoice` and the selected `LOD` level (ADR-0034) and deactivates any attached sensor outside the active hierarchy.
 - Observer hooks (`setLevelChangedHook`, `setSensorHook`) — test/integration seam; not for production. Production consumers read sensor state by listening on the cascade or reading stored field values.
 

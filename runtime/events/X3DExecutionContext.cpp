@@ -22,6 +22,7 @@
 #include "SceneExtractor.hpp"
 #include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
+#include "ViewDependentSystem.hpp"
 
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/HAnimDisplacer.hpp"
@@ -1927,6 +1928,11 @@ bool X3DExecutionContext::setViewerWorldPose(const Mat4 &pose) {
   if (!rigid) return false;
   viewerWorldPose_ = *rigid;
   return true;
+}
+
+bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip) {
+  auto *system = findSystem<ViewDependentSystem>();
+  return system && system->setViewVolumes(worldToClip);
 }
 
 std::optional<Mat4> X3DExecutionContext::rigidViewerPose(const Mat4 &pose) {

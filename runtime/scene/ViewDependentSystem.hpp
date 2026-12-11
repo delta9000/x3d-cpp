@@ -26,9 +26,11 @@
 #include "x3d/nodes/VisibilitySensor.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <list>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -92,13 +94,27 @@ public:
   // Test/observer seam: (sensor, isActive, eventTime) on each edge.
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h) { sensorHook_ = std::move(h); }
 
-  // Consumer-supplied exact view volume (frustum). VisibilitySensor tests the
-  // sensor box against the six planes of the bound viewpoint's frustum; the
-  // consumer supplies the camera aspect ratio (default 1.0) so a wide-aspect
-  // periphery is not reported invisible. Renderers set this each frame
-  // from their camera.
-  struct ViewVolume { bool valid=false; float aspect=1.0f; };
-  void setViewVolume(const ViewVolume &vv) { viewVolume_ = vv; }
+  static constexpr std::size_t kMaxViewVolumes = 16;
+
+  bool setViewVolumes(std::span<const Mat4> worldToClip) {
+    if (worldToClip.size() > kMaxViewVolumes) return false;
+    frustumCount_ = 0;
+    for (const Mat4 &matrix : worldToClip) {
+      if (!std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); })) continue;
+      auto &frustum = frusta_[frustumCount_++];
+      // Gribb-Hartmann: the clip inequalities -w <= x,y,z <= w give
+      // inward-facing planes as row 3 +/- rows 0, 1, 2.
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        for (std::size_t col = 0; col < 4; ++col) {
+          const double w = matrix.m[col * 4 + 3];
+          const double value = matrix.m[col * 4 + axis];
+          frustum[axis * 2][col] = w + value;
+          frustum[axis * 2 + 1][col] = w - value;
+        }
+      }
+    }
+    return true;
+  }
 
   void update(double now, X3DExecutionContext &ctx) override {
     (void)now;
@@ -449,14 +465,31 @@ private:
     return (t < 0.0f) ? 0.0f : (t > 1.0f ? 1.0f : t);
   }
 
-  // (§22.4.3): visible iff the sensor's box — center/size transformed
-  // to world by `w` (its full world matrix, so ancestor scale counts) — is not
-  // entirely outside any of the six view-frustum planes built from the bound
-  // viewpoint's fieldOfView (the smaller of the horizontal/vertical angles,
-  // §23.4.6) and the consumer aspect.
+  // §22.4.3: a box may meet a frustum if no plane excludes all eight corners.
   bool boxInFrustum(const Mat4 &w, const SFVec3f &center, const SFVec3f &size,
                     X3DExecutionContext &ctx, const X3DNode *layer) const {
-    // §35: the frustum of the sensor's own layer.
+    const SFVec3f h{size.x * 0.5f, size.y * 0.5f, size.z * 0.5f};
+    std::array<SFVec3f, 8> corners;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      const SFVec3f local{center.x + ((i & 1) ? h.x : -h.x),
+                          center.y + ((i & 2) ? h.y : -h.y),
+                          center.z + ((i & 4) ? h.z : -h.z)};
+      corners[i] = w.transformPoint(local);
+    }
+
+    if (frustumCount_ != 0) {
+      const auto frusta = std::span{frusta_}.first(frustumCount_);
+      return std::ranges::any_of(frusta, [&](const Frustum &frustum) {
+        return std::ranges::none_of(frustum, [&](const auto &plane) {
+          return std::ranges::all_of(corners, [&](const SFVec3f &corner) {
+            return plane[0] * corner.x + plane[1] * corner.y + plane[2] * corner.z +
+                       plane[3] < 0.0;
+          });
+        });
+      });
+    }
+
+    // §35: by default use the symmetric frustum of the sensor's own layer.
     const SFVec3f eye = ctx.cameraWorldPosition(layer);
     const Mat4 cam = ctx.cameraPose(layer);
     const SFVec3f f = vec3::normalizeOrZero(cam.transformDirection(SFVec3f{0, 0, -1}), 1e-9f);
@@ -465,30 +498,19 @@ private:
     if (vec3::length(r) < 1e-6f) r = vec3::normalizeOrZero(vec3::cross(f, SFVec3f{0, 0, 1}), 1e-9f);
     X3DNode *vp = ctx.boundViewpoint(layer);
     const float fov = vp ? geombounds::getField<float>(*vp, "fieldOfView", 0.7854f) : 0.7854f;
-    float aspect = (viewVolume_.valid && viewVolume_.aspect > 0.0f) ? viewVolume_.aspect : 1.0f;
-    const float half = fov * 0.5f;
-    float tanH, tanV;
-    if (aspect >= 1.0f) { tanV = std::tan(half); tanH = aspect * tanV; }
-    else { tanH = std::tan(half); tanV = tanH / aspect; }
-    // Inward normals of the five lateral/near planes (top/bottom/left/right/near).
+    const float slope = std::tan(fov * 0.5f);
+    // Four side planes and a near plane through the eye.
     const SFVec3f planes[5] = {
         f,
-        {f.x * tanH - r.x, f.y * tanH - r.y, f.z * tanH - r.z}, // right
-        {f.x * tanH + r.x, f.y * tanH + r.y, f.z * tanH + r.z}, // left
-        {f.x * tanV - u.x, f.y * tanV - u.y, f.z * tanV - u.z}, // top
-        {f.x * tanV + u.x, f.y * tanV + u.y, f.z * tanV + u.z}, // bottom
+        {f.x * slope - r.x, f.y * slope - r.y, f.z * slope - r.z}, // right
+        {f.x * slope + r.x, f.y * slope + r.y, f.z * slope + r.z}, // left
+        {f.x * slope - u.x, f.y * slope - u.y, f.z * slope - u.z}, // top
+        {f.x * slope + u.x, f.y * slope + u.y, f.z * slope + u.z}, // bottom
     };
-    const SFVec3f h{size.x * 0.5f, size.y * 0.5f, size.z * 0.5f};
     for (const SFVec3f &p : planes) {
-      bool allOutside = true;
-      for (int i = 0; i < 8 && allOutside; ++i) {
-        const SFVec3f lc{center.x + ((i & 1) ? h.x : -h.x),
-                         center.y + ((i & 2) ? h.y : -h.y),
-                         center.z + ((i & 4) ? h.z : -h.z)};
-        const SFVec3f a = vec3::sub(w.transformPoint(lc), eye);
-        if (vec3::dot(a, p) >= 0.0f) allOutside = false;
-      }
-      if (allOutside) return false; // box entirely outside this plane => invisible
+      if (std::ranges::none_of(corners, [&](const SFVec3f &corner) {
+        return vec3::dot(vec3::sub(corner, eye), p) >= 0.0f;
+      })) return false;
     }
     return true;
   }
@@ -653,9 +675,8 @@ private:
   }
 
   // §22.4.3 VisibilitySensor: visible iff the size-box (in the sensor's frame)
-  // may intersect the viewing volume, tested against the six view-frustum planes
-  // of the bound viewpoint with the box transformed to world by its full
-  // world matrix so ancestor scale counts. enter/exitTime use
+  // may intersect a viewing volume. Use the full world matrix so ancestor
+  // scale counts. enter/exitTime use
   // the tick `now` — a visibility region has no single geometric boundary the
   // viewer crosses, unlike ProximitySensor's box.
   void updateVisibility(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
@@ -797,7 +818,9 @@ private:
     bool active;
   };
 
-  ViewVolume viewVolume_{};
+  using Frustum = std::array<std::array<double, 4>, 6>;
+  std::array<Frustum, kMaxViewVolumes> frusta_{};
+  std::size_t frustumCount_ = 0;
   std::unordered_map<X3DNode *, int> lodLevel_;      // last announced level
   std::size_t forcedLodCount_ = 0;
   // Deliver simultaneous updates in attachment order so unrelated nodes

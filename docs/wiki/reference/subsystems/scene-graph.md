@@ -121,7 +121,7 @@ int severed = x3d::runtime::breakContainmentCycles(scene);
 
 - `BindingSystem` Poster + Clock — `BindingSystem::enrollScene(scene, Poster, Clock)` accepts callbacks so the system can post `isBound` / `bindTime` events into the cascade without an include dependency on `X3DExecutionContext`. The execution context supplies `[this](node, field, val){ postEvent(node, field, val); }` as the poster.
 
-- `ViewDependentSystem` consumer — `ViewDependentSystem::update(now, ctx)` is called by the context each tick; it reads `ctx.cameraWorldPosition()`, `ctx.viewMatrix()`, `ctx.worldTransform(node)` and `ctx.boundViewpoint()` — all provided by `X3DExecutionContext`. A consumer can supply an exact view volume via `setViewVolume(ViewVolume)` for VisibilitySensor widening.
+- `ViewDependentSystem` consumer — `ViewDependentSystem::update(now, ctx)` is called by the context each tick; it reads `ctx.cameraWorldPosition()`, `ctx.viewMatrix()`, `ctx.worldTransform(node)` and `ctx.boundViewpoint()` — all provided by `X3DExecutionContext`. Hosts can supply [view volumes for VisibilitySensor](system-viewdependent.md#seam-points) through the context.
 
 - `PickSystem` Billboard hook — `PickSystem::pickClosest(ray, bounds, cameraPos, cameraUp)` accepts live camera pose so Billboard nodes orient their geometry during the pick traversal, matching `SceneExtractor`'s per-path walk.
 
