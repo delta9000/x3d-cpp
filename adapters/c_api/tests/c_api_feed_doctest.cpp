@@ -791,6 +791,36 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
   CHECK(checked == 2);
 }
 
+TEST_CASE("C feed: PointSet sprite flag and texture transform") {
+  for (bool sprite : {false, true}) {
+    CAPTURE(sprite);
+    const char *properties = sprite ? "<PointProperties/>" : "";
+    Session s(std::string{R"(<X3D profile='Full' version='4.0'><Scene>
+      <Shape><Appearance>)"} + properties + R"(
+        <PixelTexture image='1 1 3 0xFFFFFF'/>
+        <TextureTransform translation='0.25 -0.5' scale='2 3'/>
+      </Appearance><PointSet><Coordinate point='0 0 0'/></PointSet></Shape>
+    </Scene></X3D>)");
+    REQUIRE(s.items.size() == 1);
+    x3d_material *raw = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items.front(), &raw) == X3D_OK);
+    const std::unique_ptr<x3d_material, decltype(&x3d_material_free)>
+        material{raw, x3d_material_free};
+    x3d_material_data m{};
+    REQUIRE(x3d_material_view(material.get(), &m) == X3D_OK);
+    CHECK(m.point_sprite == sprite);
+
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material.get(), 0, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_PIXELS);
+    CHECK(t.has_tex_coord_gen == 0);
+    constexpr std::array<float, 9> transform{2, 0, 0.5f, 0, 3, -1.5f, 0, 0, 1};
+    constexpr std::array<float, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    const auto &expected = sprite ? transform : identity;
+    CHECK(std::equal(expected.begin(), expected.end(), t.generated_transform));
+  }
+}
+
 TEST_CASE("C feed: 3D textures expose every texel format and the resolved sampler axes") {
   struct TexelCase {
     const char *image;
