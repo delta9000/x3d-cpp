@@ -6,7 +6,9 @@
 #include "Splats.hpp"
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <any>
+#include <array>
 #include <cmath>
 #include <string>
 
@@ -154,6 +156,49 @@ TEST_CASE("GaussianSplats: projectSplats sorts back to front and projects the co
   CHECK(out[0].conicB == doctest::Approx(0.0f));
   CHECK(out[0].radius == doctest::Approx(std::ceil(3.0f * std::sqrt(25.3f))));
   CHECK(out[0].color.r == doctest::Approx(0.5f));
+}
+
+TEST_CASE("GaussianSplats: equal-distance order includes culled splats across placements") {
+  struct SortEntry {
+    float distance;
+    float opacity;
+    bool behind;
+  };
+  std::vector<SortEntry> expected;
+  std::array<RenderItem, 2> placements;
+  for (std::size_t k = 0; k < placements.size(); ++k) {
+    auto mesh = std::make_shared<MeshData>();
+    mesh->topology = Topology::Points;
+    auto &splats = mesh->splats.emplace();
+    placements[k].mesh = mesh;
+    placements[k].worldTransform = Mat4::translation({static_cast<float>(k), 0, 0});
+    for (int i = 0; i < 32; ++i) {
+      const float z = 4.0f + static_cast<float>(i % 4);
+      const bool behind = i % 7 == 0;
+      const float opacity = i % 5 == 0 ? 0.0f : static_cast<float>(k * 32 + i + 1) / 64.0f;
+      mesh->positions.push_back({1.0f - static_cast<float>(k), 0, behind ? z : -z});
+      splats.scales.push_back({0.1f, 0.2f, 0.3f});
+      splats.rotations.push_back({0, 0, 0, 1});
+      splats.opacities.push_back(opacity);
+      splats.sh.push_back({0, 0, 0});
+      expected.push_back({1.0f + z * z, opacity, behind});
+    }
+  }
+  // Use the original comparison on the entire input sequence, including splats
+  // that won't appear in the result. Equal distances have no portable tie-break.
+  std::sort(expected.begin(), expected.end(),
+            [](const SortEntry &a, const SortEntry &b) { return a.distance > b.distance; });
+  std::erase_if(expected, [](const SortEntry &e) { return e.behind || e.opacity == 0.0f; });
+
+  Mat4 proj = Mat4::identity();
+  proj.m[10] = -1.002002f;
+  proj.m[11] = -1;
+  proj.m[14] = -0.2002002f;
+  proj.m[15] = 0;
+  const auto out = projectSplats({&placements[0], &placements[1]}, Mat4::identity(), proj, 100, 100);
+  REQUIRE(out.size() == expected.size());
+  for (std::size_t i = 0; i < out.size(); ++i)
+    CHECK(out[i].color.a == expected[i].opacity);
 }
 
 TEST_CASE("GaussianSplats: picking hits a splat's one-sigma ellipsoid unless pointerEvents is FALSE") {
