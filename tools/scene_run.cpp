@@ -3,38 +3,11 @@
 // render delta each tick, and render-feed snapshots at requested times.
 // scripts/scene_suite.py writes the scenario and checks the result.
 //
-// usage: x3d_scene_run <scene> <scenario>
-//        x3d_scene_run --batch
-// Batch input is one path pair per line. Double-quote paths containing spaces,
-// and escape double quotes and backslashes within quoted paths with a backslash.
-// Each output line is JSON with either a "result" or a "status" and "error".
-//
-// Scenario lines (blank lines and #-comments are skipped):
-//   fps F                      ticks per second (default 30)
-//   ticks N                    number of ticks (default 61)
-//   t0 T                       time of tick 0 in seconds (default 0)
-//   frozen                     every tick runs at t0 (the clock never advances)
-//   navigation                 install SDK navigation (NavigationInfo.type drives it)
-//   audio [voices]             render deterministic PCM and sample stereo RMS in feeds
-//   watch Node.field           trace only these fields (default: every field)
-//   at T viewer x y z ax ay az angle
-//   at T pointer ox oy oz dx dy dz      pointer present on this world ray
-//   at T pointer-away                   pointer leaves the view
-//   at T button 0|1
-//   at T key-char C down|up
-//   at T key-action N down|up           §21 Table 21.2 value
-//   at T key-modifier N down|up         1 shift, 2 control, 3 alt
-//   at T key-enter
-//   at T key-delete
-//   at T send Node.field VALUE          post an event (XML attribute syntax)
-//   at T nav-key N down|up              navigation key: 1 forward, 2 back, 3 left, 4 right
-//   at T nav-move F R U                 held travel in three axes, each in [-1, 1]
-//   at T feed                           snapshot the render feed after the tick
-//   at T mesh                           dump every item's full mesh streams and
-//                                       texture descriptors after the tick
-// T counts from tick 0. An action runs before the first tick at or after T.
-//
-// Exit codes: 0 ok, 1 usage or scenario error, 2 parse or runtime failure.
+// `x3d run` and x3d_scene_run. kUsage below gives the command line and the
+// scenario grammar. Batch input is one path pair per line. Double-quote paths
+// containing spaces, and escape double quotes and backslashes within quoted
+// paths with a backslash. Each output line is JSON with either a "result" or a
+// "status" and "error".
 #include "x3d/sdk.hpp"
 #include "x3d/nodes/Shape.hpp"
 
@@ -44,6 +17,7 @@
 #include "WavDecoder.hpp"
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
+#include "scene_run.hpp"
 #ifdef X3D_SCENE_RUN_HAVE_SCRIPT_HOST
 #include "x3drc/script_host.hpp"
 #endif
@@ -1039,16 +1013,54 @@ int runBatch() {
   return std::cin.bad() ? 1 : 0;
 }
 
+const char *const kUsage =
+    "usage: x3d run <scene> <scenario>\n"
+    "       x3d run --batch\n"
+    "\n"
+    "  Run a scene under a timed input scenario and print what a host observes,\n"
+    "  as JSON: every event the cascade delivers, the watched fields that changed\n"
+    "  each tick, and the render delta. --batch reads '<scene> <scenario>' pairs\n"
+    "  from stdin and writes one JSON line each.\n"
+    "\n"
+    "  Scenario lines (blank lines and #-comments are skipped):\n"
+    "    fps F                      ticks per second (default 30)\n"
+    "    ticks N                    number of ticks (default 61)\n"
+    "    t0 T                       time of tick 0 in seconds (default 0)\n"
+    "    frozen                     every tick runs at t0 (the clock never advances)\n"
+    "    navigation                 install navigation (NavigationInfo.type drives it)\n"
+    "    audio [voices]             render PCM and sample stereo RMS in feeds\n"
+    "    watch Node.field           trace only these fields (default: every field)\n"
+    "    at T viewer x y z ax ay az angle\n"
+    "    at T pointer ox oy oz dx dy dz      pointer on this world ray\n"
+    "    at T pointer-away                   pointer leaves the view\n"
+    "    at T button 0|1\n"
+    "    at T key-char C down|up\n"
+    "    at T key-action N down|up           ISO/IEC 19775-1 Table 21.2 value\n"
+    "    at T key-modifier N down|up         1 shift, 2 control, 3 alt\n"
+    "    at T key-enter\n"
+    "    at T key-delete\n"
+    "    at T send Node.field VALUE          post an event (XML attribute syntax)\n"
+    "    at T nav-key N down|up              1 forward, 2 back, 3 left, 4 right\n"
+    "    at T nav-move F R U                 held travel, each in [-1, 1]\n"
+    "    at T feed                           snapshot the render feed\n"
+    "    at T mesh                           dump every item's mesh streams and\n"
+    "                                        texture descriptors\n"
+    "  T counts from tick 0. An action runs before the first tick at or after T.\n"
+    "\n"
+    "  Exit codes: 0 ok, 1 usage or scenario error, 2 parse or runtime failure.\n";
+
 } // namespace
 
-int main(int argc, char **argv) {
-  if (argc == 2 && std::string_view(argv[1]) == "--batch") return runBatch();
-  if (argc != 3) {
-    std::cerr << "usage: x3d_scene_run <scene> <scenario>\n";
-    return 1;
+int x3d::scene_run::run(const std::vector<std::string> &args) {
+  const bool help = std::any_of(args.begin(), args.end(),
+                                [](const std::string &a) { return a == "--help" || a == "-h"; });
+  if (!help && args.size() == 1 && args[0] == "--batch") return runBatch();
+  if (help || args.size() != 2) {
+    (help ? std::cout : std::cerr) << kUsage;
+    return help ? 0 : 1;
   }
   std::string result;
-  const int status = runRequest(argv[1], argv[2], result, std::cerr);
+  const int status = runRequest(args[0], args[1], result, std::cerr);
   if (!status) std::cout << result;
   return status;
 }

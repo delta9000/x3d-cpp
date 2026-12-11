@@ -15,6 +15,16 @@ TEST_CASE("ecmascript backend: shared script-engine cases") {
   runSharedCases(backend, "T17: ");
 }
 
+// syntaxError() compiles without running: it reports the error and accepts a
+// program whose top level would throw.
+TEST_CASE("ecmascript backend: syntaxError compiles without running") {
+  EcmaScriptBackend backend;
+  CHECK(backend.syntaxError("ecmascript:\nfunction broken( { bad syntax").find("SyntaxError") !=
+        std::string::npos);
+  CHECK(backend.syntaxError("ecmascript:\nfunction f(v) { return v; }").empty());
+  CHECK(backend.syntaxError("throw new Error('ran');").empty());
+}
+
 TEST_CASE("ecmascript backend: MFVec3f retains array and component behavior") {
   EcmaScriptBackend backend;
   Fixture fix;

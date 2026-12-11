@@ -164,10 +164,10 @@ run = "scripts/validate-examples.sh"
 [tasks.cpuraster]
 description = "Build and test the headless CPU rasterizer with stb PNG/JPEG decoding. Run build-cpuraster/examples/cpu_raster/x3d_cpu_raster -o out.ppm."
 # Separate build dir (build-cpuraster/) so it never perturbs the dev preset's
-# build/ cache that golden/ctest rely on. X3D_CPP_BUILD_STB=ON wires the
-# TextureResolver decode seam (PNG/JPEG) that the example asks for.
+# build/ cache that golden/ctest rely on. X3D_CPP_BUILD_CPURASTER also builds
+# the stb TextureResolver decode seam (PNG/JPEG) the example uses.
 run = """
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON
 cmake --build build-cpuraster
 ctest --test-dir build-cpuraster -R x3d_cpuraster --output-on-failure
 """
@@ -230,7 +230,7 @@ shell = "bash -c"
 description = "Render the interpolator demo scenes to WebM + animated GIF under build-cpuraster/demos/ (not committed). Needs ffmpeg (libvpx-vp9). Depends on the cpuraster build."
 run = """
 set -euo pipefail
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON
 cmake --build build-cpuraster
 command -v ffmpeg >/dev/null || { echo "demos: ffmpeg not found (install ffmpeg with libvpx-vp9)"; exit 1; }
 BIN=build-cpuraster/examples/cpu_raster/x3d_cpu_raster
@@ -262,7 +262,7 @@ shell = "bash -c"
 description = "Regenerate the committed golden PPM frames for the interpolator demo regression test."
 run = """
 set -euo pipefail
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON
 cmake --build build-cpuraster
 mkdir -p examples/cpu_raster/tests/golden/demos
 X3D_CPURASTER_BLESS=1 build-cpuraster/examples/cpu_raster/x3d_cpuraster_demo_animation_test
@@ -273,7 +273,7 @@ shell = "bash -c"
 description = "Fetch the third-party NPS/MOVES Kelp Forest Exhibit (if needed) and render the guided-tour flythrough to kelp_flythrough.webm. Needs wget + ffmpeg. Exhibit is git-ignored (free use, credit NPS MOVES — see examples/cpu_raster/assets/kelp_flythrough/README.md)."
 run = """
 set -euo pipefail
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON
 cmake --build build-cpuraster
 command -v ffmpeg >/dev/null || { echo "kelp-flythrough: ffmpeg not found"; exit 1; }
 KD=examples/cpu_raster/assets/kelp_flythrough
@@ -444,7 +444,7 @@ run = "uv run --group docs mkdocs build --strict"
 [tasks.interchange]
 description = "Build the CPU reference host with PNG/JPEG and file/HTTP/FTP, then run its acceptance and backend suites."
 run = """
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON -DX3D_CPP_BUILD_CURL=ON
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_CURL=ON
 cmake --build build-cpuraster --target x3d_cpu_raster x3d_cpuraster_tests x3d_assetresolver_backend_a_test
 ctest --test-dir build-cpuraster -R '^(x3d_cpuraster_.*_test|x3d_assetresolver_backend_a)$' --output-on-failure
 """

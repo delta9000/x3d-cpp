@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-08
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -198,7 +198,14 @@ virtual UrlUse urlUse(std::string_view entry) const;
 virtual bool acceptsSource(std::string_view source) const;  // default: true
 virtual ScriptHandle loadFromUrl(X3DNode &scriptNode, const std::string &source,
                                  SaiContext &sai, const std::string &urlEntry);
+// Compile without running; the first syntax error, or "" (default: no check).
+virtual std::string syntaxError(std::string_view source);
 ```
+
+`syntaxError` compiles in a heap of its own under the engine's memory limit and
+runs nothing. The Duktape backend uses `duk_pcompile_lstring` and QuickJS
+`JS_EVAL_FLAG_COMPILE_ONLY`; `x3d validate` reports a message as a `syntax`
+error ([CLI suite](cli-suite.md#validation)).
 
 Values cross the seam as `std::any` holding the runtime's own field types plus
 an `X3DFieldType` tag; no language objects cross it. SFString and MFString

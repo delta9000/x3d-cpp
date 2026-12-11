@@ -1476,6 +1476,33 @@ QuickJsBackend::~QuickJsBackend() = default;
 
 // load(): create a JSContext, install Browser, eval the source, mint a handle.
 
+std::string QuickJsBackend::syntaxError(std::string_view source) {
+  // A runtime of its own under the same memory limit; compiling runs no code.
+  Impl::Budget budget;
+  JSRuntime *rt = Impl::newRuntime(budget, memoryLimit(), memoryTotal());
+  if (!rt) throw std::bad_alloc();
+  JSContext *ctx = JS_NewContext(rt);
+  if (!ctx) {
+    JS_FreeRuntime(rt);
+    throw std::bad_alloc();
+  }
+  std::string error;
+  {
+    const std::string text(source); // JS_Eval reads up to a terminating NUL
+    JsValue compiled(ctx, JS_Eval(ctx, text.c_str(), text.size(), "<script>",
+                                  JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY));
+    if (compiled.isException()) {
+      JsValue exc(ctx, JS_GetException(ctx));
+      const char *str = JS_ToCString(ctx, exc.get());
+      error = str ? str : "<unprintable>";
+      if (str) JS_FreeCString(ctx, str);
+    }
+  }
+  JS_FreeContext(ctx);
+  JS_FreeRuntime(rt);
+  return error;
+}
+
 ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
                                   const std::string &source, SaiContext &sai) {
   auto budget = std::make_unique<Impl::Budget>();

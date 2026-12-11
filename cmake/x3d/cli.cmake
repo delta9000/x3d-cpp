@@ -1,11 +1,24 @@
 # cmake/x3d/cli.cmake — the x3d CLI binary, the QuickJS swap-test, and the CLI differential / canonicalize gates.
 
+# `x3d run` is the scene-suite runner (tools/scene_run.cpp), also built alone
+# as x3d_scene_run below.
 add_executable(x3d_cli
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
 target_include_directories(x3d_cli PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
 target_link_libraries(x3d_cli PRIVATE x3d_cpp::sdk)
+# `cmake --install` puts the tool in bin/, finding the shared libraries in lib/.
+if(APPLE)
+    set_property(TARGET x3d_cli PROPERTY INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
+elseif(UNIX)
+    set_property(TARGET x3d_cli PROPERTY INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+endif()
+install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # `x3d import` reads glTF through the SDK; the optional Assimp and USD
 # backends and the stb decoder (non-PNG/JPEG textures) join when built.
 if(TARGET x3d_import_assimp)
@@ -52,11 +65,16 @@ endif()
 if(TARGET x3d_physics_jolt)
     target_link_libraries(x3d_cli PRIVATE x3d_physics_jolt)
 endif()
+if(TARGET x3drc_script_host)
+    target_link_libraries(x3d_cli PRIVATE x3drc_script_host)
+    target_compile_definitions(x3d_cli PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
+endif()
 
 # Scene-suite runner (tools/scene_run.cpp): one scene under a timed input
 # scenario, printed as events, field changes and render-feed snapshots.
 # scripts/scene_suite.py drives it over tests/scenes/.
 add_executable(x3d_scene_run
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
 target_include_directories(x3d_scene_run PRIVATE

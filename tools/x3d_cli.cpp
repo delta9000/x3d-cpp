@@ -32,6 +32,7 @@
 #include "x3drc/script_host.hpp"
 #endif
 #include "sim_tracer.hpp"
+#include "scene_run.hpp"
 
 // Profile-fit machinery (used by `validate --profile-fit`); promoted to a
 // reusable header so other tools/consumers can compute the narrowest profile.
@@ -469,7 +470,8 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    node      an unknown or misspelled node element (kept as opaque\n"
         "              content by the XML reader, discarded by the others)\n"
         "    field     an unknown or misspelled field name (discarded)\n"
-        "    syntax    an authored statement error or reader syntax recovery\n"
+        "    syntax    an authored statement error, reader syntax recovery, or a\n"
+        "              Script program that does not compile in the linked engine\n"
         "    use       a USE inside the node it names, dropped by the reader\n"
         "    version   a node, field or ROUTE/IS endpoint newer than the declared\n"
         "              X3D version (error)\n"
@@ -544,7 +546,36 @@ int cmdValidate(const std::vector<std::string> &args) {
         options.resourceResolver = x3d::runtime::io::file::makeFileResourceResolver(
             fs::absolute(inPath).parent_path().string());
     const sdk::ValidationReport report = sdk::validate(doc, options);
-    const auto &diags = report.diagnostics;
+    std::vector<sdk::Diagnostic> diags = report.diagnostics;
+#ifdef X3D_SIM_HAVE_SCRIPT
+    // Script programs carried in the file (sourceCode and inline url entries)
+    // compile in the linked engine without running.
+    {
+        x3d::runtime::EcmaScriptBackend engine;
+        x3d::runtime::detail::forEachNode(doc.scene, [&](x3d::nodes::X3DNode *n) {
+            auto *script = dynamic_cast<x3d::nodes::Script *>(n);
+            if (!script) return;
+            const std::string name =
+                script->getDEF().empty() ? std::string("Script") : "Script '" + script->getDEF() + "'";
+            auto check = [&](const std::string &program, const std::string &where) {
+                if (!engine.acceptsSource(program)) return;
+                const std::string error = engine.syntaxError(program);
+                if (!error.empty())
+                    diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
+                                     name + where + ": " + error, std::nullopt});
+            };
+            if (!script->getSourceCode().empty()) {
+                check(script->getSourceCode(), "");
+                return;
+            }
+            const auto &url = script->getUrl();
+            for (std::size_t i = 0; i < url.size(); ++i)
+                if (x3d::runtime::isInlineScriptUrl(url[i]))
+                    check(url[i].substr(url[i].find(':') + 1),
+                          " url[" + std::to_string(i) + "]");
+        });
+    }
+#endif
     const std::string profileFitName =
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
     const std::string versionFitName = report.versionFit.str();
@@ -1086,6 +1117,9 @@ int cmdSim(const std::vector<std::string> &args) {
         "    --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
         "\n"
         "  Node names: DEF name if present, else a stable '<Type>#<index>' id.\n"
+        "  Each Script's log (load errors and Browser.print output) goes to stderr\n"
+        "  as 'script <name> (load|tick N): <line>'. For pointer, key and event\n"
+        "  input, use 'x3d run'.\n"
         "\n"
         "  Exit codes: 0 ok, 1 usage error, 2 parse/IO failure.\n";
 
@@ -1254,6 +1288,40 @@ int cmdSim(const std::vector<std::string> &args) {
         return 2;
     }
 
+    // Each Script's log (load errors and Browser.print output) goes to stderr
+    // as it grows, one line per message.
+    struct ScriptLog {
+        x3d::nodes::Script *script;
+        std::string name;
+        std::size_t printed = 0;
+    };
+    std::vector<ScriptLog> scriptLogs;
+    if (wiring.scripts) {
+        x3d::runtime::detail::forEachNode(doc.scene, [&](x3d::nodes::X3DNode *n) {
+            if (auto *s = dynamic_cast<x3d::nodes::Script *>(n)) {
+                std::string name = tracer->nameOf(n);
+                scriptLogs.push_back({s, name.empty() ? std::string("Script") : name});
+            }
+        });
+    }
+    auto drainScriptLogs = [&](const char *when) {
+        for (auto &sl : scriptLogs) {
+            const auto *sai = wiring.scripts->saiFor(sl.script);
+            if (!sai || sai->log().size() <= sl.printed) continue;
+            std::string_view text(sai->log());
+            text.remove_prefix(sl.printed);
+            sl.printed = sai->log().size();
+            while (!text.empty()) {
+                const auto nl = text.find('\n');
+                const std::string_view line = text.substr(0, nl);
+                std::cerr << "script " << printable(sl.name) << " (" << when
+                          << "): " << printable(std::string(line)) << "\n";
+                if (nl == std::string_view::npos) break;
+                text.remove_prefix(nl + 1);
+            }
+        }
+    };
+
     // Tick loop
     std::vector<x3d::sim::TickTrace> traces;
 
@@ -1277,6 +1345,7 @@ int cmdSim(const std::vector<std::string> &args) {
         traces.reserve(static_cast<size_t>(ticks));
         applyMove(0.0);
         tracer->baseline();
+        drainScriptLogs("load");
         // A --watch spec that names no traced field would print an empty trace.
         if (!watch.empty()) {
             std::set<std::string> traced;
@@ -1295,6 +1364,7 @@ int cmdSim(const std::vector<std::string> &args) {
             applyMove(t);
             ctx.tick(t);
             traces.push_back(tracer->diff(static_cast<int>(k), t));
+            drainScriptLogs(("tick " + std::to_string(k)).c_str());
         }
     } catch (const std::exception &e) {
         std::cerr << "error: simulation failed: " << e.what() << "\n";
@@ -1327,6 +1397,9 @@ int cmdSim(const std::vector<std::string> &args) {
         std::cout << s;
     } else {
         // Scene-derived text goes through printable().
+        if (std::all_of(traces.begin(), traces.end(),
+                        [](const auto &tr) { return tr.changes.empty(); }))
+            std::cerr << "note: no traced field changed in " << traces.size() << " tick(s)\n";
         for (const auto &tr : traces) {
             if (tr.changes.empty()) continue;
             char tbuf[32];
@@ -1637,6 +1710,10 @@ int cmdImport(const std::vector<std::string> &args) {
     return 0;
 }
 
+// run
+
+int cmdRun(const std::vector<std::string> &args) { return x3d::scene_run::run(args); }
+
 // top-level dispatch
 
 static const SubCmd kCmds[] = {
@@ -1647,6 +1724,7 @@ static const SubCmd kCmds[] = {
     {"canonicalize","Emit the X3D Canonical Form (X3DC14N)",        cmdCanonicalize},
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", cmdSim},
+    {"run",         "Run a scene under a scripted input scenario (JSON)", cmdRun},
 };
 
 static const char *kTopUsage =
@@ -1663,6 +1741,7 @@ static const char *kTopUsage =
     "  import       Import a glTF/BVH/OBJ/FBX/USD model as X3D\n"
     "  canonicalize Emit the X3D Canonical Form (X3DC14N)\n"
     "  sim          Headless behavior simulation + field-change trace\n"
+    "  run          Run a scene under a scripted input scenario (JSON)\n"
     "\n"
     "Run 'x3d <subcommand> --help' for subcommand-specific usage.\n";
 

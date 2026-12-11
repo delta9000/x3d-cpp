@@ -28,7 +28,8 @@ cmake --install build --prefix "$x3d_prefix"
 - Use `RelWithDebInfo` when you need debug information.
 - The node and runtime libraries are static by default on Windows. On other
   platforms, add `-DX3D_CPP_SHARED_NODES=OFF` to build static libraries.
-- Check the CLI from the checkout with `./build/x3d --help`.
+- The install puts the `x3d` tool in `$x3d_prefix/bin`; check it with
+  `"$x3d_prefix/bin/x3d" --help`.
 
 ## Link it from your project
 

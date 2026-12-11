@@ -30,7 +30,7 @@ cmake --install build --prefix "$x3d_prefix"
 ```
 
 The build takes a few minutes. When it finishes, `install/` holds the headers,
-the libraries and the CMake package.
+the libraries, the CMake package and the `x3d` tool.
 
 ## 2. Create the project
 

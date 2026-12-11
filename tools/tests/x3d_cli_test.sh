@@ -1291,8 +1291,53 @@ ec=$("$CLI" import "$TD/none.glb" -o "$TD/newdir/sub/x.x3d" >/dev/null 2>&1; ech
 check "import of a missing model exits 2" "$ec" "2"
 check "a failed import creates no output directory" "$([[ -e "$TD/newdir" ]] && echo made || echo absent)" "absent"
 
+# Script programs: a compile error and print output reach the author.
+cat > "$TD/script_bad.x3d" <<'XEOF'
+<X3D profile="Immersive" version="4.0"><Scene>
+<Script DEF="Broken"><![CDATA[ecmascript:
+function initialize( {
+]]></Script>
+<Script DEF="Talker"><![CDATA[ecmascript:
+function initialize() { Browser.print('hello from Talker'); }
+]]></Script>
+</Scene></X3D>
+XEOF
+"$CLI" sim "$TD/script_bad.x3d" --ticks 2 > "$TD/script_bad.sim" 2> "$TD/script_bad.err"
+if grep -q "no script engine linked" "$TD/script_bad.err"; then
+    echo "skip: Script checks (no script engine linked)"
+else
+    "$CLI" validate "$TD/script_bad.x3d" > "$TD/script_bad.out" 2>&1
+    check "validate flags a Script that does not compile" "$?" "3"
+    check "validate names the broken Script" \
+        "$(grep -c "error: Script 'Broken': SyntaxError" "$TD/script_bad.out")" "1"
+    check "validate passes the Script that compiles" "$(grep -c "Talker" "$TD/script_bad.out")" "0"
+    check "sim prints the Script load error" \
+        "$(grep -c '^script Broken (load): eval error: SyntaxError' "$TD/script_bad.err")" "1"
+    check "sim prints Browser.print output" \
+        "$(grep -cE '^script Talker \((load|tick 0)\): hello from Talker$' "$TD/script_bad.err")" "1"
+fi
+
+# sim says when nothing changed.
+"$CLI" sim "$FIXTURE_XML" --ticks 3 > "$TD/still.out" 2> "$TD/still.err"
+check "sim of a still scene exits 0" "$?" "0"
+check "sim of a still scene prints no trace" "$(wc -c < "$TD/still.out" | tr -d ' ')" "0"
+check "sim of a still scene says so" "$(grep -c 'no traced field changed in 3 tick(s)' "$TD/still.err")" "1"
+
+# x3d run: the scenario runner.
+ec=$("$CLI" run --help >/dev/null 2>&1; echo $?)
+check "run --help exits 0" "$ec" "0"
+check "run --help lists the pointer action" "$("$CLI" run --help | grep -c 'at T pointer ox oy oz dx dy dz')" "1"
+ec=$("$CLI" run >/dev/null 2>&1; echo $?)
+check "run no args exits 1" "$ec" "1"
+printf 'ticks 2\n' > "$TD/two.sc"
+check "run prints a JSON trace" \
+    "$("$CLI" run "$FIXTURE_XML" "$TD/two.sc" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["ticks"]))' 2>&1)" "2"
+printf 'at 0 frobnicate\n' > "$TD/bad_run.sc"
+ec=$("$CLI" run "$FIXTURE_XML" "$TD/bad_run.sc" >/dev/null 2>&1; echo $?)
+check "run rejects an unknown action" "$ec" "1"
+
 # --help works after other arguments too.
-for sub in convert validate extract canonicalize sim import; do
+for sub in convert validate extract canonicalize sim import run; do
     ec=$("$CLI" $sub "$FIXTURE_XML" --help >/dev/null 2>&1; echo $?)
     check "$sub <in> --help exits 0" "$ec" "0"
 done
