@@ -1129,6 +1129,8 @@ std::vector<Diagnostic> validateActiveLighting(const RuntimeSession &session) {
   const auto rootProfile = applicableProfile(parseX3DVersion(doc.version), doc.profile);
   std::unordered_map<const X3DNode *, std::optional<Profile>> sources;
   const auto addInlines = [&](const Scene &scene) {
+    for (const auto &[inl, child] : scene.expandedInlineScenes)
+      if (child) sources.emplace(inl.get(), applicableProfile(child->sourceVersion, child->sourceProfile));
     for (const auto &[group, original] : scene.expandedInlines) {
       const auto child = scene.expandedInlineScenes.find(original.get());
       if (child != scene.expandedInlineScenes.end() && child->second)

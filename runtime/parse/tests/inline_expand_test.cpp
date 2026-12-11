@@ -31,7 +31,7 @@ static X3DNode* firstChildOfType(const X3DNode& n, const std::string& type) {
   return nullptr;
 }
 
-TEST_CASE("inline expand: expandInlines splices the child scene with DEF isolation") {
+TEST_CASE("inline expand: expandInlines mounts the child scene with DEF isolation") {
   // Parent scene: a Transform (DEF "Root") containing one Inline (url "child").
   Scene parent;
   auto root = X3DNodeFactory::create("Transform");
@@ -60,18 +60,13 @@ TEST_CASE("inline expand: expandInlines splices the child scene with DEF isolati
   std::vector<InlineWarning> warnings;
   expandInlines(parent, resolver, "", warnings);
 
-  // (1) The Inline under Root was replaced by a Group...
-  X3DNode* group = firstChildOfType(*root, "Group");
-  CHECK((group && "Inline should be replaced by a synthetic Group"));
-  // ...and the Group contains the child's Shape.
-  CHECK((firstChildOfType(*group, "Shape") && "child geometry must hang under the Group"));
-  // (2) The expanded Group replaces the Inline node under Root.
-  CHECK((!firstChildOfType(*root, "Inline") && "Inline node must be spliced out of the live slot"));
-  // (3) DEF isolation: child DEF "Geo" did not leak into the parent scope.
-  CHECK((parent.resolve("Geo") == nullptr && "child DEF must not leak to parent"));
-  // (4) The preserved Inline is recorded for writer round-trip.
-  CHECK((parent.expandedInlines.count(group) == 1 && "group must map to preserved Inline"));
-  CHECK((parent.expandedInlines[group]->nodeTypeName() == "Inline"));
+  CHECK(firstChildOfType(*root, "Inline") == inl.get());
+  REQUIRE(parent.expandedInlineScenes.contains(inl));
+  const auto &child = *parent.expandedInlineScenes.at(inl);
+  REQUIRE(child.rootNodes.size() == 1);
+  CHECK(child.rootNodes.front()->nodeTypeName() == "Shape");
+  CHECK(child.resolve("Geo") == child.rootNodes.front());
+  CHECK(parent.resolve("Geo") == nullptr);
   CHECK((warnings.empty()));
 }
 
@@ -106,8 +101,7 @@ TEST_CASE("inline expand: parseDocument threads a custom inlineResolver") {
         x3d::codec::localFileProtoResolver, customResolver);
 
     CHECK((resolverCalled && "custom inlineResolver must be called by parseDocument"));
-    // The Inline was expanded: expandedInlines should record at least one entry.
-    CHECK((!doc.scene.expandedInlines.empty() &&
+    CHECK((doc.scene.expandedInlineScenes.contains(doc.scene.rootNodes.at(0)) &&
            "parseDocument must record expanded Inlines when a custom resolver fires"));
   }
 }
@@ -156,13 +150,8 @@ TEST_CASE("inline expand: the graph walk stops at kMaxNestingDepth") {
   std::vector<InlineWarning> warnings;
   expandInlines(scene, resolver, "", warnings);
 
-  bool shallowExpanded = false, deepExpanded = false;
-  for (const auto &[group, inl] : scene.expandedInlines) {
-    shallowExpanded |= inl == shallow;
-    deepExpanded |= inl == deep;
-  }
-  CHECK(shallowExpanded);
-  CHECK_FALSE(deepExpanded);
+  CHECK(scene.expandedInlineScenes.contains(shallow));
+  CHECK_FALSE(scene.expandedInlineScenes.contains(deep));
 }
 
 TEST_CASE("inline expand: reflected field reads never throw") {
@@ -180,7 +169,7 @@ TEST_CASE("inline expand: reflected field reads never throw") {
   CHECK(enumToken(*app, "material", "dflt") == "dflt"); // SFNode, not an enum
 }
 
-TEST_CASE("inline expand: the Group keeps the Inline's bounding box") {
+TEST_CASE("inline expand: a loaded Inline keeps its bounding box") {
   Scene parent;
   auto inl = X3DNodeFactory::create("Inline");
   findField(*inl, "url")->set(*inl, std::any(std::vector<std::string>{"child"}));
@@ -194,8 +183,9 @@ TEST_CASE("inline expand: the Group keeps the Inline's bounding box") {
   };
   std::vector<InlineWarning> warnings;
   expandInlines(parent, resolver, "", warnings);
-  X3DNode *ga = firstChildOfType(*a, "Group");
-  REQUIRE(ga != nullptr);
+  X3DNode *ga = firstChildOfType(*a, "Inline");
+  REQUIRE(ga == inl.get());
+  REQUIRE(parent.expandedInlineScenes.contains(inl));
   CHECK(std::any_cast<SFVec3f>(findField(*ga, "bboxSize")->get(*ga)) == SFVec3f{2, 3, 4});
   CHECK(std::any_cast<SFVec3f>(findField(*ga, "bboxCenter")->get(*ga)) == SFVec3f{1, 0, 0});
 }

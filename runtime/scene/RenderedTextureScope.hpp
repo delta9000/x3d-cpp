@@ -50,7 +50,7 @@ inline std::vector<const X3DNode *> collect(const Scene &scene) {
         ++visits > x3d::kMaxGraphWalkVisits)
       return;
     if (isRenderedTexture(n)) out.push_back(n);
-    forEachChildNode(*n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    forEachSceneChild(scene.expandedInlineScenes, *n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
       self(self, c.get(), depth + 1);
     });
   };

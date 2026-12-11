@@ -2,7 +2,7 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["Monitor.isLoaded", "true"], ["Monitor.loadTime", "0"], ["Monitor.progress", "1"]], "delta": [1, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Monitor.children", "Group"], ["Asset.url", "\"anchor.x3d\""]], "delta": [2, 1, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Asset.url", "\"anchor.x3d\""]], "delta": [2, 1, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Monitor.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.7, "changes": [["Monitor.isActive", "false"], ["Monitor.loadTime", "0.7000000000000001"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.0, "changes": [["Asset.url", "\"inline-content.x3d\""]], "delta": [1, 2, 0, 0, 0, 0]},

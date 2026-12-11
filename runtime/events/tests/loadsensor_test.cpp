@@ -220,9 +220,7 @@ TEST_CASE("LoadSensor: parse-time expanded Inline is pre-seeded Ready (NSN-9)") 
   ls->setChildren(MFNode{inl});
   scene.addRootNode(ls);
 
-  // Expand the Inline at "parse time": an in-memory resolver returns a tiny
-  // child scene, so the Inline in LoadSensor.children becomes a synthetic Group
-  // recorded in scene.expandedInlines (design §1 pre-seed).
+  // The child scene is already available when the sensor first runs.
   InlineResolver resolver = [](const std::vector<std::string> &,
                                const std::string &) {
     auto s = std::make_shared<Scene>();
@@ -233,8 +231,8 @@ TEST_CASE("LoadSensor: parse-time expanded Inline is pre-seeded Ready (NSN-9)") 
   expandInlines(scene, resolver, "", warnings);
 
   REQUIRE(ls->getChildren().size() == 1);
-  X3DNode *group = ls->getChildren().at(0).get();
-  REQUIRE(scene.expandedInlines.count(group) == 1);
+  REQUIRE(ls->getChildren().front() == inl);
+  REQUIRE(scene.expandedInlineScenes.contains(inl));
 
   // A resolver that fails every real call — proves the pre-seed short-circuits it.
   int calls = 0;

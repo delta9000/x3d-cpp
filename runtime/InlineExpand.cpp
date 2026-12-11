@@ -72,7 +72,7 @@ std::shared_ptr<X3DNode> selectGeometry(Scene &child, const std::string &fragmen
       [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
         if (found || !n || depth >= kMaxNestingDepth || !seen.insert(n.get()).second) return;
         if (isGeometryNode(n.get())) { found = n; return; }
-        forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+        forEachSceneChild(child.expandedInlineScenes, *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
           walk(c, depth + 1);
         });
       };
@@ -101,13 +101,6 @@ std::shared_ptr<X3DNode> makeGroup(const std::vector<std::shared_ptr<X3DNode>> &
   if (ch && ch->set)
     ch->set(*g, std::any(content));
   return g;
-}
-
-void copyBoundedFields(const X3DNode &inl, X3DNode &group) {
-  for (const char *name : {"visible", "bboxDisplay", "bboxCenter", "bboxSize"}) {
-    const FieldInfo *from = findField(inl, name), *to = findField(group, name);
-    if (from && from->get && to && to->set) to->set(group, from->get(inl));
-  }
 }
 
 void hoistChildRoutes(Scene &child,
@@ -253,42 +246,35 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
                    const extract::ResourceDiagnostic *requestOrigin) {
   using namespace inline_detail;
 
-  // Collect (parent, inlineNode) pairs first, so we don't mutate fields mid-walk.
-  // Walk root-level + every node-typed field, recording the containing node.
-  struct Site { X3DNode *parent; std::shared_ptr<X3DNode> inl; };
-  std::vector<Site> sites;
-  std::vector<std::shared_ptr<X3DNode>> rootInlines; // Inlines that ARE scene roots
-  std::vector<Site> geometrySites; // InlineGeometry nodes and their Shapes
-
+  struct InlineSite { SFNode node; std::vector<Scene *> scopes; };
+  std::vector<InlineSite> inlines;
+  std::vector<Scene *> scopes{&scene};
+  struct GeometrySite { X3DNode *parent; std::shared_ptr<X3DNode> inl; };
+  std::vector<GeometrySite> geometrySites;
   std::unordered_set<const X3DNode *> walked;
-  std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> walk =
-      [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
-        if (!n) return;
-        // The same depth cap as the other graph walkers. The readers
-        // cap parse depth, but proto expansion can nest deeper than any one
-        // document did, and this walk recurses on the native stack.
-        if (depth >= kMaxNestingDepth) return;
-        if (!walked.insert(n.get()).second) return; // cycle/USE-sharing guard
-        // No catch-all here: it would also swallow errors from the
-        // recursive walk and silently drop the subtree (FieldRead.hpp).
-        forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-          if (dynamic_cast<const x3d::nodes::Inline *>(c.get()) != nullptr) sites.push_back({n.get(), c});
-          else if (isInlineGeometry(c.get())) geometrySites.push_back({n.get(), c});
-          else walk(c, depth + 1);
-        });
-      };
-  for (const auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
-    for (const auto &r : *roots) {
-      if (r && dynamic_cast<const x3d::nodes::Inline *>(r.get()) != nullptr) {
-        if (walked.insert(r.get()).second) rootInlines.push_back(r);
-      } else walk(r, 0);
+  const auto walk = [&](auto &self, const SFNode &node, std::size_t depth) -> void {
+    if (!node || depth >= kMaxNestingDepth || !walked.insert(node.get()).second) return;
+    if (dynamic_cast<const x3d::nodes::Inline *>(node.get())) {
+      const auto mounted = scene.expandedInlineScenes.find(node);
+      if (mounted == scene.expandedInlineScenes.end()) {
+        if (!select || select(node.get())) inlines.push_back({node, scopes});
+      } else if (Scene *child = mounted->second.get()) {
+        scopes.push_back(child);
+        for (const auto *roots : {&child->rootNodes, &child->protoPeerNodes})
+          for (const auto &root : *roots) self(self, root, depth + 1);
+        scopes.pop_back();
+      }
     }
+    forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
+      if (isInlineGeometry(child.get())) geometrySites.push_back({node.get(), child});
+      else self(self, child, depth + 1);
+    });
+  };
+  for (const auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
+    for (const auto &root : *roots) walk(walk, root, 0);
 
-  // Every place an Inline stands (its parents; null for a scene root). A USEd
-  // Inline is one node, so it loads once and each place gets that content.
-  auto expandOne = [&](const std::shared_ptr<X3DNode> &inl,
-                       const std::vector<X3DNode *> &parents) {
-    if (select && !select(inl.get())) return;
+  auto expandOne = [&](const InlineSite &site) {
+    const auto &inl = site.node;
     if (!readLoad(*inl)) { // load=FALSE: leave node un-expanded (Tier 3)
       scene.pendingInlines.erase(inl.get());
       scene.pendingInlineFallbacks.erase(inl.get());
@@ -398,11 +384,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),
                     child->pendingInlineWarnings.end());
     child->pendingInlineWarnings.clear();
-    // Build the Group from the child's root nodes; isolate child DEFs (we never
-    // copy child.defs into scene.defs).
     scene.authorFields->importFrom(*child->authorFields);
-    auto group = makeGroup(child->rootNodes);
-    copyBoundedFields(*inl, *group);
     hoistChildRoutes(*child, scene.resolvedInlineRoutes);
     scene.deferredProtoRoutes.insert(scene.deferredProtoRoutes.end(),
         child->deferredProtoRoutes.begin(), child->deferredProtoRoutes.end());
@@ -414,26 +396,17 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
                                         child->pendingInlineFallbacks.end());
     for (const auto &[nestedGroup, nestedInline] : child->expandedInlines)
       scene.expandedInlines[nestedGroup] = nestedInline;
-    for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes)
-      scene.expandedInlineScenes[nestedInline] = nestedScene;
     for (const auto &peer : child->protoPeerNodes)
       scene.protoPeerNodes.push_back(peer);
     scene.protoPeerPlacements.insert(scene.protoPeerPlacements.end(),
         child->protoPeerPlacements.begin(), child->protoPeerPlacements.end());
-    scene.expandedInlines[group.get()] = inl; // preserve for writer round-trip
-    // Retain the child scene so a parent <IMPORT...> can resolve an imported
-    // DEF/EXPORT against it (§9.2). Keyed by the original Inline node.
-    scene.expandedInlineScenes[inl.get()] = child;
-    for (X3DNode *parent : parents) {
-      if (parent) {
-        replaceInParent(*parent, inl.get(), group);
-      } else {
-        for (auto *roots : {&scene.rootNodes, &scene.protoPeerNodes})
-          for (auto &r : *roots)
-            if (r.get() == inl.get()) r = group;
-      }
-      if (onExpanded) onExpanded(parent, group);
+    // Keep both document-local lookups and the outer traversal index current.
+    for (Scene *scope : site.scopes) {
+      scope->expandedInlineScenes[inl] = child;
+      scope->expandedInlineScenes.insert(child->expandedInlineScenes.begin(),
+                                         child->expandedInlineScenes.end());
     }
+    if (onExpanded) onExpanded(nullptr, inl);
   };
 
   // X3D 4.1 InlineGeometry: the selected geometry node of the loaded scene
@@ -516,7 +489,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> collect =
         [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
           if (!n || depth >= kMaxNestingDepth || !subtree.insert(n.get()).second) return;
-          forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+          forEachSceneChild(child->expandedInlineScenes, *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
             collect(c, depth + 1);
           });
         };
@@ -534,10 +507,12 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
         scene.deferredProtoRoutes.push_back(r);
     for (const auto &[nestedGroup, nestedInline] : child->expandedInlines)
       if (subtree.count(nestedGroup)) scene.expandedInlines[nestedGroup] = nestedInline;
-    for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes)
+    for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes) {
+      if (subtree.contains(nestedInline.get())) scene.expandedInlineScenes[nestedInline] = nestedScene;
       for (const auto &[nestedGroup, original] : child->expandedInlines)
-        if (original.get() == nestedInline && subtree.count(nestedGroup))
+        if (original == nestedInline && subtree.count(nestedGroup))
           scene.expandedInlineScenes[nestedInline] = nestedScene;
+    }
     for (const X3DNode *pending : child->pendingInlines) {
       if (!subtree.count(pending)) continue;
       scene.pendingInlines.insert(pending);
@@ -550,21 +525,12 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
         scene.deferredInlineResolvers.emplace(weak, nestedResolver);
     scene.nodeBaseUrls.insert(child->nodeBaseUrls.begin(), child->nodeBaseUrls.end());
     scene.expandedInlines[geometry.get()] = ig;
-    scene.expandedInlineScenes[ig.get()] = child;
+    scene.expandedInlineScenes[ig] = child;
     replaceInParent(*parent, ig.get(), geometry);
     if (onExpanded) onExpanded(parent, geometry);
   };
 
-  std::vector<std::shared_ptr<X3DNode>> order;
-  std::unordered_map<const X3DNode *, std::vector<X3DNode *>> placesOf;
-  auto place = [&](const std::shared_ptr<X3DNode> &inl, X3DNode *parent) {
-    auto &places = placesOf[inl.get()];
-    if (places.empty()) order.push_back(inl);
-    places.push_back(parent);
-  };
-  for (auto &site : sites) place(site.inl, site.parent);
-  for (auto &r : rootInlines) place(r, nullptr);
-  for (auto &inl : order) expandOne(inl, placesOf[inl.get()]);
+  for (const auto &site : inlines) expandOne(site);
   for (auto &site : geometrySites) expandGeometry(site.inl, site.parent);
 }
 

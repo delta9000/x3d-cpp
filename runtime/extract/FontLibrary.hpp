@@ -51,7 +51,7 @@ inline std::vector<const x3d::nodes::X3DNode *> collectFontLibraries(const Scene
         ++visits > x3d::kMaxGraphWalkVisits)
       return;
     if (dynamic_cast<const x3d::nodes::FontLibrary *>(n)) out.push_back(n);
-    forEachChildNode(*n, [&](const x3d::core::FieldInfo &,
+    forEachSceneChild(scene.expandedInlineScenes, *n, [&](const x3d::core::FieldInfo &,
                              const std::shared_ptr<x3d::nodes::X3DNode> &c) {
       self(self, c.get(), depth + 1);
     });

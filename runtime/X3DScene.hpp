@@ -3,6 +3,7 @@
 #ifndef X3D_RUNTIME_SCENE_HPP
 #define X3D_RUNTIME_SCENE_HPP
 
+#include "FieldRead.hpp"
 #include "X3DImportExport.hpp"
 #include "X3DAuthoredScalarFields.hpp"
 #include "X3DProto.hpp"
@@ -78,8 +79,7 @@ public:
   // Non-rendered peers of expanded PROTO bodies stay live (§4.4.4.3).
   std::vector<std::shared_ptr<X3DNode>> protoPeerNodes;
   // Peers participate in the primary node's StaticGroup scope even though
-  // they are absent from the render hierarchy. Inline expansion may replace
-  // either endpoint with a synthetic Group and keeps the original alive.
+  // they are absent from the render hierarchy.
   struct ProtoPeerPlacement {
     std::weak_ptr<X3DNode> primary;
     std::weak_ptr<X3DNode> peer;
@@ -90,9 +90,8 @@ public:
   // append them to X3DDocument::inlineWarnings. Drained after each session tick.
   std::vector<InlineWarning> pendingInlineWarnings;
 
-  // Inline expansion (Tier 1): synthetic Group (key) -> the original Inline node
-  // it replaced. Writers consult this to re-emit <Inline url=.../> rather than
-  // the spliced content (see expandedSources).
+  // InlineGeometry replaces its Shape.geometry slot. Writers use this map
+  // to emit the authored InlineGeometry. Inline itself stays in its slot.
   std::unordered_map<X3DNode *, std::shared_ptr<X3DNode>> expandedInlines;
 
   // Inline and InlineGeometry nodes whose loader answered pending
@@ -150,7 +149,15 @@ public:
   // Retained so an <IMPORT inlineDEF=... importedDEF=...> can resolve the
   // imported name against the child's exported/DEF'd node (§9.2 cross-Inline
   // escape hatch) without leaking the child's whole DEF table.
-  std::unordered_map<const X3DNode *, std::shared_ptr<Scene>> expandedInlineScenes;
+  // Keep the mounting node alive even if its last authored placement is removed.
+  struct NodeAddressLess {
+    using is_transparent = void;
+    bool operator()(const auto &a, const auto &b) const {
+      return std::less<const X3DNode *>{}(std::to_address(a), std::to_address(b));
+    }
+  };
+  using InlineScenes = std::map<SFNode, std::shared_ptr<Scene>, NodeAddressLess>;
+  InlineScenes expandedInlineScenes;
 
   // Exposed interface event fields -> IS-mapped body endpoints, keyed by the
   // expanded primary node pointer then the interface field name. The bridge
@@ -323,6 +330,36 @@ public:
     }
   }
 };
+
+// A loaded Inline contributes its child scene roots to the runtime graph.
+// The traversal edge has no accessor and is absent from reflected fields.
+inline const MFNode *inlineRoots(const Scene::InlineScenes &scenes, const X3DNode &node) {
+  if (scenes.empty()) return nullptr;
+  const auto it = scenes.find(&node);
+  return it != scenes.end() && it->second && node.nodeTypeName() == "Inline"
+      ? &it->second->rootNodes : nullptr;
+}
+
+template<class Visit>
+void forEachInlineChild(const Scene::InlineScenes &scenes, const X3DNode &node, Visit &&visit) {
+  if (const auto *roots = inlineRoots(scenes, node)) {
+    static const FieldInfo content{"children", X3DFieldType::MFNode, AccessType::InitializeOnly,
+                                   {}, {}, {}, {}, {}};
+    for (const auto &child : *roots)
+      if (child) visit(content, child);
+  }
+}
+
+template<class Visit>
+void forEachSceneChild(const Scene::InlineScenes &scenes, const X3DNode &node, Visit &&visit) {
+  forEachChildNode(node, visit);
+  forEachInlineChild(scenes, node, visit);
+}
+
+// An Inline's child scene establishes a local light and fog scope.
+inline bool hasChildScope(const X3DNode &node) {
+  return node.nodeTypeName() == "Inline" || findField(node, "children") != nullptr;
+}
 
 // Secondary PROTO roots in body order, keyed by the primary's scene placement.
 using ProtoPeersByPrimary =

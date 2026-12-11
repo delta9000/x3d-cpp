@@ -414,7 +414,7 @@ void X3DExecutionContext::collectSubtreeNodes(const X3DNode *root,
                                               std::unordered_set<const X3DNode *> &nodes,
                                               std::size_t depth) const {
   if (!root || depth >= kMaxNestingDepth || !nodes.insert(root).second) return;
-  forEachChildNode(*root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+  forEachSceneChild(inlineScenes(), *root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
     collectSubtreeNodes(child.get(), nodes, depth + 1);
   });
   for (const auto &field : authorFields_->authorFields(*root)) {
@@ -931,13 +931,11 @@ bool X3DExecutionContext::bindViewpointFragment(const X3DNode *source,
   const std::string name = viewpointFragment(fragment);
   if (name.empty()) return false;
   const auto scopeOf = [&](const X3DNode *node) {
-    if (scene_->expandedInlines.empty()) return scene_;
+    if (scene_->expandedInlineScenes.empty()) return scene_;
     std::vector<const X3DNode *> parents; // nearest parent first
     pick_.worldOf(node, &parents);
     for (const X3DNode *parent : parents) {
-      const auto wrapper = scene_->expandedInlines.find(const_cast<X3DNode *>(parent));
-      if (wrapper == scene_->expandedInlines.end()) continue;
-      const auto child = scene_->expandedInlineScenes.find(wrapper->second.get());
+      const auto child = scene_->expandedInlineScenes.find(parent);
       if (child != scene_->expandedInlineScenes.end() && child->second)
         return static_cast<const Scene *>(child->second.get());
     }
@@ -1329,7 +1327,7 @@ const layering::LayerIndex & X3DExecutionContext::layerIndex() const {
     std::vector<const X3DNode *> roots;
     for (const auto &weak : sceneRoots_)
       if (auto root = weak.lock()) roots.push_back(root.get());
-    layers_.build(roots, orderedProtoPeers());
+    layers_.build(roots, orderedProtoPeers(), inlineScenes());
     layersTopology_ = sceneTopologyRevision_;
     layersValid_ = true;
   }
@@ -1528,7 +1526,7 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
     }
     if (inScene) continue;
     const bool isGroup = dynamic_cast<const x3d::nodes::StaticGroup *>(node) != nullptr;
-    forEachChildNode(*node, [&](const FieldInfo &field, const auto &child) {
+    forEachSceneChild(inlineScenes(), *node, [&](const FieldInfo &field, const auto &child) {
       if (!reportsOnly(field))
         pending.emplace_back(child.get(), isGroup && field.x3dName == "children" ? node : scope);
     });
@@ -1538,7 +1536,7 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
   return false;
 }
 
-bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &value) {
+bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &value) const {
   std::vector<const X3DNode *> pending;
   if (const auto *one = std::any_cast<SFNode>(&value)) {
     if (*one) pending.push_back(one->get());
@@ -1555,7 +1553,7 @@ bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &valu
     pending.pop_back();
     if (n == &node) return true;
     if (!seen.insert(n).second) continue;
-    forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+    forEachSceneChild(inlineScenes(), *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
       if (!reportsOnly(f)) pending.push_back(child.get());
     });
   }
@@ -1600,7 +1598,7 @@ Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3
 Mat4 X3DExecutionContext::worldOf(const X3DNode *node, const extract::PathKey &viaPath) const {
   for (std::size_t i = viaPath.size(); i-- > 0;) {
     bool parent = false;
-    forEachChildNode(*viaPath[i], [&](const x3d::core::FieldInfo &,
+    forEachSceneChild(inlineScenes(), *viaPath[i], [&](const x3d::core::FieldInfo &,
                                       const std::shared_ptr<X3DNode> &c) {
       parent = parent || c.get() == node;
     });
@@ -1745,7 +1743,7 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
                     : desc.displayed ? GroupEligibility::Listed : GroupEligibility::Hidden;
       eligibility = std::min(eligibility, own);
     }
-    forEachChildNode(*node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+    forEachSceneChild(ctx.inlineScenes(), *node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
       if (f.x3dName != "metadata" && !reportsOnly(f))
         self(self, child.get(), world, eligibility, inLayout);
     });
@@ -2018,7 +2016,7 @@ void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &roo
                                              std::size_t depth) const {
   if (!root || depth >= kMaxNestingDepth || !nodes.insert(root.get()).second) return;
   refs[root.get()] = root;
-  forEachChildNode(*root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+  forEachSceneChild(inlineScenes(), *root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
     collectSubtreeRefs(child, nodes, refs, depth + 1);
   });
   for (const auto &field : authorFields_->authorFields(*root)) {
@@ -2148,7 +2146,7 @@ void X3DExecutionContext::freezeStaticChildren(const X3DNode *node,
     if (!frozen.insert(child).second) continue;
     const auto [first, last] = staticInstancePeers_.equal_range(child);
     for (auto peer = first; peer != last; ++peer) pending.push_back(peer->second);
-    forEachChildNode(*child, [&](const FieldInfo &field, const auto &value) {
+    forEachSceneChild(inlineScenes(), *child, [&](const FieldInfo &field, const auto &value) {
       if (!reportsOnly(field)) push(value);
     });
     for (const auto &field : authorFields_->authorFields(*child)) {
@@ -2271,6 +2269,7 @@ void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
 }
 
 void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTree) {
+  inlineScenes_ = scene.expandedInlineScenes;
   bool captured = false;
   if (initialTree) {
     // Inline and PROTO sources can use different units. Dynamic fields can
@@ -2498,7 +2497,7 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
   const auto take = [&](const std::shared_ptr<X3DNode> &child) {
     if (child) children.push_back(child);
   };
-  forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) { take(child); });
+  forEachSceneChild(inlineScenes(), *node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) { take(child); });
   for (const auto &field : authorFields_->authorFields(*node)) {
     if (!field.get || !field.isNode()) continue;
     const auto value = field.get(*node);
@@ -2520,7 +2519,7 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
         if (!n || depth >= kMaxNestingDepth || !sceneNodes_.insert(n.get()).second) return;
         nodeRefs_[n.get()] = n;
         added.push_back(n.get());
-        forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+        forEachSceneChild(inlineScenes(), *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
           walk(child, depth + 1);
         });
         for (const auto &field : authorFields_->authorFields(*n)) {

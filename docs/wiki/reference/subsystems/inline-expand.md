@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-07
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -17,7 +17,7 @@ related:
 
 ## Purpose
 
-The Inline Expansion subsystem resolves `<Inline url='…'/>` nodes at parse time, loads and splices the referenced sub-scene into the parent scene graph, and preserves the Inline reference when writers serialize the expanded scene. Runtime loading uses the same expansion machinery with an injected resolver.
+An Inline owns a child scene while its URL is loaded. The authored Inline stays in its parent field or root slot across load, unload and URL replacement. DEF lookup and every USE refer to that same node (ISO/IEC 19775-1 §9.4.2 and §4.4.2).
 
 ## Behavior
 
@@ -31,10 +31,8 @@ The subsystem handles the following operations.
   resumes there when it polls again.
 - DEF isolation — the child scene's name scope never leaks into the parent (ISO 19775-1 §9.4.2). The sanctioned escape hatch — an explicit `<IMPORT inlineDEF='…' importedDEF='…' AS='…'/>` — is wired by `wireInlineImports()` (see below), which is the only way a child DEF becomes visible in the parent.
 - Route hoisting — the child's internal ROUTEs are pre-resolved against the child's own DEF scope and registered as concrete `resolvedInlineRoutes` so self-animating assets tick correctly.
-- Bounded-object fields — the synthetic `Group` takes the Inline's `visible`, `bboxDisplay`, `bboxCenter` and `bboxSize` at expansion, and `InlineRuntimeSystem` forwards later writes to it, so a hidden Inline's content leaves the render feed (§9.4.2).
-- Writer round-trip — expanded Inlines are recorded in `Scene::expandedInlines` so all four writers re-emit the original `<Inline url='…'/>` rather than the synthetic `Group` subtree.
-
-This mirrors the EXTERNPROTO expansion machinery in `runtime/X3DProtoExpand.hpp` and uses the `expandedSources` writer redirect.
+- Bounded-object fields — traversal reads the Inline's own visibility and bounding-box fields at each placement. A hidden Inline continues to route events.
+- Writer round-trip — writers serialize the authored Inline and its URL. The child scene roots are runtime traversal edges, outside the Inline's reflected fields.
 
 Inline tries URL candidates in authored order and skips loaded documents
 incompatible with the active scene capabilities. On replacement, the session
@@ -119,7 +117,7 @@ units. Parsing retains authored units; runtime entry normalizes mapped authored 
 | `runtime/X3DScene.hpp` | `Scene::expandedInlines` (`unordered_map<X3DNode*, shared_ptr<X3DNode>>`), `Scene::expandedInlineScenes` (original Inline node -> child `Scene`, retained for IMPORT resolution), and `Scene::resolvedInlineRoutes` (`vector<ResolvedProtoRoute>`) — the side tables this subsystem populates |
 | `runtime/X3DDocument.hpp` | `X3DDocument::inlineWarnings` — the lenient-diagnostic channel for unresolvable or cyclic Inline URLs |
 | `runtime/events/X3DSceneBridge.hpp` | Registers `resolvedInlineRoutes` directly (bypasses parent name lookup), making child-internal ROUTEs live |
-| `runtime/codecs/{XmlWriter,CanonicalXmlWriter,VrmlWriter,JsonWriter}.hpp` | Each checks `scene_->expandedInlines` before writing a Group node and re-emits the stored Inline instead |
+| `runtime/codecs/{XmlWriter,CanonicalXmlWriter,VrmlWriter,JsonWriter}.hpp` | Serialize Inline directly and consult `expandedInlines` for InlineGeometry geometry slots |
 | `runtime/parse/tests/inline_expand_test.cpp` | Unit: composition, DEF isolation, `parseDocument` injection seam, walk depth cap |
 | `runtime/parse/tests/inline_routes_test.cpp` | Unit: child-internal ROUTEs fire after tick |
 | `runtime/parse/tests/inline_carriers_test.cpp` | Unit: `<IMPORT>`/`<EXPORT>` carrier structs parsed and stored |
@@ -143,6 +141,8 @@ using InlineResolver = std::function<std::shared_ptr<Scene>(
 /// Expand every load=TRUE Inline in `scene` (only those `select` accepts,
 /// when set). Failures are lenient: unresolvable/cyclic Inlines emit into
 /// `warnings` and the Inline node remains un-expanded (round-trips normally).
+/// onExpanded receives (nullptr, Inline) for a mounted child scene and
+/// (parent, geometry) for an InlineGeometry substitution.
 /// A loader that throws InlinePendingError leaves the node un-expanded in
 /// Scene::pendingInlines, with no warning.
 void expandInlines(Scene &scene,
@@ -151,7 +151,8 @@ void expandInlines(Scene &scene,
                    std::vector<InlineWarning> &warnings,
                    const std::function<void(X3DNode *,
                        const std::shared_ptr<X3DNode> &)> &onExpanded = {},
-                   const std::function<bool(const X3DNode *)> &select = {});
+                   const std::function<bool(const X3DNode *)> &select = {},
+                   const extract::ResourceDiagnostic *requestOrigin = nullptr);
 
 } // namespace x3d::runtime
 ```
@@ -191,8 +192,8 @@ arrive ([ADR-0101](../../explanation/decisions/0101-pending-inline-content.md)).
 |---|---|
 | Asset loader (`assetResolversFrom`) | Throws `InlinePendingError` for the Inline, or for an Inline whose document names a pending EXTERNPROTO |
 | `expandInlines` | Leaves the Inline or InlineGeometry un-expanded, adds it to `Scene::pendingInlines`, records no warning |
-| Fetched child document | Its pending nested Inlines stay pending after the splice, with their retained loader |
-| `InlineRuntimeSystem` | Asks again once per tick until the loader returns content (spliced that tick) or fails (one warning); `load=FALSE` drops the request |
+| Fetched child document | Its pending nested Inlines stay pending after the parent loads, with their retained loader |
+| `InlineRuntimeSystem` | Asks again once per tick until the loader returns content (mounted that tick) or fails (one warning); `load=FALSE` drops the request |
 | GeoLOD tiles | Retry each update while a tile is not loaded |
 | LoadSensor | A watched Inline whose nested content is pending stays loading; it becomes loaded or failed when that content does |
 
@@ -200,7 +201,7 @@ The host keeps a pending URL's bytes once they arrive and answers the next
 request from them. See [session options](../runtime-session.md#sessionoptions).
 
 - Retained-loader lifetime — Inline expansion transfers retained callbacks
-  alongside source base URLs when splicing child scenes. Their captures can
+  alongside source base URLs when mounting child scenes. Their captures can
   retain host asset backends and decorators until that loader state is
   released. Weak node keys prevent policy from attaching to a reused node
   address. Custom and local-file resolvers remain responsible for their own
@@ -209,13 +210,13 @@ request from them. See [session options](../runtime-session.md#sessionoptions).
 
 - `localFileInlineResolver` (in `X3DParse.hpp`) — the default resolver. Resolves file-like URLs relative to `baseUrl`, calls `parseFile` on the target, and guards cycles via a `thread_local std::vector<std::string> activeFiles` stack. `http`/`https`/`urn:` schemes are skipped (embedder-override territory), matching `localFileProtoResolver`'s policy.
 
-- `Scene::expandedInlines` — a `Group*`-keyed map populated by `expandInlines()`. Each writer checks this map when it would emit a `Group` node; on a hit it emits the stored `Inline` node instead. This is the writer round-trip contract: the map must remain valid for the lifetime of any writer pass over the scene.
+- `Scene::expandedInlines` maps each substituted geometry node to its authored InlineGeometry for serialization.
 
 - `Scene::resolvedInlineRoutes` — a `vector<ResolvedProtoRoute>` populated by `hoistChildRoutes`. `X3DSceneBridge` registers these directly into the event graph, bypassing parent DEF lookup (child nodes are reachable via pointer; they are just not named in the parent scope).
 
 - `X3DDocument::inlineWarnings` — the diagnostic collection for the lenient error path. Callers inspect this after `parseDocument` to surface unresolvable or cyclic Inline diagnostics.
 
-- `Scene::expandedInlineScenes` — an `Inline*`-keyed map from the ORIGINAL Inline node to the child `Scene` it expanded to, retained so `wireInlineImports()` can resolve an imported DEF/`<EXPORT AS>` alias. The child's full DEF table is still never merged into the parent.
+- `Scene::expandedInlineScenes` retains each loaded Inline and its child scene. Spatial and event walks use `forEachSceneChild` to visit the child roots at the Inline's placement. IMPORT resolves public names in the retained child scope.
 
 - `wireInlineImports(Scene&)` — called after expansion. It registers a parent alias only when the child explicitly EXPORTs the requested public name (`AS` or the DEF name). A private child DEF cannot be imported. Routes to the new alias then resolve against the exported node.
 
@@ -223,14 +224,10 @@ request from them. See [session options](../runtime-session.md#sessionoptions).
 
 ### Expansion mechanics
 
-1. Walk the scene graph collecting `(parent, inlineNode)` pairs. A `visited` set prevents re-walking through USE-shared or cyclic containment structures (this guard is needed because `expandInlines()` runs before `breakContainmentCycles`). The walk also stops descending at `kMaxNestingDepth`: proto expansion can nest deeper than the parse-time cap, and the walk recurses on the native stack. Field values are read with `FieldRead.hpp`'s exception-free `fieldValueAs`, so an error inside the walk propagates instead of silently dropping a subtree.
-2. For each collected Inline with `load=TRUE`, call the resolver. On success:
-    - Wrap the child's `rootNodes` in a synthetic `Group` via `X3DNodeFactory::create("Group")`.
-    - Call `hoistChildRoutes`: resolve the child's `routes` against the child's own `defs`, append concrete endpoints to `scene.resolvedInlineRoutes`. Also hoist any already-resolved `resolvedProtoRoutes` and `resolvedInlineRoutes` from nested expansions.
-    - Record `scene.expandedInlines[group.get()] = inl` for writer round-trip.
-    - Replace the Inline node in every place it stands (`replaceInParent` per parent, `scene.rootNodes` for a root). An Inline USEd in several places (two Transforms, a LoadSensor's `children`) loads once, and each place holds the same Group; `InlineRuntimeSystem` records every place and puts the Inline back in each on unload.
-3. `load=FALSE` Inlines stay in place. With an injected resolver, `InlineRuntimeSystem` runs this same expansion pass after a later `load=TRUE` event, enrolls the new subtree with live systems, and connects child and IMPORT routes. On unload it removes routes, queued events, aliases and per-node system state, and drops the unloaded nodes from the scene's PROTO maps and weak-keyed per-node maps (`nodeBaseUrls`, `deferredInlineResolvers`, `unitFieldSources`), before restoring the original Inline; reload cycles do not grow them. The extractor diffs a fresh topology snapshot on load, unload and replacement, reporting removed and added RenderItems.
-4. Child DEFs are never merged into `scene.defs`, enforcing ISO §9.4.2 DEF isolation.
+1. Collect distinct Inline nodes from the scene roots and PROTO peers. A visited set handles shared USE references and cycles. The walk stops at `kMaxNestingDepth`.
+2. Resolve each Inline whose `load` field is TRUE and mount the returned child scene. Resolve its ROUTEs in its own DEF scope and hoist their concrete endpoints, including routes from nested scenes.
+3. On a runtime load, enroll the mounted nodes with the live systems and bind IMPORT routes. On unload, retire child routes, queued events, aliases and per-node state before releasing the child scene. A later URL write on the same Inline can load a fresh child.
+4. Extraction reports removed and added render items on topology changes. Every USE placement traverses the same child scene in its own spatial frame.
 
 ## Related
 

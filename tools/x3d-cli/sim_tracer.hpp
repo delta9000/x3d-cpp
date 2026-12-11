@@ -247,13 +247,13 @@ private:
                 if (c) kids.push_back(c);
           }
         }
+        x3d::runtime::forEachInlineChild(scene.expandedInlineScenes, *n,
+            [&](const FieldInfo &, const auto &child) { kids.push_back(child); });
         stack.insert(stack.end(), kids.rbegin(), kids.rend());
       }
     };
     for (const auto &root : scene.rootNodes) rec(root);
-    // A DEF'd node the roots no longer reach is still addressable: an Inline
-    // that loaded is replaced in the graph by a Group, and its fields go on
-    // steering that content.
+    // A detached DEF can still be addressed by name.
     {
       std::map<std::string, std::shared_ptr<X3DNode>> byName;
       for (const auto &kv : scene.defs)

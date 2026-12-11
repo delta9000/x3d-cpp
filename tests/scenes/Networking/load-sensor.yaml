@@ -1,3 +1,4 @@
+# Recording follows ISO/IEC 19775-1 §9.4.2. DeferredWatch.children keeps the Deferred Inline when its content arrives.
 title: LoadSensor reports success once for already-loaded children, stays silent while disabled and follows a deferred load
 component: Networking
 spec:
@@ -64,3 +65,7 @@ expect:
     at: 1.2
     equals: 1
     why: "§9.4.3: the browser shall in all cases guarantee that a progress value of 1 is generated upon successful load of all URL objects, so the stored value after the load is 1"
+  - field: DeferredWatch.children
+    at: 0.6
+    equals: Deferred
+    why: "§9.4.2: loading content preserves the reference to the authored Inline in the watch list."
