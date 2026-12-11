@@ -1085,14 +1085,9 @@ private:
   void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
 
-  // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
-  // image and change nothing that is drawn, so they do not dirty the texture
-  // (which would republish every material using it).
-  static bool isTextureLoadOutput(const FieldAddress &a);
-
   // `replaced`: the node values the write replaced, when known.
-  void classifyDirty(const FieldAddress &a,
-                     const std::vector<const X3DNode *> *replaced = nullptr);
+  void classifyDirty(const FieldAddress &a, std::uint32_t kind,
+                     const std::vector<const X3DNode *> *replaced);
   // A write to scene node `node` kept every node it replaced among its
   // children: add and attach the new subtrees and return true. Otherwise
   // change nothing and return false.
