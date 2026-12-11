@@ -257,7 +257,7 @@ inputs this way.
 | Test | Covers |
 |---|---|
 | `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
-| `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `import` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
+| `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `variants` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
 The round-trip oracle compares world-space triangles, colours, lights, and the

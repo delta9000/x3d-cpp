@@ -191,7 +191,7 @@ layer are documented in [Room and device input](room-and-device-input.md).
 - The `ext` preset (`build-ext/`, warnings as errors) enables the option in
   its own tree: `mise run build-ext` builds the `x3d_ext_tests` aggregate and
   runs `ctest --preset ext`.
-- `mise run ci` depends on it, and the GitHub `ext` job runs the same steps.
+- `mise run ci` depends on it, and the GitHub `variants` job runs the same steps.
 
 - `x3d_ext_stl_reader` (`runtime/ext/tests/stl_reader_test.cpp`) — binary STL layout, attributes, AABB, and malformed-input handling.
 - `x3d_ext_external_geometry_node` (`runtime/ext/tests/external_geometry_node_test.cpp`) — `ExternalGeometry` defaults, accessors, reflection table, and DEF/USE inheritance.

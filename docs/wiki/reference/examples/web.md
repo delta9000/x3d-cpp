@@ -16,7 +16,7 @@ Source: `examples/web/`. The [C ABI](../../how-to/use-x3d-cpp-from-c.md) compile
 WebAssembly with Emscripten, a page-script API over it, and two renderers of
 the render feed: a three.js viewer and a WebGPU renderer that writes WGSL for
 the X3D lighting model. Neither is part of `mise run ci`; CI runs the WebGPU
-pixel models on `main` and nightly (`examples-webgpu-pixels`, [gates](../gates.md)).
+pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 
 ## Files
 

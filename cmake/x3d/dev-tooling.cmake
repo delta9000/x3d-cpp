@@ -15,8 +15,19 @@ endif()
 if(X3D_CPP_ENABLE_DEV_TOOLING)
     find_program(CCACHE_PROGRAM ccache)
     if(CCACHE_PROGRAM AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
-        set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}" CACHE STRING "ccache launcher")
-        set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}" CACHE STRING "ccache launcher")
+        # The grouped doctest suites use precompiled headers (X3D_CPP_TEST_PCH),
+        # and ccache refuses those compiles unless pch_defines and time_macros
+        # are sloppy. ccache 4.8+ takes the setting on its command line; older
+        # ccache needs CCACHE_SLOPPINESS in the environment.
+        set(_x3d_ccache_launcher "${CCACHE_PROGRAM}")
+        execute_process(COMMAND "${CCACHE_PROGRAM}" --version
+                        OUTPUT_VARIABLE _x3d_ccache_version_text ERROR_QUIET)
+        if(_x3d_ccache_version_text MATCHES "ccache version ([0-9]+\\.[0-9]+)"
+           AND CMAKE_MATCH_1 VERSION_GREATER_EQUAL 4.8)
+            list(APPEND _x3d_ccache_launcher "sloppiness=pch_defines,time_macros")
+        endif()
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${_x3d_ccache_launcher}" CACHE STRING "ccache launcher")
+        set(CMAKE_C_COMPILER_LAUNCHER "${_x3d_ccache_launcher}" CACHE STRING "ccache launcher")
         message(STATUS "x3d_cpp: ccache enabled (${CCACHE_PROGRAM})")
     endif()
 endif()

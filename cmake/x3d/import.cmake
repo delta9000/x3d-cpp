@@ -57,6 +57,10 @@ if(X3D_CPP_BUILD_USD)
     set(TINYUSDZ_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(TINYUSDZ_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(TINYUSDZ_NO_WERROR ON CACHE BOOL "" FORCE)
+    # tinyusdz appends its own ccache to CMAKE_CXX_COMPILER_LAUNCHER, which
+    # already holds ours (with a sloppiness= argument); ccache then sees
+    # itself as the compiler and fails with "Recursive invocation".
+    set(TINYUSDZ_USE_CCACHE OFF CACHE BOOL "" FORCE)
     add_subdirectory("${tinyusdz_SOURCE_DIR}" "${tinyusdz_BINARY_DIR}" EXCLUDE_FROM_ALL)
     # Third-party code: X3D_CPP_WERROR's directory-wide -Werror must not apply.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

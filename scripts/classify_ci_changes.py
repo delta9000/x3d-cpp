@@ -68,11 +68,11 @@ SEAM_PATTERNS = {
         r"^runtime/extract/FontMetrics\.(?:hpp|cpp)$",
         r"^runtime/extract/(?:TextLayout|TextExtract|MeshBuilder|RenderItem)\.(?:hpp|cpp)$",
     ),
+    # Renderer code and the pixel models only. Runtime changes that reach the
+    # renderers (extract, scene, io, public headers) are covered by the
+    # scheduled runs, which select every class.
     "examples": (
         r"^examples/",
-        r"^runtime/(?:extract|scene|io)/",
-        r"^include/",
-        r"^generated_cpp_bindings/",
         r"^tests/spec_models/(?:pixels|lighting|texturing|layout)\.py$",
         r"^scripts/(?:spec_oracle|check_poc_fill_properties|check_screenshot_bg)\.py$",
         r"^scripts/(?:validate-examples|authoring-footprint)\.sh$",
