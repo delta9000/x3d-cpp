@@ -228,7 +228,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cmake -S . -B build-static -G Ninja -DX3D_CPP_SHARED_NODES=OFF
-          cmake --build build-static --target x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+          cmake --build build-static --target x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend x3d_cli
           ctest --test-dir build-static --output-on-failure -R x3d_install_embed_smoke
       - name: ccache statistics
         if: ${{ !cancelled() }}
