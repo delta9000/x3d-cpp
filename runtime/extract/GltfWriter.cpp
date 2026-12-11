@@ -25,9 +25,12 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <numbers>
 #include <optional>
 #include <set>
+#include <span>
+#include <stdexcept>
 #include <string_view>
 #include <tuple>
 #include <limits>
@@ -1389,7 +1392,7 @@ public:
   }
 
   /// Bytes of the binary chunk so far.
-  std::size_t binaryBytes() const { return bin_.size(); }
+  std::size_t binaryBytes() const { return binBytes_; }
 
   std::string finish() {
     writeAnimations();
@@ -1473,9 +1476,9 @@ public:
     section("animations", animationJson_);
     section("accessors", accessors_);
     section("bufferViews", views_);
-    if (!bin_.empty())
+    if (binBytes_)
       top.push_back("\"buffers\":[{\"byteLength\":" +
-                    std::to_string(bin_.size()) + "}]");
+                    std::to_string(binBytes_) + "}]");
     std::string json = "{" + join(top) + "}";
     while (json.size() % 4) json += ' ';
 
@@ -1489,7 +1492,7 @@ public:
       out.append(reinterpret_cast<const char *>(b), 4);
     };
     const std::size_t total =
-        12 + 8 + json.size() + (bin_.empty() ? 0 : 8 + bin_.size());
+        12 + 8 + json.size() + (binBytes_ ? 8 + binBytes_ : 0);
     out.reserve(total);
     u32(0x46546C67); // "glTF"
     u32(2);
@@ -1497,22 +1500,39 @@ public:
     u32(json.size());
     u32(0x4E4F534A); // "JSON"
     out += json;
-    if (!bin_.empty()) {
-      u32(bin_.size());
+    if (binBytes_) {
+      u32(binBytes_);
       u32(0x004E4942); // "BIN\0"
-      out += bin_;
+      for (const std::string &chunk : binChunks_) out += chunk;
     }
     return out;
   }
 
 private:
+  // Keep neighbouring small views together without repeatedly moving the
+  // entire BIN chunk as it grows. Large views get their own storage.
+  std::size_t appendBinary(const void *data, std::size_t bytes) {
+    const std::size_t offset = binBytes_;
+    if (!bytes) return offset;
+    const std::size_t padding = (4 - bytes % 4) % 4;
+    const std::size_t padded = bytes + padding;
+    if (padded > std::string{}.max_size() - offset)
+      throw std::length_error("glTF: binary chunk too large");
+    constexpr std::size_t chunkSize = 128 * 1024;
+    if (binChunks_.empty() || binChunks_.back().size() + padded > chunkSize)
+      binChunks_.emplace_back();
+    std::string &chunk = binChunks_.back();
+    if (padding) chunk.reserve(chunk.size() + padded);
+    chunk.append(static_cast<const char *>(data), bytes);
+    chunk.append(padding, '\0');
+    binBytes_ += padded;
+    return offset;
+  }
+
   // Append little-endian floats / uint32s as a 4-byte-aligned buffer view.
   // `target` 0 marks data that is not vertex data (animation samples).
   int view(const void *data, std::size_t bytes, int target) {
-    while (bin_.size() % 4) bin_ += '\0';
-    const std::size_t offset = bin_.size();
-    bin_.append(static_cast<const char *>(data), bytes);
-    while (bin_.size() % 4) bin_ += '\0';
+    const std::size_t offset = appendBinary(data, bytes);
     views_.push_back("{\"buffer\":0,\"byteOffset\":" + std::to_string(offset) +
                      ",\"byteLength\":" + std::to_string(bytes) +
                      (target ? ",\"target\":" + std::to_string(target) : "") +
@@ -2349,7 +2369,7 @@ private:
     report_.animations = animationJson_.size();
   }
 
-  int floatAccessor(const std::vector<float> &data, int components,
+  int floatAccessor(std::span<const float> data, int components,
                     const char *type, bool bounds, int target = kArrayBuffer) {
     const int v = view(data.data(), data.size() * sizeof(float), target);
     const std::size_t count = data.size() / static_cast<std::size_t>(components);
@@ -2357,7 +2377,20 @@ private:
                     ",\"componentType\":" + std::to_string(kFloat) +
                     ",\"count\":" + std::to_string(count) + ",\"type\":\"" +
                     type + "\"";
-    if (bounds && count) {
+    if (bounds && count && components == 3) {
+      // Scan position rows once, keeping each component's bounds in registers.
+      std::array<float, 3> lo{data[0], data[1], data[2]};
+      auto hi = lo;
+      for (std::size_t i = 1; i < count; ++i) {
+        for (std::size_t c = 0; c < lo.size(); ++c) {
+          const float x = data[i * 3 + c];
+          lo[c] = std::min(lo[c], x);
+          hi[c] = std::max(hi[c], x);
+        }
+      }
+      a += ",\"min\":" + array({lo[0], lo[1], lo[2]}) +
+           ",\"max\":" + array({hi[0], hi[1], hi[2]});
+    } else if (bounds && count) {
       std::vector<std::string> lo, hi;
       for (int c = 0; c < components; ++c) {
         float mn = data[static_cast<std::size_t>(c)], mx = mn;
@@ -2383,55 +2416,66 @@ private:
     const std::size_t n = mesh.positions.size();
     MeshAccessors acc;
 
-    std::vector<float> flat;
-    flat.reserve(n * 3);
+    const bool normals = mesh.hasNormals && mesh.normals.size() == n;
+    const bool tangents = normals && mesh.hasTangents && mesh.tangents.size() == n;
+    const bool colors = mesh.hasColors && mesh.colors.size() == n;
+    // Each attribute fills the scratch space before its bytes are copied.
+    auto flat = std::make_unique_for_overwrite<float[]>(n * (tangents || colors ? 4 : 3));
+    float *dst = flat.get();
     for (const SFVec3f &p : mesh.positions) {
       // Accessor values must be finite.
-      flat.push_back(std::isfinite(p.x) ? p.x : 0.0f);
-      flat.push_back(std::isfinite(p.y) ? p.y : 0.0f);
-      flat.push_back(std::isfinite(p.z) ? p.z : 0.0f);
+      *dst++ = std::isfinite(p.x) ? p.x : 0.0f;
+      *dst++ = std::isfinite(p.y) ? p.y : 0.0f;
+      *dst++ = std::isfinite(p.z) ? p.z : 0.0f;
     }
-    acc.position = floatAccessor(flat, 3, "VEC3", true);
+    acc.position = floatAccessor({flat.get(), n * 3}, 3, "VEC3", true);
 
-    if (mesh.hasNormals && mesh.normals.size() == n) {
-      flat.clear();
+    if (normals) {
+      dst = flat.get();
       for (const SFVec3f &v : mesh.normals) {
         // glTF normals must be unit length.
         const float len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
         if (len > 1e-20f && std::isfinite(len)) {
-          flat.push_back(v.x / len);
-          flat.push_back(v.y / len);
-          flat.push_back(v.z / len);
+          *dst++ = v.x / len;
+          *dst++ = v.y / len;
+          *dst++ = v.z / len;
         } else {
-          flat.insert(flat.end(), {0.0f, 0.0f, 1.0f});
+          *dst++ = 0.0f;
+          *dst++ = 0.0f;
+          *dst++ = 1.0f;
         }
       }
-      acc.normal = floatAccessor(flat, 3, "VEC3", false);
+      acc.normal = floatAccessor({flat.get(), n * 3}, 3, "VEC3", false);
     }
 
     // X3D 4.1 Tangent -> TANGENT: unit xyz, w = +-1. glTF allows TANGENT only
     // beside NORMAL; a degenerate tangent falls back to +X.
-    if (acc.normal >= 0 && mesh.hasTangents && mesh.tangents.size() == n) {
-      flat.clear();
+    if (tangents) {
+      dst = flat.get();
       for (const SFVec4f &t : mesh.tangents) {
         const float len = std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z);
-        if (len > 1e-20f && std::isfinite(len))
-          flat.insert(flat.end(), {t.x / len, t.y / len, t.z / len});
-        else
-          flat.insert(flat.end(), {1.0f, 0.0f, 0.0f});
-        flat.push_back(t.w < 0.0f ? -1.0f : 1.0f);
+        if (len > 1e-20f && std::isfinite(len)) {
+          *dst++ = t.x / len;
+          *dst++ = t.y / len;
+          *dst++ = t.z / len;
+        } else {
+          *dst++ = 1.0f;
+          *dst++ = 0.0f;
+          *dst++ = 0.0f;
+        }
+        *dst++ = t.w < 0.0f ? -1.0f : 1.0f;
       }
-      acc.tangent = floatAccessor(flat, 4, "VEC4", false);
+      acc.tangent = floatAccessor({flat.get(), n * 4}, 4, "VEC4", false);
     }
 
     auto texcoords = [&](const std::vector<SFVec2f> &uv) {
-      flat.clear();
+      float *out = flat.get();
       for (const SFVec2f &t : uv) {
-        flat.push_back(std::isfinite(t.x) ? t.x : 0.0f);
+        *out++ = std::isfinite(t.x) ? t.x : 0.0f;
         // X3D puts t = 0 at the bottom of the image; glTF at the top.
-        flat.push_back(std::isfinite(t.y) ? 1.0f - t.y : 0.0f);
+        *out++ = std::isfinite(t.y) ? 1.0f - t.y : 0.0f;
       }
-      acc.texcoords.push_back(floatAccessor(flat, 2, "VEC2", false));
+      acc.texcoords.push_back(floatAccessor({flat.get(), n * 2}, 2, "VEC2", false));
     };
     if (mesh.texcoords.size() == n) {
       texcoords(mesh.texcoords);
@@ -2443,30 +2487,40 @@ private:
       }
     }
 
-    if (mesh.hasColors && mesh.colors.size() == n) {
-      flat.clear();
-      for (const SFColorRGBA &c : mesh.colors)
-        flat.insert(flat.end(), {c.r, c.g, c.b, c.a});
-      acc.color = floatAccessor(flat, 4, "VEC4", false);
+    if (colors) {
+      dst = flat.get();
+      for (const SFColorRGBA &c : mesh.colors) {
+        *dst++ = c.r;
+        *dst++ = c.g;
+        *dst++ = c.b;
+        *dst++ = c.a;
+      }
+      acc.color = floatAccessor({flat.get(), n * 4}, 4, "VEC4", false);
     }
 
     // Indices: drop any primitive that references a missing vertex, and turn
     // clockwise triangles round (glTF front faces are always CCW).
     const std::size_t per = mesh.topology == Topology::Triangles ? 3
                             : mesh.topology == Topology::Lines ? 2 : 1;
-    std::vector<std::uint32_t> idx;
-    idx.reserve(mesh.indices.size());
-    for (std::size_t i = 0; i + per <= mesh.indices.size(); i += per) {
-      bool ok = true;
-      for (std::size_t k = 0; k < per; ++k)
-        ok = ok && mesh.indices[i + k] < n;
-      if (!ok) continue;
-      for (std::size_t k = 0; k < per; ++k) idx.push_back(mesh.indices[i + k]);
-      if (per == 3 && !mesh.ccw)
-        std::swap(idx[idx.size() - 1], idx[idx.size() - 2]);
+    const auto complete = std::span(mesh.indices).first(mesh.indices.size() / per * per);
+    std::span<const std::uint32_t> idx = complete;
+    const bool reverse = per == 3 && !mesh.ccw;
+    std::vector<std::uint32_t> filtered;
+    if (reverse || !std::all_of(complete.begin(), complete.end(),
+                                [n](std::uint32_t index) { return index < n; })) {
+      filtered.reserve(complete.size());
+      for (std::size_t i = 0; i < complete.size(); i += per) {
+        const auto primitive = complete.subspan(i, per);
+        if (!std::all_of(primitive.begin(), primitive.end(),
+                         [n](std::uint32_t index) { return index < n; }))
+          continue;
+        filtered.insert(filtered.end(), primitive.begin(), primitive.end());
+        if (reverse)
+          std::swap(filtered[filtered.size() - 1], filtered[filtered.size() - 2]);
+      }
+      idx = filtered;
     }
-    const int v = view(idx.data(), idx.size() * sizeof(std::uint32_t),
-                       kElementArrayBuffer);
+    const int v = view(idx.data(), idx.size_bytes(), kElementArrayBuffer);
     accessors_.push_back("{\"bufferView\":" + std::to_string(v) +
                          ",\"componentType\":" + std::to_string(kUint32) +
                          ",\"count\":" + std::to_string(idx.size()) +
@@ -2567,10 +2621,7 @@ private:
     if (png.empty()) return -1;
     auto found = embedded_.find(png);
     if (found != embedded_.end()) return found->second;
-    while (bin_.size() % 4) bin_ += '\0';
-    const std::size_t offset = bin_.size();
-    bin_ += png;
-    while (bin_.size() % 4) bin_ += '\0';
+    const std::size_t offset = appendBinary(png.data(), png.size());
     views_.push_back("{\"buffer\":0,\"byteOffset\":" + std::to_string(offset) +
                      ",\"byteLength\":" + std::to_string(png.size()) + "}");
     images_.push_back("{\"bufferView\":" + std::to_string(views_.size() - 1) +
@@ -2720,7 +2771,8 @@ private:
 
   const GltfWriteOptions &options_;
   GltfWriteReport &report_;
-  std::string bin_;
+  std::vector<std::string> binChunks_;
+  std::size_t binBytes_ = 0;
   std::vector<Node> nodes_;
   std::vector<int> roots_;
   std::vector<std::string> sceneExtras_;
