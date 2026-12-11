@@ -192,5 +192,35 @@ TEST_CASE("cascade dynamic route: remove route stops delivery") {
   CHECK_MESSAGE((veq(tr(b), 0, 0, 0)), ("removed route delivers nothing to sink"));
 }
 
+TEST_CASE("removing nodes preserves ROUTEs from other nodes and fields") {
+  Transform source, otherSource, removed, sink;
+  EventGraph graph;
+  const FieldAddress translation{&source, "translation"};
+  const FieldAddress rotation{&source, "rotation"};
+  const FieldAddress destination{&sink, "translation"};
+  graph.addRoute(translation, {&removed, "set_translation"});
+  graph.addRoute({&removed, "translation_changed"}, destination);
+  graph.addRoute({&otherSource, "translation_changed"}, destination);
+  graph.addRoute(rotation, {&sink, "set_rotation"});
+  graph.addRoute({&source, "rotation_changed"}, {&sink, "rotation"});
+  REQUIRE(graph.routeCount() == 4);
+
+  graph.removeNodes({&removed});
+  CHECK(graph.routeCount() == 2);
+  CHECK(graph.sinks(translation).empty());
+  CHECK(graph.sinks({&removed, "translation"}).empty());
+
+  EventCascade cascade(graph);
+  cascade.postEvent(&source, "set_translation", SFVec3f{1, 2, 3});
+  cascade.postEvent(&source, "set_rotation", SFRotation{0, 1, 0, 1});
+  cascade.process();
+  CHECK(removed.getTranslation() == SFVec3f{});
+  CHECK(sink.getRotation().angle == 1);
+
+  cascade.postEvent(&otherSource, "set_translation", SFVec3f{4, 5, 6});
+  cascade.process();
+  CHECK(sink.getTranslation() == SFVec3f{4, 5, 6});
+}
+
 } // namespace
 

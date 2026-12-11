@@ -366,8 +366,10 @@ public:
       if (!forwarded.has_value()) forwarded = std::move(d.value);
 
       for (const auto &sink : sinks) {
-        if (fired_.insert(RouteEdge{norm, sink})) {
-          if (&sink == &sinks.back())
+        const bool last = &sink == &sinks.back();
+        // The delivery no longer needs its address once the last edge is tested.
+        if (fired_.insert(RouteEdge{last ? std::move(norm) : norm, sink})) {
+          if (last)
             pending_.push_back(Delivery{sink, std::move(forwarded), Origin::Route});
           else
             pending_.push_back(Delivery{sink, forwarded, Origin::Route});
