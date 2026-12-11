@@ -182,6 +182,16 @@ public:
   virtual bool acceptsSource(std::string_view /*source*/) const { return true; }
 
   /**
+   * @brief Compile `source` without running any of it.
+   * @details Returns the engine's message for the first syntax error, or an
+   *          empty string when the program compiles or the backend cannot
+   *          check it without running it (the default). `x3d validate` reports
+   *          the message. Throws std::bad_alloc when the checker itself cannot
+   *          start.
+   */
+  virtual std::string syntaxError(std::string_view /*source*/) { return {}; }
+
+  /**
    * @brief load() for a program taken from url entry `urlEntry`.
    * @details ScriptSystem calls this; `urlEntry` is empty for
    *          `Script.sourceCode`. A backend that resolves further files

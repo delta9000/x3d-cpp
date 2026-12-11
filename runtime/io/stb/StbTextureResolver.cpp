@@ -1,7 +1,10 @@
 // Compile stb_image in this translation unit; decoder headers stay private.
 // See ADR-0024.
 #include "StbTextureResolver.hpp"
-#include "../ReadFile.hpp"
+#include "../ktx2/Ktx2Input.hpp"
+#ifdef X3D_CPP_BUILD_KTX2
+#include "Ktx2TextureResolver.hpp"
+#endif
 #include "DdsDecode.hpp"
 #include "DicomDecode.hpp"
 #include "NrrdDecode.hpp"
@@ -39,6 +42,9 @@ makeStbTextureResolver(x3d::runtime::extract::AssetResolver fetch) {
             static_cast<std::size_t>(std::numeric_limits<int>::max())) {
       return TexturePixelResult::makeFailed();
     }
+#ifdef X3D_CPP_BUILD_KTX2
+    if (extract::isKtx2(bytes)) return ktx2::decodeKtx2(bytes);
+#endif
     // DDS (2D or the six faces of a §34.4.3 cube map): std-only decoder,
     // shared with the wuffs backend. stb_image has no DDS support.
     // NRRD volumes and images (§33.4.2 ImageTexture3D): std-only decoder.
@@ -100,7 +106,7 @@ x3d::runtime::extract::TextureResolver makeStbTextureResolver() {
   return makeStbTextureResolver([](const std::string &url,
                                    x3d::runtime::extract::AssetKind) {
     std::vector<std::uint8_t> bytes;
-    return ::x3d::runtime::io::detail::readFile(url, bytes)
+    return ktx2::readTextureFile(url, bytes)
                ? x3d::runtime::extract::AssetResult::makeReady(std::move(bytes))
                : x3d::runtime::extract::AssetResult::makeFailed();
   });

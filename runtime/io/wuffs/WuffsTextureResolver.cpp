@@ -1,7 +1,10 @@
 // Compile Wuffs in this translation unit; decoder headers stay private.
 // See ADR-0024.
 #include "WuffsTextureResolver.hpp"
-#include "../ReadFile.hpp"
+#include "../ktx2/Ktx2Input.hpp"
+#ifdef X3D_CPP_BUILD_KTX2
+#include "Ktx2TextureResolver.hpp"
+#endif
 #include "DdsDecode.hpp"
 #include "DicomDecode.hpp"
 #include "NrrdDecode.hpp"
@@ -42,9 +45,12 @@ x3d::runtime::extract::TextureResolver makeWuffsTextureResolver() {
 
   return [](const std::string& url) -> TexturePixelResult {
     std::vector<std::uint8_t> bytes;
-    if (!::x3d::runtime::io::detail::readFile(url, bytes) || bytes.empty()) {
+    if (!ktx2::readTextureFile(url, bytes) || bytes.empty()) {
       return TexturePixelResult::makeFailed();
     }
+#ifdef X3D_CPP_BUILD_KTX2
+    if (extract::isKtx2(bytes)) return ktx2::decodeKtx2(bytes);
+#endif
     // DDS: the same std-only decoder as the stb backend (wuffs has none).
     // NRRD volumes and images (§33.4.2 ImageTexture3D): std-only decoder.
     if (io::nrrd::isNrrd(bytes.data(), bytes.size())) {

@@ -33,6 +33,9 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-webgpu.js` | WebGPU renderer: `X3DWebGPUView` and `renderToPixels` |
+| `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, wheel and key input |
+| `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
+| `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes with WebGPU |
 | `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
@@ -47,6 +50,8 @@ activated (`source emsdk_env.sh`). It generates the bindings into
 `build-web/site/`. Serve that folder over http, for example
 `python3 -m http.server -d build-web/site`, and open `index.html`. The viewer
 loads three.js 0.170 from jsDelivr through the page's import map.
+`x3d view scene.x3d` serves the same folder with a scene and reloads it on save
+([how-to](../../how-to/view-a-scene-live.md)).
 
 The page API answers resource requests from the runtime by fetching Inline,
 EXTERNPROTO and Script urls relative to the world. The loader returns

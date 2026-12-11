@@ -21,7 +21,7 @@ SCENE=examples/cpu_raster/assets/raster_smoke.x3d
 SHOT="$(mktemp -d)/poc_smoke.ppm"
 
 echo "== build cpu_raster (X3D_CPP_BUILD_CPURASTER=ON) =="
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON -DX3D_CPP_BUILD_TESTS=ON >/dev/null
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_TESTS=ON >/dev/null
 cmake --build build-cpuraster --target x3d_cpu_raster x3d_cpuraster_tests
 ctest --test-dir build-cpuraster -R '^x3d_cpuraster_' --no-tests=error --output-on-failure
 CPU=build-cpuraster/examples/cpu_raster/x3d_cpu_raster

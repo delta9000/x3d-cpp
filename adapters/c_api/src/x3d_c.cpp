@@ -4,6 +4,7 @@
 #include "PathConfine.hpp"
 #include "Texture3D.hpp"
 #include "GeometryBounds.hpp"
+#include "Layering.hpp"
 #include "NavigationSystem.hpp"
 #include "SoundSystem.hpp"
 #include "ViewDependentSystem.hpp"
@@ -225,9 +226,14 @@ struct x3d_generated_cube_maps {
 };
 
 struct x3d_environment_lights {
+  struct Placement {
+    int32_t layer;
+    uint64_t target;
+  };
   const x3d_session *session = nullptr;
   std::vector<runtime::extract::EnvironmentLightDesc> list;
   std::vector<std::optional<x3d::c_api::TextureCopy>> diffuse, specular;
+  std::vector<Placement> placements;
 };
 
 struct x3d_particles {
@@ -2696,9 +2702,14 @@ x3d_status x3d_session_environment_lights(const x3d_session *pointer,
     const auto texture = [](const runtime::extract::TextureRef &ref) {
       return authoredTexture(ref) ? std::optional(copyTexture(ref)) : std::nullopt;
     };
+    lights->placements.reserve(lights->list.size());
     for (const auto &l : lights->list) {
       lights->diffuse.push_back(texture(l.diffuseTexture));
       lights->specular.push_back(texture(l.specularTexture));
+      int32_t layer = 0;
+      if (l.path.size() >= 2 && runtime::layering::isLayerSet(l.path.front()))
+        layer = runtime::layering::ordinalOf(l.path.front(), l.path[1]);
+      lights->placements.push_back({layer, reinterpret_cast<std::uintptr_t>(l.renderedScene)});
     }
     result = lights.release();
   });
@@ -2727,6 +2738,8 @@ x3d_status x3d_environment_lights_get(const x3d_environment_lights *pointer, siz
     result.global = l.global;
     result.has_diffuse_texture = lights.diffuse[index].has_value();
     result.has_specular_texture = lights.specular[index].has_value();
+    result.layer = lights.placements[index].layer;
+    result.target = lights.placements[index].target;
   });
 }
 

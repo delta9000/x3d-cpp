@@ -138,6 +138,54 @@ TEST_CASE("delta keeps per-path world transforms under DEF/USE instancing") {
   CHECK(std::fabs(xs[1] - (5.0f)) < 1e-4f);
 }
 
+TEST_CASE("overlapping transform edits publish each affected placement once per tick") {
+  auto left = createX3DNode("Transform"), right = createX3DNode("Transform");
+  auto shared = createX3DNode("Transform");
+  setF(left, "translation", SFVec3f{-2, 0, 0});
+  setF(right, "translation", SFVec3f{3, 1, 0});
+  setF(shared, "center", SFVec3f{1, 2, 0});
+  setF(shared, "scale", SFVec3f{2, 1, 3});
+  addChild(shared, makeTriShape());
+  addChild(shared, makeTriShape());
+  addChild(left, shared);
+  addChild(right, shared);
+  Scene scene;
+  scene.rootNodes = {left, right, makeTriShape()};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  const auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 5);
+
+  auto checkWorlds = [&] {
+    for (const auto id : snap.added) {
+      const auto &item = ex.item(id);
+      Mat4 world = Mat4::identity();
+      for (const auto *node : item.path)
+        if (TransformSystem::isTransform(node))
+          world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
+      CHECK(item.worldTransform == world);
+    }
+  };
+  // The shared edit reaches four placements through two distinct frames.
+  // The edit to the right parent reaches two of those same placements.
+  ctx.postEvent(shared.get(), "scaleOrientation", SFRotation{0, 1, 0, 0.7f});
+  ctx.postEvent(right.get(), "rotation", SFRotation{1, 0, 0, 0.4f});
+  ctx.tick(1);
+  auto both = ex.delta();
+  REQUIRE(both.updatedTransform.size() == 4);
+  CHECK(both.updatedTransform == ex.transformDepsOf(shared.get()));
+  checkWorlds();
+
+  // The non-canonical parent's edit reaches only its own two placements.
+  ctx.postEvent(right.get(), "translation", SFVec3f{4, 3, 1});
+  ctx.tick(2);
+  const auto delta = ex.delta();
+  REQUIRE(delta.updatedTransform.size() == 2);
+  CHECK(delta.updatedTransform == ex.transformDepsOf(right.get()));
+  checkWorlds();
+}
+
 // Metadata contributes no MaterialDesc value. Reading it during a scalar
 // material edit would only rebuild unchanged dependency edges.
 #include "x3d/nodes/MetadataString.hpp"

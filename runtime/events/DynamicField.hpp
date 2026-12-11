@@ -524,6 +524,12 @@ inline FieldTable effectiveFields(const X3DNode &node,
   return table;
 }
 
+// A newer Script built-in can be shadowed by a declared field. Other
+// exact reflected matches already identify the effective field.
+inline bool isEffectiveReflectedField(const X3DNode &node, const FieldInfo &field) {
+  return field.since <= core::X3DVersion{3, 0} || node.nodeTypeName() != "Script";
+}
+
 /**
  * Returns the first matching generated or authored field, preferring an authored
  * Script declaration when the generated interface also has that name.

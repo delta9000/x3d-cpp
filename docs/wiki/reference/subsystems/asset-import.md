@@ -2,11 +2,12 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-06
+updated: 2026-12-11
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
   - ../../explanation/decisions/0043-usd-material-portable-glsl-seam.md
+  - 3d-tiles.md
   - gltf-export.md
   - cli-suite.md
 ---
@@ -57,6 +58,7 @@ the scene content listed below.
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
 | Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Feature metadata | `EXT_mesh_features` attribute, implicit and texture IDs, `EXT_structural_metadata` property tables, per-vertex property attributes, property texture descriptors and legacy `_BATCHID` on X3D Shapes. See [3D Tiles](3d-tiles.md#metadata-and-feature-picking). | — | — |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
@@ -71,7 +73,25 @@ glTF reads `EXT_meshopt_compression` and `KHR_meshopt_compression` in
 `OCTAHEDRAL`, `QUATERNION`, and `EXPONENTIAL` filters. The KHR extension
 also supports `COLOR`. The importer uses decoded buffer views for both
 required and optional compression, with a cumulative 512 MiB decoded size
-limit.
+limit. For glTF models carrying feature metadata, the default aggregate declared buffer limit is 256 MiB. Structural tables use an inline schema, a schema data URI or a schema file confined to the model directory.
+
+With `X3D_CPP_BUILD_DRACO=ON` (in the `full` preset), glTF also reads
+`KHR_draco_mesh_compression` through the Google Draco 1.5.9 decoder: triangle
+and point primitives with positions, normals, texture coordinates, colours,
+joints, weights and other generic attributes. The importer checks the Draco
+header, attribute counts, point and face counts against the same 512 MiB
+decoded budget before the decoder allocates, and reports a malformed or
+truncated payload as an import error. The bundled cgltf is patched
+(`runtime/import/gltf/vendor/cgltf-draco-ids.patch`) so the extension's
+attribute map keeps Draco attribute IDs, which need not be valid accessor
+indices. With the option OFF, a Draco-compressed mesh is an import error that
+names the extension.
+
+With `X3D_CPP_BUILD_KTX2=ON`, glTF import selects the image identified by
+`KHR_texture_basisu` for external files, data URIs and GLB buffer views. With
+the option off, an optional extension uses the core PNG or JPEG source when
+present. A required `KHR_texture_basisu` makes the import fail in that build.
+See [KTX2 decoding](system-texture-decode.md#ktx2-images).
 
 Each backend reports what it does not read in `ImportReport::warnings`. glTF
 refuses a file that requires an extension outside the list above, as the glTF
@@ -80,7 +100,7 @@ view that runs past its buffer, an accessor whose offsets or view stride are
 not multiples of its component size (§3.6.2.4), an unaligned GLB chunk, and an
 accessor without a buffer view (zeros plus sparse values) whose components
 exceed the file's buffer bytes or 64 Ki, whichever is larger. It warns for
-every used extension it leaves unread (Draco, BasisU, WebP, material variants,
+every used extension it leaves unread (Draco, WebP, material variants,
 `KHR_materials_specular`, `sheen`,
 `volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
 factor is read), and for files with several scenes. Assimp warns for
@@ -234,8 +254,9 @@ x3d import --list-backends
 | `--stats` | Print counts to stderr |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found
-issues. The CLI links the Assimp and USD backends when they are built, and stb
-when `X3D_CPP_BUILD_STB` is on. Steps are in
+issues. The CLI links the Assimp and USD backends when they are built. For
+texture decoding it uses stb when available, or the standalone KTX2 resolver
+in a KTX2-only build. Steps are in
 [Import a model](../../how-to/import-a-model.md).
 
 ## Inline and InlineGeometry urls

@@ -32,6 +32,8 @@ namespace x3d::sim {
 struct RuntimeWiring {
   bool scriptEngineLinked = false;  ///< true if a ScriptSystem was attached.
   std::size_t scriptsEnrolled = 0;  ///< Script nodes offered to the engine.
+  /// The attached ScriptSystem, for reading each Script's log (null if none).
+  std::shared_ptr<x3d::runtime::ScriptSystem> scripts;
 };
 
 /// §37: with the Jolt backend linked, attach physics the way RuntimeSession
@@ -108,6 +110,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
       scriptSys->setDocument(options.document);
       wiring.scriptsEnrolled += ScriptSystem::attachTo(scriptSys, scene, ctx);
       wiring.scriptEngineLinked = true;
+      wiring.scripts = scriptSys;
     }
   }
 

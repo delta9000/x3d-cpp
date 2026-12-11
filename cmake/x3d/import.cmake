@@ -9,6 +9,20 @@ option(X3D_CPP_BUILD_ASSIMP "Build the Assimp mesh-import backend (OBJ, FBX, Col
 option(X3D_CPP_BUILD_USD "Build the USD mesh-import backend (fetches tinyusdz and applies runtime/import/usd/tinyusdz.patch)" OFF)
 
 set(_x3d_import_src "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import")
+# Apply the cgltf v1.14 vendor patch to a private build-tree copy.
+set(_cgltf_vendor "${_x3d_import_src}/gltf/vendor")
+set(_cgltf_build "${CMAKE_CURRENT_BINARY_DIR}/generated/import/cgltf")
+set(_cgltf_patch "${_cgltf_vendor}/cgltf-draco-ids.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_cgltf_patch}")
+configure_file("${_cgltf_vendor}/cgltf.h" "${_cgltf_build}/cgltf.h" COPYONLY)
+execute_process(COMMAND git --git-dir=. --work-tree=. apply "${_cgltf_patch}"
+    WORKING_DIRECTORY "${_cgltf_build}" COMMAND_ERROR_IS_FATAL ANY)
+
+option(X3D_CPP_BUILD_DRACO "Decode KHR_draco_mesh_compression with Google Draco 1.5.9" OFF)
+if(X3D_CPP_BUILD_DRACO)
+    include("${CMAKE_CURRENT_LIST_DIR}/draco.cmake")
+endif()
+
 
 if(X3D_CPP_BUILD_ASSIMP)
     find_package(assimp CONFIG QUIET)
@@ -78,6 +92,31 @@ endif()
 
 if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     set(_x3d_import_fixtures "${_x3d_import_src}/tests/fixtures")
+    add_executable(x3d_tiles_tests "${_x3d_import_src}/tiles/tests/tiles_test.cpp")
+    target_link_libraries(x3d_tiles_tests PRIVATE x3d_cpp::sdk x3d_doctest_main)
+    target_compile_definitions(x3d_tiles_tests PRIVATE
+        "X3D_IMPORT_FIXTURES=\"${_x3d_import_fixtures}\""
+        "X3D_TILES_FIXTURES=\"${_x3d_import_src}/tiles/tests/fixtures\"")
+    set(X3D_TILES_SAMPLE_DIR "" CACHE PATH "Optional local CesiumGS/3d-tiles-samples checkout")
+    option(X3D_CPP_FETCH_TILES_SAMPLES "Fetch Cesium sample tilesets for importer tests" OFF)
+    if(X3D_CPP_FETCH_TILES_SAMPLES AND NOT X3D_TILES_SAMPLE_DIR)
+        include(FetchContent)
+        if(POLICY CMP0135)
+            cmake_policy(SET CMP0135 NEW)
+        endif()
+        FetchContent_Declare(x3d_tiles_samples
+            URL https://codeload.github.com/CesiumGS/3d-tiles-samples/tar.gz/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56
+            URL_HASH SHA256=54889e1c8784b951266141891e0c086b6123f3fd7286cea1514f9a4c4e140675
+            SOURCE_SUBDIR x3d-data-only)
+        FetchContent_MakeAvailable(x3d_tiles_samples)
+        set(X3D_TILES_SAMPLE_DIR "${x3d_tiles_samples_SOURCE_DIR}")
+    endif()
+    if(X3D_TILES_SAMPLE_DIR)
+        target_compile_definitions(x3d_tiles_tests PRIVATE
+            "X3D_TILES_SAMPLE_DIR=\"${X3D_TILES_SAMPLE_DIR}\""
+            "X3D_TILE_TEST_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
+    endif()
+    add_test(NAME x3d_tiles COMMAND x3d_tiles_tests)
     add_executable(x3d_import_tests
         "${_x3d_import_src}/tests/registry_test.cpp"
         "${_x3d_import_src}/tests/emit_test.cpp"
@@ -85,6 +124,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${_x3d_import_src}/tests/material_glsl_test.cpp"
         "${_x3d_import_src}/tests/bvh_source_test.cpp"
         "${_x3d_import_src}/tests/cgltf_source_test.cpp"
+        "${_x3d_import_src}/tests/draco_test.cpp"
         "${_x3d_import_src}/tests/roundtrip_test.cpp"
         "${_x3d_import_src}/tests/inline_import_test.cpp")
     target_link_libraries(x3d_import_tests PRIVATE x3d_cpp::sdk x3d_doctest_main)
@@ -94,6 +134,13 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_compile_definitions(x3d_import_tests PRIVATE
         "X3D_IMPORT_FIXTURES=\"${_x3d_import_fixtures}\""
         "X3D_REPO_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+    if(X3D_CPP_BUILD_DRACO)
+        target_compile_definitions(x3d_import_tests PRIVATE X3D_HAVE_DRACO=1)
+    endif()
+    if(TARGET x3d_ktx2)
+        target_link_libraries(x3d_import_tests PRIVATE x3d_ktx2)
+        target_compile_definitions(x3d_import_tests PRIVATE X3D_CPP_BUILD_KTX2=1)
+    endif()
     if(TARGET x3d_stb)
         target_link_libraries(x3d_import_tests PRIVATE x3d_stb)
         target_compile_definitions(x3d_import_tests PRIVATE X3D_IMPORT_HAVE_STB=1)

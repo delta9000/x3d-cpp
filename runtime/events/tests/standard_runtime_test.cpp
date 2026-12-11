@@ -133,3 +133,70 @@ TEST_CASE("particle pick meshes follow geometry writes after a system is added")
           FieldWriteResult::Ok);
   checkMeshX(0.0f);
 }
+
+TEST_CASE("scene setup preserves shared nodes and identity-unit fields during attachment") {
+  auto root = std::make_shared<Transform>();
+  auto branch = std::make_shared<Transform>();
+  auto toggle = std::make_shared<BooleanToggle>();
+  root->setChildren({toggle, branch});
+  SUBCASE("two paths share a leaf") { branch->setChildren({toggle}); }
+  SUBCASE("a back-edge precedes the shared leaf") { branch->setChildren({root, toggle}); }
+  root->setTranslation({2, 0, 0});
+
+  Scene scene;
+  scene.addRootNode(root);
+  scene.authoredScalarFields.record(root, "translation");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  REQUIRE((root->getChildren() == MFNode{toggle, branch}));
+  CHECK(scene.normalizedUnitFields.contains(root, "translation"));
+  REQUIRE(branch->getChildren() == MFNode{toggle});
+  CHECK(ctx.sceneNodes().size() == 3);
+  CHECK(ctx.sceneNodeRef(toggle.get()) == toggle);
+  scene.sourceUnits.push_back({"length", "centimeter", 0.01});
+  branch->setTranslation({100, 0, 0});
+  scene.authoredScalarFields.record(branch, "translation");
+  REQUIRE(ctx.buildFrom(scene).ok());
+  CHECK(root->getTranslation().x == 2);
+  CHECK(branch->getTranslation().x == 1);
+  attachStandardRuntime(scene, ctx);
+  toggle->onSet_boolean(true);
+  CHECK(toggle->getToggle());
+}
+
+TEST_CASE("initial spatial indices follow a subtree that acquires and loses a second parent") {
+  auto doc = x3d::codec::parseDocument(R"(
+    <X3D profile='Immersive' version='4.0'><Scene>
+      <Transform DEF='A' translation='5 0 0'><Group><Transform DEF='Branch' translation='2 0 0'>
+        <Shape DEF='Shape'><Box/></Shape></Transform></Group></Transform>
+      <Transform DEF='B' translation='20 0 0'/>
+    </Scene></X3D>)");
+  auto &scene = doc.getScene();
+  const auto a = scene.resolve("A"), b = scene.resolve("B");
+  const auto branch = scene.resolve("Branch"), shape = scene.resolve("Shape");
+  REQUIRE(a);
+  REQUIRE(b);
+  REQUIRE(branch);
+  REQUIRE(shape);
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  // A low-level caller may author another identity-unit field before bridging.
+  scene.authoredScalarFields.record(branch, "center");
+  REQUIRE(ctx.buildFrom(scene).ok());
+  CHECK(scene.normalizedUnitFields.contains(branch, "center"));
+  CHECK(ctx.worldTransform(shape.get()).m[12] == 7);
+  CHECK(ctx.worldBounds(a.get()).min.x == 6);
+  CHECK(ctx.worldBounds(b.get()).empty);
+
+  REQUIRE(ctx.writeField(b.get(), "children", MFNode{branch}) == FieldWriteResult::Ok);
+  ctx.tick(0);
+  CHECK(ctx.worldBounds(b.get()).min.x == 21);
+  CHECK(ctx.worldTransform(shape.get()).m[12] == 7);
+
+  REQUIRE(ctx.writeField(a.get(), "children", MFNode{}) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  CHECK(ctx.worldBounds(a.get()).empty);
+  CHECK(ctx.worldTransform(shape.get()).m[12] == 22);
+  CHECK(ctx.worldBounds(shape.get()).min.x == 21);
+}

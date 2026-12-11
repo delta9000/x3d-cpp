@@ -1,8 +1,8 @@
 ---
 title: Tour the x3d command line
-summary: Convert, validate, simulate, export, canonicalize and import one small scene with the x3d tool, without writing code.
+summary: Convert, validate, simulate, drive, export, canonicalize and import one small scene with the x3d tool, without writing code.
 tags: [tutorial, cli]
-updated: 2026-12-02
+updated: 2026-12-11
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md
@@ -12,12 +12,12 @@ related:
 
 In this tutorial you take one small animated scene through every `x3d`
 subcommand: convert it to another encoding, validate it, watch its behavior
-run, export its geometry, write its canonical form, and import the exported
-model back. You write no code.
+run, drive it with input, export its geometry, write its canonical form, and
+import the exported model back. You write no code.
 
 You need a built checkout. If you don't have one, run step 1 of
 [Load, run and extract your first scene](first-scene.md); the build leaves the
-tool at `build/x3d`.
+tool at `build/x3d` and the install at `install/bin/x3d`.
 
 ## 1. Write the scene
 
@@ -154,7 +154,45 @@ The box turns by an eighth of a turn every half second, which matches the
 four-second cycle. Leave out `--watch` to see every changed field, including
 the TimeSensor outputs that drive the turn.
 
-## 5. Export the geometry
+## 5. Drive it with input
+
+`run` plays a scenario of timed input against the scene: pointer rays, button
+presses, keys, viewer moves, or events sent straight to a field. Save this as
+`stop.txt`. It switches the clock off at one second:
+
+```text
+fps 2
+ticks 4
+watch Spin.rotation
+at 1 send Clock.enabled false
+```
+
+```sh
+x3d run spin.x3d stop.txt
+```
+
+```text
+{
+  "scriptEngine": true, "scripts": 0, "physics": false,
+  "routes": {"bound": 2, "rejected": 0},
+  "initial": {"Spin.rotation": "0 0 1 0"},
+  "ticks": [
+    {"tick": 0, "t": 0.000000, "events": [["Clock.isActive", "true"], ["Clock.cycleCount", "0"], ["Clock.cycleTime", "0"], ["Clock.elapsedTime", "0"], ["Clock.time", "0"], ["Clock.fraction_changed", "0"], ["Turn.set_fraction", "0"], ["Turn.value_changed", "0 1 0 0"], ["Spin.rotation", "0 1 0 0"]], "changes": [["Spin.rotation", "0 1 0 0"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"tick": 1, "t": 0.500000, "events": [["Clock.elapsedTime", "0.5"], ["Clock.time", "0.5"], ["Clock.fraction_changed", "0.125"], ["Turn.set_fraction", "0.125"], ["Turn.value_changed", "0 1 0 0.7853975"], ["Spin.rotation", "0 1 0 0.7853975"]], "changes": [["Spin.rotation", "0 1 0 0.7853975"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"tick": 2, "t": 1.000000, "events": [["Clock.elapsedTime", "1"], ["Clock.time", "1"], ["Clock.fraction_changed", "0.25"], ["Turn.set_fraction", "0.25"], ["Turn.value_changed", "0 1 0 1.570795"], ["Spin.rotation", "0 1 0 1.570795"], ["Clock.enabled", "false"], ["Clock.isActive", "false"]], "changes": [["Spin.rotation", "0 1 0 1.570795"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"tick": 3, "t": 1.500000, "events": [], "changes": [], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+  ]
+}
+```
+
+`events` lists every delivery in cascade order, `changes` the watched fields
+that changed. At tick 2 the clock turns off and the box stops at a quarter
+turn. `x3d run --help` lists every scenario line, including `pointer` and
+`button` for clicking a TouchSensor.
+
+## 6. Export the geometry
 
 ```sh
 x3d extract spin.x3d -o spin.stl
@@ -177,7 +215,7 @@ extract: 1 node(s), 1 mesh(es), 1 material(s), 0 texture(s), 0 light(s), 0 camer
 
 Open `spin.glb` in any glTF viewer to see the box turn.
 
-## 6. Write the canonical form
+## 7. Write the canonical form
 
 ```sh
 x3d canonicalize spin.x3d -o spin.canon.x3d
@@ -187,10 +225,10 @@ The output is the same scene in X3D Canonical Form: a fixed DOCTYPE,
 single-quoted attributes and a fixed attribute order, which gives diff-based
 tools a deterministic form to compare.
 
-## 7. Import the model back
+## 8. Import the model back
 
 `import` goes the other way: it reads a mesh model and writes X3D. Feed it the
-glTF file from step 5:
+glTF file from step 6:
 
 ```sh
 x3d import spin.glb -o back.x3d --stats
@@ -215,12 +253,14 @@ which model formats your build reads.
 
 ## What you did
 
-You converted, validated, simulated, exported, canonicalized and imported a
-scene with six subcommands. Each one is a thin layer over the SDK calls from
+You converted, validated, simulated, drove, exported, canonicalized and
+imported a scene with seven subcommands. Each one is a thin layer over the SDK calls from
 [the first tutorial](first-scene.md).
 
 ## Next steps
 
 - [CLI suite](../reference/subsystems/cli-suite.md) lists every option, the
   diagnostic categories and the loss rules for `convert`.
+- [View a scene while you edit it](../how-to/view-a-scene-live.md) shows the
+  scene in a browser and reloads it on every save.
 - [Add a CLI command](../how-to/add-a-cli-command.md) shows how to add another.

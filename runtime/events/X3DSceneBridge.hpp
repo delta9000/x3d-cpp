@@ -110,15 +110,17 @@ public:
   ~SceneNodeListScope();
   SceneNodeListScope(const SceneNodeListScope &) = delete;
   SceneNodeListScope &operator=(const SceneNodeListScope &) = delete;
-  /// The node list for (scene, ctx), current; null when not this scope's pair.
-  const std::vector<X3DNode *> *nodes(const Scene &scene, const X3DExecutionContext &ctx);
+  /// The current list for this pair, or null for another pair. An absent
+  /// required kind mask returns an empty list; zero requests every node.
+  const std::vector<X3DNode *> *nodes(const Scene &scene, const X3DExecutionContext &ctx,
+                                      std::uint64_t requiredKinds = 0);
 
 private:
   const Scene &scene_;
   const X3DExecutionContext &ctx_;
   SceneNodeListScope *previous_;
   std::vector<X3DNode *> nodes_;
-  std::uint64_t revision_ = 0;
+  std::uint64_t kinds_ = 0, revision_ = 0;
   std::size_t roots_ = 0, peers_ = 0;
   bool valid_ = false;
 };

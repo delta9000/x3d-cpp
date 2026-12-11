@@ -52,14 +52,14 @@ cmake --build build --parallel 2
 cmake --install build --prefix "$PWD/install"
 ```
 
-Try the command-line tool:
+Try the installed command-line tool:
 
 ```bash
-build/x3d validate scene.x3d
-build/x3d convert scene.x3dv -o scene.x3d -f xml
-build/x3d sim scene.x3d --ticks 120
-build/x3d extract scene.x3d -o scene.glb
-build/x3d import model.glb -o model.x3d
+install/bin/x3d validate scene.x3d
+install/bin/x3d convert scene.x3dv -o scene.x3d -f xml
+install/bin/x3d sim scene.x3d --ticks 120
+install/bin/x3d extract scene.x3d -o scene.glb
+install/bin/x3d import model.glb -o model.x3d
 ```
 
 Or embed the SDK:

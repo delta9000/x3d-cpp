@@ -54,9 +54,13 @@ public:
     if (auto *tdn = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node)) {
       // §8.2.4.3's timing filter, once per context this system serves.
       if (filteredContexts_.insert(&ctx).second) {
-        ctx.addInputFilter(ctx.guardInputFilter(*this, [this, &ctx](const FieldAddress &addr, const std::any &value) {
+        auto timing = ctx.guardInputFilter(*this, [this, &ctx](const FieldAddress &addr, const std::any &value) {
           return acceptTimingInput(addr, value, ctx.now());
-        }));
+        });
+        ctx.addInputFilter([timing = std::move(timing)](const FieldAddress &addr, const std::any &value) mutable {
+          const std::string_view field = addr.field;
+          return (field != "startTime" && field != "stopTime") || timing(addr, value);
+        });
       }
       state_.emplace(tdn, State{});
     }
@@ -199,7 +203,6 @@ protected:
 private:
   bool acceptTimingInput(const FieldAddress &addr, const std::any &value,
                          double now) {
-    if (addr.field != "startTime" && addr.field != "stopTime") return true;
     auto *node = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(addr.node);
     auto it = state_.find(node);
     if (it == state_.end() || !it->second.active) return true;

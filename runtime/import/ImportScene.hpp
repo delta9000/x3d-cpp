@@ -22,10 +22,13 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace x3d::nodes { class MetadataSet; }
 
 namespace x3d::runtime::importer {
 
@@ -182,6 +185,8 @@ struct ImportMesh {
   /// Points only: the splats of a KHR_gaussian_splatting primitive, emitted
   /// as a GaussianSplats node instead of a Shape.
   std::optional<ImportSplats> splats;
+  /// Feature ID sets and their shared structural property tables.
+  std::shared_ptr<nodes::MetadataSet> featureMetadata;
 };
 
 struct ImportCamera {

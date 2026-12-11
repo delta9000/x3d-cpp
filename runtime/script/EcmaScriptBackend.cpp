@@ -1451,6 +1451,20 @@ EcmaScriptBackend::~EcmaScriptBackend() {
 
 // load(): create duk_context, install Browser, eval source, return handle.
 
+std::string EcmaScriptBackend::syntaxError(std::string_view source) {
+  // A heap of its own under the same memory limit; compiling runs no code.
+  HeapState heap;
+  heap.limit = memoryLimit();
+  heap.total = &memoryTotal();
+  duk_context *ctx = duk_create_heap(heapAlloc, heapRealloc, heapFree, &heap, nullptr);
+  if (!ctx) throw std::bad_alloc();
+  std::string error;
+  if (duk_pcompile_lstring(ctx, 0, source.data(), source.size()) != 0)
+    error = duk_safe_to_string(ctx, -1);
+  duk_destroy_heap(ctx);
+  return error;
+}
+
 ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
                                      const std::string &source,
                                      SaiContext &sai) {

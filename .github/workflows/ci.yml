@@ -149,8 +149,10 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-behavior-${{ github.sha }}
           restore-keys: ccache-behavior-
+      # Its 1,115 compiles (behavior, per-header compile contracts, backends)
+      # fill 750M; at that size the cache evicted a third of them each run.
       - name: Bound ccache storage
-        run: ccache --max-size=750M --zero-stats
+        run: ccache --max-size=2G --zero-stats
       - name: Configure (ci-backends preset, JDK 17 from the runner image)
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
@@ -228,7 +230,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cmake -S . -B build-static -G Ninja -DX3D_CPP_SHARED_NODES=OFF
-          cmake --build build-static --target x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+          cmake --build build-static --target x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend x3d_cli
           ctest --test-dir build-static --output-on-failure -R x3d_install_embed_smoke
       - name: ccache statistics
         if: ${{ !cancelled() }}

@@ -10,16 +10,20 @@
 #include "Mat4.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
 #include <algorithm>
 #include <any>
 #include <atomic>
+#include <cfenv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -27,6 +31,13 @@
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
+
+// Preorder placements from the initial membership walk, when containment is a
+// forest and every edge is spatial. Used only while building the two indexes.
+struct SceneTreeEntry {
+  SFNode node;
+  const X3DNode *parent;
+};
 
 class TransformSystem {
 public:
@@ -46,19 +57,8 @@ public:
 
   /// Build the Transform hierarchy index + initial world transforms from a Scene.
   void buildIndex(const Scene &scene) {
-    parent_.clear(); children_.clear(); world_.clear(); local_.clear(); walked_.clear();
-    nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
-    roots_.clear(); lifetime_.clear();
-    ++structureRevision_;
-    for (const auto &root : scene.rootNodes)
-      if (root) {
-        roots_.push_back(root.get());
-        ++refCount_[root.get()]; // scene roots are references too
-        walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr);
-      }
-    ++revision_;
+    buildInitialIndex(scene, nullptr);
   }
-
   /// First-path world matrix. A Transform node gets its own; any other indexed
   /// node inherits its nearest Transform ancestor's (a sensor, LOD or Shape
   /// under a scaled Transform is scaled with it). Identity if not indexed.
@@ -86,21 +86,13 @@ public:
         if (const Mat4 *cached = cachedLocal(a)) return *cached;
       return localMatrix(a, geoProjection());
     };
-    const X3DNode *root = nullptr;
-    if (isTransform(n)) {
-      if (!parent_.contains(n)) return Mat4::identity();
-      root = n;
-    } else {
-      auto it = nearestTransform_.find(n);
-      if (it == nearestTransform_.end()) return Mat4::identity();
-      root = it->second;
-    }
-    // Accumulate live local matrices through the indexed Transform ancestors.
-    Mat4 m = local(root);
-    for (const X3DNode *a = parentOf(root); a; a = parentOf(a)) {
-      if (!isTransform(a)) break; // parent_ only stores Transform parents
-      m = local(a) * m;
-    }
+    // Only non-Transform nodes have a nearestTransform_ entry. Every
+    // indexed Transform has a parent_ entry, including roots with no parent.
+    if (auto it = nearestTransform_.find(n); it != nearestTransform_.end()) n = it->second;
+    auto parent = parent_.find(n);
+    if (parent == parent_.end()) return Mat4::identity();
+    Mat4 m = local(n);
+    for (const X3DNode *a = parent->second; a; a = parentOf(a)) m = local(a) * m;
     return m;
   }
 
@@ -203,6 +195,23 @@ public:
   // reflection. Public so BoundsSystem/PickSystem/LightSystem can reuse it.
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection) {
     localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
+    if (n && typeid(*n) == typeid(x3d::nodes::Transform)) {
+      const auto &transform = x3d::core::nodeCast<const x3d::nodes::Transform>(*n);
+      const auto &t = transform.getTranslation();
+      const auto &r = transform.getRotation();
+      const auto &s = transform.getScale();
+      const auto &c = transform.getCenter();
+      const auto &sr = transform.getScaleOrientation();
+      // With the default center, scale and scale orientation, only T * R
+      // contributes. Non-finite operands and directed rounding can make
+      // even identity products observable (NaNs and signed zeros).
+      if (c == SFVec3f{} && s == SFVec3f{1, 1, 1} && sr == SFRotation{0, 0, 1, 0} &&
+          std::isfinite(t.x) && std::isfinite(t.y) && std::isfinite(t.z) &&
+          std::isfinite(r.x) && std::isfinite(r.y) && std::isfinite(r.z) && std::isfinite(r.angle) &&
+          std::fegetround() == FE_TONEAREST)
+        return Mat4::translation(t) * Mat4::rotation(r);
+      return transformMatrix(t, r, s, c, sr);
+    }
     const std::uint32_t kind = nodeKind(n);
     if (kind & kKindGeoLocation) {
       Mat4 frame;
@@ -246,6 +255,26 @@ public:
   static bool isTransform(const X3DNode *n) { return hasNodeKind(n, kKindTransform); }
 
 private:
+  friend class X3DExecutionContext;
+
+  void buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree) {
+    parent_.clear(); children_.clear(); world_.clear(); local_.clear(); walked_.clear();
+    nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
+    roots_.clear(); lifetime_.clear();
+    ++structureRevision_;
+    roots_.reserve(scene.rootNodes.size());
+    if (tree) {
+      indexTree(*tree);
+    } else {
+      for (const auto &root : scene.rootNodes)
+        if (root) {
+          roots_.push_back(root.get());
+          walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr);
+        }
+    }
+    ++revision_;
+  }
+
   const X3DNode *parentOf(const X3DNode *n) const {
     auto it = parent_.find(n);
     return it == parent_.end() ? nullptr : it->second;
@@ -277,25 +306,45 @@ private:
     return it == nearestTransform_.end() ? nullptr : it->second;
   }
 
+  void indexTree(const std::vector<SceneTreeEntry> &tree) {
+    lifetime_.reserve(tree.size());
+    walked_.reserve(tree.size());
+    // The captured preorder lets descendants inherit their frame directly.
+    struct Frame { const X3DNode *node, *transform; };
+    std::vector<Frame> path;
+    for (const auto &[owner, parent] : tree) {
+      const auto *node = owner.get();
+      walked_.insert(node);
+      lifetime_.emplace(node, owner);
+      if (parent) {
+        // Most containing nodes have one or two children.
+        directChildren_.try_emplace(parent, 2).first->second.insert(node);
+      } else {
+        roots_.push_back(node);
+      }
+      while (!path.empty() && path.back().node != parent) path.pop_back();
+      const auto *ancestor = path.empty() ? nullptr : path.back().transform;
+      if (isTransform(node)) {
+        registerEdge(node, ancestor, /*unique=*/true);
+        ancestor = node;
+      } else if (ancestor) {
+        nearestTransform_.emplace(node, ancestor);
+      }
+      path.push_back({node, ancestor});
+    }
+  }
+
   // Record a Transform node's edge to `parentTransform`: canonical parent/world
   // on the first edge seen, and a children_ entry on every edge so a USE-shared
   // node under two parents is reachable via both (worldTransformUnder()).
-  void registerEdge(const X3DNode *n, const X3DNode *parentTransform) {
-    local_[n] = localMatrix(n, geoProjection());
-    auto pit = parent_.find(n);
-    if (pit == parent_.end()) {
-      parent_[n] = parentTransform;
-      world_[n] = (parentTransform ? worldTransform(parentTransform)
-                                   : Mat4::identity()) *
-                  local_.at(n);
-    } else if (pit->second == parentTransform) {
-      world_[n] = (parentTransform ? worldTransform(parentTransform)
-                                   : Mat4::identity()) *
-                  local_.at(n);
-    }
+  void registerEdge(const X3DNode *n, const X3DNode *parentTransform, bool unique = false) {
+    const Mat4 local = localMatrix(n, geoProjection());
+    local_.insert_or_assign(n, local);
+    if (parent_.try_emplace(n, parentTransform).first->second == parentTransform)
+      world_[n] = (parentTransform ? worldTransform(parentTransform) : Mat4::identity()) * local;
     if (parentTransform) {
       auto &kids = children_[parentTransform];
-      if (std::find(kids.begin(), kids.end(), n) == kids.end()) kids.push_back(n);
+      if (unique || std::find(kids.begin(), kids.end(), n) == kids.end()) kids.push_back(n);
     }
   }
 
@@ -320,7 +369,7 @@ private:
   void walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
             const X3DNode *parentTransform, std::size_t depth = 0) {
     const X3DNode *n = node.get();
-    lifetime_[n] = node;
+    const bool first = lifetime_.insert_or_assign(n, node).second;
     const X3DNode *nextParent = parentTransform;
     if (isTransform(n)) {
       registerEdge(n, parentTransform);
@@ -333,7 +382,8 @@ private:
     }
     // Record the direct-parent edge (all node types) for structural diffing; a
     // USE-shared node reached via several parents counts each distinct edge.
-    if (parentNode && directChildren_[parentNode].insert(n).second) ++refCount_[n];
+    if ((!parentNode || directChildren_[parentNode].insert(n).second) && !first)
+      ++refCount_.try_emplace(n, 1).first->second; // the first reference is implicit
     // Recurse each subtree once: a USE-shared node reachable by many paths must not
     // re-walk its subtree per path (multiplicative explosion / hang). world_ stays the
     // documented per-node (first-path) approximation; the extractor re-accumulates
@@ -473,7 +523,7 @@ private:
   std::unordered_map<const X3DNode *, const X3DNode *> nearestTransform_;
   // Structural index for DirtyChildren re-walking: each containing node's direct
   // node children (any type) as last walked, plus a per-node count of the
-  // distinct parent edges reaching it (drop only when it reaches zero).
+  // distinct edges reaching it, including roots. A single reference is implicit.
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> directChildren_;
   std::unordered_map<const X3DNode *, std::size_t> refCount_;
   // Scene roots in authored order — anchors a deterministic shared-edge rebuild.

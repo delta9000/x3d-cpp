@@ -1,8 +1,8 @@
 ---
 title: CLI suite
-summary: The x3d CLI — convert, validate, extract, import, canonicalize, and sim commands; the first SDK consumer.
-tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim]
-updated: 2026-12-06
+summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
+tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -16,7 +16,8 @@ writers, execution context, and extractor.
 
 ## Commands
 
-The top-level CMake build produces `build/x3d`.
+The top-level CMake build produces `build/x3d`; `cmake --install` puts it in
+`bin/` with a run path to the installed `lib/`.
 
 | Command | Behavior |
 |---|---|
@@ -27,6 +28,8 @@ The top-level CMake build produces `build/x3d`.
 | `x3d import model.glb -o output.x3d` | Import glTF, BVH or a model from an optional backend as X3D. Model textures go to `assets/`. See [Mesh import](asset-import.md#cli) |
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
+| `x3d run input scenario` | Run the scene under timed pointer, key, viewer and event input and print the [scene-suite](../scene-suite.md) JSON trace |
+| `x3d view input` | Serve the scene to the [browser viewer](../examples/web.md) on 127.0.0.1 and reload it when a file under its folder changes |
 
 Rules shared by every command:
 
@@ -87,7 +90,7 @@ remain visible.
 | `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected parents are errors. In X3D 3.x, these checks apply to humanoids that explicitly select HAnim 2.x. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
 | `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
 | `field` | warning | A field name the node type does not have; every reader discards its value. |
-| `syntax` | warning | A ClassicVRML/VRML97 recovery: a stray token or `}`, a missing `}`, a skipped value, or an assumed VRML97 header. |
+| `syntax` | warning or error | A warning for a ClassicVRML/VRML97 recovery: a stray token or `}`, a missing `}`, a skipped value, or an assumed VRML97 header. An error for a Script program (`sourceCode` or an inline `ecmascript:` url entry) that does not compile in the linked engine (`ScriptEngine::syntaxError`); fetched Script files are not checked. |
 | `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile and its `<component>` statements. |
 | `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |
 | `version` | error | An authored node type, field or ROUTE/IS endpoint newer than the declared X3D version, e.g. `EnvironmentLight` in a 4.0 file, or a ROUTE from `ImageTexture.width` (`collectVersionWarnings`, ADR-0077). |
@@ -122,6 +125,11 @@ no traced field is a usage error. `--json` selects structured output. `--java` a
 `--java-classpath CP` add the external Java Script engine in builds with X3DRC
 and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).
 
+Each Script's log, its load errors and `Browser.print` output, goes to stderr
+as it grows, one line per message: `script <name> (load|tick N): <text>`.
+When no traced field changes in the whole run, text mode prints nothing on
+stdout and `note: no traced field changed in N tick(s)` on stderr.
+
 `tools/x3d-cli/sim_runtime.hpp` attaches the standard runtime and optional
 Script and physics implementations when linked; physics goes through
 `runtime::attachPhysics` with a Jolt backend, as a session does. Script and LoadSensor urls
@@ -130,10 +138,37 @@ readable reflected field values between ticks, and a Script's author fields
 when given the author-field store. This reports value changes,
 not every occurrence of an event with an unchanged value.
 
-`tools/scene_run.cpp` (`x3d_scene_run`) reuses the tracer under a
-`RuntimeSession` and adds an event log, timed input and render-feed snapshots
-for the [scene suite](../scene-suite.md). It rejects a scenario whose `fps`,
-`t0`, action times, action numbers or last tick time are not finite.
+## Scenario runs
+
+`x3d run scene scenario` is `tools/scene_run.cpp`, also built alone as
+`x3d_scene_run` for the [scene suite](../scene-suite.md). It reuses the tracer
+under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event
+log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
+grammar; `x3d run --batch` reads `scene scenario` pairs from stdin and writes
+one JSON line each. It rejects a scenario whose `fps`, `t0`, action times,
+action numbers or last tick time are not finite.
+
+## Live view
+
+`x3d view scene` is `tools/x3d-cli/view.cpp`, a single-threaded HTTP server
+on POSIX systems. [View a scene while you edit it](../../how-to/view-a-scene-live.md)
+walks through it.
+
+| Part | Behavior |
+|---|---|
+| Listener | `127.0.0.1` only, `--port` (default 8040; 0 picks a free port). A request whose `Host` is not `127.0.0.1:port` or `localhost:port` gets 403; methods other than GET and HEAD get 405 |
+| Site | The staged viewer from `mise run web`: `--site`, then `$X3D_VIEW_SITE`, then `share/x3d_cpp/web` beside the installed tool, then the checkout's `build-web/site`. A site must hold `x3d-view.html` |
+| Routes | `/` is `x3d-view.html`; `/scene/<path>` reads under the scene's folder; `/x3d-view/events` is a server-sent event stream; any other path reads under the site. Paths with `..`, `\` or NUL, or that resolve outside their folder, get 404 |
+| Headers | Every response: COOP `same-origin`, COEP `require-corp`, CORP `same-origin`, `nosniff`, `no-store`. `x3d-script-worker.js` also gets the Script Worker CSP ([browser viewer](../examples/web.md)) |
+| Watch | Polls the scene's folder every 300 ms (dotfiles skipped, 8 levels, 5,000 files). A change reloads once the folder has stayed the same for one poll, and prints `changed: <file> (reload N)` |
+| Event | `world` with `version`, `scene` (its url), `name` and `report`, the `validate --json` report of the scene, with Script compile errors |
+| Limits | 64 clients, 16 KiB request head, a ping every 15 s |
+| `--open` | Starts `xdg-open` (macOS: `open`) on the page url |
+
+The page, `x3d-view.html` with `x3d-view.js`, loads the world with
+`browser.loadURL`, runs Scripts in page Workers, draws with WebGPU where the
+browser has it and with three.js otherwise, and lists the report under the
+header.
 
 ## Differential checks
 
