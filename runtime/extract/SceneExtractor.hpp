@@ -977,13 +977,13 @@ private:
   // Within one snapshot, and across the delta()s that follow it, an entry is
   // only evicted when that geometry's content actually changes
   // (evictMeshCache).
+  struct MeshPublication;
   struct RawMeshEntry {
     MeshRef mesh = emptyMeshRef();
     bool recognized = false; // Cached alongside the mesh.
     bool pendingGlyphs = false;
-    // Equal primitives use one immutable source inside the extractor.
-    // All USEs of a duplicate share one distinct host allocation on demand.
-    std::shared_ptr<MeshRef> publication{};
+    // All USEs share the first copy or normal pass for this geometry.
+    std::shared_ptr<MeshPublication> publication{};
   };
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a
@@ -1128,9 +1128,9 @@ private:
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
   struct StoredItem : RenderItem {
-    std::shared_ptr<MeshRef> publication;
+    std::shared_ptr<MeshPublication> publication;
   };
-  // item() can complete a pending copy without touching paths or versions.
+  // item() can finish a pending mesh without touching paths or versions.
   mutable std::vector<StoredItem> items_; // dense, indexed by RenderItemId.
   bool setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh);
   std::unordered_set<RenderItemId> liveIds_;

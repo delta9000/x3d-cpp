@@ -165,8 +165,10 @@ struct SceneExtractor::PrimitiveShape {
   const nodes::Material *material = nullptr;
 
   bool read(const nodes::Shape &shape, const X3DNode &geometry, const Scene &scene) {
+    // Only an Inline has implicit child-scene edges. The exact types checked
+    // here have the same children inside and outside a mounted scene.
     if (shape.getIS() || geometry.getIS() || geometry.getMetadata() ||
-        !scene.expandedInlineScenes.empty() || !SnapshotMemo::keyOf(geometry)) return false;
+        !SnapshotMemo::keyOf(geometry)) return false;
     const auto *app = shape.getAppearance().get();
     if (!app) return true;
     if (typeid(*app) != typeid(nodes::Appearance)) return false;
@@ -3418,6 +3420,26 @@ std::string SceneExtractor::textureBakeKey(const std::vector<TextureCoordinateBa
   return k;
 }
 
+// The raw mesh identity stays fixed for versioning and texture bakes. An
+// unfinished mesh is private to the extractor until its first publication.
+struct SceneExtractor::MeshPublication {
+  MeshRef published;
+  std::shared_ptr<MeshData> pendingNormals;
+  float crease = 0.0f;
+
+  MeshRef finish(const MeshRef &raw) {
+    if (!published) {
+      if (pendingNormals) {
+        mesh_detail::creaseSmoothNormals(*pendingNormals, pendingNormals->sourceCoordIndex, crease);
+        published = std::move(pendingNormals);
+      } else {
+        published = std::make_shared<const MeshData>(*raw);
+      }
+    }
+    return published;
+  }
+};
+
 MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
                                       const X3DNode *segment, SnapshotMemo *memo) {
   auto build = [&](const X3DNode *owner) -> RawMeshEntry {
@@ -3441,7 +3463,15 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
     if (auto set = nurbsSetOf_.find(geom); set != nurbsSetOf_.end())
       options.nurbsSet = set->second;
     bool recognized = false;
-    MeshData built = buildLocalMesh(geom, ctx_.geoProjection(), options, &recognized);
+    float crease = 0.0f;
+    MeshData built = mesh_detail::buildMesh(geom, ctx_.geoProjection(), options, &recognized,
+                                            memo && !owner ? &crease : nullptr);
+    if (crease > 0.0f) {
+      auto slot = std::make_shared<MeshPublication>();
+      slot->pendingNormals = std::make_shared<MeshData>(std::move(built));
+      slot->crease = crease;
+      return {slot->pendingNormals, recognized, false, slot};
+    }
     return {std::make_shared<const MeshData>(std::move(built)), recognized};
   };
   if (segment) {
@@ -3461,7 +3491,7 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
       auto &entries = memo->primitives;
       if (const auto cached = entries.find(*key); cached != entries.end()) {
         entry = cached->second;
-        entry.publication = std::make_shared<MeshRef>();
+        entry.publication = std::make_shared<MeshPublication>();
       } else {
         entry = build(nullptr);
         if (entries.size() < SnapshotMemo::maxEntries) entries.emplace(*key, entry);
@@ -3488,9 +3518,9 @@ bool SceneExtractor::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef m
   rec.publication.reset();
   auto raw = rawMeshCache_.find(geom);
   if (raw != rawMeshCache_.end() && raw->second.mesh == mesh && raw->second.publication) {
-    const auto &published = raw->second.publication;
-    if (*published) mesh = *published;
-    else rec.publication = published;
+    const auto &slot = raw->second.publication;
+    if (slot->published) mesh = slot->published;
+    else rec.publication = slot;
   }
   rec.mesh = std::move(mesh);
   return changed;
@@ -3499,11 +3529,8 @@ bool SceneExtractor::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef m
 const RenderItem &SceneExtractor::item(RenderItemId id) const {
   auto &rec = items_.at(id);
   if (rec.publication) {
-    // Copy the frozen snapshot bytes, even if the source node was since
-    // edited or the placement became dormant and its cache was evicted.
-    auto &published = *rec.publication;
-    if (!published) published = std::make_shared<const MeshData>(*rec.mesh);
-    rec.mesh = published;
+    // The source node may have changed or its cache entry been evicted.
+    rec.mesh = rec.publication->finish(rec.mesh);
     rec.publication.reset();
   }
   return rec;
@@ -3516,6 +3543,11 @@ MeshRef SceneExtractor::bakedMesh(const X3DNode *geom, MeshRef raw,
   auto key = textureBakeKey(plan);
   auto it = variants.find(key);
   if (it == variants.end()) {
+    // A baked variant needs the final normals even before any raw item read.
+    const auto entry = rawMeshCache_.find(geom);
+    if (entry != rawMeshCache_.end() && entry->second.mesh == raw &&
+        entry->second.publication && entry->second.publication->pendingNormals)
+      entry->second.publication->finish(raw);
     MeshData baked = *raw; // the one deliberate copy: one per distinct bake.
     bakeTextureCoordinates(baked, plan);
     it = variants.emplace(std::move(key),

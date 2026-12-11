@@ -12,6 +12,7 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimSite.hpp"
+#include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/TextureTransform.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -32,6 +33,61 @@
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 using namespace x3d::core;
+
+TEST_CASE("RuntimeSession shares frozen triangle normals across USE and texture bakes") {
+  for (bool bake : {false, true}) {
+    const std::string surface = bake
+        ? "<Appearance><PixelTexture image='1 1 3 0xffffff'/>"
+          "<TextureTransform translation='.5 0'/></Appearance>" : "";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Immersive' version='4.0'><Scene>"
+        "<Shape><IndexedFaceSet DEF='G' creaseAngle='2' coordIndex='0 1 2 -1 0 3 1 -1'>"
+        "<Coordinate point='0 0 0 1 0 0 0 1 0 0 0 1'/></IndexedFaceSet></Shape>"
+        "<Transform translation='3 0 0'><Shape>" + surface +
+        "<IndexedFaceSet USE='G'/></Shape></Transform></Scene></X3D>"));
+    const auto snapshot = session->fullSnapshot();
+    REQUIRE(snapshot.added.size() == 2);
+    auto geometry = std::dynamic_pointer_cast<x3d::nodes::IndexedFaceSet>(session->scene().resolve("G"));
+    REQUIRE(geometry);
+    geometry->setCreaseAngleUnchecked(0);
+    auto &ex = session->extractor();
+    const auto second = ex.item(snapshot.added.back()).mesh;
+    const auto first = ex.item(snapshot.added.front()).mesh;
+    REQUIRE(first->normals.size() == 6);
+    CHECK(first->normals[0].y == doctest::Approx(0.70710678f));
+    CHECK(first->normals == second->normals);
+    CHECK((first != second) == bake);
+    CHECK(second->texcoords[0].x == (bake ? 0.5f : 0.0f));
+    const auto next = session->fullSnapshot();
+    REQUIRE(next.added.size() == 2);
+    CHECK(ex.item(next.added.front()).mesh->normals[0].y == 0);
+    CHECK(first->normals[0].y == doctest::Approx(0.70710678f));
+  }
+}
+
+TEST_CASE("RuntimeSession keeps material dependencies local to each Inline instance") {
+  const InlineResolver resolver = [](const auto &, const auto &) {
+    auto doc = x3d::codec::parseDocument(R"(<X3D profile="Interchange" version="4.0"><Scene>
+      <Shape><Appearance><Material DEF="Paint" diffuseColor="1 0 0"/></Appearance><Box/></Shape>
+      </Scene></X3D>)");
+    return std::make_shared<Scene>(std::move(doc.scene));
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      R"(<X3D profile="Immersive" version="4.0"><Scene>
+        <Inline DEF="One" url='"child.x3d"'/><Inline url='"child.x3d"'/>
+        </Scene></X3D>)", x3d::codec::Encoding::XML, "", {}, resolver));
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 2);
+  auto &scene = session->scene();
+  auto paint = scene.expandedInlineScenes.at(scene.resolve("One"))->resolve("Paint");
+  REQUIRE(paint);
+  session->context().postEvent(paint.get(), "set_diffuseColor", SFColor{0, 1, 0});
+  session->tick(0);
+  CHECK(session->delta().updatedMaterial == std::vector<RenderItemId>{snapshot.added[0]});
+  auto &ex = session->extractor();
+  CHECK(ex.item(snapshot.added[0]).material.phong.diffuse.g == 1);
+  CHECK(ex.item(snapshot.added[1]).material.phong.diffuse.r == 1);
+}
 
 TEST_CASE("RuntimeSession initial membership ends at attachment, before live snapshot edits") {
   auto doc = x3d::codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>

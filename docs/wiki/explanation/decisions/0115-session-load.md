@@ -1,6 +1,6 @@
 ---
 title: "ADR-0115: Reuse the initial scene walk and defer duplicate mesh copies"
-summary: "Session construction shares a verified preorder across consumers. The first item read gives an equal primitive its own immutable mesh."
+summary: "Session construction shares a verified preorder. Mesh publication completes duplicate primitive copies and triangle-list crease normals from frozen inputs."
 tags: [adr, execution-context, extract, performance]
 updated: 2026-12-11
 related:
@@ -29,6 +29,11 @@ bytes. Each has its own geometry identity and can change independently.
 Copying every vertex stream during the walk charges the host for every
 distinct node before it has read an item.
 
+For an already triangulated IndexedFaceSet, the flat normals, source
+indices and crease angle determine the final normals. Neither placement
+selection nor bounds need the smoothed values. A texture bake does need
+them because it copies the raw mesh.
+
 ## Decision
 
 Reuse the initial preorder and unit marks within session construction.
@@ -41,6 +46,16 @@ matches the same primitive inputs, give its placements a shared slot for
 their own copy. Fill that slot on the first item read. Keep the internal
 mesh identity as the key for texture baking and version assignment.
 
+For validated triangle lists with generated normals, freeze all corners,
+source indices and the crease angle during extraction. Complete smoothing
+once per raw mesh before its first item read or texture bake. Until then
+the extractor owns the unpublished normal stream. Polygon triangulation
+retains face ordinals and completes smoothing during the build.
+
+Apply the simple primitive checks at the Shape, including in scenes with
+mounted Inlines. Only the Inline node adds implicit child-scene edges.
+Placement traversal still establishes the scope of each instance.
+
 ## Consequences
 
 Ordinary animation uses the initial matrices and boxes immediately. The
@@ -48,11 +63,11 @@ first structural diff on a tree pays for expanding its original edges,
 including edges to nodes that have since expired. Shared graphs retain the
 general index builders.
 
-Reading every item still pays for the distinct mesh allocations and can
-raise peak memory after the snapshot returns. An item read can now allocate
-and propagate `std::bad_alloc`. It requires no live field reads or new
-tessellation. The order in which a host requests items cannot change
-geometry versions, mesh bytes or the next delta.
+Reading every item pays for the distinct mesh allocations and any remaining
+crease passes. Peak memory can rise after the snapshot returns. An item
+read can allocate and propagate `std::bad_alloc`. It requires no live field
+reads or new tessellation. The order in which a host requests items cannot
+change geometry versions, mesh bytes or the next delta.
 
 ## Related
 
