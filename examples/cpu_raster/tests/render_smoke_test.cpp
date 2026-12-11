@@ -49,7 +49,7 @@ static int drawnPixels(const cr::Framebuffer &fb, g::vec3 clear) {
 static void setF(const std::shared_ptr<x3d::nodes::X3DNode> &n,
                  const char *name, std::any value) {
   for (auto &f : n->fields())
-    if (f.x3dName == name && f.set) { f.set(*n, std::move(value)); return; }
+    if (f.x3dName == name && f.set) { f.set(*n, value); return; }
 }
 
 static cr::Framebuffer renderFillShape(const char *geometryType, int mode) {

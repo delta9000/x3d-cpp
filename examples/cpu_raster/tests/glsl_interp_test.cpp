@@ -27,8 +27,8 @@ static int failures = 0;
 
 static bool near(float a, float b, float e = 1e-3f) { return std::fabs(a - b) < e; }
 
-static g::vec4 run(const std::string &src, FragmentInput f, bool &discarded,
-                   std::vector<EyeLight> lights = {}, ex::MaterialDesc m = {}) {
+static g::vec4 run(const std::string &src, const FragmentInput &f, bool &discarded,
+                   std::vector<EyeLight> lights = {}, const ex::MaterialDesc &m = {}) {
   InterpretedProgram prog;
   std::string err;
   if (!prog.compile(src, &err)) {

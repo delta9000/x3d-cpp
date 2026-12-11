@@ -705,7 +705,8 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
   const float occlusionStrength = m.phong.occlusionStrength;
   const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/false);
 
-  return [=](const FragmentInput &f, glsl::vec4 &out) -> bool {
+  return [=, lights = std::move(lights)](const FragmentInput &f,
+                                        glsl::vec4 &out) -> bool {
     glsl::vec3 base = colors.present ? f.color.xyz() : uDiffuse.xyz();
     float alpha = colors.alpha ? f.color.w : uDiffuse.w;
     if (!tx.baseStages.empty()) { // §18.4.3 MultiTexture (one stage == old path).
@@ -821,7 +822,8 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
   const float alphaCutoff = m.alphaCutoff;
   const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/true);
 
-  return [=](const FragmentInput &f, glsl::vec4 &out) -> bool {
+  return [=, lights = std::move(lights)](const FragmentInput &f,
+                                        glsl::vec4 &out) -> bool {
     // Each texture slot selects its mapped/authored/generated coordinates.
     glsl::vec4 baseCol = uBaseColor;
     if (colors.present) {

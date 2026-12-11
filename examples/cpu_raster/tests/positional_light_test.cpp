@@ -30,7 +30,7 @@ static int failures = 0;
 // Luminance of a white-diffuse Phong fragment under `lights`, ambient 0 so the
 // only signal is the lit contribution. linearToSRGB is monotonic, so ordering
 // is preserved.
-static float litLuma(const std::vector<EyeLight> &lights, FragmentInput f) {
+static float litLuma(const std::vector<EyeLight> &lights, const FragmentInput &f) {
   ex::MaterialDesc m;
   m.model = ex::MaterialModel::Phong;
   m.phong.diffuse = {0.8f, 0.8f, 0.8f};

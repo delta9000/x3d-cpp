@@ -138,16 +138,16 @@ inline bool writePpm(const std::string &path, const ex::TexturePixels &t) {
 
 // Resolve procedural textures locally and supported image files through stb.
 inline ex::TextureResolver makeTextureResolver(const std::string &sceneDir,
-                                               ex::AssetResolver fetch = {}) {
+                                               const ex::AssetResolver &fetch = {}) {
   // File decoding uses the SDK backend and returns bottom-left-origin pixels.
   ex::TextureResolver stb =
       fetch ? x3d::runtime::io::stb::makeStbTextureResolver(fetch)
             : x3d::runtime::io::stb::makeStbTextureResolver();
-  return [sceneDir, stb,
-          fetch](const std::string &url) -> ex::TexturePixelResult {
+  return [sceneDir, stb, hasFetch = static_cast<bool>(fetch)](
+             const std::string &url) -> ex::TexturePixelResult {
     if (url.rfind("proc:", 0) == 0)
       return ex::TexturePixelResult::makeReady(makeNamed(url.substr(5)));
-    if (fetch)
+    if (hasFetch)
       return stb(url);
     auto ends = [&](const char *s) {
       const std::string e(s);

@@ -109,8 +109,7 @@ int main() {
               .size() == 1);
 
     // Annex B.6: eight authored lights remain available with the headlight.
-    std::vector<ex::LightDesc> many;
-    for (int i = 0; i < 8; ++i) many.push_back(directional(0.0f));
+    std::vector<ex::LightDesc> many(8, directional(0.0f));
     auto capped = render_detail::buildEyeLights(many, view, true);
     CHECK(capped.size() == 9);
     // §23.4.4 pins the headlight ambientIntensity to 0.0; it is appended last.
