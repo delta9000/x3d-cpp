@@ -132,10 +132,9 @@ private:
 
 
   // Field value application.
-  /// Apply one "@field" member: find the FieldInfo, convert the JSON value to
-  /// the X3D wire string, and set it via build::applyField. Unknown fields are
-  /// skipped. DEF (a normal SFString field on every node) flows through here.
-  bool applyJsonField(X3DNode &node, const std::string &x3dName,
+  /// Apply a known "@field" member, with the shared wire decoder handling
+  /// values that need coercion or diagnostics.
+  bool applyJsonField(X3DNode &node, const FieldInfo &field,
                       const json::Value &val);
 
   /// Convert a parsed JSON value to the space-/quote-delimited X3D wire string

@@ -30,6 +30,7 @@
 
 // Concrete node types asserted on.
 #include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/Shape.hpp"
@@ -37,6 +38,7 @@
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/WorldInfo.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -336,4 +338,36 @@ TEST_CASE("round trip byte stable: HelloWorld.json") {
 
 TEST_CASE("round trip byte stable: spinning_cube.json") {
   testRoundTripByteStable("spinning_cube.json");
+}
+
+TEST_CASE("numeric arrays preserve float rounding and fallback diagnostics") {
+  const std::string text = R"({"X3D":{"@version":"4.0","Scene":{
+    "-children":[
+      {"Coordinate":{"@point":[-0,1.0000000596046448e0,0]}},
+      {"Coordinate":{"@point":[3.40282348e38,2,3]}}
+    ]}}})";
+  const auto doc = codec::parseDocument(text, Encoding::JSON);
+  REQUIRE(doc.scene.rootNodes.size() == 2);
+  const auto exact = as<Coordinate>(doc.scene.rootNodes[0]);
+  const auto coerced = as<Coordinate>(doc.scene.rootNodes[1]);
+  REQUIRE(exact);
+  REQUIRE(coerced);
+  REQUIRE(exact->getPoint().size() == 1);
+  REQUIRE(coerced->getPoint().size() == 1);
+  CHECK(std::signbit(exact->getPoint()[0].x));
+  CHECK(exact->getPoint()[0].y == std::nextafter(1.0f, 2.0f));
+  CHECK(coerced->getPoint()[0].y == 2.0f);
+  CHECK(std::any_of(doc.readerWarnings.begin(), doc.readerWarnings.end(),
+                    [](const runtime::ReaderWarning &warning) {
+    return warning.kind == runtime::ReaderWarning::Kind::Value &&
+           warning.detail == "Coordinate.point=\"3.40282348e38 2 3\": "
+                             "'3.40282348e38' is outside float range";
+  }));
+
+  codec::ParseLimits limits;
+  limits.maxFieldElements = 2;
+  CHECK_THROWS_AS(codec::parseDocument(text, Encoding::JSON, {},
+                                      codec::localFileProtoResolver,
+                                      codec::localFileInlineResolver, {}, limits),
+                  ParseResourceLimitError);
 }
