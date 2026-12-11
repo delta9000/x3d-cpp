@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 int x3d_c_test_document(void);
+int x3d_c_test_tiles(void);
 int x3d_c_test_values(void);
 int x3d_c_test_runtime(void);
 int x3d_c_test_retirement(void);

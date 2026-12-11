@@ -1,0 +1,24 @@
+<X3D profile="Full" version="4.1">
+  <!-- Host representation of the two feature ID sets in TriangleFeatures.gltf. -->
+  <Scene>
+    <Transform DEF="Target">
+      <Shape>
+        <MetadataSet containerField="metadata" name="meshFeatures">
+          <MetadataSet name="sparseIds">
+            <MetadataInteger name="featureIds" value="0 2 1"/>
+            <MetadataSet DEF="Table" name="propertyTable" reference="Sample">
+              <MetadataSet name="0"><MetadataInteger name="reading" value="10"/></MetadataSet>
+              <MetadataSet name="1"><MetadataInteger name="reading" value="20"/></MetadataSet>
+              <MetadataSet name="2"><MetadataInteger name="reading" value="30"/></MetadataSet>
+            </MetadataSet>
+          </MetadataSet>
+          <MetadataSet name="vertexIds">
+            <MetadataInteger name="featureIds" value="0 1 2"/>
+            <MetadataSet USE="Table"/>
+          </MetadataSet>
+        </MetadataSet>
+        <TriangleSet><Coordinate point="0 0 0, 1 0 0, 0 1 0"/></TriangleSet>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

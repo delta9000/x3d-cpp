@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Tiles · x3d-cpp</title>
+<link rel="icon" href="data:,">
+<!-- An OGC 3D Tiles tileset in the browser runtime: tiles.html?tileset=URL[&world=URL][&error=PIXELS].
+     The world (optional) supplies the Background, global lights, NavigationInfo and Viewpoint; without
+     one, a plain world frames the tileset's root bounding volume. -->
+<style>
+:root { color-scheme: dark; --panel: rgba(27, 29, 33, .92); --ink: #e8e9ec; --muted: #9aa0aa; --line: #2c2f35; }
+html, body { margin: 0; height: 100%; background: #121316; color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+header { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px; pointer-events: none; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; pointer-events: auto; }
+.muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view"></canvas>
+<header>
+  <span class="chip" id="name">3D Tiles</span>
+  <span class="chip muted" id="status">Loading…</span>
+</header>
+<script type="module" src="./tiles.js"></script>
+</body>
+</html>

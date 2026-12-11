@@ -33,6 +33,8 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-webgpu.js` | WebGPU renderer: `X3DWebGPUView` and `renderToPixels` |
+| `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
+| `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, wheel and key input |
 | `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
 | `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report |
@@ -56,9 +58,29 @@ loads three.js 0.170 from jsDelivr through the page's import map.
 The page API answers resource requests from the runtime by fetching Inline,
 EXTERNPROTO and Script urls relative to the world. The loader returns
 `X3D_PENDING` until the bytes arrive; `loadString` retries, and an Inline
-loads on the tick after its bytes arrive. Set `browser.interactive = false`
+loads on the tick after its bytes arrive. An Inline may name a `.glb` or
+`.gltf` model; its buffers are fetched the same way and its images load as
+textures. Set `browser.interactive = false`
 before loading for a session without user navigation: the session then does
 not move the bound Viewpoint for avatar collision.
+
+## 3D Tiles
+
+`tiles.html` loads a tileset through `X3DTileset` ([3D Tiles](../subsystems/3d-tiles.md)).
+Tile, subtree and model bytes come through the world browser's resource fetcher;
+the runtime imports glTF and the GLBs inside b3dm, i3dm and cmpt content. On each
+frame the bound camera's eye, vertical field of view, viewport height and
+world-to-clip matrix select content against `?error=` pixels (default 16). New
+content becomes a session of its own (`X3DBrowser.loadDocument`) with an
+`X3DWebGPUView` that the world's view draws at the content's placements, under the
+world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
+transform or bounding volume far from the earth's centre, or a region) at the
+origin, with its local east, up and south directions as X3D +X, +Y and +Z; any
+other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one; the
+frame's `local(p)` maps a tileset point (earth-fixed XYZ, e.g. from
+`geodeticToEcef(lon, lat, h)`) to X3D coordinates, for placing a Viewpoint. The wasm
+build includes the Draco decoder, since streamed tile content is often
+Draco-compressed. Particles and volumes inside tile content are not drawn.
 
 ## Scripts on the page engine
 

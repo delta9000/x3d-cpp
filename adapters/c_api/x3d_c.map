@@ -1,6 +1,6 @@
 /* The C ABI's exported symbols: every X3D_C_API function in
    include/x3d/x3d_c.h and nothing else (tests/test_c_api_exports.py checks this). */
-X3D_C_4 {
+X3D_C_5 {
   global:
     x3d_abi_version;
     x3d_buffer_free;
@@ -92,6 +92,7 @@ X3D_C_4 {
     x3d_session_destroy;
     x3d_session_environment;
     x3d_session_environment_lights;
+    x3d_session_feature_properties;
     x3d_session_field_count;
     x3d_session_field_desc;
     x3d_session_find_def;
@@ -107,6 +108,8 @@ X3D_C_4 {
     x3d_session_item_material;
     x3d_session_item_mesh;
     x3d_session_item_mesh_key;
+    x3d_session_item_metadata_count;
+    x3d_session_item_metadata_get;
     x3d_session_item_particle_mesh;
     x3d_session_item_particles;
     x3d_session_item_render_target;
@@ -121,6 +124,8 @@ X3D_C_4 {
     x3d_session_lights;
     x3d_session_local_fog;
     x3d_session_local_fog_count;
+    x3d_session_metadata_count;
+    x3d_session_metadata_get;
     x3d_session_modifier_key;
     x3d_session_nav_move;
     x3d_session_nav_pan;
@@ -160,6 +165,17 @@ X3D_C_4 {
     x3d_shader_view;
     x3d_splats_free;
     x3d_splats_view;
+    x3d_tile_selection_count;
+    x3d_tile_selection_document;
+    x3d_tile_selection_error;
+    x3d_tile_selection_error_count;
+    x3d_tile_selection_free;
+    x3d_tile_selection_get;
+    x3d_tile_selection_pending;
+    x3d_tile_selection_placement;
+    x3d_tileset_create;
+    x3d_tileset_destroy;
+    x3d_tileset_tick;
     x3d_volume_free;
     x3d_volume_style;
     x3d_volume_texture;

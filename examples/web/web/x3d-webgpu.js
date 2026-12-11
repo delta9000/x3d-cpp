@@ -1573,7 +1573,33 @@ export class X3DWebGPUView {
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
     this.meshes = new Map(); this.items = new Map(); this.particleMeshes = [];
+    this.attached = new Map();
     this.itemCap = 0; this._ensureItemBuffer(64);
+  }
+
+  /** Also draw `view`'s items (another X3DWebGPUView on this device, synced by its owner), once per
+   *  column-major model-to-world matrix in `placements`. They take this world's global lights, fog,
+   *  layers and camera; `view`'s own environment is not drawn. Attach again to move them. */
+  attach(view, placements) { this.attached.set(view, { placements: placements.map(m => Float32Array.from(m)), placed: new Map() }); }
+  detach(view) { this.attached.delete(view); }
+  _attachedItems() {
+    const out = [];
+    if (!this.attached.size) return out;
+    const lights = (this.lights || []).flatMap((L, i) => L.global ? [i] : []);
+    const layer = this.layers[0]?.ordinal ?? 0;
+    for (const [view, { placements, placed }] of this.attached) {
+      if (view.destroyed) continue;
+      for (const it of view.items.values()) {
+        if (it.volume || it.particles) continue;   // both are read from their own view's session each frame
+        placements.forEach((p, k) => {
+          const key = `${it.id}:${k}`;
+          let c = placed.get(key);
+          if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model) });
+          out.push({ ...it, model: c.matrix, lights, localFog: -1, projectorMask: 0, layer });
+        });
+      }
+    }
+    return out;
   }
 
   _frameGroup(buf) {
@@ -2564,7 +2590,7 @@ export class X3DWebGPUView {
   render(encoder, colorView, depthView, w, h, resolveView) {
     const n = this.samples;
     const sky = this.options.clearColor;
-    const items = [...this.items.values()];
+    const items = [...this.items.values(), ...this._attachedItems()];
     this._ensureItemBuffer(items.length);
     const flip = r => [r.x, h - r.y - r.height, r.width, r.height];   // lower-left regions to WebGPU's top-left
     // Per layer (back to front): clear its depth, draw its Background, then its opaque and blended

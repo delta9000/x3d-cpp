@@ -1,5 +1,5 @@
 {
- "abi": 4,
+ "abi": 5,
  "pointer": 8,
  "structs": {
   "x3d_buffer": {
@@ -1957,6 +1957,140 @@
     [
      "description",
      24
+    ]
+   ]
+  },
+  "x3d_tileset_options": {
+   "size": 168,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "asset_handler",
+     8
+    ],
+    [
+     "asset_user",
+     16
+    ],
+    [
+     "inline_handler",
+     24
+    ],
+    [
+     "inline_user",
+     32
+    ],
+    [
+     "origin",
+     40
+    ],
+    [
+     "basis",
+     64
+    ],
+    [
+     "json_bytes",
+     72
+    ],
+    [
+     "content_bytes",
+     80
+    ],
+    [
+     "resident_bytes",
+     88
+    ],
+    [
+     "tiles",
+     96
+    ],
+    [
+     "depth",
+     104
+    ],
+    [
+     "children",
+     112
+    ],
+    [
+     "instances",
+     120
+    ],
+    [
+     "points",
+     128
+    ],
+    [
+     "requests_per_tick",
+     136
+    ],
+    [
+     "in_flight_requests",
+     144
+    ],
+    [
+     "subtree_bits",
+     152
+    ],
+    [
+     "metadata_values",
+     160
+    ]
+   ]
+  },
+  "x3d_tile_view": {
+   "size": 56,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "eye",
+     8
+    ],
+    [
+     "vertical_fov",
+     32
+    ],
+    [
+     "height_pixels",
+     40
+    ],
+    [
+     "world_to_clip",
+     48
+    ]
+   ]
+  },
+  "x3d_tile_content": {
+   "size": 56,
+   "align": 8,
+   "members": [
+    [
+     "tileset_uri",
+     0
+    ],
+    [
+     "uri",
+     16
+    ],
+    [
+     "has_group",
+     32
+    ],
+    [
+     "group",
+     40
+    ],
+    [
+     "placement_count",
+     48
     ]
    ]
   }

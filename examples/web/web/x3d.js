@@ -274,6 +274,27 @@ export class X3DBrowser extends EventTarget {
     return this;
   }
 
+  /** Run a session on a document handle (an x3d_doc*, consumed even on failure), such as
+   *  X3DTileset content. Inline urls in it are fetched relative to `baseURL`. */
+  loadDocument(doc, baseURL = '') {
+    this.unload();
+    this._freeResources();
+    this.b.scoped(a => {
+      const docOut = a.out();
+      this.M.HEAPU32[docOut >> 2] = doc;
+      this._startSession(a, docOut, '');
+    });
+    this._loaded(baseURL, '');
+    return this;
+  }
+
+  /** Unload and release the callbacks this browser registered with the module. */
+  dispose() {
+    this.unload();
+    this._freeResources();
+    for (const f of [this._anchorFn, this._browserFn, this._listenFn, this._resourceFn, this._glyphFn]) this.M.removeFunction(f);
+  }
+
   // Make the session from the document `docOut` holds (consumed, even on failure).
   _startSession(a, docOut, worldURL) {
     const b = this.b, sessOut = a.out();

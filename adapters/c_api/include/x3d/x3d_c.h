@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 4u
+#define X3D_C_API_VERSION 5u
 
 typedef int32_t x3d_status;
 enum {
@@ -53,6 +53,8 @@ typedef struct x3d_node x3d_node;
 typedef struct x3d_field_value x3d_field_value;
 typedef struct x3d_mesh x3d_mesh;
 typedef struct x3d_delta x3d_delta;
+typedef struct x3d_tileset x3d_tileset;
+typedef struct x3d_tile_selection x3d_tile_selection;
 
 X3D_C_API uint32_t x3d_abi_version(void);
 /* Thread-local text, valid until the next status-returning API call on
@@ -1540,6 +1542,86 @@ typedef struct x3d_pointer_target {
 /* What is under the current pointer, for cursor feedback. Leaves pointer,
  * hover and grab state untouched. */
 X3D_C_API x3d_status x3d_session_pointer_target(const x3d_session *session, x3d_pointer_target *out);
+
+/* OGC 3D Tiles. Both handlers use the resource contract above. The asset
+ * handler supplies original tile bytes. The Inline handler, or the asset
+ * handler without one, supplies model bytes: glTF/GLB is imported by the
+ * adapter, embedded GLB data URIs need no request, and anything else is
+ * parsed as X3D. Keep both handlers and their user data valid until
+ * tileset destruction. */
+typedef struct x3d_tileset_options {
+  uint32_t struct_size;          /* Must cover asset_user. Zero limits and
+                                  omitted trailing fields keep SDK defaults. */
+  x3d_resource_handler asset_handler;
+  void *asset_user;
+  x3d_resource_handler inline_handler; /* Optional. */
+  void *inline_user;
+  double origin[3];              /* Earth-fixed geocentric metres. */
+  const double *basis;           /* Optional east, up, south vectors (9 doubles).
+                                  NULL subtracts the origin without rotating. */
+  size_t json_bytes, content_bytes, resident_bytes;
+  size_t tiles, depth, children, instances, points;
+  size_t requests_per_tick, in_flight_requests, subtree_bits, metadata_values;
+} x3d_tileset_options;
+
+typedef struct x3d_tile_view {
+  uint32_t struct_size;          /* Array stride in bytes. Must cover height_pixels. */
+  double eye[3];                 /* X3D world coordinates. */
+  double vertical_fov;           /* Radians, strictly between zero and pi. */
+  double height_pixels;
+  const float *world_to_clip;    /* Optional 16 column-major floats. */
+} x3d_tile_view;
+
+typedef struct x3d_tile_content {
+  x3d_string tileset_uri;        /* Declaring document and scope of group. */
+  x3d_string uri;
+  uint8_t has_group;
+  size_t group;
+  size_t placement_count;
+} x3d_tile_content;
+
+/* Creation copies the inputs. Tick and destroy on the creating thread,
+ * outside its callbacks. Pass up to 16 views of the same size. Zero views
+ * releases resident content. The largest visible error governs refinement. */
+X3D_C_API x3d_status x3d_tileset_create(const char *json, size_t size, const char *document_uri,
+                                        const x3d_tileset_options *options, x3d_tileset **out);
+X3D_C_API x3d_status x3d_tileset_destroy(x3d_tileset *tileset);
+X3D_C_API x3d_status x3d_tileset_tick(x3d_tileset *tileset, const x3d_tile_view *views,
+                                      size_t count, double maximum_error_pixels,
+                                      x3d_tile_selection **out);
+/* A selection owns its strings and scenes across ticks and tileset destruction.
+ * PENDING responses leave tick successful and set the selection's pending flag. */
+X3D_C_API void x3d_tile_selection_free(x3d_tile_selection *selection);
+X3D_C_API x3d_status x3d_tile_selection_pending(const x3d_tile_selection *selection, uint8_t *out);
+X3D_C_API x3d_status x3d_tile_selection_error_count(const x3d_tile_selection *selection, size_t *out);
+X3D_C_API x3d_status x3d_tile_selection_error(const x3d_tile_selection *selection, size_t index,
+                                             x3d_string *out);
+X3D_C_API x3d_status x3d_tile_selection_count(const x3d_tile_selection *selection, size_t *out);
+X3D_C_API x3d_status x3d_tile_selection_get(const x3d_tile_selection *selection, size_t index,
+                                           x3d_tile_content *out);
+/* Copies one column-major model-to-world transform. */
+X3D_C_API x3d_status x3d_tile_selection_placement(const x3d_tile_selection *selection, size_t index,
+                                                 size_t placement, double out[16]);
+/* Independent document for x3d_session_create or x3d_doc_free. */
+X3D_C_API x3d_status x3d_tile_selection_document(const x3d_tile_selection *selection, size_t index,
+                                                x3d_doc **out);
+
+/* Metadata on a live render item's path, outermost first. All returned
+ * nodes belong to the session. Read name, reference and typed leaf value
+ * with x3d_session_get_field. Enumerate MetadataSet children by index. */
+X3D_C_API x3d_status x3d_session_item_metadata_count(const x3d_session *session, uint32_t item,
+                                                    size_t *out);
+X3D_C_API x3d_status x3d_session_item_metadata_get(const x3d_session *session, uint32_t item,
+                                                  size_t index, const x3d_node **out);
+X3D_C_API x3d_status x3d_session_metadata_count(const x3d_session *session, const x3d_node *set,
+                                               size_t *out);
+X3D_C_API x3d_status x3d_session_metadata_get(const x3d_session *session, const x3d_node *set,
+                                             size_t index, const x3d_node **out);
+/* A property table and a resolved feature ID yield the row MetadataSet.
+ * A missing row returns X3D_ERR_NOT_FOUND. */
+X3D_C_API x3d_status x3d_session_feature_properties(const x3d_session *session,
+                                                   const x3d_node *property_table,
+                                                   size_t feature_id, const x3d_node **out);
 
 #ifdef __cplusplus
 }

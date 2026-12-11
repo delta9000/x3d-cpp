@@ -1,0 +1,7 @@
+{
+  "buffers": [{"uri": "data:;base64,BA==", "byteLength": 1}],
+  "bufferViews": [{"buffer": 0, "byteLength": 1}],
+  "tileAvailability": {"constant": 1},
+  "contentAvailability": [{"constant": 1}],
+  "childSubtreeAvailability": {"bitstream": 0}
+}

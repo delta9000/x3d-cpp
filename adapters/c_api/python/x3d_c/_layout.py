@@ -2,7 +2,7 @@
 import ctypes as C
 from enum import IntEnum
 
-X3D_C_API_VERSION = 4
+X3D_C_API_VERSION = 5
 if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
@@ -99,6 +99,56 @@ class x3d_session_options(C.Structure):
     ]
 
 _verify(x3d_session_options, 176, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168))
+
+
+class x3d_tileset_options(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("asset_handler", ResourceHandler),
+        ("asset_user", C.c_void_p),
+        ("inline_handler", ResourceHandler),
+        ("inline_user", C.c_void_p),
+        ("origin", C.c_double * 3),
+        ("basis", C.POINTER(C.c_double)),
+        ("json_bytes", C.c_size_t),
+        ("content_bytes", C.c_size_t),
+        ("resident_bytes", C.c_size_t),
+        ("tiles", C.c_size_t),
+        ("depth", C.c_size_t),
+        ("children", C.c_size_t),
+        ("instances", C.c_size_t),
+        ("points", C.c_size_t),
+        ("requests_per_tick", C.c_size_t),
+        ("in_flight_requests", C.c_size_t),
+        ("subtree_bits", C.c_size_t),
+        ("metadata_values", C.c_size_t),
+    ]
+
+_verify(x3d_tileset_options, 168, 8, (0, 8, 16, 24, 32, 40, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160))
+
+
+class x3d_tile_view(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("eye", C.c_double * 3),
+        ("vertical_fov", C.c_double),
+        ("height_pixels", C.c_double),
+        ("world_to_clip", C.POINTER(C.c_float)),
+    ]
+
+_verify(x3d_tile_view, 56, 8, (0, 8, 32, 40, 48))
+
+
+class x3d_tile_content(C.Structure):
+    _fields_ = [
+        ("tileset_uri", x3d_string),
+        ("uri", x3d_string),
+        ("has_group", C.c_uint8),
+        ("group", C.c_size_t),
+        ("placement_count", C.c_size_t),
+    ]
+
+_verify(x3d_tile_content, 56, 8, (0, 16, 32, 40, 48))
 
 
 class FieldType(IntEnum):

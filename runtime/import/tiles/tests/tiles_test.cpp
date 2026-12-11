@@ -580,6 +580,25 @@ TEST_CASE("tiles: picked point batch ID resolves typed JSON and binary batch pro
   CHECK(member<xn::MetadataString>(row,"name")->getValue().at(0)=="oak");
   CHECK(member<xn::MetadataDouble>(row,"height")->getValue().at(0)==7.5);
   CHECK_FALSE(featureProperties(*table,2));
+  CHECK(row->getValue().size()==2);
+  // A stray JSON column whose length is not BATCH_LENGTH is dropped; the rest of the row stays.
+  {
+    auto q=container("pnts",R"({"POINTS_LENGTH":2,"BATCH_LENGTH":2,"POSITION":{"byteOffset":0},
+      "BATCH_ID":{"byteOffset":24,"componentType":"UNSIGNED_BYTE"}})",positions);
+    auto k=bytes(R"({"name":["ash","oak"],"code":[7]})");
+    for (unsigned i=0;i<4;++i) q[20+i]=static_cast<std::uint8_t>(k.size()>>(8*i));
+    append(q,k);
+    for (unsigned i=0;i<4;++i) q[8+i]=static_cast<std::uint8_t>(q.size()>>(8*i));
+    Tileset stray(document(tile("p")),"tileset.json",[&](const auto &,auto){return AssetResult::makeReady(q);},{});
+    auto loaded=settle(stray);
+    REQUIRE(loaded.errors.empty());
+    auto s=std::dynamic_pointer_cast<xn::Shape>(loaded.contents.at(0)->scene->rootNodes.front());
+    REQUIRE(s);
+    auto t=member<xn::MetadataSet>(member<xn::MetadataSet>(s->getMetadata(),"batch"),"propertyTable");
+    auto r=featureProperties(*t,1);
+    CHECK(member<xn::MetadataString>(r,"name")->getValue().at(0)=="oak");
+    CHECK(r->getValue().size()==1);
+  }
   Limits l;
   l.metadataValues=1;
   CHECK_THROWS(detail::readContainer(p,l));
@@ -707,6 +726,31 @@ TEST_CASE("tiles: picked glTF vertex resolves a shared VEC3 property on its X3D 
   CHECK(v[1]==doctest::Approx(2.1));
   CHECK(v[2]==doctest::Approx(2.2));
 }
+TEST_CASE("tiles: quantized float feature IDs round to the nearest row") {
+  // Draco-compressed legacy _BATCHID attributes decode a little off whole numbers.
+  auto model=[](const char *ids) {
+    auto text=std::string(R"({"asset":{"version":"2.0"},"extensionsUsed":["EXT_mesh_features"],
+      "scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+      "meshes":[{"primitives":[{"attributes":{"POSITION":0,"_FEATURE_ID_0":1},
+        "extensions":{"EXT_mesh_features":{"featureIds":[{"label":"ids","featureCount":3,"attribute":0}]}}}]}],
+      "buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"},
+                 {"byteLength":12,"uri":"data:application/octet-stream;base64,)")+ids+R"("}],
+      "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":1,"byteLength":12}],
+      "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+                   {"bufferView":1,"componentType":5126,"count":3,"type":"SCALAR"}]})";
+    auto path=fs::temp_directory_path()/"x3d_tiles_float_ids.gltf";
+    std::ofstream(path)<<text;
+    x3d::runtime::importer::ImportOptions opts;
+    opts.textures=false;
+    return x3d::runtime::importer::importFile(path.string(),opts);
+  };
+  auto ok=model("bxKDO+58/z+uR4E/");  // 0.004, 1.996, 1.01
+  REQUIRE(ok.scene.meshes.size()==1);
+  auto ids=member<xn::MetadataInteger>(member<xn::MetadataSet>(ok.scene.meshes.front().featureMetadata,"ids"),"featureIds");
+  CHECK(ids->getValue()==x3d::core::MFInt32{0,2,1});
+  CHECK_THROWS(model("AAAAAAAAAD8AAIA/"));  // 0, 0.5, 1: a half is not a quantized whole number
+}
+
 TEST_CASE("tiles: sparse and implicit IDs pick different rows on the same triangle") {
   auto path=fs::path(X3D_TILES_FIXTURES)/"TriangleFeatures.gltf";
   x3d::runtime::importer::ImportOptions opts;
