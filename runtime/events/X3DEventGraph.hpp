@@ -65,6 +65,7 @@ public:
     auto field = resolveFieldAlias(from.node, from.field);
     FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
     const auto sources = routes_.find(field);
+    routesChanged();
     if (sources == routes_.end()) {
       NodeRoutes nodes;
       nodes.try_emplace(from.node, normTo);
@@ -89,6 +90,7 @@ public:
     const auto source = sources->second.find(from.node);
     if (source == sources->second.end()) return;
     const FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
+    routesChanged();
     auto &sinks = source->second.edit();
     std::erase(sinks, normTo);
     if (sinks.empty()) sources->second.erase(source);
@@ -120,10 +122,14 @@ public:
     return n;
   }
 
-    /// Clear before referenced nodes die to avoid dangling route endpoints.
-  void clear() { routes_.clear(); }
+  /// Clear before referenced nodes die to avoid dangling route endpoints.
+  void clear() {
+    routesChanged();
+    routes_.clear();
+  }
 
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes) {
+    routesChanged();
     for (auto field = routes_.begin(); field != routes_.end();) {
       auto &sources = field->second;
       for (auto source = sources.begin(); source != sources.end();) {
@@ -161,6 +167,30 @@ private:
     const auto source = sources->second.find(node);
     return source == sources->second.end() ? nullptr : source->second.sinks;
   }
+
+  // A reader can bind the destinations once while the graph is unchanged.
+  // Copies share the revision until either graph is edited. Keeping the
+  // previous token alive makes assignment and address reuse unambiguous.
+  template <class T> struct SourceBinding {
+    std::shared_ptr<const char> revision;
+    T value{};
+  };
+
+  template <class T, class Bind>
+  T bindSource(const FieldAddress &from, SourceBinding<T> &source, Bind bind) const {
+    if (!revision_) return bind(canonicalSinks(from.node, from.field)); // moved-from graph
+    if (source.revision != revision_) {
+      source.value = bind(canonicalSinks(from.node, from.field));
+      source.revision = revision_;
+    }
+    return source.value;
+  }
+
+  void routesChanged() {
+    if (revision_.use_count() != 1) revision_ = std::make_shared<const char>();
+  }
+
+  std::shared_ptr<const char> revision_ = std::make_shared<const char>();
 
   // Many nodes route the same fields. A field name with no ROUTEs can miss
   // before touching a node table. A hit then needs only a pointer lookup.
