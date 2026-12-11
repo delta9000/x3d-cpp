@@ -15,6 +15,7 @@
 
 #include <any>
 #include <functional>
+#include <type_traits>
 #include <utility>
 
 namespace x3d::runtime {
@@ -40,10 +41,11 @@ public:
           // §19.3.1: an interpolator with no keys shall produce no events
           //. Checked live so a later non-empty key re-enables it.
           if (interp->getKey().empty()) return;
-          ctx.postOutputEvent(interp, "value_changed",
-                        std::any(interpolateValue(interp->getKey(),
-                                                  interp->getKeyValue(),
-                                                  fraction, lerp)));
+          auto value = interpolateValue(interp->getKey(), interp->getKeyValue(), fraction, lerp);
+          if constexpr (std::is_same_v<ValueT, SFVec3f> || std::is_same_v<ValueT, SFRotation>)
+            ctx.postInterpolatorOutput(interp, value);
+          else
+            ctx.postOutputEvent(interp, "value_changed", std::any(std::move(value)));
         }));
   }
 

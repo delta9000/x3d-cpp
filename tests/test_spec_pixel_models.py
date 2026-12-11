@@ -1040,3 +1040,24 @@ def test_volume_disabled_style_contributes_no_colour() -> None:
     model.mode = "disabled"
     assert model.colour(32, 32) == SKY
     assert model.colour(32, 32, "style-off") != SKY
+
+
+@pytest.mark.parametrize("kind", ["DirectionalLight", "PointLight", "SpotLight"])
+def test_shadowed_face_at_the_origin_and_the_foot_of_the_light(kind) -> None:
+    from tests.spec_models.shadows import ShadowedFace
+
+    face = ShadowedFace(random.Random(0))
+    face.kind, face.x, face.y, face.z = kind, 3, 0, 4
+    centre, foot = face.pixels()
+    assert (centre, foot) == ((31, 31), (43, 31))
+    # At the origin N.L = 4/5. The white receiver reflects (4/5, 2/5, 1/5).
+    face.case = "full"
+    assert face.colour(*centre) == (0, 0, 0)
+    assert face.colour(*foot) == ((0.8, 0.4, 0.2) if kind == "DirectionalLight" else (1, 0.5, 0.25))
+    face.case = "half"
+    assert face.colour(*centre) == (0.4, 0.2, 0.1)
+    face.case = "independent"
+    assert face.colour(*centre) == (0, 0.125, 0.25)
+    if kind != "DirectionalLight":
+        face.case = "outside"
+        assert face.colour(*centre) == (0.8, 0.4, 0.2)

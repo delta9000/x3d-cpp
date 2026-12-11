@@ -314,3 +314,5 @@ nav:
           - "ADR-0110: Spec models check node behaviour over generated inputs": explanation/decisions/0110-spec-models.md
           - "ADR-0111: Scripts on the page's JavaScript engine run in Workers behind the script-host wire": explanation/decisions/0111-page-engine-scripts.md
           - "ADR-0112: Host-ticked 3D Tiles selection": explanation/decisions/0112-3d-tiles.md
+          - "ADR-0113: Reference shadow maps": explanation/decisions/0113-reference-shadow-maps.md
+          - "ADR-0114: Typed animation delivery in the event cascade": explanation/decisions/0114-typed-animation-delivery.md
