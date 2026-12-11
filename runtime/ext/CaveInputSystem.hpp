@@ -308,7 +308,9 @@ private:
         below |= Transformed;
       if (type == "LayerSet") below |= Layered;
       kids.clear();
-      forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
+      // Loaded Inline content is mounted beside the Inline, not in its fields.
+      forEachSceneChild(scene_.expandedInlineScenes, *node,
+                        [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
         if (placesChild(type, field.x3dName)) kids.push_back(child.get());
       });
       for (auto k = kids.rbegin(); k != kids.rend(); ++k) stack.emplace_back(*k, below);
