@@ -15,6 +15,40 @@ TEST_CASE("ecmascript backend: shared script-engine cases") {
   runSharedCases(backend, "T17: ");
 }
 
+TEST_CASE("ecmascript backend: MFVec3f retains array and component behavior") {
+  EcmaScriptBackend backend;
+  Fixture fix;
+  fix.ctx.authorFields().addAuthorField(
+      fix.script, {"echo", X3DFieldType::MFVec3f, AccessType::OutputOnly, {}});
+  const ScriptHandle handle = loadSource(backend, fix, R"JS(
+    var prototype = SFVec3f.prototype;
+    SFVec3f = function () {};
+    function relay(points) {
+      if (!Array.isArray(points) || Object.getPrototypeOf(points[0]) !== prototype ||
+          Object.getPrototypeOf(points[1]) !== prototype)
+        throw new Error("wrong MFVec3f representation");
+      Object.defineProperty(points[0], "x", {get: function () {
+        this.y = 12;
+        return 11;
+      }});
+      points[1][2] = 16;
+      echo = points;
+    }
+  )JS");
+  REQUIRE(handle != kInvalidScriptHandle);
+  backend.initialize(handle);
+  const MFVec3f input{{1, 2, 3}, {4, 5, 6}};
+  backend.invoke(handle, "relay", input, X3DFieldType::MFVec3f, 1.0);
+  fix.functionReturned();
+  const auto value = fix.ctx.authorFields().getValue(fix.script, "echo");
+  CHECK(fix.sai.log().empty());
+  backend.shutdown(handle);
+  const auto *points = std::any_cast<MFVec3f>(&value);
+  REQUIRE(points);
+  const MFVec3f expected{{11, 12, 3}, {4, 5, 16}};
+  CHECK(*points == expected);
+}
+
 // SFImage JS shape is spec-canonical (ISO 19777-1): an object with x, y,
 // comp, and array (MFInt32 of high-byte-first packed pixels).
 TEST_CASE("ecmascript backend: SFImage pushes the spec object shape") {
