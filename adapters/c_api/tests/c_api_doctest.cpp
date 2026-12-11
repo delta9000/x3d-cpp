@@ -45,6 +45,44 @@ TEST_CASE("C API render feed carries attributes, materials, textures, lights and
   CHECK(x3d_c_test_render_feed() == 0);
 }
 
+TEST_CASE("C API sets and clears VisibilitySensor view volumes") {
+  const char xml[] = "<X3D><Scene><VisibilitySensor DEF='Sensor' size='0.2 0.2 0.2' "
+                     "center='6 0 0'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *sensor = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Sensor", &sensor) == X3D_OK);
+  const auto active = [&] {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, sensor, "isActive", &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFBOOL);
+    const bool result = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(value);
+    return result;
+  };
+
+  // Two orthographic volumes, centered at x=0 and x=6 respectively.
+  float matrices[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+                      1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -6, 0, 0, 1};
+  CHECK(x3d_session_set_view_volumes(nullptr, nullptr, 0) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_set_view_volumes(session, matrices, 2) == X3D_OK);
+  matrices[28] = 0; // The call copies the input.
+  CHECK(x3d_session_set_view_volumes(session, nullptr, 1) == X3D_ERR_ARGUMENT);
+  const float tooMany[17 * 16] = {};
+  CHECK(x3d_session_set_view_volumes(session, tooMany, 17) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(active());
+
+  REQUIRE(x3d_session_set_view_volumes(session, nullptr, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  CHECK_FALSE(active());
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API enforces session thread affinity and isolates last-error strings") {
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
   x3d_doc *doc = nullptr;

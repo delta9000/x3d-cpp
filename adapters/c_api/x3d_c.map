@@ -126,6 +126,7 @@ X3D_C_3 {
     x3d_session_set_nav_mode;
     x3d_session_set_pointer;
     x3d_session_set_surface;
+    x3d_session_set_view_volumes;
     x3d_session_snapshot;
     x3d_session_string_key;
     x3d_session_tick;

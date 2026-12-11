@@ -2,7 +2,7 @@
 title: Build and install the SDK
 summary: Build x3d-cpp from a checkout, install it to a prefix and link it from another CMake project.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-02
+updated: 2026-12-10
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
@@ -26,8 +26,8 @@ cmake --install build --prefix "$x3d_prefix"
 ```
 
 - Use `RelWithDebInfo` when you need debug information.
-- Add `-DX3D_CPP_SHARED_NODES=OFF` when you need static node and runtime
-  libraries.
+- The node and runtime libraries are static by default on Windows. On other
+  platforms, add `-DX3D_CPP_SHARED_NODES=OFF` to build static libraries.
 - Check the CLI from the checkout with `./build/x3d --help`.
 
 ## Link it from your project
@@ -73,6 +73,17 @@ combination in its own build directory and install it to a separate prefix.
 
 See [Supply resources through the seams](supply-resources.md) for wiring
 backends into a host.
+
+### Build with the full preset
+
+Install the libcurl development package (`libcurl4-openssl-dev` on Debian and
+Ubuntu). CMake downloads the remaining external dependencies at configure time.
+
+```sh
+cmake --preset full
+cmake --build --preset full
+ctest --preset full
+```
 
 ## Check the install
 

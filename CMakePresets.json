@@ -17,6 +17,22 @@
       }
     },
     {
+      "name": "full",
+      "inherits": "dev",
+      "displayName": "Full (dev + optional runtime backends)",
+      "binaryDir": "${sourceDir}/build-full",
+      "cacheVariables": {
+        "X3D_CPP_BUILD_STB": "ON",
+        "X3D_CPP_BUILD_WUFFS": "ON",
+        "X3D_CPP_BUILD_STBTT": "ON",
+        "X3D_CPP_BUILD_CURL": "ON",
+        "X3D_CPP_BUILD_QUICKJS": "ON",
+        "X3D_CPP_BUILD_DIS": "ON",
+        "X3D_CPP_BUILD_PLMPEG": "ON",
+        "X3D_CPP_BUILD_PHYSICS": "ON"
+      }
+    },
+    {
       "name": "ext",
       "inherits": "dev",
       "displayName": "Ext (dev + opt-in runtime/ext extensions)",
@@ -52,6 +68,21 @@
         "X3D_CPP_BUILD_C_API": "ON",
         "X3D_CPP_BUILD_X3DRC": "ON",
         "X3D_CPP_WERROR": "ON"
+      }
+    },
+    {
+      "name": "ci-backends",
+      "inherits": "ci",
+      "displayName": "CI backends (behavior job)",
+      "cacheVariables": {
+        "X3D_CPP_BUILD_STB": "ON",
+        "X3D_CPP_BUILD_WUFFS": "ON",
+        "X3D_CPP_BUILD_QUICKJS": "ON",
+        "X3D_CPP_BUILD_CURL": "ON",
+        "X3D_CPP_BUILD_STBTT": "ON",
+        "X3D_CPP_BUILD_DIS": "ON",
+        "X3D_CPP_BUILD_PLMPEG": "ON",
+        "X3D_CPP_X3DRC_REQUIRE_JAVA": "ON"
       }
     },
     {
@@ -91,6 +122,10 @@
       "configurePreset": "dev"
     },
     {
+      "name": "full",
+      "configurePreset": "full"
+    },
+    {
       "name": "ext",
       "configurePreset": "ext"
     },
@@ -115,6 +150,12 @@
     {
       "name": "dev",
       "configurePreset": "dev",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "stopOnFailure": false }
+    },
+    {
+      "name": "full",
+      "configurePreset": "full",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     },

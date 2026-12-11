@@ -98,10 +98,10 @@ jobs:
           restore-keys: ccache-behavior-
       - name: Bound ccache storage
         run: ccache --max-size=750M
-      - name: Configure (ci preset + optional backends, JDK 17 from the runner image)
+      - name: Configure (ci-backends preset, JDK 17 from the runner image)
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          JAVA_HOME="$JAVA_HOME_17_X64" cmake --preset ci -DX3D_CPP_BUILD_STB=ON -DX3D_CPP_BUILD_WUFFS=ON -DX3D_CPP_BUILD_QUICKJS=ON -DX3D_CPP_BUILD_CURL=ON -DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_DIS=ON -DX3D_CPP_BUILD_PLMPEG=ON -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON
+          JAVA_HOME="$JAVA_HOME_17_X64" cmake --preset ci-backends
       - name: Build behavior targets
         run: cmake --build --preset ci --target x3d_behavior_tests
       - name: Test behavior suite

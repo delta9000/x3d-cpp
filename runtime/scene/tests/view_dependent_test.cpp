@@ -12,6 +12,8 @@
 #include "TransformSystem.hpp"
 #include "GeoNodes.hpp"
 #include <any>
+#include <array>
+#include <limits>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 #include <cmath>
@@ -427,44 +429,126 @@ TEST_CASE("view dependent: proximity load time") {
   CHECK((fired)); // initial enter at load
 }
 
-TEST_CASE("view dependent: visibility sensor cone") {
+TEST_CASE("view dependent: empty view volumes preserve visibility events") {
   auto vs = createX3DNode("VisibilitySensor");
   setF(vs, "size", std::any(SFVec3f{2, 2, 2}));
   auto vp = createX3DNode("Viewpoint");
-  setF(vp, "position", std::any(SFVec3f{0, 0, 10})); // looking down -Z toward origin
+  setF(vp, "position", std::any(SFVec3f{0, 0, 10}));
   Scene scene; scene.addRootNode(vp); scene.addRootNode(vs);
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
-  auto vds=std::make_shared<ViewDependentSystem>(); vds->attach(vs.get(),ctx); ctx.addSystem(vds);
-  bool active=false; vds->setSensorHook([&](X3DNode*n,bool a,double){ if(n==vs.get())active=a; });
-  ctx.tick(0.0);
-  CHECK((active)); // box at origin is in front of the camera (within cone) -> visible
-  // Move the box behind the camera (viewer still at +10 looking -Z).
-  setF(vs, "center", std::any(SFVec3f{0,0,50})); // behind viewer (z>10)
+  attachViewDependent(scene, ctx);
+
+  SUBCASE("default volumes") {}
+  SUBCASE("explicitly cleared volumes") {
+    const std::array volumes{Mat4::translation({-10, 0, 0})};
+    REQUIRE(ctx.setViewVolumes(volumes));
+    REQUIRE(ctx.setViewVolumes({}));
+  }
   ctx.tick(1.0);
-  CHECK((!active)); // behind camera -> not visible
+  CHECK(getF<bool>(vs, "isActive"));
+  CHECK(getF<SFTime>(vs, "enterTime") == 1.0);
+  CHECK(getF<SFTime>(vs, "exitTime") == -1.0);
+  setF(vs, "center", std::any(SFVec3f{0, 0, 50})); // behind the camera
+  ctx.tick(2.0);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+  CHECK(getF<SFTime>(vs, "enterTime") == 1.0);
+  CHECK(getF<SFTime>(vs, "exitTime") == 2.0);
 }
 
-// Frustum seam: a box just outside the bare cone becomes visible once the
-// consumer supplies a wider effective half-angle via setViewVolume (aspect>1).
-TEST_CASE("view dependent: visibility sensor frustum seam") {
+static Mat4 visibilityProjection(float left, float right, float bottom, float top) {
+  // Perspective bounds at the near plane. Clip depth is -w to +w.
+  constexpr float near = 1.0f, far = 20.0f;
+  return Mat4{{2 * near / (right - left), 0, 0, 0,
+               0, 2 * near / (top - bottom), 0, 0,
+               (right + left) / (right - left), (top + bottom) / (top - bottom),
+               -(far + near) / (far - near), -1,
+               0, 0, -2 * far * near / (far - near), 0}};
+}
+
+TEST_CASE("view dependent: visibility uses either off-axis CAVE wall") {
   auto vs = createX3DNode("VisibilitySensor");
-  setF(vs, "size", std::any(SFVec3f{0.2f, 0.2f, 0.2f}));     // small box (tiny slack)
-  setF(vs, "center", std::any(SFVec3f{6, 0, 0}));            // off-axis in +X
-  auto vp = createX3DNode("Viewpoint");
-  setF(vp, "position", std::any(SFVec3f{0, 0, 10}));         // looking -Z
-  setF(vp, "fieldOfView", std::any(SFFloat(0.7854f)));       // ~45deg, half ~22.5deg
-  Scene scene; scene.addRootNode(vp); scene.addRootNode(vs);
+  setF(vs, "size", std::any(SFVec3f{0.2f, 0.2f, 0.2f}));
+  // In front of the left wall's camera and behind the front wall's camera.
+  auto placement = createX3DNode("Transform");
+  setF(placement, "translation", std::any(SFVec3f{-4, 0, 1}));
+  setF(placement, "children", std::any(MFNode{vs}));
+  Scene scene; scene.addRootNode(placement);
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
-  // box dir from eye (0,0,10) to (6,0,0): angle off -Z = atan2(6,10) ~ 30.96deg
-  // > half-angle 22.5deg -> outside the bare cone.
-  auto vds=std::make_shared<ViewDependentSystem>(); vds->attach(vs.get(),ctx); ctx.addSystem(vds);
-  bool active=false; vds->setSensorHook([&](X3DNode*n,bool a,double){ if(n==vs.get())active=a; });
-  ctx.tick(0.0);
-  CHECK((!active)); // outside the bare forward cone
-  // Widen the effective half-angle (aspect 2 -> 45deg half) -> inside.
-  vds->setViewVolume(ViewDependentSystem::ViewVolume{true, 2.0f});
+  attachViewDependent(scene, ctx);
+  constexpr float quarterTurn = 1.57079632679f;
+  const Mat4 leftWall = visibilityProjection(-0.8f, 0.4f, -0.5f, 0.7f) *
+                        Mat4::rotation({0, 1, 0, -quarterTurn});
+  const Mat4 frontWall = visibilityProjection(-0.4f, 0.8f, -0.5f, 0.7f);
+  const std::array both{frontWall, leftWall};
+  const std::array frontOnly{frontWall};
+  REQUIRE(ctx.setViewVolumes(both));
   ctx.tick(1.0);
-  CHECK((active)); // widened frustum brings the off-axis box into view
+  CHECK(getF<bool>(vs, "isActive"));
+  REQUIRE(ctx.setViewVolumes(frontOnly));
+  ctx.tick(2.0);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+}
+
+TEST_CASE("view dependent: visibility at the edge of one stereo eye") {
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(SFVec3f{0.01f, 0.01f, 0.01f}));
+  setF(vs, "center", std::any(SFVec3f{2.02f, 0, -2}));
+  Scene scene; scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  const Mat4 projection = visibilityProjection(-1, 1, -1, 1);
+  constexpr float halfEyeSpacing = 0.065f / 2;
+  const Mat4 leftEye = projection * Mat4::translation({halfEyeSpacing, 0, 0});
+  const Mat4 rightEye = projection * Mat4::translation({-halfEyeSpacing, 0, 0});
+  const std::array leftOnly{leftEye};
+  const std::array rightOnly{rightEye};
+  const std::array both{leftEye, rightEye};
+  REQUIRE(ctx.setViewVolumes(leftOnly));
+  ctx.tick(1.0);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+  REQUIRE(ctx.setViewVolumes(rightOnly));
+  ctx.tick(2.0);
+  CHECK(getF<bool>(vs, "isActive"));
+  REQUIRE(ctx.setViewVolumes(both));
+  ctx.tick(3.0);
+  CHECK(getF<bool>(vs, "isActive"));
+}
+
+TEST_CASE("view dependent: visibility volume inputs are bounded and finite") {
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(SFVec3f{0.2f, 0.2f, 0.2f}));
+  Scene scene; scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+
+  Mat4 nan = Mat4::identity();
+  nan.m[12] = std::numeric_limits<float>::quiet_NaN();
+  Mat4 infinity = Mat4::identity();
+  infinity.m[15] = std::numeric_limits<float>::infinity();
+  const Mat4 away = Mat4::translation({-10, 0, 0});
+  const std::array mixed{nan, away, infinity};
+  REQUIRE(ctx.setViewVolumes(mixed));
+  ctx.tick(1.0);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+
+  std::array<Mat4, 16> maxVolumes;
+  maxVolumes.fill(away);
+  maxVolumes.back() = Mat4::identity();
+  REQUIRE(ctx.setViewVolumes(maxVolumes));
+  ctx.tick(2.0);
+  CHECK(getF<bool>(vs, "isActive"));
+
+  std::array<Mat4, 17> tooMany;
+  tooMany.fill(away);
+  CHECK_FALSE(ctx.setViewVolumes(tooMany));
+  ctx.tick(3.0);
+  CHECK(getF<bool>(vs, "isActive"));
+
+  const std::array invalidOnly{nan, infinity};
+  setF(vs, "center", std::any(SFVec3f{0, 0, -10}));
+  REQUIRE(ctx.setViewVolumes(invalidOnly));
+  ctx.tick(4.0);
+  CHECK(getF<bool>(vs, "isActive")); // no usable host volumes, so use the viewpoint
 }
 
 TEST_CASE("view dependent: visible false skip") {
@@ -970,10 +1054,7 @@ TEST_CASE("view dependent: proximity center of rotation changed") {
   CHECK((feq(cor2.x, -8) && feq(cor2.y, 3) && feq(cor2.z, 9)));
 }
 
-// Six-plane frustum (per-axis), aspect from the ViewVolume seam
-// A wide aspect widens the horizontal half-angle only: an off-axis-in-X box
-// becomes visible, while an equally off-axis-in-Y box stays outside the
-// (vertical) frustum.
+// A wider horizontal projection includes the right box and excludes the upper box.
 TEST_CASE("view dependent: visibility frustum per axis") {
   auto mkSensor = [](float x, float y) {
     auto vs = createX3DNode("VisibilitySensor");
@@ -992,10 +1073,32 @@ TEST_CASE("view dependent: visibility frustum per axis") {
   vds->attach(right.get(), ctx); vds->attach(up.get(), ctx); ctx.addSystem(vds);
   bool rightActive = false, upActive = false;
   vds->setSensorHook([&](X3DNode *n, bool a, double){ if (n==right.get()) rightActive=a; if (n==up.get()) upActive=a; });
-  vds->setViewVolume(ViewDependentSystem::ViewVolume{true, 2.0f});
+  const std::array volumes{visibilityProjection(-0.8f, 0.8f, -0.4f, 0.4f) *
+                           Mat4::translation({0, 0, -10})};
+  REQUIRE(ctx.setViewVolumes(volumes));
   ctx.tick(0.0);
   CHECK((rightActive));   // ~31deg horizontal off-axis, inside the widened horizontal angle (~40deg)
   CHECK((!upActive));     // ~31deg vertical off-axis, still outside the 22.5deg vertical angle
+}
+
+TEST_CASE("view dependent: visibility volume tests near and far planes") {
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(SFVec3f{0.2f, 0.2f, 0.2f}));
+  Scene scene; scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  const std::array volumes{visibilityProjection(-1, 1, -1, 1)};
+  REQUIRE(ctx.setViewVolumes(volumes));
+
+  setF(vs, "center", std::any(SFVec3f{0, 0, -0.5f}));
+  ctx.tick(1.0);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+  setF(vs, "center", std::any(SFVec3f{0, 0, -0.95f})); // straddles the near plane
+  ctx.tick(2.0);
+  CHECK(getF<bool>(vs, "isActive"));
+  setF(vs, "center", std::any(SFVec3f{0, 0, -21}));
+  ctx.tick(3.0);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
 }
 
 // Visibility uses world extent, including ancestor scale.

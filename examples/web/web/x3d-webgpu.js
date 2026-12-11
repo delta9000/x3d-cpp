@@ -45,18 +45,23 @@ struct Frame {
   lights : array<Light, ${MAX_LIGHTS + 1}>,
   projectors : array<Projector, ${MAX_PROJECTORS}>,
 };
-struct Item {
-  model : mat4x4f, normalModel : mat4x4f,
+struct Material {
   diffuse : vec4f,                    // rgb, a = 1 - transparency
   emissive : vec3f, ambientIntensity : f32,
   specular : vec3f, shininess : f32,
+  metallic : f32, roughness : f32, normalScale : f32, occlusionStrength : f32,
+};
+struct Item {
+  model : mat4x4f, normalModel : mat4x4f,
+  material : Material, backMaterial : Material,
   shading : u32, hasColors : u32, lightMask : u32, hasNormals : u32,
   fogColor : vec3f, fogType : f32,    // the item's fog: its LocalFog, else the bound Fog
   fogRange : f32, clipCount : u32, alphaMode : u32, alphaCutoff : f32,
-  normalScale : f32, occlusionStrength : f32, hasTc3 : u32, projectorMask : u32,
+  hasTc3 : u32, projectorMask : u32, glyph : u32, glyphTextured : u32,
   clip : array<vec4f, 6>,             // world planes; visible where dot(plane, (p, 1)) >= 0
-  metallic : f32, roughness : f32, glyph : u32, glyphTextured : u32,
-  ink : vec4f,                        // a glyph quad's colour (MaterialDesc::toRGBA)
+  ink : vec4f,                         // a glyph quad's colour (MaterialDesc::toRGBA)
+  hatchColor : vec3f, hatchStyle : i32,
+  filled : u32, hatched : u32, hasBack : u32, framebufferHeight : i32,
 };
 @group(0) @binding(0) var<uniform> F : Frame;
 @group(0) @binding(1) var projectorAtlas : texture_2d<f32>;
@@ -547,7 +552,7 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
   return c * f + I.fogColor * (1.0 - f);
 }
 
-@fragment fn fs(v : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {
+fn shade(v : VOut, front : bool) -> vec4f {
   for (var k = 0u; k < I.clipCount; k++) {       // §11.4.1 ClipPlane
     if (dot(I.clip[k], vec4f(v.posWorld, 1.0)) < 0.0) { discard; }
   }
@@ -594,12 +599,14 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
     if (glyphCoverage(v.uv23.zw) < 0.5) { discard; }
     if (I.glyphTextured == 0u) { return I.ink; }
   }
+  var m = I.material;
+  if (!front && I.hasBack != 0u) { m = I.backMaterial; }
   let unlit = I.shading == 1u;
   let physical = I.shading == 2u;
   // Unlit colour is the emissive colour (UnlitMaterial, no material, lines, points).
-  let surface = select(I.diffuse.rgb, I.emissive, unlit);
+  let surface = select(m.diffuse.rgb, m.emissive, unlit);
   var base = select(surface, v.color.rgb, I.hasColors != 0u);
-  var alpha = select(I.diffuse.a, v.color.a, I.hasColors == 2u);
+  var alpha = select(m.diffuse.a, v.color.a, I.hasColors == 2u);
   // §18.4.3: fold each base-colour stage into the surface colour.
   let initial = vec4f(base, alpha);
   var acc = initial;
@@ -607,7 +614,7 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
     let st = T.t[k];
     var a2 = acc;
     if (st.source == 1u) { a2 = vec4f(base, initial.w); }
-    else if (st.source == 2u) { a2 = vec4f(select(I.specular, vec3f(1.0), I.shading != 0u), initial.w); }
+    else if (st.source == 2u) { a2 = vec4f(select(m.specular, vec3f(1.0), I.shading != 0u), initial.w); }
     else if (st.source == 3u) { a2 = st.factor; }
     let rgb = combine(st.modeRGB, st.func, texels[k], a2, initial.w, st.factor.w);
     let al = combine(st.modeA, st.func, texels[k], a2, initial.w, st.factor.w);
@@ -625,7 +632,7 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
   if (T.t[4].bound != 0u) {                     // tangent-space normal map, derivative TBN
     let c = min(T.t[4].channel, 3u);
     var tsN = texels[4].xyz * 2.0 - vec3f(1.0);
-    tsN = normalize(vec3f(tsN.xy * I.normalScale, tsN.z));
+    tsN = normalize(vec3f(tsN.xy * m.normalScale, tsN.z));
     let duvx = dxs[c]; let duvy = dys[c];
     let det = duvx.x * duvy.y - duvx.y * duvy.x;
     if (abs(det) > 1e-6) {
@@ -638,19 +645,19 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
     }
   }
   let V = normalize(-v.posEye);
-  var emissive = I.emissive;
+  var emissive = m.emissive;
   if (T.t[5].bound != 0u) { emissive *= texels[5].xyz; }
   var S : Surface;
   S.N = N; S.V = V; S.base = base; S.physical = physical;
-  S.specCol = I.specular;
+  S.specCol = m.specular;
   if (!physical && T.t[6].bound != 0u) { S.specCol *= texels[6].xyz; }
-  S.ambient = I.ambientIntensity * base;
+  S.ambient = m.ambientIntensity * base;
   if (T.t[8].bound != 0u) { S.ambient *= texels[8].xyz; }
   var shin = 1.0;
   if (T.t[9].bound != 0u) { shin = texels[9].w; }
-  S.expo = I.shininess * shin * 128.0;
+  S.expo = m.shininess * shin * 128.0;
   // §12.4.6 PhysicalMaterial (MaterialShader makePbrShader): metallic-roughness texture in slot 6.
-  var metallic = I.metallic; var roughness = I.roughness;
+  var metallic = m.metallic; var roughness = m.roughness;
   if (physical && T.t[6].bound != 0u) { roughness *= texels[6].y; metallic *= texels[6].z; }
   let a2r = max(roughness * roughness, 0.001);
   S.alpha2 = a2r * a2r;
@@ -676,10 +683,38 @@ fn applyFog(c : vec3f, posEye : vec3f, fogDepth : f32) -> vec3f {
     lit += lightTerm(S, L, P.color.xyz * filt, P.ambient.xyz * filt);
   }
   // §17.2.2.3 occlusion(): scales the light sum, not the emissive term.
-  if (T.t[7].bound != 0u) { lit *= mix(1.0, texels[7].x, I.occlusionStrength); }
+  if (T.t[7].bound != 0u) { lit *= mix(1.0, texels[7].x, m.occlusionStrength); }
   lit += emissive;
   if (physical) { lit = linearToSRGB(lit); }      // shaded in linear, written encoded
   return vec4f(clamp(applyFog(lit, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0)), alpha);
+}
+
+// Rasterizer::hatchAt: one-pixel lines every eight pixels in the lower-left
+// framebuffer coordinates, independent of the viewport and sample positions.
+fn hatchAt(pos : vec2f) -> bool {
+  let x = i32(pos.x);
+  let y = I.framebufferHeight - 1 - i32(pos.y);
+  let vertical = x % 8 == 0;
+  let horizontal = y % 8 == 0;
+  let rising = (x - y) % 8 == 0;
+  let falling = (x + y) % 8 == 0;
+  switch I.hatchStyle {
+    case 2: { return vertical; }
+    case 3: { return rising; }
+    case 4: { return falling; }
+    case 5: { return vertical || horizontal; }
+    case 6: { return rising || falling; }
+    default: { return horizontal; }
+  }
+}
+
+@fragment fn fs(v : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {
+  let color = shade(v, front);
+  if (I.hatched != 0u && hatchAt(v.clip.xy)) {
+    return vec4f(applyFog(I.hatchColor, v.posEye, v.fogDepth), color.a);
+  }
+  if (I.filled == 0u) { discard; }
+  return color;
 }
 `;
 
@@ -1943,7 +1978,7 @@ export class X3DWebGPUView {
     return null;
   }
 
-  _readTextures(id) {
+  _readMaterial(id, includeBack) {
     const br = this.browser, b = br.b, M = br.M;
     return b.scoped(a => {
       const out = a.out();
@@ -1995,15 +2030,21 @@ export class X3DWebGPUView {
             func: b.str(t.multi_function), factor: [...t.multi_color, t.multi_alpha] });
         }
         const box = a.bytes(4); b.fn.x3d_material_volume_box_default(mp, box);
-        return { model: m.model, list, boxDefault: !!M.HEAPU8[box] };
+        let backMaterial = null;
+        if (includeBack && m.has_back_material && m.back_material_constraint_met) {
+          // Compatible materials share the same effective texture inputs.
+          br._check(b.fn.x3d_material_back(mp, out));
+          br._check(b.fn.x3d_material_view(b.u32(out), md));
+          backMaterial = b.read('x3d_material_data', md);
+        }
+        return { material: m, backMaterial, list, boxDefault: !!M.HEAPU8[box] };
       } finally { b.fn.x3d_material_free(mp); }
     });
   }
 
   // Material textures into slots: base stages first (BASE_COLOR, DIFFUSE, or EMISSIVE on an
   // unlit material, in authored order), then one texture per other slot (MaterialShader buildTextures).
-  _itemTextures(id) {
-    const { model, list, boxDefault } = this._readTextures(id);
+  _itemTextures({ material: { model }, list, boxDefault }) {
     const unlit = model === C.X3D_MATERIAL_UNLIT;
     const isBase = t => t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_DIFFUSE || (unlit && t.slot === C.X3D_TEXTURE_EMISSIVE);
     const slots = new Array(SLOTS).fill(null);
@@ -2243,8 +2284,10 @@ export class X3DWebGPUView {
       if (info.kind !== C.X3D_ITEM_MESH) continue;
       const old = this.items.get(id);
       if (old) this._releaseTextures(old.tex);
-      const mesh = this._mesh(id), material = br.itemMaterial(id);
-      this.items.set(id, { id, mesh, model: br.itemTransform(id), material, tex: this._itemTextures(id),
+      const mesh = this._mesh(id);
+      const surface = this._readMaterial(id, mesh.topology === C.X3D_TRIANGLES && !mesh.solid);
+      this.items.set(id, { id, mesh, model: br.itemTransform(id), material: surface.material, backMaterial: surface.backMaterial,
+        tex: this._itemTextures(surface),
         lights: this._itemLights(id), localFog: info.local_fog, layer: info.layer, viewport: Array.from(info.viewport),
         clip: br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); }),
         clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
@@ -2354,28 +2397,37 @@ export class X3DWebGPUView {
     return view;
   }
 
-  _writeItem(slot, it) {
+  _writeItem(slot, it, height) {
     const buf = new ArrayBuffer(ITEM_BYTES), f = new Float32Array(buf), u = new Uint32Array(buf), m = it.material;
     f.set(it.model, 0); f.set(transpose(invert(it.model)), 16);
     const unlit = m.model === C.X3D_MATERIAL_UNLIT, phys = m.model === C.X3D_MATERIAL_PHYSICAL;
-    f.set(phys ? m.baseColor : m.diffuse, 32); f[35] = 1 - m.transparency;
-    f.set(m.emissive, 36); f[39] = phys ? 0 : m.ambientIntensity;
-    f.set(phys ? [0, 0, 0] : m.specular, 40); f[43] = m.shininess;
+    const putMaterial = (o, mat) => {
+      f.set(phys ? mat.base_color : mat.diffuse, o); f[o + 3] = 1 - mat.transparency;
+      f.set(mat.emissive, o + 4); f[o + 7] = phys ? 0 : mat.ambient_intensity;
+      f.set(phys ? [0, 0, 0] : mat.specular, o + 8); f[o + 11] = mat.shininess;
+      f[o + 12] = mat.metallic; f[o + 13] = mat.roughness;
+      f[o + 14] = mat.normal_scale; f[o + 15] = mat.occlusion_strength;
+    };
+    putMaterial(32, m);
+    if (it.backMaterial) putMaterial(48, it.backMaterial);
+    const triangles = it.mesh.topology === C.X3D_TRIANGLES;
     // §11.2.2.5: authored normals light lines and points; without them they take the unlit colour.
-    u[44] = unlit || (it.mesh.topology !== C.X3D_TRIANGLES && !it.mesh.hasNormals) ? 1 : phys ? 2 : 0;
-    f[84] = m.metallic ?? 1; f[85] = m.roughness ?? 1;
-    u[86] = it.mesh.glyph ? 1 : 0; u[87] = it.tex.texSlots.some(Boolean) ? 1 : 0;
-    f.set([...(unlit ? m.emissive : phys ? m.baseColor : m.diffuse), 1 - m.transparency], 88);
-    u[45] = it.mesh.hasColors;
+    u[64] = unlit || (!triangles && !it.mesh.hasNormals) ? 1 : phys ? 2 : 0;
+    u[65] = it.mesh.hasColors;
     let mask = 0; for (const li of it.lights) if (li < MAX_LIGHTS) mask |= 1 << li;
-    u[46] = mask; u[47] = it.mesh.hasNormals ? 1 : 0;
+    u[66] = mask; u[67] = it.mesh.hasNormals ? 1 : 0;
     const fog = it.localFog >= 0 ? this.localFogs[it.localFog]
       : { color: this.env.fogColor, fog_type: this.env.fogType, visibility_range: this.env.fogVisibilityRange };
-    if (fog && fog.visibility_range > 0) { f.set(fog.color, 48); f[51] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[52] = fog.visibility_range; }
-    u[53] = it.clipCount;
-    u[54] = m.alphaMode === C.X3D_ALPHA_MASK ? 2 : 0; f[55] = m.alphaCutoff;
-    f[56] = m.normalScale ?? 1; f[57] = m.occlusionStrength ?? 1; u[58] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[59] = it.projectorMask || 0;
-    f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 60);
+    if (fog && fog.visibility_range > 0) { f.set(fog.color, 68); f[71] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[72] = fog.visibility_range; }
+    u[73] = it.clipCount;
+    u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
+    u[76] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[77] = it.projectorMask || 0;
+    u[78] = it.mesh.glyph ? 1 : 0; u[79] = it.tex.texSlots.some(Boolean) ? 1 : 0;
+    f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
+    f.set([...(unlit ? m.emissive : phys ? m.base_color : m.diffuse), 1 - m.transparency], 104);
+    f.set(m.hatch_color, 108); u[111] = m.hatch_style;
+    u[112] = triangles ? m.filled : 1; u[113] = triangles ? m.hatched : 0;
+    u[114] = it.backMaterial ? 1 : 0; u[115] = height;
     this.device.queue.writeBuffer(this.itemBuf, slot * ITEM_BYTES, buf);
   }
 
@@ -2384,10 +2436,10 @@ export class X3DWebGPUView {
   // restarting where a segment does not begin at the previous one's end. Null for anything drawn solid.
   _dashGroup(it, view, region, n) {
     const g = it.mesh, m = it.material;
-    if (g.topology !== C.X3D_LINES || !g.primGroup || !g.indices || !m.lineApplied || !(m.lineType >= 2 && m.lineType <= 5)) return null;
+    if (g.topology !== C.X3D_LINES || !g.primGroup || !g.indices || !m.line_applied || !(m.line_type >= 2 && m.line_type <= 5)) return null;
     const mvp = mul(this._projection(region.width / region.height), mul(view, it.model));
     const V = g.vertices, I = g.indices, segs = Math.floor(I.length / 2), data = new Float32Array(2 + segs);
-    data[0] = m.lineType; data[1] = Math.max(1, m.linewidthScale > 0 ? m.linewidthScale : 1);
+    data[0] = m.line_type; data[1] = Math.max(1, m.linewidth_scale > 0 ? m.linewidth_scale : 1);
     const clipOf = i => { const o = i * STRIDE, x = V[o], y = V[o + 1], z = V[o + 2];
       return [0, 1, 2, 3].map(r => mvp[r] * x + mvp[4 + r] * y + mvp[8 + r] * z + mvp[12 + r]); };
     let along = 0;
@@ -2423,8 +2475,8 @@ export class X3DWebGPUView {
   // MaterialDesc::blended(): BLEND, or AUTO with transparency, RGBA vertex colours or a colour texture with alpha.
   _blended(it) {
     const m = it.material;
-    if (m.alphaMode === C.X3D_ALPHA_BLEND) return true;
-    return m.alphaMode === C.X3D_ALPHA_AUTO && (m.transparency > 0 || it.mesh.hasColors === 2 || !!it.tex.alpha);
+    if (m.alpha_mode === C.X3D_ALPHA_BLEND) return true;
+    return m.alpha_mode === C.X3D_ALPHA_AUTO && (m.transparency > 0 || it.mesh.hasColors === 2 || !!it.tex.alpha);
   }
 
   /** Encode one frame into `colorView` (and a matching depth view) of size w x h. With samples 4,
@@ -2497,7 +2549,7 @@ export class X3DWebGPUView {
         const c = viewportRegion(it.clip, w, h, true);
         const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y), x1 = Math.min(r.x + r.width, c.x + c.width), y1 = Math.min(r.y + r.height, c.y + c.height);
         if (x1 <= x0 || y1 <= y0) continue;
-        this._writeItem(slot, it);
+        this._writeItem(slot, it, h);
         const prim = this._dashGroup(it, view, r, dashes++);
         step.draws.push({ it, slot: slot++, frame: g, prim, scissor: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
       }

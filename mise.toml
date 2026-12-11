@@ -37,6 +37,14 @@ cmake --build --preset dev
 ctest --preset dev -j "$(nproc)"
 """
 
+[tasks.build-full]
+description = "Configure, build, and test the full preset with the optional runtime backends."
+run = """
+cmake --preset full
+cmake --build --preset full
+ctest --preset full -j "$(nproc)"
+"""
+
 [tasks.proj-swap]
 description = "Build and run the optional PROJ GeoProjection swap-test (requires libproj-dev)."
 run = """
