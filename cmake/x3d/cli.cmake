@@ -91,9 +91,6 @@ if(X3D_CPP_BUILD_TESTS)
         COMMAND ${_x3d_scene_python}
                 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" check
                 --runner "$<TARGET_FILE:x3d_scene_run>" ${_x3d_scene_jobs})
-    if(DEFINED X3D_CPP_SCENE_SUITE_JOBS)
-        set_tests_properties(x3d_scene_suite PROPERTIES PROCESSORS "${X3D_CPP_SCENE_SUITE_JOBS}")
-    endif()
     if(NOT X3D_CPP_SAN)
         add_test(NAME x3d_scene_suite_mutation
             COMMAND ${_x3d_scene_python}
