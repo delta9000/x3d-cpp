@@ -1177,7 +1177,7 @@ TEST_CASE("A scene ListenerPointSource is heard from without host registration")
 TEST_CASE("SpatialSound destinations hear simultaneous listeners in their own layers") {
   auto firstSource = std::make_shared<SpatialSound>();
   auto secondSource = std::make_shared<SpatialSound>();
-  for (auto source : {firstSource, secondSource}) {
+  for (const auto &source : {firstSource, secondSource}) {
     source->setChildren({buffer({1.0f})});
     source->setLocation({1.0f, 0.0f, 0.0f});
     source->setRolloffFactor(0.0f);
