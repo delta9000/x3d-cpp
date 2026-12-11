@@ -13,7 +13,6 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
-#include <array>
 #include <any>
 #include <cstdint>
 #include <stdexcept>
@@ -21,7 +20,6 @@
 #include <deque>
 #include <functional>
 #include <memory>
-#include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -309,18 +307,10 @@ public:
       // Snapshot sinks before callbacks can mutate the graph. A later input
       // can change an inputOutput value, but it cannot produce a second output
       // for an edge added after the first production of this timestamp.
-      std::array<FieldAddress, 2> inlineSinks;
-      std::vector<FieldAddress> extraSinks;
-      std::span<const FieldAddress> sinks;
+      std::shared_ptr<const EventGraph::SinkList> sinks;
       if (firstProduction || isInputOnly(norm)) {
-        const auto &current = reflected ? graph_.canonicalSinks(norm) : graph_.sinks(norm);
-        if (current.size() <= inlineSinks.size()) {
-          std::copy(current.begin(), current.end(), inlineSinks.begin());
-          sinks = std::span(inlineSinks).first(current.size());
-        } else {
-          extraSinks = current;
-          sinks = extraSinks;
-        }
+        if (reflected) sinks = graph_.canonicalSinks(norm.node, norm.field);
+        else sinks = graph_.canonicalSinks(norm.node, resolveFieldAlias(norm.node, norm.field));
       }
 
       for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
@@ -352,7 +342,7 @@ public:
 
       // A generated enum uses its X3D field type on the wire, including
       // multiple distinct SFString elements for MFEnum.
-      if (sinks.empty()) continue;
+      if (!sinks) continue;
       std::any forwarded;
       if (reflected && reflected->getEnumString && d.value.has_value()) {
         if (reflected->type == X3DFieldType::MFEnum) {
@@ -365,10 +355,9 @@ public:
       }
       if (!forwarded.has_value()) forwarded = std::move(d.value);
 
-      for (const auto &sink : sinks) {
-        const bool last = &sink == &sinks.back();
-        // The delivery no longer needs its address once the last edge is tested.
-        if (fired_.insert(RouteEdge{last ? std::move(norm) : norm, sink})) {
+      for (const auto &sink : *sinks) {
+        const bool last = &sink == &sinks->back();
+        if (fired_.insert(RouteEdge::View{norm, sink})) {
           if (last)
             pending_.push_back(Delivery{sink, std::move(forwarded), Origin::Route});
           else
@@ -432,34 +421,43 @@ private:
   };
 
   struct RouteEdge {
+    struct View {
+      const FieldAddress &from;
+      const FieldAddress &to;
+    };
+    RouteEdge(View edge) : from(edge.from), to(edge.to) {}
     FieldAddress from;
     FieldAddress to;
-    bool operator==(const RouteEdge &o) const {
+    bool operator==(View o) const {
       return from == o.from && to == o.to;
     }
   };
 
   struct RouteEdgeHash {
-    std::size_t operator()(const RouteEdge &e) const noexcept {
+    std::size_t operator()(RouteEdge::View e) const noexcept {
       std::size_t h1 = std::hash<FieldAddress>{}(e.from);
       std::size_t h2 = std::hash<FieldAddress>{}(e.to);
       return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
     }
   };
 
-  // These sets are built and cleared as a unit each timestamp. Keep their
-  // keys packed to reuse storage without allocating a hash node per delivery.
+  // Recurring animations usually visit the same endpoints and edges in runs.
+  // Keep their keys indexed and mark admission by timestamp. The next entry
+  // is only a lookup hint: a different order or a repeat uses the same guard.
   template <class Key, class Hash = std::hash<Key>>
   class DispatchSet {
   public:
     template <class Value>
     bool insert(Value &&key) {
+      if (hint_ < entries_.size() && entries_[hint_].key == key)
+        return admit(hint_);
       const auto hash = Hash{}(key);
       if (slots_.empty()) slots_.resize(16);
       auto slot = slotFor(hash);
       while (slots_[slot]) {
-        const auto &entry = entries_[slots_[slot] - 1];
-        if (entry.hash == hash && entry.key == key) return false;
+        const auto index = slots_[slot] - 1;
+        const auto &entry = entries_[index];
+        if (entry.hash == hash && entry.key == key) return admit(index);
         slot = next(slot);
       }
       // Linear probing needs spare slots. Grow only when adding a new key.
@@ -468,20 +466,31 @@ private:
         rebuildSlots();
         slot = vacantSlot(hash);
       }
-      entries_.push_back({hash, std::forward<Value>(key)});
+      entries_.push_back({hash, std::forward<Value>(key), timestamp_});
       slots_[slot] = entries_.size();
+      hint_ = entries_.size();
+      ++active_;
       return true;
     }
 
     void clear() {
-      if (entries_.empty()) return;
-      entries_.clear();
-      std::fill(slots_.begin(), slots_.end(), 0);
+      // Bound retained keys when the working set shrinks or keeps changing.
+      // On wrap, discard every old stamp before reusing it.
+      if (++timestamp_ == 0 || active_ < entries_.size() - active_) {
+        entries_.clear();
+        std::fill(slots_.begin(), slots_.end(), 0);
+      }
+      active_ = 0;
+      hint_ = 0;
     }
 
     template <class Predicate>
     void eraseIf(Predicate remove) {
-      if (std::erase_if(entries_, [&](const Entry &entry) { return remove(entry.key); }))
+      if (std::erase_if(entries_, [&](const Entry &entry) {
+            if (!remove(entry.key)) return false;
+            if (entry.timestamp == timestamp_) --active_;
+            return true;
+          }))
         rebuildSlots();
     }
 
@@ -489,7 +498,17 @@ private:
     struct Entry {
       std::size_t hash;
       Key key;
+      std::uint64_t timestamp;
     };
+
+    bool admit(std::size_t index) {
+      hint_ = index + 1;
+      auto &entry = entries_[index];
+      if (entry.timestamp == timestamp_) return false;
+      entry.timestamp = timestamp_;
+      ++active_;
+      return true;
+    }
 
     std::size_t slotFor(std::size_t hash) const {
       // Mix in the upper bits before masking, since node pointers are aligned.
@@ -516,6 +535,9 @@ private:
     std::vector<Entry> entries_;
     // Zero is empty; an occupied slot holds the entry index plus one.
     std::vector<std::size_t> slots_;
+    std::uint64_t timestamp_ = 0;
+    std::size_t active_ = 0;
+    std::size_t hint_ = 0;
   };
 
   static bool carriesEnumTokens(const std::any &value) {

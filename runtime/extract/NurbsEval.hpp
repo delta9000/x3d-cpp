@@ -183,8 +183,7 @@ bool validControls(const std::vector<Point> &cp,
 }
 
 template <typename Point>
-Point curvePoint(const BasicCurveDef<Point>& c, double u, double* basis) {
-  int span = findSpan((int)c.cp.size(), c.order, u, c.knot);
+Point curvePoint(const BasicCurveDef<Point>& c, int span, double u, double* basis) {
   basisFuns(span, u, c.order, c.knot, basis);
   long double x = 0, y = 0, z = 0, w = 0;
   for (int a = 0; a < c.order; ++a) {
@@ -201,6 +200,11 @@ Point curvePoint(const BasicCurveDef<Point>& c, double u, double* basis) {
     return {};
   using Scalar = decltype(Point::x);
   return Point{Scalar(x / w), Scalar(y / w), Scalar(z / w)};
+}
+
+template <typename Point>
+Point curvePoint(const BasicCurveDef<Point>& c, double u, double* basis) {
+  return curvePoint(c, findSpan((int)c.cp.size(), c.order, u, c.knot), u, basis);
 }
 
 // Rational surface point + analytic normal at (u,v). Homogeneous accumulation
@@ -356,11 +360,26 @@ inline std::vector<SFVec3f> tessellateCurve(const CurveDef& in, int segments) {
   std::vector<double> basis(c.order);
   std::vector<SFVec3f> out;
   out.reserve(std::size_t(segments) + 1);
+  const double lo = c.knot[c.order - 1], hi = c.knot[n];
+  const double *knots = c.knot.data();
+  int span = c.order - 1, lastSpan = n - 1;
+  // Stay inside the last nonempty span even if lerp rounds a sample to hi.
+  while (knots[lastSpan] == hi)
+    --lastSpan;
+  // Samples are monotone. Reuse the current or next span, and use binary
+  // search when a sample skips spans, including repeated interior knots.
   for (int s = 0; s < segments; ++s) {
-    const double u = std::lerp(c.knot[c.order - 1], c.knot[n], double(s) / segments);
-    out.push_back(detail::curvePoint(c, u, basis.data()));
+    const double u = std::lerp(lo, hi, double(s) / segments);
+    if (span < lastSpan && u >= knots[span + 1]) {
+      ++span;
+      if (span < lastSpan && u >= knots[span + 1]) {
+        const auto next = std::upper_bound(knots + span + 1, knots + lastSpan + 1, u);
+        span = static_cast<int>(next - knots) - 1;
+      }
+    }
+    out.push_back(detail::curvePoint(c, span, u, basis.data()));
   }
-  out.push_back(detail::curvePoint(c, c.knot[n], basis.data()));
+  out.push_back(detail::curvePoint(c, lastSpan, hi, basis.data()));
   return out;
 }
 

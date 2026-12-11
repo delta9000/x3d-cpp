@@ -6,7 +6,8 @@
 #define X3D_RUNTIME_DIRTY_TRACKER_HPP
 
 #include <algorithm>
-#include <unordered_map>
+#include <cstddef>
+#include <functional>
 #include <unordered_set>
 #include <vector>
 
@@ -30,31 +31,72 @@ class DirtyTracker {
 public:
   void markDirty(const X3DNode *n, unsigned flags) {
     if (!n) return;
-    unsigned &cur = flags_[n];
-    if (cur == DirtyNone) changed_.push_back(n); // first transition -> list it
-    cur |= flags;
+    if (slots_.empty()) slots_.resize(16);
+    auto i = slotFor(slots_, n);
+    if (!slots_[i].node && changed_.size() >= slots_.size() / 2) {
+      std::vector<Entry> grown(slots_.size() * 2);
+      for (const auto &e : slots_)
+        if (e.node) grown[slotFor(grown, e.node)] = e;
+      slots_.swap(grown);
+      i = slotFor(slots_, n);
+    }
+    auto &e = slots_[i];
+    if (e.flags == DirtyNone) changed_.push_back(n);
+    e.node = n;
+    e.flags |= flags;
   }
 
   unsigned flags(const X3DNode *n) const {
-    auto it = flags_.find(n);
-    return it == flags_.end() ? DirtyNone : it->second;
+    return slots_.empty() ? DirtyNone : slots_[slotFor(slots_, n)].flags;
   }
 
   const std::vector<const X3DNode *> &changedNodes() const { return changed_; }
 
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes) {
-    for (const X3DNode *node : nodes) flags_.erase(node);
-    changed_.erase(std::remove_if(changed_.begin(), changed_.end(),
-        [&](const X3DNode *node) { return nodes.count(node) != 0; }), changed_.end());
+    if (slots_.empty()) return;
+    for (const auto *node : nodes) {
+      if (!node) continue;
+      auto i = slotFor(slots_, node);
+      if (!slots_[i].node) continue;
+      slots_[i] = {};
+      // Reinsert the rest of this probe cluster so every lookup can still
+      // stop at the first empty slot.
+      const auto mask = slots_.size() - 1;
+      for (i = (i + 1) & mask; slots_[i].node; i = (i + 1) & mask) {
+        const auto entry = slots_[i];
+        slots_[i] = {};
+        slots_[slotFor(slots_, entry.node)] = entry;
+      }
+    }
+    std::erase_if(changed_, [&](const X3DNode *node) { return nodes.contains(node); });
   }
 
   void clear() {
-    flags_.clear();
+    if (changed_.empty()) return;
+    // Avoid clearing a formerly large table on every subsequent sparse tick.
+    if (changed_.size() < slots_.size() / 8) slots_.clear();
+    else std::fill(slots_.begin(), slots_.end(), Entry{});
     changed_.clear();
   }
 
 private:
-  std::unordered_map<const X3DNode *, unsigned> flags_;
+  struct Entry {
+    const X3DNode *node = nullptr;
+    unsigned flags = DirtyNone;
+  };
+
+  // The keys are aligned pointers. Mix their upper bits into the low bits
+  // before probing the power-of-two table, which is at most half full.
+  static std::size_t slotFor(const std::vector<Entry> &slots, const X3DNode *node) {
+    auto hash = std::hash<const X3DNode *>{}(node);
+    hash = (hash ^ (hash >> 16)) * 0x9e3779b9u;
+    const auto mask = slots.size() - 1;
+    auto i = (hash ^ (hash >> 16)) & mask;
+    while (slots[i].node && slots[i].node != node) i = (i + 1) & mask;
+    return i;
+  }
+
+  std::vector<Entry> slots_;
   std::vector<const X3DNode *> changed_;
 };
 
