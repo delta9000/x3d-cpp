@@ -56,8 +56,10 @@ json::Document readJson(Bytes bytes, const Limits &limits) {
           escapedName=json::parseComplete(std::string(token));
           name=escapedName->str();
         }
-        metadata=name=="properties" || name=="propertyTables" || name=="groups" || name=="featureIds";
+        metadata=name=="properties" || name=="propertyTextures" || name=="propertyAttributes" ||
+                 name=="3DTILES_batch_table_hierarchy" || name=="propertyTables" || name=="groups" || name=="featureIds";
         if (name=="children" || name=="contents" ||
+            name=="propertyAttributes" || name=="propertyTextures" ||
             name=="contentAvailability" || name=="featureIds" || name=="propertyTables") nextLimit=limits.children;
         else nextLimit=metadata ? limits.metadataValues : SIZE_MAX;
       }
@@ -245,7 +247,7 @@ struct TreeReader {
     Tile t;
     t.tilesetMetadata=tilesetMetadata;
     const auto *tileMetadata=v.member("metadata");
-    t.metadata=entity(tileMetadata ? tileMetadata : metadataExtension(v),"tile",metadataBudget);
+    t.metadata=entity(tileMetadata ? tileMetadata : metadataExtension(v),"tile",metadataBudget,schema.get());
     t.transform = parent;
     if (auto *tr = v.member("transform")) {
       const auto m = numbers<16>(*tr);
@@ -280,7 +282,7 @@ struct TreeReader {
         if (*source.group>=groups.size()) invalid("group index out of range");
         source.groupMetadata=groups[*source.group];
       }
-      source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget);
+      source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget,schema.get());
       if (auto *b = c.member("boundingVolume")) source.bound = bound(*b);
       t.sources.push_back(std::move(source));
     };
@@ -368,7 +370,7 @@ Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
   if (auto *r = doc.member("extensionsRequired")) {
     if (!r->isArray()) invalid("invalid required extensions");
     for (const auto &ext:r->array())
-      if (ext.str()!="3DTILES_metadata") invalid("unsupported required tileset extension");
+      if (ext.str()!="3DTILES_metadata" && ext.str()!="3DTILES_batch_table_hierarchy") invalid("unsupported required tileset extension");
   }
   if (numeric(field(doc,"geometricError")) < 0) invalid("negative tileset error");
   auto *ext=metadataExtension(doc);
@@ -376,18 +378,19 @@ Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
   if (!meta && ext) meta=ext->member("tileset");
   MetadataBudget budget{limits.metadataValues,limits.residentBytes};
   const auto *schemaUri=doc.member("schemaUri");
-  TreeReader reader{limits,remaining,origin,{},{},entity(meta,"tileset",budget),budget,std::move(schema),
+  if (!schemaUri && ext) schemaUri=ext->member("schemaUri");
+  TreeReader reader{limits,remaining,origin,{},{},entity(meta,"tileset",budget,schema.get()),budget,std::move(schema),
                     schemaUri ? uri(*schemaUri) : ""};
   if (auto *groups=doc.member("groups")) {
     if (!groups->isArray() || groups->array().size()>limits.metadataValues) invalid("invalid groups");
     budget.consume(groups->array().size(),sizeof(Set));
-    for (const auto &g:groups->array()) reader.groups.push_back(entity(&g,"group",budget));
+    for (const auto &g:groups->array()) reader.groups.push_back(entity(&g,"group",budget,reader.schema.get()));
   } else if (auto *groups=ext ? ext->member("groups") : nullptr) {
     if (!groups->isObject() || groups->object().size()>limits.metadataValues) invalid("invalid groups");
     for (const auto &[name,g]:groups->object()) {
       budget.consume(name.size()+1,1);
       reader.groupNames.emplace(name,reader.groups.size());
-      reader.groups.push_back(entity(&g,"group",budget));
+      reader.groups.push_back(entity(&g,"group",budget,reader.schema.get()));
     }
   }
   auto root=reader.tile(field(doc,"root"),depth,parent,false);

@@ -1,4 +1,4 @@
-#include "../TileData.hpp"
+#include "../Metadata.hpp"
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
   using namespace x3d::tiles;
@@ -38,8 +38,16 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
         return 0;
       }
       const auto &doc = subtree.json;
+      if (auto *batch=doc->member("batchTable")) {
+        detail::MetadataBudget budget{limits.metadataValues,limits.residentBytes};
+        auto rows=detail::count(detail::field(*doc,"BATCH_LENGTH"),limits.metadataValues);
+        detail::batchTable(*batch,subtree.internal,rows,budget);
+        return 0;
+      }
       auto remaining = limits.tiles;
-      detail::readTree(*doc,limits,0,remaining,identity,{});
+      const auto *schema=doc->member("schema");
+      if (!schema && detail::metadataExtension(*doc)) schema=detail::metadataExtension(*doc)->member("schema");
+      detail::readTree(*doc,limits,0,remaining,identity,{},schema ? std::make_shared<detail::Value>(*schema) : nullptr);
     }
   } catch (const std::runtime_error &) {
     // Malformed or unsupported input.

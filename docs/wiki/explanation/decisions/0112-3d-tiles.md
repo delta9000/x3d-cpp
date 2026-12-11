@@ -33,6 +33,8 @@ Expand each requested implicit subtree into the same tile records traversed by t
 
 Bind tileset, tile, content and group properties to named X3D MetadataSets on the selected tile Group or point Shape. A model resolver may share a scene across tiles. Put tile-specific properties on a placement Group so that model reuse preserves the properties of each placement. Bind legacy batch and structural property tables as indexed row sets with typed property children. Store feature IDs on the primitive Shape, point Shape or placement Group that owns their indexing domain. A picker can resolve an ID to a row without changing the renderer or inferring a property from a triangle number.
 
+Resolve JSON defaults and inherited batch properties on their entity or feature row. Bind property attributes as vertex-indexed rows. Preserve property textures as an image source with glTF UVs, channels, sampler state and schema so the host can sample properties across the primitive surface.
+
 ## Consequences
 
-Explicit and implicit hierarchies use the same screen-space error, pending fallback and unload rules. Selected X3D graphs carry ordinary metadata nodes that hosts can inspect or serialize with the displayed geometry. The host owns selection lifetime, scene attachment and texture sampling for texture-based feature IDs.
+Explicit and implicit hierarchies use the same screen-space error, pending fallback and unload rules. Selected X3D graphs carry ordinary metadata nodes that hosts can inspect or serialize with the displayed geometry. The host owns selection lifetime, scene attachment and texture sampling for feature IDs and texel properties.

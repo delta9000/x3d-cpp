@@ -725,7 +725,7 @@ public:
             texcoordSets_ = std::max(texcoordSets_, static_cast<int>(at.index) + 1);
         }
     readMaterials();
-    features_.readTables(*d_,path,s_.warnings);
+    features_.readDeclarations(*d_,path);
     readMeshes();
     readCameras();
     readLights();

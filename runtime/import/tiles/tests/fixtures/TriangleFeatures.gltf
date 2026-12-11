@@ -35,6 +35,11 @@
                   "propertyTable": 0
                 }
               ]
+            },
+            "EXT_structural_metadata": {
+              "propertyAttributes": [
+                0
+              ]
             }
           }
         }
@@ -120,7 +125,7 @@
   ],
   "extensions": {
     "EXT_structural_metadata": {
-      "schemaUri": "data:application/json;base64,eyJpZCI6IlRyaWFuZ2xlIiwiY2xhc3NlcyI6eyJTYW1wbGUiOnsicHJvcGVydGllcyI6eyJyZWFkaW5nIjp7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjoiVUlOVDgifX19fX0=",
+      "schemaUri": "data:application/json;base64,eyJpZCI6IlRyaWFuZ2xlIiwiY2xhc3NlcyI6eyJTYW1wbGUiOnsicHJvcGVydGllcyI6eyJyZWFkaW5nIjp7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjoiVUlOVDgifX19LCJWZXJ0ZXgiOnsicHJvcGVydGllcyI6eyJyZWFkaW5nIjp7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjoiVUlOVDgiLCJub0RhdGEiOjEsImRlZmF1bHQiOjEwMH19fX19",
       "propertyTables": [
         {
           "class": "Sample",
@@ -128,6 +133,16 @@
           "properties": {
             "reading": {
               "values": 3
+            }
+          }
+        }
+      ],
+      "propertyAttributes": [
+        {
+          "class": "Vertex",
+          "properties": {
+            "reading": {
+              "attribute": "_FEATURE_ID_0"
             }
           }
         }

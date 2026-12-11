@@ -126,12 +126,31 @@ bool visible(const Bound &b, const View &v) {
 detail::Tile documentTree(json::Document doc,const Limits &limits,std::size_t depth,
                           std::size_t &left,const Matrix &parent,const runtime::geo::OriginFrame &origin,
                           std::size_t &metadataBytes) {
-  if (!doc->member("schema")) return readTree(*doc,limits,depth,left,parent,origin,{},&metadataBytes);
+  const Value *location=doc.get();
+  if (!location->member("schema") && !location->member("schemaUri") && metadataExtension(*doc))
+    location=metadataExtension(*doc);
+  auto *inlineSchema=location->member("schema"), *schemaUri=location->member("schemaUri");
+  if (!inlineSchema && !schemaUri) return readTree(*doc,limits,depth,left,parent,origin,{},&metadataBytes);
+  if (inlineSchema && schemaUri) invalid("ambiguous metadata schema");
   auto owner=std::make_shared<json::Document>(std::move(doc));
-  std::shared_ptr<const Value> schema(owner,(*owner)->member("schema"));
+  std::shared_ptr<const Value> schema;
+  if (inlineSchema) schema={owner,inlineSchema};
+  const auto available=left;
   auto root=readTree(**owner,limits,depth,left,parent,origin,std::move(schema),&metadataBytes);
+  if (schemaUri && metadataBytes) {
+    // Resolve once at the declaring document before publishing any of its entities.
+    Tile pending;
+    pending.bound=root.bound;
+    pending.requestVolume=root.requestVolume;
+    pending.transform=parent;
+    pending.schemaManifest={owner,owner->get()};
+    pending.sources.emplace_back().uri=uri(*schemaUri);
+    left=available;
+    root=std::move(pending);
+    metadataBytes=0;
+  }
   if (owner.use_count()>1) {
-    if (owner->storageBytes()>limits.residentBytes-metadataBytes) invalid("implicit schema byte budget");
+    if (owner->storageBytes()>limits.residentBytes-metadataBytes) invalid("metadata schema byte budget");
     metadataBytes+=owner->storageBytes();
   }
   return root;
@@ -287,6 +306,26 @@ struct Tileset::Impl {
     if (!answer.ready()) detail::invalid("asset resolver failed");
     if (answer.bytes.empty() || answer.bytes.size()>limits.contentBytes)
       detail::invalid("content size limit");
+    if (w.tile->schemaManifest) {
+      auto available=limits;
+      available.residentBytes-=usage.bytes;
+      auto owner=std::make_shared<json::Document>(detail::readJson(answer.bytes,available));
+      if (owner->storageBytes()>available.residentBytes) detail::invalid("external schema byte budget");
+      available.residentBytes-=owner->storageBytes();
+      const auto nodeBudget=std::min(limits.tiles-usage.tiles,available.residentBytes/sizeof(detail::Tile));
+      auto left=nodeBudget;
+      std::size_t metadataBytes=0;
+      r.external=std::make_unique<detail::Tile>(detail::readTree(*w.tile->schemaManifest,available,w.depth,left,
+          w.tile->transform,origin,{owner,owner->get()},&metadataBytes));
+      if (owner.use_count()>1) r.admit(owner->storageBytes(),limits);
+      r.admit(metadataBytes,limits);
+      r.admit((nodeBudget-left)*sizeof(detail::Tile),limits);
+      r.nodes=nodeBudget-left;
+      usage.tiles+=r.nodes;
+      r.document=w.document;
+      r.ready=true;
+      return;
+    }
     r.admit(answer.bytes.size(),limits);
     r.bytes = std::move(answer.bytes);
     detail::Bytes bytes = r.bytes;
@@ -397,7 +436,7 @@ struct Tileset::Impl {
           result.pending = true;
           if (collect) requests.push_back({&src,&tile,depth,document});
         } else if (r.external) {
-          if (!visit(*r.external,depth+(tile.implicit ? 0 : 1),r.document)) own = false;
+          if (!visit(*r.external,depth+(tile.implicit || tile.schemaManifest ? 0 : 1),r.document)) own = false;
         } else {
           result.contents.insert(result.contents.end(),r.decoded.begin(),r.decoded.end());
         }
