@@ -260,6 +260,8 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   REQUIRE(x3d_environment_lights_get(lights, 0, &e) == X3D_OK);
   CHECK(e.intensity == doctest::Approx(0.5));
   CHECK(e.global == 1);
+  CHECK(e.layer == 0);
+  CHECK(e.target == 0);
   REQUIRE(e.diffuse_coefficients != nullptr);
   CHECK(e.diffuse_coefficients[26] == 26);
   CHECK(e.has_diffuse_texture == 0);
@@ -279,6 +281,59 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(x3d_environment_lights_for_item(lights, other.session, other.items[0], nullptr, 0, &n) ==
         X3D_ERR_ARGUMENT);
   x3d_environment_lights_free(lights);
+}
+
+TEST_CASE("C feed: EnvironmentLight layers and render targets") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <LayerSet order='2 1'>
+      <Layer>
+        <Group><EnvironmentLight intensity='0.25'/></Group>
+        <Shape><Box/></Shape>
+      </Layer>
+      <Layer>
+        <EnvironmentLight intensity='0.5'/>
+        <Shape><Appearance><Material>
+          <RenderedTexture containerField='emissiveTexture'>
+            <EnvironmentLight intensity='0.75'/>
+            <Shape><Sphere/></Shape>
+          </RenderedTexture>
+        </Material></Appearance><Box/></Shape>
+      </Layer>
+    </LayerSet>
+  </Scene></X3D>)");
+
+  x3d_layer_data first{}, second{};
+  REQUIRE(x3d_session_layer(s.session, 1, &first) == X3D_OK);
+  REQUIRE(x3d_session_layer(s.session, 0, &second) == X3D_OK);
+  REQUIRE(first.ordinal == 1);
+  REQUIRE(second.ordinal == 2);
+
+  x3d_rendered_texture_data rendered{};
+  REQUIRE(x3d_session_rendered_texture(s.session, 0, &rendered) == X3D_OK);
+  REQUIRE(rendered.target != 0);
+
+  x3d_environment_lights *raw = nullptr;
+  REQUIRE(x3d_session_environment_lights(s.session, &raw) == X3D_OK);
+  const std::unique_ptr<x3d_environment_lights, decltype(&x3d_environment_lights_free)> lights(
+      raw, x3d_environment_lights_free);
+  size_t count = 0;
+  REQUIRE(x3d_environment_lights_count(lights.get(), &count) == X3D_OK);
+  REQUIRE(count == 3);
+  std::map<float, x3d_environment_light_data> byIntensity;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_environment_light_data light{};
+    REQUIRE(x3d_environment_lights_get(lights.get(), i, &light) == X3D_OK);
+    byIntensity.emplace(light.intensity, light);
+  }
+  REQUIRE(byIntensity.count(0.25f) == 1);
+  REQUIRE(byIntensity.count(0.5f) == 1);
+  REQUIRE(byIntensity.count(0.75f) == 1);
+  CHECK(byIntensity.at(0.25f).layer == first.ordinal);
+  CHECK(byIntensity.at(0.25f).target == 0);
+  CHECK(byIntensity.at(0.5f).layer == second.ordinal);
+  CHECK(byIntensity.at(0.5f).target == 0);
+  CHECK(byIntensity.at(0.75f).layer == 0);
+  CHECK(byIntensity.at(0.75f).target == rendered.target);
 }
 
 TEST_CASE("C feed: RenderedTexture targets, cameras and environments") {

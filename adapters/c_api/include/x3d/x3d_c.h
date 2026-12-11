@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 3u
+#define X3D_C_API_VERSION 4u
 
 typedef int32_t x3d_status;
 enum {
@@ -798,6 +798,8 @@ typedef struct x3d_environment_light_data {
   float environment_to_world[16];    /* Column-major rotation. */
   uint8_t global;
   uint8_t has_diffuse_texture, has_specular_texture;
+  int32_t layer;                      /* x3d_layer_data.ordinal, 0 outside a LayerSet. */
+  uint64_t target;                    /* x3d_rendered_texture_data.target, 0 in the main scene. */
 } x3d_environment_light_data;
 /* X3D 4.1 EnvironmentLight nodes (image-based lighting). */
 X3D_C_API x3d_status x3d_session_environment_lights(const x3d_session *session,
