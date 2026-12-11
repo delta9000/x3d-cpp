@@ -58,6 +58,7 @@ inline void drawVolumes(Framebuffer &fb,
   const int top = std::min(fb.height(), region.y + region.height);
   for (const auto &[z, it] : order) {
     (void)z;
+    if (!it->volume->volumeStyleEnabled()) continue;
     const ex::PreparedVolume prep = ex::prepareVolume(*it->volume);
     if (!prep.ready()) continue;
     const auto invWorld = it->worldTransform.tryInverse();
@@ -67,6 +68,9 @@ inline void drawVolumes(Framebuffer &fb,
     for (const ex::LightDesc &L : lights)
       if (ex::lightApplies(L, *it)) opt.lights.push_back(L);
     if (headlight) opt.lights.push_back(viewerLight);
+    // Reuse the tracer's voxel spacing and lighting transform across rays.
+    ex::detail_volume_trace::Tracer tracer(prep, opt);
+
     // Screen rectangle of the box (the whole region when a corner is behind
     // the eye).
     int x0 = left, x1 = right, y0 = bottom, y1 = top;
@@ -108,7 +112,7 @@ inline void drawVolumes(Framebuffer &fb,
         const SFVec3f o = invWorld->transformPoint(nearW);
         const SFVec3f e = invWorld->transformPoint(endW);
         const SFColorRGBA c =
-            ex::traceVolume(prep, o, {e.x - o.x, e.y - o.y, e.z - o.z}, opt, 1.0f);
+            tracer.trace(o, {e.x - o.x, e.y - o.y, e.z - o.z}, 1.0f);
         if (c.a < 1.0f / 255.0f) continue;
         fb.blendColor(px, py, glsl::vec4{c.r, c.g, c.b, c.a});
       }
