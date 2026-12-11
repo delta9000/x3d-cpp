@@ -5,10 +5,13 @@
 
 #include "TextureResolver.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <fstream>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -16,7 +19,15 @@ namespace x3d::runtime::extract {
 
 // ImageFormat — the cheap routing key. One entry per decodable container, keyed
 // off a magic-byte (or, for TGA, a structural) signature.
-enum class ImageFormat { Png, Jpeg, Gif, Bmp, Pnm, Tga };
+enum class ImageFormat { Png, Jpeg, Gif, Bmp, Pnm, Tga, Ktx2 };
+
+inline constexpr std::array<std::uint8_t, 12> kKtx2Magic{
+    0xab, 'K', 'T', 'X', ' ', '2', '0', 0xbb, 0x0d, 0x0a, 0x1a, 0x0a};
+
+inline bool isKtx2(std::span<const std::uint8_t> bytes) {
+  return bytes.size() >= kKtx2Magic.size() &&
+         std::equal(kKtx2Magic.begin(), kKtx2Magic.end(), bytes.begin());
+}
 
 // sniffImageFormat — classify a byte prefix by signature. Decidable before any
 // decoder is called. Returns nullopt for an unrecognizable blob.
@@ -30,6 +41,7 @@ inline std::optional<ImageFormat> sniffImageFormat(
     const std::vector<std::uint8_t>& b) {
   const std::size_t n = b.size();
 
+  if (isKtx2(b)) return ImageFormat::Ktx2;
   // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (n >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 &&
       b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {

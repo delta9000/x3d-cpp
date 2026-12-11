@@ -24,11 +24,13 @@
       "cacheVariables": {
         "X3D_CPP_BUILD_STB": "ON",
         "X3D_CPP_BUILD_WUFFS": "ON",
+        "X3D_CPP_BUILD_KTX2": "ON",
         "X3D_CPP_BUILD_STBTT": "ON",
         "X3D_CPP_BUILD_CURL": "ON",
         "X3D_CPP_BUILD_QUICKJS": "ON",
         "X3D_CPP_BUILD_DIS": "ON",
         "X3D_CPP_BUILD_PLMPEG": "ON",
+        "X3D_CPP_BUILD_DRACO": "ON",
         "X3D_CPP_BUILD_PHYSICS": "ON"
       }
     },
@@ -112,6 +114,7 @@
         "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "X3D_CPP_FUZZ": "ON",
+        "X3D_CPP_BUILD_DRACO": "ON",
         "X3D_CPP_BUILD_X3DRC": "ON"
       }
     }

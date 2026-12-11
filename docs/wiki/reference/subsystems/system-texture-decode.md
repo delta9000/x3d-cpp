@@ -1,8 +1,8 @@
 ---
 title: Texture decoding
-summary: TextureResolver pixels, optional stb and Wuffs decoders, DDS layers and volumes, NRRD, DICOM and .vol volumes, and format routing.
-tags: [subsystem, texture, decode, seam, stb-image, wuffs]
-updated: 2026-12-06
+summary: TextureResolver pixels, optional stb, Wuffs and KTX2 decoders, DDS layers and volumes, NRRD, DICOM and .vol volumes, and format routing.
+tags: [subsystem, texture, decode, seam, stb-image, wuffs, ktx2]
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -30,13 +30,28 @@ Enable the corresponding CMake option and link its library:
 |---|---|---|
 | `X3D_CPP_BUILD_STB` | `x3d_stb` | `runtime/io/stb/StbTextureResolver.hpp` |
 | `X3D_CPP_BUILD_WUFFS` | `x3d_wuffs` | `runtime/io/wuffs/WuffsTextureResolver.hpp` |
+| `X3D_CPP_BUILD_KTX2` | `x3d_ktx2` | `runtime/io/ktx2/Ktx2TextureResolver.hpp` |
 
 The no-argument factories load local files. The stb overload taking an `AssetResolver` fetches bytes, propagates
 Pending/Failed, and decodes Ready bytes in memory. Decoder-library types remain private to the implementations.
 
+## KTX2 images
+
+`makeKtx2TextureResolver()` reads 2D ETC1S (BasisLZ) and UASTC LDR 4×4
+images. UASTC blocks may be stored directly or compressed with Zstandard.
+The option defaults to off and the `full` preset enables it. When enabled,
+the stb and Wuffs resolvers also dispatch KTX2 bytes to this backend.
+
+The resolver returns mip level zero as bottom-left RGBA8 and honors
+`KTXorientation`. `TexturePixels` carries a single resolution. Array layers,
+cube faces, volumes and premultiplied alpha are rejected. Input and RGBA8
+output are each limited to 256 MiB, sides to 16,384 texels and mip counts to
+a full chain. The decoder checks the byte ranges and expanded block sizes
+for every level before transcoding.
+
 ## DDS, cube-map and volume images
 
-Both implementations dispatch `DDS ` bytes to `runtime/io/dds/DdsDecode.hpp`.
+The stb and Wuffs implementations dispatch `DDS ` bytes to `runtime/io/dds/DdsDecode.hpp`.
 It supports first-level 2D images, six-face cube maps and volumes with
 uncompressed channel masks or BC1/BC2/BC3 compression. Cube layers use X3D
 order: front, back, left, right, top, bottom; a face absent from a partial
@@ -49,7 +64,7 @@ present face's top level is in the file.
 
 ## NRRD volumes
 
-Both implementations dispatch `NRRD` bytes to
+The stb and Wuffs implementations dispatch `NRRD` bytes to
 `runtime/io/nrrd/NrrdDecode.hpp`, the §33.4.2 ImageTexture3D volume format,
 decoding to `TexturePixels` with `depth` slices.
 
@@ -72,7 +87,7 @@ three RGB, four RGBA, and `TexturePixels::components` records the count.
 
 ## DICOM volumes
 
-Both implementations dispatch DICOM Part 10 files (`DICM` at byte 128) to
+The stb and Wuffs implementations dispatch DICOM Part 10 files (`DICM` at byte 128) to
 `runtime/io/dicom/DicomDecode.hpp`, another §33.4.2 recommended format. Each
 frame is one depth slice, and the first stored row of a frame is the top of
 the image.
@@ -94,7 +109,7 @@ at most 16 deep.
 
 Paul Bourke's volume format, the [VOL] reference of §33.4.2, has a five-line
 ASCII header (comment, grid size, cell size, lower corner, data type and byte
-order) followed by cells with x fastest. It has no magic number, so both
+order) followed by cells with x fastest. It has no magic number, so the stb and Wuffs
 implementations try `runtime/io/vol/VolDecode.hpp` after every format that has
 one, and a file is .vol only when its whole header parses (including a data
 type in the table below) and its data is long enough.

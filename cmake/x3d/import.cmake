@@ -9,6 +9,20 @@ option(X3D_CPP_BUILD_ASSIMP "Build the Assimp mesh-import backend (OBJ, FBX, Col
 option(X3D_CPP_BUILD_USD "Build the USD mesh-import backend (fetches tinyusdz and applies runtime/import/usd/tinyusdz.patch)" OFF)
 
 set(_x3d_import_src "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import")
+# Apply the cgltf v1.14 vendor patch to a private build-tree copy.
+set(_cgltf_vendor "${_x3d_import_src}/gltf/vendor")
+set(_cgltf_build "${CMAKE_CURRENT_BINARY_DIR}/generated/import/cgltf")
+set(_cgltf_patch "${_cgltf_vendor}/cgltf-draco-ids.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_cgltf_patch}")
+configure_file("${_cgltf_vendor}/cgltf.h" "${_cgltf_build}/cgltf.h" COPYONLY)
+execute_process(COMMAND git --git-dir=. --work-tree=. apply "${_cgltf_patch}"
+    WORKING_DIRECTORY "${_cgltf_build}" COMMAND_ERROR_IS_FATAL ANY)
+
+option(X3D_CPP_BUILD_DRACO "Decode KHR_draco_mesh_compression with Google Draco 1.5.9" OFF)
+if(X3D_CPP_BUILD_DRACO)
+    include("${CMAKE_CURRENT_LIST_DIR}/draco.cmake")
+endif()
+
 
 if(X3D_CPP_BUILD_ASSIMP)
     find_package(assimp CONFIG QUIET)
@@ -85,6 +99,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${_x3d_import_src}/tests/material_glsl_test.cpp"
         "${_x3d_import_src}/tests/bvh_source_test.cpp"
         "${_x3d_import_src}/tests/cgltf_source_test.cpp"
+        "${_x3d_import_src}/tests/draco_test.cpp"
         "${_x3d_import_src}/tests/roundtrip_test.cpp"
         "${_x3d_import_src}/tests/inline_import_test.cpp")
     target_link_libraries(x3d_import_tests PRIVATE x3d_cpp::sdk x3d_doctest_main)
@@ -94,6 +109,13 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_compile_definitions(x3d_import_tests PRIVATE
         "X3D_IMPORT_FIXTURES=\"${_x3d_import_fixtures}\""
         "X3D_REPO_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+    if(X3D_CPP_BUILD_DRACO)
+        target_compile_definitions(x3d_import_tests PRIVATE X3D_HAVE_DRACO=1)
+    endif()
+    if(TARGET x3d_ktx2)
+        target_link_libraries(x3d_import_tests PRIVATE x3d_ktx2)
+        target_compile_definitions(x3d_import_tests PRIVATE X3D_CPP_BUILD_KTX2=1)
+    endif()
     if(TARGET x3d_stb)
         target_link_libraries(x3d_import_tests PRIVATE x3d_stb)
         target_compile_definitions(x3d_import_tests PRIVATE X3D_IMPORT_HAVE_STB=1)

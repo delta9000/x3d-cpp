@@ -44,6 +44,8 @@
 #endif
 #ifdef X3D_IMPORT_HAVE_STB
 #include "StbTextureResolver.hpp"
+#elif defined(X3D_IMPORT_HAVE_KTX2)
+#include "Ktx2TextureResolver.hpp"
 #endif
 
 #include <algorithm>
@@ -1526,6 +1528,8 @@ int cmdImport(const std::vector<std::string> &args) {
     opts.assetsRoot = assetsDir;
 #ifdef X3D_IMPORT_HAVE_STB
     opts.decoder = x3d::runtime::io::stb::makeStbTextureResolver();
+#elif defined(X3D_IMPORT_HAVE_KTX2)
+    opts.decoder = x3d::runtime::io::ktx2::makeKtx2TextureResolver();
 #endif
 
     imp::ImportResult r;

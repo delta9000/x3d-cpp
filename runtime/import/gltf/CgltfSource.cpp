@@ -16,12 +16,27 @@
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #endif
 #define CGLTF_IMPLEMENTATION
-#include "vendor/cgltf.h"
+#include "cgltf/cgltf.h"
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
 
+#ifdef X3D_HAVE_DRACO
+#include "../../ResourceBudget.hpp"
+#include "draco/compression/mesh/mesh_edgebreaker_decoder.h"
+#include "draco/compression/mesh/mesh_sequential_decoder.h"
+#include "draco/compression/point_cloud/point_cloud_kd_tree_decoder.h"
+#include "draco/compression/point_cloud/point_cloud_sequential_decoder.h"
+#include "draco/core/varint_decoding.h"
+#include <array>
+#include <deque>
+#include <type_traits>
+#endif
+
 #include "CgltfSource.hpp"
+#ifdef X3D_CPP_BUILD_KTX2
+#include "../../io/ktx2/Ktx2Input.hpp"
+#endif
 #include "JsonLite.hpp"
 #include "vendor/meshoptimizer/meshoptimizer.h"
 #include "x3d/core/X3Denums.hpp"
@@ -119,6 +134,12 @@ std::vector<float> floats(const cgltf_accessor *a) {
 /// is refused, as the glTF specification asks.
 bool supportedRequired(const std::string &ext) {
   static const std::set<std::string> kSupported = {
+#ifdef X3D_HAVE_DRACO
+      "KHR_draco_mesh_compression",
+#endif
+#ifdef X3D_CPP_BUILD_KTX2
+      "KHR_texture_basisu",
+#endif
       "KHR_lights_punctual",       "KHR_materials_unlit",
       "KHR_texture_transform",     "KHR_materials_emissive_strength",
       "KHR_mesh_quantization",     "KHR_animation_pointer",
@@ -338,10 +359,269 @@ bool meshoptAccessorInBounds(const cgltf_accessor &a) {
               std::max(a.stride, element), element);
 }
 
+#ifdef X3D_HAVE_DRACO
+constexpr cgltf_size kMaxDracoAttributes = 32;
+
+void dracoCheck(bool ok, const char *why) {
+  if (!ok) throw std::runtime_error(std::string("glTF: Draco ") + why);
+}
+
+// Metadata precedes connectivity. Validate the entire tree without allocations
+// before Draco reserves child lists or constructs metadata objects.
+bool dracoMetadata(draco::DecoderBuffer &in, unsigned depth, unsigned &items) {
+  const auto skip = [&](uint32_t n) {
+    if (n > in.remaining_size()) return false;
+    in.Advance(n);
+    return true;
+  };
+  uint32_t count;
+  if (depth > 64 || !draco::DecodeVarint(&count, &in) || count > items) return false;
+  items -= count;
+  for (uint32_t i = 0; i < count; ++i) {
+    uint8_t name;
+    uint32_t bytes;
+    if (!in.Decode(&name) || !skip(name) || !draco::DecodeVarint(&bytes, &in) || !skip(bytes))
+      return false;
+  }
+  if (!draco::DecodeVarint(&count, &in) || count > items) return false;
+  items -= count;
+  for (uint32_t i = 0; i < count; ++i) {
+    uint8_t name;
+    if (!in.Decode(&name) || !skip(name) || !dracoMetadata(in, depth + 1, items)) return false;
+  }
+  return true;
+}
+
+struct DracoLayout {
+  cgltf_size points;
+  cgltf_size faces;
+  cgltf_size attributes;
+};
+
+// Connectivity and attribute data are separate stages in Draco. Attribute
+// descriptors follow compressed connectivity, so inspect them at the decoder
+// boundary, before it sizes its mappings, attribute buffers and transforms.
+template<class Base>
+class GltfDracoDecoder final : public Base {
+public:
+  explicit GltfDracoDecoder(DracoLayout layout) : layout_(layout) {}
+
+private:
+  DracoLayout layout_;
+
+  bool DecodePointAttributes() override {
+    if (this->point_cloud()->num_points() != layout_.points) return false;
+    draco::DecoderBuffer in = *this->buffer();
+    uint8_t groups;
+    if (!in.Decode(&groups) || !groups || groups > kMaxDracoAttributes) return false;
+    if constexpr (std::is_same_v<Base, draco::MeshEdgebreakerDecoder>) {
+      // data id, element type and traversal method for each decoder
+      if (3 * groups > in.remaining_size()) return false;
+      in.Advance(3 * groups);
+    }
+    uint32_t attributes = 0;
+    for (unsigned i = 0; i < groups; ++i) {
+      uint32_t count;
+      if (!draco::DecodeVarint(&count, &in) || !count || count > kMaxDracoAttributes - attributes)
+        return false;
+      attributes += count;
+      std::array<uint8_t, kMaxDracoAttributes> widths{};
+      for (unsigned j = 0; j < count; ++j) {
+        uint8_t kind, type, normalized;
+        uint32_t id;
+        if (!in.Decode(&kind) || !in.Decode(&type) || !in.Decode(&widths[j]) ||
+            !in.Decode(&normalized) || !draco::DecodeVarint(&id, &in) ||
+            widths[j] == 0 || widths[j] > 4 || type < draco::DT_INT8 || type > draco::DT_FLOAT32 ||
+            type == draco::DT_INT64 || type == draco::DT_UINT64 || normalized > 1 ||
+            (kind == draco::GeometryAttribute::POSITION && widths[j] != 3) ||
+            (kind == draco::GeometryAttribute::NORMAL && widths[j] != 3))
+          return false;
+      }
+      if constexpr (!std::is_same_v<Base, draco::PointCloudKdTreeDecoder>) {
+        for (unsigned j = 0; j < count; ++j) {
+          uint8_t codec;
+          if (!in.Decode(&codec) || codec > draco::SEQUENTIAL_ATTRIBUTE_ENCODER_NORMALS ||
+              (codec == draco::SEQUENTIAL_ATTRIBUTE_ENCODER_NORMALS && widths[j] != 3))
+            return false;
+        }
+      }
+    }
+    if (attributes < layout_.attributes ||
+        layout_.points > kMaxDecompressedBytes / (64 * attributes)) return false;
+    return Base::DecodePointAttributes();
+  }
+};
+
+std::unique_ptr<draco::PointCloud> readDracoGeometry(const cgltf_buffer_view &view, DracoLayout &layout,
+                                                     bool triangles) {
+  const auto *bytes = cgltf_buffer_view_data(&view);
+  dracoCheck(bytes && view.size <= kMaxDecompressedBytes, "payload exceeds import budget or is missing");
+  draco::DecoderBuffer payload;
+  payload.Init(reinterpret_cast<const char *>(bytes), view.size);
+  draco::DecoderBuffer in = payload;
+  draco::DracoHeader header;
+  dracoCheck(draco::PointCloudDecoder::DecodeHeader(&in, &header).ok() &&
+             header.encoder_type == (triangles ? draco::TRIANGULAR_MESH : draco::POINT_CLOUD) &&
+             header.version_major == 2 && header.version_minor == (triangles ? 2 : 3) &&
+             header.encoder_method <= 1 && !(header.flags & ~METADATA_FLAG_MASK), "invalid geometry header");
+  if (header.flags & METADATA_FLAG_MASK) {
+    uint32_t count, id;
+    unsigned items = 4096;
+    dracoCheck(draco::DecodeVarint(&count, &in) && count <= kMaxDracoAttributes, "invalid metadata");
+    for (uint32_t i = 0; i < count; ++i)
+      dracoCheck(draco::DecodeVarint(&id, &in) && dracoMetadata(in, 0, items), "invalid attribute metadata");
+    dracoCheck(dracoMetadata(in, 0, items), "invalid geometry metadata");
+  }
+
+  uint32_t vertices = 0, faces = 0;
+  if (!triangles) {
+    dracoCheck(in.Decode(&vertices) && vertices == layout.points, "point count mismatch");
+  } else {
+    uint8_t seamSets = 0;
+    if (header.encoder_method == draco::MESH_EDGEBREAKER_ENCODING) {
+      uint8_t traversal;
+      dracoCheck(in.Decode(&traversal) && draco::DecodeVarint(&vertices, &in) &&
+                 draco::DecodeVarint(&faces, &in) && in.Decode(&seamSets) &&
+                 vertices <= layout.points && seamSets <= kMaxDracoAttributes, "invalid connectivity");
+    } else {
+      dracoCheck(draco::DecodeVarint(&faces, &in) && draco::DecodeVarint(&vertices, &in) &&
+                 vertices == layout.points, "invalid sequential connectivity");
+    }
+    dracoCheck(vertices && faces && faces <= kMaxDecompressedBytes / (128u + 48u * seamSets) &&
+               (!layout.faces || layout.faces == faces), "face count exceeds budget or mismatches indices");
+    layout.faces = faces;
+    parse_meter::checkFieldElements(3u * faces);
+  }
+  const draco::DecoderOptions options;
+  if (triangles) {
+    auto mesh = std::make_unique<draco::Mesh>();
+    auto status = header.encoder_method == draco::MESH_EDGEBREAKER_ENCODING
+        ? GltfDracoDecoder<draco::MeshEdgebreakerDecoder>(layout).Decode(options, &payload, mesh.get())
+        : GltfDracoDecoder<draco::MeshSequentialDecoder>(layout).Decode(options, &payload, mesh.get());
+    dracoCheck(status.ok() && mesh->num_faces() == layout.faces, "invalid mesh payload");
+    return mesh;
+  }
+  auto cloud = std::make_unique<draco::PointCloud>();
+  auto status = header.encoder_method == draco::POINT_CLOUD_KD_TREE_ENCODING
+      ? GltfDracoDecoder<draco::PointCloudKdTreeDecoder>(layout).Decode(options, &payload, cloud.get())
+      : GltfDracoDecoder<draco::PointCloudSequentialDecoder>(layout).Decode(options, &payload, cloud.get());
+  dracoCheck(status.ok(), "invalid point payload");
+  return cloud;
+}
+
+// Each compressed primitive owns its decoded accessors. glTF permits sharing
+// an accessor descriptor with another primitive that has different data.
+struct DracoAccessor {
+  cgltf_accessor accessor;
+  cgltf_buffer_view view{};
+  cgltf_buffer buffer{};
+  std::vector<uint8_t> bytes;
+
+  explicit DracoAccessor(const cgltf_accessor &description) : accessor(description) {
+    accessor.stride = cgltf_calc_size(accessor.type, accessor.component_type);
+    accessor.buffer_view = &view;
+    accessor.offset = 0;
+    accessor.is_sparse = false;
+    bytes.resize(accessor.count * accessor.stride);
+    buffer.size = view.size = bytes.size();
+    buffer.data = bytes.data();
+    view.buffer = &buffer;
+  }
+};
+
+template<class T>
+void copyDracoAttribute(const draco::PointAttribute &attr, DracoAccessor &out) {
+  const auto components = static_cast<int8_t>(attr.num_components());
+  for (uint32_t i = 0; i < out.accessor.count; ++i) {
+    const auto index = attr.mapped_index(draco::PointIndex(i));
+    std::array<T, 4> value{};
+    dracoCheck(index.value() < attr.size() && attr.ConvertValue(index, components, value.data()),
+               "invalid attribute value");
+    std::memcpy(out.bytes.data() + i * out.accessor.stride, value.data(), out.accessor.stride);
+  }
+}
+
+void decodeDraco(cgltf_primitive &prim, std::deque<DracoAccessor> &storage, cgltf_size &remaining) {
+  const auto &ext = prim.draco_mesh_compression;
+  const bool triangles = prim.type == cgltf_primitive_type_triangles;
+  dracoCheck(triangles || prim.type == cgltf_primitive_type_points, "unsupported primitive mode");
+  dracoCheck(ext.buffer_view && ext.attributes_count && ext.attributes_count <= kMaxDracoAttributes &&
+             prim.attributes_count && prim.attributes_count <= kMaxDracoAttributes, "invalid attributes");
+  if (auto *meter = parse_meter::active()) meter->limits.budget.check("Draco");
+  DracoLayout layout{prim.attributes[0].data->count, 0, ext.attributes_count};
+  dracoCheck(layout.points && layout.points <= kMaxDecompressedBytes / 64, "vertex count exceeds budget");
+  parse_meter::checkFieldElements(layout.points);
+
+  std::array<cgltf_attribute *, kMaxDracoAttributes> attributes{};
+  const auto charge = [&](cgltf_size count, cgltf_size size) {
+    dracoCheck(size && count <= remaining / size, "decoded size exceeds import budget");
+    remaining -= count * size;
+  };
+  for (cgltf_size i = 0; i < ext.attributes_count; ++i) {
+    const auto &mapping = ext.attributes[i];
+    for (cgltf_size j = 0; j < prim.attributes_count; ++j)
+      if (std::strcmp(prim.attributes[j].name, mapping.name) == 0) attributes[i] = &prim.attributes[j];
+    dracoCheck(attributes[i], "semantic has no primitive accessor");
+    for (cgltf_size j = 0; j < i; ++j)
+      dracoCheck(attributes[j] != attributes[i] && ext.attributes[j].draco_id != mapping.draco_id,
+                 "duplicate attribute mapping");
+    const auto &a = *attributes[i]->data;
+    dracoCheck(a.count == layout.points && a.type >= cgltf_type_scalar && a.type <= cgltf_type_vec4,
+               "accessor shape mismatch");
+    charge(a.count, cgltf_calc_size(a.type, a.component_type));
+  }
+  if (triangles && prim.indices) {
+    dracoCheck(prim.indices->type == cgltf_type_scalar && prim.indices->count && prim.indices->count % 3 == 0 &&
+               (prim.indices->component_type == cgltf_component_type_r_8u ||
+                prim.indices->component_type == cgltf_component_type_r_16u ||
+                prim.indices->component_type == cgltf_component_type_r_32u), "invalid index accessor");
+    layout.faces = prim.indices->count / 3;
+    charge(prim.indices->count, sizeof(uint32_t));
+  }
+  auto cloud = readDracoGeometry(*ext.buffer_view, layout, triangles);
+  for (cgltf_size i = 0; i < ext.attributes_count; ++i) {
+    const auto *attr = cloud->GetAttributeByUniqueId(ext.attributes[i].draco_id);
+    auto &target = *attributes[i];
+    dracoCheck(attr && attr->num_components() == cgltf_num_components(target.data->type) &&
+               (attr->is_mapping_identity() || attr->indices_map_size() == layout.points),
+               "attribute ID or dimensions mismatch");
+    auto &out = storage.emplace_back(*target.data);
+    switch (out.accessor.component_type) {
+      case cgltf_component_type_r_8: copyDracoAttribute<int8_t>(*attr, out); break;
+      case cgltf_component_type_r_8u: copyDracoAttribute<uint8_t>(*attr, out); break;
+      case cgltf_component_type_r_16: copyDracoAttribute<int16_t>(*attr, out); break;
+      case cgltf_component_type_r_16u: copyDracoAttribute<uint16_t>(*attr, out); break;
+      case cgltf_component_type_r_32u: copyDracoAttribute<uint32_t>(*attr, out); break;
+      case cgltf_component_type_r_32f: copyDracoAttribute<float>(*attr, out); break;
+      default: dracoCheck(false, "invalid component type");
+    }
+    target.data = &out.accessor;
+  }
+  if (triangles) {
+    const auto &mesh = static_cast<const draco::Mesh &>(*cloud);
+    cgltf_accessor index{};
+    index.count = 3 * layout.faces;
+    index.type = cgltf_type_scalar;
+    index.component_type = cgltf_component_type_r_32u;
+    if (!prim.indices) charge(index.count, sizeof(uint32_t));
+    auto &out = storage.emplace_back(index);
+    for (uint32_t f = 0; f < layout.faces; ++f) {
+      const auto &face = mesh.face(draco::FaceIndex(f));
+      for (unsigned j = 0; j < 3; ++j) {
+        const uint32_t vertex = face[j].value();
+        dracoCheck(vertex < layout.points, "face index out of range");
+        std::memcpy(out.bytes.data() + (f * 3 + j) * sizeof(vertex), &vertex, sizeof(vertex));
+      }
+    }
+    prim.indices = &out.accessor;
+  }
+}
+#endif
+
 /// Base64 decode for data: URIs (RFC 4648 §4, and the §5 URL-safe alphabet).
 /// Whitespace is skipped; any other character outside the alphabet, data after
 /// the '=' padding, or a dangling 6-bit group fails with an empty result.
-std::vector<std::uint8_t> b64decode(const char *s) {
+std::vector<std::uint8_t> b64decode(const char *s, std::size_t maxBytes) {
   auto digit = [](char c) -> int {
     if (c >= 'A' && c <= 'Z') return c - 'A';
     if (c >= 'a' && c <= 'z') return c - 'a' + 26;
@@ -367,6 +647,7 @@ std::vector<std::uint8_t> b64decode(const char *s) {
     ++groups;
     if (bits >= 8) {
       bits -= 8;
+      if (out.size() == maxBytes) throw std::runtime_error("glTF image exceeds the input limit");
       out.push_back(static_cast<std::uint8_t>((val >> bits) & 0xFF));
     }
   }
@@ -468,21 +749,30 @@ private:
     std::string ext;
     const std::string mime = str(img->mime_type);
     if (img->uri && std::strncmp(img->uri, "data:", 5) == 0) {
-      const std::string uri = img->uri;
+      const std::string_view uri = img->uri;
       if (const auto comma = uri.find(','); comma != std::string::npos) {
         if (uri.find(";base64") < comma) {
-          bytes = b64decode(uri.c_str() + comma + 1);
+          auto limit = std::numeric_limits<std::size_t>::max();
+#ifdef X3D_CPP_BUILD_KTX2
+          if (uri.starts_with("data:image/ktx2;")) limit = io::ktx2::maxInputBytes;
+#endif
+          bytes = b64decode(uri.data() + comma + 1, limit);
           if (bytes.empty())
             s_.warnings.push_back("glTF image " + std::to_string(indexOf(d_->images, img)) +
                                   ": data URI is not valid base64; image dropped");
         }
-        const std::string head = uri.substr(5, comma - 5);
+        const auto head = uri.substr(5, comma - 5);
         ext = head.find("jpeg") != std::string::npos ? "jpg"
               : head.find("png") != std::string::npos ? "png"
-              : head.find("webp") != std::string::npos ? "webp" : "";
+              : head.find("webp") != std::string::npos ? "webp"
+              : head.find("ktx2") != std::string::npos ? "ktx2" : "";
       }
     } else if (img->buffer_view && img->buffer_view->buffer && img->buffer_view->buffer->data) {
       const cgltf_buffer_view *bv = img->buffer_view;
+#ifdef X3D_CPP_BUILD_KTX2
+      if (mime == "image/ktx2" && bv->size > io::ktx2::maxInputBytes)
+        throw std::runtime_error("glTF KTX2 buffer view exceeds the input limit");
+#endif
       const auto *base = static_cast<const std::uint8_t *>(bv->buffer->data) + bv->offset;
       bytes.assign(base, base + bv->size);
       ext = mime.find("jpeg") != std::string::npos ? "jpg"
@@ -506,7 +796,10 @@ private:
   std::optional<TextureRef> textureRef(const cgltf_texture_view &view, std::size_t materialIndex) {
     const cgltf_texture *t = view.texture;
     if (!t) return std::nullopt;
-    const cgltf_image *img = t->image ? t->image : t->basisu_image;
+    const cgltf_image *img = t->image;
+#ifdef X3D_CPP_BUILD_KTX2
+    if (t->has_basisu) img = t->basisu_image;
+#endif
     if (!img) {
       s_.warnings.push_back("glTF texture " + std::to_string(indexOf(d_->textures, t)) +
                             " has no image this backend reads");
@@ -757,9 +1050,11 @@ private:
         const cgltf_primitive &prim = gmesh.primitives[pi];
         const std::string meshName = (gmesh.name ? std::string(gmesh.name) : "mesh" + std::to_string(i)) +
                                      (gmesh.primitives_count > 1 ? "_" + std::to_string(pi) : "");
+#ifndef X3D_HAVE_DRACO
         if (prim.has_draco_mesh_compression)
           throw std::runtime_error("glTF: mesh " + meshName +
                                    " is Draco-compressed (KHR_draco_mesh_compression), which is not supported");
+#endif
         ImportMesh mesh;
         mesh.name = meshName;
         mesh.materialIndex = indexOf(d_->materials, prim.material);
@@ -1239,6 +1534,7 @@ ImportScene CgltfSource::load(const std::string &path) {
   cgltf_data *d = nullptr;
   const cgltf_result pr = cgltf_parse_file(&opt, path.c_str(), &d);
   if (pr != cgltf_result_success) {
+    if (pr == cgltf_result_out_of_memory) throw std::bad_alloc();
     const char *why = pr == cgltf_result_file_not_found   ? "file not found"
                       : pr == cgltf_result_io_error       ? "read error"
                       : pr == cgltf_result_legacy_gltf    ? "glTF 1.0 is not supported"
@@ -1252,7 +1548,22 @@ ImportScene CgltfSource::load(const std::string &path) {
     ~Guard() { cgltf_free(d); }
   } guard{d};
   compressed = meshoptViews(*d, path);
-  if (loadBuffers(opt, *d, path, compressed) != cgltf_result_success)
+#ifdef X3D_HAVE_DRACO
+  bool hasDraco = false;
+  for (cgltf_size i = 0; i < d->meshes_count; ++i)
+    for (cgltf_size j = 0; j < d->meshes[i].primitives_count; ++j)
+      hasDraco |= d->meshes[i].primitives[j].has_draco_mesh_compression != 0;
+  if (hasDraco) {
+    cgltf_size available = kMaxDecompressedBytes;
+    for (cgltf_size i = 0; i < d->buffers_count; ++i) {
+      dracoCheck(d->buffers[i].size <= available, "source buffers exceed import budget");
+      available -= d->buffers[i].size;
+    }
+  }
+#endif
+  const auto loaded = loadBuffers(opt, *d, path, compressed);
+  if (loaded == cgltf_result_out_of_memory) throw std::bad_alloc();
+  if (loaded != cgltf_result_success)
     throw std::runtime_error("glTF: cannot load the buffers of " + path);
   // cgltf_validate reads sparse indices before it checks buffer views against
   // their buffers, so a view past its buffer's end is refused here first.
@@ -1290,13 +1601,23 @@ ImportScene CgltfSource::load(const std::string &path) {
   cgltf_size bufferBytes = 0;
   for (cgltf_size i = 0; i < d->buffers_count; ++i)
     bufferBytes += std::min(d->buffers[i].size, std::numeric_limits<cgltf_size>::max() - bufferBytes);
-  const cgltf_size zeroCap = std::max<cgltf_size>(cgltf_size{1} << 16, bufferBytes);
+  cgltf_size zeroCap = std::max<cgltf_size>(cgltf_size{1} << 16, bufferBytes);
   decodeMeshoptViews(*d, compressed, zeroCap, path);
   if (!compressed.empty())
     for (cgltf_size i = 0; i < d->accessors_count; ++i)
       if (!meshoptAccessorInBounds(d->accessors[i]))
         throw std::runtime_error("glTF: accessor " + std::to_string(i) +
                                  " runs past decoded buffer data in " + path);
+#ifdef X3D_HAVE_DRACO
+  std::deque<DracoAccessor> dracoStorage;
+  cgltf_size remaining = kMaxDecompressedBytes;
+  for (cgltf_size i = 0; i < d->meshes_count; ++i)
+    for (cgltf_size j = 0; j < d->meshes[i].primitives_count; ++j) {
+      auto &prim = d->meshes[i].primitives[j];
+      if (prim.has_draco_mesh_compression) decodeDraco(prim, dracoStorage, remaining);
+    }
+  zeroCap = std::max(zeroCap, kMaxDecompressedBytes - remaining);
+#endif
   if (cgltf_validate(d) != cgltf_result_success)
     throw std::runtime_error("glTF: invalid accessor or buffer data in " + path);
   // cgltf_validate checks accessors against their buffer views. An accessor
