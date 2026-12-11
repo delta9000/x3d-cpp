@@ -1008,6 +1008,9 @@ TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile c
   const auto chain = repeat("0 1 2 ", 5000);
   const auto fansWithSeparators = repeat("0 1 2 -1 ", 3750);
   const auto threePoints = "<Coordinate point='0 0 0 1 0 0 0 1 0'/>";
+  // The runs test index counts and topology. Use flat normals so repeated
+  // corners do not trigger smoothing across thousands of incident triangles.
+  const std::string flatNormals = " normalPerVertex='false'";
   for (const std::string_view profile : {"Interchange", "Interactive", "MPEG4Interactive",
                                          "Immersive", "Full", "MedicalInterchange"}) {
     run(profile, "<LineSet vertexCount='15000'><Coordinate point='" + linePoints + "'/></LineSet>",
@@ -1021,8 +1024,8 @@ TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile c
     const auto points = repeat("0 0 0 1 0 0 0 1 0 ", triangles);
     run(profile, "<TriangleSet><Coordinate point='" + points + "'/></TriangleSet>",
         Topology::Triangles, 3 * triangles);
-    run(profile, "<IndexedTriangleSet index='" + chain + "'>" + threePoints + "</IndexedTriangleSet>",
-        Topology::Triangles, 15000);
+    run(profile, "<IndexedTriangleSet" + flatNormals + " index='" + chain + "'>" + threePoints +
+          "</IndexedTriangleSet>", Topology::Triangles, 15000);
     for (const auto &unboundPair : {std::pair{"TriangleFanSet", "fanCount"},
                                            std::pair{"TriangleStripSet", "stripCount"}}) {
       // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
@@ -1033,16 +1036,16 @@ TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile c
       // Repeating the three fixed corners still defines complete triples.
       const auto caps = coordinateLimits ? "15000" : "5002 5002 5002";
       const auto vertexCount = coordinateLimits ? 15000 : 15006;
-      run(profile, "<" + name + " " + countField + "='" + caps + "'><Coordinate point='" +
-            repeat("0 0 0 1 0 0 0 1 0 ", vertexCount / 3) + "'/></" + name + ">",
+      run(profile, "<" + name + flatNormals + " " + countField + "='" + caps +
+            "'><Coordinate point='" + repeat("0 0 0 1 0 0 0 1 0 ", vertexCount / 3) + "'/></" + name + ">",
           Topology::Triangles, coordinateLimits ? 44994 : 45000);
-      run(profile, "<Indexed" + name + " index='" + fansWithSeparators + "'>" + threePoints +
+      run(profile, "<Indexed" + name + flatNormals + " index='" + fansWithSeparators + "'>" + threePoints +
             "</Indexed" + name + ">", Topology::Triangles, 11250);
       // The final run has no separator. In the profiles with a 5,000-face
       // limit that run reaches exactly the independent face bound.
       const auto count = coordinateLimits ? 15000 : 5002;
       const auto openRun = repeat("0 1 2 ", count / 3) + (count % 3 == 1 ? "0" : "");
-      run(profile, "<Indexed" + name + " index='" + openRun + "'>" + threePoints +
+      run(profile, "<Indexed" + name + flatNormals + " index='" + openRun + "'>" + threePoints +
             "</Indexed" + name + ">", Topology::Triangles, 3 * (count - 2));
     }
     if (coordinateLimits)

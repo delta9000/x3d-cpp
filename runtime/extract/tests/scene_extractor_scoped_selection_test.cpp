@@ -123,8 +123,8 @@ void apply(std::map<RenderItemId, RenderItem> &live, const RenderDelta &delta,
 }
 
 void compare(const std::map<RenderItemId, RenderItem> &live, const X3DExecutionContext &ctx,
-             const Scene &scene) {
-  SceneExtractor oracle(ctx, scene);
+             const Scene &scene, const MeshBuildOptions &options) {
+  SceneExtractor oracle(ctx, scene, options);
   const auto snap = oracle.fullSnapshot();
   REQUIRE(live.size() == snap.added.size());
   std::map<PathKey, const RenderItem *> byPath;
@@ -149,6 +149,11 @@ void run(bool scoped, unsigned seed) {
   for (const auto &lod : f.lods) view->attach(lod.get(), ctx);
   ctx.addSystem(view);
   MeshBuildOptions options;
+  // Each tick builds a fresh snapshot for comparison. Coarse meshes still
+  // exercise the same selection paths and geometry updates.
+  options.sphereRings = 4;
+  options.sphereSegments = 8;
+  options.radialSlices = 8;
   options.scopedSelectionRefresh = scoped;
   SceneExtractor ex(ctx, f.scene, options);
   std::map<RenderItemId, RenderItem> live;
@@ -179,7 +184,7 @@ void run(bool scoped, unsigned seed) {
     const auto delta = ex.delta();
     if (!delta.added.empty() || !delta.removed.empty()) ++selectionTicks;
     apply(live, delta, ex);
-    compare(live, ctx, f.scene);
+    compare(live, ctx, f.scene, options);
   }
   CHECK(selectionTicks > 20); // the walk crossed many LOD ranges
 }
