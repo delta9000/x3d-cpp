@@ -23,7 +23,7 @@ using namespace x3d::nodes;
 using namespace x3d::runtime::hanim;
 static bool near(float a,float b) { return std::fabs(a-b)<1e-4f; }
 static void xy(SFVec3f p,float x,float y) { CHECK(near(p.x,x)); CHECK(near(p.y,y)); }
-static std::shared_ptr<HAnimHumanoid> humanoid(std::shared_ptr<Coordinate> c,
+static std::shared_ptr<HAnimHumanoid> humanoid(const std::shared_ptr<Coordinate> &c,
     const std::vector<std::shared_ptr<HAnimJoint>> &joints) {
   auto h=std::make_shared<HAnimHumanoid>();
   h->setSkinCoord(c);
