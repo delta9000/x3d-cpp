@@ -1,4 +1,5 @@
-set(_sources src/x3d_c.cpp src/field_value.cpp)
+set(_sources src/x3d_c.cpp src/field_value.cpp
+    "${PROJECT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
 
 # Reuse the same position-independent objects for both artifacts when the
 # compiler uses the same export annotation for archives and shared libraries.
@@ -9,6 +10,7 @@ if(NOT WIN32)
         VISIBILITY_INLINES_HIDDEN ON)
     target_include_directories(x3d_c_objects PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/include")
+    target_compile_definitions(x3d_c_objects PRIVATE X3D_C_LINK_BUILTIN_DSP)
     target_link_libraries(x3d_c_objects PRIVATE x3d_cpp::x3d_cpp)
     set(_sources $<TARGET_OBJECTS:x3d_c_objects>)
 endif()
@@ -26,6 +28,7 @@ set_target_properties(x3d_c_static PROPERTIES EXPORT_NAME c_api_static)
 target_compile_definitions(x3d_c PRIVATE X3D_C_BUILDING_LIBRARY)
 target_compile_definitions(x3d_c_static PUBLIC X3D_C_STATIC)
 foreach(_target IN ITEMS x3d_c x3d_c_static)
+    target_compile_definitions(${_target} PRIVATE X3D_C_LINK_BUILTIN_DSP)
     target_include_directories(${_target} PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"

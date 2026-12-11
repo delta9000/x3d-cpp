@@ -5,12 +5,19 @@
 #include "Texture3D.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationSystem.hpp"
+#include "SoundSystem.hpp"
 #include "ViewDependentSystem.hpp"
+#include "dsp/BuiltinDspBackend.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 #include "x3d/sdk.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "io/file/FileResolver.hpp"
+#include "io/wav/WavDecoder.hpp"
+#if defined(__EMSCRIPTEN__) && !defined(X3D_C_LINK_BUILTIN_DSP)
+// The standalone web targets compile the adapter sources directly.
+#include "dsp/BuiltinDspBackend.cpp"
+#endif
 #if defined(X3D_HAVE_PHYSICS)
 #include "x3d/physics.hpp"
 #endif
@@ -119,6 +126,7 @@ struct x3d_session {
   // How a replaceWorld document loads its Inline and EXTERNPROTO urls: the
   // session's resource handler, else the local file system.
   runtime::extract::AssetResolver worldAssets;
+  std::shared_ptr<runtime::SoundSystem> sound;
   // Destroy the native observer before its captured session state.
   std::unique_ptr<sdk::RuntimeSession> runtime;
 };
@@ -1689,16 +1697,23 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
         return resolver(x3d::codec::asset_document_detail::resolveUrl(url, base), kind);
       };
     }
-    // §31 shader part urls: the resource handler, else the document's directory.
+    // Shader and audio URLs use a session resolver anchored at the document's directory.
+    runtime::extract::AssetResolver resolveAsset;
     if (options.assetResolverWithBase)
-      options.meshOptions.shaders.resolver = [resolver = options.assetResolverWithBase,
-                                              base = options.baseUrl](
-                                                 const std::string &url,
-                                                 runtime::extract::AssetKind kind) {
+      resolveAsset = [resolver = options.assetResolverWithBase, base = options.baseUrl](
+                         const std::string &url, runtime::extract::AssetKind kind) {
         return resolver(url, kind, base);
       };
     else
-      options.meshOptions.shaders.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
+      resolveAsset = runtime::io::file::makeFileResolver(options.baseUrl);
+    options.meshOptions.shaders.resolver = resolveAsset;
+    if (has(offsetof(x3d_session_options, enable_audio), sizeof(uint64_t)) && opts->enable_audio) {
+      session->sound = std::make_shared<runtime::SoundSystem>(
+          std::make_shared<runtime::BuiltinDspBackend>());
+      session->sound->setAssetResolver(std::move(resolveAsset));
+      session->sound->setAudioDecoder(runtime::io::wav::makeWavDecoder());
+      options.systems.push_back(session->sound);
+    }
     if (has(offsetof(x3d_session_options, shader_user), sizeof(void *)) &&
         opts->shader_validator)
       options.meshOptions.shaders.validator =
@@ -1867,6 +1882,29 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
     }
     session.heldTargets.clear();
     session.lastTick = now_seconds;
+    operation.complete();
+  });
+}
+
+x3d_status x3d_session_render_audio(x3d_session *pointer, float *out,
+                                   uint32_t frames, uint32_t channels, float sample_rate) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    require(out, X3D_ERR_ARGUMENT, "audio output buffer is required");
+    require(frames > 0 && frames <= 16384, X3D_ERR_ARGUMENT, "audio frame count must be 1 to 16384");
+    require(channels > 0 && channels <= runtime::kMaxAudioChannels, X3D_ERR_ARGUMENT,
+            "audio channel count must be 1 to 32");
+    require(std::isfinite(sample_rate) && sample_rate > 0.0f && sample_rate <= 384000.0f,
+            X3D_ERR_ARGUMENT, "audio sample rate must be positive and at most 384000 Hz");
+    require(bool(session.sound), X3D_ERR_UNSUPPORTED, "session was created without audio");
+    SessionOperation operation(session);
+    std::vector<float> samples;
+    session.sound->renderChannels(static_cast<int>(frames), sample_rate,
+                                  static_cast<int>(channels), samples);
+    if (samples.empty())
+      std::fill_n(out, frames * channels, 0.0f);
+    else
+      std::copy(samples.begin(), samples.end(), out);
     operation.complete();
   });
 }

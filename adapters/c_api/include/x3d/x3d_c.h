@@ -206,6 +206,14 @@ X3D_C_API x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out);
 X3D_C_API x3d_status x3d_session_set_view_volumes(x3d_session *session, const float *matrices16,
                                                  uint32_t count);
 X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
+/* Pull from the first audio destination into caller-owned storage for
+ * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
+ * Sample rate: finite, positive and at most 384000 Hz. Requires enable_audio
+ * (otherwise X3D_ERR_UNSUPPORTED). No destination yields silence. Each pull
+ * advances DSP state using the current scene state, without ticking the scene. */
+X3D_C_API x3d_status x3d_session_render_audio(x3d_session *session, float *out,
+                                            uint32_t frames, uint32_t channels,
+                                            float sample_rate);
 /* A NULL session is a no-op. A caller in a session callback gets ERR_BUSY. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
@@ -1323,6 +1331,9 @@ typedef struct x3d_session_options {
   /* Nonzero disables rigid-body physics for this session. Zero enables it
    * when the library has a backend (see x3d_physics_backend). */
   uint8_t disable_physics;
+  /* Nonzero enables the built-in audio backend. Its width places it beyond
+   * the previous struct's trailing padding. */
+  uint64_t enable_audio;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when none is (Scripts then run only on an x3d_script_host). Static

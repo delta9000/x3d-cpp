@@ -1665,7 +1665,7 @@
    ]
   },
   "x3d_session_options": {
-   "size": 168,
+   "size": 176,
    "align": 8,
    "members": [
     [
@@ -1755,6 +1755,10 @@
     [
      "disable_physics",
      160
+    ],
+    [
+     "enable_audio",
+     168
     ]
    ]
   },
