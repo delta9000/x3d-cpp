@@ -54,8 +54,9 @@ struct MeshBuildOptions {
   std::size_t maxWalkVisits = kMaxGraphWalkVisits;
 
   // Ceiling on emitted positions per geometry. Grids and Extrusions are
-  // checked before tessellation, every other geometry after it; one over the
-  // cap builds nothing and is reported (MeshData::droppedForSize).
+  // checked before tessellation, as are validated triangle lists on the
+  // direct IndexedFaceSet path. Other meshes are checked after tessellation.
+  // Over-cap meshes are empty and reported (MeshData::droppedForSize).
   std::size_t maxMeshVertices = 64'000'000;
 
   // §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
@@ -106,6 +107,12 @@ struct MeshBuildOptions {
 };
 
 namespace mesh_detail {
+
+// The extractor can finish triangle-list normals before publication. A
+// positive pendingCrease requires creaseSmoothNormals on sourceCoordIndex.
+// A null output requests a complete mesh, as does buildLocalMesh.
+MeshData buildMesh(const X3DNode *geom, const geo::GeoProjection &projection,
+                   const MeshBuildOptions &opt, bool *recognized, float *pendingCrease);
 
 // Promote an SFColor to SFColorRGBA with alpha = 1.
 SFColorRGBA promote(const SFColor &c);
