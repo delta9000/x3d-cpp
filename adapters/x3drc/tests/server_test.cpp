@@ -373,6 +373,27 @@ TEST_CASE("x3drc values: lone surrogates and invalid UTF-8 are invalid values") 
   CHECK(result(ed.call("update.submit", submitOne("Link#description", R"("caf\u00e9 \ud83d\ude00")"))));
 }
 
+TEST_CASE("x3drc read: reflected and authored aliases retain their wire values") {
+  const char *scene = R"(<X3D profile='Immersive' version='3.3'><Scene>
+    <PointLight DEF='Lamp' intensity='0.5'/>
+    <Script DEF='Logic'>
+      <field name='description' accessType='inputOutput' type='SFFloat' value='0.25'/>
+    </Script>
+  </Scene></X3D>)";
+  Harness h({}, scene, R"({"tokens":{"ed":"editor"}})");
+  Client ed(h);
+  REQUIRE(result(ed.hello("ed")));
+
+  ed.ch->receive(R"({"jsonrpc":"2.0","id":-0.0e+00,"method":"scene.read","params":{"fields":)"
+                 R"(["Lamp#set_intensity","Logic#description","Logic#description_changed"]}})");
+  h.server->service();
+  std::string wire;
+  REQUIRE(ed.ch->popOutgoing(wire));
+  CHECK(wire == R"({"jsonrpc":"2.0","id":-0.0e+00,"result":{"world":"w-1","tick":0,"time":0,)"
+                R"("fields":[{"value":0.5},{"value":0.25},{"value":0.25}]}})");
+  CHECK_FALSE(ed.ch->popOutgoing(wire));
+}
+
 TEST_CASE("x3drc describe: exposed fields, ranges, labels and tokens") {
   Harness h;
   Client c(h);

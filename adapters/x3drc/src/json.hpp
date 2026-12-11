@@ -52,12 +52,17 @@ inline bool validUtf8(std::string_view s) {
 /// `s` as a JSON string literal. Control characters are escaped and each byte
 /// that does not start a well-formed UTF-8 sequence becomes U+FFFD, so the
 /// output is always valid JSON text in valid UTF-8.
-inline std::string quote(std::string_view s) {
-  std::string out;
-  out.reserve(s.size() + 2);
+inline void appendQuoted(std::string &out, std::string_view s) {
+  std::size_t i = 0;
+  // Keys and most protocol strings can be copied in one span.
+  for (; i < s.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    if (c < 0x20 || c >= 0x80 || c == '"' || c == '\\') break;
+  }
   out += '"';
+  out.append(s.substr(0, i));
   static const char *hex = "0123456789abcdef";
-  for (std::size_t i = 0; i < s.size(); ++i) {
+  for (; i < s.size(); ++i) {
     const unsigned char c = static_cast<unsigned char>(s[i]);
     switch (c) {
     case '"': out += "\\\""; continue;
@@ -87,6 +92,12 @@ inline std::string quote(std::string_view s) {
     }
   }
   out += '"';
+}
+
+inline std::string quote(std::string_view s) {
+  std::string out;
+  out.reserve(s.size() + 2);
+  appendQuoted(out, s);
   return out;
 }
 
@@ -109,19 +120,27 @@ inline std::string boolean(bool b) { return b ? "true" : "false"; }
 class Obj {
 public:
   Obj &raw(std::string_view key, std::string_view json) {
-    text_ += first_ ? "{" : ",";
-    first_ = false;
-    text_ += quote(key);
-    text_ += ':';
+    member(key);
     text_ += json;
     return *this;
   }
-  Obj &str(std::string_view key, std::string_view value) { return raw(key, quote(value)); }
+  Obj &str(std::string_view key, std::string_view value) {
+    member(key);
+    appendQuoted(text_, value);
+    return *this;
+  }
   template <class T> Obj &num(std::string_view key, T value) { return raw(key, number(value)); }
   Obj &flag(std::string_view key, bool value) { return raw(key, boolean(value)); }
   std::string done() const { return first_ ? "{}" : text_ + "}"; }
 
 private:
+  void member(std::string_view key) {
+    text_ += first_ ? '{' : ',';
+    first_ = false;
+    appendQuoted(text_, key);
+    text_ += ':';
+  }
+
   std::string text_;
   bool first_ = true;
 };
@@ -130,12 +149,17 @@ private:
 class Arr {
 public:
   Arr &raw(std::string_view json) {
-    text_ += first_ ? "[" : ",";
+    text_ += first_ ? '[' : ',';
     first_ = false;
     text_ += json;
     return *this;
   }
-  Arr &str(std::string_view value) { return raw(quote(value)); }
+  Arr &str(std::string_view value) {
+    text_ += first_ ? '[' : ',';
+    first_ = false;
+    appendQuoted(text_, value);
+    return *this;
+  }
   std::string done() const { return first_ ? "[]" : text_ + "]"; }
   bool empty() const { return first_; }
 
