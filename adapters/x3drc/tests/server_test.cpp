@@ -319,7 +319,8 @@ TEST_CASE("x3drc: an Inline handle read from children survives loading and URL r
   auto q = result(c.call("scene.query", R"({"name":"Asset"})"));
   REQUIRE(q);
   REQUIRE(q->member("nodes")->array().size() == 1);
-  const auto &asset = q->member("nodes")->array()[0];
+  const auto &nodes = q->member("nodes")->array();
+  const auto &asset = nodes.front();
   CHECK(str(&asset, "type") == "Inline");
   const auto handle = str(&asset, "h");
   auto checkPlacements = [&] {
