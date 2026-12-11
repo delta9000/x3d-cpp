@@ -357,7 +357,8 @@ endif()
 # Optional stb_image decoder (ADR-0024).
 option(X3D_CPP_BUILD_STB "Build stb_image TextureResolver decode backend (OFF default)" OFF)
 
-if(X3D_CPP_BUILD_STB)
+# The CPU rasterizer decodes PNG and JPEG textures through it.
+if(X3D_CPP_BUILD_STB OR X3D_CPP_BUILD_CPURASTER)
     add_library(x3d_stb STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stb/StbTextureResolver.cpp")
     target_link_libraries(x3d_stb PUBLIC x3d_cpp::x3d_cpp)

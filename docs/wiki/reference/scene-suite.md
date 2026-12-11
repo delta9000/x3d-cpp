@@ -159,8 +159,8 @@ and is not checked.
 
 ## Runner output
 
-`x3d_scene_run <scene> <scenario>` prints one JSON object. Its scenario grammar
-is at the top of `tools/scene_run.cpp`. The session is a `RuntimeSession` with
+`x3d_scene_run <scene> <scenario>`, the same command as `x3d run`, prints one
+JSON object. `x3d run --help` prints its scenario grammar. The session is a `RuntimeSession` with
 the standard runtime, pointing sensors and Anchor activation, plus the
 ECMAScript and Jolt backends when built. Inline and LoadSensor read local files
 relative to the scene's directory. `X3D_SCENE_RUN_SCRIPT_HOST`, a command such as

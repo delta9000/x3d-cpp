@@ -152,6 +152,8 @@ rm -rf "$moved" "$moved_build"
 mv "$prefix" "$moved"
 trap 'mv "$moved" "$prefix"' EXIT
 echo "Checking relocated installed targets ..."
+# The installed tool finds its libraries relative to itself.
+"$moved/bin/x3d" --help >/dev/null
 cmake -S "$targets_src" -B "$work_dir/installed-targets" "${configure_args[@]}" \
   -Ux3d_cpp_DIR -DCMAKE_PREFIX_PATH="$moved" \
   -DEXPECT_C_API="$c_api_enabled" -DEXPECT_PHYSICS="$physics_enabled" >/dev/null

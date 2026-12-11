@@ -43,6 +43,7 @@ public:
   }
   /// A fetched Java class file is not ECMAScript.
   bool acceptsSource(std::string_view source) const override { return !isJavaClassFile(source); }
+  std::string syntaxError(std::string_view source) override;
 
   /**
    * @brief Create a fresh JSContext and JS_Eval the source to define globals.

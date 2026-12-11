@@ -1,15 +1,7 @@
 // Headless CPU rasterizer for extracted X3D scenes.
 // --frag runs an author GLSL fragment shader through the interpreter.
 //
-// USAGE:
-//   x3d_cpu_raster [options] [scene.x3d]
-//     -o, --out <file.png>   output image (default: cpu_raster.png; .ppm honored)
-//     -w, --width <px>       image width  (default 800)
-//     -H, --height <px>      image height (default 600)
-//     --samples <1|4>        samples per pixel: 4 is 4x multisample antialiasing
-//     --frag <file.glsl>     run an author fragment shader via the interpreter
-//     --headless             extract + self-check only; print counts, no image
-//   With no scene argument the bundled assets/raster_smoke.x3d is used.
+// Usage: kUsage below (x3d_cpu_raster --help).
 
 #include "GeometryBounds.hpp"
 #include "RenderItem.hpp"
@@ -47,6 +39,22 @@ using namespace x3d::core;   // MFString etc. (ADR-0039 namespaces)
 using namespace x3d::nodes;  // X3DNode (ADR-0039 namespaces)
 
 namespace {
+
+const char *const kUsage =
+    "usage: x3d_cpu_raster [options] [scene.x3d]\n"
+    "  -o, --out <file>       output image (default cpu_raster.png; .ppm writes P6)\n"
+    "  -w, --width <px>       image width (default 800)\n"
+    "  -H, --height <px>      image height (default 600)\n"
+    "  --samples <1|4>        samples per pixel; 4 is 4x multisample antialiasing\n"
+    "  --frag <file.glsl>     run an author fragment shader through the interpreter\n"
+    "  --headless             extract and self-check only; print counts, no image\n"
+    "  --animate              render frames over time into --frames-dir\n"
+    "  --fps <n>              frames per second with --animate (default 30)\n"
+    "  --duration <s>         seconds to render with --animate (default 4)\n"
+    "  --frames-dir <dir>     where --animate writes frame_NNNN.ppm\n"
+    "  --gentex <dir>         write the procedural test textures as PPMs and exit\n"
+    "  -h, --help             print this help\n"
+    "With no scene argument the bundled assets/raster_smoke.x3d is used.\n";
 
 std::string readTextFile(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
@@ -109,7 +117,14 @@ int main(int argc, char **argv) {
     else if (a == "--fps" && i + 1 < argc) fps = std::atoi(argv[++i]);
     else if (a == "--duration" && i + 1 < argc) duration = std::atof(argv[++i]);
     else if (a == "--frames-dir" && i + 1 < argc) framesDir = argv[++i];
-    else if (!a.empty() && a[0] != '-') scenePath = a;
+    else if (a == "-h" || a == "--help") {
+      std::fputs(kUsage, stdout);
+      return 0;
+    } else if (!a.empty() && a[0] != '-') scenePath = a;
+    else {
+      std::fprintf(stderr, "[cpu-raster] unknown or incomplete option: %s\n%s", a.c_str(), kUsage);
+      return 1;
+    }
   }
 
   constexpr int kMaxImageSide = 16384;

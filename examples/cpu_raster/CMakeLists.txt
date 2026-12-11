@@ -2,13 +2,8 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-# The CPU rasterizer CLI.
-# PNG/JPEG textures require the stb decoder backend (ADR-0024).
-if(NOT TARGET x3d_stb)
-    message(FATAL_ERROR
-        "cpu_raster needs the stb decode-seam backend for PNG/JPEG textures. "
-        "Re-run with -DX3D_CPP_BUILD_STB=ON (or use `mise run cpuraster`).")
-endif()
+# The CPU rasterizer CLI. X3D_CPP_BUILD_CPURASTER builds the stb decoder
+# backend (ADR-0024) for its PNG/JPEG textures.
 
 # PNG output: the consumer-side stb_image_write encoder, shared in third_party (not
 # an SDK seam — output/encoding is the consumer's concern). Compiled in its one

@@ -13,6 +13,16 @@ TEST_CASE("quickjs backend: shared script-engine cases") {
   runSharedCases(backend, "T18: ");
 }
 
+// syntaxError() compiles without running: it reports the error and accepts a
+// program whose top level would throw.
+TEST_CASE("quickjs backend: syntaxError compiles without running") {
+  QuickJsBackend backend;
+  CHECK(backend.syntaxError("ecmascript:\nfunction broken( { bad syntax").find("SyntaxError") !=
+        std::string::npos);
+  CHECK(backend.syntaxError("ecmascript:\nfunction f(v) { return v; }").empty());
+  CHECK(backend.syntaxError("throw new Error('ran');").empty());
+}
+
 // call budget. A handler (or the script's top level) that never
 //       returns is interrupted after callBudget() instead of hanging the
 //       host -- even if it tries to catch the interruption and keep going --
