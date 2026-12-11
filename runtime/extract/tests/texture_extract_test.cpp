@@ -840,7 +840,7 @@ TEST_CASE("texture extract: texture3DBoxDefault and the 2D fallback") {
   };
   auto appearanceWith = [](std::shared_ptr<X3DNode> tex) {
     auto app = createX3DNode("Appearance");
-    setF(app, "texture", std::any(tex));
+    setF(app, "texture", std::any(std::move(tex)));
     return app;
   };
   CHECK(texture3DBoxDefault(texturesOf(appearanceWith(px3()).get())));

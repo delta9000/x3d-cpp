@@ -84,7 +84,7 @@ TEST_CASE("external geom seam: a resolved PackedMesh is emitted as a packed item
   ctx.buildSceneGraph(scene);
 
   MeshBuildOptions opts;
-  opts.externalGeometryResolver = [](const X3DNode* /*node*/, AssetResolver /*resolver*/) -> PackedMesh {
+  opts.externalGeometryResolver = [](const X3DNode* /*node*/, const AssetResolver & /*resolver*/) -> PackedMesh {
     return makeTrianglePacked();
   };
 
@@ -121,7 +121,7 @@ TEST_CASE("external geom seam: USE placements share one packed payload") {
   ctx.buildSceneGraph(scene);
   MeshBuildOptions opts;
   int resolves = 0;
-  opts.externalGeometryResolver = [&](const X3DNode *, AssetResolver) -> PackedMesh {
+  opts.externalGeometryResolver = [&](const X3DNode *, const AssetResolver &) -> PackedMesh {
     ++resolves;
     return makeTrianglePacked();
   };
@@ -170,7 +170,7 @@ TEST_CASE("external geom seam: session passes provenance on walk and pending ret
     if (url != "mesh.bin") return AssetResult::makeFailed();
     return ready ? AssetResult::makeReady({1}) : AssetResult::makePending();
   };
-  options.meshOptions.externalGeometryResolver = [](const X3DNode *, AssetResolver) {
+  options.meshOptions.externalGeometryResolver = [](const X3DNode *, const AssetResolver &) {
     FAIL("the contextual geometry resolver takes precedence");
     return ExternalGeometryResult::unsupported();
   };
@@ -268,7 +268,7 @@ TEST_CASE("external geom seam: an empty PackedMesh is pending and not emitted") 
   ctx.buildSceneGraph(scene);
 
   MeshBuildOptions opts;
-  opts.externalGeometryResolver = [](const X3DNode*, AssetResolver) -> PackedMesh {
+  opts.externalGeometryResolver = [](const X3DNode*, const AssetResolver &) -> PackedMesh {
     return PackedMesh{}; // empty = Pending
   };
 
@@ -287,7 +287,7 @@ TEST_CASE("delta oracle: packed geometry field edits refresh payload and members
   SUBCASE("pending baseline") { pending = true; }
   int calls = 0;
   MeshBuildOptions options;
-  options.externalGeometryResolver = [&](const X3DNode *n, AssetResolver) {
+  options.externalGeometryResolver = [&](const X3DNode *n, const AssetResolver &) {
     ++calls;
     if (pending) return PackedMesh{};
     auto mesh = makeTrianglePacked();
@@ -328,7 +328,7 @@ TEST_CASE("delta oracle: pending packed completion retries without a field edit"
   bool ready = false;
   int calls = 0;
   MeshBuildOptions options;
-  options.externalGeometryResolver = [&](const X3DNode *, AssetResolver) {
+  options.externalGeometryResolver = [&](const X3DNode *, const AssetResolver &) {
     ++calls;
     return ready ? makeTrianglePacked() : PackedMesh{};
   };
@@ -364,7 +364,7 @@ TEST_CASE("external geom seam: Unsupported and Failed are counted and not retrie
     bool ready = false;
     const Reason reason = answer == Status::Unsupported ? Reason::Unsupported : Reason::Unresolved;
     MeshBuildOptions options;
-    options.externalGeometryResolver = [&](const X3DNode *, AssetResolver) {
+    options.externalGeometryResolver = [&](const X3DNode *, const AssetResolver &) {
       ++calls;
       if (ready) return ExternalGeometryResult(makeTrianglePacked());
       if (pending) return ExternalGeometryResult::pending();
@@ -518,7 +518,7 @@ TEST_CASE("external geom seam: a PackedMesh-returning resolver keeps its meaning
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   int calls = 0;
   MeshBuildOptions options;
-  options.externalGeometryResolver = [&](const X3DNode *, AssetResolver) {
+  options.externalGeometryResolver = [&](const X3DNode *, const AssetResolver &) {
     ++calls;
     ExternalGeometryResult r;
     r.status = ExternalGeometryResult::Status::Ready;

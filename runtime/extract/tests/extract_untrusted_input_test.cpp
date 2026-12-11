@@ -33,10 +33,11 @@ using x3d::test::setF;
 
 namespace {
 
-std::shared_ptr<X3DNode> coord(int n) {
+std::shared_ptr<X3DNode> coord(std::size_t n) {
   auto c = createX3DNode("Coordinate");
   std::vector<SFVec3f> p;
-  for (int i = 0; i < n; ++i) p.push_back(SFVec3f{float(i), float(i % 2), 0});
+  p.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) p.push_back(SFVec3f{float(i), float(i % 2), 0});
   setF(c, "point", std::any(p));
   return c;
 }

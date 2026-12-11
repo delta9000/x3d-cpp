@@ -12,9 +12,9 @@ using namespace x3d::nodes;
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 
-static void setGeoField(const std::shared_ptr<X3DNode> &n, const char *name, std::any value) {
+static void setGeoField(const std::shared_ptr<X3DNode> &n, const char *name, const std::any &value) {
   for (auto &f : n->fields())
-    if (f.x3dName == name && f.set) { f.set(*n, std::move(value)); return; }
+    if (f.x3dName == name && f.set) { f.set(*n, value); return; }
 }
 
 static std::shared_ptr<X3DNode> localOrigin() {

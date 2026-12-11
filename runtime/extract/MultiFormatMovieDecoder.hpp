@@ -56,7 +56,7 @@ inline MovieDecoder makeMultiFormatMovieDecoder(
   // stays valid for the life of `store`). A cached null = "tried, unroutable".
   auto chosen = std::make_shared<std::map<std::string, const MovieDecoder*>>();
 
-  return [sniffer, store, chosen](const std::string& url,
+  return [sniffer = std::move(sniffer), store, chosen](const std::string& url,
                                   double mediaTimeSeconds) -> FrameResult {
     auto ci = chosen->find(url);
     if (ci == chosen->end()) {
