@@ -226,6 +226,25 @@ TEST_CASE("nurbs_curve_uses_nonempty_spans_at_repeated_active_endpoints") {
   CHECK(nurbs::tessellateCurve(curve, 1) == MFVec3f{{1, 2, 3}, {4, 5, 6}});
 }
 
+TEST_CASE("nurbs_curve_tessellation_matches_point_sampling_across_repeated_knots") {
+  nurbs::CurveDef curve;
+  curve.order = 3;
+  curve.cp = {{9, 9, 9}, {1, 2, 3}, {4, 5, 6}, {2, 5, 4},
+              {2, 3, 6}, {4, 1, 2}, {5, 1, 3}, {9, 9, 9}};
+  curve.w = {1, 1, .5, .75, .5, 2, 1, 1};
+  curve.knot = {-1, 0, 0, 0, .25, .25, .75, 1, 1, 1, 2};
+
+  for (const int segments : {4, 256}) {
+    const auto samples = nurbs::tessellateCurve(curve, segments);
+    REQUIRE(samples.size() == std::size_t(segments) + 1);
+    for (int i = 0; i <= segments; ++i) {
+      SFVec3f expected;
+      REQUIRE(nurbs::evalCurveAt(curve, double(i) / segments, expected));
+      CHECK(samples[i] == expected);
+    }
+  }
+}
+
 TEST_CASE("nurbs_curve_nonunit_weights_near_seam_ignore_closure") {
   nurbs::CurveDef c;
   c.order = 3;
