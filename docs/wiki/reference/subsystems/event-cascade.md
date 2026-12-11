@@ -61,20 +61,26 @@ same cascade.
 | PositionInterpolator, OrientationInterpolator | `value_changed` | Admit the generated output before updating readback |
 | Transform | `translation`, `rotation` | Write the field and mark the local transform dirty |
 
-The first delivery resolves the generated field and binds its ordered
-destinations. Up to two outgoing edges fit in the typed binding. A later
-first arrival can reuse it while the graph revision, concrete node type and
-value type match. Repeated arrivals, larger fan-outs, extension or author
-fields, and deliveries with taps or applicable general input filters use
-the reflected path. The timing filter applies only to `startTime` and
-`stopTime`.
+The first delivery resolves the field and binds its ordered destinations.
+Instances of the same concrete generated type share the field descriptor
+and dirty flags for each canonical field name. Each endpoint keeps its own
+production stamp and graph revision. Both delivery paths store up to two
+edge indexes inline and use a shared snapshot for longer lists. Each index
+identifies a destination and the stamp for that source-destination pair.
+
+The first arrival in a later timestamp can use typed delivery while the
+graph revision, concrete node type and value type match. Repeated arrivals,
+larger fan-outs, extension or author fields, and deliveries with taps or
+applicable general input filters use the reflected path. The timing filter
+applies only to `startTime` and `stopTime`.
 
 Both paths check node lifetime and static membership, share production and
-edge stamps, and snapshot destinations before calling handlers. Dirty flags
-are visible to field listeners. Listeners and PROTO interface forwarding
-receive the admitted value through the normal notification path. Each
-destination is queued separately, so a typed source can feed a Script and a
-built-in input in the same fan-out. See
+edge stamps, and snapshot destinations before calling handlers. Consecutive
+plain setters on one node can reuse the same dirty mark until a handler or
+listener runs. Dirty flags are visible to field listeners. Listeners and
+PROTO interface forwarding receive the admitted value through the normal
+notification path. Each destination is queued separately, so a typed source
+can feed a Script and a built-in input in the same fan-out. See
 [ADR-0114](../../explanation/decisions/0114-typed-animation-delivery.md).
 
 ## inputOnly fields beside an initializeOnly field
@@ -140,7 +146,7 @@ class EventCascade {
   // Throws invalid_argument for unknown/unwritable/non-outputOnly endpoints.
   void postOutputEvent(X3DNode *node, const std::string &field, std::any value);
 
-  // Open a new timestamp: clears the per-route fired_ and per-field produced_ sets.
+  // Open a new timestamp for the per-route and per-field stamps.
   void beginTimestamp();
 
   // Drain pending events to quiescence.
@@ -194,10 +200,9 @@ class EventCascade {
   calls `cascade_.beginTimestamp()` once, then loops
   `cascade_.process(false)` (continuing the same timestamp) after each System
   pass until the return value reaches zero. This implements ISO 19775-1 §4.4.8.3
-  step 4: re-evaluate sensors + drain repeatedly within one tick. The reached-field
-  bookkeeping (`produced_`) and generated-output cap persist across these drain
-  calls. First-time reachability, rather than the raw number of input occurrences,
-  determines whether another System pass is required.
+  step 4. The systems and cascade run repeatedly within one tick. Production
+  stamps and the generated-output cap persist across these drains. Reaching a
+  new field determines whether another System pass is required.
 
 - Dynamic route mutation during a cascade — `EventCascade::process` snapshots
   the sink list before invoking a handler. A call to `ctx.addRoute` or

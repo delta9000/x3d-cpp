@@ -2069,6 +2069,8 @@ void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &roo
 }
 
 bool X3DExecutionContext::removedNode(const X3DNode *node) {
+  if (cascade_.loose_.empty() && retiringBindingSources_.empty() && cascade_.removed_.empty())
+    return false;
   clearDeadLoose(node);
   if (retiringBindingSources_.contains(node)) return true;
   if (!cascade_.removed_.count(node)) return false;
@@ -2479,6 +2481,7 @@ bool X3DExecutionContext::hasFieldListeners() const {
 // side effects. Recheck on every pop: callbacks can install either one.
 std::size_t EventCascade::processAnimation() {
   std::size_t produced = 0;
+  X3DNode *lastMarked = nullptr;
   while (!pending_.empty()) {
     const auto &d = pending_.front();
     const auto *payload = std::get_if<AnimationValue>(&d.payload);
@@ -2490,22 +2493,25 @@ std::size_t EventCascade::processAnimation() {
     const auto index = d.target;
     auto &target = endpoints_.dispatch(index);
     auto *n = target.node;
-    if (removed_.contains(n) || frozen_.contains(n) || destroyed(n)) break;
+    if ((!removed_.empty() && removed_.contains(n)) ||
+        (!frozen_.empty() && frozen_.contains(n)) || destroyed(n)) break;
     // Same order as AnimationValue. Incompatible programmatic ROUTEs
     // retain the reflected setter's type checks and error behaviour.
     constexpr X3DFieldType types[] = {X3DFieldType::SFTime, X3DFieldType::SFFloat,
                                       X3DFieldType::SFVec3f, X3DFieldType::SFRotation};
-    if (target.produced == timestamp_ || target.slot == Slot::Generic ||
-        target.revision != graph_.revision_ || target.builtin != &typeid(*n) ||
-        target.type != types[payload->index()]) break;
+    if (target.produced == timestamp_ || target.binding == noIndex ||
+        !target.routes.revision || target.routes.revision != graph_.revision_) break;
+    const auto &binding = generated_[target.binding];
+    const auto *list = std::get_if<BoundRoutes::Short>(&target.routes.value.list);
+    if (!list || binding.effects.slot == Slot::Generic || binding.builtin != &typeid(*n) ||
+        binding.field->type != types[payload->index()]) break;
 
-    // Snapshot everything needed after the setter before popping. A
-    // nested callback can grow the dispatch table or edit the graph.
+    // Snapshot the short fan-out before a callback can replace the binding.
     const auto value = *payload;
-    const auto slot = target.slot;
-    const auto count = target.count;
-    const auto edges = target.edges;
-    const auto flags = target.flags;
+    const auto effect = binding.effects;
+    const auto slot = effect.slot;
+    const auto flags = effect.flags;
+    const auto edges = *list;
     markProduced(target);
     ++produced;
     OriginGuard guard{deliveryOrigin_, deliveryOrigin_};
@@ -2527,19 +2533,28 @@ std::size_t EventCascade::processAnimation() {
     case Slot::Rotation: nodeCast<nodes::Transform>(node).setRotation(std::get<SFRotation>(value)); break;
     case Slot::Generic: break;
     }
-    // These slots only mark DirtyField or DirtyLocalTransform. Let the
-    // full observer handle between-tick marks and viewpoint invalidation.
-    if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->vpWorldValid_)) {
-      context_->dirty_.markDirty(n, flags);
-    } else {
-      const auto &endpoint = endpoints_[index];
-      const FieldWriteEffects effect{flags, false, false, flags == DirtyLocalTransform};
-      context_->classifyDirty(endpoint.address, nullptr, &effect);
+    // Consecutive clock outputs (or transform writes) mark the same
+    // dirty bit. Only reuse a mark across plain setters with no observers.
+    if (slot == Slot::PositionInput || slot == Slot::OrientationInput) lastMarked = nullptr;
+    if (n != lastMarked) {
+      if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->vpWorldValid_)) {
+        context_->dirty_.markDirty(n, flags);
+        lastMarked = n;
+      } else {
+        // Between-tick marks and viewpoint invalidation need the full observer.
+        context_->classifyDirty(endpoints_[index].address, nullptr, &effect);
+        lastMarked = nullptr;
+      }
+      if (context_->hasFieldListeners()) {
+        lastMarked = nullptr;
+        context_->notifyFieldListeners(endpoints_[index].address, box(value));
+      }
     }
-    if (context_->hasFieldListeners())
-      context_->notifyFieldListeners(endpoints_[index].address, box(value));
-    for (unsigned i = 0; i < count; ++i)
-      if (fire(edges[i])) pending_.emplace_back(edges[i].target, Origin::Route, value);
+    for (const auto i : edges) {
+      if (i == noIndex) break;
+      auto &edge = boundEdges_[i];
+      if (fire(edge)) pending_.emplace_back(edge.target, Origin::Route, value);
+    }
   }
   return produced;
 }

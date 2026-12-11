@@ -236,7 +236,9 @@ public:
   bool removeRootNode(Scene &scene, const X3DNode *node);
 
   void attachNewSubtree(X3DNode *root);
-  bool isStaticDescendant(const X3DNode *node) const { return cascade_.frozen_.contains(node); }
+  bool isStaticDescendant(const X3DNode *node) const {
+    return !cascade_.frozen_.empty() && cascade_.frozen_.contains(node);
+  }
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,

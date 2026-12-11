@@ -179,5 +179,43 @@ TEST_CASE("animation: rotation fan-out survives queue growth and a change to thr
   CHECK(c.getRotation() == spin.getValue_changed());
 }
 
+TEST_CASE("animation: nested rebinding keeps the original short fan-out and shares its edge stamps") {
+  TimeSensor clock;
+  clock.setLoop(true);
+  PositionInterpolator source, retained, removed;
+  std::vector<PositionInterpolator> added(150);
+  X3DExecutionContext ctx;
+  auto clocks = std::make_shared<TimeSensorSystem>();
+  clocks->attach(&clock, ctx);
+  ctx.addSystem(clocks);
+  const FieldAddress input{&source, "set_fraction"};
+  ctx.addRoute({&clock, "fraction_changed"}, input);
+  ctx.addRoute(input, {&retained, "set_fraction"});
+  ctx.addRoute(input, {&removed, "set_fraction"});
+  ctx.tick(0);
+
+  std::vector<float> first, second, last;
+  retained.setOnSet_fractionHandler([&](float f) { first.push_back(f); });
+  removed.setOnSet_fractionHandler([&](float f) { second.push_back(f); });
+  added.back().setOnSet_fractionHandler([&](float f) { last.push_back(f); });
+  source.setOnSet_fractionHandler([&](float f) {
+    if (f != .25f) return;
+    ctx.removeRoute(input, {&removed, "set_fraction"});
+    for (auto &node : added) ctx.addRoute(input, {&node, "set_fraction"});
+    ctx.postEvent(&source, "set_fraction", .75f);
+    ctx.process();
+  });
+  ctx.tick(.25);
+  // The nested drain fired the retained edge already. The removed edge
+  // still belongs to the outer delivery, even after the edge table grew.
+  CHECK(first == std::vector<float>{.75f});
+  CHECK(second == std::vector<float>{.25f});
+  CHECK(last == std::vector<float>{.75f});
+  ctx.tick(.5);
+  CHECK(first == std::vector<float>{.75f, .5f});
+  CHECK(second == std::vector<float>{.25f});
+  CHECK(last == std::vector<float>{.75f, .5f});
+}
+
 } // namespace
 

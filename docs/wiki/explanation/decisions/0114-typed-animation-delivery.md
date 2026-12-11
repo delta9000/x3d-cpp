@@ -42,9 +42,26 @@ whenever those checks or the field's admission conditions require it.
 The two representations share the field and ROUTE stamps for the whole
 timestamp. The installed input handler still reads live keys. A listener
 receives the value that was admitted, even if a nested drain has since
-changed storage. The cascade retains additional endpoint metadata and checks
-eligibility on every arrival. A graph edit costs a fresh binding on the next
-use of each affected delivery path.
+changed storage. The cascade checks eligibility on every arrival. A graph
+edit costs a fresh binding on the next use of each affected delivery path.
+
+Instances share generated field metadata by concrete type and canonical
+name. Both delivery paths use one ordered list of edge indexes per bound
+source. On the B10 grid, 30,000 endpoints use 12 generated field records.
+The endpoint and dispatch records together occupy 120 bytes per endpoint,
+down from 208 bytes on x86-64.
+
+The 50 × 50 grid drives each Transform from its own looping TimeSensor
+and two interpolators. The CAVE benchmark ran at 90 Hz with picking and
+wand input off. Each measurement is the median of three Release runs on
+a Ryzen 9 3900X. Steady tick time excludes delta and uses the per-run
+median of 600 frames after 30 warm-up frames.
+
+| B10 measurement | Original typed delivery | Shared bindings |
+|---|---:|---:|
+| First tick including delta | 25.26 ms | 19.46 ms |
+| Steady tick | 3.8243 ms | 3.8381 ms |
+| Peak RSS | 65.6 MiB | 63.1 MiB |
 
 ## Related
 
