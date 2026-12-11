@@ -92,6 +92,31 @@ endif()
 
 if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     set(_x3d_import_fixtures "${_x3d_import_src}/tests/fixtures")
+    add_executable(x3d_tiles_tests "${_x3d_import_src}/tiles/tests/tiles_test.cpp")
+    target_link_libraries(x3d_tiles_tests PRIVATE x3d_cpp::sdk x3d_doctest_main)
+    target_compile_definitions(x3d_tiles_tests PRIVATE
+        "X3D_IMPORT_FIXTURES=\"${_x3d_import_fixtures}\""
+        "X3D_TILES_FIXTURES=\"${_x3d_import_src}/tiles/tests/fixtures\"")
+    set(X3D_TILES_SAMPLE_DIR "" CACHE PATH "Optional local CesiumGS/3d-tiles-samples checkout")
+    option(X3D_CPP_FETCH_TILES_SAMPLES "Fetch Cesium sample tilesets for importer tests" OFF)
+    if(X3D_CPP_FETCH_TILES_SAMPLES AND NOT X3D_TILES_SAMPLE_DIR)
+        include(FetchContent)
+        if(POLICY CMP0135)
+            cmake_policy(SET CMP0135 NEW)
+        endif()
+        FetchContent_Declare(x3d_tiles_samples
+            URL https://codeload.github.com/CesiumGS/3d-tiles-samples/tar.gz/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56
+            URL_HASH SHA256=54889e1c8784b951266141891e0c086b6123f3fd7286cea1514f9a4c4e140675
+            SOURCE_SUBDIR x3d-data-only)
+        FetchContent_MakeAvailable(x3d_tiles_samples)
+        set(X3D_TILES_SAMPLE_DIR "${x3d_tiles_samples_SOURCE_DIR}")
+    endif()
+    if(X3D_TILES_SAMPLE_DIR)
+        target_compile_definitions(x3d_tiles_tests PRIVATE
+            "X3D_TILES_SAMPLE_DIR=\"${X3D_TILES_SAMPLE_DIR}\""
+            "X3D_TILE_TEST_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\"")
+    endif()
+    add_test(NAME x3d_tiles COMMAND x3d_tiles_tests)
     add_executable(x3d_import_tests
         "${_x3d_import_src}/tests/registry_test.cpp"
         "${_x3d_import_src}/tests/emit_test.cpp"

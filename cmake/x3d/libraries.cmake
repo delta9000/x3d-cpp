@@ -161,11 +161,18 @@ add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/MaterialGlsl.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/bvh/BvhSource.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/CgltfSource.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/FeatureMetadata.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Metadata.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Subtree.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/TileTree.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/TileContainer.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Tileset.cpp"
     ${_x3d_meshoptimizer_sources})
 add_library(x3d_cpp::import ALIAS x3d_cpp_import)
 set_target_properties(x3d_cpp_import PROPERTIES EXPORT_NAME import)
 target_link_libraries(x3d_cpp_import PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_include_directories(x3d_cpp_import PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/import")

@@ -8164,3 +8164,27 @@
   summary: "41.4.11 repeats the EdgeEnhancement sentence that perpendicular voxels take the edgeColor, but SilhouetteEnhancementVolumeStyle has no edgeColor field and its equation changes only opacity; the runtime follows the equation."
   note: >-
     Spec text erratum, reported by the 2026-12-10 random spec sample (statement B1162).
+
+- id: TILES-FEATURE-PROPERTIES
+  nodes: [Shape, PointSet]
+  clause: "OGC 22-025r4, 3D Tiles metadata and legacy tile formats"
+  severity: minor
+  status: closed
+  summary: "X3D metadata exposes texture property descriptors, per-vertex property rows, inherited batch properties and schema-resolved JSON entity values."
+  note: "x3d_tiles checks the Cesium property texture channels and point cloud attributes, parent precedence and cycles, and inline and external JSON schema defaults and transforms."
+
+- id: TILES-IMPLICIT-AVAILABILITY
+  nodes: [LOD, Inline]
+  clause: "OGC 22-025r4, implicit tiling"
+  severity: major
+  status: closed
+  summary: "The 3D Tiles controller selects implicit quadtree and octree tiles from JSON and binary subtrees."
+  note: "Constants and Morton-indexed bitstreams control tile, multiple-content and child-subtree availability. x3d_tiles checks the selected URIs of both Cesium sparse implicit samples."
+
+- id: TILES-BOUND-ENCLOSURE
+  nodes: [LOD]
+  clause: "OGC 22-025r4, bounding volumes and viewer request volumes"
+  severity: minor
+  status: open
+  summary: "The tile controller uses enclosing volumes for geographic regions, transformed spheres and distance to sheared or degenerate boxes."
+  note: "The enclosure may request content sooner or select a finer level than the original curved region or sheared volume. WGS84 region conversion supports heights above -6300000 metres."

@@ -7,6 +7,7 @@ related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
   - ../../explanation/decisions/0043-usd-material-portable-glsl-seam.md
+  - 3d-tiles.md
   - gltf-export.md
   - cli-suite.md
 ---
@@ -57,6 +58,7 @@ the scene content listed below.
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
 | Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Feature metadata | `EXT_mesh_features` attribute, implicit and texture IDs, `EXT_structural_metadata` property tables, per-vertex property attributes, property texture descriptors and legacy `_BATCHID` on X3D Shapes. See [3D Tiles](3d-tiles.md#metadata-and-feature-picking). | — | — |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
@@ -71,7 +73,7 @@ glTF reads `EXT_meshopt_compression` and `KHR_meshopt_compression` in
 `OCTAHEDRAL`, `QUATERNION`, and `EXPONENTIAL` filters. The KHR extension
 also supports `COLOR`. The importer uses decoded buffer views for both
 required and optional compression, with a cumulative 512 MiB decoded size
-limit.
+limit. For glTF models carrying feature metadata, the default aggregate declared buffer limit is 256 MiB. Structural tables use an inline schema, a schema data URI or a schema file confined to the model directory.
 
 With `X3D_CPP_BUILD_DRACO=ON` (in the `full` preset), glTF also reads
 `KHR_draco_mesh_compression` through the Google Draco 1.5.9 decoder: triangle
