@@ -773,6 +773,34 @@ TEST_CASE("UNIT parse-only writers retain authored defaults without inventing th
   }
 }
 
+TEST_CASE("XML authored defaults stay with their node and its clone") {
+  const auto doc = codec::XmlReader().readDocument(
+      "<X3D version='4.0'><Scene>"
+      "<Box DEF='Authored' size='2 2 2' solid='true'/>"
+      "<Box USE='Authored'/><Box/>"
+      "</Scene></X3D>");
+  REQUIRE(doc.scene.rootNodes.size() == 3);
+  const auto &authored = doc.scene.rootNodes[0];
+  const auto &alias = doc.scene.rootNodes[1];
+  const auto &implicit = doc.scene.rootNodes[2];
+  REQUIRE(alias == authored);
+  const auto &fields = doc.scene.authoredScalarFields;
+  CHECK(fields.contains(alias, "size"));
+  CHECK(fields.contains(alias, "solid"));
+  CHECK_FALSE(fields.contains(implicit, "size"));
+  CHECK_FALSE(fields.contains(authored, "metadata"));
+
+  const std::shared_ptr<X3DNode> sameAddress(implicit, authored.get());
+  CHECK_FALSE(fields.contains(sameAddress, "size"));
+
+  const auto clone = std::make_shared<Box>();
+  runtime::AuthoredScalarFields clonedFields;
+  fields.copyClonesTo({{authored.get(), clone}}, clonedFields);
+  CHECK(clonedFields.contains(clone, "size"));
+  CHECK(clonedFields.contains(clone, "solid"));
+  CHECK_FALSE(clonedFields.contains(authored, "size"));
+}
+
 TEST_CASE("UNIT identity scopes still elide authored factory defaults") {
   auto doc = codec::parseDocument(
       "<X3D profile='Interchange' version='4.0'><head>"

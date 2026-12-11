@@ -13,6 +13,7 @@
 #include <any>
 #include <cstdlib>
 #include <limits>
+#include <typeinfo>
 #include <utility>
 
 namespace x3d::codec::build {
@@ -328,22 +329,25 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
     return false;
   // An unknown parent keeps every child with the field it was authored in;
   // the child's own default needs no record.
-  if (auto *opaque = dynamic_cast<runtime::UnknownNode *>(&parent)) {
-    opaque->children.push_back(
+  if (typeid(parent) == typeid(runtime::UnknownNode)) {
+    auto &opaque = static_cast<runtime::UnknownNode &>(parent);
+    opaque.children.push_back(
         {slot == child->defaultContainerField() ? std::string() : std::string(slot), child});
     return true;
   }
   const FieldTable &table = parent.fields();
   // An unknown child the parent has no field for is parked beside it, as the
   // XML reader does, rather than displacing a real child in a fallback field.
-  if (auto *unknown = dynamic_cast<runtime::UnknownNode *>(child.get())) {
+  const auto *childNode = child.get();
+  if (childNode && typeid(*childNode) == typeid(runtime::UnknownNode)) {
     const std::string_view named = slot.empty() ? std::string_view("children") : slot;
     const bool hasSlot = std::any_of(table.begin(), table.end(), [&](const FieldInfo &f) {
       return f.isNode() && f.isWritable() && (f.containerField == named || f.x3dName == named);
     });
     if (!hasSlot) {
-      if (!slot.empty() && slot != unknown->defaultContainerField())
-        unknown->containerField = std::string(slot);
+      auto &unknown = static_cast<runtime::UnknownNode &>(*child);
+      if (!slot.empty() && slot != unknown.defaultContainerField())
+        unknown.containerField = std::string(slot);
       if (scene) scene->opaqueChildren[&parent].push_back(child);
       return true;
     }
@@ -375,11 +379,9 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
   if (target->type == X3DFieldType::SFNode) {
     target->set(parent, std::any(child));
   } else if (!ChildBatch::append(parent, *target, child)) { // MFNode: append
-    std::any cur = target->get(parent);
-    auto vec =
-        std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(cur);
-    vec.push_back(child);
-    target->set(parent, std::any(vec));
+    auto value = target->get(parent);
+    std::any_cast<MFNode &>(value).push_back(child);
+    target->set(parent, std::move(value));
   }
 
   if (scene)
@@ -400,11 +402,14 @@ ChildBatch::~ChildBatch() { innermostBatch = outer_; }
 
 void ChildBatch::flush() {
   for (auto &p : pending_) {
-    std::any cur = p.field->get(parent_);
-    auto vec = std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(std::move(cur));
-    vec.insert(vec.end(), std::make_move_iterator(p.children.begin()),
-               std::make_move_iterator(p.children.end()));
-    p.field->set(parent_, std::any(std::move(vec)));
+    auto value = p.field->get(parent_);
+    auto &children = std::any_cast<MFNode &>(value);
+    if (children.empty())
+      children = std::move(p.children);
+    else
+      children.insert(children.end(), std::make_move_iterator(p.children.begin()),
+                      std::make_move_iterator(p.children.end()));
+    p.field->set(parent_, std::move(value));
   }
   pending_.clear();
 }
