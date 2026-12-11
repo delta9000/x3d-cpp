@@ -3846,7 +3846,7 @@ TEST_CASE("X3D 4.0 profiles count UTF-8 octets in authored DEF names") {
 TEST_CASE("MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings") {
   std::string limit;
   for (int i = 0; i < 24; ++i) limit += "\xC3\xA9";
-  const auto make = [&](std::string_view profile, std::string suffix) {
+  const auto make = [&](std::string_view profile, const char *suffix) {
     const auto def = limit + "dd" + suffix;
     const auto scriptField = limit + "ss" + suffix;
     const auto protoField = limit + "pp" + suffix;
