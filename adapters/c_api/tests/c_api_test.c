@@ -653,14 +653,285 @@ int x3d_c_test_render_feed(void)
     return 0;
 }
 
+/* Same REPLACE trees, two-point batch and views as tiles_test.cpp. */
+struct tile_host {
+    uint8_t bytes[4096];
+    int pending, models;
+    x3d_tileset *set;
+};
+
+static size_t read_fixture(const char *path, uint8_t *bytes, size_t capacity)
+{
+    FILE *file = fopen(path, "rb");
+    size_t size;
+    if (!file) return 0;
+    size = fread(bytes, 1, capacity, file);
+    if (!feof(file) || ferror(file)) size = 0;
+    fclose(file);
+    return size;
+}
+
+static x3d_resource_status tile_asset(void *user, const char *url, x3d_resource_kind kind,
+                                      const uint8_t **data, size_t *size)
+{
+    struct tile_host *host = user;
+    const char *path;
+    x3d_tile_selection *nested = NULL;
+    if (kind != X3D_RESOURCE_INLINE || !host ||
+        x3d_tileset_tick(host->set, NULL, 0, 0, &nested) != X3D_ERR_BUSY ||
+        x3d_tileset_destroy(host->set) != X3D_ERR_BUSY) return X3D_RESOURCE_FAILED;
+    if (host->pending && (!strcmp(url, "city/b") || !strcmp(url, "s/1.0.1")))
+        return X3D_RESOURCE_PENDING;
+    if (!strcmp(url, "s/0.0.0"))
+        path = X3D_C_TEST_FIXTURES "/coarse.json";
+    else if (!strcmp(url, "s/1.0.1"))
+        path = X3D_C_TEST_FIXTURES "/fine.json";
+    else if (!strcmp(url, "m/0.0.0") || !strcmp(url, "m/1.0.1"))
+        path = X3D_C_TEST_FIXTURES "/../../../../runtime/import/tiles/tests/fixtures/TriangleFeatures.gltf";
+    else if (!strcmp(url, "city/a") || !strcmp(url, "city/b") || !strcmp(url, "city/coarse"))
+        path = X3D_C_TEST_FIXTURES "/trees.pnts";
+    else
+        return X3D_RESOURCE_FAILED;
+    *data = host->bytes;
+    *size = read_fixture(path, host->bytes, sizeof host->bytes);
+    return *size ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED;
+}
+
+static x3d_resource_status tile_model(void *user, const char *url, x3d_resource_kind kind,
+                                      const uint8_t **data, size_t *size)
+{
+    struct tile_host *host = user;
+    if (!host || kind != X3D_RESOURCE_INLINE ||
+        (strcmp(url, "m/0.0.0") && strcmp(url, "m/1.0.1"))) return X3D_RESOURCE_FAILED;
+    ++host->models;
+    *data = host->bytes;
+    *size = read_fixture(X3D_C_TEST_FIXTURES "/triangle.x3d", host->bytes, sizeof host->bytes);
+    return *size ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED;
+}
+
+static int settle_tiles(x3d_tileset *set, const x3d_tile_view *views, size_t count,
+                        double error, x3d_tile_selection **selection)
+{
+    unsigned int i;
+    for (i = 0; i < 48; ++i) {
+        uint8_t pending;
+        size_t errors;
+        OK(x3d_tileset_tick(set, views, count, error, selection));
+        OK(x3d_tile_selection_error_count(*selection, &errors));
+        CHECK_C(errors == 0);
+        OK(x3d_tile_selection_pending(*selection, &pending));
+        if (!pending) return 0;
+        x3d_tile_selection_free(*selection);
+    }
+    return 1;
+}
+
+static int equal_text(x3d_string text, const char *expected)
+{
+    return text.size == strlen(expected) && !memcmp(text.data, expected, text.size);
+}
+
+static int metadata_child(x3d_session *session, const x3d_node *set, const char *name,
+                          const x3d_node **out)
+{
+    size_t i, count;
+    OK(x3d_session_metadata_count(session, set, &count));
+    for (i = 0; i < count; ++i) {
+        x3d_field_value *field;
+        x3d_value value;
+        int found;
+        OK(x3d_session_metadata_get(session, set, i, out));
+        OK(x3d_session_get_field(session, *out, "name", &field));
+        OK(x3d_field_value_view(field, &value));
+        CHECK_C(value.type == X3D_SFSTRING && value.count == 1);
+        found = equal_text(*(const x3d_string *)value.data, name);
+        x3d_field_value_free(field);
+        if (found) return 0;
+    }
+    return 1;
+}
+
+static int check_picked_point(x3d_doc *doc)
+{
+    x3d_session *session;
+    x3d_delta *snapshot;
+    x3d_render_changes changes;
+    const x3d_node *metadata, *batch, *table, *ids, *row, *property;
+    x3d_field_value *field;
+    x3d_value value;
+    size_t count;
+    OK(x3d_session_create(&doc, &session));
+    OK(x3d_session_snapshot(session, &snapshot));
+    OK(x3d_delta_view(snapshot, &changes));
+    CHECK_C(changes.added.count == 1);
+    OK(x3d_session_item_metadata_count(session, changes.added.data[0], &count));
+    CHECK_C(count == 1);
+    OK(x3d_session_item_metadata_get(session, changes.added.data[0], 0, &metadata));
+    x3d_delta_free(snapshot);
+    CHECK_C(!metadata_child(session, metadata, "batch", &batch));
+    CHECK_C(!metadata_child(session, batch, "featureIds", &ids));
+    CHECK_C(!metadata_child(session, batch, "propertyTable", &table));
+    OK(x3d_session_get_field(session, ids, "value", &field));
+    OK(x3d_field_value_view(field, &value));
+    CHECK_C(value.type == X3D_MFINT32 && value.count == 2 && ((const int32_t *)value.data)[0] == 1);
+    OK(x3d_session_feature_properties(session, table, ((const int32_t *)value.data)[0], &row));
+    x3d_field_value_free(field);
+    CHECK_C(!metadata_child(session, row, "name", &property));
+    OK(x3d_session_get_field(session, property, "value", &field));
+    CHECK_C(x3d_session_feature_properties(session, table, 2, &row) == X3D_ERR_NOT_FOUND && !row);
+    CHECK_C(x3d_session_feature_properties(session, ids, 0, &row) == X3D_ERR_TYPE);
+    OK(x3d_session_destroy(session));
+    OK(x3d_field_value_view(field, &value));
+    CHECK_C(value.type == X3D_MFSTRING && value.count == 1 &&
+            equal_text(*(const x3d_string *)value.data, "oak"));
+    x3d_field_value_free(field);
+    return 0;
+}
+
+int x3d_c_test_tiles(void)
+{
+    struct tile_host host = {0};
+    x3d_tileset_options opts = {0};
+    x3d_tile_view views[2] = {
+        {sizeof(x3d_tile_view), {0, 0, 103}, 1.5707963267948966, 1000, NULL},
+        {sizeof(x3d_tile_view), {0, 0, 101}, 1.5707963267948966, 1000, NULL}
+    };
+    x3d_tile_view far_view = {sizeof(x3d_tile_view), {0, 0, 100000}, 1, 10, NULL};
+    x3d_tile_view near_view = {sizeof(x3d_tile_view), {0, 0, 0}, 0.7853981633974483, 1080, NULL};
+    uint8_t root[1024], pending;
+    size_t count, size;
+    double matrix[16];
+    x3d_tile_selection *selected, *coarse;
+    x3d_tile_content info;
+    x3d_string error;
+    x3d_doc *doc;
+    x3d_session *scene;
+    const x3d_node *target;
+    opts.asset_handler = tile_asset;
+    opts.asset_user = &host;
+    size = read_fixture(X3D_C_TEST_FIXTURES "/explicit.json", root, sizeof root);
+    CHECK_C(size > 0);
+    CHECK_C(x3d_tileset_create((const char *)root, size, "city/root.json", &opts, &host.set)
+            == X3D_ERR_ARGUMENT && !host.set);
+    opts.struct_size = sizeof opts;
+    opts.json_bytes = 10;
+    CHECK_C(x3d_tileset_create((const char *)root, size, "city/root.json", &opts, &host.set)
+            == X3D_ERR_LIMIT && !host.set);
+    opts.struct_size = offsetof(x3d_tileset_options, inline_handler);
+    CHECK_C(x3d_tileset_create("{}", 2, "set", &opts, &host.set) == X3D_ERR_PARSE);
+    OK(x3d_tileset_create((const char *)root, size, "city/root.json", &opts, &host.set));
+    CHECK_C(x3d_tileset_tick(host.set, NULL, 1, 20, &selected) == X3D_ERR_ARGUMENT && !selected);
+    CHECK_C(x3d_tileset_tick(host.set, views, 17, 20, &selected) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_tileset_tick(host.set, views, 1, -1, &selected) == X3D_ERR_ARGUMENT);
+    views[0].struct_size = 0;
+    CHECK_C(x3d_tileset_tick(host.set, views, 1, 20, &selected) == X3D_ERR_ARGUMENT);
+    views[0].struct_size = sizeof views[0];
+    CHECK_C(!settle_tiles(host.set, views, 1, 20, &coarse));
+    OK(x3d_tile_selection_count(coarse, &count));
+    OK(x3d_tile_selection_get(coarse, 0, &info));
+    CHECK_C(count == 1 && equal_text(info.tileset_uri, "city/root.json") &&
+            equal_text(info.uri, "city/coarse") && info.has_group && info.group == 0);
+    host.pending = 1;
+    for (int i = 0; i < 3; ++i) {
+        OK(x3d_tileset_tick(host.set, &views[1], 1, 20, &selected));
+        OK(x3d_tile_selection_pending(selected, &pending));
+        OK(x3d_tile_selection_get(selected, 0, &info));
+        CHECK_C(pending && equal_text(info.uri, "city/coarse"));
+        x3d_tile_selection_free(selected);
+    }
+    host.pending = 0;
+    {
+        struct extended_view { x3d_tile_view view; double extra; };
+        struct extended_view pair[2] = {{views[0], 0}, {views[1], 0}};
+        pair[0].view.struct_size = pair[1].view.struct_size = sizeof pair[0];
+        CHECK_C(!settle_tiles(host.set, &pair[0].view, 2, 20, &selected));
+    }
+    OK(x3d_tile_selection_count(selected, &count));
+    OK(x3d_tile_selection_get(selected, 0, &info));
+    CHECK_C(count == 2 && equal_text(info.uri, "city/a") && !info.has_group);
+    OK(x3d_tile_selection_get(selected, 1, &info));
+    CHECK_C(equal_text(info.uri, "city/b"));
+    CHECK_C(x3d_tile_selection_get(selected, 2, &info) == X3D_ERR_NOT_FOUND);
+    x3d_tile_selection_free(selected);
+    OK(x3d_tileset_tick(host.set, NULL, 0, 20, &selected));
+    OK(x3d_tile_selection_count(selected, &count));
+    CHECK_C(!count);
+    x3d_tile_selection_free(selected);
+    OK(x3d_tileset_destroy(host.set));
+    OK(x3d_tile_selection_get(coarse, 0, &info));
+    CHECK_C(info.placement_count == 1);
+    OK(x3d_tile_selection_placement(coarse, 0, 0, matrix));
+    CHECK_C(matrix[12] == 5 && matrix[13] == 6 && matrix[14] == 7);
+    CHECK_C(x3d_tile_selection_placement(coarse, 0, 1, matrix) == X3D_ERR_NOT_FOUND);
+    OK(x3d_tile_selection_document(coarse, 0, &doc));
+    x3d_tile_selection_free(coarse);
+    CHECK_C(!check_picked_point(doc));
+
+    size = read_fixture(X3D_C_TEST_FIXTURES "/implicit.json", root, sizeof root);
+    opts.struct_size = sizeof opts;
+    opts.json_bytes = 0;
+    opts.requests_per_tick = 1;
+    opts.inline_handler = tile_model;
+    opts.inline_user = &host;
+    OK(x3d_tileset_create((const char *)root, size, "set", &opts, &host.set));
+    CHECK_C(!settle_tiles(host.set, &far_view, 1, 16, &selected));
+    OK(x3d_tile_selection_get(selected, 0, &info));
+    CHECK_C(equal_text(info.uri, "m/0.0.0"));
+    x3d_tile_selection_free(selected);
+    host.pending = 1;
+    OK(x3d_tileset_tick(host.set, &near_view, 1, 0, &selected));
+    OK(x3d_tile_selection_pending(selected, &pending));
+    OK(x3d_tile_selection_get(selected, 0, &info));
+    CHECK_C(pending && equal_text(info.uri, "m/0.0.0"));
+    x3d_tile_selection_free(selected);
+    host.pending = 0;
+    CHECK_C(!settle_tiles(host.set, &near_view, 1, 0, &selected));
+    OK(x3d_tile_selection_count(selected, &count));
+    OK(x3d_tile_selection_get(selected, 0, &info));
+    CHECK_C(count == 1 && equal_text(info.uri, "m/1.0.1") && host.models == 2);
+    OK(x3d_tile_selection_placement(selected, 0, 0, matrix));
+    CHECK_C(matrix[6] == 1 && matrix[9] == -1);
+    OK(x3d_tile_selection_document(selected, 0, &doc));
+    OK(x3d_session_create(&doc, &scene));
+    OK(x3d_session_find_def(scene, "Target", &target));
+    {
+        const x3d_node *table, *row, *reading;
+        x3d_field_value *field;
+        x3d_value value;
+        OK(x3d_session_find_def(scene, "Table", &table));
+        OK(x3d_session_feature_properties(scene, table, 2, &row));
+        CHECK_C(!metadata_child(scene, row, "reading", &reading));
+        OK(x3d_session_get_field(scene, reading, "value", &field));
+        OK(x3d_field_value_view(field, &value));
+        CHECK_C(value.type == X3D_MFINT32 && value.count == 1 && *(const int32_t *)value.data == 30);
+        x3d_field_value_free(field);
+    }
+    OK(x3d_session_destroy(scene));
+    x3d_tile_selection_free(selected);
+    OK(x3d_tileset_destroy(host.set));
+
+    opts.content_bytes = 1;
+    OK(x3d_tileset_create((const char *)root, size, "set", &opts, &host.set));
+    OK(x3d_tileset_tick(host.set, &far_view, 1, 16, &selected));
+    OK(x3d_tile_selection_error_count(selected, &count));
+    OK(x3d_tile_selection_error(selected, 0, &error));
+    CHECK_C(count == 1 && error.size > 7 && !memcmp(error.data, "s/0.0.0", 7));
+    CHECK_C(x3d_tile_selection_error(selected, 1, &error) == X3D_ERR_NOT_FOUND);
+    x3d_tile_selection_free(selected);
+    OK(x3d_tileset_destroy(host.set));
+    OK(x3d_tileset_destroy(NULL));
+    x3d_tile_selection_free(NULL);
+    return 0;
+}
+
 #ifdef X3D_C_TEST_MAIN
 int main(void)
 {
     if (x3d_c_test_document() || x3d_c_test_values() ||
         x3d_c_test_runtime() || x3d_c_test_retirement() ||
-        x3d_c_test_render_feed())
+        x3d_c_test_render_feed() || x3d_c_test_tiles())
         return 1;
-    puts("C API document, field, runtime, reentrancy, retirement, and render feed checks passed");
+    puts("C API document, field, runtime, reentrancy, retirement, render feed and tile checks passed");
     return 0;
 }
 #endif

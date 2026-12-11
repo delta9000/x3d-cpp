@@ -105,6 +105,49 @@ first PENDING answer and keeps the bytes to answer later requests. On
 the same handler to the document loader and the session. See
 [ADR-0101](../explanation/decisions/0101-pending-inline-content.md).
 
+### 3D Tiles
+
+`x3d_tileset_create(json, size, document_uri, &options, &tileset)` takes the
+exact root JSON byte count and a nonempty URI for resolving relative paths.
+Zero-initialize `x3d_tileset_options` and set `struct_size` to its size in
+bytes. It must include `asset_user`. Malformed root JSON returns
+`X3D_ERR_PARSE`. A root larger than `json_bytes` returns `X3D_ERR_LIMIT`.
+
+| Option | Meaning |
+|---|---|
+| `asset_handler`, `asset_user` | Required resource handler for original tile, subtree, buffer and schema bytes. Requests use `X3D_RESOURCE_INLINE`. |
+| `inline_handler`, `inline_user` | Resource handler for model scenes. Return an X3D document for the resolved model URL or embedded GLB data URI. The host converts the model. The normal Inline loader handles nested references through this handler. Point clouds need only the asset handler. |
+| `origin`, `basis` | Three geocentric coordinates in metres and an optional pointer to nine doubles giving the east, up and south vectors in order. With NULL basis, placements use origin subtraction alone. |
+| `json_bytes`, `content_bytes`, `resident_bytes`, `tiles`, `depth`, `children`, `instances`, `points`, `requests_per_tick`, `in_flight_requests`, `subtree_bits`, `metadata_values` | Zero and omitted trailing fields keep the [controller defaults](subsystems/3d-tiles.md#selection-and-limits). |
+
+`x3d_tileset_tick(tileset, views, count, maximum_error_pixels, &selection)`
+accepts up to 16 `x3d_tile_view` records. Set each `struct_size` to the
+array stride in bytes, including at least `height_pixels`. Supply a
+world-space `eye`, a `vertical_fov` in radians
+between zero and π, a positive `height_pixels` and an optional
+`world_to_clip` pointer to 16 column-major floats. The error threshold
+must be nonnegative. All numbers must be finite. The largest visible error
+governs refinement. Zero views releases resident content and permits NULL.
+
+| Function | Result |
+|---|---|
+| `x3d_tile_selection_pending` | A nonzero flag means more work is outstanding. A pending request leaves the tick successful and can coexist with drawable content. Tick again to retry. |
+| `x3d_tile_selection_error_count`, `x3d_tile_selection_error` | Content errors as borrowed strings, one per index. |
+| `x3d_tile_selection_count`, `x3d_tile_selection_get` | Each `x3d_tile_content` gives the declaring `tileset_uri`, resolved `uri`, `group` when `has_group` is set, and `placement_count`. |
+| `x3d_tile_selection_placement` | Copies the indexed placement into 16 column-major doubles mapping model coordinates to X3D world coordinates. |
+| `x3d_tile_selection_document` | Copies the displayed graph, DEF bindings and scene-level ROUTEs into an independent `x3d_doc`. The copy omits PROTO declarations, Inline loader state and the controller callbacks. Pass a resource handler when creating a session that needs further resources. The host applies each placement separately. |
+| `x3d_tile_selection_free`, `x3d_tileset_destroy` | Release one selection or the controller. |
+
+For a picked render item, `x3d_session_item_metadata_count` and
+`x3d_session_item_metadata_get` enumerate metadata along its path, outermost
+first. Use `x3d_session_metadata_count` and `x3d_session_metadata_get` to
+enumerate a MetadataSet's children. Read `name`, `reference` and leaf
+`value` with `x3d_session_get_field`. Given a property table node and a
+[resolved feature ID](subsystems/3d-tiles.md#metadata-and-feature-picking),
+`x3d_session_feature_properties` returns the row MetadataSet. An absent row
+returns `X3D_ERR_NOT_FOUND`. A table of the wrong node type returns
+`X3D_ERR_TYPE`.
+
 ### Sessions, fields, and listeners
 
 | Function | Behavior |
@@ -520,6 +563,8 @@ must not destroy the session it runs in.
 | Object or view | Lifetime and threading |
 |---|---|
 | Document | Free with `x3d_doc_free` or transfer via `x3d_session_create`. After argument checks, creation clears `*doc` even if construction fails. Serialize access to each document. |
+| Tileset | Tick and destroy on the creating thread. The controller copies the inputs. Keep both handlers and their user data alive until destruction. A handler that ticks or destroys its own tileset gets `X3D_ERR_BUSY`. |
+| Tile selection | Owned by the caller across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
 | Session | Call every session function on the creating thread. Finish callbacks before destroying the session. |
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
@@ -560,7 +605,7 @@ the adapter.
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
-(`libx3d_c.so.4`) and ELF symbol version (`X3D_C_4`) are the same number. The
+(`libx3d_c.so.5`) and ELF symbol version (`X3D_C_5`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
 `adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
 the size, alignment and member offsets of every public struct on LP64 targets.
@@ -577,5 +622,6 @@ Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
 `back_material_constraint_met` to `x3d_material_data`, `X3D_ALPHA_AUTO` to
 `x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls.
 Major 4 appended `layer` and `target` to `x3d_environment_light_data`.
+Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup.
 See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

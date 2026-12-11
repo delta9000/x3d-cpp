@@ -54,7 +54,7 @@ cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_physics)
 
 if(NOT X3D_CPP_SHARED_NODES)
     # A shared C library can also embed the static implementation archives.
-    set_target_properties(x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime
+    set_target_properties(x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime x3d_cpp_import
         PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 # x3d_c.map lists every exported function; the Mach-O list is derived from it.

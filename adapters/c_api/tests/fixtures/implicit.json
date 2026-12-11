@@ -1,0 +1,16 @@
+{
+  "asset": {"version": "1.1"},
+  "geometricError": 100,
+  "root": {
+    "boundingVolume": {"box": [0, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 2]},
+    "geometricError": 8,
+    "refine": "REPLACE",
+    "content": {"uri": "m/{level}.{x}.{y}"},
+    "implicitTiling": {
+      "subdivisionScheme": "QUADTREE",
+      "subtreeLevels": 1,
+      "availableLevels": 2,
+      "subtrees": {"uri": "s/{level}.{x}.{y}"}
+    }
+  }
+}

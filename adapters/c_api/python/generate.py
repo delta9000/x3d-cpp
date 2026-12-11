@@ -9,11 +9,12 @@ RECORD = HERE.parent / "abi/x3d_c_layout.json"
 HEADER = HERE.parent / "include/x3d/x3d_c.h"
 OUTPUT = HERE / "x3d_c/_layout.py"
 STRUCTS = ("x3d_string", "x3d_value", "x3d_field_desc", "x3d_item_ids",
-           "x3d_render_changes", "x3d_session_options")
+           "x3d_render_changes", "x3d_session_options", "x3d_tileset_options",
+           "x3d_tile_view", "x3d_tile_content")
 
 
 def member_types(header, name):
-    """Read the scalar and pointer declarations in a bound struct."""
+    """Read the scalar, fixed array and pointer declarations in a bound struct."""
     body = re.search(rf"typedef struct {name} \{{([^}}]*)\}} {name};", header)[1]
     types = {}
     for decl in body.split(";"):
@@ -21,12 +22,13 @@ def member_types(header, name):
             continue
         base, fields = re.fullmatch(r"\s*(?:const\s+)?(\w+)\s+(.+?)\s*", decl, re.S).groups()
         for field in fields.split(","):
-            stars, member = re.fullmatch(r"\s*(\*?)\s*(\w+)\s*", field).groups()
+            stars, member, width = re.fullmatch(
+                r"\s*(\*?)\s*(\w+)\s*(?:\[(\d+)\])?\s*", field).groups()
             if base == "x3d_resource_handler":
                 ctype = "ResourceHandler"
             elif base in STRUCTS:
                 ctype = base
-            elif stars and base in ("char", "uint32_t"):
+            elif stars and base in ("char", "uint32_t", "float", "double"):
                 ctype = f"C.POINTER(C.c_{base.removesuffix('_t')})"
             elif stars or re.search(rf"\(\*{base}\)\(", header):
                 ctype = "C.c_void_p"
@@ -34,7 +36,7 @@ def member_types(header, name):
                 alias = re.search(rf"typedef (uint\d+_t) {base};", header)
                 scalar = alias[1] if alias else base
                 ctype = "C.c_" + (scalar if scalar == "size_t" else scalar.removesuffix("_t"))
-            types[member] = ctype
+            types[member] = f"{ctype} * {width}" if width else ctype
     return types
 
 

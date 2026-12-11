@@ -1,4 +1,4 @@
-"""Function signatures for the portion of the installed ABI used by Session."""
+"""Function signatures for the portion of the installed ABI used by the binding."""
 import ctypes as C
 from ctypes.util import find_library
 import os
@@ -29,6 +29,20 @@ def open_library(path):
         "x3d_doc_load_memory_with_resources":
             (status, name, C.c_size_t, C.c_uint32, name, abi.ResourceHandler, ptr, out),
         "x3d_doc_free": (None, ptr),
+        "x3d_tileset_create":
+            (status, name, C.c_size_t, name, C.POINTER(abi.x3d_tileset_options), out),
+        "x3d_tileset_destroy": (status, ptr),
+        "x3d_tileset_tick":
+            (status, ptr, C.POINTER(abi.x3d_tile_view), C.c_size_t, C.c_double, out),
+        "x3d_tile_selection_free": (None, ptr),
+        "x3d_tile_selection_pending": (status, ptr, C.POINTER(C.c_uint8)),
+        "x3d_tile_selection_error_count": (status, ptr, C.POINTER(C.c_size_t)),
+        "x3d_tile_selection_error": (status, ptr, C.c_size_t, C.POINTER(abi.x3d_string)),
+        "x3d_tile_selection_count": (status, ptr, C.POINTER(C.c_size_t)),
+        "x3d_tile_selection_get": (status, ptr, C.c_size_t, C.POINTER(abi.x3d_tile_content)),
+        "x3d_tile_selection_placement":
+            (status, ptr, C.c_size_t, C.c_size_t, C.POINTER(C.c_double)),
+        "x3d_tile_selection_document": (status, ptr, C.c_size_t, out),
         "x3d_session_create_with_options": (status, out, C.POINTER(abi.x3d_session_options), out),
         "x3d_session_destroy": (status, ptr),
         "x3d_session_tick": (status, ptr, C.c_double),
@@ -38,6 +52,11 @@ def open_library(path):
         "x3d_delta_truncated": (status, ptr, C.POINTER(C.c_uint8)),
         "x3d_delta_free": (None, ptr),
         "x3d_session_find_def": (status, ptr, name, out),
+        "x3d_session_item_metadata_count": (status, ptr, C.c_uint32, C.POINTER(C.c_size_t)),
+        "x3d_session_item_metadata_get": (status, ptr, C.c_uint32, C.c_size_t, out),
+        "x3d_session_metadata_count": (status, ptr, ptr, C.POINTER(C.c_size_t)),
+        "x3d_session_metadata_get": (status, ptr, ptr, C.c_size_t, out),
+        "x3d_session_feature_properties": (status, ptr, ptr, C.c_size_t, out),
         "x3d_session_find_field": (status, ptr, ptr, name, C.POINTER(abi.x3d_field_desc)),
         "x3d_session_get_field": (status, ptr, ptr, name, out),
         "x3d_field_value_view": (status, ptr, C.POINTER(abi.x3d_value)),
