@@ -215,6 +215,50 @@ TEST_CASE("bounds_dense_dag_incremental_and_noop") {
   CHECK(bs.revision() == revision);
 }
 
+TEST_CASE("bounds propagation stops at an unchanged union and carries a one-ulp change") {
+  auto coord = createX3DNode("Coordinate");
+  auto mesh = createX3DNode("IndexedFaceSet");
+  auto shape = createX3DNode("Shape");
+  setF(coord, "point", MFVec3f{{0, 0, 0}, {1, 0, 0}});
+  setF(mesh, "coord", coord);
+  setF(shape, "geometry", mesh);
+  auto box = createX3DNode("Box");
+  auto cover = createX3DNode("Shape");
+  setF(box, "size", SFVec3f{4, 4, 4});
+  setF(cover, "geometry", box);
+  auto frame = createX3DNode("Transform");
+  setF(frame, "scale", SFVec3f{1024, 1, 1});
+  addChild(frame, cover);
+  addChild(frame, shape);
+  auto root = createX3DNode("Group");
+  addChild(root, frame);
+
+  Scene scene;
+  scene.addRootNode(root);
+  TransformSystem ts;
+  ts.buildIndex(scene);
+  BoundsSystem bs;
+  bs.buildBounds(scene, ts);
+  DirtyTracker dirty;
+  const auto calls = TransformSystem::localMatrixCallCount();
+  setF(coord, "point", MFVec3f{{0, 0, 0}, {2, 0, 0}});
+  dirty.markDirty(coord.get(), DirtyField);
+  bs.propagate(dirty, ts);
+  CHECK(bs.localBounds(coord.get()).empty);
+  CHECK(bs.localBounds(mesh.get()).max.x == 2);
+  CHECK(bs.localBounds(root.get()).max.x == 2048);
+  CHECK(dirty.flags(root.get()) == DirtyNone);
+  CHECK(TransformSystem::localMatrixCallCount() == calls);
+
+  dirty.clear();
+  const float outside = std::nextafter(2.0f, 3.0f);
+  setF(coord, "point", MFVec3f{{0, 0, 0}, {outside, 0, 0}});
+  dirty.markDirty(coord.get(), DirtyField);
+  bs.propagate(dirty, ts);
+  CHECK(bs.localBounds(root.get()).max.x == outside * 1024);
+  CHECK((dirty.flags(root.get()) & DirtyBounds));
+}
+
 TEST_CASE("bounds_removed_dirty_subtree_is_not_dereferenced") {
   auto root = createX3DNode("Transform");
   auto child = createX3DNode("Transform");
