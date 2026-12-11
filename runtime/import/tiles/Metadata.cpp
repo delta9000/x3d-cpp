@@ -96,22 +96,6 @@ Node jsonProperty(std::string_view name, const Value &v, MetadataBudget &budget)
   return result;
 }
 
-Set entity(const Value *v, std::string_view name, MetadataBudget &budget) {
-  if (!v) return {};
-  auto *properties=v->member("properties"), *type=v->member("class");
-  if (!properties && !type) return {};
-  if (!type || type->str().empty() || (properties && !properties->isObject()))
-    invalid("invalid metadata entity");
-  auto result=budget.node<nodes::MetadataSet>(name);
-  budget.consume(type->str().size(),1);
-  result->setReference(std::string(type->str()));
-  core::MFNode children;
-  if (properties) for (const auto &[key,item]:properties->object())
-    children.push_back(jsonProperty(key,item,budget));
-  result->setValue(std::move(children));
-  return result;
-}
-
 namespace {
 unsigned components(std::string_view type) {
   if (type=="SCALAR" || type=="ENUM" || type=="STRING" || type=="BOOLEAN") return 1;
@@ -190,10 +174,15 @@ struct Rows {
     b.consume(n,sizeof(core::MFNode)+sizeof(Node));
     fields.resize(n);
   }
-  Set finish(MetadataBudget &budget) {
+  Set finish(MetadataBudget &budget,std::span<const std::string_view> classes={}) {
     core::MFNode rows;
     for (auto &values:fields) {
       auto row=budget.node<nodes::MetadataSet>(std::to_string(rows.size()));
+      if (!classes.empty()) {
+        auto name=classes[rows.size()];
+        budget.consume(name.size(),1);
+        row->setReference(std::string(name));
+      }
       row->setValue(std::move(values));
       rows.push_back(std::move(row));
     }
@@ -201,26 +190,155 @@ struct Rows {
     return table;
   }
 };
-}
 
-Set batchTable(const Value &table, Bytes binary, std::size_t n, MetadataBudget &budget) {
-  if (!table.isObject()) invalid("invalid batch table");
-  if (table.object().empty()) return {};
-  Rows rows(n,budget);
-  for (const auto &[name,p]:table.object()) {
-    if (name=="extensions" || name=="extras") continue;
+using Fields = std::vector<core::MFNode>;
+
+void batchColumns(Fields &rows, const Value &props, Bytes binary, MetadataBudget &budget, bool topLevel) {
+  if (!props.isObject()) invalid("invalid batch properties");
+  const auto n=rows.size();
+  for (const auto &[name,p]:props.object()) {
+    if (topLevel && (name=="extensions" || name=="extras")) continue;
     if (p.isArray()) {
       if (p.array().size()!=n) invalid("batch property row count");
-      for (std::size_t i=0;i<n;++i) rows.fields[i].push_back(jsonProperty(name,p.at(i),budget));
+      for (std::size_t i=0;i<n;++i) rows[i].push_back(jsonProperty(name,p.at(i),budget));
     } else {
       auto values=binary.subspan(count(field(p,"byteOffset"),binary.size()));
       auto enc=encoding(field(p,"componentType").str());
       auto k=components(field(p,"type").str());
       if (n>values.size()/enc.width/k) invalid("short binary batch property");
       for (std::size_t i=0;i<n;++i)
-        rows.fields[i].push_back(numericProperty(name,values,i*k,k,enc,budget));
+        rows[i].push_back(numericProperty(name,values,i*k,k,enc,budget));
     }
   }
+}
+
+std::vector<std::size_t> hierarchyIndices(const Value &v, Bytes binary, std::size_t n,
+                                          std::size_t maximum, MetadataBudget &budget) {
+  Bytes data;
+  unsigned width=0;
+  if (v.isArray()) {
+    if (v.array().size()!=n) invalid("hierarchy index count");
+  } else {
+    const auto *ct=v.member("componentType");
+    const auto e=encoding(ct ? ct->str() : "UNSIGNED_SHORT");
+    if (e.signedValue || e.floating || e.width>4) invalid("hierarchy index component");
+    width=e.width;
+    data=binary.subspan(count(field(v,"byteOffset"),binary.size()));
+    if (n>data.size()/width) invalid("short hierarchy index buffer");
+  }
+  budget.consume(n,sizeof(std::size_t));
+  std::vector<std::size_t> result;
+  result.reserve(n);
+  for (std::size_t i=0;i<n;++i) {
+    const auto id=width ? raw(data,i,width) : count(v.at(i),maximum);
+    if (id>maximum) invalid("hierarchy index out of range");
+    result.push_back(static_cast<std::size_t>(id));
+  }
+  return result;
+}
+
+Set inheritBatch(Rows &table,const Value &h,Bytes binary,MetadataBudget &budget) {
+  auto &rows=table.fields;
+  const auto n=count(field(h,"instancesLength"),budget.values);
+  const auto &classes=field(h,"classes");
+  if (!n || n<rows.size() || !classes.isArray() || classes.array().empty())
+    invalid("invalid hierarchy instances or classes");
+  struct Class { Fields fields; std::size_t next=0; };
+  budget.consume(classes.array().size(),sizeof(Class));
+  std::vector<Class> decoded;
+  decoded.reserve(classes.array().size());
+  std::size_t remaining=n;
+  for (const auto &c:classes.array()) {
+    auto length=count(field(c,"length"),remaining);
+    remaining-=length;
+    budget.consume(length,sizeof(core::MFNode));
+    auto &cls=decoded.emplace_back();
+    cls.fields.resize(length);
+    batchColumns(cls.fields,field(c,"instances"),binary,budget,false);
+  }
+  if (remaining) invalid("hierarchy class lengths");
+  const auto classIds=hierarchyIndices(field(h,"classIds"),binary,n,decoded.size()-1,budget);
+  const auto *counts=h.member("parentCounts"), *ids=h.member("parentIds");
+  budget.consume(n+1,sizeof(std::size_t));
+  std::vector<std::size_t> offsets(n+1);
+  if (counts) {
+    auto lengths=hierarchyIndices(*counts,binary,n,n,budget);
+    for (std::size_t i=0;i<n;++i) {
+      if (lengths[i]>budget.values-offsets[i]) invalid("hierarchy edge count");
+      offsets[i+1]=offsets[i]+lengths[i];
+    }
+  } else if (ids) {
+    for (std::size_t i=0;i<n;++i) offsets[i+1]=i+1;
+  }
+  if (!ids && offsets.back()) invalid("missing hierarchy parents");
+  const auto parents=ids ? hierarchyIndices(*ids,binary,offsets.back(),n-1,budget) : std::vector<std::size_t>{};
+
+  struct Instance {
+    std::map<std::string_view,Node> properties;
+    std::size_t nextParent=0;
+    enum { unseen, visiting, done } state=unseen;
+  };
+  budget.consume(n,sizeof(Instance)+sizeof(std::size_t));
+  std::vector<Instance> instances(n);
+  auto merge=[&](Instance &dst,const Node &property) {
+    budget.consume(1,sizeof(Node)+sizeof(std::string_view)+64);
+    auto meta=std::dynamic_pointer_cast<nodes::X3DMetadataObject>(property);
+    dst.properties.try_emplace(meta->getName(),property);
+  };
+  for (std::size_t i=0;i<n;++i) {
+    auto &cls=decoded[classIds[i]];
+    if (cls.next>=cls.fields.size()) invalid("hierarchy class ID count");
+    auto &instance=instances[i];
+    instance.nextParent=offsets[i];
+    for (auto &p:cls.fields[cls.next++]) merge(instance,p);
+  }
+  // Resolve each ancestor once in parent order. The explicit stack also validates
+  // disconnected components and bounds traversal independently of the C++ stack.
+  std::vector<std::size_t> stack;
+  stack.reserve(n);
+  for (std::size_t i=0;i<n;++i) {
+    if (instances[i].state==Instance::done) continue;
+    stack.push_back(i);
+    while (!stack.empty()) {
+      auto id=stack.back();
+      auto &child=instances[id];
+      child.state=Instance::visiting;
+      if (child.nextParent==offsets[id+1]) {
+        child.state=Instance::done;
+        stack.pop_back();
+        continue;
+      }
+      auto parentId=parents[child.nextParent];
+      if (parentId==id && !counts) { ++child.nextParent; continue; } // single-parent root
+      auto &parent=instances[parentId];
+      if (parent.state==Instance::visiting) invalid("cyclic batch hierarchy");
+      if (parent.state==Instance::unseen) { stack.push_back(parentId); continue; }
+      for (const auto &[name,p]:parent.properties) merge(child,p);
+      ++child.nextParent;
+    }
+  }
+  budget.consume(rows.size(),sizeof(std::string_view));
+  std::vector<std::string_view> names;
+  names.reserve(rows.size());
+  for (std::size_t i=0;i<rows.size();++i) {
+    names.push_back(field(classes.at(classIds[i]),"name").str());
+    auto &properties=instances[i].properties;
+    for (const auto &p:rows[i])
+      properties.erase(std::dynamic_pointer_cast<nodes::X3DMetadataObject>(p)->getName());
+    budget.consume(properties.size(),sizeof(Node));
+    for (auto &[name,p]:properties) rows[i].push_back(std::move(p));
+  }
+  return table.finish(budget,names);
+}
+}
+
+Set batchTable(const Value &table, Bytes binary, std::size_t n, MetadataBudget &budget) {
+  if (!table.isObject()) invalid("invalid batch table");
+  if (table.object().empty()) return {};
+  Rows rows(n,budget);
+  batchColumns(rows.fields,table,binary,budget,true);
+  if (auto *ext=table.member("extensions"))
+    if (auto *h=ext->member("3DTILES_batch_table_hierarchy")) return inheritBatch(rows,*h,binary,budget);
   return rows.finish(budget);
 }
 
@@ -251,13 +369,108 @@ double transformComponent(const Value *v,unsigned component,unsigned width,doubl
   if (v->array().size()!=width) invalid("invalid metadata scale or offset");
   return numeric(v->at(component));
 }
+double normalize(double d,Encoding enc) {
+  if (enc.floating) invalid("normalized floating point property");
+  return std::max(-1.,d/(std::ldexp(1.,8*enc.width-unsigned(enc.signedValue))-1));
 }
 
-Set propertyTable(const Value &table,const Value &schema,const std::function<Bytes(const Value &)> &view,
-                  MetadataBudget &budget) {
+bool sameValue(const Value &a,const Value &b) {
+  if (a.type!=b.type) return false;
+  if (a.isNumber()) {
+    if (std::abs(a.number)>=0x1p53 && a.numberLexeme().find_first_of(".eE")==std::string_view::npos &&
+        b.numberLexeme().find_first_of(".eE")==std::string_view::npos)
+      return a.numberLexeme()==b.numberLexeme();
+    return numeric(a)==numeric(b);
+  }
+  if (a.isString()) return a.str()==b.str();
+  if (a.isBool()) return a.boolean==b.boolean;
+  if (a.isArray() && a.array().size()==b.array().size()) {
+    for (std::size_t i=0;i<a.array().size();++i)
+      if (!sameValue(a.at(i),b.at(i))) return false;
+    return true;
+  }
+  return a.isNull();
+}
+
+Node entityProperty(std::string_view key,const Value *value,const Value &def,MetadataBudget &budget) {
+  const auto *sentinel=def.member("noData");
+  if (!value || (sentinel && sameValue(*value,*sentinel))) {
+    if (auto *fallback=def.member("default")) return jsonProperty(key,*fallback,budget);
+    if (!value && def.member("required") && def.member("required")->boolean)
+      invalid("missing required entity property");
+    return {};
+  }
+  const auto *scale=def.member("scale"), *offset=def.member("offset"), *norm=def.member("normalized");
+  if (!scale && !offset && !(norm && norm->boolean)) return jsonProperty(key,*value,budget);
+  const auto enc=encoding(field(def,"componentType").str());
+  const auto width=components(field(def,"type").str());
+  const bool array=def.member("array") && def.member("array")->boolean;
+  if (array && !value->isArray()) invalid("expected metadata array");
+  const auto length=array ? value->array().size() : 1;
+  if (array && def.member("count") && count(*def.member("count"),SIZE_MAX)!=length)
+    invalid("metadata array length");
+  if (length>budget.values/width) invalid("metadata component count");
+  budget.consume(length*width,sizeof(double));
+  core::MFDouble decoded;
+  decoded.reserve(length*width);
+  for (std::size_t i=0;i<length;++i) {
+    const auto *item=array ? &value->at(i) : value;
+    auto parameter=[&](const Value *v) {
+      if (!array || !v) return v;
+      if (v->array().size()!=length) invalid("metadata transform array length");
+      return &v->at(i);
+    };
+    for (unsigned j=0;j<width;++j) {
+      auto d=transformComponent(item,j,width,0);
+      if (norm && norm->boolean) d=normalize(d,enc);
+      d=d*transformComponent(parameter(scale),j,width,1)+transformComponent(parameter(offset),j,width,0);
+      if (!std::isfinite(d)) invalid("metadata transform overflow");
+      decoded.push_back(d);
+    }
+  }
+  return property<nodes::MetadataDouble>(key,std::move(decoded),budget);
+}
+}
+
+Set entity(const Value *v, std::string_view name, MetadataBudget &budget,const Value *schema) {
+  if (!v) return {};
+  auto *properties=v->member("properties"), *type=v->member("class");
+  if (!properties && !type) return {};
+  if (!type || type->str().empty() || (properties && !properties->isObject()))
+    invalid("invalid metadata entity");
+  auto result=budget.node<nodes::MetadataSet>(name);
+  budget.consume(type->str().size(),1);
+  result->setReference(std::string(type->str()));
+  core::MFNode children;
+  const auto *defs=schema ? field(field(*schema,"classes"),type->str()).member("properties") : nullptr;
+  if (defs && !defs->isObject()) invalid("invalid class properties");
+  if (properties) for (const auto &[key,item]:properties->object()) {
+    const auto *def=defs ? defs->member(key) : nullptr;
+    auto node=def ? entityProperty(key,&item,*def,budget) : jsonProperty(key,item,budget);
+    if (node) children.push_back(std::move(node));
+  }
+  if (defs) for (const auto &[key,def]:defs->object()) {
+    budget.consume(1,sizeof(Node));
+    if (properties && properties->member(key)) continue;
+    if (auto node=entityProperty(key,nullptr,def,budget)) children.push_back(std::move(node));
+  }
+  result->setValue(std::move(children));
+  return result;
+}
+
+unsigned propertyTexelBytes(const Value &def,std::string_view component) {
+  const auto width=encoding(component).width*components(field(def,"type").str());
+  auto length=std::size_t{1};
+  if (auto *arr=def.member("array"); arr && arr->boolean)
+    length=count(field(def,"count"),4);
+  if (!length || length>4/width) invalid("property does not fit a texel");
+  return static_cast<unsigned>(length*width);
+}
+
+Set structuralRows(const Value &table,const Value &schema,std::size_t n,const BufferView &view,
+                   const PropertyColumn &column,MetadataBudget &budget) {
   auto className=field(table,"class").str();
   const auto &cls=field(field(schema,"classes"),className);
-  auto n=count(field(table,"count"),budget.values);
   Rows rows(n,budget);
   budget.consume(className.size(),1);
   rows.table->setReference(std::string(className));
@@ -275,7 +488,7 @@ Set propertyTable(const Value &table,const Value &schema,const std::function<Byt
       invalid("invalid property array declaration");
     const bool isArray=arr && arr->boolean;
     const bool variable=isArray && !fixed;
-    const auto values=view(field(p,"values"));
+    const auto values=column(p,def);
     Offsets arrays;
     if (variable) arrays=offsets(p,"arrayOffsets","arrayOffsetType",n,view);
     if (!variable && stride && n>budget.values/stride) invalid("metadata array size");
@@ -381,10 +594,7 @@ Set propertyTable(const Value &table,const Value &schema,const std::function<Byt
         budget.consume((end-first)*k,sizeof(double));
         for (auto i=first*k;i<end*k;++i) {
           auto d=number(raw(values,i,enc.width),enc);
-          if (normalized && normalized->boolean) {
-            if (enc.floating) invalid("normalized floating point property");
-            d=std::max(-1.,d/(std::ldexp(1.,8*enc.width-unsigned(enc.signedValue))-1));
-          }
+          if (normalized && normalized->boolean) d=normalize(d,enc);
           auto transform=[&](const Value *parameter,double fallback) {
             if (parameter && isArray) {
               if (parameter->array().size()!=end-first) invalid("metadata transform array length");
@@ -410,6 +620,11 @@ Set propertyTable(const Value &table,const Value &schema,const std::function<Byt
       invalid("missing required property");
   }
   return rows.finish(budget);
+}
+
+Set propertyTable(const Value &table,const Value &schema,const BufferView &view,MetadataBudget &budget) {
+  return structuralRows(table,schema,count(field(table,"count"),budget.values),view,
+    [&](const Value &p,const Value &) { return view(field(p,"values")); },budget);
 }
 } // namespace x3d::tiles::detail
 

@@ -78,6 +78,7 @@ struct Tile {
   std::vector<Source> sources;
   std::vector<Tile> children;
   std::shared_ptr<const Implicit> implicit; // subtree request placeholder
+  std::shared_ptr<const Value> schemaManifest; // awaiting the external schema for JSON entities
   Address address;
   std::shared_ptr<nodes::MetadataSet> tilesetMetadata, metadata;
 };

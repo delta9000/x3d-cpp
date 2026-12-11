@@ -25,9 +25,10 @@ json::Document extension(const cgltf_extension *entries, std::size_t n, std::str
   return {};
 }
 Bytes buffer(const cgltf_buffer_view &v) {
+  if (!v.buffer || v.offset>v.buffer->size || v.size>v.buffer->size-v.offset)
+    invalid("metadata buffer view range");
   auto *data=cgltf_buffer_view_data(&v);
-  if (!data || !v.buffer || v.offset>v.buffer->size || v.size>v.buffer->size-v.offset)
-    invalid("missing metadata buffer");
+  if (!data) invalid("missing metadata buffer");
   return {data,v.size};
 }
 const cgltf_accessor *attribute(const cgltf_primitive &p,std::string_view name) {
@@ -111,8 +112,8 @@ Node ids(const cgltf_accessor *a,std::size_t vertices,std::size_t rows,
   return featureIds(std::move(out));
 }
 
-Set textureFeatures(const Value &v,const cgltf_data &data,const cgltf_primitive &p,
-                    std::size_t vertices,MetadataBudget &budget) {
+Set textureBinding(const Value &v,const cgltf_data &data,const cgltf_primitive &p,
+                    std::size_t vertices,MetadataBudget &budget,std::size_t expectedChannels=0) {
   auto index=count(field(v,"index"),data.textures_count);
   if (index>=data.textures_count) invalid("feature texture index");
   const auto &texture=data.textures[index];
@@ -127,6 +128,7 @@ Set textureFeatures(const Value &v,const cgltf_data &data,const cgltf_primitive 
   validateAttribute(*uv,vertices,cgltf_type_vec2);
   budget.consume(vertices,2*sizeof(double));
   core::MFDouble coords;
+  parse_meter::checkFieldElements(2*vertices);
   coords.reserve(2*vertices);
   elements(*uv,[&](const cgltf_accessor &part,std::size_t i) {
     float xy[2];
@@ -144,12 +146,18 @@ Set textureFeatures(const Value &v,const cgltf_data &data,const cgltf_primitive 
     if (c->array().empty() || c->array().size()>4) invalid("invalid feature texture channels");
     for (const auto &i:c->array()) indices.push_back(count(i,3));
   } else indices.push_back(0);
+  if (expectedChannels && expectedChannels!=indices.size()) invalid("property texture channel count");
   channels->setValue(std::move(indices));
   fields.push_back(channels);
   if (texture.sampler) {
     auto wrap=budget.node<nodes::MetadataInteger>("wrap");
     wrap->setValue({texture.sampler->wrap_s,texture.sampler->wrap_t});
     fields.push_back(wrap);
+    if (expectedChannels) {
+      auto filter=budget.node<nodes::MetadataInteger>("filter");
+      filter->setValue({texture.sampler->min_filter,texture.sampler->mag_filter});
+      fields.push_back(filter);
+    }
   }
   if (texture.image->uri) {
     auto image=budget.node<nodes::MetadataString>("imageUri");
@@ -165,6 +173,100 @@ Set textureFeatures(const Value &v,const cgltf_data &data,const cgltf_primitive 
   } else invalid("missing feature texture image bytes");
   return metadataSet("texture",std::move(fields));
 }
+
+std::string_view componentName(cgltf_component_type type) {
+  switch (type) {
+    case cgltf_component_type_r_8: return "INT8";
+    case cgltf_component_type_r_8u: return "UINT8";
+    case cgltf_component_type_r_16: return "INT16";
+    case cgltf_component_type_r_16u: return "UINT16";
+    case cgltf_component_type_r_32u: return "UINT32";
+    case cgltf_component_type_r_32f: return "FLOAT32";
+    default: invalid("invalid property attribute component");
+  }
+}
+
+std::string_view propertyComponent(const Value &def,const Value &schema) {
+  if (field(def,"type").str()!="ENUM") return field(def,"componentType").str();
+  const auto &e=field(field(schema,"enums"),field(def,"enumType").str());
+  auto *ct=e.member("valueType");
+  return ct ? ct->str() : "UINT16";
+}
+
+Set attributeRows(const Value &binding,const Value &schema,const cgltf_primitive &prim,
+                  std::size_t vertices,MetadataBudget &budget) {
+  std::vector<std::uint8_t> packed;
+  auto column=[&](const Value &p,const Value &def) -> Bytes {
+    auto *a=attribute(prim,field(p,"attribute").str());
+    if (!a || (def.member("array") && def.member("array")->boolean))
+      invalid("invalid structural property attribute");
+    const auto type=field(def,"type").str();
+    constexpr std::string_view shapes[]={"","SCALAR","VEC2","VEC3","VEC4","MAT2","MAT3","MAT4"};
+    if (a->type<=cgltf_type_invalid || a->type>cgltf_type_mat4 ||
+        shapes[a->type]!=(type=="ENUM" ? "SCALAR" : type) ||
+        componentName(a->component_type)!=propertyComponent(def,schema) ||
+        bool(a->normalized)!=bool(def.member("normalized") && def.member("normalized")->boolean))
+      invalid("property attribute disagrees with schema");
+    validateAttribute(*a,vertices,a->type);
+    const auto size=cgltf_component_size(a->component_type)*cgltf_num_components(a->type);
+    const unsigned columns=a->type==cgltf_type_mat2 ? 2 : a->type==cgltf_type_mat3 ? 3 :
+                           a->type==cgltf_type_mat4 ? 4 : 1;
+    const auto columnBytes=size/columns;
+    const auto columnStride=cgltf_calc_size(a->type,a->component_type)/columns;
+    if (!a->is_sparse && a->buffer_view && a->stride==size)
+      return buffer(*a->buffer_view).subspan(a->offset,vertices*size);
+    budget.consume(vertices,size);
+    packed.assign(vertices*size,0);
+    std::size_t dest=0;
+    elements(*a,[&](const cgltf_accessor &part,std::size_t i) {
+      if (part.buffer_view) {
+        const auto *src=buffer(*part.buffer_view).data()+part.offset+i*part.stride;
+        // glTF aligns matrix columns to four bytes. Structural values are packed.
+        for (unsigned j=0;j<columns;++j)
+          std::memcpy(packed.data()+dest+j*columnBytes,src+j*columnStride,columnBytes);
+      }
+      dest+=size;
+    });
+    return packed;
+  };
+  return structuralRows(binding,schema,vertices,{},column,budget);
+}
+
+Set propertyTexture(const Value &binding,const Value &schema,const cgltf_data &data,
+                    const cgltf_primitive &prim,std::size_t vertices,MetadataBudget &budget) {
+  auto className=field(binding,"class").str();
+  const auto &cls=field(field(schema,"classes"),className);
+  auto set=budget.node<nodes::MetadataSet>("propertyTexture");
+  budget.consume(className.size(),1);
+  set->setReference(std::string(className));
+  const auto *props=binding.member("properties");
+  if (props && !props->isObject()) invalid("invalid texture properties");
+  core::MFNode properties;
+  const auto *defs=cls.member("properties");
+  if (props) for (const auto &[key,p]:props->object()) {
+    if (!defs) invalid("missing texture class properties");
+    const auto &def=field(*defs,key);
+    auto channels=propertyTexelBytes(def,propertyComponent(def,schema));
+    auto descriptor=textureBinding(p,data,prim,vertices,budget,channels);
+    budget.consume(key.size(),1);
+    descriptor->setName(std::string(key));
+    auto fields=descriptor->getValue();
+    fields.push_back(jsonProperty("schema",def,budget));
+    if (auto *e=def.member("enumType"))
+      fields.push_back(jsonProperty("enum",field(field(schema,"enums"),e->str()),budget));
+    for (auto name:{"offset","scale"})
+      if (auto *override=p.member(name)) fields.push_back(jsonProperty(name,*override,budget));
+    descriptor->setValue(std::move(fields));
+    properties.push_back(std::move(descriptor));
+  }
+  if (defs) for (const auto &[key,def]:defs->object()) {
+    if (props && props->member(key)) continue;
+    if (auto *fallback=def.member("default")) properties.push_back(jsonProperty(key,*fallback,budget));
+    else if (def.member("required") && def.member("required")->boolean) invalid("missing required texture property");
+  }
+  set->setValue(std::move(properties));
+  return set;
+}
 } // namespace
 
 void FeatureMetadata::checkBufferBudget(const cgltf_data &data) {
@@ -175,7 +277,8 @@ void FeatureMetadata::checkBufferBudget(const cgltf_data &data) {
     for (std::size_t p=0;p<data.meshes[m].primitives_count;++p) {
       const auto &prim=data.meshes[m].primitives[p];
       for (std::size_t i=0;i<prim.extensions_count;++i)
-        if (std::string_view(prim.extensions[i].name)=="EXT_mesh_features") usesMetadata=true;
+        if (std::string_view(prim.extensions[i].name)=="EXT_mesh_features" ||
+            std::string_view(prim.extensions[i].name)=="EXT_structural_metadata") usesMetadata=true;
       if (attribute(prim,"_BATCHID") || attribute(prim,"BATCHID")) usesMetadata=true;
     }
   }
@@ -189,35 +292,32 @@ void FeatureMetadata::checkBufferBudget(const cgltf_data &data) {
   }
 }
 
-void FeatureMetadata::readTables(const cgltf_data &data,const std::string &path,std::vector<std::string> &warnings) {
-  auto doc=extension(data.data_extensions,data.data_extensions_count,"EXT_structural_metadata",limits_);
-  if (!doc) return;
-  if (doc->member("propertyTextures") || doc->member("propertyAttributes")) {
-    for (std::size_t i=0;i<data.extensions_required_count;++i)
-      if (std::string_view(data.extensions_required[i])=="EXT_structural_metadata")
-        invalid("required structural property textures or attributes unsupported");
-    warnings.emplace_back("glTF structural property textures and property attributes have no X3D binding");
+void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string &path) {
+  document_=extension(data.data_extensions,data.data_extensions_count,"EXT_structural_metadata",limits_);
+  if (!document_) return;
+  if (!document_->isObject()) invalid("invalid structural metadata declaration");
+  for (auto name:{"propertyTables","propertyTextures","propertyAttributes"}) {
+    if (auto *list=document_->member(name); list && (!list->isArray() || list->array().size()>limits_.children))
+      invalid("structural metadata declaration count");
   }
-  auto *tables=doc->member("propertyTables");
-  if (!tables) return;
-  if (!tables->isArray() || tables->array().size()>limits_.children) invalid("property table count");
+  auto *tables=document_->member("propertyTables");
+  if (!tables && !document_->member("propertyTextures") && !document_->member("propertyAttributes")) return;
   auto view=[&](const Value &v) {
     auto i=count(v,data.buffer_views_count);
     if (i>=data.buffer_views_count) invalid("property buffer view index");
     return buffer(data.buffer_views[i]);
   };
-  auto *schema=doc->member("schema");
-  json::Document external;
-  if (!schema) {
-    auto url=field(*doc,"schemaUri").str();
+  schema_=document_->member("schema");
+  if (!schema_) {
+    auto url=field(*document_,"schemaUri").str();
     if (url.starts_with("data:")) {
       if (url.size()>limits_.jsonBytes) invalid("schema data URI size");
       auto text=extract::shader_detail::decodeDataUrl(std::string(url));
       if (!text) invalid("invalid schema data URI");
-      external=readJson({reinterpret_cast<const std::uint8_t *>(text->data()),text->size()},limits_);
+      externalSchema_=readJson({reinterpret_cast<const std::uint8_t *>(text->data()),text->size()},limits_);
     } else {
       auto dir=std::filesystem::path(path).parent_path().string();
-      auto local=codec::confineLocalIncludePath(uri(field(*doc,"schemaUri")),dir,dir);
+      auto local=codec::confineLocalIncludePath(uri(field(*document_,"schemaUri")),dir,dir);
       if (!local) invalid("external schema outside model directory");
       std::ifstream input(*local,std::ios::binary|std::ios::ate);
       auto size=input.tellg();
@@ -225,13 +325,14 @@ void FeatureMetadata::readTables(const cgltf_data &data,const std::string &path,
       std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
       input.seekg(0);
       if (!input.read(reinterpret_cast<char *>(bytes.data()),size)) invalid("short external schema");
-      external=readJson(bytes,limits_);
+      externalSchema_=readJson(bytes,limits_);
     }
-    schema=external.get();
+    schema_=externalSchema_.get();
   }
+  if (!tables) return;
   core::MFNode decoded;
   for (const auto &t:tables->array())
-    decoded.push_back(propertyTable(t,*schema,view,budget_));
+    decoded.push_back(propertyTable(t,*schema_,view,budget_));
   tables_=metadataSet("propertyTables",std::move(decoded));
 }
 
@@ -262,7 +363,7 @@ tiles::detail::Set FeatureMetadata::primitive(const cgltf_data &data,const cgltf
       auto *attr=f.member("attribute");
       if (auto *texture=f.member("texture")) {
         if (attr) invalid("ambiguous feature ID source");
-        fields.push_back(textureFeatures(*texture,data,prim,vertices,budget_));
+        fields.push_back(textureBinding(*texture,data,prim,vertices,budget_));
       } else {
         const cgltf_accessor *a=nullptr;
         if (attr) {
@@ -274,6 +375,25 @@ tiles::detail::Set FeatureMetadata::primitive(const cgltf_data &data,const cgltf
       auto *label=f.member("label");
       auto name=label ? std::string(label->str()) : "featureId_"+std::to_string(sets.size());
       sets.push_back(metadataSet(std::move(name),std::move(fields)));
+    }
+  }
+  if (auto doc=extension(prim.extensions,prim.extensions_count,"EXT_structural_metadata",limits_)) {
+    if (!doc->isObject()) invalid("invalid primitive structural metadata");
+    for (bool textures:{true,false}) {
+      const char *key=textures ? "propertyTextures" : "propertyAttributes";
+      auto *refs=doc->member(key);
+      if (!refs) continue;
+      auto *list=document_ ? document_->member(key) : nullptr;
+      if (!schema_ || !list || !refs->isArray() || refs->array().size()>limits_.children)
+        invalid("invalid structural metadata references");
+      for (const auto &ref:refs->array()) {
+        const auto i=count(ref,list->array().size());
+        if (i>=list->array().size()) invalid("structural metadata index");
+        auto set=textures ? propertyTexture(list->at(i),*schema_,data,prim,vertices,budget_)
+                          : attributeRows(list->at(i),*schema_,prim,vertices,budget_);
+        set->setName((textures ? "propertyTexture_" : "propertyAttribute_")+std::to_string(i));
+        sets.push_back(std::move(set));
+      }
     }
   }
   auto *batch=attribute(prim,"_BATCHID");

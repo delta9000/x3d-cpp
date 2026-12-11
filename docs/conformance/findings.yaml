@@ -8171,9 +8171,9 @@
   nodes: [Shape, PointSet]
   clause: "OGC 22-025r4, 3D Tiles metadata and legacy tile formats"
   severity: minor
-  status: deferred
-  summary: "Structural property textures and property attributes, inherited batch-table hierarchy properties and schema-only defaults on JSON metadata entities have no X3D property binding."
-  note: "The importer binds authored entity properties and batch and structural property-table rows. Property textures and attributes use image or vertex storage, and the legacy hierarchy extension needs class inheritance resolution. JSON entities carry authored values. The controller derives implicit bounds and error from the root and exposes subtree semantic overrides only as properties. Feature-ID textures expose their image and UVs for host sampling."
+  status: closed
+  summary: "X3D metadata exposes texture property descriptors, per-vertex property rows, inherited batch properties and schema-resolved JSON entity values."
+  note: "x3d_tiles checks the Cesium property texture channels and point cloud attributes, parent precedence and cycles, and inline and external JSON schema defaults and transforms."
 
 - id: TILES-IMPLICIT-AVAILABILITY
   nodes: [LOD, Inline]

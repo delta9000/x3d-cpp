@@ -1,6 +1,7 @@
-FeatureIdAttributeAndPropertyTable.gltf
+FeatureIdAttributeAndPropertyTable.gltf and SimplePropertyTexture.gltf
 CesiumGS/3d-tiles-samples, revision a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56
 https://github.com/CesiumGS/3d-tiles-samples/tree/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56/glTF/EXT_structural_metadata/FeatureIdAttributeAndPropertyTable
+https://github.com/CesiumGS/3d-tiles-samples/tree/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56/glTF/EXT_structural_metadata/SimplePropertyTexture
 CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
 
 TriangleFeatures.gltf is adapted from TriangleWithoutIndices.gltf.
@@ -8,4 +9,4 @@ Copyright 2017, Public. Artist: Marco Hutter (https://github.com/javagl/).
 KhronosGroup/glTF-Sample-Assets, revision e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea
 https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/TriangleWithoutIndices
 CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/legalcode
-The fixture adds sparse and implicit feature IDs and a three-row property table.
+The fixture adds sparse and implicit feature IDs, a three-row property table and a sparse property attribute.

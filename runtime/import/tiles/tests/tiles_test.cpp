@@ -585,6 +585,107 @@ TEST_CASE("tiles: picked point batch ID resolves typed JSON and binary batch pro
   CHECK_THROWS(detail::readContainer(p,l));
 }
 
+TEST_CASE("tiles: batch rows inherit class instances in declared parent order") {
+  const auto hierarchy=R"({"extensions":{"3DTILES_batch_table_hierarchy":{
+    "instancesLength":5,"classIds":{"byteOffset":0,"componentType":"UNSIGNED_BYTE"},
+    "parentIds":{"byteOffset":5,"componentType":"UNSIGNED_BYTE"},"parentCounts":[2,1,1,0,0],
+    "classes":[{"name":"Door","length":2,"instances":{"width":[30,40]}},
+               {"name":"Floor","length":2,"instances":{"label":["ground","upper"]}},
+               {"name":"Building","length":1,"instances":{"height":{"type":"SCALAR",
+                 "componentType":"UNSIGNED_BYTE","byteOffset":9}}}]
+    }},"width":[35,45]})";
+  const Bytes bin{0,0,1,1,2, 2,3,3,4, 120};
+  auto run=[&](std::string_view json,const Bytes &binary,Limits limits={}) {
+    Bytes positions;
+    floats(positions,{1,2,3,4,5,6});
+    auto payload=container("pnts",R"({"POINTS_LENGTH":2,"POSITION":{"byteOffset":0}})",positions);
+    auto patch=[&](unsigned offset,std::size_t n) {
+      for (unsigned i=0;i<4;++i) payload[offset+i]=static_cast<std::uint8_t>(n>>(8*i));
+    };
+    patch(20,json.size()); patch(24,binary.size());
+    append(payload,bytes(json)); append(payload,binary); patch(8,payload.size());
+    return detail::readContainer(payload,limits).at(0).batch;
+  };
+  auto table=run(hierarchy,bin);
+  REQUIRE(table->getValue().size()==2);
+  auto first=featureProperties(*table,0), second=featureProperties(*table,1);
+  CHECK(first->getReference()=="Door");
+  CHECK(member<xn::MetadataString>(first,"label")->getValue().at(0)=="ground");
+  CHECK(member<xn::MetadataInteger>(first,"height")->getValue().at(0)==120);
+  CHECK(member<xn::MetadataString>(second,"label")->getValue().at(0)=="upper");
+  CHECK(member<xn::MetadataInteger>(second,"width")->getValue().at(0)==45);
+  for (auto id:{0,5}) {
+    auto bad=bin;
+    bad[5]=id;
+    CHECK_THROWS_AS(run(hierarchy,bad),std::runtime_error);
+  }
+  CHECK_THROWS_AS(run(hierarchy,Bytes{0}),std::runtime_error);
+  Limits tiny;
+  tiny.metadataValues=4;
+  CHECK_THROWS_AS(run(hierarchy,bin,tiny),std::runtime_error);
+  auto single=run(R"({"extensions":{"3DTILES_batch_table_hierarchy":{"instancesLength":3,
+    "classIds":[0,0,1],"parentIds":[2,2,2],"classes":[{"name":"Part","length":2,"instances":{}},
+    {"name":"Roof","length":1,"instances":{"area":[50]}}]}}})",{});
+  CHECK(member<xn::MetadataInteger>(featureProperties(*single,1),"area")->getValue().at(0)==50);
+}
+
+TEST_CASE("tiles: JSON entities resolve defaults before component transforms") {
+  const std::string schema=R"({"classes":{"Reading":{"properties":{
+    "value":{"type":"VEC2","componentType":"INT8","normalized":true,"scale":[2,3],"offset":[1,-1],
+             "noData":[0,0],"default":[9,8]},
+    "label":{"type":"STRING","default":"unknown"},"absent":{"type":"STRING","noData":"none"},
+    "samples":{"type":"SCALAR","componentType":"UINT8","array":true,"count":2,"scale":[2,3],"offset":[1,1]}
+  }}}})";
+  for (bool external:{false,true}) {
+    auto root=tile("",0,R"(,"metadata":{"class":"Reading","properties":{"value":[-128,127],"absent":"none"}},
+      "content":{"uri":"p","metadata":{"class":"Reading","properties":{"value":[0,0],"samples":[2,3]}},"group":0})");
+    auto manifest=document(root,(external ? R"("schemaUri":"schemas/reading.json")" : "\"schema\":"+schema)+
+      R"(,"metadata":{"class":"Reading"},"groups":[{"class":"Reading"}],)");
+    unsigned requests=0;
+    Tileset set(manifest,"city/set.json",[&](const std::string &url,AssetKind) {
+      if (url=="city/schemas/reading.json")
+        return ++requests==1 ? AssetResult::makePending() : AssetResult::makeReady(bytes(schema));
+      return AssetResult::makeReady(cloud());
+    },{});
+    auto result=settle(set);
+    REQUIRE(result.errors.empty());
+    REQUIRE(result.contents.size()==1);
+    auto shape=std::dynamic_pointer_cast<xn::Shape>(result.contents[0]->scene->rootNodes.at(0));
+    REQUIRE(shape);
+    auto tileMeta=member<xn::MetadataSet>(shape->getMetadata(),"tile");
+    CHECK(member<xn::MetadataDouble>(tileMeta,"value")->getValue()==x3d::core::MFDouble{-1,2});
+    CHECK(tileMeta->getValue().size()==2);
+    auto content=member<xn::MetadataSet>(shape->getMetadata(),"content");
+    CHECK(member<xn::MetadataInteger>(content,"value")->getValue()==x3d::core::MFInt32{9,8});
+    CHECK(member<xn::MetadataDouble>(content,"samples")->getValue()==x3d::core::MFDouble{5,10});
+    for (auto scope:{"tileset","tile","group","content"})
+      CHECK(member<xn::MetadataString>(member<xn::MetadataSet>(shape->getMetadata(),scope),"label")->getValue()[0]=="unknown");
+    CHECK(requests==(external ? 2 : 0));
+  }
+}
+
+TEST_CASE("tiles: Cesium property texture retains the source image, channels and schema") {
+  x3d::runtime::importer::ImportOptions opts;
+  opts.textures=false;
+  const auto path=fs::path(X3D_TILES_FIXTURES)/"SimplePropertyTexture.gltf";
+  auto model=x3d::runtime::importer::importFile(path.string(),opts);
+  auto binding=member<xn::MetadataSet>(model.scene.meshes.at(0).featureMetadata,"propertyTexture_0");
+  CHECK(binding->getReference()=="buildingComponents");
+  const auto asset=detail::readJson(file(path),{});
+  const auto image=asset->member("images")->at(1).member("uri")->str();
+  unsigned channel=0;
+  for (auto name:{"insideTemperature","outsideTemperature","insulation"}) {
+    auto p=member<xn::MetadataSet>(binding,name);
+    CHECK(member<xn::MetadataString>(p,"imageUri")->getValue().at(0)==image);
+    CHECK(member<xn::MetadataInteger>(p,"channels")->getValue()==x3d::core::MFInt32{int(channel++)});
+    CHECK(member<xn::MetadataInteger>(p,"filter")->getValue()==x3d::core::MFInt32{9728,9728});
+    CHECK(member<xn::MetadataDouble>(p,"texCoords")->getValue().size()==8);
+    auto schema=member<xn::MetadataSet>(p,"schema");
+    CHECK(member<xn::MetadataString>(schema,"componentType")->getValue().at(0)=="UINT8");
+    if (channel==3) CHECK(member<xn::MetadataBoolean>(schema,"normalized")->getValue().at(0));
+  }
+}
+
 TEST_CASE("tiles: picked glTF vertex resolves a shared VEC3 property on its X3D Shape") {
   auto path=fs::path(X3D_TILES_FIXTURES)/"FeatureIdAttributeAndPropertyTable.gltf";
   x3d::runtime::importer::ImportOptions opts;
@@ -622,9 +723,27 @@ TEST_CASE("tiles: sparse and implicit IDs pick different rows on the same triang
   CHECK(table==member<xn::MetadataSet>(implicit,"propertyTable"));
   CHECK(member<xn::MetadataInteger>(featureProperties(*table,sparseIds->getValue()[1]),"reading")->getValue()[0]==30);
   CHECK(member<xn::MetadataInteger>(featureProperties(*table,vertexIds->getValue()[1]),"reading")->getValue()[0]==20);
+  auto attrs=member<xn::MetadataSet>(features,"propertyAttribute_0");
+  CHECK(attrs->getReference()=="Vertex");
+  CHECK(member<xn::MetadataInteger>(featureProperties(*attrs,0),"reading")->getValue().at(0)==0);
+  CHECK(member<xn::MetadataInteger>(featureProperties(*attrs,1),"reading")->getValue().at(0)==2);
+  CHECK(member<xn::MetadataInteger>(featureProperties(*attrs,2),"reading")->getValue().at(0)==100);
 }
 
 #ifdef X3D_TILES_SAMPLE_DIR
+TEST_CASE("tiles: Cesium point cloud exposes intensity and classification by vertex") {
+  auto path=fs::path(X3D_TILES_SAMPLE_DIR)/"glTF/EXT_structural_metadata/PropertyAttributesPointCloud"/
+    "PropertyAttributesPointCloudHouse.gltf";
+  x3d::runtime::importer::ImportOptions opts;
+  opts.textures=false;
+  auto model=x3d::runtime::importer::importFile(path.string(),opts);
+  auto set=member<xn::MetadataSet>(model.scene.meshes.at(0).featureMetadata,"propertyAttribute_0");
+  REQUIRE(set->getValue().size()==22462);
+  auto row=featureProperties(*set,280);
+  CHECK(member<xn::MetadataDouble>(row,"intensity")->getValue().at(0)==doctest::Approx(0.25416669));
+  CHECK(member<xn::MetadataString>(row,"classification")->getValue().at(0)=="Buildings");
+}
+
 TEST_CASE("tiles: Cesium property arrays, enums, shared feature sets and texture IDs") {
   auto load=[](std::string name) {
     auto path=fs::path(X3D_TILES_SAMPLE_DIR)/"glTF/EXT_structural_metadata"/name/(name+".gltf");
