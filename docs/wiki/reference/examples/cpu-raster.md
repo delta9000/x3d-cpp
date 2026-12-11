@@ -2,12 +2,13 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-10
+updated: 2026-12-11
 related:
   - index.md
   - ../subsystems/layering.md
   - ../spec-models.md
   - ../../explanation/decisions/0027-reference-lighting-evaluator.md
+  - ../../explanation/decisions/0113-reference-shadow-maps.md
 ---
 
 # Headless CPU rasterizer
@@ -39,13 +40,21 @@ it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 
 | Checked per pixel | Not checked against an equation |
 |---|---|
-| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | PhysicalMaterial, shadows, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, splats, particles, text, layers |
+| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | PhysicalMaterial, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, splats, particles, text, layers |
+| `ShadowedFace` checks a clear and a blocked path for directional, point and spot lights, full and partial `shadowIntensity`, `castShadow`, scope, BLEND, MASK and a receiver outside the shadow frustum (§12.3.5, §12.4.2, §17.2.1.2, §17.2.2.8, §17.3.1) | Shadow edges, bias and cube-face ties follow [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) |
 | A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | ImageTexture decoding, mipmap filters, anisotropy, MultiTexture, texture mappings, coordinate generators, normal textures, 3D and cube map textures |
 | Layout rectangles: `LayoutLayer` and nested `LayoutGroup` placement, alignment, offsets, `FRACTION`/`PIXEL`/`WORLD` units, `scaleMode` (`NONE`/`FRACTION`/`PIXEL`/`STRETCH`), `ScreenGroup`, `LayoutLayer` clipping and `LayerSet.order` (§35.4.2, §36.4.1–§36.4.3, §36.4.5) | `ScreenFontStyle`, `LayoutGroup.viewport`, `ImageTexture`, `Text` |
 
 Conventions the standard leaves to the renderer, fixed by ADR-0027: Material
 and UnlitMaterial colours are written without a transfer function, a component
 above 1 is written as 1, and 0 to the power 0 in the specular term is 1.
+
+In one `ShadowedFace` case the white receiver lies at z = 0 and the light
+is at (3, 0, 4) with colour (1, 0.5, 0.25). Pixel (31, 31) sees the origin,
+where N·L = 4/5. A box at (1.5, 0, 2) blocks that path. The pixel is black
+at full shadow intensity and (0.4, 0.2, 0.1) at half intensity. With the
+shadow near plane beyond the receiver it is (0.8, 0.4, 0.2). Pixel (43, 31)
+sees the point directly below the light and receives (1, 0.5, 0.25).
 
 ## What it covers
 
@@ -70,6 +79,7 @@ above 1 is written as 1, and 0 to the power 0 in the specular term is 1.
 | Particle systems (§40) | Each ParticleSystem expanded every frame by `SceneExtractor::particleMesh` with the camera's right and up axes (SPRITE faces the viewer); blended particle systems sort by their local origin (see [Particle systems](../subsystems/particles.md)) |
 | Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel through the SDK's reference evaluator (`traceVolume`), each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
 | `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
+| Shadows | DirectionalLight, PointLight and SpotLight with `shadows TRUE` use [single-sample depth maps](../../explanation/decisions/0113-reference-shadow-maps.md) at both sample counts. In-scope opaque and alpha-tested triangles with `castShadow TRUE` cast. Lit surfaces receive even when blended or when `castShadow` is FALSE. A blocked light contributes `1 − shadowIntensity` of its usual amount. The headlight and EnvironmentLight cast no shadows. Texture projectors use a separate ray test. |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, each applied only to the placements in its scope (§17.2.1.2, `lightApplies`), plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
 
 ## Build & run
@@ -206,6 +216,7 @@ cpuraster/glsl.hpp            GLSL-emulation vec/mat/builtins/sampler
 cpuraster/Framebuffer.hpp     RGBA8 + depth per sample, resolve, PNG/PPM writer
 cpuraster/Texture.hpp         CPU sampler2D and 3D-texture sampling (§18.4.9 wrap/filter, sRGB-on-sample)
 cpuraster/Rasterizer.hpp      2x2-quad scan-convert, clip, z-buffer, cull
+cpuraster/ShadowMap.hpp       light projections, cube-face selection and depth comparison
 cpuraster/MaterialShader.hpp  Phong/PBR/Unlit CPU ports
 cpuraster/GlslInterpreter.hpp GLSL-subset interpreter (author ComposedShader)
 cpuraster/BuiltinFont.hpp     glyph atlas + FontMetrics so Text renders as letters

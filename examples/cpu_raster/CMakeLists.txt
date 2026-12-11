@@ -53,6 +53,7 @@ set(CPURASTER_TESTS
     interchange_test
     linepoint_style_test
     positional_light_test
+    shadow_map_test
     light_ambient_test
     tier1_features_test
     skybox_test
