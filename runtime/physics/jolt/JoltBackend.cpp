@@ -465,7 +465,7 @@ constexpr std::size_t kMaxShapePoints = 1u << 20;
 // can name the Compound part it touched.
 ShapeRefC buildShape(const ShapeDesc &shape, bool fixed, std::uint32_t part) {
   ShapeRefC out;
-  auto take = [&out](ShapeSettings::ShapeResult res) {
+  auto take = [&out](const ShapeSettings::ShapeResult &res) {
     if (!res.HasError()) out = res.Get();
   };
   switch (shape.kind) {

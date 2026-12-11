@@ -141,7 +141,7 @@ TEST_CASE("each joint type asks the backend for its constraint") {
   dah->setMaxTorque2(10.0f);
   dah->setSuspensionForce(200.0f);
   auto motor = std::make_shared<MotorJoint>();
-  for (auto j : std::vector<std::shared_ptr<X3DRigidJointNode>>{ball, uni, dah, motor}) {
+  for (const auto &j : std::vector<std::shared_ptr<X3DRigidJointNode>>{ball, uni, dah, motor}) {
     j->setBody1(r.b1);
     j->setBody2(r.b2);
   }
@@ -405,7 +405,7 @@ TEST_CASE("the collection's constantForceMix and errorCorrection reach every joi
   auto slider = std::make_shared<SliderJoint>();
   auto dah = std::make_shared<DoubleAxisHingeJoint>();
   dah->setStop1ConstantForceMix(0.003f);
-  for (auto j : std::vector<std::shared_ptr<X3DRigidJointNode>>{hinge, slider, dah}) {
+  for (const auto &j : std::vector<std::shared_ptr<X3DRigidJointNode>>{hinge, slider, dah}) {
     j->setBody1(r.b1);
     j->setBody2(r.b2);
   }
