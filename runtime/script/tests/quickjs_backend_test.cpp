@@ -171,3 +171,60 @@ TEST_CASE("quickjs backend: ES2015 Date subclassing") {
   backend.shutdown(h);
   fix.ctx.authorFields().erase(fix.script);
 }
+
+TEST_CASE("quickjs backend: MFVec3f preserves vector and array property semantics") {
+  Fixture fix;
+  QuickJsBackend backend;
+  fix.ctx.authorFields().addAuthorField(
+      fix.script, AuthorFieldDecl{"ok", X3DFieldType::SFBool,
+                                  AccessType::OutputOnly, {}});
+  const ScriptHandle h = loadSource(backend, fix, R"JS(
+    function check(v) {
+      var x = Object.getOwnPropertyDescriptor(v[0], 'x');
+      ok = Array.isArray(v) && v.length === 2 &&
+           v[0] instanceof SFVec3f && 1 / v[0][0] === -Infinity &&
+           x.enumerable && x.configurable && x.writable &&
+           Object.keys(v[0]).join(',') === 'x,y,z' &&
+           v[1].dot(new SFVec3f(1, 0, 0)) === 4;
+      v[1][0] = 91;
+    }
+
+    function install() {
+      ok = false;
+      Object.defineProperty(Array.prototype, '0', {
+        configurable: true,
+        set: function (first) {
+          delete Array.prototype[0];
+          Object.defineProperty(this, '0', {
+            value: first, configurable: true, enumerable: true, writable: true
+          });
+          Object.defineProperty(Object.prototype, 'x', {
+            configurable: true,
+            set: function (x) {
+              Object.defineProperty(this, 'x', {value: x + 10});
+            }
+          });
+        }
+      });
+    }
+
+    function inherited(v) {
+      delete Object.prototype.x;
+      ok = v.length === 2 && 1 / v[0].x === -Infinity && v[1].x === 14 &&
+           v[1] instanceof SFVec3f && v[1].y === 5 && v[1].z === 6;
+    }
+  )JS");
+  REQUIRE(h != kInvalidScriptHandle);
+  backend.initialize(h);
+  const std::any vectors = MFVec3f{{-0.0f, 2, 3}, {4, 5, 6}};
+  backend.invoke(h, "check", vectors, X3DFieldType::MFVec3f, 1.0);
+  fix.ctx.process();
+  CHECK(std::any_cast<bool>(fix.ctx.authorFields().getValue(fix.script, "ok")));
+
+  backend.invoke(h, "install", std::any(true), X3DFieldType::SFBool, 2.0);
+  fix.ctx.process();
+  backend.invoke(h, "inherited", vectors, X3DFieldType::MFVec3f, 3.0);
+  fix.ctx.process();
+  CHECK(std::any_cast<bool>(fix.ctx.authorFields().getValue(fix.script, "ok")));
+  backend.shutdown(h);
+}
