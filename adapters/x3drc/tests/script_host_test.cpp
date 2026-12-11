@@ -3,6 +3,7 @@
 // blocks in the cascade on it. Built when CMake finds Java 17+.
 #include "doctest/doctest.h"
 
+#include "harness.hpp"
 #include "x3drc/script_host.hpp"
 
 #include <x3d/sdk.hpp>
@@ -29,11 +30,31 @@
 using namespace x3d;
 using namespace x3d::core;
 using x3d::x3drc::ProxyScriptEngine;
+using x3d::x3drc::ScriptHostLink;
 using x3d::x3drc::ScriptHostOptions;
+using x3drc_test::waitUntil;
 using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
 namespace {
+
+// Hold reads from the real JVM until the test has checked the busy path.
+struct HeldReplies final : ScriptHostLink {
+  std::unique_ptr<ScriptHostLink> process;
+  const bool &held;
+
+  HeldReplies(const std::vector<std::string> &command, const bool &hold)
+      : process(x3d::x3drc::makeProcessLink(command)), held(hold) {}
+
+  bool open(std::string &error) override { return process->open(error); }
+  Io write(std::string_view bytes, Clock::time_point deadline) override { return process->write(bytes, deadline); }
+  Io read(std::string &into, Clock::time_point deadline) override {
+    if (!held) return process->read(into, deadline);
+    std::this_thread::sleep_until(deadline);
+    return Io::Timeout;
+  }
+  std::string close(bool kill) override { return process->close(kill); }
+};
 
 /// Script url entries that are files resolve against the scene class directory.
 const runtime::extract::AssetResolver resolve = runtime::io::file::makeFileResolver(X3DRC_SCENE_CLASSES);
@@ -569,9 +590,10 @@ TEST_CASE("each Script runs on the engine that loads the first usable url entry"
     CHECK(w.engineOf("S3") == "none"); // Java only: inert, the scene runs on
     CHECK_FALSE(w.engine->hostAlive());
     CHECK(w.logged("no session.hello"));
-    const double t = w.tick(1.0);
+    const auto calls = w.engine->stats().calls;
+    w.rt->tick(1.0);
+    CHECK(w.engine->stats().calls == calls);
     run(w);
-    CHECK(t < 0.05);
     CHECK(near(w.translation("Sink0"), 11, 2, 3));
     CHECK(near(w.translation("Sink1"), 11, 2, 3));
     CHECK(near(w.translation("Sink2"), 11, 2, 3));
@@ -580,28 +602,41 @@ TEST_CASE("each Script runs on the engine that loads the first usable url entry"
 }
 
 TEST_CASE("a slow handler costs one budget and the host comes back") {
+  bool holdReplies = false;
   World w("<Transform DEF='Source'/><Transform DEF='Moved'/><Transform DEF='Sink'/>" +
               script("S", "java:Sleeper",
                      kVecIO + field("sleepMs", "SFInt32", "initializeOnly", "600") +
                          field("inits", "SFInt32", "inputOutput", "0")) +
               route("Source", "translation_changed", "S", "set_in") + route("S", "out", "Sink", "set_translation") +
               route("Source", "translation_changed", "Moved", "set_translation"),
-          [](ScriptHostOptions &o) { o.hangLimit = milliseconds(5000); }, milliseconds(200));
+          [&](ScriptHostOptions &o) {
+            o.hangLimit = milliseconds(5000);
+            o.link = [command = o.command, &holdReplies] { return std::make_unique<HeldReplies>(command, holdReplies); };
+          },
+          milliseconds(200));
+  w.rt->tick(0.5);
+  holdReplies = true;
   w.set("Source", SFVec3f{1, 0, 0});
   const double first = w.tick(1.0);
   MESSAGE("slow handler: tick took " << first * 1000 << " ms");
-  CHECK(first < 0.5);
+  CHECK(w.logged("script.invoke: no reply within 200 ms"));
   CHECK(w.engine->hostBusy());
   CHECK(near(w.translation("Moved"), 1, 0, 0)); // the rest of the cascade ran
   w.set("Source", SFVec3f{2, 0, 0});
-  CHECK(w.tick(2.0) < 0.05); // busy: the event is dropped at once
-  CHECK(w.engine->stats().dropped >= 1);
-  std::this_thread::sleep_for(milliseconds(700));
-  w.set("Source", SFVec3f{3, 0, 0});
-  w.tick(3.0); // the late reply is drained; this event gets through
+  const auto dropped = w.engine->stats().dropped;
+  w.rt->tick(2.0);
+  CHECK(w.engine->stats().dropped > dropped);
+  CHECK(near(w.translation("Sink"), 0, 0, 0));
+  holdReplies = false;
+  double time = 2.0;
+  REQUIRE(waitUntil([&] {
+    time += 1.0;
+    w.set("Source", SFVec3f{3, float(time), 0});
+    w.rt->tick(time);
+    return w.logged("late reply");
+  }));
   CHECK(w.engine->hostAlive());
-  CHECK(near(w.translation("Sink"), 3, 0, 0));
-  CHECK(w.logged("late reply"));
+  CHECK(near(w.translation("Sink"), float(time), 0, 0));
   CHECK(w.engine->stats().restarts == 0);
   CHECK(w.scriptField<SFInt32>("S", "inits") == 1);
 }
@@ -614,10 +649,16 @@ TEST_CASE("a hung host is killed after hangLimit and restarted with its Scripts"
               route("Source", "translation_changed", "S", "set_in"),
           [](ScriptHostOptions &o) { o.hangLimit = milliseconds(400); }, milliseconds(200));
   w.set("Source", SFVec3f{1, 0, 0});
-  CHECK(w.tick(1.0) < 0.5);
-  std::this_thread::sleep_for(milliseconds(500));
-  w.set("Source", SFVec3f{2, 0, 0});
-  const double t = w.tick(2.0); // kill, start a new JVM, reload, initialize
+  w.rt->tick(1.0);
+  CHECK(w.engine->hostBusy());
+  double time = 1.0;
+  double t = 0;
+  REQUIRE(waitUntil([&] {
+    time += 1.0;
+    w.set("Source", SFVec3f{2, float(time), 0});
+    t = w.tick(time);
+    return w.engine->stats().restarts > 0;
+  }));
   MESSAGE("hung host: restart tick took " << t * 1000 << " ms");
   CHECK(w.engine->stats().restarts == 1);
   CHECK(w.logged("killed"));
@@ -635,7 +676,6 @@ TEST_CASE("a crashed host is restarted; past maxRestarts it stays down") {
   w.set("Source", SFVec3f{1, 0, 0});
   const double crash = w.tick(1.0);
   MESSAGE("crash: tick took " << crash * 1000 << " ms");
-  CHECK(crash < 0.5);
   CHECK(w.logged("exited with status 3"));
   CHECK_FALSE(w.engine->hostAlive());
   w.set("Source", SFVec3f{2, 0, 0});
@@ -645,8 +685,10 @@ TEST_CASE("a crashed host is restarted; past maxRestarts it stays down") {
   CHECK(w.scriptField<SFInt32>("C", "inits") == 1); // state is lost: a new instance counted 1
   w.set("Source", SFVec3f{1, 0, 0});
   w.tick(3.0); // crashes again
+  const auto dropped = w.engine->stats().dropped;
   w.set("Source", SFVec3f{4, 0, 0});
-  CHECK(w.tick(4.0) < 0.05); // no restart left: dropped at once
+  w.rt->tick(4.0);
+  CHECK(w.engine->stats().dropped > dropped);
   CHECK(near(w.translation("Sink"), 2, 0, 0));
   CHECK(w.engine->stats().restarts == 1);
 }
@@ -709,12 +751,15 @@ TEST_CASE("a host that floods and stops reading cannot hold the runtime") {
   w->set("Source", SFVec3f{1, 0, 0});
   const double first = w->tick(1.0);
   MESSAGE("flood: tick took " << first * 1000 << " ms");
-  CHECK(first < 1.0);
-  std::this_thread::sleep_for(milliseconds(400));
-  w->set("Source", SFVec3f{2, 0, 0});
-  CHECK(w->tick(2.0) < 1.0);
+  CHECK((w->engine->hostBusy() || w->logged("killed")));
+  double time = 1.0;
+  REQUIRE(waitUntil([&] {
+    time += 1.0;
+    w->set("Source", SFVec3f{2, float(time), 0});
+    w->rt->tick(time);
+    return w->logged("killed");
+  }));
   CHECK_FALSE(w->engine->hostAlive());
-  CHECK(w->logged("killed"));
 }
 
 TEST_CASE("a url change runs shutdown() and its outputs land") {

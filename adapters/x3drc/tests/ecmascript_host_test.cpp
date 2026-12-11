@@ -15,7 +15,6 @@
 using namespace script_backend_tests;
 using x3d::x3drc::ProxyScriptEngine;
 using x3d::x3drc::ScriptHostOptions;
-using Clock = std::chrono::steady_clock;
 
 namespace {
 
@@ -84,10 +83,9 @@ TEST_CASE("node ecmascript host: a runaway handler is killed at the budget") {
   other.functionReturned();
   CHECK(std::any_cast<int>(other.ctx.authorFields().getValue(other.script, "n")) == 101);
 
-  const auto t0 = Clock::now();
   fix.ctx.tick(1.0);
   engine.invoke(h, "spin", std::any(1.0), X3DFieldType::SFTime, 1.0);
-  CHECK(Clock::now() - t0 < std::chrono::seconds(3));
+  CHECK(engine.lastError().find("no reply within 300 ms; host killed") != std::string::npos);
   // Same timestamp: the host is down and the event is dropped.
   engine.invoke(h, "bump", std::any(1.0), X3DFieldType::SFTime, 1.0);
   fix.functionReturned();
