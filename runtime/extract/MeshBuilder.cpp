@@ -1196,7 +1196,7 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
         face[t] = static_cast<std::uint32_t>(2 * q + (second && !planar ? 1 : 0));
       } else {
         // Every triangle of one cap is one face.
-        const std::size_t base = static_cast<std::size_t>(2 * (ns - 1) * (nc - 1));
+        const std::size_t base = 2 * static_cast<std::size_t>(ns - 1) * static_cast<std::size_t>(nc - 1);
         face[t] = static_cast<std::uint32_t>(
             c < firstCorner ? base + t : base + n / 3 + (c < endCapStart ? 0 : 1));
       }

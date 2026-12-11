@@ -220,6 +220,7 @@ TEST_CASE("delta contract: shared group topology preserves every placement") {
   REQUIRE(d.removed.size() == 2);
   REQUIRE(d.added.size() == 4);
   std::vector<float> positions;
+  positions.reserve(d.added.size());
   for (auto id : d.added) positions.push_back(ex.item(id).worldTransform.m[12]);
   std::sort(positions.begin(), positions.end());
   CHECK((positions == std::vector<float>{-10,-10,10,10}));
@@ -572,7 +573,7 @@ std::unique_ptr<RuntimeSession> sessionOf(const std::string &body) {
       x3d::codec::Encoding::XML));
 }
 X3DNode *defOf(RuntimeSession &s, const char *name) { return s.scene().resolve(name).get(); }
-template <class T> void write(RuntimeSession &s, const char *def, const char *field, T value) {
+template <class T> void write(RuntimeSession &s, const char *def, const char *field, const T &value) {
   REQUIRE(s.context().writeField(defOf(s, def), field, std::any(value)) == FieldWriteResult::Ok);
 }
 void writeChildren(RuntimeSession &s, const char *def, const std::string &body) {

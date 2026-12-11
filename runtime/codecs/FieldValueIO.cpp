@@ -887,6 +887,7 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   case X3DFieldType::MFBool: {
     auto t = tokenize(s);
     std::vector<bool> vec;
+    vec.reserve(t.size());
     for (auto &x : t)
       vec.push_back(x == "true" || x == "TRUE" || x == "1");
     return std::any(vec);
@@ -894,6 +895,7 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   case X3DFieldType::MFInt32: {
     auto t = tokenize(s);
     std::vector<int> vec;
+    vec.reserve(t.size());
     for (auto &x : t)
       vec.push_back(parseInt(x));
     return std::any(vec);
@@ -901,6 +903,7 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   case X3DFieldType::MFFloat: {
     auto t = tokenize(s);
     std::vector<float> vec;
+    vec.reserve(t.size());
     for (auto &x : t)
       vec.push_back(parseFloat(x));
     return std::any(vec);
@@ -909,6 +912,7 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   case X3DFieldType::MFTime: {
     auto t = tokenize(s);
     std::vector<double> vec;
+    vec.reserve(t.size());
     for (auto &x : t)
       vec.push_back(parseDouble(x));
     return std::any(vec);

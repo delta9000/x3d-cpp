@@ -14,9 +14,9 @@ using namespace x3d::runtime::extract;
 
 namespace {
 using Node = std::shared_ptr<X3DNode>;
-void setInitial(const Node &node, const char *name, std::any value) {
+void setInitial(const Node &node, const char *name, const std::any &value) {
   for (const auto &field : node->fields())
-    if (field.x3dName == name) { field.set(*node, std::move(value)); return; }
+    if (field.x3dName == name) { field.set(*node, value); return; }
   FAIL("fixture field missing");
 }
 Node makeShape(const char *type) {

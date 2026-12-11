@@ -11,14 +11,107 @@
 #include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
 #include "RecursionLimits.hpp"
+#include "ResourceBudget.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
+#include <array>
 #include <charconv>
+#include <limits>
 #include <optional>
 
 namespace x3d::codec {
 namespace {
 enum class HeaderStatement { Profile, Component, Unit, Meta };
+
+std::size_t fieldElementLimit() {
+  const auto *meter = parse_meter::active();
+  return meter ? meter->limits.maxFieldElements
+               : std::numeric_limits<std::size_t>::max();
+}
+
+// Try direct conversion against a copy of the cursor. On failure the shared
+// decoder sees the entire value, including tokens needed for diagnostics.
+bool applyDecimalIntegerList(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field) {
+  // PixelTexture3D.image has a separate packed-texel decoder.
+  if (field.x3dName == "image" || !tok.peek().isPunct('[')) return false;
+
+  VrmlTokenizer input = tok;
+  input.next();
+  MFInt32 values;
+  const auto limit = fieldElementLimit();
+  while (!input.peek().isPunct(']')) {
+    const auto &token = input.peek();
+    if (token.kind != VrmlToken::Kind::Number) return false;
+    const char *end = token.text.data() + token.text.size();
+    int value = 0;
+    const auto result = std::from_chars(token.text.data(), end, value);
+    if (result.ec != std::errc{} || result.ptr != end) return false;
+    if (values.size() == limit) parse_meter::checkFieldElements(values.size() + 1);
+    values.push_back(value);
+    input.next();
+  }
+  input.next();
+  field.set(node, std::any(std::move(values)));
+  tok = std::move(input);
+  return true;
+}
+
+bool readFloatTriple(VrmlTokenizer &input, std::array<float, 3> &values) {
+  constexpr float max = std::numeric_limits<float>::max();
+  for (float &value : values) {
+    const auto &token = input.peek();
+    if (token.kind != VrmlToken::Kind::Number) return false;
+    const char *end = token.text.data() + token.text.size();
+    const auto result = std::from_chars(token.text.data(), end, value);
+    // A spelling that rounds to +/-max can still be outside float range
+    // when checked as a double. Leave those boundary cases to the codec.
+    if (result.ec != std::errc{} || result.ptr != end ||
+        !(value > -max && value < max))
+      return false;
+    input.next();
+  }
+  return true;
+}
+
+template <typename Triple>
+bool applyFloatTriples(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field,
+                       bool multiple) {
+  if (multiple && !tok.peek().isPunct('[')) return false;
+
+  VrmlTokenizer input = tok;
+  std::array<float, 3> v{};
+  if (multiple) {
+    input.next();
+    std::vector<Triple> values;
+    const auto limit = fieldElementLimit() / v.size();
+    while (!input.peek().isPunct(']')) {
+      if (!readFloatTriple(input, v)) return false;
+      if (values.size() == limit) parse_meter::checkFieldElements((values.size() + 1) * v.size());
+      values.push_back({v[0], v[1], v[2]});
+    }
+    input.next();
+    field.set(node, std::any(std::move(values)));
+  } else {
+    if (!readFloatTriple(input, v)) return false;
+    parse_meter::checkFieldElements(v.size());
+    field.set(node, std::any(Triple{v[0], v[1], v[2]}));
+  }
+  tok = std::move(input);
+  return true;
+}
+
+bool applyNumericField(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field) {
+  if (!field.isWritable()) return false;
+  using T = X3DFieldType;
+  switch (field.type) {
+  case T::MFInt32: return applyDecimalIntegerList(tok, node, field);
+  case T::SFVec3f: return applyFloatTriples<SFVec3f>(tok, node, field, false);
+  case T::MFVec3f: return applyFloatTriples<SFVec3f>(tok, node, field, true);
+  case T::SFColor: return applyFloatTriples<SFColor>(tok, node, field, false);
+  case T::MFColor: return applyFloatTriples<SFColor>(tok, node, field, true);
+  default: return false;
+  }
+}
 
 std::optional<HeaderStatement> headerStatement(const VrmlToken &token) {
   if (token.isWord("PROFILE")) return HeaderStatement::Profile;
@@ -715,10 +808,9 @@ void ClassicVrmlReader::parseNodeBody(
         scene.authoredScalarFields.record(nodeShared, f->x3dName);
       continue;
     }
-    // Value field: gather the value tokens, hand the wire string to
-    // parseValue + set (read-only fields skipped by applyField).
-    std::string wire = build::collectFieldValue(tok, f->type);
-    if (build::applyField(node, canonicalName, wire) && nodeShared)
+    const bool applied = applyNumericField(tok, node, *f) ||
+        build::applyField(node, canonicalName, build::collectFieldValue(tok, f->type));
+    if (applied && nodeShared)
       scene.authoredScalarFields.record(nodeShared, f->x3dName);
   }
 }

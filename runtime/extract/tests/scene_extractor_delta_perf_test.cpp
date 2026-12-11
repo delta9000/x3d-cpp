@@ -53,6 +53,7 @@ TEST_CASE("delta memoizes shared ancestor transforms (no per-item recompute)") {
   const int M = 16;  // render items all sharing the full T0..T5 prefix
 
   std::vector<std::shared_ptr<X3DNode>> chain;
+  chain.reserve(D);
   for (int i = 0; i < D; ++i) chain.push_back(createX3DNode("Transform"));
   for (int i = 0; i + 1 < D; ++i) addChild(chain[i], chain[i + 1]);
   for (int i = 0; i < M; ++i) addChild(chain[D - 1], makeTriShape());

@@ -101,12 +101,14 @@ std::string colorJson(const SFColor &c) {
 
 std::string anglesJson(const std::vector<float> &angles) {
   std::vector<std::string> parts;
+  parts.reserve(angles.size());
   for (float angle : angles) parts.push_back(num(angle));
   return "[" + join(parts) + "]";
 }
 
 std::string colorsJson(const std::vector<SFColor> &colors) {
   std::vector<std::string> parts;
+  parts.reserve(colors.size());
   for (const SFColor &color : colors) parts.push_back(colorJson(color));
   return "[" + join(parts) + "]";
 }
@@ -613,6 +615,7 @@ bool morphTargets(const std::shared_ptr<X3DNode> &geometry,
            mesh.positions.size() != morph.targets.front().positions.size()))
         return false;
       std::vector<GltfTextureFieldValue> fields;
+      fields.reserve(textures.size());
       for (const TextureSource &t : textures)
         fields.push_back({t.node, t.field, t.at(f, right)});
       morph.targets.push_back(std::move(mesh));
@@ -706,6 +709,7 @@ std::string matrixJson(const Mat4 &m) {
   written.m[3] = written.m[7] = written.m[11] = 0.0f;
   written.m[15] = 1.0f;
   std::vector<std::string> cells;
+  cells.reserve(written.m.size());
   for (float v : written.m) cells.push_back(num(v));
   return "\"matrix\":[" + join(cells) + "]";
 }
@@ -1081,6 +1085,7 @@ public:
       if (!sm.targets.empty()) {
         targets = ",\"targets\":[" + join(sm.targets) + "]";
         std::vector<std::string> w;
+        w.reserve(b.displacers.size());
         for (const hanim::JointDisplacer &d : b.displacers)
           w.push_back(num(geombounds::getField<float>(*d.node, "weight", 0.0f)));
         weights = ",\"weights\":[" + join(w) + "]";
@@ -1421,6 +1426,7 @@ public:
       std::string json = n.body;
       if (!n.children.empty()) {
         std::vector<std::string> kids;
+        kids.reserve(n.children.size());
         for (int c : n.children) kids.push_back(std::to_string(c));
         json += ",\"children\":[" + join(kids) + "]";
       }
@@ -1444,6 +1450,7 @@ public:
       top.push_back("\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[" +
                     join(lights_) + "]}}");
     std::vector<std::string> roots;
+    roots.reserve(roots_.size());
     for (int r : roots_) roots.push_back(std::to_string(r));
     top.push_back("\"scene\":0");
     std::vector<std::string> scene;
@@ -2319,6 +2326,7 @@ private:
       for (const auto &bound_ : displacerWeights) { const auto &binding = std::get<0>(bound_); const auto &list = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
         const std::size_t n = binding->displacers.size();
         std::vector<float> rest;
+        rest.reserve(n);
         for (const hanim::JointDisplacer &d : binding->displacers)
           rest.push_back(geombounds::getField<float>(*d.node, "weight", 0.0f));
         std::vector<const GltfAnimationChannel *> in;
@@ -3198,6 +3206,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
           jumps.insert(src.samples.fractions[i]);
       }
     std::vector<float> rest;
+    rest.reserve(displacers.size());
     for (const X3DNode *d : displacers)
       rest.push_back(geombounds::getField<float>(*d, "weight", 0.0f));
     auto weightsAt = [&](float f, bool right) {

@@ -18,15 +18,15 @@ using namespace x3d::runtime::extract;
 
 namespace {
 using Node = std::shared_ptr<X3DNode>;
-void set(const Node &node, const char *name, std::any value) {
+void set(const Node &node, const char *name, const std::any &value) {
   for (const auto &field : node->fields())
     if (field.x3dName == name && field.set) {
-      field.set(*node, std::move(value));
+      field.set(*node, value);
       return;
     }
   FAIL("missing initialization field");
 }
-Node shape(Node geometry = createX3DNode("Box")) {
+Node shape(const Node &geometry = createX3DNode("Box")) {
   auto node = createX3DNode("Shape");
   set(node, "geometry", geometry);
   return node;
@@ -306,7 +306,7 @@ TEST_CASE("visibility hint delta: initial empty and dormant placements publish c
 
 TEST_CASE("visibility hint delta: packed geometry uses the same origin rule without repeated replacements") {
   MeshBuildOptions options;
-  options.externalGeometryResolver = [](const X3DNode *, AssetResolver) {
+  options.externalGeometryResolver = [](const X3DNode *, const AssetResolver &) {
     PackedMesh mesh;
     VertexBufferView positions;
     positions.component_type = ComponentType::Float;

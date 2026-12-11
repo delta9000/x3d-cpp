@@ -21,6 +21,7 @@ TEST_CASE("Mesh diagnostics: independent geometries share a race-free counter") 
   std::barrier phase(static_cast<std::ptrdiff_t>(owners + 1));
   std::array<bool, owners> correct{};
   std::vector<std::thread> threads;
+  threads.reserve(owners);
   for (std::size_t owner = 0; owner < owners; ++owner) {
     threads.emplace_back([&, owner] {
       x3d::nodes::Box box;

@@ -101,8 +101,8 @@ struct TexturePixelResult {
     // Zero-copy overload: re-publish an already-shared surface (the memo path, and
     // any backend holding its own decoded-texture cache).
     static TexturePixelResult makeReady(TexturePixelsRef p) {
-        return {TextureResolveStatus::Ready,
-                p ? std::move(p) : emptyTexturePixelsRef()};
+        if (!p) return {TextureResolveStatus::Ready, emptyTexturePixelsRef()};
+        return {TextureResolveStatus::Ready, std::move(p)};
     }
     static TexturePixelResult makePending() {
         return {TextureResolveStatus::Pending, emptyTexturePixelsRef()};
