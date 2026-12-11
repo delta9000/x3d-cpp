@@ -20,10 +20,12 @@
 #include "XmlLite.hpp"
 #include "parse/NodeBuilder.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include "CoreTypes.hpp"
 
 namespace x3d::codec {
@@ -53,7 +55,7 @@ public:
     }
 
     // Accept either <X3D> root or a bare <Scene> root.
-    const xml::Element *x3d = root.get();
+    xml::Element *x3d = root.get();
     if (x3d->name == "X3D") {
       if (const std::string *p = x3d->attr("profile"))
         doc.setProfileToken(*p);
@@ -152,8 +154,10 @@ private:
     }
   }
 
-  void readScene(const xml::Element &scene, runtime::Scene &out) {
-    for (const auto &c : scene.children) {
+  void readScene(xml::Element &scene, runtime::Scene &out) {
+    for (auto &entry : scene.children) {
+      // Discard this XML subtree once its graph nodes have been constructed.
+      auto c = std::move(entry);
       if (readNestedStatement(*c, out, nullptr))
         continue;
       if (c->name == "ProtoDeclare") {
@@ -214,8 +218,7 @@ private:
         continue; // structural, consumed by the parent
       if (key == "USE")
         continue; // handled above
-      std::string fieldName(canonicalInputFieldName(el.name, key));
-      const FieldInfo *f = findField(table, fieldName);
+      const auto *f = build::findField(table, canonicalInputFieldName(el.name, key));
       if (!f) {
         // Namespaced attributes (xmlns:*, xsd:*) are XML, not fields.
         if (key.find(':') == std::string::npos)
@@ -224,7 +227,7 @@ private:
                                          " discarded"});
         continue;
       }
-      if (build::applyField(*node, f->x3dName, val))
+      if (build::applyField(*node, *f, val))
         scene.authoredScalarFields.record(node, f->x3dName);
     }
 
@@ -246,30 +249,20 @@ private:
     if (currentProtoBody)
       collectIsConnections(el, node, *currentProtoBody);
 
-    // a <Script> carries author <field> declarations and an
-    // inline <![CDATA[...]]> source body. Author <field>s are not factory nodes,
-    // so they bypass the node-child loop below; capture them into the per-node
-    // DynamicFieldStore (so author-field ROUTEs and SAI get/set resolve via
-    // effectiveFields) and the CDATA body into Script.sourceCode. An inline
-    // ecmascript:/javascript:/vrmlscript: scheme in `url` (read above as an
-    // attribute) is left intact so ScriptSystem's url decode still applies.
-    if (auto *script = dynamic_cast<x3d::nodes::Script *>(node.get()))
-      captureScriptAuthorFields(el, node, *script, scene, currentProtoBody);
-
-    // ComposedShader: an X3DProgrammableShaderObject (ComposedShader,
-    // ProgramShader, …) carries author <field> uniform declarations just like
-    // Script — capture them into the DynamicFieldStore. Its GLSL lives in child
-    // ShaderPart nodes, whose inline <![CDATA[...]]> body (collected into
-    // Element.text by XmlLite) is the source. Previously the XML reader captured
-    // these only for Script, so ComposedShader reached the runtime sourceless.
-    else if (dynamic_cast<x3d::nodes::X3DProgrammableShaderObject *>(node.get()))
+    // Read author declarations before ordinary children: their node defaults
+    // participate in the enclosing DEF scope.
+    if (std::ranges::any_of(el.children, [](const auto &c) { return c->name == "field"; }) &&
+        (dynamic_cast<x3d::nodes::Script *>(node.get()) ||
+         dynamic_cast<x3d::nodes::X3DProgrammableShaderObject *>(node.get())))
       captureAuthorFieldDecls(el, node, scene, currentProtoBody);
-    if (auto *part = dynamic_cast<x3d::nodes::ShaderPart *>(node.get())) {
-      if (!el.text.empty())
+
+    // Script and shader source is the verbatim element text (including CDATA).
+    if (!el.text.empty()) {
+      if (auto *script = dynamic_cast<x3d::nodes::Script *>(node.get()))
+        script->setSourceCode(el.text);
+      else if (auto *part = dynamic_cast<x3d::nodes::ShaderPart *>(node.get()))
         part->setSourceCode(el.text);
-    } else if (auto *program = dynamic_cast<x3d::nodes::ShaderProgram *>(node.get())) {
-      // ProgramShader's ShaderProgram children carry the same CDATA body.
-      if (!el.text.empty())
+      else if (auto *program = dynamic_cast<x3d::nodes::ShaderProgram *>(node.get()))
         program->setSourceCode(el.text);
     }
 
@@ -332,19 +325,19 @@ private:
       // CHILD node's own default containerField (e.g. Contour2D ->
       // trimmingContour, Appearance -> appearance) so a no-containerField child
       // routes to its correct slot rather than the parent's first node field.
-      std::string slot =
-          childEl->attrOr("containerField", child->defaultContainerField());
+      const auto *container = childEl->attr("containerField");
+      std::string slot = container ? *container : child->defaultContainerField();
       // Metadata nodes default to "value", which names a slot only on a
       // MetadataSet; under any other parent the default is "metadata"
       // (containerFieldChoicesMetadata in the X3D schema).
-      if (!childEl->attr("containerField") && slot == "value" &&
-          !hasNodeSlot(table, slot))
+      if (!container && slot == "value" && !hasNodeSlot(table, slot))
         slot = "metadata";
       // An opaque unknown node goes into the named slot or `children` when
       // the parent has one. Otherwise it is parked in scene.opaqueChildren:
       // attachChild would fall back to the parent's first node field and
       // could displace a real child.
-      if (dynamic_cast<const runtime::UnknownNode *>(child.get()) &&
+      const auto *childNode = child.get();
+      if (typeid(*childNode) == typeid(runtime::UnknownNode) &&
           !hasNodeSlot(table, slot)) {
         scene.opaqueChildren[node.get()].push_back(child);
         continue;
@@ -476,20 +469,8 @@ private:
     }
     return node;
   }
-  // Script author-field capture.
-
-  /// Capture a <Script> element's author <field name accessType type value>
-  /// children into the per-node DynamicFieldStore, and its <![CDATA[...]]> body
-  /// (already collected into Element.text by XmlLite) into Script.sourceCode.
-  /// Each author decl flows through the neutral AuthorFieldDecl seam: the boxed
-  /// default goes into initialValue for initializeOnly/inputOutput (empty for
-  /// input/outputOnly, which carry no persistent value), mirroring the store's
-  /// own seeding contract. The CDATA body is set as sourceCode only when present
-  /// (an empty body leaves the slot untouched so a url-only Script is unchanged).
-  /// Capture an element's author <field name accessType type value> children
-  /// into the per-node DynamicFieldStore. Shared by every
-  /// X3DProgrammableShaderObject (Script, ComposedShader, ProgramShader, …) so
-  /// their author-declared uniforms/inputs resolve via effectiveFields.
+  /// Capture field declarations on a Script or programmable shader so its
+  /// author-defined fields resolve through effectiveFields.
   void captureAuthorFieldDecls(const xml::Element &el,
                                const std::shared_ptr<X3DNode> &node,
                                runtime::Scene &scene,
@@ -527,26 +508,6 @@ private:
     }
     if (!decls.empty())
       scene.authorFields->addAuthorFields(node, decls);
-  }
-
-  void captureScriptAuthorFields(const xml::Element &el,
-                                 const std::shared_ptr<X3DNode> &node,
-                                 x3d::nodes::Script &script, runtime::Scene &scene,
-                                 runtime::ProtoBody *currentProtoBody) {
-    captureAuthorFieldDecls(el, node, scene, currentProtoBody);
-
-    // CDATA body -> sourceCode, stored verbatim. The XML writer emits
-    // sourceCode inside <![CDATA[...]]> with the surrounding indentation outside
-    // the brackets (XmlWriter::render), the JSON codec is a faithful
-    // split/join, and the ClassicVRML decode keeps leading/trailing whitespace
-    // (genuine author bytes). Trimming here made the XML reader the lone lossy,
-    // asymmetric site, corrupting round-trips (Script.sourceCode mismatch in the
-    // cli-gate). ScriptSystem tolerates leading/trailing whitespace: scriptSource
-    // passes sourceCode to the backend as-is and leading/trailing whitespace is
-    // benign to ECMAScript, while inline-url scheme stripping happens on the url
-    // path (decodeInlineSource), not here. So store the bytes unmodified.
-    if (!el.text.empty())
-      script.setSourceCode(el.text);
   }
 
   // PROTO family capture (ProtoDeclare / ExternProtoDeclare / ProtoInstance).
@@ -800,15 +761,6 @@ private:
     auto node = std::make_shared<runtime::ProtoInstanceTemplate>(std::move(inst));
     if (!node->getDEF().empty()) scene.define(node->getDEF(), node);
     return node;
-  }
-
-  static const FieldInfo *findField(const FieldTable &table,
-                                    const std::string &name) {
-    for (const FieldInfo &f : table) {
-      if (f.x3dName == name)
-        return &f;
-    }
-    return nullptr;
   }
 };
 

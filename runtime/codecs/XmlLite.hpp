@@ -48,8 +48,8 @@ struct Element {
   std::string text; // concatenated character data directly inside this element
   std::size_t sourceOffset = 0; // opening tag offset for parsed elements
 
-  /// Look up an attribute by name; returns the value or `fallback` if absent.
-  const std::string *attr(const std::string &key) const {
+  /// Look up an attribute by name, returning null if absent.
+  const std::string *attr(std::string_view key) const {
     for (const auto &a : attributes) {
       if (a.first == key) {
         return &a.second;
@@ -58,12 +58,12 @@ struct Element {
     return nullptr;
   }
 
-  std::string attrOr(const std::string &key, const std::string &fallback) const {
+  std::string attrOr(std::string_view key, const std::string &fallback) const {
     const std::string *v = attr(key);
     return v ? *v : fallback;
   }
 
-  bool hasAttr(const std::string &key) const { return attr(key) != nullptr; }
+  bool hasAttr(std::string_view key) const { return attr(key) != nullptr; }
 
   void setAttr(const std::string &key, std::string value) {
     attributes.emplace_back(key, std::move(value));
@@ -170,7 +170,7 @@ inline std::string cdataEscape(const std::string &raw) {
 }
 
 /// Decode the predefined entities and numeric character references in `s`.
-inline std::string unescape(const std::string &s) {
+inline std::string unescape(std::string_view s) {
   std::string out;
   out.reserve(s.size());
   for (std::size_t i = 0; i < s.size();) {
@@ -188,7 +188,7 @@ inline std::string unescape(const std::string &s) {
       out += s[i++];
       continue;
     }
-    std::string ent = s.substr(i + 1, semi - i - 1);
+    const auto ent = s.substr(i + 1, semi - i - 1);
     if (ent == "amp") {
       out += '&';
     } else if (ent == "lt") {
@@ -330,7 +330,7 @@ private:
     pos_ = end + 3;
   }
 
-  std::string parseName() {
+  std::string_view parseName() {
     std::size_t start = pos_;
     while (pos_ < src_.size()) {
       char c = src_[pos_];
@@ -339,10 +339,32 @@ private:
       }
       ++pos_;
     }
-    std::string name = src_.substr(start, pos_ - start);
+    const std::string_view name(src_.data() + start, pos_ - start);
     if (!name.empty() && !isName(name))
-      throw std::runtime_error("XML: invalid name '" + name + "'");
+      throw std::runtime_error("XML: invalid name '" + std::string(name) + "'");
     return name;
+  }
+
+  // XML 1.0 2.11 and 3.3.3: normalize literal whitespace before decoding
+  // references. Ordinary numeric arrays and tokens need only the final copy.
+  static std::string attributeValue(std::string_view value) {
+    const auto special = [](char c) {
+      return c == '&' || c == '\t' || c == '\r' || c == '\n';
+    };
+    auto i = std::find_if(value.begin(), value.end(), special);
+    if (i == value.end()) return std::string(value);
+    std::string raw;
+    raw.reserve(value.size());
+    raw.append(value.begin(), i);
+    bool hasEntity = false;
+    for (; i != value.end(); ++i) {
+      const char c = *i;
+      if (c == '\r' && i + 1 != value.end() && i[1] == '\n') ++i;
+      hasEntity |= c == '&';
+      raw += isSpace(c) ? ' ' : c;
+    }
+    if (hasEntity) return unescape(raw);
+    return raw;
   }
 
   std::unique_ptr<Element> parseElement() {
@@ -375,11 +397,11 @@ private:
         break; // proceed to children/content
       }
       // Attribute name="value".
-      std::string key = parseName();
+      const auto key = parseName();
       skipSpace();
       if (pos_ >= src_.size() || src_[pos_] != '=') {
         throw std::runtime_error("XML: expected '=' after attribute name '" +
-                                 key + "'");
+                                 std::string(key) + "'");
       }
       ++pos_; // '='
       skipSpace();
@@ -388,10 +410,9 @@ private:
       }
       char quote = src_[pos_++];
       std::size_t vstart = pos_;
-      while (pos_ < src_.size() && src_[pos_] != quote) {
-        ++pos_;
-      }
-      if (pos_ >= src_.size()) {
+      pos_ = src_.find(quote, pos_);
+      if (pos_ == std::string::npos) {
+        pos_ = src_.size();
         throw std::runtime_error("XML: unterminated attribute value");
       }
       // Lenient recovery for an inner same-kind quote inside the value (e.g.
@@ -422,7 +443,7 @@ private:
               break;
             }
           if (close != std::string::npos) {
-            xmlLiteWarn("recovered attribute value for '" + key +
+            xmlLiteWarn("recovered attribute value for '" + std::string(key) +
                         "' containing an inner " +
                         (quote == '\'' ? std::string("apostrophe")
                                        : std::string("quote")) +
@@ -433,17 +454,9 @@ private:
           // the original (narrow) value, matching prior behavior.
         }
       }
-      std::string raw;
-      raw.reserve(pos_ - vstart);
-      // ISO/IEC 19776-1 4.3 uses XML 1.0: normalize literal whitespace
-      // before decoding references (XML 1.0 2.11 and 3.3.3).
-      for (std::size_t i = vstart; i < pos_; ++i) {
-        const char c = src_[i];
-        if (c == '\r' && i + 1 < pos_ && src_[i + 1] == '\n') ++i;
-        raw += isSpace(c) ? ' ' : c;
-      }
+      const std::string_view value(src_.data() + vstart, pos_ - vstart);
       ++pos_; // closing quote
-      el->attributes.emplace_back(key, unescape(raw));
+      el->attributes.emplace_back(key, attributeValue(value));
     }
 
     // Content: children + text until the matching end tag.
@@ -466,21 +479,21 @@ private:
           if (end == std::string::npos) {
             throw std::runtime_error("XML: unterminated CDATA");
           }
-          parent.text += src_.substr(pos_ + 9, end - (pos_ + 9));
+          parent.text.append(src_, pos_ + 9, end - (pos_ + 9));
           pos_ = end + 3;
           continue;
         }
         if (pos_ + 1 < src_.size() && src_[pos_ + 1] == '/') {
           // End tag.
           pos_ += 2;
-          std::string close = parseName();
+          const auto close = parseName();
           skipSpace();
           if (pos_ >= src_.size() || src_[pos_] != '>') {
-            throw std::runtime_error("XML: malformed end tag </" + close + ">");
+            throw std::runtime_error("XML: malformed end tag </" + std::string(close) + ">");
           }
           ++pos_;
           if (close != parent.name) {
-            throw std::runtime_error("XML: mismatched end tag </" + close +
+            throw std::runtime_error("XML: mismatched end tag </" + std::string(close) +
                                      "> for <" + parent.name + ">");
           }
           return;
@@ -501,7 +514,7 @@ private:
         while (pos_ < src_.size() && src_[pos_] != '<') {
           ++pos_;
         }
-        std::string chunk = src_.substr(start, pos_ - start);
+        const std::string_view chunk(src_.data() + start, pos_ - start);
         // Only keep non-whitespace text (X3D text content is rare).
         bool allSpace = true;
         for (char c : chunk) {
@@ -511,7 +524,10 @@ private:
           }
         }
         if (!allSpace) {
-          parent.text += unescape(chunk);
+          if (chunk.find('&') == std::string_view::npos)
+            parent.text += chunk;
+          else
+            parent.text += unescape(chunk);
         }
       }
     }
