@@ -247,3 +247,63 @@ TEST_CASE("material delta preserves dependency graph on scalar edits") {
   for (auto id : delta.updatedMaterial)
     CHECK(extractor.item(id).material.phong.diffuse == SFColor{0, 1, 0});
 }
+
+TEST_CASE("matrix deltas follow dirty order and keep hidden USE paths distinct") {
+  auto hidden = createX3DNode("Transform");
+  auto visible = createX3DNode("Transform");
+  auto shared = createX3DNode("Transform");
+  setF(hidden, "visible", false);
+  setF(hidden, "translation", SFVec3f{50, 0, 0});
+  setF(visible, "translation", SFVec3f{3, 0, 0});
+  addChild(shared, makeTriShape());
+  addChild(hidden, shared);
+  addChild(visible, shared);
+
+  Scene scene;
+  scene.rootNodes = {hidden, visible};
+  auto clock = createX3DNode("TimeSensor");
+  setF(clock, "loop", true);
+  scene.addRootNode(clock);
+  MFNode moving;
+  for (int i = 0; i < 12; ++i) {
+    auto frame = createX3DNode("Transform");
+    addChild(frame, makeTriShape());
+    scene.addRootNode(frame);
+    moving.push_back(frame);
+  }
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  const auto baseline = ex.fullSnapshot();
+  REQUIRE(baseline.added.size() == moving.size() + 1);
+
+  for (int tick = 1; tick <= 3; ++tick) {
+    std::reverse(moving.begin(), moving.end());
+    for (const auto &frame : moving)
+      ctx.postEvent(frame.get(), "translation", SFVec3f{0, 4, 0});
+    ctx.postEvent(shared.get(), "translation", SFVec3f{0, 4, 0});
+    ctx.tick(tick);
+    const auto &dirty = ctx.dirtyTracker();
+    std::vector<extract::RenderItemId> expected;
+    for (const auto *n : dirty.changedNodes()) {
+      if (!(dirty.flags(n) & (DirtyLocalTransform | DirtyWorldTransform))) continue;
+      for (auto id : ex.transformDepsOf(n))
+        if (std::find(expected.begin(), expected.end(), id) == expected.end())
+          expected.push_back(id);
+    }
+    const auto delta = ex.delta();
+    CHECK(delta.updatedTransform == expected);
+    CHECK(expected.size() == baseline.added.size());
+    for (auto id : baseline.added) {
+      const auto &item = ex.item(id);
+      const float x = item.path.front() == visible.get() ? 3.f : 0.f;
+      CHECK(item.worldTransform == Mat4::translation({x, 4, 0}));
+    }
+  }
+  ctx.postEvent(shared.get(), "scale", SFVec3f{1, 0, 1});
+  ctx.tick(4);
+  CHECK(ex.delta().added.size() == moving.size());
+  ctx.postEvent(shared.get(), "scale", SFVec3f{1, 1, 1});
+  ctx.tick(5);
+  CHECK(ex.delta().added.size() == baseline.added.size());
+}
