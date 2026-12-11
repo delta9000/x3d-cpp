@@ -1,4 +1,4 @@
-// Explicit OGC 3D Tiles. All callbacks and scene changes run on the host tick.
+// OGC 3D Tiles. All callbacks and scene changes run on the host tick.
 #pragma once
 
 #include "AssetResolver.hpp"
@@ -13,6 +13,8 @@
 #include <span>
 #include <string>
 #include <vector>
+
+namespace x3d::nodes { class MetadataSet; }
 
 namespace x3d::tiles {
 
@@ -30,6 +32,8 @@ struct Limits {
   std::size_t points = 2000000;
   std::size_t requestsPerTick = 16;
   std::size_t inFlightRequests = 32;
+  std::size_t subtreeBits = 8u << 20; // maximum bits per availability stream
+  std::size_t metadataValues = 1u << 20; // per document or composite
 };
 
 struct View {
@@ -46,6 +50,10 @@ struct Content {
   std::shared_ptr<runtime::Scene> scene;
   std::vector<Matrix> placements; // column-major model-to-X3D-world, one per instance
 };
+
+// Look up an already resolved feature ID in a batch or structural property table.
+std::shared_ptr<nodes::MetadataSet> featureProperties(const nodes::MetadataSet &propertyTable,
+                                                      std::size_t featureId);
 
 struct Selection {
   std::vector<std::shared_ptr<const Content>> contents;

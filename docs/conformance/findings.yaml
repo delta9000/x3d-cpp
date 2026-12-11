@@ -8172,16 +8172,16 @@
   clause: "OGC 22-025r4, 3D Tiles metadata and legacy tile formats"
   severity: minor
   status: deferred
-  summary: "The 3D Tiles importer retains content group indices and geometry. Legacy batch table properties, batch IDs, structural metadata and EXT_mesh_features identities have no X3D binding."
-  note: "Batch table sections are length checked and skipped. Group schemas, group properties, property tables, feature picking and styling are outside the tile scene representation."
+  summary: "Structural property textures and property attributes, inherited batch-table hierarchy properties and schema-only defaults on JSON metadata entities have no X3D property binding."
+  note: "The importer binds authored entity properties and batch and structural property-table rows. Property textures and attributes use image or vertex storage, and the legacy hierarchy extension needs class inheritance resolution. JSON entities carry authored values. The controller derives implicit bounds and error from the root and exposes subtree semantic overrides only as properties. Feature-ID textures expose their image and UVs for host sampling."
 
 - id: TILES-IMPLICIT-AVAILABILITY
   nodes: [LOD, Inline]
   clause: "OGC 22-025r4, implicit tiling"
   severity: major
-  status: deferred
-  summary: "The 3D Tiles controller traverses explicit children and rejects implicitTiling."
-  note: "Implicit subdivision, subtree availability bitstreams and URI templates require a subtree reader."
+  status: closed
+  summary: "The 3D Tiles controller selects implicit quadtree and octree tiles from JSON and binary subtrees."
+  note: "Constants and Morton-indexed bitstreams control tile, multiple-content and child-subtree availability. x3d_tiles checks the selected URIs of both Cesium sparse implicit samples."
 
 - id: TILES-BOUND-ENCLOSURE
   nodes: [LOD]

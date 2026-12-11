@@ -6,6 +6,12 @@
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/Normal.hpp"
 #include "x3d/nodes/PointSet.hpp"
+#include "x3d/nodes/MetadataSet.hpp"
+#include "x3d/nodes/MetadataInteger.hpp"
+#include "x3d/nodes/MetadataBoolean.hpp"
+#include "x3d/nodes/MetadataDouble.hpp"
+#include "x3d/nodes/MetadataString.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "doctest/doctest.h"
 
@@ -363,7 +369,294 @@ TEST_CASE("tiles: pending embedded models resume inside a composite without deco
 }
 } // namespace
 
+namespace xn = x3d::nodes;
+template<class T>
+std::shared_ptr<T> member(const x3d::core::SFNode &parent,std::string_view name) {
+  auto set=std::dynamic_pointer_cast<xn::MetadataSet>(parent);
+  REQUIRE(set);
+  for (const auto &node:set->getValue()) {
+    auto meta=std::dynamic_pointer_cast<xn::X3DMetadataObject>(node);
+    if (meta && meta->getName()==name) {
+      auto typed=std::dynamic_pointer_cast<T>(node);
+      REQUIRE(typed);
+      return typed;
+    }
+  }
+  FAIL("missing metadata " << name);
+  return {};
+}
+
+Bytes implicitDocument() {
+  return document(R"({"boundingVolume":{"box":[0,0,0,4,0,0,0,4,0,0,0,2]},
+    "refine":"ADD","geometricError":8,"contents":[{"uri":"a/{level}.{x}.{y}"},{"uri":"b/{level}.{x}.{y}"}],
+    "implicitTiling":{"subdivisionScheme":"QUADTREE","subtreeLevels":2,"availableLevels":3,
+    "subtrees":{"uri":"trees/{level}.{x}.{y}.json"}}})");
+}
+TEST_CASE("tiles: JSON subtree, relative external buffer, multiple contents and child subtree") {
+  auto root=bytes(R"({"buffers":[{"byteLength":5,"uri":"availability.bin"}],"bufferViews":[
+    {"buffer":0,"byteLength":1},{"buffer":0,"byteOffset":1,"byteLength":1},
+    {"buffer":0,"byteOffset":2,"byteLength":1},{"buffer":0,"byteOffset":3,"byteLength":2}],
+    "tileAvailability":{"bitstream":0,"availableCount":3},"contentAvailability":[
+    {"bitstream":1},{"bitstream":2}],"childSubtreeAvailability":{"bitstream":3,"availableCount":1}})");
+  bool pending=true;
+  std::map<std::string,int> calls;
+  auto resolver=[&](const std::string &url,AssetKind) {
+    ++calls[url];
+    if (url=="s/trees/0.0.0.json") return AssetResult::makeReady(root);
+    if (url=="s/trees/availability.bin") {
+      if (pending) { pending=false; return AssetResult::makePending(); }
+      return AssetResult::makeReady(Bytes{0x13,3,0x10,0,0x20});
+    }
+    if (url=="s/trees/2.3.2.json")
+      return AssetResult::makeReady(bytes(R"({"tileAvailability":{"constant":1},"contentAvailability":[
+        {"constant":1},{"constant":0}],"childSubtreeAvailability":{"constant":0}})"));
+    return AssetResult::makeReady(cloud());
+  };
+  Limits l;
+  l.requestsPerTick=1;
+  Tileset set(implicitDocument(),"s/tileset.json",resolver,{},l);
+  auto result=settle(set,{},0);
+  REQUIRE(result.errors.empty());
+  CHECK(urls(result)==std::vector<std::string>{"s/a/0.0.0","s/a/1.0.0","s/a/2.3.2","s/b/1.1.1"});
+  CHECK(calls["s/trees/availability.bin"]==2);
+  CHECK(calls["s/trees/0.0.0.json"]==1);
+  CHECK(calls["s/trees/2.3.2.json"]==1);
+  CHECK(set.tick({}).contents.empty());
+  CHECK(urls(settle(set,View{{0,0,100000},1,10,{}},16))==std::vector<std::string>{"s/a/0.0.0"});
+  CHECK(calls["s/trees/0.0.0.json"]==2);
+}
+
+TEST_CASE("tiles: REPLACE retains the parent while a child subtree is pending") {
+  auto root=document(R"({"boundingVolume":{"box":[0,0,0,4,0,0,0,4,0,0,0,2]},"geometricError":8,
+    "refine":"REPLACE","content":{"uri":"m/{level}.{x}.{y}"},"implicitTiling":{
+    "subdivisionScheme":"QUADTREE","subtreeLevels":1,"availableLevels":2,"subtrees":{"uri":"s/{level}.{x}.{y}"}}})");
+  const auto coarse=bytes(R"({"buffers":[{"uri":"data:;base64,BA==","byteLength":1}],
+    "bufferViews":[{"buffer":0,"byteLength":1}],"tileAvailability":{"constant":1},
+    "contentAvailability":[{"constant":1}],"childSubtreeAvailability":{"bitstream":0}})");
+  const auto fine=bytes(R"({"tileAvailability":{"constant":1},"contentAvailability":[{"constant":1}],
+    "childSubtreeAvailability":{"constant":0}})");
+  bool waiting=true;
+  auto assets=[&](const std::string &url,AssetKind) {
+    if (url=="s/0.0.0") return AssetResult::makeReady(coarse);
+    if (url=="s/1.0.1") return waiting ? AssetResult::makePending() : AssetResult::makeReady(fine);
+    return AssetResult::makeReady(cloud());
+  };
+  Tileset set(root,"set",assets,{});
+  CHECK(urls(settle(set,View{{0,0,100000},1,10,{}},16))==std::vector<std::string>{"m/0.0.0"});
+  const std::array views{View{}};
+  auto pending=set.tick(views,0);
+  CHECK(pending.pending);
+  CHECK(urls(pending)==std::vector<std::string>{"m/0.0.0"});
+  waiting=false;
+  auto selected=settle(set,views[0],0);
+  REQUIRE(selected.errors.empty());
+  CHECK(urls(selected)==std::vector<std::string>{"m/1.0.1"});
+}
+
+TEST_CASE("tiles: implicit subdivision splits antimeridian regions and octree heights") {
+  detail::Implicit spec{};
+  spec.region={{3.,-.2,-3.,.2,10.,110.}};
+  for (bool octree:{false,true}) {
+    spec.branches=octree ? 8 : 4;
+    auto derived=detail::implicitBound(spec,{1,1,0,octree ? 1u : 0u},{});
+    auto explicitRegion=document("{\"geometricError\":0,\"boundingVolume\":{\"region\":["
+        "3.141592653589793,-0.2,-3,0,"+std::string(octree ? "60" : "10")+",110]}}");
+    Limits l;
+    auto doc=detail::readJson(explicitRegion,l);
+    auto left=l.tiles;
+    auto expected=detail::readTree(*doc,l,0,left,identity,{}).bound;
+    CHECK(derived.center==expected.center);
+    CHECK(derived.half==expected.half);
+  }
+}
+
+TEST_CASE("tiles: ranked subtree metadata with an external schema and an inline buffer") {
+  auto manifest=implicitDocument();
+  std::string text(manifest.begin(),manifest.end());
+  text.insert(1,R"("schemaUri":"classes/schema.json",)");
+  const auto subtree=bytes(R"({"buffers":[{"uri":"data:application/octet-stream;base64,EwP/CA==","byteLength":4}],
+    "bufferViews":[{"buffer":0,"byteLength":1},{"buffer":0,"byteOffset":1,"byteLength":3}],
+    "tileAvailability":{"bitstream":0},"contentAvailability":[{"bitstream":0},{"constant":0}],
+    "childSubtreeAvailability":{"constant":0},"tileMetadata":0,"contentMetadata":[0,null],
+    "propertyTables":[{"class":"Reading","count":3,"properties":{"height":{"values":1}}}]})");
+  const auto schema=bytes(R"({"classes":{"Reading":{"properties":{"height":{
+    "type":"SCALAR","componentType":"UINT8","scale":2,"offset":1,"noData":255,"default":-3}}}}})");
+  unsigned schemas=0;
+  Tileset set(bytes(text),"s/set.json",[&](const std::string &url,AssetKind) {
+    if (url=="s/trees/0.0.0.json") return AssetResult::makeReady(subtree);
+    if (url=="s/classes/schema.json")
+      return ++schemas==1 ? AssetResult::makePending() : AssetResult::makeReady(schema);
+    return AssetResult::makeReady(cloud());
+  },{});
+  auto result=settle(set,{},0);
+  REQUIRE_MESSAGE(result.errors.empty(),(result.errors.empty() ? "" : result.errors.front()));
+  REQUIRE(result.contents.size()==3);
+  for (const auto &c:result.contents) {
+    auto shape=std::dynamic_pointer_cast<xn::Shape>(c->scene->rootNodes.at(0));
+    for (auto scope:{"tile","content"}) {
+      auto row=member<xn::MetadataSet>(shape->getMetadata(),scope);
+      CHECK(row->getReference()=="Reading");
+      if (c->uri=="s/a/1.0.0") CHECK(member<xn::MetadataInteger>(row,"height")->getValue()[0]==-3);
+      else CHECK(member<xn::MetadataDouble>(row,"height")->getValue()[0]==(c->uri=="s/a/0.0.0" ? 7 : 17));
+    }
+  }
+  CHECK(schemas==2);
+}
+
+TEST_CASE("tiles: legacy metadata extension retains named group and entity scopes") {
+  auto root=tile("",0,R"(,"extensions":{"3DTILES_metadata":{"class":"Block","properties":{"district":"East"}}},
+    "content":{"uri":"p","extensions":{"3DTILES_metadata":{"group":"trees","class":"Survey","properties":{"valid":true}}}})");
+  auto doc=document(root,R"("extensionsRequired":["3DTILES_metadata"],"extensions":{"3DTILES_metadata":{
+    "tileset":{"class":"Inventory","properties":{"year":2024}},"groups":{"trees":{"class":"Species",
+    "properties":{"name":"oak"}}}}},)");
+  Tileset set(doc,"set",[](auto &,auto){return AssetResult::makeReady(cloud());},{});
+  auto result=settle(set);
+  REQUIRE(result.errors.empty());
+  REQUIRE(result.contents.size()==1);
+  auto shape=std::dynamic_pointer_cast<xn::Shape>(result.contents[0]->scene->rootNodes.at(0));
+  auto meta=shape->getMetadata();
+  CHECK(member<xn::MetadataInteger>(member<xn::MetadataSet>(meta,"tileset"),"year")->getValue()[0]==2024);
+  CHECK(member<xn::MetadataString>(member<xn::MetadataSet>(meta,"group"),"name")->getValue()[0]=="oak");
+  CHECK(member<xn::MetadataString>(member<xn::MetadataSet>(meta,"tile"),"district")->getValue()[0]=="East");
+  CHECK(member<xn::MetadataBoolean>(member<xn::MetadataSet>(meta,"content"),"valid")->getValue()[0]);
+}
+
+TEST_CASE("tiles: invalid subtree counts, bitstream length, availability and templates") {
+  Limits l;
+  auto spec=std::make_shared<detail::Implicit>();
+  spec->branches=4; spec->subtreeLevels=2; spec->levels=3;
+  detail::Tile root;
+  root.implicit=spec;
+  auto expand=[&](std::string_view text) {
+    auto bytesIn=bytes(text);
+    auto s=detail::readSubtree(bytesIn,l);
+    auto left=l.tiles, memory=l.residentBytes;
+    return detail::expandSubtree(s,root,l,left,memory,{});
+  };
+  CHECK_THROWS(expand(R"({"tileAvailability":{"constant":1,"bitstream":0},"childSubtreeAvailability":{"constant":0}})"));
+  CHECK_THROWS(expand(R"({"tileAvailability":{"constant":0},"childSubtreeAvailability":{"constant":0}})"));
+  CHECK_THROWS(expand(R"({"tileAvailability":{"constant":1,"availableCount":4},"childSubtreeAvailability":{"constant":0}})"));
+  CHECK_THROWS(expand(R"({"tileAvailability":{"bitstream":0},"childSubtreeAvailability":{"constant":0}})"));
+  CHECK_THROWS(detail::expandUri("{z}",{},4));
+  CHECK_THROWS(detail::expandUri("{level",{},8));
+  CHECK_THROWS(detail::expandUri(std::string(16383,'a')+"{level}",{32},4));
+  spec->subtreeLevels=2;
+  auto invalidLength=bytes(R"({"buffers":[{"uri":"data:;base64,AQA=","byteLength":2}],
+    "bufferViews":[{"buffer":0,"byteLength":2}],
+    "tileAvailability":{"bitstream":0},"childSubtreeAvailability":{"constant":0}})");
+  auto bad=detail::readSubtree(invalidLength,l);
+  auto remaining=l.tiles, memory=l.residentBytes;
+  CHECK_THROWS(detail::expandSubtree(bad,root,l,remaining,memory,{}));
+  auto shortHeader=bytes("subt"); shortHeader.resize(24,255); shortHeader[4]=1;
+  CHECK_THROWS(detail::readSubtree(shortHeader,l));
+  l.tiles=2;
+  CHECK_THROWS(expand(R"({"tileAvailability":{"constant":1},"childSubtreeAvailability":{"constant":0}})"));
+  spec->subtreeLevels=40;
+  CHECK_THROWS(expand(R"({"tileAvailability":{"constant":1},"childSubtreeAvailability":{"constant":0}})"));
+}
+
+TEST_CASE("tiles: picked point batch ID resolves typed JSON and binary batch properties") {
+  Bytes positions;
+  floats(positions,{1,2,3,4,5,6});
+  positions.insert(positions.end(),{1,0});
+  auto p=container("pnts",R"({"POINTS_LENGTH":2,"BATCH_LENGTH":2,"POSITION":{"byteOffset":0},
+    "BATCH_ID":{"byteOffset":24,"componentType":"UNSIGNED_BYTE"}})",positions);
+  auto j=bytes(R"({"name":["ash","oak"],"height":{"byteOffset":0,"componentType":"FLOAT","type":"SCALAR"}})");
+  auto patch=[&](unsigned offset,std::size_t n) {
+    for (unsigned i=0;i<4;++i) p[offset+i]=static_cast<std::uint8_t>(n>>(8*i));
+  };
+  patch(20,j.size()); patch(24,8); append(p,j); floats(p,{1.25,7.5}); patch(8,p.size());
+  Tileset set(document(tile("p")),"tileset.json",[&](const auto &,auto){return AssetResult::makeReady(p);},{});
+  auto result=settle(set);
+  REQUIRE(result.errors.empty());
+  REQUIRE(result.contents.size()==1);
+  auto shape=std::dynamic_pointer_cast<xn::Shape>(result.contents[0]->scene->rootNodes.front());
+  REQUIRE(shape);
+  auto batch=member<xn::MetadataSet>(shape->getMetadata(),"batch");
+  auto table=member<xn::MetadataSet>(batch,"propertyTable");
+  auto id=member<xn::MetadataInteger>(batch,"featureIds")->getValue().at(0);
+  REQUIRE(id==1);
+  auto row=featureProperties(*table,id);
+  CHECK(member<xn::MetadataString>(row,"name")->getValue().at(0)=="oak");
+  CHECK(member<xn::MetadataDouble>(row,"height")->getValue().at(0)==7.5);
+  CHECK_FALSE(featureProperties(*table,2));
+  Limits l;
+  l.metadataValues=1;
+  CHECK_THROWS(detail::readContainer(p,l));
+}
+
+TEST_CASE("tiles: picked glTF vertex resolves a shared VEC3 property on its X3D Shape") {
+  auto path=fs::path(X3D_TILES_FIXTURES)/"FeatureIdAttributeAndPropertyTable.gltf";
+  x3d::runtime::importer::ImportOptions opts;
+  opts.textures=false;
+  auto model=x3d::runtime::importer::importFile(path.lexically_normal().string(),opts);
+  std::shared_ptr<xn::Shape> shape;
+  for (const auto &[name,node]:model.document.scene.defs)
+    if (auto s=std::dynamic_pointer_cast<xn::Shape>(node)) shape=s;
+  REQUIRE(shape);
+  auto set=member<xn::MetadataSet>(shape->getMetadata(),"featureId_0");
+  auto ids=member<xn::MetadataInteger>(set,"featureIds");
+  REQUIRE(ids->getValue().size()==16);
+  CHECK(ids->getValue()[8]==2);
+  auto table=member<xn::MetadataSet>(set,"propertyTable");
+  auto row=featureProperties(*table,ids->getValue()[8]);
+  auto v=member<xn::MetadataDouble>(row,"example_VEC3_FLOAT32")->getValue();
+  REQUIRE(v.size()==3);
+  CHECK(v[0]==2);
+  CHECK(v[1]==doctest::Approx(2.1));
+  CHECK(v[2]==doctest::Approx(2.2));
+}
+TEST_CASE("tiles: sparse and implicit IDs pick different rows on the same triangle") {
+  auto path=fs::path(X3D_TILES_FIXTURES)/"TriangleFeatures.gltf";
+  x3d::runtime::importer::ImportOptions opts;
+  opts.textures=false;
+  auto model=x3d::runtime::importer::importFile(path.string(),opts);
+  REQUIRE(model.scene.meshes.size()==1);
+  auto features=model.scene.meshes.front().featureMetadata;
+  auto sparse=member<xn::MetadataSet>(features,"sparseIds"), implicit=member<xn::MetadataSet>(features,"vertexIds");
+  auto sparseIds=member<xn::MetadataInteger>(sparse,"featureIds");
+  auto vertexIds=member<xn::MetadataInteger>(implicit,"featureIds");
+  CHECK(sparseIds->getValue()==x3d::core::MFInt32{0,2,1});
+  CHECK(vertexIds->getValue()==x3d::core::MFInt32{0,1,2});
+  auto table=member<xn::MetadataSet>(sparse,"propertyTable");
+  CHECK(table==member<xn::MetadataSet>(implicit,"propertyTable"));
+  CHECK(member<xn::MetadataInteger>(featureProperties(*table,sparseIds->getValue()[1]),"reading")->getValue()[0]==30);
+  CHECK(member<xn::MetadataInteger>(featureProperties(*table,vertexIds->getValue()[1]),"reading")->getValue()[0]==20);
+}
+
 #ifdef X3D_TILES_SAMPLE_DIR
+TEST_CASE("tiles: Cesium property arrays, enums, shared feature sets and texture IDs") {
+  auto load=[](std::string name) {
+    auto path=fs::path(X3D_TILES_SAMPLE_DIR)/"glTF/EXT_structural_metadata"/name/(name+".gltf");
+    x3d::runtime::importer::ImportOptions opts;
+    opts.textures=false;
+    auto model=x3d::runtime::importer::importFile(path.string(),opts);
+    for (const auto &[label,node]:model.document.scene.defs)
+      if (auto s=std::dynamic_pointer_cast<xn::Shape>(node)) return s->getMetadata();
+    return x3d::core::SFNode{};
+  };
+  auto complex=member<xn::MetadataSet>(load("ComplexTypes"),"featureId_0");
+  auto row=featureProperties(*member<xn::MetadataSet>(complex,"propertyTable"),1);
+  CHECK(member<xn::MetadataString>(row,"example_variable_length_ARRAY_STRING")->getValue()==
+        x3d::core::MFString{"One","Two"});
+  CHECK(member<xn::MetadataBoolean>(row,"example_fixed_length_ARRAY_BOOLEAN")->getValue().size()==10);
+  CHECK(member<xn::MetadataString>(row,"example_fixed_length_ARRAY_ENUM")->getValue()==
+        x3d::core::MFString{"ExampleEnumValueB","ExampleEnumValueC"});
+  CHECK(member<xn::MetadataDouble>(row,"example_variable_length_ARRAY_normalized_UINT8")->getValue().at(1)==
+        doctest::Approx(128./255));
+  auto multiple=load("MultipleFeatureIdsAndProperties");
+  auto first=member<xn::MetadataSet>(multiple,"featureId_0"), second=member<xn::MetadataSet>(multiple,"featureId_1");
+  CHECK(member<xn::MetadataSet>(first,"propertyTable")==member<xn::MetadataSet>(second,"propertyTable"));
+  auto set=member<xn::MetadataSet>(load("FeatureIdTextureAndPropertyTable"),"featureId_0");
+  auto texture=member<xn::MetadataSet>(set,"texture");
+  CHECK(member<xn::MetadataInteger>(texture,"channels")->getValue()==x3d::core::MFInt32{0});
+  CHECK_FALSE(member<xn::MetadataDouble>(texture,"texCoords")->getValue().empty());
+  CHECK(member<xn::MetadataString>(texture,"imageUri")->getValue().at(0).starts_with("data:image/png"));
+  row=featureProperties(*member<xn::MetadataSet>(set,"propertyTable"),3);
+  CHECK(member<xn::MetadataInteger>(row,"yearBuilt")->getValue()[0]==2002);
+  CHECK(member<xn::MetadataString>(row,"component")->getValue()[0]=="Window");
+}
+
 // The official repository has no cmpt file. Reuse its b3dm and pnts payloads
 // in one composite in addition to exercising the original tileset documents.
 TEST_CASE("tiles: Cesium explicit sample tilesets through a file-backed host") {
@@ -405,10 +698,11 @@ TEST_CASE("tiles: Cesium explicit sample tilesets through a file-backed host") {
         for (unsigned i=0;i<4;++i) data[offset+i]=static_cast<std::uint8_t>(n>>(8*i));
       };
       auto padding=(8-p.size()%8)%8;
-      unsigned featureBytes=0;
-      for (unsigned i=0;i<4;++i) featureBytes |= std::uint32_t(p[16+i])<<(8*i);
-      p.resize(p.size()+padding);
-      patch(p,16,featureBytes+padding);
+      // The final section is batch-table JSON. Extend its legal space padding.
+      unsigned batchBytes=0;
+      for (unsigned i=0;i<4;++i) batchBytes |= std::uint32_t(p[20+i])<<(8*i);
+      p.resize(p.size()+padding,' ');
+      patch(p,20,batchBytes+padding);
       patch(p,8,p.size());
       b.resize((b.size()+7)/8*8);
       patch(b,8,b.size());
@@ -441,6 +735,39 @@ TEST_CASE("tiles: Cesium explicit sample tilesets through a file-backed host") {
   CHECK(far.errors[0].find("KHR_techniques_webgl")!=std::string::npos);
   CHECK(run("1.1/MultipleContents",{},16).contents.size()==2);
   CHECK(run("glTF/CESIUM_primitive_outline/BoxPrimitiveOutline",{},16).contents.size()==1);
+  auto metadata=run("1.1/MetadataGranularities",{},0);
+  REQUIRE(metadata.contents.size()==20);
+  for (const auto &c:metadata.contents) {
+    auto group=std::dynamic_pointer_cast<xn::Group>(c->scene->rootNodes.at(0));
+    REQUIRE(group);
+    auto scope=group->getMetadata();
+    auto global=member<xn::MetadataSet>(scope,"tileset");
+    CHECK(member<xn::MetadataString>(global,"author")->getValue().at(0)=="Cesium");
+    if (!c->uri.ends_with("house1-1.glb")) continue;
+    CHECK(member<xn::MetadataInteger>(member<xn::MetadataSet>(scope,"group"),"priority")->getValue().at(0)==1);
+    CHECK(member<xn::MetadataString>(member<xn::MetadataSet>(scope,"tile"),"district")->getValue().at(0)=="Museum District");
+    CHECK(member<xn::MetadataInteger>(member<xn::MetadataSet>(scope,"content"),"vertices")->getValue().at(0)==684);
+  }
+  for (bool octree:{false,true}) {
+    std::string name=octree ? "1.1/SparseImplicitOctree" : "1.1/SparseImplicitQuadtree";
+    std::vector<std::string> expected;
+    auto add=[&](unsigned level,unsigned x,unsigned y,unsigned z) {
+      auto file="content_"+std::to_string(level)+"__"+std::to_string(x)+"_"+std::to_string(y);
+      if (octree) file+="_"+std::to_string(z);
+      expected.push_back((samples/name/"content"/(file+".glb")).string());
+    };
+    if (octree) {
+      // The diagonal moves into these octants at successive levels.
+      const unsigned octants[]={0,1,2,3,7};
+      for (unsigned l=1;l<=5;++l) {
+        unsigned half=1u<<(l-1), octant=octants[l-1];
+        for (unsigned i=0;i<half;++i)
+          add(l,i+(octant&1)*half,i+((octant>>1)&1)*half,i+(octant>>2)*half);
+      }
+    } else for (unsigned x=0;x<32;++x) add(5,x,x^21,0);
+    std::ranges::sort(expected);
+    CHECK(urls(run(name,{},0))==expected);
+  }
   Tileset cmpt(document(tile("sample.cmpt")),"root.json",assets,model);
   auto both=settle(cmpt);
   CHECK(both.errors.empty());

@@ -33,7 +33,9 @@
 #include <type_traits>
 #endif
 
+#undef CGLTF_IMPLEMENTATION
 #include "CgltfSource.hpp"
+#include "FeatureMetadata.hpp"
 #ifdef X3D_CPP_BUILD_KTX2
 #include "../../io/ktx2/Ktx2Input.hpp"
 #endif
@@ -145,6 +147,7 @@ bool supportedRequired(const std::string &ext) {
       "KHR_mesh_quantization",     "KHR_animation_pointer",
       "KHR_materials_ior",         "KHR_materials_clearcoat",
       "KHR_materials_pbrSpecularGlossiness",
+      "EXT_mesh_features",         "EXT_structural_metadata",
       "KHR_gaussian_splatting",    "EXT_mesh_gpu_instancing",
       "EXT_meshopt_compression",   "KHR_meshopt_compression"};
   return kSupported.count(ext) > 0;
@@ -697,7 +700,7 @@ class Reader {
 public:
   Reader(const cgltf_data *d, ImportScene &s) : d_(d), s_(s) {}
 
-  void run() {
+  void run(const std::string &path) {
     for (cgltf_size i = 0; i < d_->extensions_required_count; ++i) {
       const std::string ext = str(d_->extensions_required[i]);
       if (!supportedRequired(ext))
@@ -722,6 +725,7 @@ public:
             texcoordSets_ = std::max(texcoordSets_, static_cast<int>(at.index) + 1);
         }
     readMaterials();
+    features_.readTables(*d_,path,s_.warnings);
     readMeshes();
     readCameras();
     readLights();
@@ -733,6 +737,7 @@ public:
 private:
   const cgltf_data *d_;
   ImportScene &s_;
+  FeatureMetadata features_;
   int texcoordSets_ = 1;
   std::unordered_map<const cgltf_image *, int> images_;
   /// Per material: the distinct uv specs its textures use, in set order.
@@ -1111,6 +1116,7 @@ private:
           }
         }
         const std::size_t nv = mesh.positions.size();
+        mesh.featureMetadata=features_.primitive(*d_,prim,nv);
         // Derived texture coordinate sets (identity sets keep their index).
         std::size_t maxSet = raw.size();
         if (mesh.materialIndex >= 0)
@@ -1533,8 +1539,8 @@ ImportScene CgltfSource::load(const std::string &path) {
   cgltf_options opt{};
   cgltf_data *d = nullptr;
   const cgltf_result pr = cgltf_parse_file(&opt, path.c_str(), &d);
+  if (pr == cgltf_result_out_of_memory) throw std::bad_alloc();
   if (pr != cgltf_result_success) {
-    if (pr == cgltf_result_out_of_memory) throw std::bad_alloc();
     const char *why = pr == cgltf_result_file_not_found   ? "file not found"
                       : pr == cgltf_result_io_error       ? "read error"
                       : pr == cgltf_result_legacy_gltf    ? "glTF 1.0 is not supported"
@@ -1547,6 +1553,7 @@ ImportScene CgltfSource::load(const std::string &path) {
     cgltf_data *d;
     ~Guard() { cgltf_free(d); }
   } guard{d};
+  FeatureMetadata::checkBufferBudget(*d);
   compressed = meshoptViews(*d, path);
 #ifdef X3D_HAVE_DRACO
   bool hasDraco = false;
@@ -1588,6 +1595,14 @@ ImportScene CgltfSource::load(const std::string &path) {
   };
   for (cgltf_size i = 0; i < d->accessors_count; ++i) {
     const cgltf_accessor &a = d->accessors[i];
+    if (a.is_sparse) {
+      const auto &s=a.sparse;
+      const auto width=cgltf_component_size(s.indices_component_type);
+      if (!width || !s.indices_buffer_view || !s.values_buffer_view || s.count>a.count ||
+          s.indices_byte_offset>s.indices_buffer_view->size ||
+          s.count>(s.indices_buffer_view->size-s.indices_byte_offset)/width)
+        throw std::runtime_error("glTF: sparse index range in " + path);
+    }
     if (!aligned(a.buffer_view, a.offset, a.component_type) ||
         (a.is_sparse &&
          (!aligned(a.sparse.indices_buffer_view, a.sparse.indices_byte_offset,
@@ -1635,7 +1650,7 @@ ImportScene CgltfSource::load(const std::string &path) {
                                " elements, more than the file's buffer data backs: " + path);
   }
   ImportScene scene;
-  Reader(d, scene).run();
+  Reader(d, scene).run(path);
   return scene;
 }
 

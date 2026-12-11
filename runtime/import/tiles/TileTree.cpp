@@ -1,9 +1,10 @@
-#include "TileData.hpp"
+#include "Metadata.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <unordered_map>
 
 namespace x3d::tiles::detail {
 
@@ -34,10 +35,11 @@ std::string uri(const Value &v) {
 json::Document readJson(Bytes bytes, const Limits &limits) {
   if (bytes.empty() || bytes.size() > limits.jsonBytes) invalid("JSON size limit");
   // Bound the DOM's recursive pass even when nesting occurs inside ignored metadata.
-  struct Container { bool limited = false; std::size_t elements = 0; };
+  struct Container { std::size_t limit=SIZE_MAX, elements=0; bool metadata=false; };
   std::array<Container,192> stack{};
   std::size_t depth = 0, stringStart = 0;
-  bool quoted = false, escaped = false, limitedKey = false;
+  bool quoted=false, escaped=false, metadata=false;
+  std::size_t nextLimit=SIZE_MAX;
   const std::string_view text(reinterpret_cast<const char *>(bytes.data()),bytes.size());
   for (std::size_t i = 0; i < text.size(); ++i) {
     const auto c = static_cast<unsigned char>(text[i]);
@@ -48,30 +50,36 @@ json::Document readJson(Bytes bytes, const Limits &limits) {
       else if (c == '"') {
         quoted = false;
         auto token = text.substr(stringStart,i-stringStart+1);
-        limitedKey = token == "\"children\"" || token == "\"contents\"";
-        if (!limitedKey && token.size() <= 50 && token.find('\\') != token.npos) {
-          // Escaped property names have the same meaning as literal names.
-          const auto name = json::parseComplete(std::string(token));
-          limitedKey = name->str() == "children" || name->str() == "contents";
+        std::string_view name=token.substr(1,token.size()-2);
+        json::Document escapedName;
+        if (token.size()<=128 && token.find('\\')!=token.npos) {
+          escapedName=json::parseComplete(std::string(token));
+          name=escapedName->str();
         }
+        metadata=name=="properties" || name=="propertyTables" || name=="groups" || name=="featureIds";
+        if (name=="children" || name=="contents" ||
+            name=="contentAvailability" || name=="featureIds" || name=="propertyTables") nextLimit=limits.children;
+        else nextLimit=metadata ? limits.metadataValues : SIZE_MAX;
       }
       continue;
     }
     if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ':') continue;
-    if (depth && stack[depth-1].limited && c != ']') {
+    if (depth && c!=']' && c!='}') {
       auto &n = stack[depth-1].elements;
       if (n == 0 || c == ',') ++n;
-      if (n > limits.children) invalid("children or contents limit");
+      if (n>stack[depth-1].limit) invalid("JSON container count limit");
     }
     if (c == '"') { quoted = true; stringStart = i; }
     else if (c == '{' || c == '[') {
       if (depth == stack.size()) invalid("JSON nesting limit");
-      stack[depth++] = {limitedKey && c == '[',0};
+      metadata=metadata || (depth && stack[depth-1].metadata);
+      stack[depth++]={metadata ? std::min(nextLimit,limits.metadataValues) : nextLimit,0,metadata};
     } else if (c == '}' || c == ']') {
       if (!depth) invalid("unmatched JSON delimiter");
       --depth;
     }
-    limitedKey = false;
+    nextLimit=SIZE_MAX;
+    metadata=false;
   }
   if (depth || quoted) invalid("incomplete JSON");
   return json::parseComplete(std::string(bytes.begin(), bytes.end()));
@@ -173,8 +181,8 @@ Bound box(const Matrix &axes) {
   return b;
 }
 
-Bound region(const Value &value, const runtime::geo::OriginFrame &origin) {
-  auto [w,s,e,n,h0,h1] = numbers<6>(value);
+Bound region(std::array<double,6> value, const runtime::geo::OriginFrame &origin) {
+  auto [w,s,e,n,h0,h1] = value;
   constexpr double pi = std::numbers::pi;
   if (std::abs(w)>pi || std::abs(e)>pi || std::abs(s)>pi/2 || std::abs(n)>pi/2 ||
       s>n || h0>h1 || h0 < -6300000) invalid("invalid geographic region");
@@ -204,7 +212,7 @@ Bound region(const Value &value, const runtime::geo::OriginFrame &origin) {
 Bound volume(const Value &v, const Matrix &local, const runtime::geo::OriginFrame &origin) {
   auto *r = v.member("region"), *b = v.member("box"), *s = v.member("sphere");
   if (bool(r)+bool(b)+bool(s) != 1) invalid("expected one bounding volume");
-  if (r) return region(*r,origin);
+  if (r) return region(numbers<6>(*r),origin);
   if (s) {
     auto [x,y,z,radius] = numbers<4>(*s);
     if (radius < 0) invalid("negative radius");
@@ -224,13 +232,20 @@ struct TreeReader {
   const Limits &limits;
   std::size_t &remaining;
   const runtime::geo::OriginFrame &origin;
-  std::size_t groups;
+  std::vector<Set> groups;
+  std::unordered_map<std::string,std::size_t> groupNames;
+  Set tilesetMetadata;
+  MetadataBudget &metadataBudget;
+  std::shared_ptr<const Value> schema;
+  std::string schemaUri;
 
   Tile tile(const Value &v, std::size_t depth, const Matrix &parent, bool add) {
     if (depth >= limits.depth || depth >= 64 || !remaining) invalid("tile hierarchy limit");
     --remaining;
     Tile t;
-    if (v.member("implicitTiling")) invalid("implicit tiling unsupported");
+    t.tilesetMetadata=tilesetMetadata;
+    const auto *tileMetadata=v.member("metadata");
+    t.metadata=entity(tileMetadata ? tileMetadata : metadataExtension(v),"tile",metadataBudget);
     t.transform = parent;
     if (auto *tr = v.member("transform")) {
       const auto m = numbers<16>(*tr);
@@ -253,10 +268,19 @@ struct TreeReader {
       Source source;
       auto *u = c.member("uri");
       source.uri = uri(u ? *u : field(c,"url"));
-      if (auto *g = c.member("group")) {
-        source.group = count(*g,groups);
-        if (*source.group >= groups) invalid("group index out of range");
+      auto *ext=metadataExtension(c);
+      auto *g=c.member("group");
+      if (!g && ext) g=ext->member("group");
+      if (g) {
+        if (g->isString()) {
+          auto it=groupNames.find(std::string(g->str()));
+          if (it==groupNames.end()) invalid("unknown metadata group");
+          source.group=it->second;
+        } else source.group=count(*g,groups.size());
+        if (*source.group>=groups.size()) invalid("group index out of range");
+        source.groupMetadata=groups[*source.group];
       }
+      source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget);
       if (auto *b = c.member("boundingVolume")) source.bound = bound(*b);
       t.sources.push_back(std::move(source));
     };
@@ -266,6 +290,34 @@ struct TreeReader {
       if (single || !many->isArray() || many->array().empty() || many->array().size()>limits.children)
         invalid("invalid contents array");
       for (const auto &c : many->array()) content(c);
+    }
+    if (auto *implicit = v.member("implicitTiling")) {
+      if (v.member("children")) invalid("implicit root with explicit children");
+      auto spec = std::make_shared<Implicit>();
+      auto scheme = field(*implicit,"subdivisionScheme").str();
+      if (scheme != "OCTREE" && scheme != "QUADTREE") invalid("unknown subdivision scheme");
+      spec->branches = scheme == "OCTREE" ? 8 : 4;
+      spec->levels = count(field(*implicit,"availableLevels"),std::min<std::size_t>(64,limits.depth)-depth);
+      spec->subtreeLevels = count(field(*implicit,"subtreeLevels"),64);
+      if (!spec->levels || !spec->subtreeLevels) invalid("empty implicit hierarchy");
+      std::size_t nodes, leaves;
+      subtreeDimensions(*spec,nodes,leaves,limits);
+      const auto &bv = field(v,"boundingVolume");
+      if (auto *r = bv.member("region")) spec->region = numbers<6>(*r);
+      else if (bv.member("box")) spec->box = t.bound;
+      else invalid("implicit tiling requires a region or box");
+      spec->schema=schema;
+      spec->schemaUri=schemaUri;
+      spec->contents = std::move(t.sources);
+      for (const auto &src : spec->contents) {
+        if (src.bound) invalid("implicit content bounding volume");
+        expandUri(src.uri,{},spec->branches);
+      }
+      spec->subtreeUri = uri(field(field(*implicit,"subtrees"),"uri"));
+      Source source;
+      source.uri = expandUri(spec->subtreeUri,{},spec->branches);
+      t.sources = {std::move(source)};
+      t.implicit = std::move(spec);
     }
     if (auto *children = v.member("children")) {
       auto n = children->array().size();
@@ -278,17 +330,69 @@ struct TreeReader {
 };
 } // namespace
 
+Bound implicitBound(const Implicit &spec, Address a, const runtime::geo::OriginFrame &origin) {
+  const double divisions = std::ldexp(1.,a.level);
+  if (spec.region) {
+    auto r = *spec.region;
+    constexpr double pi = std::numbers::pi;
+    double east = r[2] < r[0] ? r[2]+2*pi : r[2];
+    auto split = [&](unsigned low, unsigned high, double end, std::uint64_t index) {
+      const double start = r[low];
+      r[low] = std::lerp(start,end,double(index)/divisions);
+      r[high] = std::lerp(start,end,(double(index)+1)/divisions);
+    };
+    split(0,2,east,a.x);
+    if (r[0]>pi) r[0]-=2*pi;
+    if (r[2]>pi) r[2]-=2*pi;
+    split(1,3,r[3],a.y);
+    if (spec.branches==8) split(4,5,r[5],a.z);
+    return region(r,origin);
+  }
+  Matrix m = translation(spec.box.center);
+  const std::array indices{a.x,a.y,a.z};
+  for (unsigned i=0;i<3;++i) {
+    const auto &axis = spec.box.axes[i];
+    const double scale = i==2 && spec.branches==4 ? 1 : 1/divisions;
+    const double offset = (2*double(indices[i])+1)*scale-1;
+    m[4*i]=axis.x*scale; m[4*i+1]=axis.y*scale; m[4*i+2]=axis.z*scale;
+    m[12]+=axis.x*offset; m[13]+=axis.y*offset; m[14]+=axis.z*offset;
+  }
+  return box(m);
+}
+
 Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
-              std::size_t &remaining, const Matrix &parent, const runtime::geo::OriginFrame &origin) {
+              std::size_t &remaining, const Matrix &parent, const runtime::geo::OriginFrame &origin,
+              std::shared_ptr<const Value> schema, std::size_t *metadataBytes) {
   const auto version = field(field(doc,"asset"),"version").str();
   if (version != "1.0" && version != "1.1") invalid("unsupported tileset version");
-  if (auto *r = doc.member("extensionsRequired"); r && (!r->isArray() || !r->array().empty()))
-    invalid("unsupported required tileset extension");
+  if (auto *r = doc.member("extensionsRequired")) {
+    if (!r->isArray()) invalid("invalid required extensions");
+    for (const auto &ext:r->array())
+      if (ext.str()!="3DTILES_metadata") invalid("unsupported required tileset extension");
+  }
   if (numeric(field(doc,"geometricError")) < 0) invalid("negative tileset error");
-  auto *groups = doc.member("groups");
-  if (groups && !groups->isArray()) invalid("invalid groups");
-  return TreeReader{limits,remaining,origin,groups ? groups->array().size() : 0}
-      .tile(field(doc,"root"),depth,parent,false);
+  auto *ext=metadataExtension(doc);
+  auto *meta=doc.member("metadata");
+  if (!meta && ext) meta=ext->member("tileset");
+  MetadataBudget budget{limits.metadataValues,limits.residentBytes};
+  const auto *schemaUri=doc.member("schemaUri");
+  TreeReader reader{limits,remaining,origin,{},{},entity(meta,"tileset",budget),budget,std::move(schema),
+                    schemaUri ? uri(*schemaUri) : ""};
+  if (auto *groups=doc.member("groups")) {
+    if (!groups->isArray() || groups->array().size()>limits.metadataValues) invalid("invalid groups");
+    budget.consume(groups->array().size(),sizeof(Set));
+    for (const auto &g:groups->array()) reader.groups.push_back(entity(&g,"group",budget));
+  } else if (auto *groups=ext ? ext->member("groups") : nullptr) {
+    if (!groups->isObject() || groups->object().size()>limits.metadataValues) invalid("invalid groups");
+    for (const auto &[name,g]:groups->object()) {
+      budget.consume(name.size()+1,1);
+      reader.groupNames.emplace(name,reader.groups.size());
+      reader.groups.push_back(entity(&g,"group",budget));
+    }
+  }
+  auto root=reader.tile(field(doc,"root"),depth,parent,false);
+  if (metadataBytes) *metadataBytes=limits.residentBytes-budget.bytes;
+  return root;
 }
 
 } // namespace x3d::tiles::detail
