@@ -37,12 +37,20 @@ env:
   CCACHE_SLOPPINESS: pch_defines,time_macros
 
 jobs:
-  # Manual dispatch requests every class; Python checks always run.
+  # Manual dispatch requests every class. A scheduled run whose commit
+  # already passed a scheduled run of the same kind sets `skip` and selects
+  # no class, so every other job skips: the nightly run compares with the
+  # last nightly run whose baseline matrix passed, the daytime runs with the
+  # last successful scheduled run of either kind.
   changes:
     name: detect changed subsystems
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      skip: ${{ steps.s.outputs.skip }}
       quickjs: ${{ steps.f.outputs.quickjs }}
       examples: ${{ steps.f.outputs.examples }}
       physics: ${{ steps.f.outputs.physics }}
@@ -53,11 +61,41 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+      - id: s
+        name: Skip a scheduled run of an already tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY: ${{ github.event.schedule == '17 7 * * *' }}
+        run: |
+          set -euo pipefail
+          skip=false
+          if [ "${{ github.event_name }}" = schedule ]; then
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=success&per_page=30" \
+              --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')"
+            while read -r id sha; do
+              [ -n "$id" ] || continue
+              if [ "$NIGHTLY" = true ]; then
+                matrix_ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+                  --jq '[.jobs[] | select((.name | startswith("C++ baseline matrix")) and .conclusion == "success")] | length')"
+                [ "$matrix_ok" -gt 0 ] || continue
+              fi
+              echo "last passing scheduled run: $id at $sha"
+              [ "$sha" = "$GITHUB_SHA" ] && skip=true
+              break
+            done <<< "$runs"
+          fi
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
       - id: f
         env:
           BASE: ${{ github.base_ref }}
+          SKIP: ${{ steps.s.outputs.skip }}
         run: |
           set -euo pipefail
+          if [ "$SKIP" = true ]; then
+            printf '%s\n' "$GITHUB_SHA already passed a scheduled run; selecting nothing."
+            python3 scripts/classify_ci_changes.py --all | sed 's/=true$/=false/' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "${BASE:-}" ]; then
             python3 scripts/classify_ci_changes.py --all >> "$GITHUB_OUTPUT"
             exit 0
@@ -70,6 +108,8 @@ jobs:
 
   checks:
     name: pytest + golden + conformance view + wiki build
+    needs: changes
+    if: needs.changes.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -520,7 +560,8 @@ jobs:
   # every PR push).
   cpp-matrix:
     name: C++ baseline matrix (${{ matrix.name }})
-    if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:

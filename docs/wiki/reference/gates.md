@@ -42,6 +42,11 @@ dispatch select every class.
 | `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | no | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
 
+A scheduled run skips every job when its commit already passed a scheduled
+run: the nightly run compares with the last nightly run whose baseline matrix
+passed, the daytime runs with the last successful scheduled run of either kind.
+A failed run does not count, so a red schedule repeats until `main` is fixed.
+
 A regression in a heavy job surfaces within about six hours of its merge, in
 the next scheduled run. Dispatch `ci.yml` on a branch to run every job on it
 before merging a risky change.
