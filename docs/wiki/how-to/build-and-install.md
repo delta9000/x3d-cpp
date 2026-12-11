@@ -2,7 +2,7 @@
 title: Build and install the SDK
 summary: Build x3d-cpp from a checkout, install it to a prefix and link it from another CMake project.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-02
+updated: 2026-12-10
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
@@ -73,6 +73,17 @@ combination in its own build directory and install it to a separate prefix.
 
 See [Supply resources through the seams](supply-resources.md) for wiring
 backends into a host.
+
+### Build with the full preset
+
+Install the libcurl development package (`libcurl4-openssl-dev` on Debian and
+Ubuntu). CMake downloads the remaining external dependencies at configure time.
+
+```sh
+cmake --preset full
+cmake --build --preset full
+ctest --preset full
+```
 
 ## Check the install
 
