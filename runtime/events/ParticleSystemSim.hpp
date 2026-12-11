@@ -66,6 +66,7 @@ public:
   ~ParticleSystemSim() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindParticleSystem)) return;
     if (auto *ps = dynamic_cast<x3d::nodes::ParticleSystem *>(node); ps && !states_.contains(ps)) {
       State state;
       state.rng.seed(seed_ + order_++);

@@ -2,6 +2,7 @@
 #define X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 
 #include "InlineExpand.hpp"
+#include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
@@ -58,8 +59,9 @@ public:
   }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (ctx.isStaticDescendant(node)) return;
-    if (inline_detail::isInlineLike(node) && seen_.insert(node).second) {
+    const auto kind = nodeKind(node);
+    if (!(kind & (kKindInline | kKindGeoLOD)) || ctx.isStaticDescendant(node)) return;
+    if ((kind & kKindInline) && seen_.insert(node).second) {
       inlines_.push_back(node);
       // §9.4.2: a url set while loaded replaces the content, even when the
       // value is the one already loaded, so count every write.

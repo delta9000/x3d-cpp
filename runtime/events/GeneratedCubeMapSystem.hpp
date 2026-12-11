@@ -13,6 +13,7 @@
 #define X3D_RUNTIME_GENERATED_CUBE_MAP_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GeneratedCubeMapTexture.hpp"
 
@@ -27,6 +28,7 @@ public:
   ~GeneratedCubeMapSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindGeneratedCubeMap)) return;
     auto *cube = dynamic_cast<x3d::nodes::GeneratedCubeMapTexture *>(node);
     if (!cube) return;
     nodes_[cube] = kUnarmed;

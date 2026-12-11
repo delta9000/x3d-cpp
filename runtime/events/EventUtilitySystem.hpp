@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_EVENT_UTILITY_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
+#include "NodeKind.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/BooleanFilter.hpp"
@@ -27,6 +28,7 @@ public:
   ~BooleanTriggerSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindEventUtility)) return;
     auto *n = dynamic_cast<x3d::nodes::BooleanTrigger *>(node);
     if (!n) return;
     n->setOnSet_triggerTimeHandler(ctx.guardCallback(*this, [&ctx, n](const SFTime &) {
@@ -50,6 +52,7 @@ public:
   ~IntegerTriggerSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindEventUtility)) return;
     auto *n = dynamic_cast<x3d::nodes::IntegerTrigger *>(node);
     if (!n) return;
     n->setOnSet_booleanHandler(ctx.guardCallback(*this, [&ctx, n](const SFBool &v) {
@@ -86,6 +89,7 @@ public:
   ~TimeTriggerSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindEventUtility)) return;
     auto *n = dynamic_cast<x3d::nodes::TimeTrigger *>(node);
     if (!n) return;
     n->setOnSet_booleanHandler(ctx.guardCallback(*this, [&ctx, n](const SFBool &) {
@@ -105,6 +109,7 @@ public:
   ~BooleanFilterSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindEventUtility)) return;
     auto *n = dynamic_cast<x3d::nodes::BooleanFilter *>(node);
     if (!n) return;
     n->setOnSet_booleanHandler(ctx.guardCallback(*this, [&ctx, n](const SFBool &v) {
@@ -133,6 +138,7 @@ public:
   ~BooleanToggleSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (!hasNodeKind(node, kKindEventUtility)) return;
     auto *n = dynamic_cast<x3d::nodes::BooleanToggle *>(node);
     if (!n) return;
     n->setOnSet_booleanHandler(ctx.guardCallback(*this, [&ctx, n, this](const SFBool &v) {

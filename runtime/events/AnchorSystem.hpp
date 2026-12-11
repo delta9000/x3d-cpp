@@ -12,6 +12,7 @@
 #define X3D_RUNTIME_ANCHOR_SYSTEM_HPP
 
 #include "AssetResolver.hpp"
+#include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
@@ -103,7 +104,7 @@ public:
 
   // Skip the per-click pick in scenes without Anchors.
   void attach(X3DNode *node, X3DExecutionContext & /*ctx*/) override {
-    if (dynamic_cast<x3d::nodes::Anchor *>(node)) ++anchors_;
+    if (hasNodeKind(node, kKindAnchor)) ++anchors_;
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
