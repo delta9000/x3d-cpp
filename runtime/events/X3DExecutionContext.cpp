@@ -180,14 +180,8 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
   protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
-  normalizeRuntimeUnits(scene);
   cascade_.removed_.clear();
-  // Sanitize first: sever any containment cycle (a node that is its own
-  // ancestor, e.g. from a malformed <X DEF='a' USE='a'/>) so the recursive
-  // walkers below (transform/bounds/binding/pick + later extract) traverse a
-  // DAG and cannot stack-overflow. No-op on well-formed scenes. See CycleBreaker.
-  breakContainmentCycles(scene);
-  captureSceneNodes(scene);
+  captureSceneNodes(scene, /*initialize=*/true);
   indexProtoInterfaces(scene);
   transforms_.buildIndex(scene);
   bounds_.buildBounds(scene, transforms_);
@@ -2153,16 +2147,58 @@ void X3DExecutionContext::rebuildStaticMembership(const std::unordered_set<const
   for (const auto *node : nodes) freezeStaticChildren(node, cascade_.frozen_);
 }
 
-void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
+// Capture a DAG with implicit (identity) units. A visited node without a completed
+// reference is an ancestor on the current path. On a back-edge or depth limit,
+// let the iterative cycle breaker repair the graph before indexing it.
+bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &node, std::size_t depth) {
+  if (!node) return true;
+  if (depth >= kMaxNestingDepth) return false;
+  if (!sceneNodes_.insert(node.get()).second) return nodeRefs_.contains(node.get());
+  // The values are already in runtime units. Preserve the per-field marks
+  // even for identity conversions, so a subsequent build cannot rescale them.
+  for (const auto &field : node->fields()) {
+    if (!field.isNode() && field.get && field.set &&
+        scene.authoredScalarFields.contains(node, field.x3dName))
+      scene.normalizedUnitFields.record(node, field.x3dName);
+  }
+  bool acyclic = true;
+  forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
+    if (acyclic) acyclic = captureUnitlessSubtree(scene, child, depth + 1);
+  });
+  if (acyclic) nodeRefs_.emplace(node.get(), node);
+  return acyclic;
+}
+
+void X3DExecutionContext::captureSceneNodes(Scene &scene, bool initialize) {
+  bool captured = false;
+  if (initialize) {
+    // Inline and PROTO sources can use different units. Dynamic fields can
+    // contain live nodes outside the edges inspected by the cycle breaker.
+    if (sceneNodes_.empty() && nodeRefs_.empty() && scene.sourceUnits.empty() &&
+        scene.unitFieldSources.empty() && scene.expandedInlineScenes.empty() &&
+        authorFields_->entryCount() == 0) {
+      const auto capture = [&](const SFNode &root) { return captureUnitlessSubtree(scene, root, 0); };
+      captured = std::all_of(scene.rootNodes.begin(), scene.rootNodes.end(), capture) &&
+                 std::all_of(scene.protoPeerNodes.begin(), scene.protoPeerNodes.end(), capture);
+    }
+    if (!captured) {
+      normalizeRuntimeUnits(scene);
+      breakContainmentCycles(scene);
+    }
+  }
   sceneGraphBuilt_ = true;
   sceneRoots_.clear();
+  sceneRoots_.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
   for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
   for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
-  sceneNodes_.clear();
-  nodeRefs_.clear();
-  for (const auto &root : sceneRoots_)
-    if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  if (!captured) {
+    sceneNodes_.clear();
+    nodeRefs_.clear();
+    for (const auto &root : sceneRoots_)
+      if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  }
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  if (attachedOwners_.empty()) attachedOwners_.reserve(nodeRefs_.size());
   for (const auto &[node, ref] : nodeRefs_)
     if (auto owner = ref.lock()) attachedOwners_.try_emplace(node, std::move(owner));
   indexStaticInstancePeers(scene);

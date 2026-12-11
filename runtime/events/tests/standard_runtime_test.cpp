@@ -133,3 +133,33 @@ TEST_CASE("particle pick meshes follow geometry writes after a system is added")
           FieldWriteResult::Ok);
   checkMeshX(0.0f);
 }
+
+TEST_CASE("scene setup preserves shared nodes and identity-unit fields during attachment") {
+  auto root = std::make_shared<Transform>();
+  auto branch = std::make_shared<Transform>();
+  auto toggle = std::make_shared<BooleanToggle>();
+  root->setChildren({toggle, branch});
+  SUBCASE("two paths share a leaf") { branch->setChildren({toggle}); }
+  SUBCASE("a back-edge precedes the shared leaf") { branch->setChildren({root, toggle}); }
+  root->setTranslation({2, 0, 0});
+
+  Scene scene;
+  scene.addRootNode(root);
+  scene.authoredScalarFields.record(root, "translation");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  REQUIRE((root->getChildren() == MFNode{toggle, branch}));
+  CHECK(scene.normalizedUnitFields.contains(root, "translation"));
+  REQUIRE(branch->getChildren() == MFNode{toggle});
+  CHECK(ctx.sceneNodes().size() == 3);
+  CHECK(ctx.sceneNodeRef(toggle.get()) == toggle);
+  scene.sourceUnits.push_back({"length", "centimeter", 0.01});
+  branch->setTranslation({100, 0, 0});
+  scene.authoredScalarFields.record(branch, "translation");
+  REQUIRE(ctx.buildFrom(scene).ok());
+  CHECK(root->getTranslation().x == 2);
+  CHECK(branch->getTranslation().x == 1);
+  attachStandardRuntime(scene, ctx);
+  toggle->onSet_boolean(true);
+  CHECK(toggle->getToggle());
+}

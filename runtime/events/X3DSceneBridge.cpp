@@ -46,22 +46,11 @@ namespace x3d::runtime {
 
 namespace detail {
 
-std::optional<FieldInfo> findField(const X3DNode &node,
-                                          const std::string &x3dName,
-                                          const DynamicFieldStore &store) {
-  for (FieldInfo &f : effectiveFields(node, store)) {
-    if (f.x3dName == x3dName) {
-      return std::move(f);
-    }
-  }
-  return std::nullopt;
-}
-
 std::optional<FieldInfo> findEndpoint(const X3DNode &node,
                                              const std::string &x3dName,
                                              bool asSource,
                                              const DynamicFieldStore &store) {
-  if (auto exact = findField(node, x3dName, store)) return exact;
+  if (auto exact = findEffectiveField(node, store, x3dName)) return exact;
   std::string base;
   if (!asSource && x3dName.rfind("set_", 0) == 0)
     base = x3dName.substr(4);
@@ -69,7 +58,7 @@ std::optional<FieldInfo> findEndpoint(const X3DNode &node,
            x3dName.compare(x3dName.size() - 8, 8, "_changed") == 0)
     base = x3dName.substr(0, x3dName.size() - 8);
   if (base.empty()) return std::nullopt;
-  auto field = findField(node, base, store);
+  auto field = findEffectiveField(node, store, base);
   if (field && field->access == AccessType::InputOutput) return field;
   return std::nullopt;
 }
@@ -209,7 +198,7 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
       // instance (independent storage registered at expansion), so resolve it
       // physically — an inputOutput field echoes a set value as its _changed
       // event through the ordinary route graph.
-      if (auto own = detail::findField(*node, interface->name, ctx.authorFields()))
+      if (auto own = findEffectiveField(*node, ctx.authorFields(), interface->name))
         return Endpoint{interface->type, interface->access, {{node, own->x3dName}}};
       reject(index, Scope::Scene, "interface field '" + def + "." + field +
                                       "' has no IS route target");
@@ -332,26 +321,33 @@ SceneNodeListScope::SceneNodeListScope(const Scene &scene, const X3DExecutionCon
 SceneNodeListScope::~SceneNodeListScope() { activeNodeList = previous_; }
 
 const std::vector<X3DNode *> *SceneNodeListScope::nodes(const Scene &scene,
-                                                        const X3DExecutionContext &ctx) {
+                                                        const X3DExecutionContext &ctx,
+                                                        std::uint64_t requiredKinds) {
   if (&scene != &scene_ || &ctx != &ctx_) return nullptr;
   if (previous_ && &previous_->scene_ == &scene && &previous_->ctx_ == &ctx)
-    return previous_->nodes(scene, ctx); // a nested scope shares the outer list
+    return previous_->nodes(scene, ctx, requiredKinds); // a nested scope shares the outer list
   if (!valid_ || revision_ != ctx.sceneTopologyRevision() ||
       roots_ != scene.rootNodes.size() || peers_ != scene.protoPeerNodes.size()) {
     nodes_.clear();
-    forEachNode(scene, [this](X3DNode *node) { nodes_.push_back(node); });
+    kinds_ = 0;
+    forEachNode(scene, [this](X3DNode *node) {
+      nodes_.push_back(node);
+      kinds_ |= nodeKind(node);
+    });
     revision_ = ctx.sceneTopologyRevision();
     roots_ = scene.rootNodes.size();
     peers_ = scene.protoPeerNodes.size();
     valid_ = true;
   }
-  return &nodes_;
+  // A system whose candidates are absent has no nodes to enroll.
+  static const std::vector<X3DNode *> empty;
+  return requiredKinds && !(requiredKinds & kinds_) ? &empty : &nodes_;
 }
 
-void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
-                     const std::function<void(X3DNode *)> &f) {
+static void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
+                            std::uint64_t requiredKinds, const std::function<void(X3DNode *)> &f) {
   if (activeNodeList)
-    if (const auto *nodes = activeNodeList->nodes(scene, ctx)) {
+    if (const auto *nodes = activeNodeList->nodes(scene, ctx, requiredKinds)) {
       // Copied: an attach may run a nested pass that retakes the list.
       const std::vector<X3DNode *> visit = *nodes;
       for (X3DNode *node : visit)
@@ -363,7 +359,21 @@ void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
   });
 }
 
+void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
+                     const std::function<void(X3DNode *)> &f) {
+  forEachLiveNode(scene, ctx, 0, f);
+}
+
 } // namespace detail
+
+namespace {
+
+void attachNodes(const Scene &scene, X3DExecutionContext &ctx, System &system,
+                 std::uint64_t kinds) {
+  detail::forEachLiveNode(scene, ctx, kinds, [&](X3DNode *n) { system.attach(n, ctx); });
+}
+
+} // namespace
 
 void attachViewDependent(Scene &scene, X3DExecutionContext &ctx) {
   auto vds = std::make_shared<ViewDependentSystem>();
@@ -378,7 +388,7 @@ namespace {
 void attachSystemGroup(Scene &scene, X3DExecutionContext &ctx,
                        std::vector<std::shared_ptr<System>> systems, NodeKindBits kind) {
   std::vector<X3DNode *> candidates;
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *node) {
+  detail::forEachLiveNode(scene, ctx, kind, [&](X3DNode *node) {
     if (hasNodeKind(node, kind)) candidates.push_back(node);
   });
   for (auto &system : systems) {
@@ -412,7 +422,7 @@ void attachEventUtilities(Scene &scene, X3DExecutionContext &ctx) {
 
 void attachKeyDeviceSensors(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<KeyDeviceSensorSystem>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindKeyDeviceSensor);
   ctx.addSystem(sys);
 }
 
@@ -424,7 +434,7 @@ attachLoadSensors(Scene &scene, X3DExecutionContext &ctx,
   auto sys = std::make_shared<LoadSensorSystem>(
       std::move(resolver), std::move(resolverWithBase), std::move(baseUrl));
   sys->setScene(&scene);
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindLoadSensor);
   ctx.addSystem(sys);
   return sys;
 }
@@ -433,7 +443,7 @@ std::shared_ptr<ShaderSystem>
 attachShaders(Scene &scene, X3DExecutionContext &ctx,
               extract::ShaderOptions options) {
   auto sys = std::make_shared<ShaderSystem>(std::move(options));
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindShaderAttachment);
   ctx.addSystem(sys);
   return sys;
 }
@@ -441,7 +451,7 @@ attachShaders(Scene &scene, X3DExecutionContext &ctx,
 std::shared_ptr<TextureProjectorSystem>
 attachTextureProjectors(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<TextureProjectorSystem>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindTextureProjector);
   ctx.addSystem(sys);
   return sys;
 }
@@ -449,7 +459,7 @@ attachTextureProjectors(Scene &scene, X3DExecutionContext &ctx) {
 std::shared_ptr<TextSystem> attachText(Scene &scene, X3DExecutionContext &ctx,
                                        extract::FontMetrics metrics) {
   auto sys = std::make_shared<TextSystem>(std::move(metrics));
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindText);
   ctx.addSystem(sys);
   return sys;
 }
@@ -457,7 +467,7 @@ std::shared_ptr<TextSystem> attachText(Scene &scene, X3DExecutionContext &ctx,
 std::shared_ptr<GeneratedCubeMapSystem>
 attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<GeneratedCubeMapSystem>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindGeneratedCubeMap);
   ctx.addSystem(sys);
   return sys;
 }
@@ -465,14 +475,14 @@ attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx) {
 std::shared_ptr<RenderedTextureSystem>
 attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<RenderedTextureSystem>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindRenderedTexture);
   ctx.addSystem(sys);
   return sys;
 }
 
 std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<UrlRefreshSystem>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) {
+  detail::forEachLiveNode(scene, ctx, kKindUrlObject, [&](X3DNode *n) {
     if (hasNodeKind(n, kKindUrlObject)) sys->attach(n, ctx);
   });
   for (const auto &[_, original] : scene.expandedInlines) sys->attach(original.get(), ctx);
@@ -483,7 +493,7 @@ std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionCon
 std::shared_ptr<ParticleSystemSim>
 attachParticleSystems(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<ParticleSystemSim>();
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindParticleSystem);
   installParticleSystems(sys, ctx);
   return sys;
 }
@@ -491,7 +501,7 @@ attachParticleSystems(Scene &scene, X3DExecutionContext &ctx) {
 std::shared_ptr<DisSystem>
 attachDis(Scene &scene, X3DExecutionContext &ctx, std::shared_ptr<dis::Network> network) {
   auto sys = std::make_shared<DisSystem>(std::move(network), DisOptions{}, &scene);
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { sys->attach(n, ctx); });
+  attachNodes(scene, ctx, *sys, kKindDis);
   ctx.addSystem(sys);
   return sys;
 }
@@ -502,25 +512,25 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                            std::string baseUrl,
                            extract::ShaderOptions shaderOptions,
                            extract::AssetResolverWithBase assetResolverWithBase) {
-  // About forty systems each look at every live node; walk the scene once.
+  // Share the ordered node list and its set of candidate kinds across systems.
   const detail::SceneNodeListScope nodeList(scene, ctx);
   auto tss = std::make_shared<TimeSensorSystem>();        // §8 Time — the clock
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { tss->attach(n, ctx); });
+  attachNodes(scene, ctx, *tss, kKindTimeSensor);
   ctx.addSystem(tss);
   attachUrlRefresh(scene, ctx);      // §9.3.2 autoRefresh, ahead of the loaders
   auto media = std::make_shared<MediaTimeSystem>(); // §8.2.4 AudioClip/MovieTexture timing
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { media->attach(n, ctx); });
+  attachNodes(scene, ctx, *media, kKindMediaTime);
   ctx.addSystem(media);
   auto soundTime = std::make_shared<SoundTimeSystem>(); // §16 source/processor timing
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { soundTime->attach(n, ctx); });
+  attachNodes(scene, ctx, *soundTime, kKindSoundTime);
   ctx.addSystem(soundTime);
   auto motions = std::make_shared<hanim::HAnimMotionSystem>(); // §26 H-Anim motion
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) {
+  detail::forEachLiveNode(scene, ctx, kKindHAnimMotion | kKindHAnimHumanoid, [&](X3DNode *n) {
     if (hasNodeKind(n, kKindHAnimMotion | kKindHAnimHumanoid)) motions->attach(n, ctx);
   });
   ctx.addSystem(motions);
   auto poses = std::make_shared<hanim::HAnimPoseSystem>(); // X3D 4.1 HAnimPose
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) {
+  detail::forEachLiveNode(scene, ctx, kKindHAnimHumanoid, [&](X3DNode *n) {
     if (hasNodeKind(n, kKindHAnimHumanoid)) poses->attach(n, ctx);
   });
   ctx.addSystem(poses);
@@ -532,7 +542,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachViewDependent(scene, ctx);    // §22/§23 LOD/Billboard/Proximity/Visibility
   attachKeyDeviceSensors(scene, ctx); // §21 KeySensor/StringSensor
   auto picks = std::make_shared<PickSensorSystem>(&scene); // §38 pick sensors
-  detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { picks->attach(n, ctx); });
+  attachNodes(scene, ctx, *picks, kKindPickSensor);
   ctx.addSystem(picks);
   // A compiler-backed LoadSensor samples the shader system's stage status.
   const auto shaders = shaderOptions.compiler ? attachShaders(scene, ctx, std::move(shaderOptions)) : nullptr;
@@ -563,7 +573,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   if (inlineResolver) {
     auto inlines = std::make_shared<InlineRuntimeSystem>(
         scene, std::move(inlineResolver), std::move(baseUrl));
-    detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { inlines->attach(n, ctx); });
+    attachNodes(scene, ctx, *inlines, kKindInline | kKindGeoLOD);
     for (const auto &[_, original] : scene.expandedInlines)
       inlines->attach(original.get(), ctx);
     ctx.addSystem(inlines);
@@ -618,7 +628,7 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
       const auto &source = inline_detail::containingScene(scene, anchor);
       return modelComponentShortfalls(source, model).empty();
     });
-    detail::forEachLiveNode(scene, ctx, [&](X3DNode *n) { system->attach(n, ctx); });
+    attachNodes(scene, ctx, *system, kKindAnchor);
     systems.insert(positionOf(nav ? static_cast<System *>(nav) : viewReaders), std::move(system));
   }
   if (!options.navigation) return {};
