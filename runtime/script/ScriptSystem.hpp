@@ -816,7 +816,7 @@ private:
     h.document = [this] { return document_; };
     h.worldUrl = [this] { return worldUrl_; };
     h.currentSpeed = [this] { return speed_; };
-    h.createFromUrl = [this, script](std::vector<std::string> url, SFNode node,
+    h.createFromUrl = [this, script](std::vector<std::string> url, const SFNode &node,
                                      std::string field) {
       if (creations_.size() >= kMaxQueued)
         throw std::length_error("createX3DFromURL: too many fetches in flight");

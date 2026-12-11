@@ -404,6 +404,7 @@ void swap(const std::string &fixture,
           const std::function<Trace(const BackendFactory &)> &run,
           bool requireNonTrivial = true) {
   std::vector<Trace> traces;
+  traces.reserve(kBackends.size());
   for (const auto &bf : kBackends) traces.push_back(run(bf));
 
   // Anti-vacuous guard: the reference (duktape) trace must carry real values.

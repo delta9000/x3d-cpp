@@ -1285,6 +1285,7 @@ duk_ret_t browser_call(duk_context *ctx) {
     std::snprintf(err, sizeof err, "no service '%s'", name ? name : "");
   } else {
     std::vector<std::any> args;
+    args.reserve(op->args.size());
     for (std::size_t i = 0; i < op->args.size(); ++i)
       args.push_back(ecmascript::toValue(ctx, static_cast<duk_idx_t>(i + 1), op->args[i]));
     std::any result;
