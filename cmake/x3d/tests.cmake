@@ -503,7 +503,8 @@ if(X3D_CPP_BUILD_TESTS)
             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_install_embed.sh"
                     "${CMAKE_CURRENT_BINARY_DIR}"
                     "${CMAKE_CURRENT_BINARY_DIR}/install-embed-smoke"
-                    "${CMAKE_GENERATOR}")
+                    "${CMAKE_GENERATOR}"
+                    "${CMAKE_CXX_COMPILER_LAUNCHER}")
     endif()
 
     # Check minor-version and pointer-size compatibility without a cross-compiler.
