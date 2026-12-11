@@ -31,7 +31,7 @@ using x3d::runtime::ext::makeExternalGeometryResolver;
 // helpers
 static void setF(const std::shared_ptr<X3DNode>& n, const char* nm, std::any v) {
     for (auto& f : n->fields())
-        if (f.x3dName == nm && f.set) { f.set(*n, std::move(v)); return; }
+        if (f.x3dName == nm && f.set) { f.set(*n, v); return; }
     REQUIRE((false && "field not found"));
 }
 static void addChild(const std::shared_ptr<X3DNode>& p,
