@@ -10,6 +10,7 @@
 #include "RenderItem.hpp"
 #include "TextLayout.hpp"
 #include "FieldRead.hpp"
+#include "Utf8.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 
@@ -18,6 +19,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -74,48 +76,73 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
                              fs.language); // §15.4.1 fallback list
   const TextParams t = readTextParams(textNode);
 
-  // Keep layout and quads on the same glyph snapshot, including Pending state.
-  // Only glyphs used by the text can contribute an atlas dependency.
-  const FontMetrics stub = fm ? FontMetrics{} : makeMonospaceStub();
-  const FontMetrics &backend = fm ? fm : stub;
+  const auto shaped = geombounds::shapeTextLines(t, fs, family, style, shaper);
+  const auto stub = makeMonospaceStub();
+  const bool useStub = !fm || fm.target_type() == stub.target_type();
+  const auto stubGlyph = stub(FontKey{});
+  FontKey key{family, style, 0, fs.language};
   std::unordered_map<std::uint32_t, GlyphResult> glyphs;
-  const FontMetrics metrics = [&](const FontKey &key) {
-    auto [it, fresh] = glyphs.try_emplace(key.codepoint);
-    if (fresh) it->second = backend(key);
+  const auto lookup = [&](std::uint32_t cp) -> const GlyphResult & {
+    auto [it, fresh] = glyphs.try_emplace(cp);
+    if (fresh) {
+      key.codepoint = cp;
+      it->second = fm(key);
+    }
     return it->second;
   };
-  const FontMetricsCallback lineMetrics =
-      makeLayoutMetricsAdapter(metrics, family, style, fs.language);
-  const auto shaped = geombounds::shapeTextLines(t, fs, family, style, shaper);
-  auto layout = layoutTextLines(fs, t, lineMetrics, shaped);
 
-  // Keep font-support and line-extents probes out of mesh dependencies.
+  // Keep the measured glyph stream for mesh emission. The map owns the host
+  // results and preserves their addresses across rehashes.
   const float size = (fs.size > 0.0f) ? fs.size : 1.0f;
   struct GlyphLine {
-    std::vector<std::uint32_t> codepoints;
+    std::size_t glyphEnd = 0;
     float naturalAdvance = 0.0f;
   };
-  std::vector<GlyphLine> lines;
-  lines.reserve(t.strings.size());
+  std::vector<GlyphLine> fallbackLines;
+  fallbackLines.reserve(t.strings.size());
+  std::vector<const GlyphResult *> readyGlyphs;
+  std::size_t fallbackQuads = 0;
   text_detail::GlyphDependencies dependencies;
   const auto addDependency = [&](const GlyphResult &glyph) {
     dependencies.pending = dependencies.pending || glyph.pending();
     if (glyph.ready() && glyph.metrics.hasAtlasUv)
       dependencies.atlases.insert(glyph.metrics.atlas);
   };
-  for (std::size_t i = 0; i < t.strings.size(); ++i) {
-    if (i < shaped.size() && shaped[i]) {
-      lines.emplace_back();
-      dependencies.pending = dependencies.pending || shaped[i]->pending;
-      for (const auto &glyph : shaped[i]->glyphs) addDependency(glyph.glyph);
-      continue;
+  const auto measureFallback = [&](const std::string &s, float lineSize) {
+    auto &line = fallbackLines.emplace_back();
+    const GlyphResult *extents = &stubGlyph;
+    if (useStub) {
+      const auto count = x3d::codec::utf8::codepointCount(s);
+      for (std::size_t i = 0; i < count; ++i)
+        line.naturalAdvance += stubGlyph.metrics.advanceEm * lineSize;
+      fallbackQuads += count;
+    } else {
+      extents = nullptr;
+      for (std::uint32_t cp : text_detail::utf8ToCodepoints(s)) {
+        const auto &g = lookup(cp);
+        addDependency(g);
+        if (!g.ready()) continue;
+        if (!extents) extents = &g;
+        line.naturalAdvance += g.metrics.advanceEm * lineSize;
+        readyGlyphs.push_back(&g);
+      }
+      if (!extents) {
+        // A probe can supply extents for an empty or unavailable line.
+        // Only content glyphs contribute dependencies.
+        const auto &probe = lookup(kFontFamilyProbe);
+        extents = probe.ready() ? &probe : &stubGlyph;
+      }
+      fallbackQuads = readyGlyphs.size();
     }
-    auto &line = lines.emplace_back(GlyphLine{text_detail::utf8ToCodepoints(t.strings[i])});
-    for (std::uint32_t cp : line.codepoints) {
-      const GlyphResult &g = glyphs.at(cp);
-      addDependency(g);
-      if (g.ready()) line.naturalAdvance += g.metrics.advanceEm * size;
-    }
+    line.glyphEnd = fallbackQuads;
+    return std::tuple{line.naturalAdvance, extents->metrics.ascent * lineSize,
+                      extents->metrics.descent * lineSize};
+  };
+  auto layout = layoutTextLines(fs, t, measureFallback, shaped);
+  for (const auto &run : shaped) {
+    if (!run) continue;
+    dependencies.pending = dependencies.pending || run->pending;
+    for (const auto &glyph : run->glyphs) addDependency(glyph.glyph);
   }
   // A Text item exposes one atlas binding. Keep its layout outputs even when
   // conflicting atlas IDs prevent us from emitting the mesh.
@@ -130,6 +157,15 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   if (mixedAtlases) {
     publishLayout();
     return mesh;
+  }
+
+  // Each Ready scalar glyph emits one quad. Shaped glyphs may be skipped by
+  // the ink checks at placement, so reserve only the known fallback count.
+  if (fallbackQuads <= std::min(mesh.positions.max_size() / 4, mesh.indices.max_size() / 6)) {
+    mesh.positions.reserve(fallbackQuads * 4);
+    mesh.texcoords.reserve(fallbackQuads * 4);
+    mesh.normals.reserve(fallbackQuads * 4);
+    mesh.indices.reserve(fallbackQuads * 6);
   }
 
   // Emit one CCW quad (two triangles) in the Z=0 plane.
@@ -159,6 +195,8 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   };
 
   const std::size_t N = t.strings.size();
+  std::size_t fallbackLine = 0;
+  std::size_t glyphIndex = 0;
   for (std::size_t i = 0; i < N; ++i) {
     if (i < shaped.size() && shaped[i]) {
       const auto placement = shapedGlyphPlacement(fs, layout, i, shaped[i]->advanceEm);
@@ -179,7 +217,7 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
                                           : layout.lineBounds[i].height;
 
     // Natural (unscaled) major extent = sum of glyph advances at `size`.
-    const auto &line = lines[i];
+    const auto &line = fallbackLines[fallbackLine++];
     const float natural = line.naturalAdvance;
     // Per-line glyph scale so the rendered advances sum to `effective`.
     const float glyphScale =
@@ -192,9 +230,8 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
         fs.horizontal ? (fs.leftToRight ? +1.0f : -1.0f)
                       : (fs.topToBottom ? -1.0f : +1.0f);
 
-    for (std::uint32_t cp : line.codepoints) {
-      const GlyphResult &g = glyphs.at(cp);
-      if (!g.ready()) continue; // Pending and Failed leave no quad or advance.
+    for (; glyphIndex < line.glyphEnd; ++glyphIndex) {
+      const auto &g = useStub ? stubGlyph : *readyGlyphs[glyphIndex];
       const float a = g.metrics.advanceEm * size * glyphScale;
       // Major-axis span of this glyph cell.
       float m0 = pen;

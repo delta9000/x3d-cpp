@@ -616,6 +616,49 @@ static GlyphResult atlasGlyph(GlyphAtlasId atlas, float u) {
   return GlyphResult::makeReady(glyph);
 }
 
+TEST_CASE("text extract: mixed shaping reuses fallback glyphs within a build") {
+  const auto text = makeText({"", "xβx", "shaped", "A"});
+  std::vector<std::uint32_t> queried;
+  bool ready = false;
+  const FontMetrics metrics = [&](const FontKey &key) {
+    queried.push_back(key.codepoint);
+    if (key.codepoint == U'β') return GlyphResult::makeFailed();
+    if (key.codepoint == U'x' && !ready) return GlyphResult::makePending();
+    return atlasGlyph(17, 0.125f);
+  };
+  const FontShaper shaper = [](const TextShapingRequest &request) -> std::optional<ShapedTextLine> {
+    if (request.text != "shaped") return std::nullopt;
+    auto glyph = atlasGlyph(17, 0.5f);
+    glyph.metrics.hasGlyphBox = true;
+    ShapedTextLine line;
+    line.advanceEm = 1.0f;
+    line.glyphs.push_back({0, 0, glyph});
+    return line;
+  };
+
+  TextLayoutResult layout;
+  text_detail::GlyphDependencies dependencies;
+  auto mesh = buildTextMesh(*text, metrics, &layout, &dependencies, shaper);
+  const std::vector<std::uint32_t> expected{U'A', U'x', U'β'};
+  CHECK(queried == expected);
+  CHECK(dependencies.pending);
+  CHECK(mesh.atlas == GlyphAtlasId{17});
+  REQUIRE(mesh.positions.size() == 8);
+  CHECK(mesh.texcoords[0].x == 0.5f);
+  CHECK(mesh.texcoords[4].x == 0.125f);
+  REQUIRE(layout.lineBounds.size() == 4);
+  CHECK(layout.lineBounds[1].width == 0.0f);
+
+  ready = true;
+  queried.clear();
+  mesh = buildTextMesh(*text, metrics, &layout, &dependencies, shaper);
+  CHECK(queried == expected);
+  CHECK_FALSE(dependencies.pending);
+  REQUIRE(mesh.positions.size() == 16);
+  CHECK(mesh.texcoords[8].x == 0.5f);
+  CHECK(layout.lineBounds[1].width == 1.0f);
+}
+
 static SFNode shapeWithGeometry(const SFNode &geometry) {
   auto shape = createX3DNode("Shape");
   setF(shape, "geometry", geometry);
