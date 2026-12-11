@@ -11,6 +11,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -60,15 +61,19 @@ inline std::string resolveFieldAlias(const X3DNode *node,
 class EventGraph {
 public:
   void addRoute(const FieldAddress &from, const FieldAddress &to) {
-    FieldAddress normFrom{from.node, resolveFieldAlias(from.node, from.field)};
+    auto field = resolveFieldAlias(from.node, from.field);
     FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
-    auto &sinks = routes_[normFrom];
-    for (const auto &existing : sinks) {
-      if (existing == normTo) {
-        return; // duplicate ROUTE: ignore
-      }
+    const auto sources = routes_.find(field);
+    if (sources == routes_.end()) {
+      NodeRoutes nodes;
+      nodes.try_emplace(from.node, 1, normTo);
+      routes_.emplace(std::move(field), std::move(nodes));
+      return;
     }
-    sinks.push_back(normTo);
+    auto [source, inserted] = sources->second.try_emplace(from.node, 1, normTo);
+    auto &sinks = source->second;
+    if (!inserted && std::find(sinks.begin(), sinks.end(), normTo) == sinks.end())
+      sinks.push_back(std::move(normTo));
   }
 
   /**
@@ -78,22 +83,15 @@ public:
    *          removed the source key is erased so routeCount stays exact.
    */
   void removeRoute(const FieldAddress &from, const FieldAddress &to) {
-    FieldAddress normFrom{from.node, resolveFieldAlias(from.node, from.field)};
-    FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
-    auto it = routes_.find(normFrom);
-    if (it == routes_.end()) {
-      return;
-    }
-    auto &sinks = it->second;
-    for (auto i = sinks.begin(); i != sinks.end(); ++i) {
-      if (*i == normTo) {
-        sinks.erase(i);
-        break;
-      }
-    }
-    if (sinks.empty()) {
-      routes_.erase(it);
-    }
+    const auto sources = routes_.find(resolveFieldAlias(from.node, from.field));
+    if (sources == routes_.end()) return;
+    const auto source = sources->second.find(from.node);
+    if (source == sources->second.end()) return;
+    const FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
+    auto &sinks = source->second;
+    std::erase(sinks, normTo);
+    if (sinks.empty()) sources->second.erase(source);
+    if (sources->second.empty()) routes_.erase(sources);
   }
 
   /**
@@ -105,15 +103,17 @@ public:
 
   /// Call `f(from, to)` for every ROUTE, in no particular order.
   template <class F> void forEachRoute(F &&f) const {
-    for (const auto &[from, sinks] : routes_)
-      for (const auto &to : sinks) f(from, to);
+    for (const auto &[field, sources] : routes_)
+      for (const auto &[node, sinks] : sources) {
+        const FieldAddress from{node, field};
+        for (const auto &to : sinks) f(from, to);
+      }
   }
 
   std::size_t routeCount() const {
     std::size_t n = 0;
-    for (const auto &kv : routes_) {
-      n += kv.second.size();
-    }
+    for (const auto &[field, sources] : routes_)
+      for (const auto &[node, sinks] : sources) n += sinks.size();
     return n;
   }
 
@@ -121,14 +121,20 @@ public:
   void clear() { routes_.clear(); }
 
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes) {
-    for (auto it = routes_.begin(); it != routes_.end();) {
-      if (nodes.count(it->first.node)) { it = routes_.erase(it); continue; }
-      auto &sinks = it->second;
-      sinks.erase(std::remove_if(sinks.begin(), sinks.end(), [&](const FieldAddress &a) {
-        return nodes.count(a.node) != 0;
-      }), sinks.end());
-      if (sinks.empty()) it = routes_.erase(it);
-      else ++it;
+    for (auto field = routes_.begin(); field != routes_.end();) {
+      auto &sources = field->second;
+      for (auto source = sources.begin(); source != sources.end();) {
+        if (nodes.contains(source->first)) {
+          source = sources.erase(source);
+          continue;
+        }
+        auto &sinks = source->second;
+        std::erase_if(sinks, [&](const FieldAddress &sink) { return nodes.contains(sink.node); });
+        if (sinks.empty()) source = sources.erase(source);
+        else ++source;
+      }
+      if (sources.empty()) field = routes_.erase(field);
+      else ++field;
     }
   }
 
@@ -137,11 +143,16 @@ private:
 
   const std::vector<FieldAddress> &canonicalSinks(const FieldAddress &from) const {
     static const std::vector<FieldAddress> empty;
-    auto it = routes_.find(from);
-    return it == routes_.end() ? empty : it->second;
+    const auto sources = routes_.find(from.field);
+    if (sources == routes_.end()) return empty;
+    const auto source = sources->second.find(from.node);
+    return source == sources->second.end() ? empty : source->second;
   }
 
-  std::unordered_map<FieldAddress, std::vector<FieldAddress>> routes_;
+  // Many nodes route the same fields. A field name with no ROUTEs can miss
+  // before touching a node table. A hit then needs only a pointer lookup.
+  using NodeRoutes = std::unordered_map<X3DNode *, std::vector<FieldAddress>>;
+  std::unordered_map<std::string, NodeRoutes> routes_;
 };
 
 } // namespace x3d::runtime
