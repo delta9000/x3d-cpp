@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vendor/cgltf.h"
+#include "cgltf/cgltf.h"
 #include "../tiles/Metadata.hpp"
 
 namespace x3d::runtime::importer {
