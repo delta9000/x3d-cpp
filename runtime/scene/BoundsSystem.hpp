@@ -195,6 +195,7 @@ private:
 
   void buildInitialBounds(const Scene &scene, const TransformSystem &ts,
                           const std::vector<SceneTreeEntry> *tree) {
+    inlineScenes_ = scene.expandedInlineScenes;
     roots_.clear();
     boundsKinds_.clear();
     roots_.reserve(scene.rootNodes.size());
@@ -242,7 +243,7 @@ private:
     const auto &n = *live;
     std::unordered_set<const X3DNode *> now;
     bool expired = false;
-    forEachChildNode(n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+    forEachSceneChild(inlineScenes_, n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       if (reportsOnly(f)) return;
       now.insert(c.get());
       auto it = local_.find(c.get());
@@ -294,7 +295,7 @@ private:
     if (depth >= kMaxNestingDepth || entry.indexed) return;
     entry.indexed = true;
     std::unordered_set<const X3DNode *> seenChildren;
-    forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+    forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       if (reportsOnly(f) || !seenChildren.insert(c.get()).second) return;
       appendEdge(children_, n, c.get());
       appendEdge(parents_, c.get(), n);
@@ -417,6 +418,7 @@ private:
 
   Adjacency parents_;
   std::vector<std::weak_ptr<X3DNode>> roots_;
+  Scene::InlineScenes inlineScenes_;
   Adjacency children_;
   std::unordered_map<const X3DNode *, Entry> local_;
   std::vector<const X3DNode *> postorder_;

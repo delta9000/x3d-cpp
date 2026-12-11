@@ -1239,7 +1239,7 @@ bool SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
 
     if (visit(path, here, layer, inSkin)) {
       std::unordered_set<const X3DNode *> siblings;
-      visitPlacementChildren(*node, here, path, eye, ctx.forcedLodLevels(), false,
+      visitPlacementChildren(*node, here, path, eye, ctx.forcedLodLevels(), false, ctx.inlineScenes(),
           [&](const X3DNode *child, PlacementBranch branch) {
             const auto *childLayer = path.size() == 1 && layering::isLayerSet(node)
                 ? child : layer;
@@ -2780,12 +2780,13 @@ void SceneExtractor::visitPlacementChildren(
     const PlacementVisitor &visit) const {
   const SFVec3f eye = hasNodeKind(&n, kKindLOD) ? eyeWorld(path) : SFVec3f{};
   visitPlacementChildren(n, here, path, eye, ctx_.forcedLodLevels(),
-                         meshOptions_.emitCollisionProxies, visit);
+                         meshOptions_.emitCollisionProxies, scene_.expandedInlineScenes, visit);
 }
 
 void SceneExtractor::visitPlacementChildren(
     const X3DNode &n, const Mat4 &here, const PathKey &path, const SFVec3f &eye,
-    const ForcedLodLevels &levels, bool emitCollisionProxies, const PlacementVisitor &visit) {
+    const ForcedLodLevels &levels, bool emitCollisionProxies, const Scene::InlineScenes &inlines,
+    const PlacementVisitor &visit) {
   const std::string type = n.nodeTypeName();
   const std::string_view t = type;
   if (t == "Switch" || t == "LOD") {
@@ -2866,6 +2867,7 @@ void SceneExtractor::visitPlacementChildren(
     }
     visit(c.get(), PlacementBranch::Child);
   };
+  forEachInlineChild(inlines, n, visitChild);
   for (const auto &f : n.fields()) {
     if (f.type != X3DFieldType::SFNode && f.type != X3DFieldType::MFNode) continue;
     // §18.4.7: a RenderedTexture's scene is walked on its own (snapshot()).

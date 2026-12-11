@@ -480,9 +480,8 @@ std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &sessi
         if (!node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second) return;
         if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node.get()))
           viewpoints.push_back(node);
-        runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
-          walk(c, depth + 1);
-        });
+        runtime::forEachSceneChild(scene.expandedInlineScenes, *node,
+            [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) { walk(c, depth + 1); });
         const auto placement = peers.find(node.get());
         if (placement != peers.end())
           for (const auto *peer : placement->second) walk(context.sceneNodeRef(peer), depth + 1);
@@ -501,6 +500,7 @@ std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &sessi
 std::shared_ptr<sdk::X3DNode> sceneNodeOf(const x3d_session &session, const sdk::X3DNode *target) {
   std::shared_ptr<sdk::X3DNode> found;
   std::unordered_set<const sdk::X3DNode *> seen;
+  const auto &scene = session.runtime->scene();
   std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
       [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
         if (found || !node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second)
@@ -509,11 +509,9 @@ std::shared_ptr<sdk::X3DNode> sceneNodeOf(const x3d_session &session, const sdk:
           found = node;
           return;
         }
-        runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
-          walk(c, depth + 1);
-        });
+        runtime::forEachSceneChild(scene.expandedInlineScenes, *node,
+            [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) { walk(c, depth + 1); });
       };
-  const auto &scene = session.runtime->scene();
   for (const auto &root : scene.rootNodes) walk(root, 0);
   for (const auto &peer : scene.protoPeerNodes) walk(peer, 0);
   return found;

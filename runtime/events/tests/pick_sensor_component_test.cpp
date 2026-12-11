@@ -69,7 +69,7 @@ TEST_CASE("LinePickSensor reports an expanded Inline as a direct and descendant 
                     "<X3D version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>");
                 return std::make_shared<Scene>(std::move(child.scene));
               });
-  REQUIRE(world.doc.scene.expandedInlines.size() == 1);
+  REQUIRE(world.doc.scene.expandedInlineScenes.contains(world.def("Contents")));
   world.ctx.tick(1.0);
   for (const auto *name : {"Direct", "Ancestor"}) {
     CAPTURE(name);

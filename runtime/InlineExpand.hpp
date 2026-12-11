@@ -49,8 +49,7 @@ inline bool isInlineGeometry(const X3DNode *n) {
   return dynamic_cast<const x3d::nodes::InlineGeometry *>(n) != nullptr;
 }
 
-// An Inline or an X3D 4.1 InlineGeometry: a node whose `url` content stands in
-// its place while loaded.
+// Both node types resolve their URL list through the Inline loader.
 inline bool isInlineLike(const X3DNode *n) {
   return dynamic_cast<const x3d::nodes::Inline *>(n) != nullptr || isInlineGeometry(n);
 }
@@ -77,11 +76,6 @@ void applyInlineGeometryFields(const X3DNode &inlineGeometry, X3DNode &geometry)
 std::shared_ptr<X3DNode>
 makeGroup(const std::vector<std::shared_ptr<X3DNode>> &content);
 
-// §9.4.2: an Inline is an X3DBoundedObject; the Group that stands in for it
-// takes its visible, bboxDisplay and author bounding box (bboxCenter,
-// bboxSize) so the content shows and bounds as the Inline says.
-void copyBoundedFields(const X3DNode &inl, X3DNode &group);
-
 // Pre-resolve the child scene's own ROUTEs (against the child's defs) and append
 // to dst, plus hoist any routes the child already pre-resolved (nested inlines /
 // protos). All become endpoint-concrete, parent-DEF-independent.
@@ -105,8 +99,8 @@ void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
 
 /// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`, or
 /// only those `select` accepts when it is set. An Inline that stands in several
-/// places (USE) loads once, and the same content Group replaces it in each;
-/// `onExpanded` is called once per place.
+/// places (USE) loads once. onExpanded receives (nullptr, Inline) on a mount
+/// or (parent, geometry) for a replaced InlineGeometry slot.
 /// Lenient: failures become warnings. A loader that throws InlinePendingError
 /// leaves its node unexpanded and listed in Scene::pendingInlines, with no
 /// warning; a later call loads it.

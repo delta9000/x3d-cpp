@@ -1,3 +1,4 @@
+# Recording follows ISO/IEC 19775-1 §9.4.2. Hidden receives the visibility write and its loaded child remains in document order for routing.
 title: Imported nodes receive and emit routed events while Inline content is hidden
 component: Networking
 spec: ["§9.2.5 IMPORT statement", "§9.2.6 EXPORT statement", "§9.4.2 Inline"]

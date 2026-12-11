@@ -184,6 +184,7 @@ public:
         if (it != lifetime_.end())
           if (auto live = it->second.lock()) scene.rootNodes.push_back(live);
       }
+      scene.expandedInlineScenes = inlineScenes_;
       buildIndex(scene);
       for (const auto &entry : world_) dirty.markDirty(entry.first, DirtyWorldTransform);
       return;
@@ -258,6 +259,7 @@ private:
   friend class X3DExecutionContext;
 
   void buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree) {
+    inlineScenes_ = scene.expandedInlineScenes;
     parent_.clear(); children_.clear(); world_.clear(); local_.clear(); walked_.clear();
     nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
     roots_.clear(); lifetime_.clear();
@@ -353,9 +355,9 @@ private:
   // reportsOnly fields (a pick sensor's pickedGeometry) name nodes placed
   // elsewhere; they never contain them.
   template<class F>
-  static void forEachSpatialChild(const X3DNode &node, F &&visit) {
+  void forEachSpatialChild(const X3DNode &node, F &&visit) const {
     const bool humanoid = node.nodeTypeName() == "HAnimHumanoid";
-    forEachChildNode(node, [&](const FieldInfo &field, const auto &child) {
+    forEachSceneChild(inlineScenes_, node, [&](const FieldInfo &field, const auto &child) {
       if (reportsOnly(field)) return;
       if (humanoid && (field.x3dName == "joints" || field.x3dName == "segments" ||
                        field.x3dName == "sites" || field.x3dName == "viewpoints")) return;
@@ -526,6 +528,7 @@ private:
   // distinct edges reaching it, including roots. A single reference is implicit.
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> directChildren_;
   std::unordered_map<const X3DNode *, std::size_t> refCount_;
+  Scene::InlineScenes inlineScenes_;
   // Scene roots in authored order — anchors a deterministic shared-edge rebuild.
   std::vector<const X3DNode *> roots_;
   // A shared subtree lost an edge; its descendants may need new ancestor frames.

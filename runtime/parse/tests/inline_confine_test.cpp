@@ -50,49 +50,12 @@ std::string parentWith(const std::string &url) {
   return s;
 }
 
-// Count the Inline nodes anywhere in the parsed root scene (roots included).
-// When the default resolver refuses (or fails to load) a candidate url the
-// Inline stays un-expanded in the parent scene; when it succeeds the child's
-// roots are spliced into a synthetic Group and the Inline node is gone.
-int countInlines(const x3d::runtime::X3DDocument &doc) {
-  int n = 0;
-  std::vector<const x3d::nodes::X3DNode *> stack;
-  for (const auto &root : doc.scene.rootNodes) {
-    if (!root)
-      continue;
-    if (root->nodeTypeName() == "Inline")
-      ++n;
-    stack.push_back(root.get());
-  }
-  std::unordered_set<const x3d::nodes::X3DNode *> walked; // USE-cycle safe
-  while (!stack.empty()) {
-    const auto *node = stack.back();
-    stack.pop_back();
-    if (!walked.insert(node).second)
-      continue;
-    for (const auto &field : node->fields()) {
-      if (!field.isReadable() || !field.isNode() || !field.get)
-        continue;
-      if (field.type == x3d::core::X3DFieldType::SFNode) {
-        if (auto child = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(
-                field.get(*node))) {
-          if (child->nodeTypeName() == "Inline")
-            ++n;
-          stack.push_back(child.get());
-        }
-      } else if (field.type == x3d::core::X3DFieldType::MFNode) {
-        for (const auto &child :
-             std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(
-                 field.get(*node))) {
-          if (child && child->nodeTypeName() == "Inline")
-            ++n;
-          if (child)
-            stack.push_back(child.get());
-        }
-      }
-    }
-  }
-  return n;
+// These fixtures place their single authored Inline at the scene root.
+bool rootInlineLoaded(const x3d::runtime::X3DDocument &doc) {
+  REQUIRE(doc.scene.rootNodes.size() == 1);
+  const auto &root = doc.scene.rootNodes.front();
+  REQUIRE(root->nodeTypeName() == "Inline");
+  return doc.scene.expandedInlineScenes.contains(root);
 }
 
 } // namespace
@@ -131,7 +94,7 @@ TEST_CASE("Inline urls are confined to the top-level file directory") {
     // Inline resolver — the Inline stays un-expanded, and the outside file's
     // DEF must not leak into the parent scene.
     auto doc = parseFile((content / "parent_escape.x3d").string());
-    CHECK_MESSAGE((countInlines(doc) == 1),
+    CHECK_MESSAGE((!rootInlineLoaded(doc)),
                   "default Inline resolver: ../ escape above the root is not expanded");
     CHECK_MESSAGE((doc.scene.resolve("ESCAPED_LEAK") == nullptr),
                   "default Inline resolver: escaped file's contents do not leak");
@@ -139,30 +102,30 @@ TEST_CASE("Inline urls are confined to the top-level file directory") {
 
   SUBCASE("a ../../ escape is refused") {
     auto doc = parseFile((content / "parent_deep_escape.x3d").string());
-    CHECK_MESSAGE((countInlines(doc) == 1),
+    CHECK_MESSAGE((!rootInlineLoaded(doc)),
                   "default Inline resolver: ../../ escape above the root is not expanded");
   }
 
   SUBCASE("an absolute url is refused") {
     auto doc = parseFile((content / "parent_absolute.x3d").string());
-    CHECK_MESSAGE((countInlines(doc) == 1),
+    CHECK_MESSAGE((!rootInlineLoaded(doc)),
                   "default Inline resolver: absolute url is not expanded");
   }
 
   SUBCASE("a sibling inside the root expands") {
     // (2) The guard must not over-block: a sibling within the root resolves
-    // (the Inline is replaced by the child's roots), and a ./ spelling of the
+    // (the Inline owns a loaded child scene), and a ./ spelling of the
     // same file resolves identically (SEC-4 canonical key).
     auto doc = parseFile((content / "parent_ok.x3d").string());
-    CHECK_MESSAGE((countInlines(doc) == 0),
+    CHECK_MESSAGE((rootInlineLoaded(doc)),
                   "default Inline resolver: sibling within the root still expands");
-    CHECK_MESSAGE((doc.scene.rootNodes.size() == 1),
-                  "expanded child roots are spliced into the parent scene");
+    REQUIRE(doc.scene.expandedInlineScenes.at(doc.scene.rootNodes.front())->rootNodes.size() == 1);
+    CHECK(doc.scene.expandedInlineScenes.at(doc.scene.rootNodes.front())->rootNodes.front()->nodeTypeName() == "Shape");
   }
 
   SUBCASE("a ./ spelling of a sibling expands") {
     auto doc = parseFile((content / "parent_dotted.x3d").string());
-    CHECK_MESSAGE((countInlines(doc) == 0),
+    CHECK_MESSAGE((rootInlineLoaded(doc)),
                   "default Inline resolver: ./ spelling of a sibling still expands");
   }
 
@@ -190,7 +153,7 @@ TEST_CASE("a backslash in a POSIX filename is not a path separator") {
         "</Scene></X3D>\n");
   write(root / "a\\b.x3d", parentWith("child.x3d"));
   auto doc = parseFile((root / "a\\b.x3d").string());
-  CHECK_MESSAGE((countInlines(doc) == 0),
+  CHECK_MESSAGE((rootInlineLoaded(doc)),
                 "the sibling Inline resolves against the file's real directory");
   fs::remove_all(root, ec);
 }

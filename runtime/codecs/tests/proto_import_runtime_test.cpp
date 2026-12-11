@@ -195,7 +195,7 @@ TEST_CASE("Enclosing Inline unload retires auxiliary ProtoBody Inline loads") {
   REQUIRE(doc.scene.protoPeerNodes.size() == 1);
   std::weak_ptr<Scene> retiredChild;
   for (const auto &[node, child] : doc.scene.expandedInlineScenes)
-    if (node != doc.scene.resolve("Outer").get()) retiredChild = child;
+    if (node != doc.scene.resolve("Outer")) retiredChild = child;
   auto outer = doc.scene.resolve("Outer");
   X3DExecutionContext ctx(doc.scene.authorFields);
   ctx.buildSceneGraph(doc.scene);
@@ -218,7 +218,8 @@ TEST_CASE("Enclosing Inline unload retires auxiliary ProtoBody Inline loads") {
     ctx.postEvent(outer.get(), "load", true);
     ctx.tick(cycle * 3 + 2);
     CHECK(doc.scene.expandedInlineScenes.size() == 2);
-    CHECK(doc.scene.expandedInlines.size() == 2);
+    CHECK(doc.scene.rootNodes.front() == outer);
+    CHECK(doc.scene.expandedInlineScenes.contains(outer));
     CHECK(doc.scene.protoPeerNodes.size() == 1);
     CHECK(doc.scene.deferredProtoRoutes.size() == 1);
     CHECK(doc.scene.resolvedInlineRoutes.size() == 1);
