@@ -1,0 +1,15 @@
+{
+  "asset": {"version": "1.1"},
+  "geometricError": 100,
+  "groups": [{}],
+  "root": {
+    "boundingVolume": {"sphere": [0, 0, 0, 2]},
+    "geometricError": 4,
+    "refine": "REPLACE",
+    "content": {"uri": "coarse", "group": 0},
+    "children": [
+      {"boundingVolume": {"sphere": [0, 0, 0, 2]}, "geometricError": 0, "content": {"uri": "a"}},
+      {"boundingVolume": {"sphere": [0, 0, 0, 2]}, "geometricError": 0, "content": {"uri": "b"}}
+    ]
+  }
+}

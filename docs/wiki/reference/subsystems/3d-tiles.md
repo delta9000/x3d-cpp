@@ -25,6 +25,44 @@ for (const auto &content : selected.contents) {
 
 Here `host.place` attaches or draws one placement in the embedding application. Each content record owns an X3D scene, its resolved tile URI, the declaring tileset URI, the optional content group index in the declaring document, and column-major model-to-world matrices. A composite can yield several records with the same URI. Hosts replace their displayed set at each tick and release old selections when finished. See [ADR-0112](../../explanation/decisions/0112-3d-tiles.md).
 
+## From C and Python
+
+The [C API](../c-api.md#3d-tiles) exposes the same controller through
+`x3d_tileset_create` and `x3d_tileset_tick`. The asset handler supplies
+original tile bytes. For model content, the Inline handler supplies the
+host's X3D representation of the model. Both use the resource callback's
+ready, pending and failed responses. Each `x3d_tile_selection_document`
+call gives the host a new document for the selected content.
+
+In the [Python binding](python-c-api.md), `resolve_asset` and
+`resolve_model` take a resolved URL and resource kind and return bytes,
+`x3d_c.PENDING` or `None`. This example reads one selection per host frame.
+
+```python
+from x3d_c import Library, OriginFrame, TileLimits, TileView
+
+with Library().load_tileset(root_bytes, root_uri, resolver=resolve_asset,
+                            inline_resolver=resolve_model, limits=TileLimits(requests_per_tick=8),
+                            origin=OriginFrame((6378137, 0, 0))) as tiles:
+    for eye in eyes_by_frame:
+        with tiles.tick([TileView(eye, 0.785398, 1080)], 16) as selected:
+            for message in selected.errors:
+                print(message)
+            for content in selected.contents:
+                with content.open_scene() as scene:
+                    items = scene.snapshot().added
+                    for matrix in content.placements:
+                        host.draw(scene, items, matrix)
+```
+
+Keep ticking while `selected.pending` is true. A selection survives later
+ticks and tileset closure. Open scenes before closing their selection.
+Each scene is an independent session. For a point with an explicit batch
+ID, find the `3DTiles` entry in `scene.item_metadata(item)`, then read
+`batch = entry["batch"]` and `feature_id = batch["featureIds"].value[point]`.
+`batch["propertyTable"].feature_properties(feature_id)` gives the row.
+For example, `row["height"].value` is a tuple of typed field elements.
+
 ## Resolver contract
 
 | Boundary | Input | Result |

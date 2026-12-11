@@ -4,7 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import gc
 import json
+import math
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import unittest
@@ -13,7 +15,8 @@ from unittest.mock import patch
 PYTHON = Path(__file__).resolve().parents[1]
 ROOT = PYTHON.parents[2]
 sys.path.insert(0, str(PYTHON))
-from x3d_c import Library, PENDING, ResourceKind, X3D_C_API_VERSION, X3DError
+from x3d_c import (Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView,
+                   X3D_C_API_VERSION, X3DError)
 
 FIXTURES = PYTHON.parent / "tests/fixtures"
 DEMOS = ROOT / "examples/cpu_raster/assets/demos"
@@ -150,6 +153,194 @@ class BindingTests(unittest.TestCase):
         scene.close()
         with self.assertRaisesRegex(RuntimeError, "closed"):
             scene.tick(1)
+
+
+class TilesTests(unittest.TestCase):
+    explicit = (FIXTURES / "explicit.json").read_bytes()
+    cloud = (FIXTURES / "trees.pnts").read_bytes()
+    far = TileView((0, 0, 103), math.pi / 2, 1000)
+    near = TileView((0, 0, 101), math.pi / 2, 1000)
+
+    def settle(self, tiles, views, error=16):
+        for _ in range(48):
+            selected = tiles.tick(views, error)
+            self.assertEqual(selected.errors, ())
+            if not selected.pending:
+                return selected
+            selected.close()
+        self.fail("tileset did not settle")
+
+    def test_explicit_replace_and_picked_point(self):
+        # Same sphere, threshold and eye distances as the C++ REPLACE case.
+        waiting = True
+
+        def asset(url, kind):
+            self.assertEqual(kind, ResourceKind.INLINE)
+            return PENDING if waiting and url == "city/b" else self.cloud
+
+        with LIB.load_tileset(self.explicit, "city/root.json", resolver=asset) as tiles:
+            coarse = self.settle(tiles, [self.far], 20)
+            with self.settle(tiles, [TileView((0, 0, 102), math.pi / 2, 1000)], 20) as equal:
+                self.assertEqual([c.uri for c in equal.contents], ["city/coarse"])
+            for _ in range(3):
+                with tiles.tick([self.near], 20) as pending:
+                    self.assertTrue(pending.pending)
+                    self.assertEqual([c.uri for c in pending.contents], ["city/coarse"])
+            waiting = False
+            with self.settle(tiles, [self.far, self.near], 20) as fine:
+                self.assertEqual([(c.uri, c.group) for c in fine.contents],
+                                 [("city/a", None), ("city/b", None)])
+            with self.settle(tiles, [self.far, TileView((0, 0, 101), math.pi / 2, 500)], 20) as far:
+                self.assertEqual([c.uri for c in far.contents], ["city/coarse"])
+            with tiles.tick([]) as empty:
+                self.assertFalse(empty.pending)
+                self.assertEqual(empty.contents, ())
+        with coarse:
+            content, = coarse.contents
+            self.assertEqual((content.tileset_uri, content.uri, content.group),
+                             ("city/root.json", "city/coarse", 0))
+            matrix, = content.placements
+            self.assertEqual(matrix[12:], (5, 6, 7, 1))
+            scene = content.open_scene()
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            content.open_scene()
+        with scene:
+            item, = scene.snapshot().added
+            metadata, = scene.item_metadata(item)
+            self.assertEqual(metadata.name, "3DTiles")
+            batch = metadata["batch"]
+            feature_ids = batch["featureIds"].value
+            self.assertEqual(feature_ids, (1, 0))
+            table = batch["propertyTable"]
+            row = table.feature_properties(feature_ids[0])
+            self.assertEqual(row["name"].value, ("oak",))
+            self.assertEqual(row["height"].value, (7.5,))
+            self.assertEqual(table.feature_properties(0)["name"].value, ("ash",))
+            with self.assertRaises(X3DError) as missing:
+                table.feature_properties(2)
+            self.assertEqual(missing.exception.status, 4)
+            with self.assertRaises(OverflowError):
+                table.feature_properties(-1)
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            row.children
+
+    def test_implicit_subtree_and_model_pending(self):
+        resources = {"s/0.0.0": (FIXTURES / "coarse.json").read_bytes(), "s/1.0.1": PENDING}
+        gltf = (ROOT / "runtime/import/tiles/tests/fixtures/TriangleFeatures.gltf").read_bytes()
+        models = []
+
+        def asset(url, kind):
+            self.assertEqual(kind, ResourceKind.INLINE)
+            return gltf if url in ("m/0.0.0", "m/1.0.1") else resources[url]
+
+        def model(url, kind):
+            self.assertEqual(kind, ResourceKind.INLINE)
+            models.append(url)
+            if models.count(url) == 1:
+                return PENDING
+            return (FIXTURES / "triangle.x3d").read_bytes()
+
+        with LIB.load_tileset((FIXTURES / "implicit.json").read_text(), "set", resolver=asset,
+                              inline_resolver=model, limits=TileLimits(requests_per_tick=1)) as tiles:
+            del model, asset
+            gc.collect()
+            with self.settle(tiles, [TileView((0, 0, 100000), 1, 10)]) as far:
+                self.assertEqual([c.uri for c in far.contents], ["m/0.0.0"])
+            with tiles.tick([TileView()], 0) as pending:
+                self.assertTrue(pending.pending)
+                self.assertEqual([c.uri for c in pending.contents], ["m/0.0.0"])
+            resources["s/1.0.1"] = (FIXTURES / "fine.json").read_bytes()
+            with self.settle(tiles, [TileView()], 0) as near:
+                child, = near.contents
+                self.assertEqual(child.uri, "m/1.0.1")
+                self.assertEqual(models, ["m/0.0.0", "m/0.0.0", "m/1.0.1", "m/1.0.1"])
+                matrix, = child.placements
+                self.assertEqual((matrix[6], matrix[9]), (1, -1))
+                with child.open_scene() as scene:
+                    item, = scene.snapshot().added
+                    features, = scene.item_metadata(item)
+                    self.assertEqual(features.name, "meshFeatures")
+                    for label, expected in (("sparseIds", 30), ("vertexIds", 20)):
+                        feature = features[label]
+                        feature_id = feature["featureIds"].value[1]
+                        table = feature["propertyTable"]
+                        self.assertEqual(table.reference, "Sample")
+                        self.assertEqual(table.feature_properties(feature_id)["reading"].value,
+                                         (expected,))
+                    scene.set_field("Target", "translation", (1, 2, 3))
+                    scene.tick(0)
+                    self.assertEqual(scene.get_field("Target", "translation"), (1, 2, 3))
+                with child.open_scene() as other:
+                    self.assertEqual(other.get_field("Target", "translation"), (0, 0, 0))
+
+    def test_instanced_model_and_tile_metadata(self):
+        # The two positions and scales from the C++ i3dm placement test.
+        table = b'{"INSTANCES_LENGTH":2,"POSITION":{"byteOffset":0},"SCALE":{"byteOffset":24}}'
+        table += b" " * (-len(table) % 8)
+        data = struct.pack("<8f", 1, 2, 3, 4, 5, 6, 2, 3)
+        payload = table + data + b"tree.glb"
+        tile = struct.pack("<4s7I", b"i3dm", 1, 32 + len(payload), len(table), len(data),
+                           0, 0, 0) + payload
+        root = json.loads(self.explicit)
+        root["root"]["metadata"] = {"class": "Site", "properties": {"name": "park"}}
+        root["root"]["content"]["uri"] = "sub/trees.i3dm"
+
+        def model(url, kind):
+            self.assertEqual(url, "city/sub/tree.glb")
+            return (FIXTURES / "triangle.x3d").read_bytes()
+
+        with LIB.load_tileset(json.dumps(root), "city/root.json", resolver=lambda *_: tile,
+                              inline_resolver=model) as tiles:
+            with self.settle(tiles, [self.far], 20) as selected:
+                content, = selected.contents
+                first, second = content.placements
+                self.assertEqual((first[12:15], first[6]), ((1, 2, 3), 2))
+                self.assertEqual((second[12:15], second[6]), ((4, 5, 6), 3))
+                with content.open_scene() as scene:
+                    item, = scene.snapshot().added
+                    group, shape = scene.item_metadata(item)
+                    self.assertEqual(group["tile"]["name"].value, ("park",))
+                    self.assertEqual(shape.name, "meshFeatures")
+
+    def test_origin_clip_and_limits(self):
+        basis = (0, 1, 0, 1, 0, 0, 0, 0, -1)
+        origin = OriginFrame((6378137, 0, 0), basis)
+        identity = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+        with LIB.load_tileset(self.explicit, "city/root.json", origin=origin,
+                              resolver=lambda *_: self.cloud) as tiles:
+            with tiles.tick([TileView(world_to_clip=identity)]) as clipped:
+                self.assertFalse(clipped.pending)
+                self.assertEqual(clipped.contents, ())
+            with self.settle(tiles, [self.far]) as selected:
+                matrix, = selected.contents[0].placements
+                self.assertEqual(matrix[12:], (6, 5 - 6378137, -7, 1))
+            with self.assertRaises(X3DError) as invalid:
+                tiles.tick([TileView(vertical_fov=math.nan)])
+            self.assertEqual(invalid.exception.status, 1)
+            with self.assertRaises(ValueError):
+                tiles.tick([TileView(world_to_clip=identity[:15])])
+            with ThreadPoolExecutor(1) as pool, self.assertRaisesRegex(RuntimeError, "thread"):
+                pool.submit(tiles.close).result()
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            tiles.tick([])
+        with self.assertRaises(X3DError) as limit:
+            LIB.load_tileset(self.explicit, "set", resolver=lambda *_: None,
+                             limits=TileLimits(json_bytes=1))
+        self.assertEqual(limit.exception.status, 3)
+        with LIB.load_tileset(self.explicit, "city/root.json", resolver=lambda *_: None) as tiles:
+            with tiles.tick([self.far], 20) as failed:
+                self.assertFalse(failed.pending)
+                self.assertIn("city/coarse", failed.errors[0])
+
+    def test_resolver_exception_and_reentry(self):
+        def fail(url, kind):
+            with self.assertRaisesRegex(RuntimeError, "resolver"):
+                tiles.close()
+            raise LookupError(url)
+
+        with LIB.load_tileset(self.explicit, "city/root.json", resolver=fail) as tiles:
+            with self.assertRaisesRegex(LookupError, "city/coarse"):
+                tiles.tick([self.far], 20)
 
 
 if __name__ == "__main__":
