@@ -328,13 +328,16 @@ for a generated cube map used by the light.
 
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
 filters, mipmaps, anisotropy, and the border width, priority and compression
-hints), a TextureCoordinateGenerator mode with its
-parameters and the TextureTransform to apply after generation, the 3D
+hints), a TextureCoordinateGenerator mode with its parameters,
+`generated_transform` (a row-major 3×3 matrix on `(s, t, 1)` for generated
+coordinates and point-sprite footprint coordinates), the 3D
 texture transform, `components` (the source image's channel count, which
 §41 volume normals and transfer functions depend on), and `refresh_generation`, the source node's
 [autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
 PointProperties and FillProperties, and `back_material_constraint_met` (the
 back material has the front's model and texture slots, §12.2.3).
+`point_sprite` is 1 for a PointSet with both PointProperties and
+`Appearance.texture`, and 0 otherwise.
 `alpha_mode` is `X3D_ALPHA_OPAQUE`, `X3D_ALPHA_MASK`, `X3D_ALPHA_BLEND` or
 `X3D_ALPHA_AUTO`, the X3D default, under which the host chooses: blend when
 `transparency` is above 0 and draw opaque otherwise is the X3D 3 behaviour;
@@ -617,6 +620,8 @@ Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
 `back_material_constraint_met` to `x3d_material_data`, `X3D_ALPHA_AUTO` to
 `x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls.
 Major 4 appended `layer` and `target` to `x3d_environment_light_data`.
-Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup.
+Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup,
+appended `point_sprite` to `x3d_material_data`, and exposed the point-sprite
+texture matrix through `x3d_texture_data.generated_transform`.
 See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

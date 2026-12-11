@@ -395,6 +395,10 @@
     [
      "back_material_constraint_met",
      160
+    ],
+    [
+     "point_sprite",
+     161
     ]
    ]
   },
