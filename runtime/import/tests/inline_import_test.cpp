@@ -6,9 +6,13 @@
 #include "doctest/doctest.h"
 #include "FieldRead.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace x3d::runtime;
@@ -62,4 +66,125 @@ TEST_CASE("meshInlineResolver: InlineGeometry reads a glTF file") {
       nested = node->nodeTypeName() == "IndexedTriangleSet";
   CHECK(nested);
   fs::remove_all(dir);
+}
+
+namespace {
+
+std::vector<std::uint8_t> bytesOf(const std::string &s) { return {s.begin(), s.end()}; }
+
+std::vector<std::uint8_t> readFile(const fs::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// One textured triangle: POSITION and TEXCOORD_0 in tri.bin, base colour from
+// an external image, emissive from an embedded one.
+std::string triangleGltf() {
+  return R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],
+"nodes":[{"mesh":0}],
+"meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"material":0}]}],
+"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}},"emissiveTexture":{"index":1},
+  "emissiveFactor":[1,1,1]}],
+"textures":[{"source":0},{"source":1}],
+"images":[{"uri":"tex/base.png"},{"uri":"data:image/png;base64,iVBORw0KGgo="}],
+"buffers":[{"uri":"tri.bin","byteLength":60}],
+"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":24}],
+"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+  {"bufferView":1,"componentType":5126,"count":3,"type":"VEC2"}]})";
+}
+
+std::vector<std::uint8_t> triangleBin() {
+  const float values[15] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1};
+  const auto *p = reinterpret_cast<const std::uint8_t *>(values);
+  return {p, p + sizeof values};
+}
+
+std::vector<std::string> textureUrls(const Scene &scene) {
+  std::vector<std::string> urls;
+  std::vector<std::shared_ptr<x3d::nodes::X3DNode>> stack(scene.rootNodes.begin(), scene.rootNodes.end());
+  while (!stack.empty()) {
+    auto node = stack.back();
+    stack.pop_back();
+    if (!node) continue;
+    if (node->nodeTypeName() == "ImageTexture") {
+      const auto *f = findField(*node, "url");
+      for (const auto &u : std::any_cast<x3d::core::MFString>(f->get(*node))) urls.push_back(u);
+    }
+    for (const auto &info : node->fields()) {
+      if (!info.get) continue;
+      const auto value = info.get(*node);
+      if (const auto *one = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(&value))
+        stack.push_back(*one);
+      else if (const auto *many = std::any_cast<x3d::core::MFNode>(&value))
+        stack.insert(stack.end(), many->begin(), many->end());
+    }
+  }
+  std::sort(urls.begin(), urls.end());
+  return urls;
+}
+
+} // namespace
+
+TEST_CASE("assetResolversWithGltf: Inlines load glTF through the host's asset policy") {
+  std::map<std::string, std::vector<std::uint8_t>> served{
+      {"https://example.org/models/tri.gltf", bytesOf(triangleGltf())},
+      {"https://example.org/models/twobox.glb", readFile(fs::path(X3D_IMPORT_FIXTURES) / "twobox.glb")},
+      {"https://example.org/part.x3d", bytesOf(document(R"(<Inline url='"models/twobox.glb"'/>)"))}};
+  bool binReady = false;
+  std::vector<std::string> asked;
+  extract::AssetResolver assets = [&](const std::string &url, extract::AssetKind kind) {
+    CHECK(kind == extract::AssetKind::Inline);
+    asked.push_back(url);
+    if (url == "https://example.org/models/tri.bin")
+      return binReady ? extract::AssetResult::makeReady(triangleBin()) : extract::AssetResult::makePending();
+    const auto it = served.find(url);
+    return it == served.end() ? extract::AssetResult::makeFailed() : extract::AssetResult::makeReady(it->second);
+  };
+  const auto loaders = importer::assetResolversWithGltf(assets);
+
+  // A buffer still on its way makes the Inline pending, not failed.
+  CHECK_THROWS_AS(loaders.inlineScene({"models/tri.gltf"}, "https://example.org/"), InlinePendingError);
+  binReady = true;
+  auto tri = loaders.inlineScene({"models/tri.gltf"}, "https://example.org/");
+  REQUIRE(tri);
+  // Images are used in place: the external one by its resolved url, the
+  // embedded one as a data: url. Nothing else was fetched for them.
+  CHECK(textureUrls(*tri) == std::vector<std::string>{"data:image/png;base64,iVBORw0KGgo=",
+                                                      "https://example.org/models/tex/base.png"});
+  CHECK(std::find(asked.begin(), asked.end(), "https://example.org/models/tex/base.png") == asked.end());
+
+  // A GLB nested in an X3D document loads through the same policy.
+  auto part = loaders.inlineScene({"missing.glb", "part.x3d"}, "https://example.org/");
+  REQUIRE(part);
+  CHECK(std::find(asked.begin(), asked.end(), "https://example.org/missing.glb") != asked.end());
+  CHECK(std::find(asked.begin(), asked.end(), "https://example.org/models/twobox.glb") != asked.end());
+
+  // An embedded model (3D Tiles hands b3dm/i3dm GLBs over this way) needs no fetch.
+  const auto glb = readFile(fs::path(X3D_IMPORT_FIXTURES) / "twobox.glb");
+  std::string uri = "data:model/gltf-binary;base64,";
+  static constexpr char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  for (std::size_t i = 0; i < glb.size(); i += 3) {
+    const unsigned a = glb[i], b = i + 1 < glb.size() ? glb[i + 1] : 0, c = i + 2 < glb.size() ? glb[i + 2] : 0;
+    uri += digits[a >> 2];
+    uri += digits[((a & 3) << 4) | (b >> 4)];
+    uri += i + 1 < glb.size() ? digits[((b & 15) << 2) | (c >> 6)] : '=';
+    uri += i + 2 < glb.size() ? digits[c & 63] : '=';
+  }
+  asked.clear();
+  auto embedded = loaders.inlineScene({uri}, "https://example.org/tiles/");
+  REQUIRE(embedded);
+  CHECK_FALSE(embedded->rootNodes.empty());
+  CHECK(asked.empty());
+}
+
+TEST_CASE("assetResolversWithGltf: a model that names itself is a cycle, not a recursion") {
+  const std::string self = document(R"(<Inline url='"self.x3d"'/>)");
+  extract::AssetResolver assets = [&](const std::string &url, extract::AssetKind) {
+    return url == "https://example.org/self.x3d" ? extract::AssetResult::makeReady(bytesOf(self))
+                                                 : extract::AssetResult::makeFailed();
+  };
+  const auto loaders = importer::assetResolversWithGltf(assets);
+  // The nested self-reference is rejected; the outer document still loads.
+  auto scene = loaders.inlineScene({"self.x3d"}, "https://example.org/");
+  CHECK(scene);
 }

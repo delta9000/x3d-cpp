@@ -70,6 +70,13 @@ struct TexturePlanReport {
 TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opts,
                          TexturePlanReport *report = nullptr);
 
+/// Urls for a model that is used in place rather than written out: an external
+/// image keeps its uri resolved against `baseDir`; an embedded encoded image
+/// becomes a base64 data: url. Raw texels and images over `maxEmbeddedBytes`
+/// get no url.
+TexturePlan planTextureUrls(const ImportScene &scene, const std::string &baseDir,
+                            std::size_t maxEmbeddedBytes = 64u << 20);
+
 } // namespace x3d::runtime::importer
 
 #endif // X3D_RUNTIME_IMPORT_TEXTURE_PLAN_HPP

@@ -13,6 +13,7 @@
 #include "x3d/nodes/X3DViewpointNode.hpp"
 #include "x3d/sdk.hpp"
 #include "AssetDocumentResolvers.hpp"
+#include "ImportInlineResolver.hpp"
 #include "io/file/FileResolver.hpp"
 #include "io/wav/WavDecoder.hpp"
 #if defined(__EMSCRIPTEN__) && !defined(X3D_C_LINK_BUILTIN_DSP)
@@ -1529,8 +1530,8 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
     if (settings.handler) {
       const auto mode = settings.deferExternProtos ? x3d::codec::InlineExternProtos::Defer
                                                   : x3d::codec::InlineExternProtos::Wait;
-      auto loaders = x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user),
-                                                    sdk::Encoding::Unknown, {}, mode);
+      auto loaders = runtime::importer::assetResolversWithGltf(
+          assetResolverFor(settings.handler, settings.user), sdk::Encoding::Unknown, {}, mode);
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
                                  loaders.inlineScene, settings.limits);
       if (settings.deferExternProtos && loaded.status == sdk::LoadResult::Status::Pending) {
@@ -1694,8 +1695,8 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
       options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
       const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
                                           : x3d::codec::InlineExternProtos::Wait;
-      options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver,
-                                                              sdk::Encoding::Unknown, {}, mode).inlineScene;
+      options.inlineResolver = runtime::importer::assetResolversWithGltf(
+          options.assetResolver, sdk::Encoding::Unknown, {}, mode).inlineScene;
       // The handler gets urls resolved against the requesting document's base.
       options.assetResolverWithBase = [resolver = options.assetResolver](
                                           const std::string &url, runtime::extract::AssetKind kind,
@@ -1817,7 +1818,7 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
     const auto &base = request.baseUrl;
     auto document = [&] {
       if (session.worldAssets) {
-        const auto loaders = x3d::codec::assetResolversFrom(session.worldAssets);
+        const auto loaders = runtime::importer::assetResolversWithGltf(session.worldAssets);
         return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
                                              loaders.proto, loaders.inlineScene);
       }

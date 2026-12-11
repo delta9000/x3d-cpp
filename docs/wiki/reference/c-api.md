@@ -94,6 +94,11 @@ A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
 | `X3D_RESOURCE_FAILED` | The next url candidate is tried. |
 | `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. A Script url stays unloaded and is asked for again on later ticks. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory_with_resources` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
 
+An Inline url ending in `.gltf` or `.glb` (or a `data:model/gltf…` url) is
+imported as a glTF model: its external buffers come through the handler as
+`X3D_RESOURCE_INLINE`, and its images become texture urls (embedded images as
+`data:` urls). See [Asset import](subsystems/asset-import.md#inline-and-inlinegeometry-urls).
+
 A host that fetches asynchronously, such as a browser, starts the fetch on the
 first PENDING answer and keeps the bytes to answer later requests. On
 `X3D_PENDING` from the loader it waits for those fetches and loads again. Pass

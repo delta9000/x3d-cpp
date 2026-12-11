@@ -11,7 +11,7 @@ if(NOT WIN32)
     target_include_directories(x3d_c_objects PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/include")
     target_compile_definitions(x3d_c_objects PRIVATE X3D_C_LINK_BUILTIN_DSP)
-    target_link_libraries(x3d_c_objects PRIVATE x3d_cpp::x3d_cpp)
+    target_link_libraries(x3d_c_objects PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import)
     set(_sources $<TARGET_OBJECTS:x3d_c_objects>)
 endif()
 
@@ -33,7 +33,7 @@ foreach(_target IN ITEMS x3d_c x3d_c_static)
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
         PRIVATE "${PROJECT_SOURCE_DIR}/include")
-    target_link_libraries(${_target} PRIVATE x3d_cpp::x3d_cpp)
+    target_link_libraries(${_target} PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import)
 endforeach()
 
 # The optional backend and C ABI tests are declared after this directory.

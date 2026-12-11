@@ -39,10 +39,10 @@ foreach(_viewer IN ITEMS x3d_viewer x3d_viewer_pagejs)
   set_target_properties(${_viewer} PROPERTIES SUFFIX ".js")
 endforeach()
 target_compile_definitions(x3d_viewer PRIVATE X3D_C_STATIC X3D_C_SCRIPT_QUICKJS)
-target_link_libraries(x3d_viewer PRIVATE x3d_cpp::x3d_cpp x3d_quickjs)
+target_link_libraries(x3d_viewer PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import x3d_quickjs)
 # ProxyScriptEngine without its child-process link.
 target_sources(x3d_viewer_pagejs PRIVATE ${X3DRC}/src/address.cpp ${X3DRC}/src/codec.cpp
                ${X3DRC}/src/script_host.cpp)
 target_include_directories(x3d_viewer_pagejs PRIVATE ${X3DRC}/include ${X3DRC}/src)
 target_compile_definitions(x3d_viewer_pagejs PRIVATE X3D_C_STATIC X3D_C_SCRIPT_HOST)
-target_link_libraries(x3d_viewer_pagejs PRIVATE x3d_cpp::x3d_cpp)
+target_link_libraries(x3d_viewer_pagejs PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import)

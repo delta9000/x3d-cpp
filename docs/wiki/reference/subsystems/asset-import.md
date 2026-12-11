@@ -273,11 +273,30 @@ skipped. Pass it to the `parseFile` overload that takes loaders, or to
 `SessionOptions::inlineResolver` for run-time loads. The `x3d` CLI parses its
 inputs this way.
 
+For hosts that fetch bytes themselves, `assetResolversWithGltf(assets, ...)`
+(`sdk::assetResolversWithGltf`) returns the same pair of loaders as
+`x3d::codec::assetResolversFrom`, with an Inline loader that also reads glTF.
+A url ending in `.gltf` or `.glb`, or a `data:model/gltf…` url, is imported in
+memory by `importGltf(bytes, name, baseDir, assets)`; any other url is parsed as
+X3D, and its nested Inlines come back to the same loader. Nothing is written to
+disk and nothing is read from the file system:
+
+| Model part | Result |
+|---|---|
+| External buffer, external `schemaUri` | Fetched through `assets` as `AssetKind::Inline`, resolved against the model's directory. Pending makes the Inline pending. |
+| External image | `ImageTexture` url resolved against the model's directory; the host's texture resolver fetches it. |
+| Embedded image (GLB chunk or data: uri) | `ImageTexture` with a base64 `data:` url of the encoded bytes. |
+| `data:` model | Decoded in place; its relative uris resolve against the including document's directory. 3D Tiles hands embedded b3dm and i3dm GLBs over this way. |
+
+The loader keeps its own url stack, so a document that includes itself is
+rejected as an Inline cycle. The C ABI uses it whenever the host passes an
+`x3d_resource_handler`.
+
 ## Tests
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document), and `assetResolversWithGltf` (pending buffers, texture urls, a glb nested in a fetched document, a data: model) |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `variants` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
@@ -288,7 +307,7 @@ bound camera at the same playback times before export and after import.
 
 | Source | Role |
 |---|---|
-| `runtime/import/AssetImport.hpp` | `importFile`, `importScene`, options, report |
+| `runtime/import/AssetImport.hpp` | `importFile`, `importGltf`, `importScene`, options, report |
 | `runtime/import/ImportScene.hpp` | Intermediate representation |
 | `runtime/import/ImportSource.hpp` | `ImportSource`, `BackendRegistry` |
 | `runtime/import/ImportEmit.cpp` | X3D emission |
@@ -298,7 +317,7 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/bvh/BvhSource.cpp` | BVH backend |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
-| `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver`: Inline loader that imports mesh files |
+| `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF and mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli.cpp` (`cmdImport`) | `x3d import` |
 

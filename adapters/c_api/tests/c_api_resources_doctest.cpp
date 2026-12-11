@@ -5,6 +5,8 @@
 #include "x3d/x3d_c.h"
 
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -77,6 +79,31 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
       "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
   REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
   CHECK(itemCount(session) == 1);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: a host-fetched Inline may name a glTF model") {
+  Host host;
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+                          "<Inline url='\"twobox.glb\"'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+                                             "https://example.test/models", fetch, &host,
+                                             &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(itemCount(session) == 0);
+  std::ifstream glb(X3D_C_TEST_GLB, std::ios::binary);
+  host.delivered["https://example.test/models/twobox.glb"] =
+      std::string(std::istreambuf_iterator<char>(glb), {});
+  REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
+  CHECK(host.kinds.at("https://example.test/models/twobox.glb") == X3D_RESOURCE_INLINE);
+  CHECK(itemCount(session) == 2);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

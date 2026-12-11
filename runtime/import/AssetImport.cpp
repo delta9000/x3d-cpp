@@ -3,6 +3,8 @@
 
 #include "bvh/BvhSource.hpp"
 #include "gltf/CgltfSource.hpp"
+#include "AssetDocumentResolvers.hpp"
+#include "InlineResolver.hpp"
 
 #include <filesystem>
 #include <memory>
@@ -49,6 +51,33 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
   }
   EmitOptions e;
   e.textures = opts.textures ? &plan : nullptr;
+  e.autoplay = opts.autoplay;
+  e.samplesPerInterval = opts.samplesPerInterval;
+  e.hanim = opts.hanim;
+  out.document = emitDocument(scene, e, &out.report.emit);
+  out.scene = std::move(scene);
+  return out;
+}
+
+ImportResult importGltf(std::span<const std::uint8_t> bytes, const std::string &name,
+                        const std::string &baseDir,
+                        const x3d::runtime::extract::AssetResolver &assets,
+                        const ImportOptions &opts) {
+  GltfReader read = [&](const std::string &uri) -> std::optional<std::vector<std::uint8_t>> {
+    const std::string url = x3d::codec::asset_document_detail::resolveUrl(uri, baseDir);
+    if (!assets) return std::nullopt;
+    auto result = assets(url, x3d::runtime::extract::AssetKind::Inline);
+    if (result.pending()) throw InlinePendingError(url);
+    if (!result.ready()) return std::nullopt;
+    return std::move(result.bytes);
+  };
+  ImportScene scene = CgltfSource().loadMemory(bytes, name, read);
+  ImportResult out;
+  out.report.backend = "gltf";
+  out.report.warnings = scene.warnings;
+  const TexturePlan plan = planTextureUrls(scene, baseDir);
+  EmitOptions e;
+  e.textures = &plan;
   e.autoplay = opts.autoplay;
   e.samplesPerInterval = opts.samplesPerInterval;
   e.hanim = opts.hanim;
