@@ -85,7 +85,7 @@ TEST_CASE("binding stack audit: isBound is sent before bindTime") {
   std::vector<std::string> order;
   BindingSystem bs;
   bs.enrollScene(scene,
-      [&](X3DNode* n, const std::string& f, std::any v){
+      [&](X3DNode* n, const std::string& f, const std::any& v){
         (void)n; (void)v;
         order.push_back(f);
       },
