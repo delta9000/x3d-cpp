@@ -1336,8 +1336,74 @@ printf 'at 0 frobnicate\n' > "$TD/bad_run.sc"
 ec=$("$CLI" run "$FIXTURE_XML" "$TD/bad_run.sc" >/dev/null 2>&1; echo $?)
 check "run rejects an unknown action" "$ec" "1"
 
+# x3d view: the live-reload server, against a stub site.
+ec=$("$CLI" view --help >/dev/null 2>&1; echo $?)
+check "view --help exits 0" "$ec" "0"
+ec=$("$CLI" view >/dev/null 2>&1; echo $?)
+check "view no args exits 1" "$ec" "1"
+ec=$("$CLI" view "$TD/no-such.x3d" --site "$TD" >/dev/null 2>&1; echo $?)
+check "view missing scene exits 2" "$ec" "2"
+"$CLI" view "$FIXTURE_XML" --site "$TD/no-site" --port 0 > /dev/null 2> "$TD/view_nosite.err"
+check "view without a viewer site exits 1" "$?" "1"
+check "view names the missing viewer page" "$(grep -c 'x3d-view.html' "$TD/view_nosite.err")" "1"
+mkdir -p "$TD/view_site" "$TD/view_scene/sub"
+echo '<!doctype html><title>stub</title>' > "$TD/view_site/x3d-view.html"
+echo 'secret' > "$TD/view_secret.txt"
+cp "$FIXTURE_XML" "$TD/view_scene/world.x3d"
+view_out=$(python3 - "$CLI" "$TD" <<'PY' 2>&1
+import http.client, json, os, socket, subprocess, sys, time
+cli, td = sys.argv[1], sys.argv[2]
+scene = os.path.join(td, "view_scene", "world.x3d")
+proc = subprocess.Popen([cli, "view", scene, "--site", os.path.join(td, "view_site"), "--port", "0"],
+                        stdout=subprocess.PIPE, text=True)
+try:
+    first = proc.stdout.readline()
+    port = int(first.split("http://127.0.0.1:")[1].split("/")[0])
+    def get(path, host=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        c.request("GET", path, headers={"Host": host or f"127.0.0.1:{port}"})
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        return r.status, r.getheader("Cross-Origin-Embedder-Policy"), body
+    status, coep, body = get("/")
+    print("page", status, coep, b"stub" in body)
+    print("scene", get("/scene/world.x3d")[0])
+    print("traversal", get("/scene/../view_secret.txt")[0], get("/scene/%2e%2e/view_secret.txt")[0])
+    print("foreign host", get("/", host="evil.example")[0])
+    s = socket.create_connection(("127.0.0.1", port), timeout=10)
+    s.sendall(f"GET /x3d-view/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+    def event():
+        buf = b""
+        while b"\n\n" not in buf.split(b"event: world\n", 1)[-1] or b"event: world" not in buf:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        data = buf.split(b"event: world\n", 1)[1].split(b"\n\n", 1)[0]
+        return json.loads(b"".join(l[6:] for l in data.split(b"\n") if l.startswith(b"data: ")))
+    w = event()
+    print("event", w["version"], w["scene"], w["report"]["counts"]["total"])
+    time.sleep(0.4)
+    with open(scene, "a") as f:
+        f.write("\n")
+    w = event()
+    print("reload", w["version"])
+    s.close()
+finally:
+    proc.terminate()
+    proc.wait(timeout=10)
+PY
+)
+check "view serves the page with COEP" "$(grep -c '^page 200 require-corp True$' <<< "$view_out")" "1"
+check "view serves the scene" "$(grep -c '^scene 200$' <<< "$view_out")" "1"
+check "view refuses paths outside the scene folder" "$(grep -c '^traversal 404 404$' <<< "$view_out")" "1"
+check "view refuses a foreign Host header" "$(grep -c '^foreign host 403$' <<< "$view_out")" "1"
+check "view sends the world with its report" "$(grep -c '^event 1 /scene/world.x3d 0$' <<< "$view_out")" "1"
+check "view reloads on save" "$(grep -c '^reload 2$' <<< "$view_out")" "1"
+
 # --help works after other arguments too.
-for sub in convert validate extract canonicalize sim import run; do
+for sub in convert validate extract canonicalize sim import run view; do
     ec=$("$CLI" $sub "$FIXTURE_XML" --help >/dev/null 2>&1; echo $?)
     check "$sub <in> --help exits 0" "$ec" "0"
 done

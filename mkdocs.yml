@@ -73,6 +73,7 @@ nav:
           - Build a scene in code: how-to/build-a-scene-in-code.md
           - Convert a scene: how-to/convert-a-scene.md
           - Import a model: how-to/import-a-model.md
+          - View a scene while you edit it: how-to/view-a-scene-live.md
           - Measure tick phases: how-to/measure-tick-phases.md
       - Control a running scene (X3DRC):
           - Serve a scene over X3DRC: how-to/x3drc-serve-a-scene.md
