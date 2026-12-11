@@ -7,6 +7,7 @@
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
+#include "X3DSceneBridge.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
 
@@ -24,6 +25,66 @@ using namespace x3d::runtime;
 using x3d::test::setF;
 using x3d::test::addChild;
 using x3d::test::feq;
+
+TEST_CASE("Snapshot keeps interleaved primitive placements and edits independent") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Immersive"><Scene>
+    <Transform DEF="First" translation="1 0 0">
+      <Shape DEF="Shared">
+        <Appearance><Material DEF="Paint"/></Appearance>
+        <Box DEF="Edited"/>
+      </Shape>
+    </Transform>
+    <Transform translation="2 0 0"><Shape><Box size="6 2 2"/></Shape></Transform>
+    <Transform translation="3 0 0"><Shape><Box DEF="Equal"/></Shape></Transform>
+    <Transform DEF="Last" translation="4 0 0"><Shape USE="Shared"/></Transform>
+    </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  extract::SceneExtractor extractor(ctx, doc.scene);
+  const auto builds = extract::buildLocalMeshCallCount();
+  const auto snapshot = extractor.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 4);
+  CHECK(extract::buildLocalMeshCallCount() - builds == 2);
+  const auto &ids = snapshot.added;
+  for (std::size_t i = 0; i < ids.size(); ++i)
+    CHECK(extractor.item(ids[i]).worldTransform.m[12] == static_cast<float>(i + 1));
+  const auto &first = extractor.item(ids[0]);
+  const auto &equal = extractor.item(ids[2]);
+  const auto &last = extractor.item(ids[3]);
+  CHECK(first.path.front() == doc.scene.resolve("First").get());
+  CHECK(last.path.front() == doc.scene.resolve("Last").get());
+  CHECK(first.path.back() == last.path.back());
+  CHECK(first.geometry == last.geometry);
+  CHECK(first.geometry.node == doc.scene.resolve("Edited").get());
+  CHECK(equal.geometry.node == doc.scene.resolve("Equal").get());
+  CHECK(first.mesh != equal.mesh);
+  CHECK(first.mesh->positions == equal.mesh->positions);
+
+  REQUIRE(ctx.writeField(doc.scene.resolve("Edited").get(), "size",
+                         std::any(SFVec3f{4, 2, 2})) == FieldWriteResult::Ok);
+  const SFColor paint{0.2f, 0.4f, 0.8f};
+  REQUIRE(ctx.writeField(doc.scene.resolve("Paint").get(), "diffuseColor",
+                         std::any(paint)) == FieldWriteResult::Ok);
+  ctx.tick(0.0);
+  auto delta = extractor.delta();
+  for (auto *updates : {&delta.updatedGeometry, &delta.updatedMaterial}) {
+    std::sort(updates->begin(), updates->end());
+    CHECK(*updates == std::vector<extract::RenderItemId>{ids[0], ids[3]});
+  }
+  CHECK(extractor.item(ids[0]).material.phong.diffuse == paint);
+  CHECK(extractor.item(ids[3]).material.phong.diffuse == paint);
+
+  const auto maxX = [&](extract::RenderItemId id) {
+    const auto &points = extractor.item(id).mesh->positions;
+    return std::max_element(points.begin(), points.end(),
+                            [](auto a, auto b) { return a.x < b.x; })->x;
+  };
+  CHECK(maxX(ids[0]) == 2);
+  CHECK(maxX(ids[1]) == 3);
+  CHECK(maxX(ids[2]) == 1);
+  CHECK(maxX(ids[3]) == 2);
+}
 
 // A geometry-bearing Shape over a one-triangle TriangleSet.
 static std::shared_ptr<X3DNode> makeTriShape() {
