@@ -19,13 +19,15 @@ class AuthoredScalarFields {
 public:
   void record(const std::shared_ptr<nodes::X3DNode> &node,
               const std::string &field) {
-    if (node && !field.empty())
+    if (node && !field.empty()) {
+      names_.insert(field);
       fields_[node].insert(field);
+    }
   }
 
   bool contains(const std::shared_ptr<nodes::X3DNode> &node,
                 const std::string &field) const {
-    if (!node) return false;
+    if (!node || !names_.contains(field)) return false;
     const auto it = fields_.find(node);
     return it != fields_.end() && it->second.count(field) != 0;
   }
@@ -45,8 +47,11 @@ public:
   }
 
 private:
+  // Validation probes fields even when they were never authored on any node.
+  // Reject those names before searching the owner tree.
+  std::unordered_set<std::string> names_;
   std::map<std::weak_ptr<nodes::X3DNode>, std::unordered_set<std::string>,
-           std::owner_less<std::weak_ptr<nodes::X3DNode>>> fields_;
+           std::owner_less<>> fields_;
 };
 
 } // namespace x3d::runtime
