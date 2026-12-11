@@ -152,7 +152,8 @@ public:
       return nullptr;
     if (!s.pickMesh) {
       const extract::MeshData *geometry = nullptr;
-      if (s.frame.type == G::Geometry) geometry = cachedMesh(ps->getGeometry());
+      if (s.frame.type == G::Geometry)
+        if (const auto *mesh = cachedMesh(ps->getGeometry())) geometry = &mesh->mesh;
       s.pickMesh = std::make_shared<const extract::MeshData>(
           extract::particleMesh(s.frame, {}, geometry));
     }
@@ -162,7 +163,8 @@ public:
   /** @brief The local mesh of a GEOMETRY system's `geometry`, or null. */
   const extract::MeshData *particleGeometry(const X3DNode *system) const {
     const auto *ps = dynamic_cast<const x3d::nodes::ParticleSystem *>(system);
-    return ps ? cachedMesh(ps->getGeometry()) : nullptr;
+    const auto *mesh = ps ? cachedMesh(ps->getGeometry()) : nullptr;
+    return mesh ? &mesh->mesh : nullptr;
   }
 
   std::size_t systemCount() const { return states_.size(); }
@@ -233,10 +235,35 @@ private:
                      vec3::add(vec3::scale(u, sinT * std::cos(phi)), vec3::scale(v, sinT * std::sin(phi))));
   }
 
+  struct CollisionTriangle {
+    SFVec3f origin;
+    SFVec3f edge1;
+    SFVec3f edge2;
+  };
+
+  struct ParticleMesh {
+    extract::MeshData mesh;
+    std::optional<std::vector<CollisionTriangle>> triangles;
+
+    const std::vector<CollisionTriangle> &collisionTriangles() {
+      if (!triangles) {
+        std::vector<CollisionTriangle> built;
+        built.reserve(mesh.indices.size() / 3);
+        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+          const SFVec3f &a = mesh.positions[mesh.indices[i]];
+          const SFVec3f &b = mesh.positions[mesh.indices[i + 1]];
+          const SFVec3f &c = mesh.positions[mesh.indices[i + 2]];
+          built.push_back({a, vec3::sub(b, a), vec3::sub(c, a)});
+        }
+        triangles.emplace(std::move(built));
+      }
+      return *triangles;
+    }
+  };
+
   // Keyed by address and checked against the owner, so a node built at a
   // freed node's address never reads the old node's mesh.
-  template <class NodePtr>
-  const extract::MeshData *cachedMesh(const NodePtr &geometry) const {
+  ParticleMesh *cachedMesh(const SFNode &geometry) const {
     if (!geometry || !projection_) return nullptr;
     const X3DNode *key = geometry.get();
     auto it = meshes_.find(key);
@@ -245,21 +272,21 @@ private:
       it = meshes_.end();
     }
     if (it == meshes_.end())
-      it = meshes_.emplace(key, CachedMesh{std::weak_ptr<const X3DNode>(geometry),
-                                           extract::buildLocalMesh(key, *projection_)}).first;
-    return it->second.mesh.indices.empty() ? nullptr : &it->second.mesh;
+      it = meshes_.emplace(key, CachedMesh{geometry,
+                                          {extract::buildLocalMesh(key, *projection_), {}}}).first;
+    return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
   }
 
   // A synthetic IndexedLineSet / IndexedFaceSet over an emitter's coord, so the
   // mesh builder reads every coordinate node type. Without a usable coordIndex
   // the points are taken in order.
   template <class Emitter>
-  const extract::MeshData *emitterMesh(const Emitter &e, bool faces) const {
+  ParticleMesh *emitterMesh(const Emitter &e, bool faces) const {
     if (!e.getCoord() || !projection_) return nullptr;
     auto it = emitterMeshes_.find(&e);
     if (it != emitterMeshes_.end() && it->second.coord == e.getCoord() &&
         it->second.coordIndex == e.getCoordIndex())
-      return it->second.mesh.indices.empty() ? nullptr : &it->second.mesh;
+      return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
     EmitterMesh built{e.getCoord(), e.getCoordIndex(), {}};
     const auto buildWith = [&](const MFInt32 &index) {
       if (faces) {
@@ -274,14 +301,14 @@ private:
       set->setCoordIndexUnchecked(index);
       return extract::buildLocalMesh(set.get(), *projection_);
     };
-    built.mesh = buildWith(e.getCoordIndex());
-    if (built.mesh.indices.empty()) {
+    built.data.mesh = buildWith(e.getCoordIndex());
+    if (built.data.mesh.indices.empty()) {
       MFInt32 sequential;
       for (int i = 0; i < 4096; ++i) sequential.push_back(i);
-      built.mesh = buildWith(sequential);
+      built.data.mesh = buildWith(sequential);
     }
     it = emitterMeshes_.insert_or_assign(&e, std::move(built)).first;
-    return it->second.mesh.indices.empty() ? nullptr : &it->second.mesh;
+    return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
   }
 
   struct Sample {
@@ -353,14 +380,14 @@ private:
     } else if (auto *l = dynamic_cast<const x3d::nodes::PolylineEmitter *>(&e)) {
       // No coordinates: a point source at the local origin.
       if (const auto *mesh = emitterMesh(*l, false))
-        if (auto at = onPolyline(rng, *mesh)) s.position = *at;
+        if (auto at = onPolyline(rng, mesh->mesh)) s.position = *at;
       s.direction = directionOr(rng, l->getDirection());
     } else if (auto *sf = dynamic_cast<const x3d::nodes::SurfaceEmitter *>(&e)) {
       // The surface normal; a non-solid surface emits from a random side.
       if (const auto *mesh = cachedMesh(sf->getSurface())) {
-        if (auto at = onSurface(rng, *mesh)) {
+        if (auto at = onSurface(rng, mesh->mesh)) {
           s = *at;
-          if (!mesh->solid && uniform(rng, 0.0f, 1.0f) < 0.5f) s.direction = vec3::scale(s.direction, -1.0f);
+          if (!mesh->mesh.solid && uniform(rng, 0.0f, 1.0f) < 0.5f) s.direction = vec3::scale(s.direction, -1.0f);
         }
       } else {
         s.direction = randomUnit(rng);
@@ -369,7 +396,7 @@ private:
       // A point on the volume's surface, heading to the internal or external side.
       s.direction = directionOr(rng, v->getDirection());
       if (const auto *mesh = emitterMesh(*v, true)) {
-        if (auto at = onSurface(rng, *mesh)) {
+        if (auto at = onSurface(rng, mesh->mesh)) {
           s.position = at->position;
           const float side = vec3::dot(s.direction, at->direction);
           if ((v->getInternal() && side > 0.0f) || (!v->getInternal() && side < 0.0f))
@@ -405,25 +432,27 @@ private:
 
   // Segment p0 -> p1 against a triangle mesh: the nearest hit beyond the start.
   struct Hit { float t; SFVec3f normal; };
-  static std::optional<Hit> segmentHit(const extract::MeshData &m, const SFVec3f &p0, const SFVec3f &p1) {
+  static std::optional<Hit> segmentHit(const std::vector<CollisionTriangle> &triangles,
+                                       const SFVec3f &p0, const SFVec3f &p1) {
     const SFVec3f d = vec3::sub(p1, p0);
     std::optional<Hit> best;
-    for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) {
-      const auto &a = m.positions[m.indices[i]], &b = m.positions[m.indices[i + 1]],
-                 &c = m.positions[m.indices[i + 2]];
-      const SFVec3f e1 = vec3::sub(b, a), e2 = vec3::sub(c, a);
+    for (const auto &[a, e1, e2] : triangles) {
       const SFVec3f pv = vec3::cross(d, e2);
       const float det = vec3::dot(e1, pv);
       if (std::fabs(det) < 1e-12f) continue;
-      const float inv = 1.0f / det;
       const SFVec3f tv = vec3::sub(p0, a);
+      const SFVec3f qv = vec3::cross(tv, e1);
+      const float distance = vec3::dot(e2, qv);
+      // A plane more than twice a segment length away cannot hit. Keep the
+      // original division and interval test for distances near either end.
+      if (std::fabs(distance) > 2.0f * std::fabs(det)) continue;
+      const float inv = 1.0f / det;
+      const float t = distance * inv;
+      if (t <= 1e-5f || t > 1.0f) continue;
       const float u = vec3::dot(tv, pv) * inv;
       if (u < 0.0f || u > 1.0f) continue;
-      const SFVec3f qv = vec3::cross(tv, e1);
       const float v = vec3::dot(d, qv) * inv;
       if (v < 0.0f || u + v > 1.0f) continue;
-      const float t = vec3::dot(e2, qv) * inv;
-      if (t <= 1e-5f || t > 1.0f) continue;
       if (!best || t < best->t) best = Hit{t, vec3::normalize(vec3::cross(e1, e2))};
     }
     return best;
@@ -431,9 +460,9 @@ private:
 
   // Reflect a particle's step off a surface: the same angle to the normal,
   // the remaining travel continuing from the impact (§40.4.1).
-  static void bounce(const extract::MeshData &m, Particle &p, SFVec3f start) {
+  static void bounce(const std::vector<CollisionTriangle> &triangles, Particle &p, SFVec3f start) {
     for (int k = 0; k < 4; ++k) {
-      const auto hit = segmentHit(m, start, p.position);
+      const auto hit = segmentHit(triangles, start, p.position);
       if (!hit) return;
       const SFVec3f travel = vec3::sub(p.position, start);
       const SFVec3f impact = vec3::add(start, vec3::scale(travel, hit->t));
@@ -448,8 +477,8 @@ private:
   }
 
   void integrate(const x3d::nodes::ParticleSystem &ps, State &s, float h,
-                 const std::vector<Wind> &winds, const std::vector<const extract::MeshData *> &bounds,
-                 const extract::MeshData *volume) const {
+                 const std::vector<Wind> &winds,
+                 const std::vector<const std::vector<CollisionTriangle> *> &bounds) const {
     SFVec3f force{0, 0, 0};
     for (const auto &model : ps.getPhysics())
       if (auto *f = dynamic_cast<const x3d::nodes::ForcePhysicsModel *>(model.get()); f && f->getEnabled())
@@ -478,7 +507,6 @@ private:
       const SFVec3f start = p.position;
       p.position = vec3::add(p.position, vec3::scale(p.velocity, elapsed));
       for (const auto *b : bounds) bounce(*b, p, start);
-      if (volume) bounce(*volume, p, start);
       p.age += elapsed;
     }
   }
@@ -529,7 +557,7 @@ private:
 
     // Physics, in sub-steps of at most 1/60 s.
     std::vector<Wind> winds;
-    std::vector<const extract::MeshData *> bounds;
+    std::vector<const std::vector<CollisionTriangle> *> bounds;
     for (const auto &model : ps.getPhysics()) {
       if (auto *w = dynamic_cast<const x3d::nodes::WindPhysicsModel *>(model.get()); w && w->getEnabled()) {
         Wind gust;
@@ -544,17 +572,16 @@ private:
         winds.push_back(gust);
       } else if (auto *b = dynamic_cast<const x3d::nodes::BoundedPhysicsModel *>(model.get());
                  b && b->getEnabled()) {
-        if (const auto *mesh = cachedMesh(b->getGeometry());
-            mesh && mesh->topology == extract::Topology::Triangles)
-          bounds.push_back(mesh);
+        if (auto *mesh = cachedMesh(b->getGeometry()); mesh && mesh->mesh.topology == extract::Topology::Triangles)
+          bounds.push_back(&mesh->collisionTriangles());
       }
     }
-    const extract::MeshData *volume = nullptr;
-    if (auto *v = dynamic_cast<const x3d::nodes::VolumeEmitter *>(emitter)) volume = emitterMesh(*v, true);
+    if (auto *v = dynamic_cast<const x3d::nodes::VolumeEmitter *>(emitter))
+      if (auto *mesh = emitterMesh(*v, true)) bounds.push_back(&mesh->collisionTriangles());
     if (dt > 0.0) {
       const int steps = static_cast<int>(std::clamp(std::ceil(dt * 60.0), 1.0, 600.0));
       const auto h = static_cast<float>(dt / steps);
-      for (int i = 0; i < steps; ++i) integrate(ps, s, h, winds, bounds, volume);
+      for (int i = 0; i < steps; ++i) integrate(ps, s, h, winds, bounds);
     }
 
     // Death, then the maxParticles cap (oldest first).
@@ -571,6 +598,12 @@ private:
     rebuildFrame(ps, s);
   }
 
+  struct ColorSegment {
+    Hsv first;
+    Hsv last;
+    float hueDelta;
+  };
+
   // §40.4.5 ramps: colour interpolated in HSV (alpha linearly) and held after
   // the last key; texture coordinates step from key to key.
   static void rebuildFrame(const x3d::nodes::ParticleSystem &ps, State &s) {
@@ -585,6 +618,24 @@ private:
     else if (auto *ca = dynamic_cast<const x3d::nodes::ColorRGBA *>(ps.getColor().get()))
       ramp = ca->getColor();
     const std::size_t colorKeys = std::min(colorKey.size(), ramp.size());
+    std::vector<ColorSegment> colorSegments;
+    if (!s.particles.empty() && colorKeys > 1) {
+      colorSegments.reserve(colorKeys - 1);
+      Hsv previous = rgbToHsv({ramp[0].r, ramp[0].g, ramp[0].b});
+      for (std::size_t i = 1; i < colorKeys; ++i) {
+        const SFColorRGBA &next = ramp[i];
+        const Hsv hsv = rgbToHsv({next.r, next.g, next.b});
+        Hsv first = previous, last = hsv;
+        // Match lerpColorHsv's achromatic endpoints and shorter hue arc.
+        if (first.s <= 0.0f) first.h = last.h;
+        if (last.s <= 0.0f) last.h = first.h;
+        float hueDelta = last.h - first.h;
+        if (hueDelta > 180.0f) hueDelta -= 360.0f;
+        else if (hueDelta < -180.0f) hueDelta += 360.0f;
+        colorSegments.push_back({first, last, hueDelta});
+        previous = hsv;
+      }
+    }
     const std::size_t perKey = f.type == extract::ParticleGeometry::Line ? 2
         : (f.type == extract::ParticleGeometry::Quad || f.type == extract::ParticleGeometry::Triangle) ? 4 : 0;
     const MFFloat &texKey = ps.getTexCoordKey();
@@ -598,7 +649,7 @@ private:
       f.sizes.push_back(p.size);
       f.ages.push_back(p.age);
       f.lifetimes.push_back(p.lifetime);
-      if (colorKeys > 0) f.colors.push_back(rampColor(colorKey, ramp, colorKeys, p.age));
+      if (colorKeys > 0) f.colors.push_back(rampColor(colorKey, ramp, colorSegments, colorKeys, p.age));
       if (texKeys > 0) {
         std::size_t key = 0;
         while (key + 1 < texKeys && texKey[key + 1] <= p.age) ++key;
@@ -610,22 +661,26 @@ private:
   }
 
   static SFColorRGBA rampColor(const MFFloat &key, const std::vector<SFColorRGBA> &value,
-                               std::size_t n, float age) {
-    if (age <= key[0]) return value[0];
+                              const std::vector<ColorSegment> &segments, std::size_t n, float age) {
+    if (n == 1 || age <= key[0]) return value[0];
     if (age >= key[n - 1]) return value[n - 1];
     std::size_t i = 0;
     while (i + 2 < n && key[i + 1] <= age) ++i;
     const float span = key[i + 1] - key[i];
     const float t = span > 0.0f ? (age - key[i]) / span : 1.0f;
-    const SFColor rgb = lerpColorHsv({value[i].r, value[i].g, value[i].b},
-                                     {value[i + 1].r, value[i + 1].g, value[i + 1].b}, t);
+    const ColorSegment &segment = segments[i];
+    float hue = segment.first.h + segment.hueDelta * t;
+    if (!(hue > -360.0f && hue < 360.0f)) hue = std::fmod(hue, 360.0f);
+    if (hue < 0.0f) hue += 360.0f;
+    const SFColor rgb = hsvToRgb({hue, lerpf(segment.first.s, segment.last.s, t),
+                                 lerpf(segment.first.v, segment.last.v, t)});
     return {rgb.r, rgb.g, rgb.b, value[i].a + (value[i + 1].a - value[i].a) * t};
   }
 
   struct EmitterMesh {
     SFNode coord;
     MFInt32 coordIndex;
-    extract::MeshData mesh;
+    ParticleMesh data;
   };
 
   std::uint32_t seed_;
@@ -634,7 +689,7 @@ private:
   std::unordered_map<x3d::nodes::ParticleSystem *, State> states_;
   struct CachedMesh {
     std::weak_ptr<const X3DNode> owner;
-    extract::MeshData mesh;
+    ParticleMesh data;
   };
   mutable std::unordered_map<const X3DNode *, CachedMesh> meshes_;
   mutable std::unordered_map<const X3DNode *, EmitterMesh> emitterMeshes_;
