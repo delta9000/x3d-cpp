@@ -40,6 +40,7 @@ TEST_CASE("interface registry: concurrent first builds agree") {
   {
     constexpr int kThreads = 8;
     std::vector<std::thread> threads;
+    threads.reserve(kThreads);
     std::vector<std::size_t> counts(kThreads, 0);
     for (int t = 0; t < kThreads; ++t)
       threads.emplace_back([&counts, t] {

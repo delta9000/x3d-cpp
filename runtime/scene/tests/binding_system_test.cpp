@@ -85,7 +85,7 @@ TEST_CASE("binding system visits shared nodes once per enrollment") {
   shared->visits = 0;
 
   BindingSystem bindings;
-  bindings.enrollScene(scene, [](X3DNode *, const std::string &, std::any) {},
+  bindings.enrollScene(scene, [](X3DNode *, const std::string &, const std::any &) {},
                       [] { return 0.0; });
   CHECK(shared->visits == 1);
   bindings.bindDefaults();
