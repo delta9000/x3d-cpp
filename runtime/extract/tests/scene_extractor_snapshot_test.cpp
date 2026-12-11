@@ -26,6 +26,62 @@ using x3d::test::setF;
 using x3d::test::addChild;
 using x3d::test::feq;
 
+TEST_CASE("Equal primitives publish frozen bytes once per geometry across USE and edits") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Immersive"><Scene>
+    <Shape><Box DEF="Source"/></Shape>
+    <Shape DEF="Copy"><Box DEF="Other"/></Shape>
+    <Transform translation="1 0 0"><Shape USE="Copy"/></Transform>
+    </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  extract::SceneExtractor ex(ctx, doc.scene);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 3);
+  const auto other = doc.scene.resolve("Other");
+  REQUIRE(ctx.writeField(other.get(), "size", SFVec3f{6, 6, 6}) == FieldWriteResult::Ok);
+  // Read the last USE first, between the field write and its delivery to extraction.
+  const auto original = ex.item(2).mesh;
+  const auto version = ex.item(2).geometry;
+  CHECK(original == ex.item(1).mesh);
+  CHECK(original != ex.item(0).mesh);
+  CHECK(original->positions == ex.item(0).mesh->positions);
+  CHECK(ex.item(1).geometry == version);
+  ctx.tick(0);
+  const auto delta = ex.delta();
+  REQUIRE(delta.updatedGeometry.size() == 2);
+  CHECK(ex.item(1).geometry != version);
+  CHECK(ex.item(1).mesh == ex.item(2).mesh);
+  CHECK(ex.item(2).mesh->positions != original->positions);
+  CHECK(original->positions == ex.item(0).mesh->positions);
+}
+
+TEST_CASE("Primitive surface visits retain the entry frames, budget and material fields") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Immersive"><Scene>
+    <Transform translation="3 0 0"><Shape>
+      <Appearance DEF="A" alphaMode="MASK" alphaCutoff="0.3">
+        <Material DEF="M" diffuseColor="0.4 0.5 0.6" specularColor="0.3 0.1 0.4"
+          emissiveColor="0.1 0.2 0.3" shininess="0.8" ambientIntensity="0.6"
+          normalScale="0.7" occlusionStrength="0.4" transparency="0.25"/>
+      </Appearance><Sphere DEF="S"/>
+    </Shape></Transform>
+    </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  const auto app = doc.scene.resolve("A"), mat = doc.scene.resolve("M"), geom = doc.scene.resolve("S");
+  for (std::size_t visits = 2; visits <= 5; ++visits) {
+    extract::MeshBuildOptions options;
+    options.maxWalkVisits = visits;
+    extract::SceneExtractor ex(ctx, doc.scene, options);
+    const auto snapshot = ex.fullSnapshot();
+    REQUIRE(snapshot.added.size() == 1);
+    CHECK(snapshot.truncated == (visits < 5));
+    CHECK(ex.item(0).material == extract::materialOf(app.get(), geom.get()));
+    CHECK(ex.entryMatrixOf(app.get()).m[12] == (visits >= 3 ? 3 : 0));
+    CHECK(ex.entryMatrixOf(mat.get()).m[12] == (visits >= 4 ? 3 : 0));
+    CHECK(ex.entryMatrixOf(geom.get()).m[12] == (visits >= 5 ? 3 : 0));
+  }
+}
+
 TEST_CASE("Snapshot keeps interleaved primitive placements and edits independent") {
   auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Immersive"><Scene>
     <Transform DEF="First" translation="1 0 0">

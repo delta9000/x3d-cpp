@@ -1075,6 +1075,10 @@ private:
   void attachNode(X3DNode *node);
 
   struct InitialTree;
+  friend class RuntimeSession;
+  std::vector<X3DNode *> initializeSceneGraph(Scene &scene, std::string_view worldUrl,
+                                             bool forSession);
+  BridgeResult bridgeInitialTree(Scene &scene);
   void attachTreeOwners(InitialTree &tree);
   static void normalizeBridgeUnits(Scene &scene);
   bool captureUnitlessSubtree(Scene &scene, const SFNode &node, const X3DNode *parent,

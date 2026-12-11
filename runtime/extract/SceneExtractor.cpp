@@ -9,11 +9,13 @@
 #include "TextSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "X3DSceneBridge.hpp"
+#include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/Cone.hpp"
 #include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
 #include "x3d/nodes/Sphere.hpp"
@@ -118,22 +120,22 @@ struct SceneExtractor::SnapshotMemo {
     const auto bits = [](float value) { return std::bit_cast<std::uint32_t>(value); };
     const auto &type = typeid(node);
     if (type == typeid(x3d::nodes::Box)) {
-      const auto &box = dynamic_cast<const x3d::nodes::Box &>(node);
+      const auto &box = x3d::core::nodeCast<const x3d::nodes::Box>(node);
       const auto &size = box.getSize();
       return Key{Box, bits(size.x), bits(size.y), bits(size.z), box.getSolid()};
     }
     if (type == typeid(x3d::nodes::Sphere)) {
-      const auto &sphere = dynamic_cast<const x3d::nodes::Sphere &>(node);
+      const auto &sphere = x3d::core::nodeCast<const x3d::nodes::Sphere>(node);
       return Key{Sphere, bits(sphere.getRadius()), 0, 0, sphere.getSolid()};
     }
     if (type == typeid(x3d::nodes::Cone)) {
-      const auto &cone = dynamic_cast<const x3d::nodes::Cone &>(node);
+      const auto &cone = x3d::core::nodeCast<const x3d::nodes::Cone>(node);
       const std::uint32_t flags = cone.getSolid() | (cone.getSide() << 1) |
                                   (cone.getBottom() << 2);
       return Key{Cone, bits(cone.getBottomRadius()), bits(cone.getHeight()), 0, flags};
     }
     if (type == typeid(x3d::nodes::Cylinder)) {
-      const auto &cylinder = dynamic_cast<const x3d::nodes::Cylinder &>(node);
+      const auto &cylinder = x3d::core::nodeCast<const x3d::nodes::Cylinder>(node);
       const std::uint32_t flags = cylinder.getSolid() | (cylinder.getSide() << 1) |
                                   (cylinder.getBottom() << 2) | (cylinder.getTop() << 3);
       return Key{Cylinder, bits(cylinder.getRadius()), bits(cylinder.getHeight()), 0, flags};
@@ -152,6 +154,53 @@ struct SceneExtractor::SnapshotMemo {
         !material.backMaterial && !material.acoustic)
       materials.emplace(key, material);
     return material;
+  }
+};
+
+// An exact primitive with just a fixed-function surface has no further
+// placements. Read its live inputs once for emission, dependency registration
+// and the remaining visits, including the no-Appearance case.
+struct SceneExtractor::PrimitiveShape {
+  const nodes::Appearance *appearance = nullptr;
+  const nodes::Material *material = nullptr;
+
+  bool read(const nodes::Shape &shape, const X3DNode &geometry, const Scene &scene) {
+    if (shape.getIS() || geometry.getIS() || geometry.getMetadata() ||
+        !scene.expandedInlineScenes.empty() || !SnapshotMemo::keyOf(geometry)) return false;
+    const auto *app = shape.getAppearance().get();
+    if (!app) return true;
+    if (typeid(*app) != typeid(nodes::Appearance)) return false;
+    appearance = &x3d::core::nodeCast<const nodes::Appearance>(*app);
+    if (appearance->getIS() || appearance->getMetadata() || appearance->getBackMaterial() ||
+        appearance->getTexture() || appearance->getTextureTransform() ||
+        !appearance->getShaders().empty() || appearance->getAcousticProperties() ||
+        appearance->getFillProperties() || appearance->getLineProperties() ||
+        appearance->getPointProperties()) return false;
+    const auto *front = appearance->getMaterial().get();
+    if (!front || typeid(*front) != typeid(nodes::Material)) return false;
+    material = &x3d::core::nodeCast<const nodes::Material>(*front);
+    return !material->getIS() && !material->getMetadata() && !material->getAmbientTexture() &&
+           !material->getDiffuseTexture() && !material->getEmissiveTexture() &&
+           !material->getNormalTexture() && !material->getOcclusionTexture() &&
+           !material->getShininessTexture() && !material->getSpecularTexture() &&
+           (!scene.authorFields || scene.authorFields->entryCount() == 0);
+  }
+
+  MaterialDesc descriptor() const {
+    if (!material) return materialOf(nullptr);
+    MaterialDesc m;
+    m.alphaMode = matsys::alphaModeFromToken(to_string(appearance->getAlphaMode()));
+    m.alphaCutoff = appearance->getAlphaCutoff();
+    m.model = MaterialModel::Phong;
+    m.emissive = material->getEmissiveColor();
+    m.normalScale = material->getNormalScale();
+    m.transparency = material->getTransparency();
+    m.phong.diffuse = material->getDiffuseColor();
+    m.phong.specular = material->getSpecularColor();
+    m.phong.shininess = material->getShininess();
+    m.phong.ambientIntensity = material->getAmbientIntensity();
+    m.phong.occlusionStrength = material->getOcclusionStrength();
+    return m;
   }
 };
 
@@ -2519,11 +2568,9 @@ void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &
       auto material = materialOf(appearance.get(), geom);
       for (auto *side = &material; side; side = side->backMaterial.get())
         enrichTextureRefs(side->textures, geom, appearance.get(), material.point.sprite);
-      rec.mesh = bakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
-    } else {
-      rec.mesh = mesh;
+      mesh = bakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
     }
-    rec.geometry.contentVersion = meshContentVersion(geom, rec.mesh);
+    setItemMesh(id, geom, std::move(mesh));
     if (rec.skin) {
       const auto *humanoid = rec.skin->binding->humanoid;
       rec.skin->binding = skinBinding(humanoid);
@@ -2531,7 +2578,7 @@ void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &
     }
     // §40: a ParticleSystem placement draws its particle frame; its own mesh
     // is empty unless it is the GEOMETRY template, and that never removes it.
-    if (mesh->indices.empty() && !rec.particles) {
+    if (rec.mesh->indices.empty() && !rec.particles) {
       if (liveIds_.count(id)) delta.removed.push_back(id);
     } else if (liveIds_.count(id)) {
       delta.updatedGeometry.push_back(id);
@@ -2646,9 +2693,7 @@ void SceneExtractor::refreshMaterial(RenderItemId id, RenderDelta &delta,
       geombounds::getNode(*appearance, "textureTransform")) {
     auto raw = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
     auto mesh = bakedMesh(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
-    if (rec.mesh != mesh) {
-      rec.mesh = std::move(mesh);
-      rec.geometry.contentVersion = meshContentVersion(geom, rec.mesh);
+    if (setItemMesh(id, geom, std::move(mesh))) {
       if (geometrySeen.insert(id).second) delta.updatedGeometry.push_back(id);
     }
   }
@@ -2735,7 +2780,7 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
   const auto &nodeType = typeid(*n);
   const auto *transform = plainTransform(n);
   const auto *shape = nodeType == typeid(x3d::nodes::Shape)
-      ? dynamic_cast<const x3d::nodes::Shape *>(n) : nullptr;
+      ? &x3d::core::nodeCast<const nodes::Shape>(*n) : nullptr;
   // X3D 4.0 visibility: a node with visible=FALSE (and its subtree) is not displayed.
   const bool visible = transform ? transform->getVisible()
       : shape ? shape->getVisible() : geombounds::getField<bool>(*n, "visible", true);
@@ -2824,6 +2869,17 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
       MeshRef mesh = cachedRawMesh(geom.get(), &recognized,
                                    displacingCoordOwner(geom.get(), path), memo);
       if (!mesh->indices.empty()) {
+        PrimitiveShape primitive;
+        if (memo && shape && !activeSkinHumanoid_ && path.size() + 1 < kMaxNestingDepth &&
+            primitive.read(*shape, *geom, scene_)) {
+          emit(*n, path, here, geom.get(), std::move(mesh), delta, memo, &primitive);
+          // Preserve the ordinary field order and partial-walk boundary.
+          const X3DNode *children[] = {primitive.appearance, primitive.material, geom.get()};
+          for (const auto *child : children)
+            if (child && walkBudget_.spend()) entryMatrix_[child] = here;
+          path.pop_back();
+          return;
+        }
         emit(*n, path, here, geom.get(), std::move(mesh), delta, memo);
       } else if (recognized) {
         rememberUnplacedGeometry(geom.get(), path);
@@ -3030,15 +3086,15 @@ RenderItemId SceneExtractor::internPath(const PathKey &path) {
 
 void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
                           const X3DNode *geom, MeshRef mesh, RenderDelta &delta,
-                          SnapshotMemo *memo) {
+                          SnapshotMemo *memo, const PrimitiveShape *primitive) {
   // Resolve the real material from the Shape's Appearance. A Shape with no
   // appearance => Unlit white (MaterialSystem's always-draws debug fallback).
   const auto *ordinaryShape = typeid(shape) == typeid(x3d::nodes::Shape)
-      ? dynamic_cast<const x3d::nodes::Shape *>(&shape) : nullptr;
+      ? &x3d::core::nodeCast<const nodes::Shape>(shape) : nullptr;
   auto appearance = ordinaryShape ? ordinaryShape->getAppearance()
                                   : geombounds::getNode(shape, "appearance");
-  MaterialDesc material = memo ? memo->baseMaterial(appearance.get(), geom)
-                               : materialOf(appearance.get(), geom);
+  MaterialDesc material = primitive ? primitive->descriptor()
+      : memo ? memo->baseMaterial(appearance.get(), geom) : materialOf(appearance.get(), geom);
   // X3DShapeNode.castShadow (default TRUE) — carried for the shadow seam.
   const bool castShadow = ordinaryShape ? ordinaryShape->getCastShadow()
                                        : geombounds::getField<bool>(shape, "castShadow", true);
@@ -3052,19 +3108,20 @@ void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 
   // (geometry content, TextureTransform params), so it is cached on that pair
   // and shared by every placement that agrees on both (ADR-0045). One geometry
   // USE'd under two different TextureTransforms legitimately yields two meshes.
-  prepareMaterialTextures(material, geom, appearance.get());
-  auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
-  mesh = bakedMesh(geom, std::move(mesh), textureBake);
+  if (!primitive) {
+    prepareMaterialTextures(material, geom, appearance.get());
+    auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
+    mesh = bakedMesh(geom, std::move(mesh), textureBake);
+  }
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
 
   const RenderItemId id = internPath(path);
   RenderItem &rec = items_[id];
   rec.worldTransform = worldM;
-  rec.geometry = GeomId{geom, meshContentVersion(geom, mesh)};
+  setItemMesh(id, geom, std::move(mesh));
   rec.material = std::move(material);
-  rec.shaderProgram = shaderFor(appearance.get());
-  rec.mesh = std::move(mesh);
+  rec.shaderProgram = primitive ? std::nullopt : shaderFor(appearance.get());
   rec.geometry_ext = Geometry{}; // A reused id may have held a packed payload.
   rec.volume = ordinaryShape ? nullptr : volumeFor(shape);
   rec.particles.reset();
@@ -3099,10 +3156,19 @@ void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 
     items_[id].skin.reset();
   }
 
-  // A volume's styles and textures sit below the volume node: they are its
-  // material subtree.
-  buildReverseIndices(id, path, geom, rec.volume ? &shape : appearance.get());
-  rememberPendingMaterial(id);
+  if (primitive) {
+    buildReverseIndices(id, path, nullptr, nullptr);
+    geomOwners_[geom].insert(geom);
+    recordDep(geomDeps_, geom, id);
+    if (primitive->appearance) {
+      recordDep(materialDeps_, primitive->appearance, id);
+      recordDep(materialDeps_, primitive->material, id);
+    }
+  } else {
+    // A volume's styles and textures sit below the volume node.
+    buildReverseIndices(id, path, geom, rec.volume ? &shape : appearance.get());
+    rememberPendingMaterial(id);
+  }
   delta.added.push_back(id);
 }
 
@@ -3135,6 +3201,7 @@ RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &pat
   rec.material = std::move(material);
   rec.shaderProgram = shaderFor(appearance.get());
   rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
+  items_[id].publication.reset();
   rec.geometry_ext.kind = Geometry::Kind::Packed;
   rec.geometry_ext.packed = std::move(packed);
   // A reused id may have held an AoS placement's volume / particle / skin state.
@@ -3394,9 +3461,7 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
       auto &entries = memo->primitives;
       if (const auto cached = entries.find(*key); cached != entries.end()) {
         entry = cached->second;
-        // Separate GeomIds still own separate mesh allocations. Copying a
-        // finished mesh avoids tessellation and repeated stream growth.
-        entry.mesh = std::make_shared<const MeshData>(*entry.mesh);
+        entry.publication = std::make_shared<MeshRef>();
       } else {
         entry = build(nullptr);
         if (entries.size() < SnapshotMemo::maxEntries) entries.emplace(*key, entry);
@@ -3411,6 +3476,37 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
   if (it->second.mesh && it->second.mesh->droppedForSize) sizeDropped_.insert(geom);
   if (recognized) *recognized = it->second.recognized;
   return it->second.mesh;
+}
+
+bool SceneExtractor::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh) {
+  auto &rec = items_[id];
+  // Version and bake keys always refer to the internal mesh. Reading an
+  // item must never cause a later refresh to advertise a geometry change.
+  const GeomId geometry{geom, meshContentVersion(geom, mesh)};
+  const bool changed = rec.geometry != geometry;
+  rec.geometry = geometry;
+  rec.publication.reset();
+  auto raw = rawMeshCache_.find(geom);
+  if (raw != rawMeshCache_.end() && raw->second.mesh == mesh && raw->second.publication) {
+    const auto &published = raw->second.publication;
+    if (*published) mesh = *published;
+    else rec.publication = published;
+  }
+  rec.mesh = std::move(mesh);
+  return changed;
+}
+
+const RenderItem &SceneExtractor::item(RenderItemId id) const {
+  auto &rec = items_.at(id);
+  if (rec.publication) {
+    // Copy the frozen snapshot bytes, even if the source node was since
+    // edited or the placement became dormant and its cache was evicted.
+    auto &published = *rec.publication;
+    if (!published) published = std::make_shared<const MeshData>(*rec.mesh);
+    rec.mesh = published;
+    rec.publication.reset();
+  }
+  return rec;
 }
 
 MeshRef SceneExtractor::bakedMesh(const X3DNode *geom, MeshRef raw,
