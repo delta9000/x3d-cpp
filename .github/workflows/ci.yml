@@ -38,10 +38,11 @@ env:
 
 jobs:
   # Manual dispatch requests every class. A scheduled run whose commit
-  # already passed a scheduled run of the same kind sets `skip` and selects
-  # no class, so every other job skips: the nightly run compares with the
-  # last nightly run whose baseline matrix passed, the daytime runs with the
-  # last successful scheduled run of either kind.
+  # already went through a completed (passed or failed, not cancelled)
+  # scheduled run of the same kind sets `skip` and selects no class, so every
+  # other job skips: the nightly run compares with the last nightly run whose
+  # baseline matrix completed, the daytime runs with the last completed
+  # scheduled run of either kind.
   changes:
     name: detect changed subsystems
     runs-on: ubuntu-24.04
@@ -70,16 +71,16 @@ jobs:
           set -euo pipefail
           skip=false
           if [ "${{ github.event_name }}" = schedule ]; then
-            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=success&per_page=30" \
-              --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')"
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=completed&per_page=30" \
+              --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | "\(.id) \(.head_sha)"')"
             while read -r id sha; do
               [ -n "$id" ] || continue
               if [ "$NIGHTLY" = true ]; then
                 matrix_ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-                  --jq '[.jobs[] | select((.name | startswith("C++ baseline matrix")) and .conclusion == "success")] | length')"
+                  --jq '[.jobs[] | select((.name | startswith("C++ baseline matrix")) and (.conclusion == "success" or .conclusion == "failure"))] | length')"
                 [ "$matrix_ok" -gt 0 ] || continue
               fi
-              echo "last passing scheduled run: $id at $sha"
+              echo "last completed scheduled run: $id at $sha"
               [ "$sha" = "$GITHUB_SHA" ] && skip=true
               break
             done <<< "$runs"
@@ -92,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$SKIP" = true ]; then
-            printf '%s\n' "$GITHUB_SHA already passed a scheduled run; selecting nothing."
+            printf '%s\n' "$GITHUB_SHA already went through a scheduled run; selecting nothing."
             python3 scripts/classify_ci_changes.py --all | sed 's/=true$/=false/' >> "$GITHUB_OUTPUT"
             exit 0
           fi
