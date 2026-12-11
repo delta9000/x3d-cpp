@@ -1,0 +1,71 @@
+// Explicit OGC 3D Tiles. All callbacks and scene changes run on the host tick.
+#pragma once
+
+#include "AssetResolver.hpp"
+#include "GeoFrame.hpp"
+#include "InlineResolver.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace x3d::tiles {
+
+using Matrix = std::array<double, 16>;
+inline constexpr Matrix identity{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+
+struct Limits {
+  std::size_t jsonBytes = 4u << 20;
+  std::size_t contentBytes = 64u << 20;
+  std::size_t residentBytes = 256u << 20;
+  std::size_t tiles = 65536;
+  std::size_t depth = 48;
+  std::size_t children = 1024;
+  std::size_t instances = 100000;
+  std::size_t points = 2000000;
+  std::size_t requestsPerTick = 16;
+  std::size_t inFlightRequests = 32;
+};
+
+struct View {
+  core::SFVec3d eye{}; // X3D world coordinates in the chosen OriginFrame
+  double verticalFov = 0.7853981633974483;
+  double heightPixels = 1080;
+  std::optional<runtime::Mat4> worldToClip;
+};
+
+struct Content {
+  std::string tilesetUri; // declaring document, also the scope of group
+  std::string uri;
+  std::optional<std::size_t> group; // index in the declaring tileset
+  std::shared_ptr<runtime::Scene> scene;
+  std::vector<Matrix> placements; // column-major model-to-X3D-world, one per instance
+};
+
+struct Selection {
+  std::vector<std::shared_ptr<const Content>> contents;
+  std::vector<std::string> errors;
+  bool pending = false;
+};
+
+class Tileset {
+public:
+  // documentUri identifies the root document for relative URI resolution.
+  Tileset(std::span<const std::uint8_t> json, std::string documentUri,
+          runtime::extract::AssetResolver assets, runtime::InlineResolver models,
+          Limits limits = {}, runtime::geo::OriginFrame origin = {});
+  ~Tileset();
+  Tileset(Tileset &&) noexcept;
+  Tileset &operator=(Tileset &&) noexcept;
+  Selection tick(std::span<const View> views, double maximumErrorPixels = 16);
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+} // namespace x3d::tiles

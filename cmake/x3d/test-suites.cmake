@@ -1,6 +1,7 @@
 # Build inputs for the behavior suite, shared by ordinary and sanitizer builds.
 if(X3D_CPP_BUILD_TESTS)
     set(_x3d_behavior_targets
+        x3d_tiles_tests
         x3d_structural_lifetime
         x3d_hanim_skin_tests
         x3d_physics_solver_settings_test
@@ -115,6 +116,7 @@ if(X3D_CPP_BUILD_TESTS)
     # differ from their owning targets, and shell-driven tests have no owning
     # executable, so CTest labels are assigned from the public test names.
     set(_x3d_behavior_tests
+        x3d_tiles
         x3d_structural_lifetime
         x3d_codec_roundtrip_audit
         x3d_xml_script_field
