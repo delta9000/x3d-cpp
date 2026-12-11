@@ -11,12 +11,14 @@
 #include "TimeSensorSystem.hpp"
 #include "X3DExecutionContext.hpp"
 
+#include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d;
 using namespace x3d::runtime;
@@ -63,6 +65,118 @@ TEST_CASE("animation: animation chain") {
 
   ctx.tick(1.0);
   CHECK_MESSAGE((veq(tr(target), 10, 0, 0)), ("tick(1.0) animates translation to (10,0,0) (clamped end)"));
+}
+
+TEST_CASE("animation: warmed routes keep their snapshot and share admission with nested events") {
+  TimeSensor clock;
+  clock.setLoop(true);
+  PositionInterpolator path;
+  path.setKey({0, 1});
+  path.setKeyValue({{0, 0, 0}, {8, 0, 0}});
+  Transform first, second;
+  X3DExecutionContext ctx;
+  auto clocks = std::make_shared<TimeSensorSystem>();
+  clocks->attach(&clock, ctx);
+  ctx.addSystem(clocks);
+  InterpolatorSystem<PositionInterpolator, SFVec3f> positions(lerpVec3);
+  positions.attach(&path, ctx);
+  ctx.addRoute({&clock, "fraction_changed"}, {&path, "set_fraction"});
+  ctx.addRoute({&path, "value_changed"}, {&first, "set_translation"});
+  ctx.tick(0);
+
+  std::vector<std::string> writes;
+  ctx.addFieldWriteListener([&](const auto &e) {
+    writes.emplace_back(e.field);
+    if (e.node == &path && e.field == "value_changed" && e.time == 0.25) {
+      CHECK(std::any_cast<SFVec3f>(e.value).x == 2);
+      CHECK(path.getValue_changed().x == 2);
+      CHECK(ctx.dirtyTracker().flags(&path) == DirtyField);
+      ctx.removeRoute({&path, "value_changed"}, {&first, "translation"});
+      ctx.addRoute({&path, "value_changed"}, {&second, "translation"});
+      // The input is another occurrence. Its generated output and this
+      // boxed output compete with the value already admitted above.
+      ctx.postEvent(&path, "set_fraction", 0.875f);
+      ctx.postOutputEvent(&path, "value_changed", SFVec3f{9, 0, 0});
+      ctx.process();
+    }
+  });
+  ctx.tick(0.25);
+  CHECK(writes == std::vector<std::string>{"elapsedTime", "time", "fraction_changed",
+                                          "set_fraction", "value_changed", "set_fraction", "translation"});
+  CHECK(first.getTranslation().x == 2);
+  CHECK(second.getTranslation().x == 0);
+  CHECK(path.getValue_changed().x == 2);
+  CHECK(ctx.dirtyTracker().flags(&first) == DirtyLocalTransform);
+  ctx.tick(0.5);
+  CHECK(first.getTranslation().x == 2);
+  CHECK(second.getTranslation().x == 4);
+}
+
+TEST_CASE("animation: a listener can filter the remaining clock sample and replace an input handler") {
+  TimeSensor clock;
+  clock.setLoop(true);
+  PositionInterpolator path;
+  X3DExecutionContext ctx;
+  auto clocks = std::make_shared<TimeSensorSystem>();
+  clocks->attach(&clock, ctx);
+  ctx.addSystem(clocks);
+  ctx.addRoute({&clock, "fraction_changed"}, {&path, "set_fraction"});
+  ctx.tick(0);
+  std::vector<float> inputs;
+  path.setOnSet_fractionHandler([&](float f) { inputs.push_back(f); });
+  ctx.tick(0.25);
+  ctx.addFieldWriteListener([&](const auto &e) {
+    if (e.node == &clock && e.field == "elapsedTime") {
+      ctx.addInputFilter([&](const FieldAddress &a, const std::any &value) {
+        if (a.node != &clock || a.field != "fraction_changed") return true;
+        CHECK(std::any_cast<float>(value) == 0.5f);
+        return false;
+      });
+    }
+  });
+  ctx.tick(0.5);
+  CHECK(clock.getTime() == 0.5);
+  CHECK(clock.getFraction_changed() == 0.25f);
+  CHECK(inputs == std::vector<float>{0.25f});
+}
+
+TEST_CASE("animation: rotation fan-out survives queue growth and a change to three sinks") {
+  TimeSensor clock;
+  clock.setLoop(true);
+  OrientationInterpolator spin;
+  spin.setKey({0, 1});
+  spin.setKeyValue({{0, 1, 0, 0}, {0, 1, 0, 1}});
+  Transform a, b, c;
+  std::vector<Transform> extra(100);
+  X3DExecutionContext ctx;
+  auto clocks = std::make_shared<TimeSensorSystem>();
+  clocks->attach(&clock, ctx);
+  ctx.addSystem(clocks);
+  InterpolatorSystem<OrientationInterpolator, SFRotation> rotations(slerpRotation);
+  rotations.attach(&spin, ctx);
+  ctx.addRoute({&clock, "fraction_changed"}, {&spin, "set_fraction"});
+  ctx.addRoute({&spin, "value_changed"}, {&a, "set_rotation"});
+  ctx.addRoute({&spin, "value_changed"}, {&b, "rotation"});
+  ctx.tick(0);
+  std::vector<X3DNode *> order;
+  ctx.observe(&spin, "value_changed", [&](const auto &e) {
+    CHECK(std::any_cast<SFRotation>(e.value) == spin.getValue_changed());
+    if (e.time != 0.25) return;
+    for (auto &node : extra) ctx.postEvent(&node, "translation", SFVec3f{1, 0, 0});
+    ctx.addRoute({&spin, "value_changed"}, {&c, "rotation"});
+  });
+  for (auto *node : {&a, &b, &c})
+    ctx.addNodeFieldWriteListener(node, [&](const auto &e) {
+      CHECK(std::any_cast<SFRotation>(e.value) == spin.getValue_changed());
+      order.push_back(e.node);
+    });
+  ctx.tick(0.25);
+  CHECK(order == std::vector<X3DNode *>{&a, &b});
+  CHECK(extra.back().getTranslation().x == 1);
+  order.clear();
+  ctx.tick(0.5);
+  CHECK(order == std::vector<X3DNode *>{&a, &b, &c});
+  CHECK(c.getRotation() == spin.getValue_changed());
 }
 
 } // namespace

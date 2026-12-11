@@ -1036,8 +1036,16 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
+  friend class EventCascade;
+  friend class X3DTimeDependentSystem;
+  void addTimingFilter(std::function<bool(const FieldAddress &, const std::any &)> filter);
+  void postElapsedTime(X3DNode *node, SFTime elapsed);
+
   friend class TimeSensorSystem;
   void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
+
+  template<class, class> friend class InterpolatorSystem;
+  void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
 
   friend class NavigationSystem;
   friend class ViewpointBindSystem;
@@ -1091,6 +1099,7 @@ private:
   // then the Systems that react to inputOutput writes.
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
                       const FieldWriteEffects *effects = nullptr);
+  bool hasFieldListeners() const;
   void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;

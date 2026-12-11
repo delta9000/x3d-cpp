@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-12-03
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -35,7 +35,7 @@ separate handler deliveries.
   selection among simultaneous events.
 - The single-value and multi-value template families in
   `InterpolatorSystem.hpp`, plus the Spline/Squad/Ease, NURBS and GeoPosition
-  systems, use this path.
+  systems, use this admission rule.
 - The six outputOnly Event Utilities types also use it, covering eight fields
   and both IntegerTrigger producer paths; BooleanToggle remains excluded.
 - Attach-time first-key readback remains initialization without a posted
@@ -47,6 +47,35 @@ separate handler deliveries.
 preserves every direct seed occurrence and retains the old cap for routed
 non-inputOnly destinations. Legacy output producers are not covered by the new
 output guarantee. See the [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) for conformance status.
+
+## Animation delivery
+
+The FIFO carries `SFTime`, `SFFloat`, `SFVec3f` and `SFRotation` inline for
+these generated fields. Each row describes individual deliveries in the
+same cascade.
+
+| Node | Fields | Effect |
+|---|---|---|
+| TimeSensor | `elapsedTime`, `time`, `fraction_changed` | Queue separate seeds in that order |
+| PositionInterpolator, OrientationInterpolator | `set_fraction` | Invoke the currently installed input handler |
+| PositionInterpolator, OrientationInterpolator | `value_changed` | Admit the generated output before updating readback |
+| Transform | `translation`, `rotation` | Write the field and mark the local transform dirty |
+
+The first delivery resolves the generated field and binds its ordered
+destinations. Up to two outgoing edges fit in the typed binding. A later
+first arrival can reuse it while the graph revision, concrete node type and
+value type match. Repeated arrivals, larger fan-outs, extension or author
+fields, and deliveries with taps or applicable general input filters use
+the reflected path. The timing filter applies only to `startTime` and
+`stopTime`.
+
+Both paths check node lifetime and static membership, share production and
+edge stamps, and snapshot destinations before calling handlers. Dirty flags
+are visible to field listeners. Listeners and PROTO interface forwarding
+receive the admitted value through the normal notification path. Each
+destination is queued separately, so a typed source can feed a Script and a
+built-in input in the same fan-out. See
+[ADR-0114](../../explanation/decisions/0114-typed-animation-delivery.md).
 
 ## inputOnly fields beside an initializeOnly field
 
@@ -171,10 +200,9 @@ class EventCascade {
   determines whether another System pass is required.
 
 - Dynamic route mutation during a cascade — `EventCascade::process` snapshots
-  the sink list (copy, not reference) before invoking `deliver`, so a handler
-  that calls `ctx.addRoute` / `ctx.removeRoute` mid-cascade (SAI §4.3.7) does
-  not invalidate iterators. Routes added mid-cascade take effect from the next
-  cascade.
+  the sink list before invoking a handler. A call to `ctx.addRoute` or
+  `ctx.removeRoute` (SAI §4.3.7) leaves that snapshot intact. Later deliveries
+  bind against the updated graph and retain the current timestamp's guards.
 
 - Script eventsProcessed hook — `X3DExecutionContext::addPostCascadeHook`
   installs a callback run _after_ the cascade drains each tick. `ScriptSystem`
