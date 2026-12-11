@@ -1,5 +1,5 @@
 {
- "abi": 4,
+ "abi": 5,
  "pointer": 8,
  "structs": {
   "x3d_buffer": {
@@ -395,6 +395,10 @@
     [
      "back_material_constraint_met",
      160
+    ],
+    [
+     "point_sprite",
+     161
     ]
    ]
   },

@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 4u
+#define X3D_C_API_VERSION 5u
 
 typedef int32_t x3d_status;
 enum {
@@ -439,6 +439,7 @@ typedef struct x3d_material_data {
    * texture node references and mappings. A host may draw both faces with
    * the front when this is 0. */
   uint8_t back_material_constraint_met;
+  uint8_t point_sprite;       /* 1 for a PointSet with PointProperties and Appearance.texture. */
 } x3d_material_data;
 
 typedef uint32_t x3d_texture_slot;
@@ -537,12 +538,13 @@ typedef struct x3d_texture_data {
   uint8_t generate_mipmaps;
   float anisotropic_degree;   /* 1 is isotropic. */
   /* §18.4.8 TextureCoordinateGenerator: the host generates this texture's
-   * coordinates instead of reading the mesh set, then applies
-   * generated_transform (row-major 3x3 on (s, t, 1)). */
+   * coordinates instead of reading the mesh set. */
   uint8_t has_tex_coord_gen;
   x3d_tex_coord_gen_mode tex_coord_gen_mode;
   const float *tex_coord_gen_parameter;
   size_t tex_coord_gen_parameter_count;
+  /* Row-major 3x3 on (s, t, 1) for generated coordinates and point-sprite
+   * footprint coordinates. Identity without a corresponding transform. */
   float generated_transform[9];
   /* §33.4.4 TextureTransform3D / TextureTransformMatrix3D: row-major 4x4 on
    * (s, t, r, 1) of a 3D or cube-map texture; identity without one. */
