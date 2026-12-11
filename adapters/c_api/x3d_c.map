@@ -119,6 +119,7 @@ X3D_C_3 {
     x3d_session_post_event;
     x3d_session_projectors;
     x3d_session_remove_field_listener;
+    x3d_session_render_audio;
     x3d_session_rendered_texture;
     x3d_session_rendered_texture_count;
     x3d_session_rendered_texture_environment;
