@@ -79,3 +79,11 @@ install(TARGETS x3d_c x3d_c_static EXPORT x3d_cppTargets
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+
+# The host interpreter must be able to load the target library. Like the
+# installed SDK smoke test, it uses an ordinary, uninstrumented host process.
+if(X3D_CPP_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND NOT X3D_CPP_SAN
+        AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}"
+        CALL include adapters/c_api/python/tests/register.cmake)
+endif()
