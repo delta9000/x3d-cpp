@@ -63,6 +63,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -675,6 +676,8 @@ private:
   };
 
   static Routing routingOf(X3DNode *node) {
+    // AudioClip is a leaf. Avoid testing it against every graph node type.
+    if (typeid(*node) == typeid(x3d::nodes::AudioClip)) return {};
     Routing r;
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
       // §16.4.17: `source` plus the additional audio-graph inputs in `children`.
@@ -930,8 +933,27 @@ private:
     return MFNode{};  // OscillatorSource is a leaf source (no inputs)
   }
 
+  void pushAudioClipParams(x3d::nodes::AudioClip *clip, NodeHandle handle,
+                           const X3DExecutionContext &ctx) {
+    // Playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem).
+    const bool active = clip->X3DTimeDependentNode::getIsActive();
+    const bool paused = clip->X3DTimeDependentNode::getIsPaused();
+    backend_->setParam(handle, Param::PlaybackState, !active ? 0.0f : paused ? 2.0f : 1.0f);
+    // §16.4.2: retain the pitch captured at activation.
+    if (!active) fallbackPitch_[clip] = clip->getPitch();
+    backend_->setParam(handle, Param::PlaybackRate, audioClipRate(clip));
+    backend_->setParam(handle, Param::Gain, clip->getGain());
+    backend_->setParam(handle, Param::Loop, clip->getLoop() ? 1.0f : 0.0f);
+    if (active && ctx.findSystem<MediaTimeSystem>())
+      backend_->setBufferClock(handle, clip->getElapsedTime());
+  }
+
   /** @brief Push a node's current animatable fields to the backend (per tick). */
   void pushParams(X3DNode *node, NodeHandle handle, double now, X3DExecutionContext &ctx) {
+    if (typeid(*node) == typeid(x3d::nodes::AudioClip)) {
+      pushAudioClipParams(dynamic_cast<x3d::nodes::AudioClip *>(node), handle, ctx);
+      return;
+    }
     // Before the lifecycle state, so a stop on this tick rings out for the
     // current tailTime.
     if (auto *proc = dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
@@ -1022,17 +1044,7 @@ private:
       if (!rootDest_.contains(ss))
         pushSpatialSound(*ss, handle, now, ctx, listenerFor(*ss, ctx));
     } else if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) {
-      // Playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem).
-      const bool active = clip->X3DTimeDependentNode::getIsActive();
-      const bool paused = clip->X3DTimeDependentNode::getIsPaused();
-      backend_->setParam(handle, Param::PlaybackState, !active ? 0.0f : paused ? 2.0f : 1.0f);
-      // §16.4.2: retain the pitch captured at activation.
-      if (!active) fallbackPitch_[clip] = clip->getPitch();
-      backend_->setParam(handle, Param::PlaybackRate, audioClipRate(clip));
-      backend_->setParam(handle, Param::Gain, clip->getGain());
-      backend_->setParam(handle, Param::Loop, clip->getLoop() ? 1.0f : 0.0f);
-      if (active && ctx.findSystem<MediaTimeSystem>())
-        backend_->setBufferClock(handle, clip->getElapsedTime());
+      pushAudioClipParams(clip, handle, ctx);
     } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       // §16.4.17 / §18.4.2: movie audio follows its active/paused state, and
       // plays at speed x pitch, both captured at activation, scaled by gain.

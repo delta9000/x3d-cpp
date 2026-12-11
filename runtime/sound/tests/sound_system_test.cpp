@@ -10,11 +10,14 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
 
+#include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/BiquadFilter.hpp"
 #include "x3d/nodes/Gain.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
+#include "x3d/nodes/Sound.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -126,6 +129,60 @@ TEST_CASE("the §16 graph is recorded correctly and deterministically") {
     }
     CHECK_MESSAGE((identical), "op sequence is byte-for-byte deterministic across runs");
   }
+}
+
+TEST_CASE("A shared AudioClip keeps its playback state when a Sound changes source") {
+  auto clip = std::make_shared<AudioClip>();
+  clip->setPitch(1.5f);
+  auto replacement = std::make_shared<AudioClip>();
+  auto emitter = std::make_shared<Sound>();
+  emitter->setSource(clip);
+  auto destination = std::make_shared<AudioDestination>();
+  destination->setChildren(MFNode{clip});
+
+  auto backend = std::make_shared<RecordingBackend>();
+  X3DExecutionContext ctx;
+  SoundSystem sound(backend);
+  sound.attach(emitter.get(), ctx);
+  sound.attach(destination.get(), ctx);
+  REQUIRE(backend->creates.size() == 4);
+  const auto panner = backend->creates[1].handle;
+  const auto originalBuffer = backend->creates[2].handle;
+  const auto graphDestination = backend->creates[3].handle;
+  REQUIRE(backend->creates[1].kind == NodeKind::Panner);
+  REQUIRE(backend->creates[2].kind == NodeKind::Buffer);
+
+  const auto feeds = [&](NodeHandle receiver, NodeHandle source) {
+    return std::any_of(backend->connects.begin(), backend->connects.end(),
+                       [=](const auto &edge) { return edge.dst == receiver && edge.src == source; });
+  };
+  const auto param = [&](NodeHandle handle, Param field) {
+    const auto it = std::find_if(backend->setParams.rbegin(), backend->setParams.rend(),
+                                 [=](const auto &op) { return op.node == handle && op.param == field; });
+    REQUIRE(it != backend->setParams.rend());
+    return it->value;
+  };
+
+  clip->emitIsActive(true);
+  sound.update(1.0, ctx);
+  CHECK(feeds(panner, originalBuffer));
+  CHECK(feeds(graphDestination, originalBuffer));
+  CHECK(param(originalBuffer, Param::PlaybackState) == 1.0f);
+
+  clip->setPitch(2.0f);
+  clip->emitIsPaused(true);
+  replacement->emitIsActive(true);
+  emitter->setSource(replacement);
+  backend->setParams.clear();
+  sound.update(2.0, ctx);
+  REQUIRE(backend->creates.size() == 5);
+  const auto replacementBuffer = backend->creates.back().handle;
+  CHECK_FALSE(feeds(panner, originalBuffer));
+  CHECK(feeds(panner, replacementBuffer));
+  CHECK(feeds(graphDestination, originalBuffer));
+  CHECK(param(originalBuffer, Param::PlaybackState) == 2.0f);
+  CHECK(param(originalBuffer, Param::PlaybackRate) == 1.5f);
+  CHECK(param(replacementBuffer, Param::PlaybackState) == 1.0f);
 }
 
 TEST_CASE("a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude") {
