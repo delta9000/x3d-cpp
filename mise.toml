@@ -184,6 +184,7 @@ ctest --test-dir build-x3d2svg -R x3d_x3d2svg --output-on-failure
 """
 
 [tasks.web]
+shell = "bash -c"
 description = "Build the C ABI to WebAssembly (needs emsdk on PATH) and stage the browser viewer and WebGPU renderer in build-web/site/. Serve that folder over http; not part of ci."
 run = """
 set -euo pipefail
@@ -200,6 +201,7 @@ python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp bu
 """
 
 [tasks.web-webgpu]
+shell = "bash -c"
 description = "Check the WebGPU renderer against the pixel models in headless Chromium (SwiftShader). Needs `mise run web` and Node with playwright. Not part of ci."
 run = """
 set -euo pipefail
@@ -224,6 +226,7 @@ description = "Authoring slim-target gate: reject excluded subsystem symbols."
 run = "scripts/authoring-footprint.sh"
 
 [tasks.demos]
+shell = "bash -c"
 description = "Render the interpolator demo scenes to WebM + animated GIF under build-cpuraster/demos/ (not committed). Needs ffmpeg (libvpx-vp9). Depends on the cpuraster build."
 run = """
 set -euo pipefail
@@ -255,6 +258,7 @@ done
 """
 
 [tasks.demos-bless]
+shell = "bash -c"
 description = "Regenerate the committed golden PPM frames for the interpolator demo regression test."
 run = """
 set -euo pipefail
@@ -265,6 +269,7 @@ X3D_CPURASTER_BLESS=1 build-cpuraster/examples/cpu_raster/x3d_cpuraster_demo_ani
 """
 
 [tasks.kelp-flythrough]
+shell = "bash -c"
 description = "Fetch the third-party NPS/MOVES Kelp Forest Exhibit (if needed) and render the guided-tour flythrough to kelp_flythrough.webm. Needs wget + ffmpeg. Exhibit is git-ignored (free use, credit NPS MOVES — see examples/cpu_raster/assets/kelp_flythrough/README.md)."
 run = """
 set -euo pipefail

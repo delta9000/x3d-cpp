@@ -23,9 +23,11 @@ import selectors
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
-from contextlib import ExitStack, suppress
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, nullcontext, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -710,51 +712,84 @@ def cmd_lint(args) -> int:
     return 1 if bad else 0
 
 
+@dataclass
+class CheckResult:
+    missing: list[str] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+    assertions: int = 0
+    xfail: int = 0
+    recorded: dict | None = None
+
+
+def check_case(case: Case, runner: str, record: bool) -> CheckResult:
+    check = CheckResult()
+    try:
+        result = run(case, runner, watch=watched(case))
+        check.missing = [n for n in case.doc.get("requires", [])
+                         if not result[{"script": "scriptEngine", "physics": "physics"}[n]]]
+        if check.missing:
+            return check
+        if result["routes"]["rejected"]:
+            check.problems.append(f"{result['routes']['rejected']} ROUTEs were rejected")
+        for exp, failure in zip(case.doc["expect"], evaluate(case, result)):
+            check.assertions += 1
+            if "finding" in exp:
+                if failure is None:
+                    check.problems.append(f"{exp['finding']} no longer reproduces; "
+                                          f"drop the 'finding' key ({exp['why']})")
+                else:
+                    check.xfail += 1
+            elif failure:
+                check.problems.append(f"{failure}\n        why: {exp['why']}")
+
+        full = baseline(run(case, runner, watch=None))
+        if record:
+            check.recorded = full
+        elif not case.recorded.exists():
+            check.problems.append("no recorded baseline; run with --record")
+        else:
+            d = differs(json.loads(case.recorded.read_text()), full)
+            if d:
+                check.problems.append(f"behaviour moved from the recorded baseline at {d}")
+    except SceneError as e:
+        check.problems = [str(e)]
+    return check
+
+
 def cmd_check(args) -> int:
     cases, bad = load_all(args.paths)
     failed = bad
     xfail = skipped = assertions = 0
-    for case in cases:
-        try:
-            result = run(case, args.runner, watch=watched(case))
-            missing = [n for n in case.doc.get("requires", [])
-                       if not result[{"script": "scriptEngine", "physics": "physics"}[n]]]
-            if missing:
-                skipped += 1
-                print(f"SKIP  {case.name}: the runner was built without {', '.join(missing)}")
-                continue
-            problems = []
-            if result["routes"]["rejected"]:
-                problems.append(f"{result['routes']['rejected']} ROUTEs were rejected")
-            for exp, failure in zip(case.doc["expect"], evaluate(case, result)):
-                assertions += 1
-                if "finding" in exp:
-                    if failure is None:
-                        problems.append(f"{exp['finding']} no longer reproduces; "
-                                        f"drop the 'finding' key ({exp['why']})")
-                    else:
-                        xfail += 1
-                elif failure:
-                    problems.append(f"{failure}\n        why: {exp['why']}")
+    check = functools.partial(check_case, runner=args.runner, record=args.record)
+    workers = ExitStack()
+    if args.jobs > 1:
+        # A BatchRunner serves one request at a time: give each worker its own.
+        path = args.runner.path if isinstance(args.runner, BatchRunner) else args.runner
+        local = threading.local()
 
-            full = baseline(run(case, args.runner, watch=None))
-            if args.record:
-                case.recorded.write_text(dump_baseline(full))
-            elif not case.recorded.exists():
-                problems.append("no recorded baseline; run with --record")
-            else:
-                d = differs(json.loads(case.recorded.read_text()), full)
-                if d:
-                    problems.append(f"behaviour moved from the recorded baseline at {d}")
-        except SceneError as e:
-            problems = [str(e)]
-        if problems:
-            failed += 1
-            print(f"FAIL  {case.name}")
-            for p in problems:
-                print(f"      {p}")
-        elif args.verbose:
-            print(f"ok    {case.name}")
+        def check(case: Case) -> CheckResult:
+            if not hasattr(local, "runner"):
+                local.runner = workers.enter_context(BatchRunner(path))
+            return check_case(case, local.runner, args.record)
+    with workers, ThreadPoolExecutor(max_workers=args.jobs) if args.jobs > 1 else nullcontext() as pool:
+        results = pool.map(check, cases) if pool else map(check, cases)
+        # Report and write baselines in discovery order, even for repeated paths.
+        for case, result in zip(cases, results):
+            assertions += result.assertions
+            xfail += result.xfail
+            if result.missing:
+                skipped += 1
+                print(f"SKIP  {case.name}: the runner was built without {', '.join(result.missing)}")
+                continue
+            if result.recorded is not None:
+                case.recorded.write_text(dump_baseline(result.recorded))
+            if result.problems:
+                failed += 1
+                print(f"FAIL  {case.name}")
+                for p in result.problems:
+                    print(f"      {p}")
+            elif args.verbose:
+                print(f"ok    {case.name}")
     print(f"{len(cases)} scenes, {assertions} assertions: {failed} failed, "
           f"{xfail} assertions held open by a finding, {skipped} skipped")
     return 1 if failed else 0
@@ -844,6 +879,13 @@ def cmd_coverage(args) -> int:
     return 1 if bad else 0
 
 
+def positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -858,6 +900,8 @@ def main() -> int:
         if name in ("check", "mutate"):
             p.add_argument("--runner", required=True, help="path to x3d_scene_run")
         if name == "check":
+            p.add_argument("--jobs", type=positive_int, default=1,
+                           help="number of scenes to check concurrently (default: 1)")
             p.add_argument("--record", action="store_true",
                            help="rewrite the recorded baselines")
     args = ap.parse_args()

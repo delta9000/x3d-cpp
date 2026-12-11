@@ -161,7 +161,6 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_cli_test
         x3d_sim_behavior_test
         x3d_scene_suite
-        x3d_scene_suite_mutation
         x3d_scene_relations
         x3d_spec_models
         x3d_spec_models_selfcheck
@@ -208,7 +207,7 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_script_corpus_e2e)
     endif()
     if(NOT X3D_CPP_SAN)
-        list(APPEND _x3d_behavior_tests x3d_install_embed_smoke)
+        list(APPEND _x3d_behavior_tests x3d_install_embed_smoke x3d_scene_suite_mutation)
     endif()
 
     if(TARGET x3d_c_api_test)
@@ -228,7 +227,21 @@ if(X3D_CPP_BUILD_TESTS)
             list(APPEND _x3d_behavior_tests ${_t})
         endif()
     endforeach()
+    if(X3D_CPP_SAN)
+        # These suites run x3d_scene_run or x3d_cli once per generated case or
+        # rewrite, exercising the same C++ paths as x3d_scene_suite; under the
+        # sanitizers they cost more time than the rest of the set together.
+        # The unsanitized gates still run them.
+        list(REMOVE_ITEM _x3d_behavior_tests
+            x3d_spec_models x3d_spec_models_selfcheck x3d_scene_relations x3d_cli_test)
+    endif()
     set_tests_properties(${_x3d_behavior_tests} PROPERTIES LABELS behavior)
+    if(X3D_CPP_SAN)
+        # The cpp-san-test CI job runs this label as one shard and the rest of
+        # the behavior label as the other; the scene suite alone takes about as
+        # long as everything else under the sanitizers.
+        set_tests_properties(x3d_scene_suite PROPERTIES LABELS "behavior;san-shard-a")
+    endif()
 
     set(_x3d_compile_contract_tests
         x3d_cpp_all_headers
