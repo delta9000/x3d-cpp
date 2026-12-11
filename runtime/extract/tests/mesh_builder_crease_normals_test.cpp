@@ -7,7 +7,10 @@
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -48,6 +51,25 @@ static SFVec3f triGeoNormal(const MeshData &m, std::size_t t) {
 }
 
 static const float PI = 3.14159265358979323846f;
+
+TEST_CASE("height grid preserves incident triangle order at creases and borders") {
+  const float heights[3][4] = {{1, 0.3f, 0.1f, 2}, {1, 0.2f, 0, 2}, {0, 0.1f, 0, 2}};
+  const auto pos = [&](int i, int j) { return SFVec3f{float(i), heights[j][i], float(j)}; };
+  for (bool reverseWinding : {false, true}) {
+    MeshData expected, actual;
+    mesh_detail::emitHeightGrid(expected, 4, 3, pos, 0, false, nullptr, reverseWinding);
+    mesh_detail::creaseSmoothNormals(expected, expected.latticeIndex, 0.5f);
+    mesh_detail::emitHeightGrid(actual, 4, 3, pos, 0.5f, false, nullptr, reverseWinding);
+    REQUIRE(actual.normals.size() == 36);
+    REQUIRE(actual.normals.size() == expected.normals.size());
+    for (std::size_t i = 0; i < actual.normals.size(); ++i) {
+      CAPTURE(reverseWinding);
+      CAPTURE(i);
+      using Bits = std::array<std::uint32_t, 3>;
+      CHECK(std::bit_cast<Bits>(actual.normals[i]) == std::bit_cast<Bits>(expected.normals[i]));
+    }
+  }
+}
 
 TEST_CASE("mesh builder crease normals: creaseAngle smooths shared corners") {
   // 8 unit-cube corners (centred at origin), CCW-outward faces.

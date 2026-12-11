@@ -1,6 +1,7 @@
 #ifndef X3D_RUNTIME_AUTHORED_SCALAR_FIELDS_HPP
 #define X3D_RUNTIME_AUTHORED_SCALAR_FIELDS_HPP
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -21,15 +22,20 @@ public:
               const std::string &field) {
     if (node && !field.empty()) {
       names_.insert(field);
-      fields_[node].insert(field);
+      nameLengths_ |= lengthBit(field);
+      auto [entry, inserted] = fields_.try_emplace(node, field);
+      if (!inserted && entry->second.first != field)
+        entry->second.additional.insert(field);
     }
   }
 
   bool contains(const std::shared_ptr<nodes::X3DNode> &node,
                 const std::string &field) const {
-    if (!node || !names_.contains(field)) return false;
+    if (!node || !(nameLengths_ & lengthBit(field)) || !names_.contains(field))
+      return false;
     const auto it = fields_.find(node);
-    return it != fields_.end() && it->second.count(field) != 0;
+    return it != fields_.end() &&
+           (it->second.first == field || it->second.additional.contains(field));
   }
 
   void copyClonesTo(
@@ -41,17 +47,27 @@ public:
       if (!source) continue;
       const auto clone = clones.find(source.get());
       if (clone == clones.end()) continue;
-      for (const auto &field : names)
+      destination.record(clone->second, names.first);
+      for (const auto &field : names.additional)
         destination.record(clone->second, field);
     }
   }
 
 private:
-  // Validation probes fields even when they were never authored on any node.
-  // Reject those names before searching the owner tree.
+  // A node with one authored scalar needs only its owner-tree entry.
+  struct Names {
+    explicit Names(const std::string &field) : first(field) {}
+    std::string first;
+    std::unordered_set<std::string> additional;
+  };
+  // Validation probes every reflected scalar. Reject absent lengths before
+  // comparing names. Lengths that share a bit still get the exact name check.
+  static std::uint64_t lengthBit(const std::string &field) {
+    return std::uint64_t{1} << (field.size() % 64);
+  }
+  std::uint64_t nameLengths_ = 0;
   std::unordered_set<std::string> names_;
-  std::map<std::weak_ptr<nodes::X3DNode>, std::unordered_set<std::string>,
-           std::owner_less<>> fields_;
+  std::map<std::weak_ptr<nodes::X3DNode>, Names, std::owner_less<>> fields_;
 };
 
 } // namespace x3d::runtime

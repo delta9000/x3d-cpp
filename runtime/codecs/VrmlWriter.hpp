@@ -62,7 +62,7 @@ private:
   // lowercase tokens. formatValue() yields lowercase; uppercase each token here
   // for SFBool and the space-separated MFBool list, leaving everything else as
   // emitted by the shared formatter.
-  static std::string vrmlBoolCase(X3DFieldType type, const std::string &in);
+  static std::string vrmlBoolCase(X3DFieldType type, std::string in);
 
   // ClassicVRML / VRML97
   // grammar (ISO/IEC 19776-2, VRML97 Annex A) requires an MF value to be

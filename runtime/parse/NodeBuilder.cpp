@@ -270,30 +270,33 @@ std::shared_ptr<x3d::nodes::X3DNode> beginNode(std::string_view typeName) {
 bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
                 const std::string &wire) {
   const FieldInfo *f = findField(node.fields(), x3dName);
-  if (!f)
-    return false; // unknown field: ignore
-  if (f->isEnum()) {
-    if (!f->isWritable() || !f->setEnumString) return false;
-    if (node.nodeTypeName() == "Layout") noteLayoutEnumSyntax(*f, wire);
-    const std::string token = enumInputTokens(wire, node.nodeTypeName(), x3dName);
-    f->setEnumString(node, token);
+  return f && applyField(node, *f, wire);
+}
+
+bool applyField(x3d::nodes::X3DNode &node, const FieldInfo &field,
+                const std::string &wire) {
+  if (field.isEnum()) {
+    if (!field.isWritable() || !field.setEnumString) return false;
+    if (node.nodeTypeName() == "Layout") noteLayoutEnumSyntax(field, wire);
+    const std::string token = enumInputTokens(wire, node.nodeTypeName(), field.x3dName);
+    field.setEnumString(node, token);
     // Generated enum setters silently reject unknown tokens. A read-back
     // checks that an equal-to-default authored token was actually accepted.
     // An earlier version's spelling (SPHERE-LOCAL) reads back respelled.
-    return f->getEnumString &&
-           f->getEnumString(node) == x3d::core::canonicalEnumTokens(token);
+    return field.getEnumString &&
+           field.getEnumString(node) == x3d::core::canonicalEnumTokens(token);
   }
-  if (!f->isWritable())
+  if (!field.isWritable())
     return false; // Skip outputOnly/inputOnly; initializeOnly has a reflection setter.
   const std::string type = node.nodeTypeName();
-  if (f->type == X3DFieldType::MFInt32 && x3dName == "image" && type == "PixelTexture3D") {
-    f->set(node, std::any(parsePixelTexture3DImage(wire)));
+  if (field.type == X3DFieldType::MFInt32 && field.x3dName == "image" && type == "PixelTexture3D") {
+    field.set(node, std::any(parsePixelTexture3DImage(wire)));
     return true;
   }
-  noteValueSyntax(type, f->x3dName, f->type, wire);
-  std::any v = parseValue(f->type, wire);
+  noteValueSyntax(type, field.x3dName, field.type, wire);
+  std::any v = parseValue(field.type, wire);
   if (!v.has_value()) return false;
-  f->set(node, v);
+  field.set(node, v);
   return true;
 }
 

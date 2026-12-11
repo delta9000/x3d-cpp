@@ -6,7 +6,7 @@
 #include "XmlGraphBuilder.hpp"
 #include "XmlLite.hpp"
 
-#include <sstream>
+#include <algorithm>
 #include <stdexcept>
 
 namespace x3d::codec {
@@ -55,11 +55,10 @@ std::string XmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   xml::Element *scene = root->addChild("Scene");
   graph.writeSceneInto(scene, doc.scene, &doc.head.units);
 
-  std::ostringstream os;
-  os << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+  std::string out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
   graph.orderAttributes(*root);
-  render(*root, os, 0);
-  return os.str();
+  render(*root, out, 0);
+  return out;
 }
 
 std::string XmlWriter::writeScene(const runtime::Scene &scene) {
@@ -70,10 +69,10 @@ std::string XmlWriter::writeScene(const runtime::Scene &scene) {
   auto el = std::make_unique<xml::Element>();
   el->name = "Scene";
   graph.writeSceneInto(el.get(), scene);
-  std::ostringstream os;
+  std::string out;
   graph.orderAttributes(*el);
-  render(*el, os, 0);
-  return os.str();
+  render(*el, out, 0);
+  return out;
 }
 
 std::string
@@ -85,49 +84,64 @@ XmlWriter::writeNode(const std::shared_ptr<X3DNode> &node,
                          .options = options_},
                         authorFields);
   auto el = graph.writeNodeElement(node, "");
-  std::ostringstream os;
+  std::string out;
   if (el) {
     graph.orderAttributes(*el);
-    render(*el, os, 0);
+    render(*el, out, 0);
   }
-  return os.str();
+  return out;
 }
 
-void XmlWriter::indent(std::ostringstream &os, int depth) {
-  for (int i = 0; i < depth; ++i)
-    os << "  ";
+void XmlWriter::indent(std::string &out, int depth) {
+  out.append(2 * depth, ' ');
 }
 
-void XmlWriter::render(const xml::Element &el, std::ostringstream &os,
-                       int depth) {
-  indent(os, depth);
+void XmlWriter::render(const xml::Element &el, std::string &out, int depth) {
+  indent(out, depth);
   // An unknown node keeps its authored element and attribute names; one that
   // is not an XML Name cannot be written without changing the document.
   if (!xml::isName(el.name))
     throw std::runtime_error("XML writer: invalid element name '" + el.name + "'");
-  os << "<" << el.name;
-  for (const auto &a : el.attributes) {
-    if (!xml::isName(a.first))
-      throw std::runtime_error("XML writer: invalid attribute name '" + a.first + "'");
-    os << " " << a.first << "=\"" << xml::escape(a.second) << "\"";
+  out += '<';
+  out += el.name;
+  for (const auto &[name, value] : el.attributes) {
+    if (!xml::isName(name))
+      throw std::runtime_error("XML writer: invalid attribute name '" + name + "'");
+    out += ' ';
+    out += name;
+    out += "=\"";
+    // Printable ASCII without XML metacharacters can be copied as a block.
+    // Other values use the shared UTF-8 and attribute escaping rules.
+    const bool needsEscape = std::any_of(value.begin(), value.end(), [](unsigned char c) {
+      return c < ' ' || c >= 0x7f || c == '&' || c == '<' || c == '>' ||
+             c == '"' || c == '\'';
+    });
+    if (needsEscape)
+      out += xml::escape(value);
+    else
+      out += value;
+    out += '"';
   }
   if (el.children.empty() && el.text.empty()) {
-    os << "/>\n";
+    out += "/>\n";
     return;
   }
-  os << ">\n";
-  for (const auto &c : el.children) {
-    render(*c, os, depth + 1);
-  }
+  out += ">\n";
+  for (const auto &c : el.children)
+    render(*c, out, depth + 1);
   // Character content (e.g. a Script's inline source) is emitted as a CDATA
   // section so special characters need no escaping and the reader recovers it
   // verbatim from Element.text. Empty text is skipped above.
   if (!el.text.empty()) {
-    indent(os, depth + 1);
-    os << "<![CDATA[" << xml::cdataEscape(el.text) << "]]>\n";
+    indent(out, depth + 1);
+    out += "<![CDATA[";
+    out += xml::cdataEscape(el.text);
+    out += "]]>\n";
   }
-  indent(os, depth);
-  os << "</" << el.name << ">\n";
+  indent(out, depth);
+  out += "</";
+  out += el.name;
+  out += ">\n";
 }
 
 } // namespace x3d::codec

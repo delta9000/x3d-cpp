@@ -1,0 +1,70 @@
+"""Copy between Python field values and the arrays used by x3d_value."""
+import ctypes as C
+from operator import index
+
+from ._layout import FieldType, x3d_string, x3d_value
+
+# Storage of one X3D element, shared by its SF and MF forms.
+_ELEMENTS = {
+    "BOOL": (C.c_uint8, 1), "INT32": (C.c_int32, 1),
+    "FLOAT": (C.c_float, 1), "DOUBLE": (C.c_double, 1), "TIME": (C.c_double, 1),
+    "STRING": (x3d_string, 1), "ENUM": (x3d_string, 1),
+    "VEC2F": (C.c_float, 2), "VEC3F": (C.c_float, 3), "VEC4F": (C.c_float, 4),
+    "VEC2D": (C.c_double, 2), "VEC3D": (C.c_double, 3), "VEC4D": (C.c_double, 4),
+    "COLOR": (C.c_float, 3), "COLORRGBA": (C.c_float, 4),
+    "ROTATION": (C.c_float, 4), "QUATERNION": (C.c_double, 4),
+    "MATRIX3F": (C.c_float, 9), "MATRIX4F": (C.c_float, 16),
+    "MATRIX3D": (C.c_double, 9), "MATRIX4D": (C.c_double, 16),
+}
+
+
+def _format(tag):
+    name = FieldType(tag).name
+    if name[2:] not in _ELEMENTS:
+        raise TypeError(f"the C field API cannot carry {name}")
+    storage, width = _ELEMENTS[name[2:]]
+    return name.startswith("MF"), storage, width
+
+
+def _sequence(value):
+    if isinstance(value, (str, bytes)):
+        raise TypeError("expected a sequence of field elements")
+    return tuple(value)
+
+
+def encode(tag, value):
+    multi, storage, width = _format(tag)
+    elements = _sequence(value) if multi else (value,)
+    flat = elements
+    if width > 1:
+        tuples = [_sequence(item) for item in elements]
+        if any(len(item) != width for item in tuples):
+            raise ValueError(f"{FieldType(tag).name} requires {width} components per element")
+        flat = [v for item in tuples for v in item]
+    if storage is x3d_string:
+        strings = [s.encode("utf-8") for s in flat]
+        flat = [x3d_string(C.cast(C.c_char_p(s), C.POINTER(C.c_char)), len(s)) for s in strings]
+    elif storage is C.c_int32:
+        flat = [index(i) for i in flat]
+        if any(i < -2**31 or i >= 2**31 for i in flat):
+            raise OverflowError("SFInt32 component outside signed 32-bit range")
+    elif storage is C.c_uint8:
+        if any(v not in (False, True) for v in flat):
+            raise ValueError("SFBool component must be True or False")
+        flat = [bool(v) for v in flat]
+    array = (storage * len(flat))(*flat)
+    # The cast retains the array and its strings until set_field has copied them.
+    return x3d_value(tag, len(elements), C.cast(array, C.c_void_p))
+
+
+def decode(value):
+    multi, storage, width = _format(value.type)
+    data = C.cast(value.data, C.POINTER(storage))
+    flat = tuple(data[:value.count * width]) if value.count else ()
+    if storage is x3d_string:
+        flat = tuple(C.string_at(s.data, s.size).decode("utf-8") for s in flat)
+    elif storage is C.c_uint8:
+        flat = tuple(map(bool, flat))
+    if width > 1:
+        flat = tuple(flat[i:i + width] for i in range(0, len(flat), width))
+    return flat if multi else flat[0]

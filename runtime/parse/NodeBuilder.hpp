@@ -83,6 +83,9 @@ std::shared_ptr<x3d::nodes::X3DNode> beginNode(std::string_view typeName);
 /// DEF is handled here too (it is a normal SFString field on every node).
 bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
                 const std::string &wire);
+/// Apply a field already resolved against the node's reflection table.
+bool applyField(x3d::nodes::X3DNode &node, const FieldInfo &field,
+                const std::string &wire);
 /// The node field of `table` that a child authored with `slot` goes to:
 ///   1) the node field whose reflected containerField == `slot`;
 ///   2) failing that, the node field whose x3dName == `slot`;
