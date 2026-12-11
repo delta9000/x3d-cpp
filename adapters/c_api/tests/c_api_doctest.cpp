@@ -20,6 +20,9 @@
 TEST_CASE("C API loads, validates and converts documents") {
   CHECK(x3d_c_test_document() == 0);
 }
+TEST_CASE("C API selects explicit and implicit 3D Tiles and reads picked feature properties") {
+  CHECK(x3d_c_test_tiles() == 0);
+}
 TEST_CASE("C API reads and queues each SF and MF value representation") {
   CHECK(x3d_c_test_values() == 0);
 }
