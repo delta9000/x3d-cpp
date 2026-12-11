@@ -821,6 +821,47 @@ TEST_CASE("C feed: PointSet sprite flag and texture transform") {
   }
 }
 
+TEST_CASE("C feed: lights report their world-to-falloff transform") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <DirectionalLight direction='0 0 -1'/>
+    <Transform translation='1 0 0' scale='2 1 1'><PointLight location='0 0 0'/></Transform>
+    <Shape><Box/></Shape>
+  </Scene></X3D>)");
+  x3d_lights *raw = nullptr;
+  REQUIRE(x3d_session_lights(s.session, &raw) == X3D_OK);
+  const std::unique_ptr<x3d_lights, decltype(&x3d_lights_free)> lights{raw, x3d_lights_free};
+  size_t count = 0;
+  REQUIRE(x3d_lights_count(lights.get(), &count) == X3D_OK);
+  REQUIRE(count == 2);
+  // Column-major: out[row] = sum over col of m[col * 4 + row] * p[col].
+  const auto apply = [](const float *m, std::array<float, 3> p) {
+    std::array<float, 3> out{};
+    for (int row = 0; row < 3; ++row)
+      out[row] = m[row] * p[0] + m[4 + row] * p[1] + m[8 + row] * p[2] + m[12 + row];
+    return out;
+  };
+  int checked = 0;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_light_data light{};
+    REQUIRE(x3d_lights_get(lights.get(), i, &light) == X3D_OK);
+    if (light.type == X3D_LIGHT_DIRECTIONAL) {
+      for (int k = 0; k < 16; ++k) CHECK(light.world_to_falloff[k] == (k % 5 == 0 ? 1.0f : 0.0f));
+      ++checked;
+    } else if (light.type == X3D_LIGHT_POINT) {
+      // Offsets from the light: inverse of scale(2,1,1) without the
+      // translation, times the largest axis scale 2.
+      const auto x = apply(light.world_to_falloff, {2, 0, 0});
+      const auto y = apply(light.world_to_falloff, {0, 1, 0});
+      CHECK(x[0] == doctest::Approx(2)); CHECK(x[1] == doctest::Approx(0)); CHECK(x[2] == doctest::Approx(0));
+      CHECK(y[0] == doctest::Approx(0)); CHECK(y[1] == doctest::Approx(2)); CHECK(y[2] == doctest::Approx(0));
+      CHECK(light.world_to_falloff[12] == 0); CHECK(light.world_to_falloff[13] == 0);
+      CHECK(light.world_to_falloff[14] == 0);
+      ++checked;
+    }
+  }
+  CHECK(checked == 2);
+}
+
 TEST_CASE("C feed: 3D textures expose every texel format and the resolved sampler axes") {
   struct TexelCase {
     const char *image;

@@ -2721,6 +2721,7 @@ x3d_status x3d_lights_get(const x3d_lights *pointer, size_t index, x3d_light_dat
     result.global = l.global;
     result.shadows = l.shadows;
     result.shadow_intensity = l.shadowIntensity;
+    copyMatrix(result.world_to_falloff, l.worldToFalloff);
   });
 }
 

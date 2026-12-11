@@ -636,6 +636,13 @@ typedef struct x3d_light_data {
   uint8_t global;             /* 0: lights only placements inside its group. */
   uint8_t shadows;
   float shadow_intensity;
+  /* Column-major world-to-falloff map (point and spot), with no translation:
+     the inverse of the light's world rotation and scale, multiplied by its
+     largest axis scale. Apply it to a world offset from `location` to get the
+     vector whose length and angle to `direction` (mapped the same way) the
+     attenuation, radius and cone use (17.2.2.3). Identity for directional
+     lights. Under nonuniform scale it cannot be rebuilt from the fields above. */
+  float world_to_falloff[16];
 } x3d_light_data;
 
 /* The lights in the last extraction. x3d_session_item_lights lists which
