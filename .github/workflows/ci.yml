@@ -149,8 +149,10 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-behavior-${{ github.sha }}
           restore-keys: ccache-behavior-
+      # Its 1,115 compiles (behavior, per-header compile contracts, backends)
+      # fill 750M; at that size the cache evicted a third of them each run.
       - name: Bound ccache storage
-        run: ccache --max-size=750M --zero-stats
+        run: ccache --max-size=2G --zero-stats
       - name: Configure (ci-backends preset, JDK 17 from the runner image)
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
