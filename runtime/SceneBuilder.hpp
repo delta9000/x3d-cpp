@@ -13,6 +13,11 @@
 //   b.route(turn, "value_changed", spin, "rotation");
 //   X3DDocument doc = b.take();
 //
+// The same builder edits a parsed document: insert() and remove() move nodes
+// in and out of any node slot or the scene's root list, unroute() deletes a
+// ROUTE and undefine() drops a DEF name. Removing the last use of a node also
+// deletes the ROUTEs, EXPORTs and IMPORTs that name it.
+//
 // What the builder checks, each by throwing std::invalid_argument at the call
 // that got it wrong (so a bad scene fails where it is written, not when a
 // browser loads the file):
@@ -22,7 +27,9 @@
 //     for the field's type (arity and number syntax; enum tokens);
 //   - a ROUTE joins two nodes already in the document, names real fields,
 //     runs from an output to an input, and joins fields of one type;
-//   - a DEF name is bound to one node only.
+//   - a DEF name is bound to one node only;
+//   - an inserted node is not the parent or one of its ancestors (no cycle),
+//     and an SFNode slot is empty before a node goes into it.
 // Not checked: whether a child's node type is legal in the slot (the bindings
 // keep node slots untyped) and value ranges (run
 // x3d::runtime::collectRangeWarnings on the result; x3d::authoring and x3d::sdk
@@ -38,7 +45,9 @@
 #include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
+#include <algorithm>
 #include <any>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -280,6 +289,110 @@ public:
     return *this;
   }
 
+  /**
+   * @brief Insert `child` at `index` of `parent.field`, or of the scene's
+   *        root nodes when `parent` is null. `index` past the end (npos)
+   *        appends; an SFNode slot ignores it. An empty `field` takes the
+   *        child's containerField.
+   * @throws std::invalid_argument as for Node::add, for an SFNode slot that
+   *         already holds a node, and for a child that contains `parent`.
+   */
+  SceneBuilder &insert(const std::shared_ptr<X3DNode> &parent, std::string field,
+                       std::size_t index, std::shared_ptr<X3DNode> child) {
+    if (!child) detail::fail("insert: null child");
+    if (!parent) {
+      share(child);
+      auto &roots = doc_.scene.rootNodes;
+      roots.insert(roots.begin() + static_cast<std::ptrdiff_t>(std::min(index, roots.size())),
+                   std::move(child));
+      return *this;
+    }
+    if (contains(child, parent.get()))
+      detail::fail("insert: " + detail::describe(*child) + " contains " +
+                   detail::describe(*parent));
+    if (field.empty()) {
+      field = child->defaultContainerField();
+      if (field == "value" && !detail::findField(*parent, field)) field = "metadata";
+    }
+    if (const auto *f = detail::findField(*parent, field);
+        f && f->isNode() && f->isReadable() && f->get && f->type == x3d::core::X3DFieldType::SFNode &&
+        std::any_cast<x3d::core::SFNode>(f->get(*parent)))
+      detail::fail("insert: " + detail::describe(*parent) + "." + field +
+                   " already holds a node; remove it first");
+    attach(*parent, std::move(child), std::move(field), index);
+    return *this;
+  }
+
+  /**
+   * @brief Take the node at `index` of `parent.field` (or of the root nodes
+   *        when `parent` is null) out of the scene and return it.
+   * @details A node that is no longer in the scene anywhere loses its DEF
+   *          binding (the node keeps the name, so inserting it again binds it
+   *          again), and the ROUTEs, EXPORTs and IMPORTs naming it are deleted.
+   * @throws std::invalid_argument for an unknown or non-node field and an
+   *         index with no node.
+   */
+  std::shared_ptr<X3DNode> remove(const std::shared_ptr<X3DNode> &parent,
+                                  const std::string &field, std::size_t index) {
+    std::shared_ptr<X3DNode> taken;
+    if (!parent) {
+      auto &roots = doc_.scene.rootNodes;
+      if (index >= roots.size()) detail::fail("remove: no root node at index " + std::to_string(index));
+      taken = roots[index];
+      roots.erase(roots.begin() + static_cast<std::ptrdiff_t>(index));
+    } else {
+      const auto *f = nodeField(*parent, field, "remove");
+      if (f->type == x3d::core::X3DFieldType::SFNode) {
+        taken = std::any_cast<x3d::core::SFNode>(f->get(*parent));
+        if (!taken || index != 0)
+          detail::fail("remove: " + detail::describe(*parent) + "." + field + " holds no node at index " +
+                       std::to_string(index));
+        f->set(*parent, std::any(x3d::core::SFNode{}));
+      } else {
+        auto list = std::any_cast<x3d::core::MFNode>(f->get(*parent));
+        if (index >= list.size())
+          detail::fail("remove: " + detail::describe(*parent) + "." + field + " has no node at index " +
+                       std::to_string(index));
+        taken = list[index];
+        list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));
+        f->set(*parent, std::any(std::move(list)));
+      }
+    }
+    if (taken) forgetUnreachable(taken);
+    return taken;
+  }
+
+  /// Delete the ROUTE at `index` of the document's ROUTE list.
+  SceneBuilder &unroute(std::size_t index) {
+    auto &routes = doc_.scene.routes;
+    if (index >= routes.size()) detail::fail("unroute: no ROUTE at index " + std::to_string(index));
+    routes.erase(routes.begin() + static_cast<std::ptrdiff_t>(index));
+    return *this;
+  }
+
+  /**
+   * @brief Drop `node`'s DEF name.
+   * @throws std::invalid_argument while a ROUTE names it or the node is used
+   *         in more than one place (the writers need the name for USE).
+   */
+  void undefine(const std::shared_ptr<X3DNode> &node) {
+    if (!node) detail::fail("undefine: null node");
+    const std::string def = node->getDEF();
+    if (def.empty()) return;
+    auto &defs = doc_.scene.defs;
+    auto it = defs.find(def);
+    const bool owned = it != defs.end() && it->second == node;
+    for (const auto &r : doc_.scene.routes) {
+      const auto from = r.from.lock(), to = r.to.lock();
+      if (from == node || to == node || (owned && (r.fromNode == def || r.toNode == def)))
+        detail::fail("undefine: a ROUTE names " + detail::describe(*node));
+    }
+    if (uses(node) > 1)
+      detail::fail("undefine: " + detail::describe(*node) + " is used in more than one place");
+    if (owned) defs.erase(it);
+    node->setDEF("");
+  }
+
   /// Bind `name` to `node` (Node::def calls this).
   void define(const std::shared_ptr<X3DNode> &node, const std::string &name) {
     if (name.empty()) detail::fail("def: empty DEF name");
@@ -316,27 +429,27 @@ public:
   }
 
   /// Attach `child` to `parent.field` (Node::add calls this).
-  void attach(X3DNode &parent, std::shared_ptr<X3DNode> child,
-              std::string field) {
+  /// Attach `child` to `parent.field` at `index` (default: append;
+  /// Node::add calls this).
+  void attach(X3DNode &parent, std::shared_ptr<X3DNode> child, std::string field,
+              std::size_t index = static_cast<std::size_t>(-1)) {
     if (!child) detail::fail("add: null child");
     if (field.empty()) {
       field = child->defaultContainerField();
       // A metadata node's "value" default applies only under a MetadataSet.
       if (field == "value" && !detail::findField(parent, field)) field = "metadata";
     }
-    const auto *f = detail::findField(parent, field);
-    if (!f)
+    if (!detail::findField(parent, field))
       detail::fail("add: " + detail::describe(parent) + " has no field '" +
                    field + "' (for a " + child->nodeTypeName() + ")");
-    if (!f->isNode() || !f->isWritable() || !f->isReadable())
-      detail::fail("add: " + detail::describe(parent) + "." + field +
-                   " does not hold nodes");
+    const auto *f = nodeField(parent, field, "add");
     share(child);
     if (f->type == x3d::core::X3DFieldType::SFNode) {
       f->set(parent, std::any(x3d::core::SFNode(std::move(child))));
     } else {
       auto list = std::any_cast<x3d::core::MFNode>(f->get(parent));
-      list.push_back(std::move(child));
+      list.insert(list.begin() + static_cast<std::ptrdiff_t>(std::min(index, list.size())),
+                  std::move(child));
       f->set(parent, std::any(std::move(list)));
     }
     doc_.scene.recordChildField(&parent, field);
@@ -356,6 +469,82 @@ public:
   }
 
 private:
+  const detail::FieldInfo *nodeField(const X3DNode &parent, const std::string &field,
+                                     const char *verb) const {
+    const auto *f = detail::findField(parent, field);
+    if (!f)
+      detail::fail(std::string(verb) + ": " + detail::describe(parent) + " has no field '" + field + "'");
+    if (!f->isNode() || !f->isWritable() || !f->isReadable())
+      detail::fail(std::string(verb) + ": " + detail::describe(parent) + "." + field +
+                   " does not hold nodes");
+    return f;
+  }
+
+  // Whether `node` is `target` or holds it somewhere below.
+  static bool contains(const std::shared_ptr<X3DNode> &node, const X3DNode *target) {
+    bool found = false;
+    std::unordered_set<const X3DNode *> seen;
+    auto visit = [&](const std::shared_ptr<X3DNode> &n) { found = found || n.get() == target; };
+    detail::walkNodes(node, seen, visit);
+    return found;
+  }
+
+  // How many node slots in the scene hold `node` (roots included).
+  std::size_t uses(const std::shared_ptr<X3DNode> &node) const {
+    std::size_t count = 0;
+    for (const auto &root : doc_.scene.rootNodes)
+      if (root == node) ++count;
+    std::unordered_set<const X3DNode *> seen;
+    auto visit = [&](const std::shared_ptr<X3DNode> &n) {
+      for (const auto &f : n->fields()) {
+        if (!f.isNode() || !f.isReadable() || !f.get) continue;
+        const std::any v = f.get(*n);
+        if (f.type == x3d::core::X3DFieldType::SFNode) {
+          if (std::any_cast<const x3d::core::SFNode &>(v) == node) ++count;
+        } else {
+          for (const auto &c : std::any_cast<const x3d::core::MFNode &>(v))
+            if (c == node) ++count;
+        }
+      }
+    };
+    for (const auto &root : doc_.scene.rootNodes)
+      if (root) detail::walkNodes(root, seen, visit);
+    return count;
+  }
+
+  // After `taken` left a slot: unbind the DEFs of the nodes under it that are
+  // in the scene nowhere else, and delete the statements that name them.
+  void forgetUnreachable(const std::shared_ptr<X3DNode> &taken) {
+    std::unordered_set<const X3DNode *> under, seen;
+    auto collect = [&](const std::shared_ptr<X3DNode> &n) { under.insert(n.get()); };
+    detail::walkNodes(taken, seen, collect);
+    reachable_.clear();
+    seen.clear();
+    auto mark = [this](const std::shared_ptr<X3DNode> &n) { reachable_[n.get()] = n; };
+    for (const auto &root : doc_.scene.rootNodes)
+      if (root) detail::walkNodes(root, seen, mark);
+    std::unordered_set<std::string> gone;
+    auto &defs = doc_.scene.defs;
+    for (auto it = defs.begin(); it != defs.end();) {
+      const X3DNode *n = it->second.get();
+      if (under.count(n) && !reachable_.count(n)) {
+        gone.insert(it->first);
+        it = defs.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    const auto left = [&](const std::weak_ptr<X3DNode> &end, const std::string &def) {
+      if (const auto n = end.lock()) return under.count(n.get()) && !reachable_.count(n.get());
+      return gone.count(def) > 0;
+    };
+    std::erase_if(doc_.scene.routes, [&](const x3d::runtime::Route &r) {
+      return left(r.from, r.fromNode) || left(r.to, r.toNode);
+    });
+    std::erase_if(doc_.scene.exports, [&](const auto &e) { return gone.count(e.localDEF) > 0; });
+    std::erase_if(doc_.scene.imports, [&](const auto &i) { return gone.count(i.inlineDEF) > 0; });
+  }
+
   // A node attached a second time is shared: give it a DEF so the writers
   // emit DEF/USE and a reparse keeps one node.
   void share(const std::shared_ptr<X3DNode> &node) {

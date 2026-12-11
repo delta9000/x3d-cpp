@@ -1514,3 +1514,263 @@ TEST_CASE("C API exposes inherited keyboard fields and delivers input to one own
   CHECK_FALSE(booleanField(words, "isActive"));
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
+
+namespace {
+
+std::string writeXml(const x3d_doc *doc) {
+  x3d_buffer out{};
+  REQUIRE(x3d_doc_write(doc, X3D_ENCODING_XML, &out) == X3D_OK);
+  std::string text(out.data, out.size);
+  x3d_buffer_free(&out);
+  return text;
+}
+
+std::string fieldText(x3d_doc *doc, const x3d_doc_node *node, const char *field) {
+  x3d_buffer out{};
+  REQUIRE(x3d_doc_get_field_text(doc, node, field, &out) == X3D_OK);
+  std::string text(out.data, out.size);
+  x3d_buffer_free(&out);
+  return text;
+}
+
+std::string str(x3d_string s) { return {s.data, s.size}; }
+
+} // namespace
+
+TEST_CASE("C API edits a document: nodes, fields, DEF names and ROUTEs") {
+  const char xml[] = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <Transform DEF='Spin'><Shape><Box/></Shape></Transform>
+    <TimeSensor DEF='Clock' loop='true'/>
+    <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Spin' toField='set_scale'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+
+  // walk: roots, then a node field
+  size_t count = 0;
+  REQUIRE(x3d_doc_child_count(doc, nullptr, nullptr, &count) == X3D_OK);
+  CHECK(count == 2);
+  x3d_doc_node *spin = nullptr, *again = nullptr, *shape = nullptr;
+  REQUIRE(x3d_doc_child(doc, nullptr, nullptr, 0, &spin) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "Spin", &again) == X3D_OK);
+  CHECK(spin == again);
+  REQUIRE(x3d_doc_child(doc, spin, "children", 0, &shape) == X3D_OK);
+  x3d_doc_node_info info{};
+  REQUIRE(x3d_doc_node_describe(doc, shape, &info) == X3D_OK);
+  CHECK(str(info.type) == "Shape");
+  CHECK(info.def.size == 0);
+  CHECK(info.in_scene == 1);
+  CHECK(x3d_doc_child(doc, spin, "children", 1, &again) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_child_count(doc, spin, "translation", &count) == X3D_ERR_TYPE);
+  CHECK(x3d_doc_find_def(doc, "Nope", &again) == X3D_ERR_NOT_FOUND);
+
+  // fields as text
+  REQUIRE(x3d_doc_field_count(doc, spin, &count) == X3D_OK);
+  CHECK(count > 5);
+  x3d_field_desc desc{};
+  bool sawTranslation = false;
+  for (size_t i = 0; i < count; ++i) {
+    REQUIRE(x3d_doc_field_desc(doc, spin, i, &desc) == X3D_OK);
+    if (std::string(desc.name) == "translation") sawTranslation = desc.type == X3D_SFVEC3F;
+  }
+  CHECK(sawTranslation);
+  REQUIRE(x3d_doc_set_field_text(doc, spin, "translation", "1 2 3") == X3D_OK);
+  CHECK(fieldText(doc, spin, "translation") == "1 2 3");
+  CHECK(x3d_doc_set_field_text(doc, spin, "translation", "1 2") == X3D_ERR_PARSE);
+  CHECK(fieldText(doc, spin, "translation") == "1 2 3");
+  CHECK(x3d_doc_set_field_text(doc, spin, "children", "") == X3D_ERR_TYPE);
+  CHECK(x3d_doc_set_field_text(doc, spin, "addChildren", "") == X3D_ERR_TYPE);
+  CHECK(x3d_doc_set_field_text(doc, spin, "bogus", "1") == X3D_ERR_NOT_FOUND);
+  x3d_doc_node *clock = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "Clock", &clock) == X3D_OK);
+  CHECK(x3d_doc_set_field_text(doc, clock, "fraction_changed", "0.5") == X3D_ERR_NOT_WRITABLE);
+  CHECK(x3d_doc_get_field_text(doc, clock, "fraction_changed", nullptr) == X3D_ERR_ARGUMENT);
+
+  // create and insert, then remove
+  x3d_doc_node *sphere = nullptr, *shape2 = nullptr;
+  REQUIRE(x3d_doc_create_node(doc, "Shape", &shape2) == X3D_OK);
+  REQUIRE(x3d_doc_create_node(doc, "Sphere", &sphere) == X3D_OK);
+  CHECK(x3d_doc_create_node(doc, "NoSuchNode", &again) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_insert(doc, shape2, nullptr, SIZE_MAX, sphere) == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, spin, "children", 0, shape2) == X3D_OK);
+  CHECK(x3d_doc_insert(doc, shape2, "geometry", 0, sphere) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_insert(doc, sphere, nullptr, 0, spin) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_set_field_text(doc, sphere, "radius", "2") == X3D_OK);
+  std::string out = writeXml(doc);
+  CHECK(out.find("<Sphere radius=\"2\" containerField=\"geometry\"/>") != std::string::npos);
+  CHECK(out.find("translation=\"1 2 3\"") != std::string::npos);
+  REQUIRE(x3d_doc_child_count(doc, spin, "children", &count) == X3D_OK);
+  CHECK(count == 2);
+  REQUIRE(x3d_doc_remove(doc, spin, "children", 1) == X3D_OK);
+  REQUIRE(x3d_doc_node_describe(doc, shape, &info) == X3D_OK);
+  CHECK(info.in_scene == 0);
+  CHECK(x3d_doc_remove(doc, spin, "children", 7) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_insert(doc, nullptr, nullptr, SIZE_MAX, shape) == X3D_OK);
+  REQUIRE(x3d_doc_child_count(doc, nullptr, nullptr, &count) == X3D_OK);
+  CHECK(count == 3);
+
+  // DEF names and ROUTEs
+  REQUIRE(x3d_doc_route_count(doc, &count) == X3D_OK);
+  CHECK(count == 1);
+  CHECK(x3d_doc_set_def(doc, clock, "") == X3D_ERR_ARGUMENT); // a ROUTE names it
+  CHECK(x3d_doc_set_def(doc, clock, "Spin") == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_set_def(doc, clock, "Timer") == X3D_OK);
+  x3d_route_info route{};
+  REQUIRE(x3d_doc_route(doc, 0, &route) == X3D_OK);
+  CHECK(str(route.from_node) == "Timer");
+  CHECK(str(route.to_field) == "set_scale");
+  CHECK(x3d_doc_add_route(doc, clock, "isActive", spin, "translation") == X3D_ERR_TYPE);
+  CHECK(x3d_doc_add_route(doc, sphere, "radius", spin, "set_scale") == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_add_route(doc, clock, "cycleTime", sphere, "radius") == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_add_route(doc, clock, "fraction_changed", shape, "bboxSize") == X3D_ERR_ARGUMENT);
+  x3d_doc_node *interp = nullptr;
+  REQUIRE(x3d_doc_create_node(doc, "PositionInterpolator", &interp) == X3D_OK);
+  CHECK(x3d_doc_add_route(doc, clock, "fraction_changed", interp, "set_fraction") == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_insert(doc, nullptr, nullptr, SIZE_MAX, interp) == X3D_OK);
+  REQUIRE(x3d_doc_add_route(doc, clock, "fraction_changed", interp, "set_fraction") == X3D_OK);
+  REQUIRE(x3d_doc_route_count(doc, &count) == X3D_OK);
+  CHECK(count == 2);
+  REQUIRE(x3d_doc_route(doc, 1, &route) == X3D_OK);
+  CHECK(str(route.to_node).rfind("_PositionInterpolator", 0) == 0);
+  REQUIRE(x3d_doc_remove_route(doc, 0) == X3D_OK);
+  CHECK(x3d_doc_remove_route(doc, 5) == X3D_ERR_NOT_FOUND);
+  // removing a routed node deletes its ROUTE
+  REQUIRE(x3d_doc_child_count(doc, nullptr, nullptr, &count) == X3D_OK);
+  REQUIRE(x3d_doc_remove(doc, nullptr, nullptr, count - 1) == X3D_OK);
+  REQUIRE(x3d_doc_route_count(doc, &count) == X3D_OK);
+  CHECK(count == 0);
+
+  // the edited document validates, writes and runs
+  out = writeXml(doc);
+  CHECK(out.find("DEF=\"Timer\"") != std::string::npos);
+  CHECK(out.find("ROUTE") == std::string::npos);
+  x3d_diagnostics *diagnostics = nullptr;
+  REQUIRE(x3d_doc_validate(doc, &diagnostics) == X3D_OK);
+  x3d_diagnostics_free(diagnostics);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *live = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Spin", &live) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, live, "translation", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[2] == 3.0f);
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API edits PROTO instances and Script fields in a document") {
+  const char xml[] = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <ProtoDeclare name='Ball'><ProtoInterface>
+      <field name='color' type='SFColor' accessType='inputOutput' value='1 0 0'/>
+      <field name='size' type='SFFloat' accessType='initializeOnly' value='1'/>
+    </ProtoInterface><ProtoBody>
+      <Shape><Appearance><Material><IS><connect nodeField='diffuseColor' protoField='color'/></IS></Material></Appearance>
+        <Sphere><IS><connect nodeField='radius' protoField='size'/></IS></Sphere></Shape>
+    </ProtoBody></ProtoDeclare>
+    <Transform DEF='Holder'><ProtoInstance name='Ball' DEF='B'/></Transform>
+    <Script DEF='S'><field name='gain' type='SFFloat' accessType='initializeOnly' value='0.5'/></Script>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_doc_node *ball = nullptr, *holder = nullptr, *again = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "B", &ball) == X3D_OK);
+  x3d_doc_node_info info{};
+  REQUIRE(x3d_doc_node_describe(doc, ball, &info) == X3D_OK);
+  CHECK(str(info.type) == "Ball");
+  CHECK(info.proto_instance == 1);
+  size_t count = 0;
+  REQUIRE(x3d_doc_field_count(doc, ball, &count) == X3D_OK);
+  CHECK(count == 2);
+  CHECK(fieldText(doc, ball, "color") == "1 0 0");
+  REQUIRE(x3d_doc_set_field_text(doc, ball, "color", "0 1 0") == X3D_OK);
+  REQUIRE(x3d_doc_set_field_text(doc, ball, "size", "2") == X3D_OK);
+  CHECK(fieldText(doc, ball, "color") == "0 1 0");
+  CHECK(x3d_doc_set_field_text(doc, ball, "color", "green") == X3D_ERR_PARSE);
+  REQUIRE(x3d_doc_find_def(doc, "B", &again) == X3D_OK);
+  CHECK(again == ball); // the handle follows the rebuilt body
+  REQUIRE(x3d_doc_find_def(doc, "Holder", &holder) == X3D_OK);
+  REQUIRE(x3d_doc_child(doc, holder, "children", 0, &again) == X3D_OK);
+  CHECK(again == ball);
+  CHECK(x3d_doc_child_count(doc, ball, "children", &count) == X3D_ERR_UNSUPPORTED);
+
+  // a new instance by PROTO name
+  x3d_doc_node *ball2 = nullptr;
+  REQUIRE(x3d_doc_create_node(doc, "Ball", &ball2) == X3D_OK);
+  REQUIRE(x3d_doc_set_field_text(doc, ball2, "size", "3") == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, holder, nullptr, SIZE_MAX, ball2) == X3D_OK);
+  // out and back in: the instance gets a fresh body and keeps its handle
+  REQUIRE(x3d_doc_remove(doc, holder, "children", 1) == X3D_OK);
+  REQUIRE(x3d_doc_node_describe(doc, ball2, &info) == X3D_OK);
+  CHECK(info.in_scene == 0);
+  REQUIRE(x3d_doc_set_field_text(doc, ball2, "size", "3") == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, holder, "children", SIZE_MAX, ball2) == X3D_OK);
+  REQUIRE(x3d_doc_child(doc, holder, "children", 1, &again) == X3D_OK);
+  CHECK(again == ball2);
+
+  // Script author fields
+  x3d_doc_node *script = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "S", &script) == X3D_OK);
+  CHECK(fieldText(doc, script, "gain") == "0.5");
+  REQUIRE(x3d_doc_set_field_text(doc, script, "gain", "0.25") == X3D_OK);
+
+  const std::string out = writeXml(doc);
+  CHECK(out.find("<fieldValue name=\"color\" value=\"0 1 0\"/>") != std::string::npos);
+  CHECK(out.find("<fieldValue name=\"size\" value=\"3\"/>") != std::string::npos);
+  CHECK(out.find("value=\"0.25\"") != std::string::npos);
+
+  // the session runs the rebuilt bodies
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  size_t items = 0;
+  REQUIRE(x3d_session_item_count(session, &items) == X3D_OK);
+  CHECK(items == 2);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API retires and rebuilds PROTO bodies with peers and internal ROUTEs") {
+  const char xml[] = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <ProtoDeclare name='Spinner'><ProtoInterface>
+      <field name='period' type='SFTime' accessType='inputOutput' value='2'/>
+    </ProtoInterface><ProtoBody>
+      <Transform DEF='Turn'><Shape><Box/></Shape></Transform>
+      <TimeSensor DEF='Clock' loop='true'><IS><connect nodeField='cycleInterval' protoField='period'/></IS></TimeSensor>
+      <OrientationInterpolator DEF='Rot' key='0 1' keyValue='0 1 0 0 0 1 0 3'/>
+      <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Rot' toField='set_fraction'/>
+      <ROUTE fromNode='Rot' fromField='value_changed' toNode='Turn' toField='rotation'/>
+    </ProtoBody></ProtoDeclare>
+    <ProtoInstance name='Spinner' DEF='S1'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_doc_node *s1 = nullptr, *s2 = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "S1", &s1) == X3D_OK);
+  REQUIRE(x3d_doc_set_field_text(doc, s1, "period", "4") == X3D_OK);
+  REQUIRE(x3d_doc_remove(doc, nullptr, nullptr, 0) == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, nullptr, nullptr, SIZE_MAX, s1) == X3D_OK);
+  REQUIRE(x3d_doc_create_node(doc, "Spinner", &s2) == X3D_OK);
+  REQUIRE(x3d_doc_set_def(doc, s2, "S2") == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, nullptr, nullptr, SIZE_MAX, s2) == X3D_OK);
+
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  // Each instance turns its own Transform: one body per instance, each driven.
+  for (const char *name : {"S1", "S2"}) {
+    const x3d_node *node = nullptr;
+    REQUIRE(x3d_session_find_def(session, name, &node) == X3D_OK);
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, "rotation", &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    const float angle = static_cast<const float *>(view.data)[3];
+    CHECK(std::fabs(angle - (std::string(name) == "S1" ? 0.75f : 1.5f)) < 1e-3f);
+    x3d_field_value_free(value);
+  }
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
