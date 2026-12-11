@@ -29,7 +29,7 @@ The top-level CMake build produces `build/x3d`; `cmake --install` puts it in
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
 | `x3d run input scenario` | Run the scene under timed pointer, key, viewer and event input and print the [scene-suite](../scene-suite.md) JSON trace |
-| `x3d view input` | Serve the scene to the [browser viewer](../examples/web.md) on 127.0.0.1 and reload it when a file under its folder changes |
+| `x3d view input` | Serve the scene to the [browser viewer](../examples/web.md) on 127.0.0.1 and reload it when a file under its folder changes; with `--edit`, edit it in the page and save it back |
 
 Rules shared by every command:
 
@@ -156,19 +156,31 @@ walks through it.
 
 | Part | Behavior |
 |---|---|
-| Listener | `127.0.0.1` only, `--port` (default 8040; 0 picks a free port). A request whose `Host` is not `127.0.0.1:port` or `localhost:port` gets 403; methods other than GET and HEAD get 405 |
+| Listener | `127.0.0.1` only, `--port` (default 8040; 0 picks a free port). A request whose `Host` is not `127.0.0.1:port` or `localhost:port` gets 403; methods other than GET and HEAD get 405, except the save |
 | Site | The staged viewer from `mise run web`: `--site`, then `$X3D_VIEW_SITE`, then `share/x3d_cpp/web` beside the installed tool, then the checkout's `build-web/site`. A site must hold `x3d-view.html` |
 | Routes | `/` is `x3d-view.html`; `/scene/<path>` reads under the scene's folder; `/x3d-view/events` is a server-sent event stream; any other path reads under the site. Paths with `..`, `\` or NUL, or that resolve outside their folder, get 404 |
 | Headers | Every response: COOP `same-origin`, COEP `require-corp`, CORP `same-origin`, `nosniff`, `no-store`. `x3d-script-worker.js` also gets the Script Worker CSP ([browser viewer](../examples/web.md)) |
 | Watch | Polls the scene's folder every 300 ms (dotfiles skipped, 8 levels, 5,000 files). A change reloads once the folder has stayed the same for one poll, and prints `changed: <file> (reload N)` |
-| Event | `world` with `version`, `scene` (its url), `name` and `report`, the `validate --json` report of the scene, with Script compile errors |
-| Limits | 64 clients, 16 KiB request head, a ping every 15 s |
+| Event | `world` with `version`, `scene` (its url), `name`, `editable` and `report`, the `validate --json` report of the scene, with Script compile errors |
+| Save | `--edit` only, for `.x3d`, `.x3dv` and `.json` scenes (other extensions exit 1). `PUT /x3d-view/scene` replaces the scene file with the body: written to a dot-file beside it with the scene's permissions, then renamed over it, and printed as `saved: <file> (N bytes)`. A save needs `Origin: http://127.0.0.1:port` (or `localhost:port`) and `X3D-View-Save: 1`; otherwise, or without `--edit`, 403. No other path is written |
+| Limits | 64 clients, 16 KiB request head, 32 MiB request body (413 above it), a ping every 15 s |
 | `--open` | Starts `xdg-open` (macOS: `open`) on the page url |
 
 The page, `x3d-view.html` with `x3d-view.js`, loads the world with
-`browser.loadURL`, runs Scripts in page Workers, draws with WebGPU where the
+`browser.loadString`, runs Scripts in page Workers, draws with WebGPU where the
 browser has it and with three.js otherwise, and lists the report under the
-header.
+header. A reload of the same scene keeps the bound viewpoint and the user's
+view (`x3d_session_view_offset`).
+
+| Editor part | Behavior |
+|---|---|
+| Document | An `X3DEditDocument` (`x3d-edit.js`) parsed from the saved text. Each edit changes it through the C ABI [edit calls](../c-api.md#editing-a-document), writes it in the scene's encoding and saves it; the save comes back as the next `world` event |
+| Scene tree | Root nodes and every node field that holds nodes, with DEF names; a node used twice shows as `USE` under its second slot |
+| Inspector | The DEF name, then every field with a value as text. Text that does not parse for the field's type is refused and marked; the file is not written |
+| Add, delete | A child by type into a node field (its `containerField` by default) or a root node; deleting removes one slot, and removing a node's last use deletes its ROUTEs |
+| Routes | Listed by DEF name; add as `DEF.field` pairs (the output and input must match in type), delete by row |
+| Undo | Up to 50 earlier texts; Undo or Ctrl+Z saves the previous one |
+| Saved form | The file is rewritten as `x3d convert` writes it: comments are dropped and default values omitted |
 
 ## Differential checks
 

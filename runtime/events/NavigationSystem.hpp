@@ -131,11 +131,19 @@ public:
   /// the user offset, the pan pivot and any LOOKAT transition (§23.2.5).
   void resetView() { resetRequested_ = true; }
 
+  /// The user offset from the navigation viewpoint as of the last update
+  /// (identity before one): what `setViewOffset` takes back.
+  const Mat4 &viewOffset() const { return viewOffset_; }
+  /// Replace the user offset on the next update, the way a host carries the
+  /// view across a reload of the same world.
+  void setViewOffset(const Mat4 &local) { offsetRequested_ = local; }
+
   void update(double now, X3DExecutionContext &ctx) override {
     auto *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
     const auto *layer = ctx.activeLayer();
     auto *vp = ctx.navigationViewpoint();
     updateNavigation(now, ctx, vp, nav);
+    viewOffset_ = ctx.viewpointOffset(vp).local;
     previousEye_ = {vp, layer, navigationWorldPose(ctx, vp),
                     ctx.viewerBasePose().transformPoint(SFVec3f{0, 0, 0})};
   }
@@ -175,6 +183,14 @@ private:
       lookat_.active = false;
       panPivot_ = {0, 0, 0};
       browserPivot_.reset();
+      fallSpeed_ = 0.0;
+    }
+    if (offsetRequested_) {
+      ViewpointOffset restored;
+      restored.local = *offsetRequested_;
+      offsetRequested_.reset();
+      ctx.setViewpointOffset(vp, restored);
+      lookat_.active = false;
       fallSpeed_ = 0.0;
     }
     if (viewAllRequested_) {
@@ -1087,6 +1103,8 @@ private:
   float zoom_ = 0.0f, panX_ = 0.0f, panY_ = 0.0f;
   float moveF_ = 0.0f, moveR_ = 0.0f, moveU_ = 0.0f;
   bool viewAllRequested_ = false, resetRequested_ = false;
+  std::optional<Mat4> offsetRequested_;
+  Mat4 viewOffset_ = Mat4::identity();
   // Pan offset added to centerOfRotation for the bound viewpoint `pivotVp_`,
   // and the last seen viewAll field (a FALSE -> TRUE change frames the scene).
   SFVec3f panPivot_{0, 0, 0};

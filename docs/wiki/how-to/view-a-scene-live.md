@@ -1,6 +1,6 @@
 ---
 title: View a scene while you edit it
-summary: Run `x3d view` to see a scene in the browser, reloaded on every save, with its validate report and Script errors.
+summary: Run `x3d view` to see a scene in the browser, reloaded on every save, with its validate report and Script errors; add `--edit` to edit it in the page.
 tags: [how-to, cli, view, browser, wasm, webgpu]
 updated: 2026-12-11
 related:
@@ -47,7 +47,7 @@ url. Pass `--port 0` when 8040 is taken. The page draws with WebGPU where the
 browser has it and falls back to three.js, which it loads from jsDelivr. Click, drag and use the keyboard as in any X3D browser;
 TouchSensors and Scripts run.
 
-## 3. Edit and save
+## 3. Save from your editor
 
 Each save prints a line and reloads the page:
 
@@ -63,11 +63,41 @@ error [syntax] Script 'Shade': SyntaxError: parse error (line 2)
 ```
 
 The world still loads, so the rest of the scene stays visible while you fix
-it. **Report** shows or hides the list.
+it. **Report** shows or hides the list. A reload keeps your view: the bound
+viewpoint and wherever you have zoomed, panned or flown to.
+
+## 4. Edit in the page
+
+Start it with `--edit` to edit an `.x3d`, `.x3dv` or `.json` scene in the page:
+
+```sh
+build/x3d view scene.x3d --edit --open
+```
+
+**Edit** opens the editor beside the view:
+
+- **Scene** lists the root nodes and, under each node, the fields that hold
+  nodes. Click a node to select it.
+- The inspector shows the selected node's DEF name and fields. Type a value
+  and press Enter: `0 1 0` for an SFVec3f, `"a" "b"` for an MFString. A value
+  that does not parse turns red and nothing is saved.
+- **Add child** puts a new node of the typed type under the selected node, in
+  its usual field (`geometry` for a Box) or in the field you pick. **Add root
+  node** adds one to the scene. **Delete** (or the Delete key) removes the
+  selected node.
+- **Routes** lists the ROUTEs. Add one as `Clock.fraction_changed` to
+  `Spin.set_fraction`; both nodes need DEF names.
+- **Undo** (Ctrl+Z) goes back one edit, up to 50.
+
+Each edit saves the file and the world reloads, as if you had saved it from an
+editor. Saving rewrites the file the way `x3d convert` writes it, so comments
+are dropped and default values left out; keep the scene under version control
+or work on a copy.
 
 ## What it reads
 
 The server answers only on 127.0.0.1, and only for files under the scene's
-folder and the viewer's folder. Scripts run in sandboxed Workers with no
+folder and the viewer's folder. With `--edit` it writes the scene file and
+nothing else, and only for saves from its own page. Scripts run in sandboxed Workers with no
 network. The [CLI reference](../reference/subsystems/cli-suite.md#live-view)
 lists the routes, headers and limits.

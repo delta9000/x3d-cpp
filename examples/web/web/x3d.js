@@ -416,6 +416,22 @@ export class X3DBrowser extends EventTarget {
   move(forward, right, up) { this._check(this.b.fn.x3d_session_nav_move(this.session, forward, right, up)); }
   viewAll() { this._check(this.b.fn.x3d_session_nav_view_all(this.session)); }
   resetView() { this._check(this.b.fn.x3d_session_nav_reset(this.session)); }
+  /** The user's offset from the bound viewpoint (16 floats, column-major) as of the last tick. */
+  viewOffset() {
+    return this.b.scoped(a => {
+      const out = a.bytes(64);
+      this._check(this.b.fn.x3d_session_view_offset(this.session, out));
+      return Array.from(this.M.HEAPF32.subarray(out >> 2, (out >> 2) + 16));
+    });
+  }
+  /** Replace the offset on the next tick: keeps the view across a reload of the same world. */
+  setViewOffset(m) {
+    this.b.scoped(a => {
+      const p = a.bytes(64);
+      this.M.HEAPF32.set(m, p >> 2);
+      this._check(this.b.fn.x3d_session_set_view_offset(this.session, p));
+    });
+  }
   navKey(key, down) { this._check(this.b.fn.x3d_session_set_nav_key(this.session, key, down ? 1 : 0)); }
   keyCharacter(ch, down) { this.b.scoped(a => this._check(this.b.fn.x3d_session_key_character(this.session, a.str(ch), down ? 1 : 0))); }
   actionKey(code, down) { this._check(this.b.fn.x3d_session_action_key(this.session, code, down ? 1 : 0)); }

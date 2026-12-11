@@ -1,6 +1,7 @@
 // `x3d view`: a localhost HTTP server for the browser viewer (examples/web)
 // and one scene, with Server-Sent Events that tell the page to reload when a
-// file under the scene's folder changes.
+// file under the scene's folder changes. With --edit the page may also write
+// the scene file back (PUT /x3d-view/scene).
 #include "view.hpp"
 
 #include <iostream>
@@ -49,7 +50,7 @@ namespace fs = std::filesystem;
 namespace {
 
 const char *const kUsage =
-    "usage: x3d view <scene> [--port N] [--site DIR] [--open]\n"
+    "usage: x3d view <scene> [--edit] [--port N] [--site DIR] [--open]\n"
     "\n"
     "  Serve <scene> and the browser viewer at http://127.0.0.1:N/ and reload\n"
     "  the world in the page whenever a file under the scene's folder "
@@ -59,6 +60,9 @@ const char *const kUsage =
     "the\n"
     "  saved file.\n"
     "\n"
+    "  --edit      let the page edit the scene and save it back to <scene>\n"
+    "              (.x3d, .x3dv and .json). Saving rewrites the file in the\n"
+    "              form 'x3d convert' writes; comments are not kept\n"
     "  --port N    port to listen on (default 8040; 0 picks a free one)\n"
     "  --site DIR  the staged browser viewer ('mise run web' writes\n"
     "              build-web/site). Default: $X3D_VIEW_SITE, then\n"
@@ -68,9 +72,11 @@ const char *const kUsage =
     "\n"
     "  Only 127.0.0.1 is served. The page reads files under the scene's "
     "folder\n"
-    "  and the site folder and nothing else. Stop with Ctrl-C.\n";
+    "  and the site folder and nothing else, and writes nothing but <scene>.\n"
+    "  Stop with Ctrl-C.\n";
 
-constexpr std::size_t kMaxRequestBytes = 16 * 1024;
+constexpr std::size_t kMaxRequestBytes = 16 * 1024; // request line + headers
+constexpr std::size_t kMaxSaveBytes = 32u * 1024 * 1024;
 constexpr std::size_t kMaxClients = 64;
 constexpr std::size_t kMaxWatchedFiles = 5000;
 constexpr int kWatchDepth = 8;
@@ -345,6 +351,90 @@ struct Client {
   bool events = false; // an open Server-Sent Events stream
 };
 
+// A request line and its headers (keys lower-cased, values trimmed).
+struct Head {
+  std::string method, target;
+  std::map<std::string, std::string> fields;
+  std::string field(const std::string &key) const {
+    const auto it = fields.find(key);
+    return it == fields.end() ? std::string() : it->second;
+  }
+};
+
+Head parseHead(std::string_view text) {
+  Head h;
+  std::istringstream req{std::string(text)};
+  std::string versionTok;
+  req >> h.method >> h.target >> versionTok;
+  for (std::string line; std::getline(req, line);) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    const auto colon = line.find(':');
+    if (colon == std::string::npos)
+      continue;
+    std::string key = line.substr(0, colon);
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char ch) { return std::tolower(ch); });
+    std::string value = line.substr(colon + 1);
+    value.erase(0, value.find_first_not_of(" \t"));
+    value.erase(value.find_last_not_of(" \t") + 1);
+    h.fields[key] = value;
+  }
+  return h;
+}
+
+// The Content-Length of a request head: 0 when absent, nothing when malformed.
+std::optional<std::size_t> contentLength(const Head &h) {
+  const std::string v = h.field("content-length");
+  if (v.empty())
+    return h.fields.count("content-length") ? std::nullopt
+                                            : std::optional<std::size_t>(0);
+  if (v.size() > 12 || !std::all_of(v.begin(), v.end(), [](unsigned char ch) {
+        return std::isdigit(ch);
+      }))
+    return std::nullopt;
+  return static_cast<std::size_t>(std::stoull(v));
+}
+
+// The encodings the page writes back, by scene file extension.
+bool editableScene(const fs::path &scene) {
+  std::string ext = scene.extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  return ext == ".x3d" || ext == ".x3dv" || ext == ".json";
+}
+
+// Replace `target` with `body`: write a hidden file beside it, keep the
+// target's permissions, then rename over it, so the watcher and other readers
+// never see a half-written scene.
+bool writeAtomically(const fs::path &target, std::string_view body,
+                     std::string &error) {
+  const fs::path tmp =
+      target.parent_path() / (".x3d-view-save-" + std::to_string(::getpid()));
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    out.write(body.data(), static_cast<std::streamsize>(body.size()));
+    out.close();
+    if (!out) {
+      std::error_code ec;
+      fs::remove(tmp, ec);
+      error = "cannot write " + tmp.string();
+      return false;
+    }
+  }
+  std::error_code ec;
+  const auto perms = fs::status(target, ec).permissions();
+  if (!ec)
+    fs::permissions(tmp, perms, ec);
+  fs::rename(tmp, target, ec);
+  if (ec) {
+    error = "cannot replace " + target.string() + ": " + ec.message();
+    fs::remove(tmp, ec);
+    return false;
+  }
+  return true;
+}
+
 void openBrowser(const std::string &url) {
 #ifdef __APPLE__
   const char *opener = "open";
@@ -365,7 +455,7 @@ int x3d::view::run(const std::vector<std::string> &args,
                    const ReportFn &report) {
   std::string scenePath, siteOption;
   int port = 8040;
-  bool open = false;
+  bool open = false, edit = false;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string &a = args[i];
     if (a == "--help" || a == "-h") {
@@ -389,6 +479,8 @@ int x3d::view::run(const std::vector<std::string> &args,
       siteOption = args[++i];
     } else if (a == "--open") {
       open = true;
+    } else if (a == "--edit") {
+      edit = true;
     } else if (!a.empty() && a[0] == '-') {
       std::cerr << "error: unknown or incomplete option: " << a << "\n"
                 << kUsage;
@@ -413,6 +505,10 @@ int x3d::view::run(const std::vector<std::string> &args,
   }
   const fs::path sceneDir = scene.parent_path();
   const std::string sceneName = scene.filename().string();
+  if (edit && !editableScene(scene)) {
+    std::cerr << "error: --edit saves .x3d, .x3dv and .json scenes only\n";
+    return 1;
+  }
 
   std::vector<std::string> tried;
   const auto site = findSite(siteOption, tried);
@@ -457,8 +553,9 @@ int x3d::view::run(const std::vector<std::string> &args,
   ::signal(SIGINT, onSignal);
   ::signal(SIGTERM, onSignal);
 
-  std::cout << "x3d view: " << url << "  (" << sceneName << "; site "
-            << site->string() << "; Ctrl-C stops)" << std::endl;
+  std::cout << "x3d view: " << url << "  (" << sceneName
+            << (edit ? ", editable" : "") << "; site " << site->string()
+            << "; Ctrl-C stops)" << std::endl;
   if (open) {
     ::signal(SIGCHLD, SIG_IGN); // reap the opener
     openBrowser(url);
@@ -470,6 +567,7 @@ int x3d::view::run(const std::vector<std::string> &args,
     state = "{\"version\": " + std::to_string(version) +
             ", \"scene\": " + jsonString("/scene/" + sceneName) +
             ", \"name\": " + jsonString(sceneName) +
+            ", \"editable\": " + (edit ? "true" : "false") +
             ", \"report\": " + report(scene.string()) + "}";
   };
   makeState();
@@ -484,29 +582,44 @@ int x3d::view::run(const std::vector<std::string> &args,
     clients.erase(clients.begin() + static_cast<std::ptrdiff_t>(i));
   };
 
-  // Answer one complete request; true keeps the connection (an event stream).
-  auto respond = [&](Client &c) -> bool {
-    std::istringstream req(c.request);
-    std::string method, target, versionTok;
-    req >> method >> target >> versionTok;
-    std::string host;
-    for (std::string line; std::getline(req, line);) {
-      if (!line.empty() && line.back() == '\r')
-        line.pop_back();
-      const auto colon = line.find(':');
-      if (colon == std::string::npos)
-        continue;
-      std::string key = line.substr(0, colon);
-      std::transform(key.begin(), key.end(), key.begin(),
-                     [](unsigned char ch) { return std::tolower(ch); });
-      if (key == "host") {
-        host = line.substr(colon + 1);
-        host.erase(0, host.find_first_not_of(" \t"));
-      }
-    }
+  // Answer one complete request (head plus body); true keeps the connection
+  // (an event stream).
+  auto respond = [&](Client &c, const Head &head,
+                     std::string_view body) -> bool {
+    const std::string &method = head.method;
+    std::string target = head.target;
+    const std::string host = head.field("host");
+    const std::string localhost = "localhost:" + std::to_string(port);
     // A page on another origin that resolves to 127.0.0.1 sends its own Host.
-    if (host != origin && host != "localhost:" + std::to_string(port)) {
+    if (host != origin && host != localhost) {
       sendError(c.fd, 403, "Forbidden");
+      return false;
+    }
+    if (method == "PUT" &&
+        target.substr(0, target.find_first_of("?#")) == "/x3d-view/scene") {
+      // Only this server's own page may save: browsers send Origin on every
+      // PUT, and a page elsewhere cannot add the custom header without a
+      // preflight this server refuses.
+      const std::string from = head.field("origin");
+      if (!edit ||
+          (from != "http://" + origin && from != "http://" + localhost) ||
+          head.field("x3d-view-save") != "1") {
+        sendError(c.fd, 403, "Forbidden");
+        return false;
+      }
+      std::string error;
+      if (!writeAtomically(scene, body, error)) {
+        std::cerr << "error: " << error << std::endl;
+        sendError(c.fd, 500, "Internal Server Error");
+        return false;
+      }
+      std::cout << "saved: " << sceneName << " (" << body.size() << " bytes)"
+                << std::endl;
+      const std::string reply =
+          "{\"bytes\": " + std::to_string(body.size()) + "}\n";
+      sendAll(c.fd, headers(200, "OK", "application/json", reply.size(),
+                            "Connection: close\r\n") +
+                        reply);
       return false;
     }
     if (method != "GET" && method != "HEAD") {
@@ -560,7 +673,7 @@ int x3d::view::run(const std::vector<std::string> &args,
         continue;
       const std::size_t i = k - 1;
       Client &c = clients[i];
-      char buf[4096];
+      char buf[64 * 1024];
       const ssize_t n = ::recv(c.fd, buf, sizeof buf, 0);
       if (n <= 0 ||
           c.events) { // an event stream sends nothing; data or EOF ends it
@@ -568,11 +681,26 @@ int x3d::view::run(const std::vector<std::string> &args,
         continue;
       }
       c.request.append(buf, static_cast<std::size_t>(n));
-      if (c.request.size() > kMaxRequestBytes) {
+      const std::size_t end = c.request.find("\r\n\r\n");
+      if (end == std::string::npos ? c.request.size() > kMaxRequestBytes
+                                   : end + 4 > kMaxRequestBytes) {
         sendError(c.fd, 431, "Request Header Fields Too Large");
         drop(i);
-      } else if (c.request.find("\r\n\r\n") != std::string::npos) {
-        if (!respond(c))
+        continue;
+      }
+      if (end == std::string::npos)
+        continue;
+      const Head head = parseHead(std::string_view(c.request).substr(0, end));
+      const auto length = contentLength(head);
+      if (!length) {
+        sendError(c.fd, 400, "Bad Request");
+        drop(i);
+      } else if (*length > kMaxSaveBytes) {
+        sendError(c.fd, 413, "Content Too Large");
+        drop(i);
+      } else if (c.request.size() >= end + 4 + *length) {
+        if (!respond(c, head,
+                     std::string_view(c.request).substr(end + 4, *length)))
           drop(i);
       }
     }

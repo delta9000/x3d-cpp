@@ -144,10 +144,12 @@ X3D_C_4 {
     x3d_session_set_nav_mode;
     x3d_session_set_pointer;
     x3d_session_set_surface;
+    x3d_session_set_view_offset;
     x3d_session_set_view_volumes;
     x3d_session_snapshot;
     x3d_session_string_key;
     x3d_session_tick;
+    x3d_session_view_offset;
     x3d_session_viewpoint;
     x3d_session_viewpoint_count;
     x3d_session_viewpoint_group;
