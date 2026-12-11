@@ -302,6 +302,11 @@ except inherited `metadata`, which currently uses the primary's storage.
   body field may map to any interface access type; all other body fields must
   map to an interface field of the same access type.
 - Violations produce an `InterfaceMismatch` `ProtoWarning` and are skipped.
+- A forwarded `SFNode`/`MFNode` value that contains its receiving node is
+  dropped with an `InterfaceMismatch` warning. This happens when a ProtoBody
+  precedes its ProtoInterface and a default USEs a body node; the receiver is
+  the IS-connected body node, the primary node for an unconnected field, or the
+  parent of a nested instance.
 - Field types must match; generated enum storage retains its SFString setter
   compatibility.
 - Body inputOutput aliases `set_name` and `name_changed` can connect to

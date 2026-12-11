@@ -2,9 +2,14 @@
 #include "X3DDocument.hpp"
 #include "X3DProto.hpp"
 #include "X3DProtoClone.hpp"
+#include "X3DParse.hpp"
+#include "FieldRead.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/core/X3DReflection.hpp"
 #include <any>
+#include <string>
+#include <unordered_set>
+#include <vector>
 #include "doctest/doctest.h"
 using namespace x3d::core;
 using namespace x3d::runtime;
@@ -53,4 +58,65 @@ TEST_CASE("proto clone: proto bookkeeping types default empty") {
   ProtoWarning w{ProtoWarning::Kind::UnresolvedExtern, "Foo", "no url resolved"};
   CHECK((w.kind == ProtoWarning::Kind::UnresolvedExtern));
 
+}
+
+namespace {
+// True when some node reachable from `node` is its own descendant.
+bool containsCycle(const X3DNode *node, std::unordered_set<const X3DNode *> &open,
+                   std::unordered_set<const X3DNode *> &done) {
+  if (!node || done.count(node)) return false;
+  if (!open.insert(node).second) return true;
+  bool found = false;
+  forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+    found = found || containsCycle(child.get(), open, done);
+  });
+  if (const auto *opaque = dynamic_cast<const UnknownNode *>(node))
+    for (const auto &child : opaque->children)
+      found = found || containsCycle(child.node.get(), open, done);
+  open.erase(node);
+  done.insert(node);
+  return found;
+}
+} // namespace
+
+// With the ProtoBody first, an interface default can USE a body node. Forwarding
+// that default into the same node, directly, through an unknown node's
+// children, or through a nested instance, would make the node contain itself.
+TEST_CASE("proto expansion drops a forwarded value that contains its receiver") {
+  const char *const defaults[] = {
+      // Unknown receiving node: the default lands in its opaque children.
+      "<ProtoBody><Group><Foo DEF='U'><IS><connect nodeField='x' protoField='f'/></IS></Foo>"
+      "</Group></ProtoBody><ProtoInterface><field name='f' type='SFNode' "
+      "accessType='initializeOnly'><TimeSensor><Foo USE='U' containerField='metadata'/>"
+      "</TimeSensor></field></ProtoInterface>",
+      // Known receiving node: the default lands in its children field.
+      "<ProtoBody><Group DEF='U'><IS><connect nodeField='children' protoField='f'/></IS>"
+      "</Group></ProtoBody><ProtoInterface><field name='f' type='MFNode' "
+      "accessType='inputOutput'><Transform><Group USE='U'/></Transform></field>"
+      "</ProtoInterface>",
+      // Nested instance: the forwarded value would sit beneath its parent's clone.
+      "<ProtoBody><Group DEF='U'><ProtoInstance name='Q'><IS><connect nodeField='h' "
+      "protoField='f'/></IS></ProtoInstance></Group></ProtoBody><ProtoInterface>"
+      "<field name='f' type='MFNode' accessType='inputOutput'><Transform><Group USE='U'/>"
+      "</Transform></field></ProtoInterface>",
+  };
+  for (const char *declaration : defaults) {
+    CAPTURE(declaration);
+    const std::string xml =
+        std::string("<X3D profile='Full' version='4.0'><Scene>"
+                    "<ProtoDeclare name='Q'><ProtoInterface><field name='h' type='MFNode' "
+                    "accessType='inputOutput'/></ProtoInterface><ProtoBody><Group><IS>"
+                    "<connect nodeField='children' protoField='h'/></IS></Group></ProtoBody>"
+                    "</ProtoDeclare><ProtoDeclare name='P'>") +
+        declaration + "</ProtoDeclare><ProtoInstance name='P'/></Scene></X3D>";
+    auto doc = x3d::codec::parseDocument(xml);
+    REQUIRE_FALSE(doc.getScene().rootNodes.empty());
+    std::unordered_set<const X3DNode *> open, done;
+    for (const auto &root : doc.getScene().rootNodes)
+      CHECK_FALSE(containsCycle(root.get(), open, done));
+    bool dropped = false;
+    for (const auto &warning : doc.protoWarnings)
+      dropped = dropped || warning.detail.find("cannot contain itself") != std::string::npos;
+    CHECK(dropped);
+  }
 }
