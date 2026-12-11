@@ -15,11 +15,9 @@ from __future__ import annotations
 import collections
 import json
 import math
-import os
 import random
 import subprocess
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
@@ -248,6 +246,14 @@ class Prediction:
     pending: list[str] = field(default_factory=list)
     frames: dict[int, list[FrameCheck]] = field(default_factory=dict)
 
+    def copy_for_falsification(self) -> Prediction:
+        # break_rule replaces entries in these containers. The expectations
+        # and check functions they hold are shared by all the rule trials.
+        return replace(self, initial=self.initial.copy(),
+                       events={tick: outs.copy() for tick, outs in self.events.items()},
+                       stored={tick: fields.copy() for tick, fields in self.stored.items()},
+                       frames={tick: checks.copy() for tick, checks in self.frames.items()})
+
     def note(self, rule: str) -> None:
         """Credit a rule that shaped the next emitted value besides the one it names."""
         self.pending.append(rule)
@@ -471,28 +477,60 @@ def _own(name: str, key: str) -> str | None:
 
 
 def observe(result: dict, name: str, watched: set[str]) -> Observed:
-    initial = {f: v for k, v in result["initial"].items() if (f := _own(name, k)) is not None}
-    events: dict[int, dict[str, list[str]]] = {}
-    stored: dict[int, dict[str, str]] = {}
-    current = dict(initial)
+    return observe_cases(result, {name: watched})[name]
+
+
+def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Observed]:
+    """Read a shared scene's trace once for all its cases."""
+    observed = {name: Observed({}, {}, {}) for name in watched}
+    current: dict[str, dict[str, str]] = {name: {} for name in watched}
+    addresses: dict[str, tuple[str, str | None]] = {}
+    single = next(iter(watched)) if len(watched) == 1 else None
+
+    def field_address(key: str) -> tuple[str, str | None]:
+        if key not in addresses:
+            # A shared scene names its cases N0, N1, ... and parts N0_Sub, ...
+            name = single if single is not None else key.partition(".")[0].partition("_")[0]
+            addresses[key] = name, _own(name, key)
+        return addresses[key]
+
+    for key, value in result["initial"].items():
+        name, fname = field_address(key)
+        if name in observed and fname is not None:
+            observed[name].initial[fname] = value
+            if fname in watched[name]:
+                current[name][fname] = value
     for tick in result["ticks"]:
         k = tick["tick"]
         for key, value in tick["events"]:
-            if (f := _own(name, key)) is not None:
-                events.setdefault(k, {}).setdefault(f, []).append(value)
+            name, fname = field_address(key)
+            if name in observed and fname is not None:
+                observed[name].events.setdefault(k, {}).setdefault(fname, []).append(value)
         for key, value in tick["changes"]:
-            if (f := _own(name, key)) is not None:
-                current[f] = value
-        stored[k] = {f: current[f] for f in watched if f in current}
-    frames = {}
+            name, fname = field_address(key)
+            if fname is not None and name in watched and fname in watched[name]:
+                current[name][fname] = value
+        for name, case in observed.items():
+            case.stored[k] = current[name].copy()
     for stream, kind in (("feed", "feeds"), ("mesh", "meshes")):
         for entry in result.get(kind, ()):
             items = entry["feed"]["items"] if stream == "feed" else entry["items"]
-            frames[stream, entry["tick"]] = {
-                key.removeprefix(name).removeprefix("_"): value
-                for key, value in items.items() if key == name or key.startswith(name + "_")
-            }
-    return Observed(initial, events, stored, frames)
+            frame = stream, entry["tick"]
+            for case in observed.values():
+                case.frames[frame] = {}
+            for key, value in items.items():
+                name = single if single is not None else key.partition("_")[0]
+                if name in observed and (key == name or key.startswith(name + "_")):
+                    observed[name].frames[frame][key.removeprefix(name).removeprefix("_")] = value
+    return observed
+
+
+def observe_scenes(cases: list[tuple[str, Model, list[Send]]], results: list[dict]
+                   ) -> list[Observed]:
+    watched = {name: set(model.outputs) | set(model.stored) for name, model, _ in cases}
+    if results and all(result is results[0] for result in results):
+        return list(observe_cases(results[0], watched).values())
+    return [observe(result, name, watched[name]) for name, result in zip(watched, results)]
 
 
 # --------------------------------------------------------------- comparing
@@ -757,19 +795,18 @@ def selfcheck_seed(runner: str, model_cls: type[Model], seed: int, batch: int, w
     clock, models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
     results = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-self-{seed}")
-    observed, decided, plain = [], collections.Counter(), []
-    for (name, model, sends), result in zip(cases, results):
-        seen = observe(result, name, set(model.outputs) | set(model.stored))
+    observed = observe_scenes(cases, results)
+    decided, plain = collections.Counter(), []
+    for (_, model, sends), seen in zip(cases, observed):
         prediction = model.predict(sends)
         _, hits = compare(model, prediction, seen, clock.ticks)
         decided.update(hits)
-        observed.append(seen)
         plain.append(prediction)
     caught: set[str] = set()
     tried: set[str] = set()
     for rule in model_cls.rules:
-        for (name, model, sends), seen in zip(cases, observed):
-            prediction = model.predict(sends)
+        for (_, model, _), seen, original in zip(cases, observed, plain):
+            prediction = original.copy_for_falsification()
             if not break_rule(model, prediction, rule):
                 continue
             tried.add(rule)
@@ -858,13 +895,12 @@ def run_scenes(runner: str, clock: Clock, cases: list[tuple[str, Model, list[Sen
                             scene_files(cases))
         check_backends(model_cls, result)
         return [result] * len(cases)
-    # One runner process per case; they are independent, so run them side by side.
-    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
-        results = list(pool.map(
-            lambda job: run_runner(runner, scene_text([(job[1][0], job[1][1])]),
-                                   scenario_text(clock, [job[1]]), workdir, f"{stem}-{job[0]}",
-                                   case_files(job[1][0], job[1][1])),
-            enumerate(cases)))
+    results = [
+        run_runner(runner, scene_text([(name, model)]),
+                   scenario_text(clock, [(name, model, sends)]), workdir, f"{stem}-{i}",
+                   case_files(name, model))
+        for i, (name, model, sends) in enumerate(cases)
+    ]
     for result in results:
         check_backends(model_cls, result)
     return results
@@ -885,8 +921,8 @@ def run_seed(runner: str, model_cls: type[Model], seed: int, batch: int, workdir
     scenes = run_scenes(runner, clock, cases, model_cls, workdir, f"{model_cls.__name__}-{seed}")
     results: list[CaseResult] = []
     hits: collections.Counter = collections.Counter()
-    for i, ((name, model, sends), result) in enumerate(zip(cases, scenes)):
-        seen = observe(result, name, set(model.outputs) | set(model.stored))
+    observed = observe_scenes(cases, scenes)
+    for i, ((_, model, sends), seen) in enumerate(zip(cases, observed)):
         mismatches, case_hits = compare(model, model.predict(sends), seen, clock.ticks)
         hits.update(case_hits)
         if mismatches:

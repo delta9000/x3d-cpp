@@ -11,8 +11,8 @@
 Behaviour and geometry models need --runner (x3d_scene_run); pixel models
 need --renderer (x3d_cpu_raster, or any program taking
 `scene.x3d -o out.ppm -w W -H H`).
-Each family runs when its program is given; pixel cases are rendered --jobs
-seeds at a time (default: the processor count, at most 8). A model that needs
+Each family runs when its program is given. --jobs controls parallel work
+(default: the processor count, at most 8). A model that needs
 a backend the runner lacks (physics, scriptEngine) is skipped and reported;
 --requires selects the models needing a backend and fails instead of skipping.
 
@@ -25,8 +25,11 @@ import argparse
 import collections
 import concurrent.futures
 import json
+import multiprocessing
 import os
 import sys
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -112,28 +115,60 @@ def cmd_rules(args) -> int:
     return 0
 
 
+@contextmanager
+def worker_map(args, work_items: int):
+    jobs = min(args.jobs, work_items)
+    if jobs <= 1:
+        yield map
+        return
+    # The CLI starts workers from a single-threaded parent. On Linux this
+    # also lets the workers share the already imported model definitions.
+    context = multiprocessing.get_context("fork" if sys.platform == "linux" else "spawn")
+    with concurrent.futures.ProcessPoolExecutor(
+        jobs, mp_context=context, initializer=px.set_tolerance, initargs=(px.TOLERANCE,),
+    ) as pool:
+        yield pool.map
+
+
+def run_seed(check, program, cls, batch, work, seed):
+    try:
+        return seed, check(program, cls, seed, batch, work), None
+    except (fw.RunnerError, fw.Skipped) as error:
+        return seed, None, error
+
+
+def seed_results(args, check, program, cls, work, dispatch, *, probe_backend=False):
+    """Return seed results in input order, probing required backends before dispatch."""
+    one = partial(run_seed, check, program, cls, args.batch, work)
+    seeds = range(args.first, args.first + args.seeds)
+    if probe_backend and seeds:
+        yield one(seeds[0])
+        seeds = seeds[1:]
+    yield from dispatch(one, seeds)
+
+
 def run_behaviour(args, models: dict[str, type[fw.Model]], report: dict[str, dict],
                   repro_dir: Path | None) -> int:
     """Run the behaviour models against the runner; the number of failures."""
     totals: collections.Counter = collections.Counter()
     failed = 0
-    with fw.scratch() as tmp:
+    with fw.scratch() as tmp, worker_map(args, args.seeds) as dispatch:
         work = Path(tmp)
         for name, cls in models.items():
             hits: collections.Counter = collections.Counter()
             misses: collections.Counter = collections.Counter()
             failures: list[fw.CaseResult] = []
             skip: fw.Skipped | None = None
-            for seed in range(args.first, args.first + args.seeds):
-                try:
-                    results, seed_hits = fw.run_seed(args.runner, cls, seed, args.batch, work)
-                except fw.Skipped as e:
-                    skip = e
+            for seed, result, error in seed_results(args, fw.run_seed, args.runner, cls, work,
+                                                    dispatch, probe_backend=bool(cls.requires)):
+                if isinstance(error, fw.Skipped):
+                    skip = error
                     break
-                except fw.RunnerError as e:
-                    print(f"FAIL {name} seed {seed}: {e}")
+                if error:
+                    print(f"FAIL {name} seed {seed}: {error}")
                     failed += 1
                     continue
+                results, seed_hits = result
                 hits.update(seed_hits)
                 for r in results:
                     failures.append(r)
@@ -219,39 +254,20 @@ def run_behaviour(args, models: dict[str, type[fw.Model]], report: dict[str, dic
     return failed
 
 
-def render_seeds(args, cls: type[px.PixelModel], work: Path):
-    """(seed, result of px.run_seed, RunnerError or None) per seed, in seed order.
-
-    The renderer is a process per case, so --jobs seeds are rendered at a time;
-    the cases and their comparison do not depend on the order they finish in.
-    """
-    def one(seed: int):
-        try:
-            return seed, px.run_seed(args.renderer, cls, seed, args.batch, work), None
-        except fw.RunnerError as e:
-            return seed, None, e
-
-    seeds = range(args.first, args.first + args.seeds)
-    if args.jobs <= 1:
-        yield from map(one, seeds)
-        return
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        yield from pool.map(one, seeds)
-
-
 def run_pixels(args, models: dict[str, type[px.PixelModel]], report: dict[str, dict],
                repro_dir: Path | None) -> int:
     """Run the pixel models against the renderer; the number of failures."""
     failed = 0
     cases = args.seeds * args.batch
-    with fw.scratch() as tmp:
+    with fw.scratch() as tmp, worker_map(args, args.seeds) as dispatch:
         work = Path(tmp)
         for name, cls in models.items():
             hits: collections.Counter = collections.Counter()
             misses: collections.Counter = collections.Counter()
             explains: collections.Counter = collections.Counter()
             differing: list[px.PixelCase] = []
-            for seed, result, error in render_seeds(args, cls, work):
+            for seed, result, error in seed_results(args, px.run_seed, args.renderer, cls, work,
+                                                    dispatch):
                 if error:
                     print(f"FAIL {name} seed {seed}: {error}")
                     failed += 1
@@ -339,19 +355,19 @@ def run_geometry(args, models: dict[str, type[geo.MeshModel]], report: dict[str,
     failed = 0
     cases = args.seeds * args.batch
     totals: collections.Counter = collections.Counter()
-    with fw.scratch() as tmp:
+    with fw.scratch() as tmp, worker_map(args, args.seeds) as dispatch:
         work = Path(tmp)
         for name, cls in models.items():
             hits: collections.Counter = collections.Counter()
             misses: collections.Counter = collections.Counter()
             differing: list[geo.GeoCase] = []
-            for seed in range(args.first, args.first + args.seeds):
-                try:
-                    found, seed_hits = geo.run_seed(args.runner, cls, seed, args.batch, work)
-                except fw.RunnerError as e:
-                    print(f"FAIL {name} seed {seed}: {e}")
+            for seed, result, error in seed_results(args, geo.run_seed, args.runner, cls, work,
+                                                    dispatch):
+                if error:
+                    print(f"FAIL {name} seed {seed}: {error}")
                     failed += 1
                     continue
+                found, seed_hits = result
                 hits.update(seed_hits)
                 differing.extend(found)
                 for case in found:
@@ -434,55 +450,50 @@ def cmd_run(args) -> int:
     return 1 if failed else 0
 
 
+def selfcheck_model(args, work, cls):
+    # Keep the early exit per model: later seeds are unnecessary once all its
+    # rules have been caught, regardless of when other models finish.
+    pixel = issubclass(cls, px.PixelModel)
+    geometry = issubclass(cls, geo.MeshModel)
+    checkable = [rid for rid, rule in cls.rules.items() if pixel or rule.kind != "open"]
+    target = set(checkable)
+    caught: set[str] = set()
+    missed: set[str] = set()
+    quiet: set[str] = set()
+    loud: set[str] = set()
+    for seed in range(args.first, args.first + args.seeds):
+        if caught >= target:
+            break
+        if pixel:
+            _, total = px.run_seed(args.renderer, cls, seed, args.batch, work)
+            got, lost, unsent = total.caught, total.missed, set()
+        elif geometry:
+            got, lost = geo.selfcheck_seed(args.runner, cls, seed, args.batch, work)
+            unsent = set()
+        else:
+            try:
+                got, lost, unsent = fw.selfcheck_seed(args.runner, cls, seed, args.batch, work)
+            except fw.Skipped as error:
+                return error
+        caught |= got
+        missed |= lost
+        quiet |= unsent
+        loud |= lost - unsent
+    return checkable, caught, missed, quiet - loud
+
+
 def cmd_selfcheck(args) -> int:
     """Falsify each rule's predictions; the comparison must report every one."""
     behaviour, pixel, geometry = families(args)
+    models = [*behaviour.items(), *pixel.items(), *geometry.items()]
     failed = 0
-    with fw.scratch() as tmp:
-        work = Path(tmp)
-        for name, cls in behaviour.items():
-            checkable = [rid for rid, rule in cls.rules.items() if rule.kind != "open"]
-            caught: set[str] = set()
-            missed: set[str] = set()
-            quiet: set[str] = set()    # missed with no case sending the event
-            loud: set[str] = set()     # missed though a case sent it
-            skip: fw.Skipped | None = None
-            for seed in range(args.first, args.first + args.seeds):
-                if caught >= set(checkable):
-                    break
-                try:
-                    got, lost, unsent = fw.selfcheck_seed(args.runner, cls, seed, args.batch, work)
-                except fw.Skipped as e:
-                    skip = e
-                    break
-                caught |= got
-                missed |= lost
-                quiet |= unsent
-                loud |= lost - unsent
-            if skip:
-                failed += skipped(args, name, skip)
-                continue
-            failed += report_selfcheck(name, checkable, caught, missed, quiet - loud)
-        for name, cls in pixel.items():
-            checkable = list(cls.rules)
-            caught, missed = set(), set()
-            for seed in range(args.first, args.first + args.seeds):
-                if caught >= set(checkable):
-                    break
-                _, total = px.run_seed(args.renderer, cls, seed, args.batch, work)
-                caught |= total.caught
-                missed |= total.missed
-            failed += report_selfcheck(name, checkable, caught, missed)
-        for name, cls in geometry.items():
-            checkable = [rid for rid, rule in cls.rules.items() if rule.kind != "open"]
-            caught, missed = set(), set()
-            for seed in range(args.first, args.first + args.seeds):
-                if caught >= set(checkable):
-                    break
-                got, lost = geo.selfcheck_seed(args.runner, cls, seed, args.batch, work)
-                caught |= got
-                missed |= lost
-            failed += report_selfcheck(name, checkable, caught, missed)
+    with fw.scratch() as tmp, worker_map(args, len(models)) as dispatch:
+        results = dispatch(partial(selfcheck_model, args, Path(tmp)), [cls for _, cls in models])
+        for (name, _), result in zip(models, results):
+            if isinstance(result, fw.Skipped):
+                failed += skipped(args, name, result)
+            else:
+                failed += report_selfcheck(name, *result)
     return 1 if failed else 0
 
 
@@ -510,7 +521,6 @@ def main() -> int:
     run.add_argument("--seeds", type=int, default=20)
     run.add_argument("--first", type=int, default=0)
     run.add_argument("--batch", type=int, default=25)
-    run.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     run.add_argument("--report")
     run.add_argument("--repro")
     run.add_argument("--tolerance", type=float)
@@ -525,6 +535,8 @@ def main() -> int:
     self_check.add_argument("--batch", type=int, default=25)
     self_check.add_argument("--tolerance", type=float)
     self_check.set_defaults(fn=cmd_selfcheck)
+    for command in (run, self_check):
+        command.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     rules = sub.add_parser("rules")
     rules.add_argument("--models")
     rules.set_defaults(fn=cmd_rules)

@@ -185,6 +185,14 @@ def test_a_part_field_is_addressed_on_its_own_node() -> None:
     assert seen.initial == {"enabled": "true", "Body.position": "0 0 0"}
     assert seen.events == {0: {"Body.position": ["0 1 0"]}}
     assert seen.stored[0] == {"enabled": "true", "Body.position": "0 1 0"}
+    result["ticks"].append({"tick": 1, "events": [], "changes": []})
+    batch = fw.observe_cases(result, {"N1": {"enabled", "Body.position"},
+                                      "N10": {"Body.position"}})
+    assert batch["N1"].events == seen.events
+    assert batch["N1"].stored == {0: seen.stored[0], 1: seen.stored[0]}
+    assert batch["N10"].events == {0: {"enabled": ["false"]}}
+    assert batch["N10"].stored == {0: {"Body.position": "9 9 9"},
+                                   1: {"Body.position": "9 9 9"}}
     model = instance(interpolation.ScalarInterpolator)
     lines = fw.scenario_text(CLOCK, [("N2", model, [fw.Send(1, "Body.set_position", "SFVec3f",
                                                             (1.0, 2.0, 3.0))])]).splitlines()
@@ -215,7 +223,6 @@ def test_a_solo_model_runs_each_case_in_its_own_scene(monkeypatch, tmp_path) -> 
     clock, models = fw.build_cases(Alone, 5, 3)
     cases = [(f"N{i}", m, m.sends) for i, m in enumerate(models)]
     assert len(fw.run_scenes("bin", clock, cases, Alone, tmp_path, "Alone-5")) == 3
-    runs.sort()     # solo cases run side by side, in any order
     assert [stem for stem, _, _ in runs] == ["Alone-5-0", "Alone-5-1", "Alone-5-2"]
     for i, (_, scene, scenario) in enumerate(runs):
         assert scene.count('DEF="') == 1 and f'DEF="N{i}"' in scene
@@ -377,12 +384,14 @@ def test_an_optional_event_sent_with_another_value_differs_under_its_rule() -> N
 def test_falsifying_a_rule_makes_an_agreeing_run_differ() -> None:
     model = Probe(random.Random(0), CLOCK)
     agreeing = seen({0: ["1.5"], 2: ["2"]})
+    original = probe_prediction()
     for rule in ("echo", "quiet", "keep", "maybe"):
-        p = probe_prediction()
+        p = original.copy_for_falsification()
         assert fw.break_rule(model, p, rule) > 0
         mismatches, _ = fw.compare(model, p, agreeing, 5)
         assert mismatches and all(m.rule == rule for m in mismatches), rule
-    p = probe_prediction()
+    assert fw.compare(model, original, agreeing, 5)[0] == []
+    p = original.copy_for_falsification()
     assert fw.break_rule(model, p, "either") == 0, "an open rule decides nothing to falsify"
 
 
