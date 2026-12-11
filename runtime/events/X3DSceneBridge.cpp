@@ -37,6 +37,7 @@
 #include "x3d/nodes/IntegerSequencer.hpp"
 
 #include <algorithm>
+#include <memory_resource>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -154,6 +155,7 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
     X3DFieldType type;
     AccessType access;
     std::vector<ProtoRedirect> targets;
+    bool direct = false;
   };
   auto resolveSceneEndpoint = [&](const std::shared_ptr<X3DNode> &node,
                                   const std::string &field,
@@ -211,7 +213,7 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
       return std::nullopt;
     }
     return Endpoint{reflected->type, reflected->access,
-                    {{node, reflected->x3dName}}};
+                    {{node, reflected->x3dName}}, true};
   };
 
   const std::size_t count = only ? only->size() : scene.routes.size();
@@ -252,6 +254,13 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
                                   route.toNode + "." + route.toField + "'");
       continue;
     }
+    // Ordinary DEF endpoints already passed the physical field checks above.
+    if (source->direct && sink->direct) {
+      ctx.addRoute({from.get(), source->targets.front().targetField},
+                   {to.get(), sink->targets.front().targetField});
+      ++result.routesAdded;
+      continue;
+    }
     for (const auto &physicalSource : source->targets)
       for (const auto &physicalSink : sink->targets)
         addPhysical(physicalSource.targetNode, physicalSource.targetField,
@@ -289,8 +298,10 @@ namespace detail {
 void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
   // Pre-order, each node once, with an explicit stack so that a deep authored
   // nesting cannot exhaust the call stack.
-  std::unordered_set<const X3DNode *> seen;
-  std::vector<X3DNode *> stack, children;
+  std::pmr::monotonic_buffer_resource arena;
+  std::pmr::unordered_set<const X3DNode *> seen(&arena);
+  seen.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
+  std::vector<X3DNode *> stack;
   auto walk = [&](X3DNode *root) {
     stack.push_back(root);
     while (!stack.empty()) {
@@ -298,11 +309,11 @@ void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
       stack.pop_back();
       if (!n || !seen.insert(n).second) continue;
       f(n);
-      children.clear();
+      const auto firstChild = stack.size();
       forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-        children.push_back(c.get());
+        stack.push_back(c.get());
       });
-      stack.insert(stack.end(), children.rbegin(), children.rend());
+      std::reverse(stack.begin() + firstChild, stack.end());
     }
   };
   for (const auto &r : scene.rootNodes) walk(r.get());
@@ -656,7 +667,7 @@ BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
   if (scene_ != &scene) protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
-  normalizeRuntimeUnits(scene);
+  normalizeBridgeUnits(scene);
   indexProtoInterfaces(scene);
   return buildRoutes(scene, *this);
 }

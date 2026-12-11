@@ -1,6 +1,6 @@
 /* The C ABI's exported symbols: every X3D_C_API function in
    include/x3d/x3d_c.h and nothing else (tests/test_c_api_exports.py checks this). */
-X3D_C_3 {
+X3D_C_4 {
   global:
     x3d_abi_version;
     x3d_buffer_free;

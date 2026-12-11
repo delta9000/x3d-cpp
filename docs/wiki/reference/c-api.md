@@ -231,7 +231,7 @@ it. Local viewpoint fragments can still bind in the runtime.
 | `x3d_session_layer_count`, `x3d_session_layer`, `x3d_session_layer_environment` | The layers to draw in LayerSet order: ordinal, viewport, pickable, active, headlight and camera, and each layer's own Background, Fog and headlight. |
 | `x3d_session_set_surface` | The drawing surface in pixels and the pixels in one point, which §36 Layout PIXEL units, ScreenGroup and ScreenFontStyle are measured against (default 800 x 600, 96/72). The next tick re-publishes the placements it moves. Sizes of 0 or above 65536 and negative or non-finite densities return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_projectors`, `x3d_projectors_count`, `x3d_projectors_get`, `x3d_projectors_texture`, `x3d_projectors_for_item`, `x3d_projectors_free` | TextureProjector and TextureProjectorParallel in world space with their view and projection matrices and texture, and the ones that reach a placement. |
-| `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation and the diffuse and specular textures, and the ones that reach a placement. |
+| `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation, layer ordinal, render target, diffuse and specular textures, and the lights that reach a placement. |
 | `x3d_session_rendered_texture_count`, `x3d_session_rendered_texture`, `x3d_session_rendered_texture_environment` | RenderedTextures: target key, size, colour depth, depth map, whether to draw this frame, camera, output urls and frame number, and the texture scene's Background, Fog and headlight. |
 | `x3d_session_generated_cube_maps`, `x3d_generated_cube_maps_count`, `x3d_generated_cube_maps_get`, `x3d_generated_cube_maps_users`, `x3d_generated_cube_maps_free` | GeneratedCubeMapTextures: target key, face size, `update`, whether to draw this frame, the world origin to draw from and the placements to leave out. Draw the six faces along the world axes ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
 | `x3d_session_bbox_display_count`, `x3d_session_bbox_display` | §10.3.1 `bboxDisplay` data for selected placements, including hidden content. Each entry carries the node, local box centre and size, local-to-world matrix, authored-size flag, layer and render target. Transform the eight corners and take their world-space minima and maxima to draw a world-aligned outline. |
@@ -276,6 +276,12 @@ equals its ordinal, inside the item's `viewport`, clearing depth between
 layers. Items whose `x3d_session_item_render_target` is non-zero belong to a
 RenderedTexture and are drawn only into it. Collision proxies appear only when
 the session was created with `emit_collision_proxies`.
+
+An EnvironmentLight's `x3d_environment_light_data.layer` matches
+`x3d_layer_data.ordinal` and is 0 outside a LayerSet. Its `target` is 0 for
+the main scene or matches `x3d_rendered_texture_data.target` for the
+RenderedTexture whose scene holds the light. These fields identify the pass
+for a generated cube map used by the light.
 
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
 filters, mipmaps, anisotropy, and the border width, priority and compression
@@ -549,7 +555,7 @@ the adapter.
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
-(`libx3d_c.so.3`) and ELF symbol version (`X3D_C_3`) are the same number. The
+(`libx3d_c.so.4`) and ELF symbol version (`X3D_C_4`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
 `adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
 the size, alignment and member offsets of every public struct on LP64 targets.
@@ -564,5 +570,7 @@ Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
 `multi_color` and `multi_alpha`, and `components` to `x3d_texture_data`,
 `vertex_attribute_count`, `fog_depths` and `color_alpha` to `x3d_mesh_data`,
 `back_material_constraint_met` to `x3d_material_data`, `X3D_ALPHA_AUTO` to
-`x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+`x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls.
+Major 4 appended `layer` and `target` to `x3d_environment_light_data`.
+See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).
