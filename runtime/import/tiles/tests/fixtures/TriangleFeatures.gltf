@@ -1,0 +1,152 @@
+{
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "_FEATURE_ID_0": 1
+          },
+          "extensions": {
+            "EXT_mesh_features": {
+              "featureIds": [
+                {
+                  "label": "sparseIds",
+                  "featureCount": 3,
+                  "attribute": 0,
+                  "propertyTable": 0
+                },
+                {
+                  "label": "vertexIds",
+                  "featureCount": 3,
+                  "propertyTable": 0
+                }
+              ]
+            },
+            "EXT_structural_metadata": {
+              "propertyAttributes": [
+                0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA",
+      "byteLength": 36
+    },
+    {
+      "byteLength": 8,
+      "uri": "data:application/octet-stream;base64,AQICAQoUHgA="
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 36,
+      "target": 34962
+    },
+    {
+      "buffer": 1,
+      "byteLength": 2
+    },
+    {
+      "buffer": 1,
+      "byteOffset": 2,
+      "byteLength": 2
+    },
+    {
+      "buffer": 1,
+      "byteOffset": 4,
+      "byteLength": 3
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "count": 3,
+      "type": "VEC3",
+      "max": [
+        1.0,
+        1.0,
+        0.0
+      ],
+      "min": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5121,
+      "count": 3,
+      "sparse": {
+        "count": 2,
+        "indices": {
+          "bufferView": 1,
+          "componentType": 5121
+        },
+        "values": {
+          "bufferView": 2
+        }
+      }
+    }
+  ],
+  "asset": {
+    "version": "2.0"
+  },
+  "extensionsUsed": [
+    "EXT_mesh_features",
+    "EXT_structural_metadata"
+  ],
+  "extensionsRequired": [
+    "EXT_mesh_features",
+    "EXT_structural_metadata"
+  ],
+  "extensions": {
+    "EXT_structural_metadata": {
+      "schemaUri": "data:application/json;base64,eyJpZCI6IlRyaWFuZ2xlIiwiY2xhc3NlcyI6eyJTYW1wbGUiOnsicHJvcGVydGllcyI6eyJyZWFkaW5nIjp7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjoiVUlOVDgifX19LCJWZXJ0ZXgiOnsicHJvcGVydGllcyI6eyJyZWFkaW5nIjp7InR5cGUiOiJTQ0FMQVIiLCJjb21wb25lbnRUeXBlIjoiVUlOVDgiLCJub0RhdGEiOjEsImRlZmF1bHQiOjEwMH19fX19",
+      "propertyTables": [
+        {
+          "class": "Sample",
+          "count": 3,
+          "properties": {
+            "reading": {
+              "values": 3
+            }
+          }
+        }
+      ],
+      "propertyAttributes": [
+        {
+          "class": "Vertex",
+          "properties": {
+            "reading": {
+              "attribute": "_FEATURE_ID_0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

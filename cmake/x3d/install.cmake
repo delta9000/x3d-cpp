@@ -35,6 +35,7 @@ set(_x3d_runtime_backend_excludes
     PATTERN "EcmaScriptMarshal.hpp" EXCLUDE  # Duktape-facing, private to the backend
     PATTERN "QuickJsBackend.hpp" EXCLUDE     # x3d_quickjs is not an installed target
     PATTERN "bvh" EXCLUDE                    # BVH import source: private to x3d_cpp_import
+    PATTERN "tiles" EXCLUDE                  # private explicit tile readers
     PATTERN "gltf" EXCLUDE                   # import backends: private sources
     PATTERN "assimp" EXCLUDE
     PATTERN "usd" EXCLUDE

@@ -1,0 +1,125 @@
+// Private data shared by the bounded readers and the streaming controller.
+#pragma once
+
+#include "x3d/tiles.hpp"
+#include "JsonLite.hpp"
+
+#include <stdexcept>
+#include <string_view>
+
+namespace x3d::nodes { class MetadataSet; }
+
+namespace x3d::tiles::detail {
+
+using Bytes = std::span<const std::uint8_t>;
+using json::Value;
+using core::SFVec3d;
+using core::MFVec3f;
+using core::MFColorRGBA;
+
+[[noreturn]] inline void invalid(std::string_view reason) {
+  throw std::runtime_error("3D Tiles: " + std::string(reason));
+}
+const Value &field(const Value &object, std::string_view name);
+double numeric(const Value &value);
+std::size_t count(const Value &value, std::size_t maximum);
+std::string uri(const Value &value);
+json::Document readJson(Bytes bytes, const Limits &limits);
+template<std::size_t N> std::array<double,N> numbers(const Value &v) {
+  if (!v.isArray() || v.array().size() != N) invalid("wrong array length");
+  std::array<double,N> result;
+  for (std::size_t i = 0; i < N; ++i) result[i] = numeric(v.at(i));
+  return result;
+}
+
+Matrix product(const Matrix &a, const Matrix &b);
+Matrix translation(const SFVec3d &t);
+SFVec3d point(const Matrix &m, const SFVec3d &v);
+inline constexpr Matrix yToZ{1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1};
+
+struct Bound {
+  SFVec3d center{};
+  SFVec3d half{}; // axis-aligned enclosure for degenerate or sheared boxes
+  std::array<SFVec3d,3> axes{}; // world-space half axes
+  std::array<double,3> lengths{};
+  bool orthogonal = false;
+  double radius = -1; // nonnegative for a sphere
+  double distance(const SFVec3d &eye) const;
+  bool visible(const runtime::Mat4 &clip) const;
+};
+
+struct Resident;
+struct Source {
+  std::string uri;
+  std::optional<std::size_t> group;
+  std::optional<Bound> bound;
+  std::shared_ptr<Resident> resident;
+  std::shared_ptr<nodes::MetadataSet> groupMetadata, metadata;
+};
+struct Implicit {
+  unsigned branches, subtreeLevels, levels;
+  std::string subtreeUri;
+  std::vector<Source> contents;
+  std::shared_ptr<const Value> schema;
+  std::string schemaUri;
+  std::optional<std::array<double,6>> region;
+  Bound box;
+};
+struct Address {
+  unsigned level = 0;
+  std::uint64_t x = 0, y = 0, z = 0;
+};
+struct Tile {
+  Matrix transform = identity; // tile to ECEF
+  Bound bound;
+  std::optional<Bound> requestVolume;
+  double error = 0;
+  bool add = false;
+  std::vector<Source> sources;
+  std::vector<Tile> children;
+  std::shared_ptr<const Implicit> implicit; // subtree request placeholder
+  std::shared_ptr<const Value> schemaManifest; // awaiting the external schema for JSON entities
+  Address address;
+  std::shared_ptr<nodes::MetadataSet> tilesetMetadata, metadata;
+};
+
+Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
+              std::size_t &remaining, const Matrix &parent,
+              const runtime::geo::OriginFrame &origin, std::shared_ptr<const Value> schema = {},
+              std::size_t *metadataBytes = nullptr);
+Matrix relative(const Matrix &ecef, const runtime::geo::OriginFrame &origin);
+
+std::string expandUri(std::string_view pattern, Address address, unsigned branches,
+                      std::size_t limit = 16384);
+Bound implicitBound(const Implicit &, Address, const runtime::geo::OriginFrame &);
+void subtreeDimensions(const Implicit &, std::size_t &tiles, std::size_t &leaves, const Limits &);
+struct Subtree {
+  json::Document json;
+  Bytes internal;
+  std::shared_ptr<const Value> schema;
+  struct Buffer {
+    std::string uri;
+    std::size_t size;
+    std::vector<std::uint8_t> data;
+  };
+  std::vector<Buffer> buffers;
+};
+Subtree readSubtree(Bytes bytes, const Limits &limits);
+Tile expandSubtree(const Subtree &, const Tile &placeholder, const Limits &, std::size_t &remaining,
+                   std::size_t &memory, const runtime::geo::OriginFrame &);
+
+struct Part {
+  Bytes model; // borrowed embedded GLB
+  std::string modelUri;
+  bool pointCloud = false;
+  std::shared_ptr<nodes::MetadataSet> batch;
+  core::MFInt32 batchIds;
+  std::size_t metadataBytes = 0;
+  MFVec3f positions, normals;
+  MFColorRGBA colors;
+  std::vector<Matrix> instances; // model to tile, including RTC and axis conversion
+};
+
+std::vector<Part> readContainer(Bytes bytes, const Limits &limits);
+void checkGlb(Bytes bytes, const Limits &limits);
+} // namespace x3d::tiles::detail
