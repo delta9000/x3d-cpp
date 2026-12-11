@@ -22,11 +22,13 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -48,14 +50,8 @@ public:
   void setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
 
   void buildBounds(const Scene &scene, const TransformSystem &ts) {
-    roots_.clear();
-    boundsKinds_.clear();
-    for (const auto &root : scene.rootNodes)
-      if (root) roots_.push_back(root);
-    rebuild(ts);
-    ++revision_;
+    buildInitialBounds(scene, ts, nullptr);
   }
-
   /// Monotonic revision — bumps whenever any node's local bound is (re)computed
   /// to a different value (buildBounds, or a propagate that actually changed a
   /// bound). A no-op tick leaves it unchanged. Cheap cache key for bound-derived
@@ -145,6 +141,36 @@ public:
   }
 
 private:
+  friend class X3DExecutionContext;
+
+  // Most indexed nodes have one parent, and many have one child. Keep that
+  // edge in the map entry and allocate a vector only for a longer list.
+  class Edges {
+    using Node = const X3DNode *;
+    using View = std::span<const Node>;
+    std::variant<Node, std::vector<Node>> nodes_;
+    View view() const {
+      if (const auto *one = std::get_if<Node>(&nodes_)) return {one, 1};
+      return std::get<std::vector<Node>>(nodes_);
+    }
+
+  public:
+    explicit Edges(Node first) : nodes_(first) {}
+    void append(Node next) {
+      if (const auto *one = std::get_if<Node>(&nodes_)) nodes_ = std::vector<Node>{*one, next};
+      else std::get<std::vector<Node>>(nodes_).push_back(next);
+    }
+    View::iterator begin() const { return view().begin(); }
+    View::iterator end() const { return view().end(); }
+    std::size_t size() const { return view().size(); }
+  };
+  using Adjacency = std::unordered_map<const X3DNode *, Edges>;
+
+  static void appendEdge(Adjacency &index, const X3DNode *node, const X3DNode *other) {
+    auto [it, first] = index.try_emplace(node, other);
+    if (!first) it->second.append(other);
+  }
+
   struct BoundsKind {
     bool author;
     bool geometry;
@@ -166,6 +192,34 @@ private:
     bool geoFrame = false;
     bool fieldsReadAbove = false;
   };
+
+  void buildInitialBounds(const Scene &scene, const TransformSystem &ts,
+                          const std::vector<SceneTreeEntry> *tree) {
+    roots_.clear();
+    boundsKinds_.clear();
+    roots_.reserve(scene.rootNodes.size());
+    for (const auto &root : scene.rootNodes)
+      if (root) roots_.push_back(root);
+    if (tree) {
+      clearIndex();
+      if (tree->size() > roots_.size()) parents_.reserve(tree->size() - roots_.size());
+      local_.reserve(tree->size());
+      postorder_.reserve(tree->size());
+      for (const auto &[node, parent] : *tree) {
+        Entry &entry = local_[node.get()];
+        entry.lifetime = node;
+        entry.indexed = true;
+        if (parent) {
+          parents_.try_emplace(node.get(), parent);
+          appendEdge(children_, parent, node.get());
+        }
+      }
+      computeRoots(ts);
+    } else {
+      rebuild(ts);
+    }
+    ++revision_;
+  }
 
   void rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts) {
     auto before = std::move(local_);
@@ -203,11 +257,19 @@ private:
     return false;
   }
 
-  void rebuild(const TransformSystem &ts) {
+  void clearIndex() {
     hasCycle_ = false;
     parents_.clear(); children_.clear(); local_.clear(); postorder_.clear();
+  }
+
+  void rebuild(const TransformSystem &ts) {
+    clearIndex();
     for (const auto &root : roots_)
-      if (auto live = root.lock()) index(live, nullptr);
+      if (auto live = root.lock()) index(live);
+    computeRoots(ts);
+  }
+
+  void computeRoots(const TransformSystem &ts) {
     for (const auto &root : roots_)
       if (auto live = root.lock()) buildLocal(live.get(), ts);
     // Geometry and geographic frames can read fields several references away
@@ -225,17 +287,18 @@ private:
   // Weak identities keep the tables non-owning and let propagation recognize
   // nodes destroyed by a field replacement without reading the old object.
   // Descent stops at kMaxNestingDepth, as TransformSystem::walk does.
-  void index(const std::shared_ptr<X3DNode> &node, const X3DNode *parent, std::size_t depth = 0) {
+  void index(const std::shared_ptr<X3DNode> &node, std::size_t depth = 0) {
     const X3DNode *n = node.get();
-    if (parent && parents_[n].insert(parent).second)
-      children_[parent].push_back(n);
     Entry &entry = local_[n];
     entry.lifetime = node;
     if (depth >= kMaxNestingDepth || entry.indexed) return;
     entry.indexed = true;
+    std::unordered_set<const X3DNode *> seenChildren;
     forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
-      if (reportsOnly(f)) return;
-      index(c, n, depth + 1);
+      if (reportsOnly(f) || !seenChildren.insert(c.get()).second) return;
+      appendEdge(children_, n, c.get());
+      appendEdge(parents_, c.get(), n);
+      index(c, depth + 1);
     });
   }
 
@@ -352,9 +415,9 @@ private:
            f(a.max.x,b.max.x) && f(a.max.y,b.max.y) && f(a.max.z,b.max.z);
   }
 
-  std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> parents_;
+  Adjacency parents_;
   std::vector<std::weak_ptr<X3DNode>> roots_;
-  std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> children_;
+  Adjacency children_;
   std::unordered_map<const X3DNode *, Entry> local_;
   std::vector<const X3DNode *> postorder_;
   bool hasCycle_ = false;
