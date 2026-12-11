@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-08
+updated: 2026-12-11
 related:
   - scene-suite.md
   - spec-models.md
@@ -29,7 +29,7 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 | Job | Pull request | Push to `main` | Nightly and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `ext`, `import`, `cpp-fuzz`, `proj-swap`, `install-static` | yes (on `cpp`) | yes | yes |
+| `cpp`, `variants`, `cpp-fuzz` | yes (on `cpp`) | yes | yes |
 | `physics`, `examples-gate` | yes (on `physics` / `examples`) | yes | yes |
 | `examples-gl-pixels` (500-case GL pixel models) | no | yes | yes |
 | `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | yes | yes |
@@ -40,15 +40,24 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 | Job | Also covers |
 |---|---|
 | `cpp` | Backend tests (texture decoders, QuickJS, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
-| `install-static` | The installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`) |
+| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`). A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The full 500-case GL pixel model tests (`-L gl_pixel_models`: `x3d_poc_spec_pixels_gl`, `x3d_poc_spec_texture_pixels_gl`, `x3d_poc_spec_layout_pixels_gl`) |
 | `examples-webgpu-pixels` | `mise run web` and `mise run web-webgpu` at 4 seeds × 25 cases: the [WebGPU renderer](examples/web.md) against 21 pixel models in headless Chromium (emsdk and Playwright pinned in the job) |
 
-A new push to a pull request cancels that pull request's older run. Runs on
-`main`, nightly and dispatch runs are never cancelled, so every merge gets a
-sanitizer run. Run `mise run build-san` locally before pushing a change with
+A new push to a pull request cancels that pull request's older run. Pushes to
+`main` share one concurrency group that never cancels a running run: one runs at
+a time, and a newer merge replaces an older merge's run that is still waiting,
+so the next run covers both merges. Nightly and dispatch runs are never
+cancelled. Run `mise run build-san` locally before pushing a change with
 memory-safety risk.
+
+### Caches
+
+| Rule | Why |
+|---|---|
+| Only runs on `main` (push, nightly, dispatch) save ccache and fuzz-corpus caches; pull requests restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | Without it ccache refuses every compile that uses the doctest suites' precompiled headers (`X3D_CPP_TEST_PCH`), about half of the `cpp` job's compiles |
 
 `cpp-san` builds `x3d_sanitizer_tests` once (45-minute limit) and uploads the
 build tree without object files. The two `cpp-san-test` jobs download it and

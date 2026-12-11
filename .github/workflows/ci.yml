@@ -17,12 +17,21 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels that PR's older run. Every other run (each merge
-# to main, nightly, dispatch) gets its own group, so none is cancelled or
-# dropped from the pending queue.
+# A new push to a PR cancels that PR's older run. Pushes to main share one
+# group that is never cancelled: one run goes at a time, and a newer merge
+# replaces an older one still waiting, so the next run covers both. Nightly
+# and dispatch runs get their own group.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || (github.event_name == 'push' && 'main') || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# ccache cannot reuse objects compiled with a precompiled header unless these
+# are sloppy; without them every PCH test suite recompiled on every run.
+# Caches are written only by runs on main (push, nightly, dispatch); pull
+# requests restore them and never save, so PR runs cannot evict main's caches
+# from the repository's 10 GB cache store.
+env:
+  CCACHE_SLOPPINESS: pch_defines,time_macros
 
 jobs:
   # Manual dispatch requests every class; Python checks always run.
@@ -90,89 +99,102 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache + libcurl
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml g++ mold libcurl4-openssl-dev
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-behavior-${{ github.sha }}
           restore-keys: ccache-behavior-
       - name: Bound ccache storage
-        run: ccache --max-size=750M
+        run: ccache --max-size=750M --zero-stats
       - name: Configure (ci-backends preset, JDK 17 from the runner image)
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           JAVA_HOME="$JAVA_HOME_17_X64" cmake --preset ci-backends
-      - name: Build behavior targets
-        run: cmake --build --preset ci --target x3d_behavior_tests
-      - name: Test behavior suite
-        run: ctest --preset ci -L behavior --output-on-failure -j "$(nproc)"
-      - name: Build compile contracts
-        run: cmake --build --preset ci --target x3d_compile_contracts
-      - name: Test compile contracts
-        run: ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
-      - name: Build backend tests (texture decode, script engine, HTTP resolver, fonts, DIS UDP, MPEG-1)
-        run: cmake --build --preset ci --target x3d_texture_tests x3d_quickjs_backend_test x3d_quickjs_swap x3d_assetresolver_backend_a_test x3d_assetresolver_swap x3d_text_tests x3d_text_atlas_tests x3d_dis_udp_test x3d_http_address_guard_test x3d_movie_tests
-      - name: Backend tests (stb_image vs wuffs; Duktape vs QuickJS; libcurl; stbtt; open-dis + asio; pl_mpeg)
-        run: ctest --preset ci --output-on-failure -R 'x3d_texture|x3d_quickjs(_backend|_swap)|x3d_assetresolver(_backend|_swap)|x3d_http_address_guard|x3d_text_|x3d_dis_udp|x3d_movie_tests'
-      - name: Build the Java Script host, its tests, x3d and x3drc-serve
-        run: cmake --build --preset ci --target x3drc_script_host_test x3d_cli x3drc_serve
-      - name: CTest (java label)
-        run: ctest --preset ci -L java --output-on-failure
-
-  # The opt-in runtime/ext extensions build in their own tree; mirrors
-  # `mise run build-ext`.
-  ext:
-    name: C++ opt-in extensions (runtime/ext) build + ctest
-    needs: changes
-    if: needs.changes.outputs.cpp == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install compiler + cmake + ninja + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      # One Ninja invocation keeps every core busy across target boundaries.
+      - name: Build behavior, compile-contract, backend and Java targets
+        run: >-
+          cmake --build --preset ci --target x3d_behavior_tests x3d_compile_contracts
+          x3d_texture_tests x3d_quickjs_backend_test x3d_quickjs_swap x3d_assetresolver_backend_a_test
+          x3d_assetresolver_swap x3d_text_tests x3d_text_atlas_tests x3d_dis_udp_test
+          x3d_http_address_guard_test x3d_movie_tests x3drc_script_host_test x3d_cli x3drc_serve
+      - name: ccache statistics
+        run: ccache --show-stats
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-ext-${{ github.sha }}
-          restore-keys: ccache-ext-
-      - name: Bound ccache storage
-        run: ccache --max-size=500M
-      - name: Configure (`ext` preset)
-        run: cmake --preset ext
-      - name: Build ext tests
-        run: cmake --build --preset ext --target x3d_ext_tests
-      - name: Test ext suite
-        run: ctest --preset ext -j "$(nproc)"
+          key: ccache-behavior-${{ github.sha }}
+      - name: Test behavior suite
+        run: ctest --preset ci -L behavior --output-on-failure -j "$(nproc)"
+      - name: Test compile contracts
+        if: ${{ !cancelled() }}
+        run: ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
+      - name: Backend tests (stb_image vs wuffs; Duktape vs QuickJS; libcurl; stbtt; open-dis + asio; pl_mpeg)
+        if: ${{ !cancelled() }}
+        run: ctest --preset ci --output-on-failure -R 'x3d_texture|x3d_quickjs(_backend|_swap)|x3d_assetresolver(_backend|_swap)|x3d_http_address_guard|x3d_text_|x3d_dis_udp|x3d_movie_tests'
+      - name: CTest (java label)
+        if: ${{ !cancelled() }}
+        run: ctest --preset ci -L java --output-on-failure
 
-  # The mesh-import backends that need a third-party library (Assimp from apt,
-  # tinyusdz fetched and patched) build in build-import/; mirrors
-  # `mise run build-import`. The glTF backend is in the behavior suite.
-  import:
-    name: Mesh import backends (Assimp + USD) build + ctest
+  # Build variants that each need their own tree, one after another on one
+  # runner: the opt-in runtime/ext extensions (`mise run build-ext`), the
+  # Assimp and USD import backends (`mise run build-import`; the glTF backend
+  # is in the behavior suite), the GeoProjection seam against PROJ, and the
+  # installed consumer against an all-static build (X3D_CPP_SHARED_NODES=OFF;
+  # the shared build's consumer runs in the behavior suite). Each variant runs
+  # even if an earlier one failed.
+  variants:
+    name: C++ build variants (ext, import backends, PROJ, static install)
     needs: changes
     if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install compiler + cmake + ninja + ccache + Assimp
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Install compiler + cmake + ninja + ccache + Assimp + PROJ
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev libproj-dev
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-import-${{ github.sha }}
-          restore-keys: ccache-import-
+          key: ccache-variants-${{ github.sha }}
+          restore-keys: ccache-variants-
       - name: Bound ccache storage
-        run: ccache --max-size=500M
-      - name: Configure (`import` preset)
-        run: cmake --preset import
-      - name: Build import tests + CLI
-        run: cmake --build --preset import --target x3d_import_tests x3d_import_assimp_test x3d_import_usd_test x3d_cli x3d_scene_run
-      - name: Test import suite
-        run: ctest --preset import -j "$(nproc)"
+        run: ccache --max-size=1G --zero-stats
+      - name: ext (`ext` preset)
+        run: |
+          cmake --preset ext
+          cmake --build --preset ext --target x3d_ext_tests
+          ctest --preset ext -j "$(nproc)"
+      - name: Import backends (`import` preset)
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --preset import
+          cmake --build --preset import --target x3d_import_tests x3d_import_assimp_test x3d_import_usd_test x3d_cli x3d_scene_run
+          ctest --preset import -j "$(nproc)"
+      - name: GeoProjection swap-test (built-in vs PROJ)
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_PROJ=ON
+          cmake --build build-proj --target x3d_proj_geo_swap
+          ctest --test-dir build-proj --output-on-failure -R x3d_proj_geo_swap -V
+      - name: Installed consumer, static libraries
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S . -B build-static -G Ninja -DX3D_CPP_SHARED_NODES=OFF
+          cmake --build build-static --target x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+          ctest --test-dir build-static --output-on-failure -R x3d_install_embed_smoke
+      - name: ccache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-variants-${{ github.sha }}
 
   # The san preset instruments executed behavior tests in a separate build tree.
   # Compiling it takes most of the time, so it runs after each merge to main,
@@ -259,78 +281,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install Clang + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache clang
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-fuzz-${{ github.sha }}
           restore-keys: ccache-fuzz-
-      - name: Fuzz corpora
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore fuzz corpora
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: build-fuzz/corpus
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
       - name: Fuzz
         run: scripts/fuzz.sh ${{ github.event_name == 'schedule' && 900 || 45 }}
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-fuzz-${{ github.sha }}
+      - name: Save fuzz corpora
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: build-fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
       - name: Upload reproducers
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: fuzz-artifacts
           path: build-fuzz/artifacts
-
-  proj-swap:
-    name: GeoProjection seam swap-test
-    needs: changes
-    if: needs.changes.outputs.cpp == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install compiler and PROJ
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libproj-dev
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-proj-${{ github.sha }}
-          restore-keys: ccache-proj-
-      - name: Bound ccache storage
-        run: ccache --max-size=300M
-      - name: Configure (PROJ backend ON)
-        run: cmake -S . -B build -G Ninja -DX3D_CPP_BUILD_PROJ=ON
-      - name: Build GeoProjection swap-test
-        run: cmake --build build --target x3d_proj_geo_swap -j4
-      - name: Swap-test (built-in vs PROJ)
-        run: ctest --test-dir build --output-on-failure -R x3d_proj_geo_swap -V
-
-  # The shared-library install consumer runs in the behavior suite; this runs
-  # the same consumer against an all-static build (X3D_CPP_SHARED_NODES=OFF).
-  install-static:
-    name: Installed consumer, static libraries
-    needs: changes
-    if: needs.changes.outputs.cpp == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install compiler + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-static-${{ github.sha }}
-          restore-keys: ccache-static-
-      - name: Bound ccache storage
-        run: ccache --max-size=500M
-      - name: Configure (static libraries)
-        run: cmake -S . -B build-static -G Ninja -DX3D_CPP_SHARED_NODES=OFF
-      - name: Build the installed libraries
-        run: cmake --build build-static -j4 --target x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
-      - name: Installed consumer
-        run: ctest --test-dir build-static --output-on-failure -R x3d_install_embed_smoke
 
   physics:
     name: Jolt physics backend, installed consumer and physics scenes
@@ -342,8 +324,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-physics-${{ github.sha }}
@@ -361,6 +343,12 @@ jobs:
           cmake --build build-phys -j4 --target x3d_physics_jolt_test x3d_physics_system_test
           x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cli
           x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-physics-${{ github.sha }}
       - name: Physics tests and installed consumer
         run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke|x3d_cli_test$'
       - name: Scene suite with physics
@@ -390,14 +378,20 @@ jobs:
             libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
             xvfb libgl1-mesa-dri mesa-utils libgl-dev
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-examples-${{ github.sha }}
           restore-keys: ccache-examples-
       - name: Build both examples + headless probes + Xvfb GL smoke
         run: scripts/validate-examples.sh
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-examples-${{ github.sha }}
 
   # Full 500-case GL pixel model sweeps on main, nightly, and dispatch.
   # PRs run the 20-case GL smoke in examples-gate plus the 500-case CPU
