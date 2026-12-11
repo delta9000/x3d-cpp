@@ -23,6 +23,7 @@
 
 #include "CgltfSource.hpp"
 #include "JsonLite.hpp"
+#include "vendor/meshoptimizer/meshoptimizer.h"
 #include "x3d/core/X3Denums.hpp"
 
 #include <algorithm>
@@ -34,10 +35,12 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -121,8 +124,218 @@ bool supportedRequired(const std::string &ext) {
       "KHR_mesh_quantization",     "KHR_animation_pointer",
       "KHR_materials_ior",         "KHR_materials_clearcoat",
       "KHR_materials_pbrSpecularGlossiness",
-      "KHR_gaussian_splatting",    "EXT_mesh_gpu_instancing"};
+      "KHR_gaussian_splatting",    "EXT_mesh_gpu_instancing",
+      "EXT_meshopt_compression",   "KHR_meshopt_compression"};
   return kSupported.count(ext) > 0;
+}
+
+struct MeshoptView {
+  cgltf_size index;
+  cgltf_meshopt_compression stream;
+  bool color = false;
+  cgltf_buffer decoded{};
+};
+
+std::runtime_error meshoptError(cgltf_size view, const char *why, const std::string &path) {
+  return std::runtime_error("glTF: meshopt buffer view " + std::to_string(view) + ": " + why + " in " + path);
+}
+
+// cgltf 1.14 parses EXT directly and keeps KHR as an unprocessed extension.
+MeshoptView readKhrMeshopt(cgltf_data &data, cgltf_size index, const char *raw, const std::string &path) {
+  MeshoptView entry{index, {}};
+  auto &stream = entry.stream;
+  const auto doc = [&] {
+    try {
+      return json::parseComplete(raw);
+    } catch (const std::runtime_error &) {
+      throw meshoptError(index, "invalid extension JSON", path);
+    }
+  }();
+  const auto &root = doc.root();
+  const auto size = [&](std::string_view key, bool required = true) {
+    const auto *field = root.member(key);
+    if (!field && !required) return cgltf_size{0};
+    if (field && field->isNumber()) {
+      const auto token = field->numberLexeme();
+      cgltf_size result = 0;
+      const auto parsed = std::from_chars(token.data(), token.data() + token.size(), result);
+      if (parsed.ec == std::errc{} && parsed.ptr == token.data() + token.size()) return result;
+    }
+    throw meshoptError(index, "invalid integer field", path);
+  };
+  const cgltf_size buffer = size("buffer");
+  if (buffer >= data.buffers_count) throw meshoptError(index, "invalid source buffer", path);
+  stream.buffer = &data.buffers[buffer];
+  stream.offset = size("byteOffset", false);
+  stream.size = size("byteLength");
+  stream.count = size("count");
+  stream.stride = size("byteStride");
+  const auto *mode = root.member("mode");
+  if (mode && mode->str() == "ATTRIBUTES") stream.mode = cgltf_meshopt_compression_mode_attributes;
+  else if (mode && mode->str() == "TRIANGLES") stream.mode = cgltf_meshopt_compression_mode_triangles;
+  else if (mode && mode->str() == "INDICES") stream.mode = cgltf_meshopt_compression_mode_indices;
+  else throw meshoptError(index, "invalid mode", path);
+  const auto *filter = root.member("filter");
+  if (!filter || filter->str() == "NONE") stream.filter = cgltf_meshopt_compression_filter_none;
+  else if (filter->str() == "OCTAHEDRAL") stream.filter = cgltf_meshopt_compression_filter_octahedral;
+  else if (filter->str() == "QUATERNION") stream.filter = cgltf_meshopt_compression_filter_quaternion;
+  else if (filter->str() == "EXPONENTIAL") stream.filter = cgltf_meshopt_compression_filter_exponential;
+  else if (filter->str() == "COLOR") entry.color = true;
+  else throw meshoptError(index, "invalid filter", path);
+  return entry;
+}
+
+std::vector<MeshoptView> meshoptViews(cgltf_data &data, const std::string &path) {
+  std::vector<MeshoptView> result;
+  for (cgltf_size i = 0; i < data.buffer_views_count; ++i) {
+    const auto &view = data.buffer_views[i];
+    if (view.has_meshopt_compression) result.push_back({i, view.meshopt_compression});
+    for (cgltf_size e = 0; e < view.extensions_count; ++e) {
+      const auto &ext = view.extensions[e];
+      if (std::string_view(ext.name) != "KHR_meshopt_compression") continue;
+      if (!result.empty() && result.back().index == i)
+        throw meshoptError(i, "multiple compression extensions", path);
+      result.push_back(readKhrMeshopt(data, i, ext.data, path));
+    }
+  }
+  return result;
+}
+
+cgltf_result loadBuffers(const cgltf_options &options, cgltf_data &data, const std::string &path,
+                         const std::vector<MeshoptView> &compressed) {
+  if (compressed.empty()) return cgltf_load_buffers(&options, &data, path.c_str());
+
+  // A fallback may share a buffer with data we need. Skip I/O only for
+  // buffers whose only consumers are the fallback sides of compressed views.
+  enum Use { Unused, Fallback, Needed };
+  std::vector<Use> uses(data.buffers_count, Unused);
+  std::vector<char *> uris(data.buffers_count);
+  auto next = compressed.begin();
+  for (cgltf_size i = 0; i < data.buffer_views_count; ++i) {
+    const auto *buffer = data.buffer_views[i].buffer;
+    if (next != compressed.end() && next->index == i) {
+      if (buffer && uses[buffer - data.buffers] == Unused) uses[buffer - data.buffers] = Fallback;
+      if (next->stream.buffer) uses[next->stream.buffer - data.buffers] = Needed;
+      ++next;
+    } else if (buffer) {
+      uses[buffer - data.buffers] = Needed;
+    }
+  }
+  for (cgltf_size i = 0; i < data.buffers_count; ++i)
+    if (uses[i] == Fallback) {
+      uris[i] = data.buffers[i].uri;
+      data.buffers[i].uri = nullptr;
+    }
+  const void *bin = data.bin;
+  if (!uses.empty() && uses.front() == Fallback) data.bin = nullptr;
+  const auto result = cgltf_load_buffers(&options, &data, path.c_str());
+  data.bin = bin;
+  for (cgltf_size i = 0; i < data.buffers_count; ++i)
+    if (uses[i] == Fallback) data.buffers[i].uri = uris[i];
+  return result;
+}
+
+void decodeMeshoptViews(cgltf_data &data, std::vector<MeshoptView> &compressed,
+                        cgltf_size viewBudget, const std::string &path) {
+  // Fallback lengths are claims. Bound the actual allocations across views.
+  cgltf_size remainingBytes = cgltf_size{512} << 20;
+  for (auto &entry : compressed) {
+    auto &view = data.buffer_views[entry.index];
+    const auto &stream = entry.stream;
+    const auto fail = [&](const char *why) { return meshoptError(entry.index, why, path); };
+    if (!stream.buffer || !stream.buffer->data || stream.size == 0 ||
+        stream.offset > stream.buffer->size || stream.size > stream.buffer->size - stream.offset)
+      throw fail("missing or out-of-range compressed payload");
+
+    const cgltf_size stride = stream.stride;
+    const cgltf_size count = stream.count;
+    if (stride == 0 || count == 0 || count > std::min(viewBudget, remainingBytes) / stride)
+      throw fail("decoded size exceeds the import budget or is zero");
+    const cgltf_size size = count * stride;
+    if (size != view.size || (view.stride && stride != view.stride))
+      throw fail("decoded size or stride does not match the buffer view");
+
+    using Decoder = int (*)(void *, size_t, size_t, const unsigned char *, size_t);
+    Decoder decode = nullptr;
+    switch (stream.mode) {
+      case cgltf_meshopt_compression_mode_attributes:
+        if (stride % 4 != 0 || stride > 256) throw fail("invalid attribute stride");
+        decode = meshopt_decodeVertexBuffer;
+        break;
+      case cgltf_meshopt_compression_mode_triangles:
+        if (count % 3 != 0) throw fail("invalid triangle count");
+        decode = meshopt_decodeIndexBuffer;
+        break;
+      case cgltf_meshopt_compression_mode_indices: decode = meshopt_decodeIndexSequence; break;
+      default: throw fail("invalid compression mode");
+    }
+    if (stream.mode != cgltf_meshopt_compression_mode_attributes &&
+        ((stride != 2 && stride != 4) || stream.filter != cgltf_meshopt_compression_filter_none || entry.color))
+      throw fail("invalid stride or filter for index data");
+
+    void (*filter)(void *, size_t, size_t) = nullptr;
+    switch (stream.filter) {
+      case cgltf_meshopt_compression_filter_none:
+        if (entry.color) {
+          if (stride != 4 && stride != 8) throw fail("invalid color filter stride");
+          filter = meshopt_decodeFilterColor;
+        }
+        break;
+      case cgltf_meshopt_compression_filter_octahedral:
+        if (stride != 4 && stride != 8) throw fail("invalid octahedral filter stride");
+        filter = meshopt_decodeFilterOct;
+        break;
+      case cgltf_meshopt_compression_filter_quaternion:
+        if (stride != 8) throw fail("invalid quaternion filter stride");
+        filter = meshopt_decodeFilterQuat;
+        break;
+      case cgltf_meshopt_compression_filter_exponential: filter = meshopt_decodeFilterExp; break;
+      default: throw fail("invalid compression filter");
+    }
+
+    // cgltf_free owns buffer_view.data and releases it on success or failure.
+    view.data = data.memory.alloc_func(data.memory.user_data, size);
+    if (!view.data) throw std::bad_alloc();
+    const auto *payload = static_cast<const unsigned char *>(stream.buffer->data) + stream.offset;
+    if (decode(view.data, count, stride, payload, stream.size) != 0)
+      throw fail("invalid compressed payload");
+    if (filter == meshopt_decodeFilterOct || filter == meshopt_decodeFilterColor) {
+      // The scalar filters divide by a scale encoded in Z or alpha.
+      const cgltf_size width = stride / 4;
+      const cgltf_size scale = (entry.color ? 3 : 2) * width;
+      const auto *attributes = static_cast<const unsigned char *>(view.data);
+      for (cgltf_size i = scale; i < size; i += stride)
+        if (attributes[i] == 0 && (width == 1 || attributes[i + 1] == 0))
+          throw fail("zero scale in filtered attributes");
+    }
+    if (filter) filter(view.data, count, stride);
+    remainingBytes -= size;
+
+    // cgltf 1.14's index validation reads the backing buffer directly.
+    entry.decoded.data = view.data;
+    entry.decoded.size = size;
+    view.buffer = &entry.decoded;
+    view.offset = 0;
+  }
+}
+
+// Check decoded accessor ranges before cgltf's unchecked size arithmetic and
+// sparse index scan. Sparse unpacking in this cgltf uses the accessor stride.
+bool meshoptAccessorInBounds(const cgltf_accessor &a) {
+  const auto fits = [](const cgltf_buffer_view *view, cgltf_size offset, cgltf_size count,
+                       cgltf_size stride, cgltf_size element) {
+    return !view || !view->data ||
+           (count > 0 && stride > 0 && element > 0 && offset <= view->size &&
+            element <= view->size - offset && count - 1 <= (view->size - offset - element) / stride);
+  };
+  const cgltf_size element = cgltf_calc_size(a.type, a.component_type);
+  if (!fits(a.buffer_view, a.offset, a.count, a.stride, element)) return false;
+  if (!a.is_sparse) return true;
+  const auto &sparse = a.sparse;
+  const cgltf_size indexSize = cgltf_component_size(sparse.indices_component_type);
+  return fits(sparse.indices_buffer_view, sparse.indices_byte_offset, sparse.count, indexSize, indexSize) &&
+         fits(sparse.values_buffer_view, sparse.values_byte_offset, sparse.count,
+              std::max(a.stride, element), element);
 }
 
 /// Base64 decode for data: URIs (RFC 4648 §4, and the §5 URL-safe alphabet).
@@ -1033,11 +1246,13 @@ ImportScene CgltfSource::load(const std::string &path) {
                                                           : "invalid glTF";
     throw std::runtime_error(std::string("glTF: ") + why + ": " + path);
   }
+  std::vector<MeshoptView> compressed;
   struct Guard {
     cgltf_data *d;
     ~Guard() { cgltf_free(d); }
   } guard{d};
-  if (cgltf_load_buffers(&opt, d, path.c_str()) != cgltf_result_success)
+  compressed = meshoptViews(*d, path);
+  if (loadBuffers(opt, *d, path, compressed) != cgltf_result_success)
     throw std::runtime_error("glTF: cannot load the buffers of " + path);
   // cgltf_validate reads sparse indices before it checks buffer views against
   // their buffers, so a view past its buffer's end is refused here first.
@@ -1070,6 +1285,18 @@ ImportScene CgltfSource::load(const std::string &path) {
       throw std::runtime_error("glTF: accessor " + std::to_string(i) +
                                " is not aligned to its component size in " + path);
   }
+  // The same declared-buffer budget backs each decoded view and zero-filled
+  // accessor.
+  cgltf_size bufferBytes = 0;
+  for (cgltf_size i = 0; i < d->buffers_count; ++i)
+    bufferBytes += std::min(d->buffers[i].size, std::numeric_limits<cgltf_size>::max() - bufferBytes);
+  const cgltf_size zeroCap = std::max<cgltf_size>(cgltf_size{1} << 16, bufferBytes);
+  decodeMeshoptViews(*d, compressed, zeroCap, path);
+  if (!compressed.empty())
+    for (cgltf_size i = 0; i < d->accessors_count; ++i)
+      if (!meshoptAccessorInBounds(d->accessors[i]))
+        throw std::runtime_error("glTF: accessor " + std::to_string(i) +
+                                 " runs past decoded buffer data in " + path);
   if (cgltf_validate(d) != cgltf_result_success)
     throw std::runtime_error("glTF: invalid accessor or buffer data in " + path);
   // cgltf_validate checks accessors against their buffer views. An accessor
@@ -1077,9 +1304,6 @@ ImportScene CgltfSource::load(const std::string &path) {
   // backed by bytes: a few hundred bytes of JSON could claim billions of
   // elements. Cap its components at the file's buffer bytes (at least 64 Ki),
   // which a zero morph target sized to a real POSITION accessor always meets.
-  cgltf_size bufferBytes = 0;
-  for (cgltf_size i = 0; i < d->buffers_count; ++i) bufferBytes += d->buffers[i].size;
-  const cgltf_size zeroCap = std::max<cgltf_size>(cgltf_size{1} << 16, bufferBytes);
   for (cgltf_size i = 0; i < d->accessors_count; ++i) {
     const cgltf_accessor &a = d->accessors[i];
     if (a.buffer_view) continue;

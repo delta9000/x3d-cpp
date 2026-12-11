@@ -134,13 +134,25 @@ configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/shaders/usd_preview_surface_embed.hpp.in"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/import/usd_preview_surface_embed.hpp"
     @ONLY)
+# meshoptimizer v1.3
+set(_x3d_meshoptimizer_dir "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/vendor/meshoptimizer")
+set(_x3d_meshoptimizer_sources
+    "${_x3d_meshoptimizer_dir}/vertexcodec.cpp"
+    "${_x3d_meshoptimizer_dir}/indexcodec.cpp"
+    "${_x3d_meshoptimizer_dir}/vertexfilter.cpp")
+if(MSVC)
+    set_source_files_properties(${_x3d_meshoptimizer_sources} PROPERTIES COMPILE_OPTIONS /w)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(${_x3d_meshoptimizer_sources} PROPERTIES COMPILE_OPTIONS -w)
+endif()
 add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/AssetImport.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/ImportEmit.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/TexturePlan.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/MaterialGlsl.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/bvh/BvhSource.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/CgltfSource.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/CgltfSource.cpp"
+    ${_x3d_meshoptimizer_sources})
 add_library(x3d_cpp::import ALIAS x3d_cpp_import)
 set_target_properties(x3d_cpp_import PROPERTIES EXPORT_NAME import)
 target_link_libraries(x3d_cpp_import PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
