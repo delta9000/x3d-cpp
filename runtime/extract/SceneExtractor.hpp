@@ -875,12 +875,20 @@ private:
   // after the RenderItem record is in items_[id]. lights_ must be populated
   // before emit() is first called (fullSnapshot() does this).
   void tagLights(RenderItem &rec, const PathKey &path);
+  void lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const;
 
   // §24.4.4: the nearest enabled LocalFog whose scopePath is a prefix of the
   // item's path wins (nested LocalFogs: the innermost grouping node's fog). A
   // root-level LocalFog (empty scopePath, collected as scene-wide) applies
   // to every item but any deeper scoped LocalFog overrides it.
   void tagLocalFog(RenderItem &rec, const PathKey &path);
+  int localFogAlong(const PathKey &path, bool inRenderedScene) const;
+
+  struct SelectionTags {
+    std::vector<std::size_t> lights;
+    int localFog = -1;
+  };
+  const SelectionTags *selectionTags_ = nullptr;
 
   template <typename Visit>
   void forEachGeometrySource(const X3DNode *geom, const PathKey &path,
@@ -994,6 +1002,9 @@ private:
     // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
     bool scopedSelectionBlocked = false;
+    // Includes inactive choices and all USE placements' ancestors.
+    std::unordered_set<const X3DNode *> lightOrFogSubtrees;
+    bool selectionCanChangeLightOrFog = false;
     std::vector<const X3DNode *> nurbsSets; // forEachNode order
   };
   Census census_;

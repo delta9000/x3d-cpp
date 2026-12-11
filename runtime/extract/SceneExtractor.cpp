@@ -1631,14 +1631,11 @@ void SceneExtractor::refreshSelection(RenderDelta &delta) {
 }
 
 bool SceneExtractor::refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed) {
-  // A subtree walk keeps every record outside the switched placements as it
-  // is. That is exact only while nothing outside a subtree depends on what
-  // is inside it: no lights or LocalFogs (scoped tags and published lists),
-  // no RenderedTexture scenes, and no node the census marks as keeping
-  // per-path state across siblings.
+  // A subtree walk leaves records outside the switched placements alone.
+  // Their scopes and the published light and fog lists must still be current.
   refreshCensus(false);
   if (!meshOptions_.scopedSelectionRefresh || census_.scopedSelectionBlocked ||
-      census_.lights || census_.localFogs || census_.renderedTextures ||
+      census_.renderedTextures ||
       budgetExceeded() || !sizeDropped_.empty())
     return false;
 
@@ -1654,6 +1651,58 @@ bool SceneExtractor::refreshSelectionScoped(RenderDelta &delta, std::vector<Path
     if (std::none_of(roots.begin(), roots.end(),
                      [&](const PathKey &root) { return under(path, root); }))
       roots.push_back(std::move(path));
+
+  struct Choice {
+    Mat4 world;
+    std::shared_ptr<X3DNode> child;
+  };
+  std::vector<Choice> choices;
+  choices.reserve(roots.size());
+  LocalXfCache localXf;
+  const auto &stateSubtrees = census_.lightOrFogSubtrees;
+  for (const PathKey &root : roots) {
+    const Mat4 here = worldAlongPath(root, localXf);
+    auto child = traversedChild(*root.back(), here, eyeWorld(root),
+                                &ctx_.forcedLodLevels(), root);
+    if (stateSubtrees.contains(selectionPlacements_.at(root)) ||
+        stateSubtrees.contains(child.get()))
+      return false;
+    choices.push_back({here, std::move(child)});
+  }
+
+  std::optional<LightDependencies> currentLightDeps;
+  std::optional<std::unordered_set<const X3DNode *>> currentFogDeps;
+  if (!stateSubtrees.empty()) {
+    // A collector can see choices the geometry walk skips. Concurrent edits
+    // or a viewer-facing light can also change state outside the switched paths.
+    const auto &dirty = ctx_.dirtyTracker();
+    const bool stateMayHaveChanged = census_.selectionCanChangeLightOrFog ||
+        meshOptions_.maxWalkVisits != kMaxGraphWalkVisits ||
+        (lightDeps_.viewDependent &&
+         (lightDeps_.eye != eyeWorld() || lightDeps_.up != upWorld())) ||
+        std::any_of(dirty.changedNodes().begin(), dirty.changedNodes().end(),
+                    [&](const X3DNode *node) {
+          return (dirty.flags(node) & ~unsigned(DirtyBounds)) &&
+              (stateSubtrees.contains(node) || hasNodeKind(node, kKindGeoOrigin));
+        });
+    if (stateMayHaveChanged && census_.lights) {
+      WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+      currentLightDeps.emplace();
+      if (lightSystem().collect(scene_, ctx_.geoProjection(), budget, eyeWorld(),
+                                &*currentLightDeps, upWorld()) != lights_ || budget.tripped)
+        return false;
+    }
+    if (stateMayHaveChanged && census_.localFogs) {
+      WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+      LocalFogSystem fog;
+      fog.forcedLodLevels = &ctx_.forcedLodLevels();
+      currentFogDeps.emplace();
+      if (fog.collect(scene_, ctx_.geoProjection(), budget, eyeWorld(), &*currentFogDeps) !=
+              localFogs_ || budget.tripped)
+        return false;
+    }
+  }
+
   const auto belowAny = [&](const PathKey &path) {
     return std::any_of(roots.begin(), roots.end(),
                        [&](const PathKey &root) { return under(path, root); });
@@ -1715,14 +1764,24 @@ bool SceneExtractor::refreshSelectionScoped(RenderDelta &delta, std::vector<Path
   //    would reach it, with the published world frame of the placement.
   walkBudget_ = WalkBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
   RenderDelta walked;
-  LocalXfCache localXf;
   ExternalGeometryAnswers externalAnswers;
-  for (const PathKey &root : roots) {
-    const Mat4 here = worldAlongPath(root, localXf);
-    auto child = traversedChild(*root.back(), here, eyeWorld(root),
-                                &ctx_.forcedLodLevels(), root);
+  SelectionTags tags;
+  struct ResetTags {
+    const SelectionTags *&active;
+    ~ResetTags() { active = nullptr; }
+  } resetTags{selectionTags_};
+  for (std::size_t i = 0; i < roots.size(); ++i) {
+    const auto &root = roots[i];
+    const auto &[here, child] = choices[i];
     selectionPlacements_[root] = child.get();
     if (!child) continue;
+    // Every applicable scope is already on this path. Extending a selection
+    // path also preserves its layer, which is decided at the root LayerSet.
+    if (!stateSubtrees.empty()) {
+      lightsAlong(root, tags.lights);
+      tags.localFog = localFogAlong(root, false);
+      selectionTags_ = &tags;
+    }
     activeClips_.clear();
     activeSkinHumanoid_ = nullptr;
     PathKey path = root;
@@ -1733,6 +1792,16 @@ bool SceneExtractor::refreshSelectionScoped(RenderDelta &delta, std::vector<Path
     if (added.insert(id).second) delta.added.push_back(id);
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
     it = geomOwners_.count(*it) ? dormantGeometry_.erase(it) : std::next(it);
+  if (currentLightDeps) {
+    lightDeps_ = std::move(*currentLightDeps);
+    dropCoveredLightSelections();
+  }
+  if (currentFogDeps) {
+    scopedStateDeps_ = *currentFogDeps;
+    for (const X3DNode *node : *currentFogDeps)
+      if (auto origin = geombounds::getNode(*node, "geoOrigin"))
+        scopedStateDeps_.insert(origin.get());
+  }
   for (auto *ids : {&delta.added, &delta.removed}) std::sort(ids->begin(), ids->end());
   return true;
 }
@@ -1751,10 +1820,12 @@ void SceneExtractor::refreshCensus(bool force) {
   const auto revision = ctx_.sceneTopologyRevision();
   if (!force && census_.valid && census_.revision == revision) return;
   census_ = {};
-  x3d::runtime::detail::forEachNode(scene_, [this](X3DNode *n) {
+  std::vector<const X3DNode *> lightOrFog;
+  x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
     const std::uint32_t kind = nodeKind(n);
     census_.lights = census_.lights || (kind & kKindLight);
     census_.localFogs = census_.localFogs || (kind & kKindLocalFog);
+    if (kind & (kKindLight | kKindLocalFog)) lightOrFog.push_back(n);
     census_.renderedTextures = census_.renderedTextures || (kind & kKindRenderedTexture);
     census_.fontLibraries = census_.fontLibraries || (kind & kKindFontLibrary);
     if (kind & kKindNurbsSet) census_.nurbsSets.push_back(n);
@@ -1767,6 +1838,25 @@ void SceneExtractor::refreshCensus(bool force) {
           type == "TransmitterPdu";
     }
   });
+  if (!lightOrFog.empty() && meshOptions_.scopedSelectionRefresh &&
+      !census_.scopedSelectionBlocked && !census_.renderedTextures) {
+    // Follow reverse containment from lights and fogs through every parent.
+    // A visited set handles shared choices and cycles without expanding paths.
+    std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents;
+    x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
+      forEachChildNode(*n, [&](const FieldInfo &, const SFNode &child) {
+        parents[child.get()].push_back(n);
+      });
+    });
+    for (std::size_t i = 0; i < lightOrFog.size(); ++i) {
+      const X3DNode *node = lightOrFog[i];
+      if (!census_.lightOrFogSubtrees.insert(node).second) continue;
+      census_.selectionCanChangeLightOrFog = census_.selectionCanChangeLightOrFog ||
+          hasNodeKind(node, kKindLOD | kKindSwitch);
+      if (const auto it = parents.find(node); it != parents.end())
+        lightOrFog.insert(lightOrFog.end(), it->second.begin(), it->second.end());
+    }
+  }
   census_.valid = true;
   census_.revision = revision;
 }
@@ -2843,13 +2933,23 @@ RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &pat
 }
 
 void SceneExtractor::tagLights(RenderItem &rec, const PathKey &path) {
-  rec.lights.clear();
+  if (selectionTags_) rec.lights = selectionTags_->lights;
+  else lightsAlong(path, rec.lights);
+}
+
+void SceneExtractor::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
+  indices.clear();
   for (std::size_t i = 0; i < lights_.size(); ++i)
-    if (lightApplies(lights_[i], path)) rec.lights.push_back(i);
+    if (lightApplies(lights_[i], path)) indices.push_back(i);
 }
 
 void SceneExtractor::tagLocalFog(RenderItem &rec, const PathKey &path) {
-  rec.localFog = -1;
+  rec.localFog = selectionTags_ ? selectionTags_->localFog
+                                : localFogAlong(path, rec.renderedTexture != nullptr);
+}
+
+int SceneExtractor::localFogAlong(const PathKey &path, bool inRenderedScene) const {
+  int localFog = -1;
   std::size_t bestDepth = 0; // length of the winning scopePath.
   for (std::size_t i = 0; i < localFogs_.size(); ++i) {
     const LocalFogDesc &F = localFogs_[i];
@@ -2858,14 +2958,15 @@ void SceneExtractor::tagLocalFog(RenderItem &rec, const PathKey &path) {
       if (depth <= path.size() && depth >= bestDepth &&
           std::equal(F.scopePath.begin(), F.scopePath.end(), path.begin())) {
         bestDepth = depth;
-        rec.localFog = static_cast<int>(i);
+        localFog = static_cast<int>(i);
       }
-    } else if (rec.localFog < 0 && !rec.renderedTexture) {
+    } else if (localFog < 0 && !inRenderedScene) {
       // Scene-wide root LocalFog: applies unless a scoped one overrides.
       bestDepth = 0;
-      rec.localFog = static_cast<int>(i);
+      localFog = static_cast<int>(i);
     }
   }
+  return localFog;
 }
 
 void SceneExtractor::registerGeometryOwners(const X3DNode *geom, const PathKey &path) {
