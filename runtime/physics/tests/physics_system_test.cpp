@@ -495,6 +495,57 @@ TEST_CASE("a box landing on a floor reports contacts") {
   }
 }
 
+TEST_CASE("a pose write and contact report still resolve after an earlier body is removed") {
+  auto makeBody = [](const SFVec3f &size, const SFVec3f &position, bool fixed) {
+    auto box = std::make_shared<Box>();
+    box->setSizeUnchecked(size);
+    auto shape = std::make_shared<Shape>();
+    shape->setGeometry(box);
+    auto collidable = std::make_shared<CollidableShape>();
+    collidable->setShapeUnchecked(shape);
+    auto body = std::make_shared<RigidBody>();
+    body->setGeometry(MFNode{collidable});
+    body->setPosition(position);
+    body->setFixed(fixed);
+    return body;
+  };
+  auto removed = makeBody({1, 1, 1}, {20, 0, 0}, true);
+  auto floor = makeBody({10, 1, 10}, kZero, true);
+  auto box = makeBody({1, 1, 1}, {0, 3, 0}, false);
+  auto collection = std::make_shared<RigidBodyCollection>();
+  collection->setGravity(kZero);
+  collection->setBodies(MFNode{removed, floor, box});
+  auto collider = std::make_shared<CollisionCollection>();
+  const SFNode floorGeometry = floor->getGeometry().front();
+  const SFNode boxGeometry = box->getGeometry().front();
+  collider->setCollidables(MFNode{floorGeometry, boxGeometry});
+  auto sensor = std::make_shared<CollisionSensor>();
+  sensor->setCollider(collider);
+
+  X3DExecutionContext ctx;
+  auto physics = std::make_shared<PhysicsSystem>(std::make_shared<JoltBackend>());
+  physics->attach(collection.get(), ctx);
+  physics->attach(sensor.get(), ctx);
+  ctx.addSystem(physics);
+  ctx.tick(0.0);
+
+  physics->detach(removed.get(), ctx);
+  REQUIRE(physics->bodyCount() == 2);
+  REQUIRE(ctx.postPhysicalEvent(box.get(), "position", SFVec3f{1, 0.95f, 0}) ==
+          FieldWriteResult::Ok);
+  ctx.tick(1.0 / 60.0);
+
+  CHECK(box->getPosition().x == doctest::Approx(1.0f));
+  REQUIRE(sensor->getContacts().size() == 1);
+  const auto *contact = dynamic_cast<const Contact *>(sensor->getContacts().front().get());
+  REQUIRE(contact != nullptr);
+  const bool floorFirst = contact->getBody1() == floor;
+  CHECK(contact->getBody1() == (floorFirst ? floor : box));
+  CHECK(contact->getBody2() == (floorFirst ? box : floor));
+  CHECK(contact->getGeometry1() == (floorFirst ? floorGeometry : boxGeometry));
+  CHECK(contact->getGeometry2() == (floorFirst ? boxGeometry : floorGeometry));
+}
+
 TEST_CASE("first-contact data is deterministic") {
   // Determinism: a second identical run must yield the same first-contact data.
   auto run_once = []() -> std::tuple<float, float, float> {
