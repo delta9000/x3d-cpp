@@ -1420,6 +1420,50 @@
     ]
    ]
   },
+  "x3d_doc_node_info": {
+   "size": 40,
+   "align": 8,
+   "members": [
+    [
+     "type",
+     0
+    ],
+    [
+     "def",
+     16
+    ],
+    [
+     "proto_instance",
+     32
+    ],
+    [
+     "in_scene",
+     33
+    ]
+   ]
+  },
+  "x3d_route_info": {
+   "size": 64,
+   "align": 8,
+   "members": [
+    [
+     "from_node",
+     0
+    ],
+    [
+     "from_field",
+     16
+    ],
+    [
+     "to_node",
+     32
+    ],
+    [
+     "to_field",
+     48
+    ]
+   ]
+  },
   "x3d_shader_data": {
    "size": 24,
    "align": 8,

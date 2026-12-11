@@ -1,8 +1,8 @@
 ---
 title: Use x3d-cpp from C
-summary: Link a C99 program to the C adapter and extract a mesh from an in-memory scene.
+summary: Link a C99 program to the C adapter, extract a mesh from an in-memory scene, and edit and save a document.
 tags: [how-to, c-api, sdk]
-updated: 2026-12-07
+updated: 2026-12-11
 related:
   - ../reference/c-api.md
 ---
@@ -128,3 +128,29 @@ hidden or out of range, and bind with `x3d_session_bind_viewpoint`. `on_anchor` 
 the scene; load them after the tick returns. Read the camera from
 `x3d_session_camera` after each tick, and the clip and mode details from
 `x3d_session_navigation`.
+
+## Edit and save a document
+
+Edit the document before you create a session from it. Field values go in and
+out as XML attribute text:
+
+```c
+x3d_doc_node *spin = NULL, *shape = NULL, *ball = NULL;
+x3d_doc_find_def(doc, "Spin", &spin);
+x3d_doc_set_field_text(doc, spin, "translation", "0 1 0");
+x3d_doc_create_node(doc, "Shape", &shape);
+x3d_doc_create_node(doc, "Sphere", &ball);
+x3d_doc_insert(doc, shape, NULL, SIZE_MAX, ball);   /* Shape.geometry */
+x3d_doc_insert(doc, spin, "children", 0, shape);
+
+x3d_buffer xml = {0};
+x3d_doc_write(doc, X3D_ENCODING_XML, &xml);
+/* write xml.data to the file */
+x3d_buffer_free(&xml);
+```
+
+A NULL parent names the scene's root nodes. `x3d_doc_child_count` and
+`x3d_doc_child` walk the scene, and `x3d_doc_add_route` and
+`x3d_doc_remove_route` change its ROUTEs. The
+[C API reference](../reference/c-api.md#editing-a-document) lists the checks
+each call makes.

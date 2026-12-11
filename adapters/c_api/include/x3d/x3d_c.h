@@ -1056,6 +1056,84 @@ X3D_C_API x3d_status x3d_session_field_desc(const x3d_session *session, const x3
 X3D_C_API x3d_status x3d_session_find_field(const x3d_session *session, const x3d_node *node,
                                            const char *field, x3d_field_desc *out);
 
+/* ---- Editing a document ----
+ * These calls change an x3d_doc in place, the way an authoring tool does:
+ * x3d_doc_write saves the result and x3d_doc_validate checks it. Edit before
+ * x3d_session_create, which consumes the document.
+ *
+ * An x3d_doc_node is a borrowed handle owned by its document and valid until
+ * x3d_doc_free. It keeps naming its node while the node is out of the scene,
+ * so a removed node can be inserted again. A PROTO instance is one node whose
+ * type is the PROTO name and whose fields are the PROTO interface. Its body is
+ * not reachable through these calls. Setting one of its fields rebuilds the
+ * body; handles to the instance follow it. */
+typedef struct x3d_doc_node x3d_doc_node;
+
+/* A detached node of a built-in type, or an instance of a PROTO or
+ * EXTERNPROTO the scene declares. Insert it to place it in the scene. */
+X3D_C_API x3d_status x3d_doc_create_node(x3d_doc *doc, const char *type, x3d_doc_node **out);
+X3D_C_API x3d_status x3d_doc_find_def(x3d_doc *doc, const char *def_name, x3d_doc_node **out);
+
+typedef struct x3d_doc_node_info {
+  x3d_string type;        /* node type, or the PROTO name of an instance */
+  x3d_string def;         /* empty when the node has no DEF name */
+  uint8_t proto_instance;
+  uint8_t in_scene;       /* reachable from a root node */
+} x3d_doc_node_info;
+/* Strings stay valid until the next call on the document. */
+X3D_C_API x3d_status x3d_doc_node_describe(x3d_doc *doc, const x3d_doc_node *node,
+                                          x3d_doc_node_info *out);
+/* Bind a DEF name; NULL or "" removes it. A name in use elsewhere is
+ * ERR_ARGUMENT, and so is removing a name a ROUTE or a second USE needs.
+ * Renaming follows the ROUTEs that name the node. */
+X3D_C_API x3d_status x3d_doc_set_def(x3d_doc *doc, x3d_doc_node *node, const char *def_name);
+
+/* Fields: the node's reflected fields, then its author-declared fields
+ * (Script, shader); for a PROTO instance, its interface. The name stays valid
+ * until the next call on the document. */
+X3D_C_API x3d_status x3d_doc_field_count(x3d_doc *doc, const x3d_doc_node *node, size_t *out);
+X3D_C_API x3d_status x3d_doc_field_desc(x3d_doc *doc, const x3d_doc_node *node, size_t index,
+                                       x3d_field_desc *out);
+/* A value as XML attribute text (MFString quoted, enums as tokens). Node
+ * fields are ERR_TYPE: walk them with x3d_doc_child. A field with no value
+ * (inputOnly, outputOnly) is ERR_NOT_READABLE. */
+X3D_C_API x3d_status x3d_doc_get_field_text(x3d_doc *doc, const x3d_doc_node *node,
+                                           const char *field, x3d_buffer *out);
+/* Parse text for the field's type and store it. Malformed text is ERR_PARSE
+ * and leaves the field unchanged; node fields are ERR_TYPE; a field that holds
+ * no value (inputOnly, outputOnly) is ERR_NOT_WRITABLE. */
+X3D_C_API x3d_status x3d_doc_set_field_text(x3d_doc *doc, x3d_doc_node *node, const char *field,
+                                           const char *text);
+
+/* Node slots. A NULL parent names the scene's root nodes; field is then
+ * ignored. A NULL or empty field in x3d_doc_insert takes the child's
+ * containerField. index SIZE_MAX appends; an SFNode slot holds at most one
+ * node and must be empty before an insert. Inserting a node that is already
+ * in the scene shares it (DEF/USE), giving it a DEF name when it has none.
+ * Removing the last use of a node deletes the ROUTEs, IMPORTs and EXPORTs
+ * that name it and unbinds its DEF name. */
+X3D_C_API x3d_status x3d_doc_child_count(x3d_doc *doc, const x3d_doc_node *parent,
+                                        const char *field, size_t *out);
+X3D_C_API x3d_status x3d_doc_child(x3d_doc *doc, const x3d_doc_node *parent, const char *field,
+                                  size_t index, x3d_doc_node **out);
+X3D_C_API x3d_status x3d_doc_insert(x3d_doc *doc, x3d_doc_node *parent, const char *field,
+                                   size_t index, x3d_doc_node *child);
+X3D_C_API x3d_status x3d_doc_remove(x3d_doc *doc, x3d_doc_node *parent, const char *field,
+                                   size_t index);
+
+typedef struct x3d_route_info {
+  x3d_string from_node, from_field, to_node, to_field;  /* DEF names and fields */
+} x3d_route_info;
+X3D_C_API x3d_status x3d_doc_route_count(x3d_doc *doc, size_t *out);
+/* Strings stay valid until the next call on the document. */
+X3D_C_API x3d_status x3d_doc_route(x3d_doc *doc, size_t index, x3d_route_info *out);
+/* Both nodes must be in the scene. The source must be an output, the
+ * destination an input, and the field types must match (ERR_TYPE). An
+ * endpoint without a DEF name gets a generated one. */
+X3D_C_API x3d_status x3d_doc_add_route(x3d_doc *doc, x3d_doc_node *from, const char *from_field,
+                                      x3d_doc_node *to, const char *to_field);
+X3D_C_API x3d_status x3d_doc_remove_route(x3d_doc *doc, size_t index);
+
 /* ---- Render feed: §31 programmable shaders ---- */
 
 /* The program a placement draws with instead of its material: the first

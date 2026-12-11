@@ -249,6 +249,74 @@ int main() {
           "a non-finite SFVec3f component is rejected");
   }
 
+  // ---- editing: insert, remove, unroute, undefine ----
+  {
+    SceneBuilder ed;
+    auto spin = ed.add<Transform>().def("Spin");
+    auto clock = ed.add<TimeSensor>().def("Clock");
+    auto turn = ed.add<OrientationInterpolator>().def("Turn");
+    ed.route(clock, "fraction_changed", turn, "set_fraction");
+    ed.route(turn, "value_changed", spin, "rotation");
+    auto &scene = ed.document().scene;
+
+    // insert at an index, into the roots and into a node slot
+    auto first = ed.create<Shape>();
+    ed.insert(nullptr, "", 0, first.shared());
+    check(scene.rootNodes.front() == first.shared(), "insert at root index 0 goes first");
+    auto a = ed.create<Transform>(), b = ed.create<Transform>();
+    ed.insert(spin.shared(), "children", static_cast<std::size_t>(-1), a.shared());
+    ed.insert(spin.shared(), "", 0, b.shared());
+    check(spin->getChildren().size() == 2 && spin->getChildren()[0] == b.shared(),
+          "insert into children honours the index");
+    check(rejects([&] { ed.insert(a.shared(), "", 0, spin.shared()); }, "contains"),
+          "inserting an ancestor below its descendant is rejected");
+    auto app = ed.create<Appearance>();
+    ed.insert(first.shared(), "appearance", 0, app.shared());
+    check(rejects([&] { ed.insert(first.shared(), "appearance", 0, ed.create<Appearance>().shared()); },
+                  "already holds a node"),
+          "inserting into a full SFNode slot is rejected");
+
+    // remove from an SFNode and an MFNode slot
+    check(ed.remove(first.shared(), "appearance", 0) == app.shared() && !first->getAppearance(),
+          "remove empties an SFNode slot");
+    check(ed.remove(spin.shared(), "children", 0) == b.shared() && spin->getChildren().size() == 1,
+          "remove takes the indexed child");
+    check(rejects([&] { ed.remove(spin.shared(), "children", 5); }, "no node at index"),
+          "removing past the end is rejected");
+
+    // removing a routed node deletes its routes and DEF binding
+    check(rejects([&] { ed.undefine(clock.shared()); }, "ROUTE"), "undefine refuses a routed DEF");
+    std::size_t at = 0;
+    while (scene.rootNodes[at] != clock.shared()) ++at;
+    ed.remove(nullptr, "", at);
+    check(scene.routes.size() == 1 && scene.routes[0].fromNode == "Turn",
+          "removing a node deletes the ROUTEs that name it");
+    check(!scene.resolve("Clock"), "removing a node unbinds its DEF");
+    ed.insert(nullptr, "", static_cast<std::size_t>(-1), clock.shared());
+    check(scene.resolve("Clock") == clock.shared(), "inserting it again binds its DEF again");
+
+    // a node used twice keeps its DEF while one use remains
+    auto shared = ed.create<Material>().def("Paint");
+    auto app2 = ed.create<Appearance>();
+    ed.insert(first.shared(), "appearance", 0, app2.shared());
+    ed.insert(app2.shared(), "material", 0, shared.shared());
+    auto other = ed.add<Shape>();
+    auto app3 = ed.create<Appearance>();
+    ed.insert(other.shared(), "appearance", 0, app3.shared());
+    ed.insert(app3.shared(), "material", 0, shared.shared());
+    check(rejects([&] { ed.undefine(shared.shared()); }, "more than one place"),
+          "undefine refuses a node used twice");
+    ed.remove(app2.shared(), "material", 0);
+    check(scene.resolve("Paint") == shared.shared(), "a node still used elsewhere keeps its DEF");
+    ed.undefine(shared.shared());
+    check(!scene.resolve("Paint") && shared->getDEF().empty(), "undefine drops the name");
+
+    // unroute
+    ed.unroute(0);
+    check(scene.routes.empty(), "unroute deletes the ROUTE");
+    check(rejects([&] { ed.unroute(0); }, "no ROUTE"), "unroute past the end is rejected");
+  }
+
   if (failures == 0) std::cout << "authoring_builder_test: OK\n";
   else std::cout << xml;
   return failures == 0 ? 0 : 1;
