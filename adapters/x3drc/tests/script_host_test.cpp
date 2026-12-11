@@ -69,7 +69,7 @@ struct World {
   std::shared_ptr<runtime::ScriptSystem> scripts;
   std::vector<std::string> log;
 
-  explicit World(const std::string &body, std::function<void(ScriptHostOptions &)> tune = {},
+  explicit World(const std::string &body, const std::function<void(ScriptHostOptions &)> &tune = {},
                  milliseconds budget = milliseconds(2000), const std::string &baseUrl = "") {
     const std::string doc = "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
     // A scene with a base directory loads its Inlines from there.
@@ -694,7 +694,7 @@ TEST_CASE("a crashed host is restarted; past maxRestarts it stays down") {
 }
 
 namespace {
-std::unique_ptr<World> rogue(const std::string &mode, std::function<void(ScriptHostOptions &)> tune = {},
+std::unique_ptr<World> rogue(const std::string &mode, const std::function<void(ScriptHostOptions &)> &tune = {},
                              milliseconds budget = milliseconds(2000)) {
   return std::make_unique<World>(
       "<Transform DEF='Source'/><Transform DEF='Sink'/><Transform DEF='Target'/>" +
