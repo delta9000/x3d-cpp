@@ -11,13 +11,16 @@
 #include "TransformSystem.hpp"
 #include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
+#include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 
 #include <any>
 #include <functional>
 #include <memory>
 #include <string>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -43,6 +46,7 @@ public:
 
   void buildBounds(const Scene &scene, const TransformSystem &ts) {
     roots_.clear();
+    boundsKinds_.clear();
     for (const auto &root : scene.rootNodes)
       if (root) roots_.push_back(root);
     rebuild(ts);
@@ -184,9 +188,41 @@ private:
     });
   }
 
+  struct BoundsKind {
+    bool author;
+    bool geometry;
+    bool particles;
+  };
+
+  static BoundsKind classifyBounds(const X3DNode &n) {
+    const bool particles = dynamic_cast<const x3d::nodes::ParticleSystem *>(&n) != nullptr;
+    // Only generated classes guarantee the same type name and reflected
+    // fields for every instance. Extensions keep the full dispatch.
+    const auto builtin = x3d::nodes::createX3DNode(n.nodeTypeName());
+    if (!builtin || typeid(*builtin) != typeid(n))
+      return {true, true, particles};
+
+    // GeometryBounds also reads coordinate fields on nodes outside the
+    // geometry hierarchy, for example HAnimSegment.
+    const auto *controlPoint = findField(n, "controlPoint");
+    return {findField(n, "bboxSize") != nullptr,
+            dynamic_cast<const x3d::nodes::X3DGeometryNode *>(&n) ||
+                dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n) ||
+                dynamic_cast<const x3d::nodes::GaussianSplats *>(&n) ||
+                findField(n, "coord") ||
+                (controlPoint && controlPoint->type == X3DFieldType::SFNode),
+            particles};
+  }
+
+  BoundsKind boundsKind(const X3DNode &n) {
+    const auto *type = &typeid(n);
+    if (auto it = boundsKinds_.find(type); it != boundsKinds_.end())
+      return it->second;
+    return boundsKinds_.emplace(type, classifyBounds(n)).first->second;
+  }
+
   // Author bbox override iff every component of bboxSize >= 0.
   bool authorBounds(const X3DNode *n, Aabb &out) const {
-    if (!geombounds::hasField(*n, "bboxSize")) return false;
     SFVec3f sz = geombounds::getField<SFVec3f>(*n, "bboxSize", {-1,-1,-1});
     if (sz.x < 0 || sz.y < 0 || sz.z < 0) return false;
     SFVec3f c = geombounds::getField<SFVec3f>(*n, "bboxCenter", {0,0,0});
@@ -227,11 +263,13 @@ private:
       }
     }
     Aabb a;
-    if (!authorBounds(n, a)) {       // author bbox is authoritative; else compute
-      if (dynamic_cast<const x3d::nodes::ParticleSystem *>(n)) {
+    const auto kind = boundsKind(*n);
+    if (!kind.author || !authorBounds(n, a)) {
+      if (kind.particles) {
         if (particleSource_) a = particleSource_(n); // the live particles only
       } else {
-        a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_); // empty unless n is itself a geometry node
+        if (kind.geometry)
+          a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_);
         a.unionWith(childUnion);
       }
     }
@@ -253,6 +291,7 @@ private:
   std::vector<std::weak_ptr<X3DNode>> roots_;
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> children_;
   std::unordered_map<const X3DNode *, Aabb> local_;
+  std::unordered_map<const std::type_info *, BoundsKind> boundsKinds_;
   std::unordered_set<const X3DNode *> indexed_;   // subtrees already recursed (cycle/sharing guard)
   std::unordered_set<const X3DNode *> computing_; // nodes in-progress in compute() (cycle break)
   static inline const Aabb kCycleEmpty{};         // back-edge contribution on a cycle
