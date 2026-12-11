@@ -36,16 +36,20 @@
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/TransformSensor.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <iterator>
+#include <typeinfo>
 #include <unordered_map>
 
 namespace x3d::runtime {
@@ -180,14 +184,8 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
   protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
-  normalizeRuntimeUnits(scene);
   cascade_.removed_.clear();
-  // Sanitize first: sever any containment cycle (a node that is its own
-  // ancestor, e.g. from a malformed <X DEF='a' USE='a'/>) so the recursive
-  // walkers below (transform/bounds/binding/pick + later extract) traverse a
-  // DAG and cannot stack-overflow. No-op on well-formed scenes. See CycleBreaker.
-  breakContainmentCycles(scene);
-  captureSceneNodes(scene);
+  captureSceneNodes(scene, /*initialize=*/true);
   indexProtoInterfaces(scene);
   transforms_.buildIndex(scene);
   bounds_.buildBounds(scene, transforms_);
@@ -505,12 +503,6 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
 }
 
 namespace {
-// A newer Script built-in can be shadowed by a declared field. Other
-// exact reflected matches already identify the effective field.
-bool isEffectiveReflectedField(const X3DNode &node, const FieldInfo &field) {
-  return field.since <= core::X3DVersion{3, 0} || node.nodeTypeName() != "Script";
-}
-
 // True when `value` holds what the field's setter takes: its C++ storage type,
 // or token text for an enum field (the cascade checks the tokens). An empty
 // value is a re-read request.
@@ -572,7 +564,7 @@ bool acceptsHAnimJointArrayInput(const X3DExecutionContext &ctx, const Scene *sc
 // ISO/IEC 19774-2 §6.3. Field setters, observers and ROUTEs must see the
 // bounded selection, even before a playback publishes its first frameCount.
 void normalizeMotionFrame(const FieldAddress &address, std::any &value) {
-  const auto &field = address.field;
+  const std::string_view field = address.field;
   if (field != "frameIndex" && field != "startFrame" && field != "endFrame") return;
   auto *index = std::any_cast<SFInt32>(&value);
   const auto *motion = dynamic_cast<const nodes::HAnimMotion *>(address.node);
@@ -689,10 +681,10 @@ bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const
 
 // §12.4.1: all four acoustic coefficients are finite and lie in [0, 1].
 bool acceptsAcousticInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  if (field != "absorption" && field != "diffuse" && field != "refraction" && field != "specular")
+    return true;
   const auto *coefficient = std::any_cast<SFFloat>(&value);
-  if (!coefficient || (field != "absorption" && field != "diffuse" &&
-                       field != "refraction" && field != "specular") ||
-      !dynamic_cast<const nodes::AcousticProperties *>(&node))
+  if (!coefficient || !dynamic_cast<const nodes::AcousticProperties *>(&node))
     return true;
   return *coefficient >= 0.0f && *coefficient <= 1.0f;
 }
@@ -706,14 +698,16 @@ bool acceptsSoundInput(const X3DNode &node, std::string_view field, const std::a
     const auto *source = std::any_cast<SFNode>(&value);
     return !source || !*source || isClassicSoundSource(**source);
   }
+  if (field != "tailTime") return true;
   const auto *tail = std::any_cast<SFTime>(&value);
-  return field != "tailTime" || !tail || *tail == 0 || !fixedZeroTailProcessor(node);
+  return !tail || *tail == 0 || !fixedZeroTailProcessor(node);
 }
 
 // §12.4.4: values above 5 can name host-supported optional line styles.
 bool acceptsLineInput(const X3DNode &node, std::string_view field, const std::any &value) {
+  if (field != "linetype") return true;
   const auto *style = std::any_cast<SFInt32>(&value);
-  return field != "linetype" || !style || *style >= 1 ||
+  return !style || *style >= 1 ||
          !dynamic_cast<const nodes::LineProperties *>(&node);
 }
 
@@ -721,7 +715,9 @@ bool acceptsLineInput(const X3DNode &node, std::string_view field, const std::an
 // authored values for diagnostics. Live inputs must stay within these ranges.
 bool acceptsTextInput(const X3DNode &node, std::string_view field, const std::any &value) {
   const auto nonnegative = [](float number) { return std::isfinite(number) && number >= 0; };
-  if (const auto *number = std::any_cast<SFFloat>(&value)) {
+  if (field == "size" || field == "pointSize" || field == "spacing" || field == "maxExtent") {
+    const auto *number = std::any_cast<SFFloat>(&value);
+    if (!number) return true;
     if ((field == "size" && dynamic_cast<const nodes::FontStyle *>(&node)) ||
         (field == "pointSize" && dynamic_cast<const nodes::ScreenFontStyle *>(&node)))
       return std::isfinite(*number) && *number > 0;
@@ -737,6 +733,28 @@ bool acceptsTextInput(const X3DNode &node, std::string_view field, const std::an
     if (const auto *font = std::any_cast<SFNode>(&value))
       return !*font || dynamic_cast<const nodes::X3DFontStyleNode *>(font->get());
   return true;
+}
+
+// Only node-valued inputs can introduce containment edges or change a
+// projector, appearance or sensor reference.
+bool carriesNodes(const std::any &value) {
+  const auto &type = value.type();
+  return type == typeid(SFNode) || type == typeid(MFNode);
+}
+
+bool acceptsFieldValue(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node,
+                       std::string_view field, const std::any &value, bool nodeValue) {
+  if (nodeValue && (!acceptsAppearanceInput(node, field, value) ||
+                    !acceptsProjectorTextureInput(node, field, value) ||
+                    !acceptsTransformSensorInput(node, field, value))) return false;
+  return acceptsTextInput(node, field, value) &&
+         acceptsHAnimJointArrayInput(ctx, scene, node, field, value) &&
+         acceptsHAnimMotionInput(ctx, scene, node, field, value) &&
+         acceptsHAnimHumanoidValue(ctx, scene, node, field, value) &&
+         acceptsHAnimGeometryInput(ctx, scene, node, field, value) &&
+         acceptsAcousticInput(node, field, value) &&
+         acceptsSoundInput(node, field, value) &&
+         acceptsLineInput(node, field, value);
 }
 
 bool isStaticGroupField(const X3DNode *node, std::string_view field) {
@@ -945,6 +963,19 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   return result;
 }
 
+void X3DExecutionContext::postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction) {
+  if (typeid(*node) != typeid(nodes::TimeSensor)) {
+    postPhysicalEvent(node, "time", time);
+    postPhysicalEvent(node, "fraction_changed", fraction);
+    return;
+  }
+  if (removedNode(node) || isStaticDescendant(node)) return;
+  // The built-in clock supplies both scalars with their declared types.
+  // Queue ordinary seeds so each still passes the delivery-time input filters.
+  cascade_.pending_.emplace_back(cascade_.endpoints_.intern(node, "time"), time, EventCascade::Origin::Seed);
+  cascade_.pending_.emplace_back(cascade_.endpoints_.intern(node, "fraction_changed"), fraction, EventCascade::Origin::Seed);
+}
+
 FieldWriteResult X3DExecutionContext::postPhysicalEvent(
     X3DNode *node, const std::string &field, std::any value) {
   if (!node) return FieldWriteResult::NullNode;
@@ -967,18 +998,8 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
   if (!info) return FieldWriteResult::UnknownField;
   if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
   const auto *physical = info->isNode() ? (reflected ? reflected : findField(*node, canonical)) : nullptr;
-  if (!acceptsTextInput(*node, canonical, value) ||
-      !acceptsAppearanceInput(*node, canonical, value) ||
-      !acceptsProjectorTextureInput(*node, canonical, value) ||
-      !acceptsTransformSensorInput(*node, canonical, value) ||
-      !acceptsHAnimJointArrayInput(*this, scene_, *node, canonical, value) ||
-      !acceptsHAnimMotionInput(*this, scene_, *node, canonical, value) ||
-      !acceptsHAnimHumanoidValue(*this, scene_, *node, canonical, value) ||
-      !acceptsHAnimGeometryInput(*this, scene_, *node, canonical, value) ||
-      (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)) ||
-      !acceptsAcousticInput(*node, canonical, value) ||
-      !acceptsSoundInput(*node, canonical, value) ||
-      !acceptsLineInput(*node, canonical, value))
+  if (!acceptsFieldValue(*this, scene_, *node, canonical, value, carriesNodes(value)) ||
+      (physical && !acceptsHAnimInput(*this, scene_, *node, *physical, value)))
     return FieldWriteResult::Filtered;
   return cascade_.postEvent(node, field, std::move(value))
       ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
@@ -1224,25 +1245,10 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   // Continuous changes must be current when a discrete input is handled
   // (§8.2.3). Drain the clock samples and their ROUTEs before either the
   // pending inputs or the later sensor passes can deliver discrete events.
-  const auto sampleClocks = [&] {
+  cascade_.sampleBeforePending([&] {
     for (const auto &system : systems_) system->sampleContinuous(now, *this);
     cascade_.process(/*freshTimestamp=*/false);
-  };
-  if (cascade_.pending_.empty()) {
-    sampleClocks();
-  } else {
-    auto initialInputs = std::exchange(cascade_.pending_, {});
-    try {
-      sampleClocks();
-    } catch (...) {
-      cascade_.pending_.insert(cascade_.pending_.end(),
-                              std::make_move_iterator(initialInputs.begin()),
-                              std::make_move_iterator(initialInputs.end()));
-      throw;
-    }
-    cascade_.pending_.swap(initialInputs);
-    cascade_.process(/*freshTimestamp=*/false);
-  }
+  });
   if (placedStaticChildren) rebuildStaticMembership(sceneNodes_);
   flushDetachedNodes();
 
@@ -1440,37 +1446,35 @@ auto X3DExecutionContext::addNodeDetachListener(NodeDetachListener fn) -> Listen
   return id;
 }
 
+namespace {
+FieldWriteEffects prepareField(const X3DNode &, const FieldInfo &);
+}
+
 void X3DExecutionContext::installFieldWriteObserver() {
+  cascade_.prepareField_ = prepareField;
   cascade_.normalizeInput_ = normalizeMotionFrame;
-  cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value) {
-    onFieldWritten(a, std::move(retained), value);
+  cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value,
+                              const FieldWriteEffects *effects) {
+    onFieldWritten(a, std::move(retained), value, effects);
   };
   // A node is never its own ancestor (§4.3.2): a node-field write that would
   // make it one (a Script adding a Group's ancestor to its children) is
   // refused, as the load-time CycleBreaker severs such an edge.
-  cascade_.addInputFilter([this](const FieldAddress &a, const std::any &value) {
+  cascade_.fieldFilter_ = [this](const FieldAddress &a, const std::any &value, const FieldWriteEffects *effects) {
     if (!a.node) return true;
     if (retiringBindingSources_.contains(a.node))
       return a.field == "isBound" || a.field == "bindTime";
+    const bool nodeValue = carriesNodes(value);
+    if (effects && effects->animationValue && !nodeValue) return true;
     if (isStaticGroupField(a.node, a.field)) return false;
-    if (!acceptsTextInput(*a.node, a.field, value) ||
-        !acceptsAppearanceInput(*a.node, a.field, value) ||
-        !acceptsProjectorTextureInput(*a.node, a.field, value) ||
-        !acceptsTransformSensorInput(*a.node, a.field, value) ||
-        !acceptsHAnimJointArrayInput(*this, scene_, *a.node, a.field, value) ||
-        !acceptsHAnimMotionInput(*this, scene_, *a.node, a.field, value) ||
-        !acceptsHAnimHumanoidValue(*this, scene_, *a.node, a.field, value) ||
-        !acceptsHAnimGeometryInput(*this, scene_, *a.node, a.field, value) ||
-        !acceptsAcousticInput(*a.node, a.field, value) ||
-        !acceptsSoundInput(*a.node, a.field, value) ||
-        !acceptsLineInput(*a.node, a.field, value)) return false;
-    if (value.type() != typeid(SFNode) && value.type() != typeid(MFNode)) return true;
+    if (!acceptsFieldValue(*this, scene_, *a.node, a.field, value, nodeValue)) return false;
+    if (!nodeValue) return true;
     if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
     // The field must be a containment field of the node itself.
     const FieldInfo *f = findField(*a.node, a.field);
     if (!f || !f->isNode() || reportsOnly(*f)) return true;
     return acceptsHAnimInput(*this, scene_, *a.node, *f, value) && !wouldContain(*a.node, value);
-  });
+  };
 }
 
 bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
@@ -2153,16 +2157,58 @@ void X3DExecutionContext::rebuildStaticMembership(const std::unordered_set<const
   for (const auto *node : nodes) freezeStaticChildren(node, cascade_.frozen_);
 }
 
-void X3DExecutionContext::captureSceneNodes(const Scene &scene) {
+// Capture a DAG with implicit (identity) units. A visited node without a completed
+// reference is an ancestor on the current path. On a back-edge or depth limit,
+// let the iterative cycle breaker repair the graph before indexing it.
+bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &node, std::size_t depth) {
+  if (!node) return true;
+  if (depth >= kMaxNestingDepth) return false;
+  if (!sceneNodes_.insert(node.get()).second) return nodeRefs_.contains(node.get());
+  // The values are already in runtime units. Preserve the per-field marks
+  // even for identity conversions, so a subsequent build cannot rescale them.
+  for (const auto &field : node->fields()) {
+    if (!field.isNode() && field.get && field.set &&
+        scene.authoredScalarFields.contains(node, field.x3dName))
+      scene.normalizedUnitFields.record(node, field.x3dName);
+  }
+  bool acyclic = true;
+  forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
+    if (acyclic) acyclic = captureUnitlessSubtree(scene, child, depth + 1);
+  });
+  if (acyclic) nodeRefs_.emplace(node.get(), node);
+  return acyclic;
+}
+
+void X3DExecutionContext::captureSceneNodes(Scene &scene, bool initialize) {
+  bool captured = false;
+  if (initialize) {
+    // Inline and PROTO sources can use different units. Dynamic fields can
+    // contain live nodes outside the edges inspected by the cycle breaker.
+    if (sceneNodes_.empty() && nodeRefs_.empty() && scene.sourceUnits.empty() &&
+        scene.unitFieldSources.empty() && scene.expandedInlineScenes.empty() &&
+        authorFields_->entryCount() == 0) {
+      const auto capture = [&](const SFNode &root) { return captureUnitlessSubtree(scene, root, 0); };
+      captured = std::all_of(scene.rootNodes.begin(), scene.rootNodes.end(), capture) &&
+                 std::all_of(scene.protoPeerNodes.begin(), scene.protoPeerNodes.end(), capture);
+    }
+    if (!captured) {
+      normalizeRuntimeUnits(scene);
+      breakContainmentCycles(scene);
+    }
+  }
   sceneGraphBuilt_ = true;
   sceneRoots_.clear();
+  sceneRoots_.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
   for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
   for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
-  sceneNodes_.clear();
-  nodeRefs_.clear();
-  for (const auto &root : sceneRoots_)
-    if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  if (!captured) {
+    sceneNodes_.clear();
+    nodeRefs_.clear();
+    for (const auto &root : sceneRoots_)
+      if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  }
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  if (attachedOwners_.empty()) attachedOwners_.reserve(nodeRefs_.size());
   for (const auto &[node, ref] : nodeRefs_)
     if (auto owner = ref.lock()) attachedOwners_.try_emplace(node, std::move(owner));
   indexStaticInstancePeers(scene);
@@ -2263,28 +2309,32 @@ void X3DExecutionContext::flushDetachedNodes() {
   retainedNodeValues_.clear();
 }
 
-void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value) {
+void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
+                                         const FieldWriteEffects *effects) {
   // The nodes the write replaced: when all are still children of the node,
   // the write only added nodes (see classifyDirty).
   std::vector<const X3DNode *> replaced;
   bool known = false;
-  if (const auto *one = std::any_cast<SFNode>(&retained)) {
-    known = true;
-    if (*one) replaced.push_back(one->get());
-  } else if (const auto *list = std::any_cast<MFNode>(&retained)) {
-    known = true;
-    for (const auto &n : *list)
-      if (n) replaced.push_back(n.get());
+  if (retained.has_value()) {
+    if (const auto *one = std::any_cast<SFNode>(&retained)) {
+      known = true;
+      if (*one) replaced.push_back(one->get());
+    } else if (const auto *list = std::any_cast<MFNode>(&retained)) {
+      known = true;
+      for (const auto &n : *list)
+        if (n) replaced.push_back(n.get());
+    }
+    // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
+    if (ticking_ || cascade_.processDepth_ != 0)
+      retainedNodeValues_.push_back(std::move(retained));
   }
-  // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
-  if (retained.has_value() && (ticking_ || cascade_.processDepth_ != 0))
-    retainedNodeValues_.push_back(std::move(retained));
-  const auto kind = nodeKind(a.node);
-  classifyDirty(a, kind, known ? &replaced : nullptr);
-  if (vpWorldValid_ && (kind & kKindTransform) &&
-      std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
-    vpWorldValid_ = false;
-  if (kind & kKindPickMeshSource) pick_.invalidateMeshes();
+  classifyDirty(a, known ? &replaced : nullptr, effects);
+  if (fieldWriteListeners_->empty() && nodeFieldWriteListeners_->empty() &&
+      fieldObservers_->empty() && protoOutputsBySource_.empty()) return;
+  notifyFieldListeners(a, value);
+}
+
+void X3DExecutionContext::notifyFieldListeners(const FieldAddress &a, const std::any &value) {
   // Snapshots: a listener may add or remove listeners while it runs. The
   // write is offered to the set registered before it, less any removed
   // since (checked only once a removal has happened during this dispatch).
@@ -2384,17 +2434,13 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
   return true;
 }
 
-void X3DExecutionContext::classifyDirty(const FieldAddress &a, std::uint32_t kind,
-                                        const std::vector<const X3DNode *> *replaced) {
-  if (!a.node) return;
-  const std::string_view field = a.field;
+namespace {
+FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, bool isNodeField) {
   // X3D 4.1 load reports describe the loaded image without changing what is drawn.
   if ((kind & kKindTextureLoad) &&
       (field == "width" || field == "height" || field == "depth" ||
-       field == "colorDepth" || field == "hasSound")) return;
-  // An unattached node can be edited immediately without its lifetime
-  // extending to the next scene tick.
-  if (!ticking_ && sceneGraphBuilt_ && !sceneNodes_.count(a.node)) return;
+       field == "colorDepth" || field == "hasSound"))
+    return {DirtyNone, false, false, bool(kind & kKindTransform), bool(kind & kKindPickMeshSource)};
   static constexpr std::string_view kTRS[] = {
       "translation", "rotation", "scale", "center", "scaleOrientation"};
   static constexpr std::string_view kChildren[] = {"children", "addChildren", "removeChildren"};
@@ -2406,18 +2452,9 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a, std::uint32_t kin
   // Every node-valued field participates in the scene indexes, not just
   // grouping children. Shape.geometry and geometry.coord replacements can
   // release their old node immediately and must refresh both indexes.
-  const auto *reflected = findField(*a.node, field);
-  bool isNodeField;
-  if (reflected && isEffectiveReflectedField(*a.node, *reflected)) {
-    isNodeField = reflected->isNode();
-  } else {
-    const auto effective = findEffectiveField(*a.node, *authorFields_, field);
-    isNodeField = effective && effective->isNode();
-  }
   if (isNodeField) {
     flags |= DirtyChildren;
     nodeReferencesChanged = true;
-    markSceneTopologyChanged();
   }
   // Switch selection changes preserve node references and the transform
   // index. A PROTO/Script field that happens to be named whichChoice is an
@@ -2449,9 +2486,81 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a, std::uint32_t kin
   for (std::string_view f : kBounds)
     if (field == f) { flags |= DirtyBounds; break; }
   if (flags & DirtyChildren) flags |= DirtyBounds;
-  dirty_.markDirty(a.node, flags);
-  if (!ticking_) pendingDirty_.markDirty(a.node, flags);
-  if (!nodeReferencesChanged) return;
+  return {flags, isNodeField, nodeReferencesChanged, isTransformNode, bool(kind & kKindPickMeshSource)};
+}
+
+FieldWriteEffects prepareField(const X3DNode &node, const FieldInfo &info) {
+  const auto kind = nodeKind(&node);
+  auto effects = dirtyEffect(info.x3dName, kind, info.isNode());
+  // These native animation channels have a value setter, no paired
+  // initializeOnly field, and no domain-specific input constraint.
+  if (info.set && !info.isNode() && !info.isEnum()) {
+    const auto &name = info.x3dName;
+    effects.animationValue =
+        ((kind & kKindTimeSensor) && info.access == AccessType::OutputOnly) ||
+        ((kind & kKindInterpolator) && (name == "set_fraction" || name == "value_changed")) ||
+        (typeid(node) == typeid(nodes::Transform) && effects.flags == DirtyLocalTransform);
+  }
+  return effects;
+}
+
+FieldWriteEffects fieldDirtyEffect(const FieldAddress &a, const DynamicFieldStore &authorFields) {
+  const auto *type = &typeid(*a.node);
+  // A few fields recur across thousands of instances. Check the type and
+  // full name on a hit so collisions only cost another reflection lookup.
+  struct RecentField {
+    const std::type_info *type = nullptr;
+    std::string_view name;
+    FieldWriteEffects effect;
+  };
+  thread_local std::array<RecentField, 64> recent{};
+  auto &hint = recent[((reinterpret_cast<std::uintptr_t>(type) >> 3) + a.field.size()) % recent.size()];
+  if (hint.type == type && hint.name == a.field) return hint.effect;
+  const auto kind = nodeKind(a.node);
+  const auto *info = findField(*a.node, a.field);
+  if (info && isEffectiveReflectedField(*a.node, *info)) {
+    const auto effect = dirtyEffect(a.field, kind, info->isNode());
+    // Only the factory's concrete types have an immutable table. The hint
+    // borrows its canonical name and never holds a node or an authored field.
+    if (isGeneratedType(*a.node)) hint = {type, info->x3dName, effect};
+    return effect;
+  }
+  const auto effective = findEffectiveField(*a.node, authorFields, a.field);
+  return dirtyEffect(a.field, kind, effective && effective->isNode());
+}
+} // namespace
+
+void X3DExecutionContext::classifyDirty(const FieldAddress &a,
+                                        const std::vector<const X3DNode *> *replaced,
+                                        const FieldWriteEffects *prepared) {
+  if (!a.node) return;
+  // An unattached node can be edited immediately without its lifetime
+  // extending to the next scene tick.
+  const bool track = ticking_ || !sceneGraphBuilt_ || sceneNodes_.contains(a.node);
+  FieldWriteEffects effect;
+  if (prepared) {
+    effect = *prepared;
+  } else if (track) {
+    effect = fieldDirtyEffect(a, *authorFields_);
+  } else {
+    const auto kind = nodeKind(a.node);
+    effect.transform = kind & kKindTransform;
+    effect.pickMesh = kind & kKindPickMeshSource;
+  }
+  if (track && effect.flags != DirtyNone) {
+    if (effect.nodeField) markSceneTopologyChanged();
+    dirty_.markDirty(a.node, effect.flags);
+    if (!ticking_) pendingDirty_.markDirty(a.node, effect.flags);
+    if (effect.referencesChanged) updateChildReferences(a, replaced);
+  }
+  if (vpWorldValid_ && effect.transform &&
+      std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
+    vpWorldValid_ = false;
+  if (effect.pickMesh) pick_.invalidateMeshes();
+}
+
+void X3DExecutionContext::updateChildReferences(const FieldAddress &a,
+                                                const std::vector<const X3DNode *> *replaced) {
   // A write to a node outside the scene cannot change what the scene reaches,
   // and one that only adds nodes needs only the new subtrees: a Script that
   // builds thousands of nodes in one callback stays linear (issue 348).

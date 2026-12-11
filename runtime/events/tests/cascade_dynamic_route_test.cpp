@@ -246,5 +246,53 @@ TEST_CASE("removing nodes preserves ROUTEs from other nodes and fields") {
   CHECK(sink.getTranslation() == SFVec3f{4, 5, 6});
 }
 
+TEST_CASE("queued aliases still route in order after a sparse timestamp") {
+  EventGraph graph;
+  EventCascade cascade(graph);
+  Transform sources[12];
+  Transform destination;
+  graph.addRoute({&sources[9], "translation"}, {&destination, "set_translation"});
+  for (auto &node : sources) cascade.postEvent(&node, "translation", SFVec3f{});
+  cascade.process();
+
+  cascade.postEvent(&sources[0], "translation", SFVec3f{});
+  cascade.process();
+  std::vector<X3DNode *> writes;
+  cascade.setFieldObserver([&](const FieldAddress &address) { writes.push_back(address.node); });
+  cascade.postEvent(&sources[9], "set_translation", SFVec3f{9, 0, 0});
+  cascade.postEvent(&sources[1], "translation", SFVec3f{1, 0, 0});
+  CHECK(cascade.process() == 3);
+  CHECK(writes == std::vector<X3DNode *>{&sources[9], &sources[1], &destination});
+  CHECK(destination.getTranslation() == SFVec3f{9, 0, 0});
+}
+
+TEST_CASE("rebinding a repeated inputOnly source preserves fired edges") {
+  ScalarInterpolator source, original, added;
+  const FieldAddress input{&source, "set_fraction"};
+  EventGraph graph;
+  graph.addRoute(input, {&original, "set_fraction"});
+  EventCascade cascade(graph);
+  std::vector<float> first, second;
+  original.setOnSet_fractionHandler([&](float value) { first.push_back(value); });
+  added.setOnSet_fractionHandler([&](float value) { second.push_back(value); });
+
+  cascade.postEvent(&source, "set_fraction", .25f);
+  cascade.process();
+  EventGraph replacement;
+  replacement.addRoute(input, {&original, "set_fraction"});
+  replacement.addRoute(input, {&added, "set_fraction"});
+  graph = replacement;
+  cascade.postEvent(&source, "set_fraction", .5f);
+  cascade.process(false);
+  CHECK(first == std::vector<float>{.25f});
+  CHECK(second == std::vector<float>{.5f});
+
+  graph.clear();
+  cascade.postEvent(&source, "set_fraction", .75f);
+  CHECK(cascade.process() == 1);
+  CHECK(first.size() == 1);
+  CHECK(second.size() == 1);
+}
+
 } // namespace
 

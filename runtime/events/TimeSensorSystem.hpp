@@ -63,8 +63,7 @@ protected:
   void emitCycleOutputs(x3d::nodes::X3DTimeDependentNode *node, double frac, double now,
                         double elapsed, X3DExecutionContext &ctx) override {
     (void)elapsed; // elapsedTime is emitted by the base.
-    emit<SFTime>(ctx, node, "time", static_cast<SFTime>(now));
-    emit<SFFloat>(ctx, node, "fraction_changed", static_cast<SFFloat>(frac));
+    ctx.postTimeSensorOutputs(node, now, static_cast<SFFloat>(frac));
   }
 
   void emitCycleTime(x3d::nodes::X3DTimeDependentNode *node, double cycleStart,

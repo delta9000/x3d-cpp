@@ -10,12 +10,15 @@
 #include "Mat4.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
 #include <algorithm>
 #include <any>
 #include <atomic>
+#include <cfenv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -86,21 +89,13 @@ public:
         if (const Mat4 *cached = cachedLocal(a)) return *cached;
       return localMatrix(a, geoProjection());
     };
-    const X3DNode *root = nullptr;
-    if (isTransform(n)) {
-      if (!parent_.contains(n)) return Mat4::identity();
-      root = n;
-    } else {
-      auto it = nearestTransform_.find(n);
-      if (it == nearestTransform_.end()) return Mat4::identity();
-      root = it->second;
-    }
-    // Accumulate live local matrices through the indexed Transform ancestors.
-    Mat4 m = local(root);
-    for (const X3DNode *a = parentOf(root); a; a = parentOf(a)) {
-      if (!isTransform(a)) break; // parent_ only stores Transform parents
-      m = local(a) * m;
-    }
+    // Only non-Transform nodes have a nearestTransform_ entry. Every
+    // indexed Transform has a parent_ entry, including roots with no parent.
+    if (auto it = nearestTransform_.find(n); it != nearestTransform_.end()) n = it->second;
+    auto parent = parent_.find(n);
+    if (parent == parent_.end()) return Mat4::identity();
+    Mat4 m = local(n);
+    for (const X3DNode *a = parent->second; a; a = parentOf(a)) m = local(a) * m;
     return m;
   }
 
@@ -203,6 +198,23 @@ public:
   // reflection. Public so BoundsSystem/PickSystem/LightSystem can reuse it.
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection) {
     localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
+    if (n && typeid(*n) == typeid(x3d::nodes::Transform)) {
+      const auto &transform = x3d::core::nodeCast<const x3d::nodes::Transform>(*n);
+      const auto &t = transform.getTranslation();
+      const auto &r = transform.getRotation();
+      const auto &s = transform.getScale();
+      const auto &c = transform.getCenter();
+      const auto &sr = transform.getScaleOrientation();
+      // With the default center, scale and scale orientation, only T * R
+      // contributes. Non-finite operands and directed rounding can make
+      // even identity products observable (NaNs and signed zeros).
+      if (c == SFVec3f{} && s == SFVec3f{1, 1, 1} && sr == SFRotation{0, 0, 1, 0} &&
+          std::isfinite(t.x) && std::isfinite(t.y) && std::isfinite(t.z) &&
+          std::isfinite(r.x) && std::isfinite(r.y) && std::isfinite(r.z) && std::isfinite(r.angle) &&
+          std::fegetround() == FE_TONEAREST)
+        return Mat4::translation(t) * Mat4::rotation(r);
+      return transformMatrix(t, r, s, c, sr);
+    }
     const std::uint32_t kind = nodeKind(n);
     if (kind & kKindGeoLocation) {
       Mat4 frame;

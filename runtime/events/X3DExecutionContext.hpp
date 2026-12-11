@@ -1036,6 +1036,9 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
+  friend class TimeSensorSystem;
+  void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
+
   friend class NavigationSystem;
   friend class ViewpointBindSystem;
   X3DNode *navigationViewpoint();
@@ -1059,7 +1062,8 @@ private:
 
   void attachNode(X3DNode *node);
 
-  void captureSceneNodes(const Scene &scene);
+  bool captureUnitlessSubtree(Scene &scene, const SFNode &node, std::size_t depth);
+  void captureSceneNodes(Scene &scene, bool initialize = false);
   void indexStaticInstancePeers(const Scene &scene);
   ProtoPeersByPrimary orderedProtoPeers() const;
   void freezeStaticChildren(const X3DNode *node, std::unordered_set<const X3DNode *> &frozen) const;
@@ -1081,13 +1085,16 @@ private:
   /// Map a delivered field to dirty flags on its node.
   // A field was written (cascade delivery or writeField): feed dirty tracking,
   // then the Systems that react to inputOutput writes.
-  void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value);
+  void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
+                      const FieldWriteEffects *effects = nullptr);
+  void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
 
   // `replaced`: the node values the write replaced, when known.
-  void classifyDirty(const FieldAddress &a, std::uint32_t kind,
-                     const std::vector<const X3DNode *> *replaced);
+  void classifyDirty(const FieldAddress &a, const std::vector<const X3DNode *> *replaced,
+                     const FieldWriteEffects *prepared);
+  void updateChildReferences(const FieldAddress &a, const std::vector<const X3DNode *> *replaced);
   // A write to scene node `node` kept every node it replaced among its
   // children: add and attach the new subtrees and return true. Otherwise
   // change nothing and return false.
