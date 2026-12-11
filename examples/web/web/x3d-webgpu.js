@@ -10,8 +10,19 @@ const LIGHT_BYTES = 80;
 const MAX_PROJECTORS = 4;             // §42 texture projectors per frame
 const PROJ_BYTES = 256;
 const LIGHTS_OFF = 160, PROJ_OFF = LIGHTS_OFF + (MAX_LIGHTS + 1) * LIGHT_BYTES;
-const FRAME_BYTES = PROJ_OFF + MAX_PROJECTORS * PROJ_BYTES;
+const EYE_TO_WORLD_OFF = PROJ_OFF + MAX_PROJECTORS * PROJ_BYTES;
+const FRAME_BYTES = EYE_TO_WORLD_OFF + 48;
 const ITEM_BYTES = 512;
+const ENV_BYTES = 240;                // EnvironmentLight: frame, colours, specular region, nine SH coefficients
+const SH_BYTES = 9 * 16;
+const SH_BASIS = /* wgsl */`
+fn shBasis(d : vec3f) -> array<f32, 9> {
+  return array<f32, 9>(0.282095, 0.488603*d.y, 0.488603*d.z, 0.488603*d.x,
+    1.092548*d.x*d.y, 1.092548*d.y*d.z, 0.315392*(3.0*d.z*d.z - 1.0),
+    1.092548*d.x*d.z, 0.546274*(d.x*d.x - d.y*d.y));
+}
+`;
+
 const SLOTS = 10;                     // texture slots per placement (see WGSL)
 const TEX_BYTES = 352, TEXS_BYTES = SLOTS * TEX_BYTES + 16;
 const SHARED = new WeakMap();         // device -> shader module, layouts, pipelines
@@ -44,6 +55,7 @@ struct Frame {
   viewport : vec2f, origin : vec2f,          // viewport size and lower-left corner in pixels
   lights : array<Light, ${MAX_LIGHTS + 1}>,
   projectors : array<Projector, ${MAX_PROJECTORS}>,
+  eyeToWorld : mat3x3f,
 };
 struct Material {
   diffuse : vec4f,                    // rgb, a = 1 - transparency
@@ -64,11 +76,22 @@ struct Item {
   filled : u32, hatched : u32, hasBack : u32, framebufferHeight : i32,
   pointAttenuation : vec3f, lineWidth : f32,
   pointScale : f32, pointMin : f32, pointMax : f32, pointSprite : u32,
-  primitiveBlend : u32,
+  primitiveBlend : u32, envStart : u32, envCount : u32,
 };
 @group(0) @binding(0) var<uniform> F : Frame;
 @group(0) @binding(1) var projectorAtlas : texture_2d<f32>;
 @group(0) @binding(2) var glyphAtlas : texture_2d<f32>;
+struct EnvironmentLight {
+  environmentToWorld : mat3x3f,
+  direct : vec3f, diffuseWorld : u32,
+  ambient : vec3f, specularFlags : u32, // bit 0: world axes, bit 1: nearest filter
+  cube : vec4u,                        // atlas row, first layer, width (zero: absent), height
+  sh : array<vec4f, 9>,
+};
+@group(0) @binding(3) var<storage, read> environment : array<EnvironmentLight>;
+@group(0) @binding(4) var<storage, read> envIndices : array<u32>;
+@group(0) @binding(5) var specularAtlas : texture_2d_array<f32>;
+override environmentLighting : bool = false;
 // Text glyph coverage (SceneRender glyph path): the atlas bilinear and clamped to its edge.
 fn glyphCoverage(uv : vec2f) -> f32 {
   let n = vec2i(textureDimensions(glyphAtlas));
@@ -195,8 +218,7 @@ fn faceTexel(slot : u32, f : vec4f, x : i32, y : i32) -> vec4f {
   let w = i32(f.y); let h = i32(f.z);
   return fetch(slot, vec2i(clamp(x, 0, w - 1), clamp(y, 0, h - 1) + i32(f.x)), 0u, u32(f.w) - 1u);
 }
-fn sampleCube(slot : u32, dir : vec3f) -> vec4f {
-  if (T.t[slot].bound == 0u || all(dir == vec3f(0.0))) { return vec4f(1.0); }
+fn cubeFaceUv(dir : vec3f) -> vec3f {
   let a = abs(dir);
   var face = 0u; var uv : vec2f;                 // Texture.hpp cubeFaceUv
   if (a.z >= a.x && a.z >= a.y) {
@@ -209,8 +231,13 @@ fn sampleCube(slot : u32, dir : vec3f) -> vec4f {
     let u = dir.x / a.y; let v = -dir.z / a.y;
     if (dir.y > 0.0) { face = 4u; uv = vec2f(u, -v); } else { face = 5u; uv = vec2f(u, v); }
   }
-  uv = uv * 0.5 + vec2f(0.5);
-  let f = T.t[slot].faces[face];
+  return vec3f(uv * 0.5 + vec2f(0.5), f32(face));
+}
+fn sampleCube(slot : u32, dir : vec3f) -> vec4f {
+  if (T.t[slot].bound == 0u || all(dir == vec3f(0.0))) { return vec4f(1.0); }
+  let lookup = cubeFaceUv(dir);
+  let uv = lookup.xy;
+  let f = T.t[slot].faces[u32(lookup.z)];
   if (f.w == 0.0) { return vec4f(1.0); }
   let n = vec2f(f.y, f.z); let half = vec2f(0.5) / n;
   let p = clamp(uv, half, vec2f(1.0) - half) * n - vec2f(0.5);
@@ -385,6 +412,11 @@ struct VOut {
   @location(9) tc3 : vec3f,           // authored TextureCoordinate3D/4D
 };
 
+fn eyeNormal(n : vec3f) -> vec3f {
+  let world = (I.normalModel * vec4f(n, 0.0)).xyz;
+  if (environmentLighting) { return transpose(F.eyeToWorld) * world; }
+  return (F.view * vec4f(world, 0.0)).xyz;
+}
 @vertex fn vs(@location(0) p : vec3f, @location(1) n : vec3f, @location(2) c : vec4f,
               @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
               @location(6) tc3 : vec3f) -> VOut {
@@ -396,7 +428,7 @@ struct VOut {
   o.fogDepth = fd;
   o.clip = F.proj * eye;
   o.posEye = eye.xyz;
-  o.normalEye = (F.view * vec4f((I.normalModel * vec4f(n, 0.0)).xyz, 0.0)).xyz;
+  o.normalEye = eyeNormal(n);
   o.color = c;
   return o;
 }
@@ -451,6 +483,57 @@ fn linearToSRGB(c : vec3f) -> vec3f {
   return select(hi, c * 12.92, c < vec3f(0.0031308));
 }
 
+${SH_BASIS}
+fn irradiance(i : u32, direction : vec3f) -> vec3f {
+  let basis = shBasis(normalize(direction));
+  var e = vec3f(0.0);
+  for (var k = 0u; k < 9u; k++) { e += environment[i].sh[k].xyz * basis[k]; }
+  return max(e, vec3f(0.0));
+}
+fn envTexel(p : vec2i, layer : i32, physical : bool) -> vec3f {
+  let c = textureLoad(specularAtlas, p, layer, 0);
+  return select(c.xyz, decode(c).xyz, physical);
+}
+fn envSpecular(region : vec4u, direction : vec3f, nearest : bool, physical : bool) -> vec3f {
+  if (all(direction == vec3f(0.0))) { return vec3f(1.0); }
+  let lookup = cubeFaceUv(direction);
+  let size = vec2i(region.zw);
+  let p = clamp(lookup.xy * vec2f(size) - 0.5, vec2f(0.0), vec2f(size - 1));
+  let offset = vec2i(0, i32(region.x));
+  let layer = i32(region.y) + i32(lookup.z);
+  if (nearest) { return envTexel(vec2i(floor(p + 0.5)) + offset, layer, physical); }
+  let lo = vec2i(floor(p)) + offset;
+  let hi = min(vec2i(floor(p)) + 1, size - 1) + offset;
+  let t = fract(p);
+  return mix(mix(envTexel(lo, layer, physical), envTexel(vec2i(hi.x, lo.y), layer, physical), t.x),
+             mix(envTexel(vec2i(lo.x, hi.y), layer, physical), envTexel(hi, layer, physical), t.x), t.y);
+}
+fn envBRDF(F0 : vec3f, roughness : f32, NdV : f32) -> vec3f {
+  let r = vec4f(-1.0, -0.0275, -0.572, 0.022) * roughness + vec4f(1.0, 0.0425, 1.04, -0.04);
+  let a = min(r.x*r.x, exp2(-9.28*NdV)) * r.x + r.y;
+  return F0 * (-1.04*a + r.z) + (1.04*a + r.w);
+}
+fn environmentTerm(i : u32, S : Surface, roughness : f32, N : vec3f, R : vec3f) -> vec3f {
+  let rotation = transpose(environment[i].environmentToWorld);
+  let localR = rotation * R;
+  let worldSH = environment[i].diffuseWorld != 0u;
+  let diffuse = irradiance(i, select(rotation * N, N, worldSH));
+  let region = environment[i].cube;
+  var specular = vec3f(0.0);
+  if (region.z != 0u) {
+    let flags = environment[i].specularFlags;
+    specular = envSpecular(region, select(localR, R, (flags & 1u) != 0u), (flags & 2u) != 0u, S.physical);
+  }
+  let direct = environment[i].direct;
+  let ambient = environment[i].ambient;
+  if (S.physical) {
+    var radiance = irradiance(i, select(localR, R, worldSH));
+    if (region.z != 0u) { radiance = mix(specular, radiance, roughness); }
+    return S.diffColor * ambient + (S.diffColor * diffuse + radiance * envBRDF(S.F0, roughness, S.NdV)) * direct;
+  }
+  return S.ambient * ambient + S.base * linearToSRGB(diffuse) * direct + S.specCol * specular * direct;
+}
+
 // Rasterizer::stamp: a square of whole pixels centred on each rounded DDA step or point.
 override wideLine : bool = false;
 @group(3) @binding(0) var<storage, read> verts : array<f32>;
@@ -486,7 +569,7 @@ fn primVertex(i : u32) -> Prim {
   let world = I.model * vec4f(p, 1.0);
   let eye = F.view * world;
   r.world = world.xyz; r.posEye = eye.xyz; r.clip = F.proj * eye;
-  r.normalEye = (F.view * vec4f((I.normalModel * vec4f(n, 0.0)).xyz, 0.0)).xyz;
+  r.normalEye = eyeNormal(n);
   r.color = vec4f(verts[o + 6u], verts[o + 7u], verts[o + 8u], verts[o + 9u]);
   r.fog = verts[o + 10u];
   return r;
@@ -719,6 +802,13 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
     let L = select(normalize(P.at.xyz - v.posEye), normalize(-P.at.xyz), P.parallel != 0u);
     lit += lightTerm(S, L, P.color.xyz * filt, P.ambient.xyz * filt);
   }
+  if (environmentLighting) {
+    let worldN = F.eyeToWorld * N;
+    let worldR = F.eyeToWorld * reflect(-V, N);
+    for (var j = 0u; j < I.envCount; j++) {
+      lit += environmentTerm(envIndices[I.envStart + j], S, roughness, worldN, worldR);
+    }
+  }
   // §17.2.2.3 occlusion(): scales the light sum, not the emissive term.
   if (T.t[7].bound != 0u) { lit *= mix(1.0, texels[7].x, m.occlusionStrength); }
   lit += emissive;
@@ -780,13 +870,13 @@ fn captureVaryings(v : VOut) -> VOut {
 }
 @fragment fn fs(vertex : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {
   var v = vertex;
-  if (captureCoordinates) { v = captureVaryings(vertex); }
+  if (captureCoordinates || environmentLighting) { v = captureVaryings(vertex); }
   let color = shade(v, front, false);
   if (I.hatched != 0u && hatchAt(v.clip.xy)) {
     return vec4f(applyFog(I.hatchColor, v.posEye, v.fogDepth), color.a);
   }
   if (I.filled == 0u) { discard; }
-  if (captureCoordinates) { return primColor(color); }
+  if (captureCoordinates || environmentLighting) { return primColor(color); }
   return color;
 }
 `;
@@ -920,6 +1010,46 @@ const CAPTURE_WGSL = FULLSCREEN_VS + /* wgsl */`
 // X3D §41 volumes (cpu_raster VolumeRender.hpp over runtime/extract/VolumeTrace.hpp): one ray per
 // pixel of the box's screen rectangle, marched front to back to the depth already drawn, the style
 // chain applied per sample; blended back to front over the frame without writing depth.
+// Project a bottom-up cube into irradiance / pi, as projectIrradiance does.
+// Each invocation integrates one face column. The second pass sums columns and
+// applies the cosine-lobe convolution to each band, once per captured image.
+const IRRADIANCE_WGSL = SH_BASIS + /* wgsl */`
+@group(0) @binding(0) var cube : texture_2d_array<f32>;
+@group(0) @binding(1) var<storage, read_write> columns : array<array<vec4f, 9>>;
+@group(0) @binding(2) var<storage, read_write> coefficients : array<vec4f, 9>;
+@compute @workgroup_size(64) fn project(@builtin(global_invocation_id) id : vec3u) {
+  let n = textureDimensions(cube);
+  if (id.x >= n.x) { return; }
+  var sum : array<vec3f, 9>;
+  let u = 2.0 * (f32(id.x) + 0.5) / f32(n.x) - 1.0;
+  for (var y = 0u; y < n.y; y++) {
+    let v = 2.0 * (f32(y) + 0.5) / f32(n.y) - 1.0;
+    var d : vec3f;
+    switch id.y {
+      case 0u: { d = vec3f(u, v, -1.0); }
+      case 1u: { d = vec3f(-u, v, 1.0); }
+      case 2u: { d = vec3f(1.0, v, u); }
+      case 3u: { d = vec3f(-1.0, v, -u); }
+      case 4u: { d = vec3f(u, 1.0, v); }
+      default: { d = vec3f(u, -1.0, -v); }
+    }
+    let r2 = 1.0 + u*u + v*v;
+    let weight = 4.0 / (f32(n.x*n.y) * r2 * sqrt(r2));
+    let c = textureLoad(cube, vec2u(id.x, y), id.y, 0).xyz;
+    let linear = select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+    let basis = shBasis(normalize(d));
+    for (var k = 0u; k < 9u; k++) { sum[k] += linear * (basis[k] * weight); }
+  }
+  for (var k = 0u; k < 9u; k++) { columns[id.y*n.x + id.x][k] = vec4f(sum[k], 0.0); }
+}
+@compute @workgroup_size(9) fn convolve(@builtin(local_invocation_index) k : u32) {
+  var sum = vec4f(0.0);
+  for (var i = 0u; i < arrayLength(&columns); i++) { sum += columns[i][k]; }
+  let band = select(select(0.25, 2.0 / 3.0, k < 4u), 1.0, k == 0u);
+  coefficients[k] = sum * band;
+}
+`;
+
 const VOL_MAX_TEX = 16, VOL_MAX_STYLES = 16, VOL_MAX_LIGHTS = 9, VOL_MAX_ISO = 32, VOL_MAX_SEG = 32, VOL_MAX_OPS = 64;
 const VOL_STYLE_OFF = 412 + VOL_MAX_TEX * 8, VOL_OPS_OFF = VOL_STYLE_OFF + VOL_MAX_STYLES * 64;
 const VOL_FLOATS = VOL_OPS_OFF + VOL_MAX_OPS * 4;
@@ -1559,7 +1689,10 @@ export class X3DWebGPUView {
     if (!shared) {
       const frameLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }] });
       const itemLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: ITEM_BYTES } }] });
       const texLayout = device.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
@@ -1641,6 +1774,8 @@ export class X3DWebGPUView {
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
     this.solidDash = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.solidDash, 0, new Float32Array([1, 1, 0, 0]));
+    this.emptyEnvironment = device.createBuffer({ size: ENV_BYTES, usage: GPUBufferUsage.STORAGE });
+    this.environmentLights = []; this.envImages = []; this.envFrameResources = [];
     this.pending = new Set(); this.decoded = new Map();
     this.projectors = []; this.projectorAtlas = this.white;
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
@@ -1677,7 +1812,10 @@ export class X3DWebGPUView {
 
   _frameGroup(buf) {
     return this.device.createBindGroup({ layout: this.frameLayout, entries: [{ binding: 0, resource: { buffer: buf } },
-      { binding: 1, resource: this.projectorAtlas.createView() }, { binding: 2, resource: this.glyphAtlas.createView() }] });
+      { binding: 1, resource: this.projectorAtlas.createView() }, { binding: 2, resource: this.glyphAtlas.createView() },
+      { binding: 3, resource: { buffer: this.envData || this.emptyEnvironment } },
+      { binding: 4, resource: { buffer: this.envIndices || this.emptyEnvironment } },
+      { binding: 5, resource: (this.specularAtlas || this.white).createView({ dimension: '2d-array' }) }] });
   }
   _pooled(pool, i, size, usage = GPUBufferUsage.UNIFORM) {
     while (pool.length <= i) pool.push(this.device.createBuffer({ size, usage: usage | GPUBufferUsage.COPY_DST }));
@@ -1686,6 +1824,8 @@ export class X3DWebGPUView {
 
   destroy() {
     this.destroyed = true;
+    this.emptyEnvironment.destroy(); this.envIndices?.destroy();
+    for (const r of [...this.envImages, ...this.envFrameResources]) r.destroy();
     if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
@@ -1705,8 +1845,8 @@ export class X3DWebGPUView {
     this.itemGroup = this.device.createBindGroup({ layout: this.itemLayout, entries: [{ binding: 0, resource: { buffer: this.itemBuf, size: ITEM_BYTES } }] });
   }
 
-  _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates) {
-    const key = `${topology}:${solid}:${ccw}:${blend}:${wideLine}:${format}:${samples}:${captureCoordinates}`;
+  _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates, environmentLighting) {
+    const key = `${topology}:${solid}:${ccw}:${blend}:${wideLine}:${format}:${samples}:${captureCoordinates}:${environmentLighting}`;
     let p = this.pipelines.get(key);
     if (p) return p;
     const tris = topology === C.X3D_TRIANGLES;
@@ -1714,8 +1854,8 @@ export class X3DWebGPUView {
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
     if (!tris) {
       p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout, multisample: { count: samples },
-        vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine } },
-        fragment: { module: this.module, entryPoint: 'fsStamp', targets: [{ format, blend: blendState }] },
+        vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
+        fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting }, targets: [{ format, blend: blendState }] },
         primitive: { topology: topology === C.X3D_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less' } });
       this.pipelines.set(key, p);
@@ -1723,12 +1863,12 @@ export class X3DWebGPUView {
     }
     p = this.device.createRenderPipeline({
       layout: this.layout, multisample: { count: samples },
-      vertex: { module: this.module, entryPoint: 'vs', buffers: [{ arrayStride: STRIDE * 4, attributes: [
+      vertex: { module: this.module, entryPoint: 'vs', constants: { environmentLighting }, buffers: [{ arrayStride: STRIDE * 4, attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
         { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32' },
         { shaderLocation: 4, offset: 44, format: 'float32x4' }, { shaderLocation: 5, offset: 60, format: 'float32x4' },
         { shaderLocation: 6, offset: 76, format: 'float32x3' }] }] },
-      fragment: { module: this.module, entryPoint: 'fs', constants: { captureCoordinates }, targets: [{ format, blend: blendState }] },
+      fragment: { module: this.module, entryPoint: 'fs', constants: { captureCoordinates, environmentLighting }, targets: [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less' },
@@ -2306,6 +2446,148 @@ export class X3DWebGPUView {
   /** Resolves when every texture image started so far has been decoded. */
   async texturesReady() { while (this.pending.size) await Promise.all([...this.pending]); }
 
+  // The light list and per-placement indices belong to one C feed snapshot.
+  // EnvironmentLight field edits can leave the ordinary light delta unchanged.
+  _readEnvironmentLights() {
+    const br = this.browser, b = br.b, d = this.device;
+    for (const img of this.envImages) img.destroy();
+    this.envImages.length = 0;
+    this.envIndices?.destroy(); this.envIndices = null;
+    this.environmentLights = [];
+    b.scoped(a => {
+      const out = a.out(); br._check(b.fn.x3d_session_environment_lights(br.session, out));
+      const lights = b.u32(out);
+      try {
+        br._check(b.fn.x3d_environment_lights_count(lights, out));
+        const n = b.u32(out), ld = a.struct('x3d_environment_light_data'), td = a.struct('x3d_texture_data');
+        const texture = (i, which) => {
+          br._check(b.fn.x3d_environment_lights_texture(lights, i, which, td));
+          const t = b.read('x3d_texture_data', td), nearest = t.mag_filter === 3 || t.mag_filter === 4;
+          if (t.source === C.X3D_TEXTURE_GENERATED_CUBE) return { target: t.target, nearest };
+          if (!t.rgba || t.depth !== 6 || !t.width || !t.height) return null;
+          const image = d.createTexture({ size: [t.width, t.height, 6], format: 'rgba8unorm',
+            usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+          this.envImages.push(image);
+          const bytes = t.width * t.height * 4, order = [0, 1, 3, 2, 4, 5];
+          for (let f = 0; f < 6; f++) {
+            const p = t.rgba + f * bytes;
+            d.queue.writeTexture({ texture: image, origin: [0, 0, order[f]] }, br.M.HEAPU8.subarray(p, p + bytes),
+              { bytesPerRow: t.width * 4 }, [t.width, t.height]);
+          }
+          return { image, nearest };
+        };
+        for (let i = 0; i < n; i++) {
+          br._check(b.fn.x3d_environment_lights_get(lights, i, ld));
+          const light = b.read('x3d_environment_light_data', ld), p = light.diffuse_coefficients >> 2;
+          this.environmentLights.push({ ...light, sh: p ? br.M.HEAPF32.slice(p, p + 27) : null, layers: new Set(),
+            diffuse: light.has_diffuse_texture ? texture(i, 0) : null, specular: light.has_specular_texture ? texture(i, 1) : null });
+        }
+        const ids = a.bytes(n * 4), indices = [];
+        for (const [id, it] of this.items) {
+          it.envStart = indices.length;
+          if (n) {
+            br._check(b.fn.x3d_environment_lights_for_item(lights, br.session, id, ids, n, out));
+            for (const i of br.M.HEAPU32.subarray(ids >> 2, (ids >> 2) + b.u32(out))) {
+              indices.push(i);
+              if (!it.target) this.environmentLights[i].layers.add(it.layer);
+            }
+          }
+          it.envCount = indices.length - it.envStart;
+        }
+        if (indices.length) {
+          this.envIndices = d.createBuffer({ size: indices.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          d.queue.writeBuffer(this.envIndices, 0, new Uint32Array(indices));
+        }
+      } finally { b.fn.x3d_environment_lights_free(lights); }
+    });
+  }
+
+  _envBuffer(size, usage) {
+    const buf = this.device.createBuffer({ size, usage });
+    this.envFrameResources.push(buf);
+    return buf;
+  }
+
+  _projectIrradiance(encoder, image) {
+    const d = this.device;
+    if (!this.shared.irradiance) {
+      const module = d.createShaderModule({ code: IRRADIANCE_WGSL });
+      const pipeline = entryPoint => d.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });
+      this.shared.irradiance = { project: pipeline('project'), convolve: pipeline('convolve') };
+    }
+    const { project, convolve } = this.shared.irradiance;
+    const columns = this._envBuffer(6 * image.width * SH_BYTES, GPUBufferUsage.STORAGE);
+    const sh = this._envBuffer(SH_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    const dispatch = (pipeline, entries, x, y) => {
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, d.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries }));
+      pass.dispatchWorkgroups(x, y); pass.end();
+    };
+    const sums = { binding: 1, resource: { buffer: columns } };
+    dispatch(project, [{ binding: 0, resource: image.createView({ dimension: '2d-array' }) }, sums], Math.ceil(image.width / 64), 6);
+    dispatch(convolve, [sums, { binding: 2, resource: { buffer: sh } }], 1, 1);
+    return sh;
+  }
+
+  // Every scoped light can have a different specular map. Pack their six-layer
+  // images in strips so the shader uses one texture binding for the whole list.
+  _specularRegions(encoder, images) {
+    const d = this.device, regions = new Map();
+    this.specularAtlas = null;
+    if (!images.size) return regions;
+    if (images.size === 1) {
+      const [image] = images;
+      this.specularAtlas = image;
+      return regions.set(image, [0, 0, image.width, image.height]);
+    }
+    let y = 0, layer = 0, width = 0, height = 0;
+    for (const image of images) {
+      if (y + image.height > d.limits.maxTextureDimension2D) { y = 0; layer += 6; }
+      regions.set(image, [y, layer, image.width, image.height]);
+      y += image.height;
+      width = Math.max(width, image.width); height = Math.max(height, y);
+    }
+    this.specularAtlas = d.createTexture({ size: [width, height, layer + 6], format: 'rgba8unorm',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.envFrameResources.push(this.specularAtlas);
+    for (const [image, [row, firstLayer]] of regions)
+      encoder.copyTextureToTexture({ texture: image }, { texture: this.specularAtlas, origin: [0, row, firstLayer] },
+        [image.width, image.height, 6]);
+    return regions;
+  }
+
+  _prepareEnvironment(encoder) {
+    this.envData = null; this.specularAtlas = null;
+    if (!this.envIndices) return;
+    const lights = this.environmentLights;
+    const imageOf = t => t?.image || this.images.get(t?.target);
+    const regions = this._specularRegions(encoder, new Set(lights.map(e => imageOf(e.specular)).filter(Boolean)));
+    const data = new ArrayBuffer(lights.length * ENV_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
+    this.envData = this._envBuffer(data.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    const projected = new Map();
+    lights.forEach((e, i) => {
+      const o = i * ENV_BYTES / 4;
+      for (let k = 0; k < 3; k++) f.set(e.environment_to_world.slice(k * 4, k * 4 + 3), o + k * 4);
+      f.set(e.color.map(c => c * e.intensity), o + 12);
+      u[o + 15] = !e.sh && e.diffuse?.target ? 1 : 0;
+      f.set(e.color.map(c => c * e.ambient_intensity), o + 16);
+      u[o + 19] = (e.specular?.target ? 1 : 0) | (e.specular?.nearest ? 2 : 0);
+      const region = regions.get(imageOf(e.specular));
+      if (region) u.set(region, o + 20);
+      if (e.sh) {
+        for (let k = 0; k < 9; k++) f.set(e.sh.subarray(k * 3, k * 3 + 3), o + 24 + k * 4);
+      } else {
+        const img = imageOf(e.diffuse);
+        if (img) {
+          if (!projected.has(img)) projected.set(img, this._projectIrradiance(encoder, img));
+          encoder.copyBufferToBuffer(projected.get(img), 0, this.envData, (o + 24) * 4, SH_BYTES);
+        }
+      }
+    });
+    this.device.queue.writeBuffer(this.envData, 0, data);
+  }
+
   // §42 projectors, the images they project (one atlas) and the items each reaches.
   _readProjectors() {
     const br = this.browser, b = br.b, M = br.M;
@@ -2503,7 +2785,7 @@ export class X3DWebGPUView {
     if (t) this.retiredCaptures.push(t);
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
     const image = () => {
-      const texture = this.device.createTexture({ size: [w, h, layers], format: 'rgba8unorm', mipLevelCount: levels, usage });
+      const texture = this.device.createTexture({ size: [w, h, layers], format: 'rgba8unorm', mipLevelCount: levels, usage: usage | GPUTextureUsage.COPY_SRC });
       texture.levels = levels;
       if (layers === 6) texture.faces = Array.from({ length: 6 }, (_, i) => [0, w, h, i + 1]);
       return texture;
@@ -2572,6 +2854,7 @@ export class X3DWebGPUView {
       return L;
     });
     this._readCaptures();
+    this._readEnvironmentLights();
     if (d.lights || full) this.lights = br.lights();
     if (d.lights || full || touched.size) this._readProjectors();
     if (d.background || d.fog || full) {
@@ -2673,6 +2956,10 @@ export class X3DWebGPUView {
       f.set(parallel ? xformDir(view, P.direction) : xformPoint(view, P.location), o + 48);
       f.set(P.color.map(c => c * P.intensity), o + 52); f.set(P.color.map(c => c * P.ambient_intensity), o + 56);
     });
+    if (this.envIndices) {
+      const inverse = invert(view);
+      for (let c = 0; c < 3; c++) f.set(inverse.subarray(4 * c, 4 * c + 3), EYE_TO_WORLD_OFF / 4 + 4 * c);
+    }
     this.device.queue.writeBuffer(target, 0, buf);
     return view;
   }
@@ -2711,7 +2998,7 @@ export class X3DWebGPUView {
     f.set(m.point_attenuation, 116); f[119] = m.line_applied ? m.linewidth_scale : 1;
     f[120] = m.point_size_scale; f[121] = m.point_size_min; f[122] = m.point_size_max;
     u[123] = it.pointSprite ? 1 : 0;
-    u[124] = blend ? 1 : 0;
+    u[124] = blend ? 1 : 0; u[125] = it.envStart; u[126] = it.envCount;
     this.device.queue.writeBuffer(this.itemBuf, slot * ITEM_BYTES, buf);
   }
 
@@ -2792,6 +3079,8 @@ export class X3DWebGPUView {
   render(encoder, colorView, depthView, w, h, resolveView) {
     for (const target of this.retiredCaptures) this._releaseCapture(target);
     this.retiredCaptures.length = 0;
+    for (const r of this.envFrameResources) r.destroy();
+    this.envFrameResources.length = 0;
     const used = { items: 0, frames: 0, backgrounds: 0, splats: 0, volumes: 0, particles: 0, dashes: 0, textures: 0, params: 0 };
     const items = [...this.items.values(), ...this._attachedItems()], main = items.filter(it => !it.target);
     const layers = [];
@@ -2816,7 +3105,10 @@ export class X3DWebGPUView {
     for (const cube of this.cubes) {
       if (!cube.render || !layers.length) continue;
       const first = cube.users.values().next().value;
-      const layer = layers.find(L => L.items.some(it => it.id === first)) || layers[0];
+      const lightLayers = this.environmentLights.filter(e => e.layers.size === 1 &&
+        (e.diffuse?.target === cube.target || e.specular?.target === cube.target));
+      const layer = layers.find(L => lightLayers.some(e => e.layers.has(L.ordinal))) ||
+        layers.find(L => L.items.some(it => it.id === first)) || layers[0];
       const cameras = cubeFaceViews(cube.origin).map(view => ({ ...layer.camera, view, ortho: false, field_of_view: Math.PI / 2 }));
       captures.push({ desc: cube, layer, items: layer.items.filter(it => !cube.users.has(it.id)), cameras,
         w: side(cube.size), h: side(cube.size) });
@@ -2828,6 +3120,7 @@ export class X3DWebGPUView {
     if (captures.length) for (const it of items) for (const t of it.tex.texSlots)
       if (t?.target && t.mipmaps && [3, 4, 6, 7].includes(t.min)) mipmaps.add(t.target);
     const sky = [...this.options.clearColor, 1], cubes = [];
+    this._prepareEnvironment(encoder);
     for (const c of captures) {
       const { desc, cameras } = c, cube = cameras.length === 6;
       const target = this._captureTarget(desc, c.w, c.h, cameras.length, !cube && mipmaps.has(desc.target));
@@ -2846,6 +3139,8 @@ export class X3DWebGPUView {
       this.images.set(key, t.output);
       [t.output, t.spare] = [t.spare, t.output];
     }
+    if (cubes.length && this.environmentLights.some(e => e.diffuse?.target || e.specular?.target))
+      this._prepareEnvironment(encoder);
     this._drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, false, sky);
   }
 
@@ -2947,7 +3242,7 @@ export class X3DWebGPUView {
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
         pass.setBindGroup(0, frame.group);
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, capture || samplesCapture));
+        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, capture || samplesCapture, it.envCount > 0));
         pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
         pass.setBindGroup(2, texGroup);
         if (g.topology !== C.X3D_TRIANGLES) {
