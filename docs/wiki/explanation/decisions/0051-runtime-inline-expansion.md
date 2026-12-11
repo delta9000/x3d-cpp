@@ -2,7 +2,7 @@
 title: "ADR-0051: Deferred Inline expansion uses the parse resolver and live runtime enrollment"
 summary: Runtime Inline loading uses the parse resolver; unload and URL replacement purge routes, queued events, and system state before releasing the old subtree, then report render item changes through a topology revision.
 tags: [adr, inline, networking, immersive]
-updated: 2026-09-26
+updated: 2026-12-11
 related:
   - ../../reference/subsystems/inline-expand.md
   - 0017-inline-expansion-parse-time.md
@@ -32,19 +32,18 @@ advances the topology revision so the next extraction delta contains the new con
 The resolver is an application dependency supplied to the runtime session;
 the Scene remains a data model.
 
-The synthetic Group retains the loaded content while the original Inline stays
-available for serialization and later reload. A live load record owns the
-original Inline, Group, parent slot, and loaded URL value. On `load=FALSE` or a
-different URL value, unload proceeds while the old nodes are still owned:
+The Inline retains its authored placement and owns a separate child scene while
+loaded (ISO/IEC 19775-1 §9.4.2). The load record tracks the loaded URL and URL
+writes. On `load=FALSE` or any write to `url`, unload proceeds while the old
+child nodes are still owned:
 
 1. Remove every route touching the old subtree and discard pending deliveries
    and per-timestamp route guards for those endpoints. Block later events to
    detached nodes, including nodes an embedder still owns.
 2. Call `System::detach` for each node, remove bindables from their stacks, and
    clear pick and transform indices. Descendant loaded Inlines detach first.
-3. Remove IMPORT aliases and scene-side Inline expansion records, then replace
-   the Group in its parent slot with the original Inline. A URL change can now
-   expand through the same resolver path used on first load.
+3. Remove IMPORT aliases and release the child scene. A URL write can now
+   mount new content on the same Inline through the resolver used on first load.
 
 The extractor diffs the scene's old and new render items on a topology
 revision. A full scene rewalk on an Inline transition is deliberate: it avoids

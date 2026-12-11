@@ -301,6 +301,52 @@ TEST_CASE("x3drc security: url families, url loads and ProgramShader are denied 
   CHECK(result(adm.call("update.submit", submitOne("In#load", "true"))));
 }
 
+TEST_CASE("x3drc: an Inline handle read from children survives loading and URL replacement") {
+  const char *scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Group DEF='Mount'><Inline DEF='Asset' load='false' url='"one"'/></Group>
+    <Transform DEF='Copy' translation='5 0 0'><Inline USE='Asset'/></Transform>
+    </Scene></X3D>)";
+  x3d::sdk::SessionOptions options;
+  options.inlineResolver = [](const auto &urls, const auto &) {
+    std::string shapes = "<Shape><Box/></Shape>";
+    if (urls.at(0) == "two") shapes += "<Shape><Sphere/></Shape>";
+    auto doc = x3d::sdk::parseDocument("<X3D><Scene>" + shapes + "</Scene></X3D>");
+    return std::make_shared<x3d::sdk::Scene>(std::move(doc.scene));
+  };
+  Harness h({}, scene, R"({"tokens":{"adm":"admin"}})", {}, options);
+  Client c(h);
+  REQUIRE(result(c.hello("adm")));
+  auto q = result(c.call("scene.query", R"({"name":"Asset"})"));
+  REQUIRE(q);
+  REQUIRE(q->member("nodes")->array().size() == 1);
+  const auto &asset = q->member("nodes")->array()[0];
+  CHECK(str(&asset, "type") == "Inline");
+  const auto handle = str(&asset, "h");
+  auto checkPlacements = [&] {
+    auto read = result(c.call("scene.read", R"({"fields":["Mount#children","Copy#children"]})"));
+    REQUIRE(read);
+    const auto &fields = read->member("fields")->array();
+    REQUIRE(fields.size() == 2);
+    for (const auto &field : fields) {
+      REQUIRE(field.member("value"));
+      const auto &children = field.member("value")->array();
+      REQUIRE(children.size() == 1);
+      CHECK(str(&children.front(), "$ref") == handle);
+    }
+  };
+  auto set = [&](const char *field, const char *value, size_t count) {
+    REQUIRE(result(c.call("update.submit", submitOne("$" + handle + "#" + field, value))));
+    h.tick();
+    CHECK(h.rt->fullSnapshot().added.size() == count);
+    checkPlacements();
+  };
+  checkPlacements();
+  set("load", "true", 2);
+  set("url", R"(["two"])", 4);
+  set("load", "false", 0);
+  set("load", "true", 4);
+}
+
 TEST_CASE("x3drc policy: every matching rule's range applies") {
   const char *policy = R"({
     "tokens": {"op": "operator"},

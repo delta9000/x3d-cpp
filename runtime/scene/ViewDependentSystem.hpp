@@ -258,7 +258,7 @@ public:
       } else {
         const std::string type = node->nodeTypeName();
         std::unordered_set<const X3DNode *> children;
-        forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
+        forEachSceneChild(ctx.inlineScenes(), *node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
           if (reportsOnly(field) || field.x3dName == "metadata" ||
               rendered::isSceneField(*node, field) ||
               (type == "Collision" && field.x3dName == "proxy") ||
@@ -304,7 +304,7 @@ private:
     while (!pending.empty()) {
       const X3DNode *n = pending.back(); pending.pop_back();
       if (!n || !seen.insert(n).second) continue;
-      forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+      forEachSceneChild(ctx.inlineScenes(), *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
         parents[c.get()].push_back(n);
         pending.push_back(c.get());
       });
@@ -419,7 +419,7 @@ private:
       for (const auto &kid : kids)
         if (kid) collectActiveFrom(kid.get(), ctx, world, seen, budget);
     } else {
-      forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+      forEachSceneChild(ctx.inlineScenes(), *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
         collectActiveFrom(c.get(), ctx, world, seen, budget);
       });
     }

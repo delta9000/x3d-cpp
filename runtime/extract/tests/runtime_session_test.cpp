@@ -2263,7 +2263,7 @@ TEST_CASE("Session: an Inline stays active while its EXTERNPROTO attaches in sco
   REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
   const auto inlineNode = doc.scene.resolve("Child");
   REQUIRE(inlineNode);
-  const auto scope = doc.scene.expandedInlineScenes.at(inlineNode.get());
+  const auto scope = doc.scene.expandedInlineScenes.at(inlineNode);
   const auto ready = scope->resolve("Ready");
   const auto childSink = std::dynamic_pointer_cast<x3d::nodes::Transform>(scope->resolve("ChildSink"));
   REQUIRE(ready);

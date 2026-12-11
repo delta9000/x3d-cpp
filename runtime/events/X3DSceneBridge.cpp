@@ -274,6 +274,7 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
 BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
   if (!ctx.sceneGraphBuilt_) {
     // Validation binds routes without creating a live scene or activating nodes.
+    ctx.inlineScenes_ = scene.expandedInlineScenes;
     ctx.bindSceneAuthorFields(scene);
     std::unordered_set<const X3DNode *> nodes;
     for (const auto &root : scene.rootNodes) ctx.collectSubtreeNodes(root.get(), nodes);
@@ -310,7 +311,7 @@ void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
       if (!n || !seen.insert(n).second) continue;
       f(n);
       const auto firstChild = stack.size();
-      forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+      forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
         stack.push_back(c.get());
       });
       std::reverse(stack.begin() + firstChild, stack.end());

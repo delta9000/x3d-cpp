@@ -8060,15 +8060,13 @@
   component: Networking
   clause: "9.4.2, 4.4.2"
   severity: minor
-  status: open
-  summary: "A loaded Inline is replaced in its parent's children by the Group holding its content, so Scripts, X3DRC and the C ABI read a Group where the scene author placed an Inline."
+  status: fixed
+  summary: "A loaded Inline keeps its identity in root nodes, parent fields and USE placements."
   note: >-
-    expandInlines splices the loaded content into the parent through replaceInParent (ADR-0017), and
-    InlineRuntimeSystem restores the Inline only when it unloads. An Inline whose load failed stays in
-    place. Rendering and events are unaffected; what differs is the node a children field, a USE of
-    the Inline or a getNode call returns, and its fields (url, load) are reachable only through the
-    restore record. X_ITE keeps the Inline in the children field. Keeping the Inline node and hanging
-    the content under it needs the expansion redesigned.
+    The Inline retains its child scene separately. Scripts, X3DRC and C ABI clients can keep a
+    reference to the Inline and write url or load across replacements. Event and spatial walks
+    enter the child scene at each placement. Covered by the session Script, X3DRC server and
+    C ABI resource tests and the Networking scene suite.
 
 - id: SCRIPT-INIT-TIMESTAMP-EQUAL
   nodes: [Script]

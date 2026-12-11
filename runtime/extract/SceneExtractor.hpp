@@ -846,7 +846,8 @@ private:
       const PlacementVisitor &visit) const;
   static void visitPlacementChildren(const X3DNode &n, const Mat4 &world, const PathKey &path,
                                      const SFVec3f &eye, const ForcedLodLevels &levels,
-                                     bool emitCollisionProxies, const PlacementVisitor &visit);
+                                     bool emitCollisionProxies, const Scene::InlineScenes &inlines,
+                                     const PlacementVisitor &visit);
 
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix

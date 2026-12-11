@@ -67,7 +67,7 @@ public:
       if (!root || !walkedRoots.insert(root.get()).second) continue;
       // A root LocalFog has no enclosing grouping node => scopeRoot null; a
       // root-level LocalFog applies scene-wide (§24.4.4).
-      walk(root.get(), Mat4::identity(), path, /*scopeDepth=*/0, out, budget,
+      walk(scene, root.get(), Mat4::identity(), path, /*scopeDepth=*/0, out, budget,
            eyeWorld, projection, frames, dependencies);
     }
     // §18.4.7: each RenderedTexture's scene, on paths starting at the
@@ -79,7 +79,7 @@ public:
       for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
                *texture, "children", {}))
         if (child && walkedChildren.insert(child.get()).second)
-          walk(child.get(), Mat4::identity(), scenePath, /*scopeDepth=*/1, out, budget, eye,
+          walk(scene, child.get(), Mat4::identity(), scenePath, /*scopeDepth=*/1, out, budget, eye,
                projection, frames, dependencies);
     }
     return out;
@@ -112,10 +112,6 @@ public:
   }
 
 private:
-  static bool isGroupingNode(const X3DNode *n) {
-    return n && geombounds::hasField(*n, "children");
-  }
-
   static LocalFogDesc makeFog(const X3DNode &n, const Mat4 &worldM,
                               const PathKey &path, std::size_t scopeDepth) {
     LocalFogDesc f;
@@ -130,7 +126,7 @@ private:
     return f;
   }
 
-  void walk(const X3DNode *n, const Mat4 &worldM, PathKey &path, std::size_t scopeDepth,
+  void walk(const Scene &scene, const X3DNode *n, const Mat4 &worldM, PathKey &path, std::size_t scopeDepth,
             std::vector<LocalFogDesc> &out, WalkBudget &budget,
             const SFVec3f &eyeWorld, const geo::GeoProjection &projection,
             std::vector<const X3DNode *> &frames,
@@ -158,16 +154,16 @@ private:
 
     path.push_back(n);
     if (frame) frames.push_back(n);
-    const std::size_t childScopeDepth = isGroupingNode(n) ? path.size() : scopeDepth;
+    const std::size_t childScopeDepth = hasChildScope(*n) ? path.size() : scopeDepth;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
       if (auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, path))
-        walk(child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
+        walk(scene, child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {
       // A child listed twice under this node has one path: walk it once.
       std::unordered_set<const X3DNode *> walkedChildren;
-      forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+      forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
         if (rendered::isSceneField(*n, field)) return; // walked as its own scene
         // Only visual placements establish fog scopes. H-Anim also indexes
         // its skeleton through joints, segments, and sites reference lists.
@@ -178,7 +174,7 @@ private:
             (typeName == "HAnimHumanoid" && field.x3dName != "skeleton" &&
              field.x3dName != "skin")) return;
         if (!walkedChildren.insert(c.get()).second) return;
-        walk(c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
+        walk(scene, c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
       });
     }

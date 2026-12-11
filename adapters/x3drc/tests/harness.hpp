@@ -69,8 +69,9 @@ struct Harness {
   double now = 0;
 
   explicit Harness(x3d::x3drc::Limits limits = {}, const char *scene = kScene,
-                   const char *policy = kPolicy, std::function<void(const std::string &)> audit = {}) {
-    rt = x3d::sdk::RuntimeSession::create(x3d::sdk::parseDocument(scene, x3d::sdk::Encoding::XML));
+                   const char *policy = kPolicy, std::function<void(const std::string &)> audit = {},
+                   x3d::sdk::SessionOptions options = {}) {
+    rt = x3d::sdk::RuntimeSession::create(x3d::sdk::parseDocument(scene, x3d::sdk::Encoding::XML), std::move(options));
     x3d::x3drc::ServerOptions o;
     o.policy = x3d::x3drc::Policy::parse(policy);
     o.limits = limits;

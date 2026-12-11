@@ -95,6 +95,7 @@ public:
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
 
   void build(const Scene &scene) {
+    inlineScenes_ = scene.expandedInlineScenes;
     roots_.clear();
     for (const auto &r : scene.rootNodes) if (r) roots_.push_back(r.get());
     meshCache_.clear();
@@ -961,12 +962,12 @@ private:
   }
 
   template <class F>
-  static void forEachChild(const X3DNode *n, F &&f) {
+  void forEachChild(const X3DNode *n, F &&f) const {
     // §40: a ParticleSystem's emitter, physics and template geometry are
     // parameters, not placements.
     if (isParticles(n)) return;
     // §18.4.7: a RenderedTexture's scene is drawn into the texture, not placed.
-    forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+    forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
       if (rendered::isSceneField(*n, field)) return;
       // An outputOnly node field (a pick sensor's pickedGeometry) reports
       // nodes placed elsewhere; it places nothing.
@@ -978,6 +979,7 @@ private:
   const std::shared_ptr<const geo::GeoProjection> geoProjection_;
   const NurbsWeightMode nurbsWeightMode_;
   const ForcedLodLevels *forcedLodLevels_ = nullptr;
+  Scene::InlineScenes inlineScenes_;
   std::vector<X3DNode *> roots_;
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can

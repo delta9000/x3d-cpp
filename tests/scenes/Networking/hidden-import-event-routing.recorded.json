@@ -2,7 +2,7 @@
   "routes": {"bound": 2, "rejected": 0},
   "ticks": [
     {"t": 0.4, "changes": [["Remote.translation", "2 4 6"], ["Driver.translation", "2 4 6"], ["Echo.translation", "2 4 6"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.7, "changes": [["Group#0.visible", "true"], ["Hidden.visible", "true"]], "delta": [2, 0, 0, 0, 0, 0]}
+    {"t": 0.7, "changes": [["Hidden.visible", "true"]], "delta": [2, 0, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

@@ -1,3 +1,4 @@
+# Recording follows ISO/IEC 19775-1 §9.4.2. Monitor.children keeps the same Asset Inline through both URL replacements.
 title: Changing a loaded URL resets LoadSensor monitoring for the new asset
 component: Networking
 spec: ["§9.4.2 Inline", "§9.4.3 LoadSensor"]
@@ -33,3 +34,7 @@ expect:
     at: 1.5
     equals: '"inline-content.x3d"'
     why: "§9.4.2: the last url event selects the original asset again, after the intervening replacement."
+  - field: Monitor.children
+    at: 1.2
+    equals: Asset
+    why: "§9.4.2: loading content preserves the reference to the authored Inline in the watch list."

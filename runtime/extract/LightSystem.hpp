@@ -107,7 +107,7 @@ public:
       if (!root || !walkedRoots.insert(root.get()).second) continue;
       // A root light has no enclosing grouping node => scopeRoot null.
       std::vector<const X3DNode *> path;
-      walk(root.get(), Mat4::identity(), /*scopeRoot=*/nullptr, leaf, budget,
+      walk(scene, root.get(), Mat4::identity(), /*scopeRoot=*/nullptr, leaf, budget,
            eyeWorld, projection, 0, deps, &path, upWorld);
     }
     walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, deps);
@@ -146,7 +146,7 @@ public:
     for (const auto &root : scene.rootNodes)
       if (root && walkedRoots.insert(root.get()).second) {
         PathKey path;
-        walk(root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
+        walk(scene, root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
              0, nullptr, &path, upWorld);
       }
     walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr);
@@ -178,7 +178,7 @@ public:
     for (const auto &root : scene.rootNodes)
       if (root && walkedRoots.insert(root.get()).second) {
         PathKey path;
-        walk(root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
+        walk(scene, root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
              0, nullptr, &path, upWorld);
       }
     walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr);
@@ -234,16 +234,9 @@ private:
       std::unordered_set<const X3DNode *> walkedChildren;
       for (const auto &child : children)
         if (child && walkedChildren.insert(child.get()).second)
-          walk(child.get(), Mat4::identity(), texture, leaf, budget, view.first, projection,
+          walk(scene, child.get(), Mat4::identity(), texture, leaf, budget, view.first, projection,
                1, deps, &path, view.second);
     }
-  }
-
-  // A grouping node is any node carrying a `children` MFNode slot (Group,
-  // Transform, Switch, Anchor, ...). The enclosing one becomes a child light's
-  // scopeRoot — the subtree a non-global light is scoped to.
-  static bool isGroupingNode(const X3DNode *n) {
-    return n && geombounds::hasField(*n, "children");
   }
 
   static LightDesc::Type lightType(const std::string &t, bool &isLight) {
@@ -261,7 +254,7 @@ private:
   // `path` is always the root..parent chain, including untracked collections.
   // With `deps`, the walk also records what it read (LightDependencies).
   template <typename Leaf>
-  void walk(const X3DNode *n, const Mat4 &worldM, const X3DNode *scopeRoot,
+  void walk(const Scene &scene, const X3DNode *n, const Mat4 &worldM, const X3DNode *scopeRoot,
             Leaf &leaf, WalkBudget &budget,
             const SFVec3f &eyeWorld,
             const geo::GeoProjection &projection,
@@ -303,7 +296,7 @@ private:
     // Descend. The scopeRoot handed to children is this node when it is a
     // grouping node, else the inherited one (a non-grouping passthrough keeps
     // the enclosing group as the scope anchor).
-    const X3DNode *childScope = isGroupingNode(n) ? n : scopeRoot;
+    const X3DNode *childScope = hasChildScope(*n) ? n : scopeRoot;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
       if (track) {
@@ -313,7 +306,7 @@ private:
       auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, *path);
       if (track && typeName == "LOD") deps->lodSelections.push_back({*path, child.get()});
       if (child)
-        walk(child.get(), here, childScope, leaf, budget, eyeWorld, projection,
+        walk(scene, child.get(), here, childScope, leaf, budget, eyeWorld, projection,
              depth + 1, deps, path, upWorld);
       path->pop_back();
       return;
@@ -321,7 +314,7 @@ private:
     path->push_back(n);
     if (billboard) ++billboardDepth_;
     auto descend = [&](const std::shared_ptr<X3DNode> &child) {
-      walk(child.get(), here, childScope, leaf, budget, eyeWorld, projection,
+      walk(scene, child.get(), here, childScope, leaf, budget, eyeWorld, projection,
            depth + 1, deps, path, upWorld);
     };
     if (typeName == "LayerSet") {
@@ -332,7 +325,7 @@ private:
     } else {
       // A child listed twice under this node has one path: walk it once.
       std::unordered_set<const X3DNode *> walkedChildren;
-      forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+      forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
         if (rendered::isSceneField(*n, f)) return; // walked as its own scene
         if (!walkedChildren.insert(c.get()).second) return;
         descend(c);

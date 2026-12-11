@@ -39,41 +39,12 @@ std::shared_ptr<runtime::Scene> aliasFixture(const std::vector<std::string> &url
   return std::make_shared<runtime::Scene>(std::move(child.scene));
 }
 
-// Depth-first walk over every SFNode/MFNode child of `n`, returning true if any
-// node's type name equals `typeName`.
-bool subtreeHasType(const std::shared_ptr<nodes::X3DNode> &n,
-                    const std::string &typeName,
-                    std::unordered_set<const nodes::X3DNode *> &seen) {
-  if (!n || !seen.insert(n.get()).second)
-    return false;
-  if (n->nodeTypeName() == typeName)
-    return true;
-  for (const auto &f : n->fields()) {
-    if (!f.get)
-      continue;
-    if (f.type == core::X3DFieldType::SFNode) {
-      std::any v = f.get(*n);
-      auto *c = std::any_cast<std::shared_ptr<nodes::X3DNode>>(&v);
-      if (c && subtreeHasType(*c, typeName, seen))
-        return true;
-    } else if (f.type == core::X3DFieldType::MFNode) {
-      std::any v = f.get(*n);
-      auto *cs = std::any_cast<std::vector<std::shared_ptr<nodes::X3DNode>>>(&v);
-      if (cs)
-        for (const auto &c : *cs)
-          if (subtreeHasType(c, typeName, seen))
-            return true;
-    }
-  }
-  return false;
-}
-
 bool sceneHasType(const runtime::Scene &scene, const std::string &typeName) {
-  std::unordered_set<const nodes::X3DNode *> seen;
-  for (const auto &r : scene.rootNodes)
-    if (subtreeHasType(r, typeName, seen))
-      return true;
-  return false;
+  bool found = false;
+  runtime::detail::forEachNode(scene, [&](const nodes::X3DNode *node) {
+    found |= node->nodeTypeName() == typeName;
+  });
+  return found;
 }
 
 bool hasUnknownNode(const runtime::X3DDocument &doc) {
@@ -906,6 +877,10 @@ TEST_CASE("inline_nested_late_load_appears_in_delta") {
   auto delta = extractor.delta();
   REQUIRE(delta.added.size() == 1);
   CHECK(extractor.item(delta.added[0]).worldTransform.m[12] == doctest::Approx(5.0));
+  const auto bounds = ctx.worldBounds(inl.get());
+  REQUIRE_FALSE(bounds.empty);
+  CHECK(bounds.min == core::SFVec3f{4, -1, -1});
+  CHECK(bounds.max == core::SFVec3f{6, 1, 1});
 }
 
 TEST_CASE("inline_load_unload_reload_detaches_content_and_reports_removal") {
@@ -945,7 +920,7 @@ TEST_CASE("inline_load_unload_reload_detaches_content_and_reports_removal") {
   ctx.postEvent(inl.get(), "load", std::any(core::SFBool{true}));
   ctx.tick(1.0);
   REQUIRE(extractor.delta().added.size() == 1);
-  auto loaded = doc.scene.expandedInlineScenes.at(inl.get());
+  auto loaded = doc.scene.expandedInlineScenes.at(inl);
   auto mover = std::dynamic_pointer_cast<nodes::Transform>(loaded->resolve("Mover"));
   auto inside = std::dynamic_pointer_cast<nodes::Viewpoint>(loaded->resolve("Inside"));
   auto clock = std::dynamic_pointer_cast<nodes::TimeSensor>(loaded->resolve("Clock"));
@@ -1056,18 +1031,24 @@ TEST_CASE("nested_inline_loaded_with_parent_can_unload") {
   ctx.postEvent(outer.get(), "load", std::any(core::SFBool{true}));
   ctx.tick(1.0);
   REQUIRE(extractor.delta().added.size() == 1);
-  std::shared_ptr<nodes::Inline> inner;
-  for (const auto &[_, original] : doc.scene.expandedInlines)
-    if (original->getDEF() == "Inner")
-      inner = std::dynamic_pointer_cast<nodes::Inline>(original);
-  REQUIRE(inner != nullptr);
+  const auto scope = doc.scene.expandedInlineScenes.at(outer);
+  const auto inner = scope->resolve("Inner");
+  REQUIRE(inner);
+  REQUIRE(scope->expandedInlineScenes.contains(inner));
+  std::weak_ptr<runtime::Scene> retired = scope->expandedInlineScenes.at(inner);
   ctx.postEvent(inner.get(), "load", std::any(core::SFBool{false}));
   ctx.tick(2.0);
   CHECK(extractor.delta().removed.size() == 1);
   CHECK_FALSE(sceneHasType(doc.scene, "Shape"));
+  CHECK_FALSE(scope->expandedInlineScenes.contains(inner));
+  CHECK(retired.expired());
+  ctx.postEvent(inner.get(), "load", std::any(core::SFBool{true}));
+  ctx.tick(2.5);
+  REQUIRE(scope->expandedInlineScenes.contains(inner));
+  CHECK(scope->expandedInlineScenes.at(inner) == doc.scene.expandedInlineScenes.at(inner));
   ctx.postEvent(outer.get(), "load", std::any(core::SFBool{false}));
   ctx.tick(3.0);
-  CHECK(doc.scene.expandedInlines.empty());
+  CHECK(doc.scene.expandedInlineScenes.empty());
 }
 
 TEST_CASE("inline_repeated_replacement_drops_unowned_nodes") {

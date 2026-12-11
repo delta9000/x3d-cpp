@@ -105,7 +105,8 @@ inline const X3DNode *activeLayer(const X3DNode *set) {
 // topology change (the execution context does this lazily).
 class LayerIndex {
 public:
-  template <class Roots> void build(const Roots &roots, const ProtoPeersByPrimary &peers = {}) {
+  template <class Roots> void build(const Roots &roots, const ProtoPeersByPrimary &peers = {},
+                                   const Scene::InlineScenes &inlines = {}) {
     layerOf_.clear();
     screenNodes_ = false;
     layerSet_ = rootLayerSet(roots);
@@ -113,10 +114,10 @@ public:
     // layer, then everything else as layer 0.
     if (layerSet_) {
       for (const auto &layer : read<NodeList>(*layerSet_, "layers", {}))
-        if (layer) walk(layer.get(), layer.get(), 0, peers);
+        if (layer) walk(layer.get(), layer.get(), 0, peers, inlines);
     }
     for (const auto &r : roots)
-      if (&*r != layerSet_) walk(&*r, nullptr, 0, peers);
+      if (&*r != layerSet_) walk(&*r, nullptr, 0, peers, inlines);
     if (layerSet_) layerOf_.emplace(layerSet_, nullptr);
   }
 
@@ -142,19 +143,19 @@ public:
 
 private:
   void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth,
-            const ProtoPeersByPrimary &peers) {
+            const ProtoPeersByPrimary &peers, const Scene::InlineScenes &inlines) {
     if (!n || depth >= kMaxNestingDepth) return;
     if (!layerOf_.emplace(n, layer).second) return;
     const auto type = n->nodeTypeName();
     if (type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
         type == "ScreenFontStyle")
       screenNodes_ = true;
-    forEachChildNode(*n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      walk(c.get(), layer, depth + 1, peers);
+    forEachSceneChild(inlines, *n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+      walk(c.get(), layer, depth + 1, peers, inlines);
     });
     const auto placement = peers.find(n);
     if (placement != peers.end())
-      for (const auto *peer : placement->second) walk(peer, layer, depth + 1, peers);
+      for (const auto *peer : placement->second) walk(peer, layer, depth + 1, peers, inlines);
   }
 
   const X3DNode *layerSet_ = nullptr;
