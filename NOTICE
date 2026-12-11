@@ -62,7 +62,11 @@ Layering test input.
                      texture re-encode)
   cgltf.h (v1.14)   runtime/import/gltf/vendor/              MIT
                     (© Johannes Kuhlmann; the built-in glTF mesh-import
-                     backend of x3d_cpp::import; always built)
+                     backend of x3d_cpp::import; always built. Patched at
+                     configure time with
+                     runtime/import/gltf/vendor/cgltf-draco-ids.patch, which
+                     keeps KHR_draco_mesh_compression attribute values as
+                     Draco attribute IDs instead of accessor indices.)
   meshoptimizer     runtime/import/gltf/vendor/meshoptimizer/ MIT
                     (© Arseny Kapoulkine; glTF buffer-view decompression)
   tinfl.h (miniz)   runtime/parse/tinfl.h                   Public Domain (Unlicense)
@@ -102,6 +106,10 @@ binaries you distribute that link it.
                     (fetched v5.5.0 and patched at configure time with
                      runtime/physics/jolt/jolt-soft-contacts.patch, which adds
                      soft contacts.)
+  Draco             github.com/google/draco                  Apache-2.0   (-DX3D_CPP_BUILD_DRACO=ON)
+                    (fetched 1.5.9; decoder sources only, compiled into
+                     x3d_cpp::import for KHR_draco_mesh_compression; its
+                     LICENSE installs as share/licenses/x3d_cpp/DRACO_LICENSE.)
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
   quickjs-ng        github.com/quickjs-ng/quickjs           MIT          (-DX3D_CPP_BUILD_QUICKJS=ON)
   Emscripten        emscripten.org                           MIT / UIUC   (examples/web, `mise run web`;

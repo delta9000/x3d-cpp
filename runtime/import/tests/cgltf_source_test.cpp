@@ -325,9 +325,9 @@ TEST_CASE("cgltf: texture coordinates flip to X3D's bottom-left origin") {
 TEST_CASE("cgltf: an unsupported required extension is refused") {
   Buffer b;
   const std::string path =
-      write("required.gltf", triangleGltf(b, "", ",\"extensionsUsed\":[\"KHR_draco_mesh_compression\"],"
-                                                 "\"extensionsRequired\":[\"KHR_draco_mesh_compression\"]"));
-  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(path), doctest::Contains("KHR_draco_mesh_compression"),
+      write("required.gltf", triangleGltf(b, "", ",\"extensionsUsed\":[\"TEST_unsupported_extension\"],"
+                                                 "\"extensionsRequired\":[\"TEST_unsupported_extension\"]"));
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(path), doctest::Contains("TEST_unsupported_extension"),
                        std::runtime_error);
 }
 

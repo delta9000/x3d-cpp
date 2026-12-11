@@ -38,6 +38,12 @@ if(X3D_CPP_FUZZ)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound")
 
+    if(X3D_CPP_BUILD_DRACO)
+        x3d_add_fuzzer(x3d_draco_fuzz runtime/import/tests/draco_fuzz.cpp)
+        target_link_libraries(x3d_draco_fuzz PRIVATE x3d_cpp::import)
+        target_include_directories(x3d_draco_fuzz PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import")
+    endif()
+
     if(TARGET x3drc)
         x3d_add_fuzzer(x3d_x3drc_fuzz adapters/x3drc/tests/x3drc_fuzz.cpp)
         target_link_libraries(x3d_x3drc_fuzz PRIVATE x3drc x3d_cpp::sdk)
