@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build configuration, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-11-05
+updated: 2026-12-10
 related: []
 ---
 
@@ -26,7 +26,9 @@ for Python commands, so you don't need to activate a virtual environment.
 | Preset | Directory | Configuration |
 |---|---|---|
 | `dev` | `build/` | Unoptimized; per-header isolation disabled |
+| `full` | `build-full/` | `dev` with stb_image, Wuffs, stb_truetype, libcurl, QuickJS, DIS, pl_mpeg, and Jolt physics |
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
+| `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, QuickJS, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
 | `fuzz` | `build-fuzz/` | Clang; libFuzzer, AddressSanitizer, and UndefinedBehaviorSanitizer |
 
