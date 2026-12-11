@@ -173,6 +173,30 @@ TEST_CASE("removing and reattaching a live ROUTE source keeps its timestamp guar
   CHECK(source->getValue_changed() == .75f);
 }
 
+TEST_CASE("recurring routes admit the first output in the current timestamp's order") {
+  ScalarInterpolator a, b, sink;
+  EventGraph graph;
+  for (auto *source : {&a, &b})
+    graph.addRoute({source, "value_changed"}, {&sink, "set_fraction"});
+  EventCascade cascade(graph);
+  std::vector<float> inputs;
+  sink.setOnSet_fractionHandler([&](const SFFloat &value) { inputs.push_back(value); });
+
+  for (auto *first : {&a, &b, &b, &a}) {
+    auto *second = first == &a ? &b : &a;
+    const float x = first == &a ? .25f : .75f;
+    inputs.clear();
+    cascade.beginTimestamp();
+    cascade.postOutputEvent(first, "value_changed", x);
+    CHECK(cascade.process(false) == 2);
+    cascade.postOutputEvent(second, "value_changed", 1.f - x);
+    cascade.postOutputEvent(first, "value_changed", 0.f);
+    CHECK(cascade.process(false) == 1);
+    CHECK(inputs == std::vector<float>{x, 1.f - x});
+    CHECK(first->getValue_changed() == x);
+  }
+}
+
 // removeRoute stops delivery along that edge.
 TEST_CASE("cascade dynamic route: remove route stops delivery") {
   auto a = std::make_shared<Transform>();

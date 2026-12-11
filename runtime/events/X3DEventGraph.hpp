@@ -7,6 +7,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -66,14 +67,14 @@ public:
     const auto sources = routes_.find(field);
     if (sources == routes_.end()) {
       NodeRoutes nodes;
-      nodes.try_emplace(from.node, 1, normTo);
+      nodes.try_emplace(from.node, normTo);
       routes_.emplace(std::move(field), std::move(nodes));
       return;
     }
-    auto [source, inserted] = sources->second.try_emplace(from.node, 1, normTo);
-    auto &sinks = source->second;
+    auto [source, inserted] = sources->second.try_emplace(from.node, normTo);
+    const auto &sinks = *source->second.sinks;
     if (!inserted && std::find(sinks.begin(), sinks.end(), normTo) == sinks.end())
-      sinks.push_back(std::move(normTo));
+      source->second.edit().push_back(std::move(normTo));
   }
 
   /**
@@ -88,7 +89,7 @@ public:
     const auto source = sources->second.find(from.node);
     if (source == sources->second.end()) return;
     const FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
-    auto &sinks = source->second;
+    auto &sinks = source->second.edit();
     std::erase(sinks, normTo);
     if (sinks.empty()) sources->second.erase(source);
     if (sources->second.empty()) routes_.erase(sources);
@@ -98,22 +99,24 @@ public:
    * @brief Sinks routed from a source endpoint, or an empty list if none.
    */
   const std::vector<FieldAddress> &sinks(const FieldAddress &from) const {
-    return canonicalSinks({from.node, resolveFieldAlias(from.node, from.field)});
+    static const std::vector<FieldAddress> empty;
+    const auto list = canonicalSinks(from.node, resolveFieldAlias(from.node, from.field));
+    return list ? *list : empty;
   }
 
   /// Call `f(from, to)` for every ROUTE, in no particular order.
   template <class F> void forEachRoute(F &&f) const {
     for (const auto &[field, sources] : routes_)
-      for (const auto &[node, sinks] : sources) {
+      for (const auto &[node, fanout] : sources) {
         const FieldAddress from{node, field};
-        for (const auto &to : sinks) f(from, to);
+        for (const auto &to : *fanout.sinks) f(from, to);
       }
   }
 
   std::size_t routeCount() const {
     std::size_t n = 0;
     for (const auto &[field, sources] : routes_)
-      for (const auto &[node, sinks] : sources) n += sinks.size();
+      for (const auto &[node, fanout] : sources) n += fanout.sinks->size();
     return n;
   }
 
@@ -128,7 +131,7 @@ public:
           source = sources.erase(source);
           continue;
         }
-        auto &sinks = source->second;
+        auto &sinks = source->second.edit();
         std::erase_if(sinks, [&](const FieldAddress &sink) { return nodes.contains(sink.node); });
         if (sinks.empty()) source = sources.erase(source);
         else ++source;
@@ -141,17 +144,27 @@ public:
 private:
   friend class EventCascade;
 
-  const std::vector<FieldAddress> &canonicalSinks(const FieldAddress &from) const {
-    static const std::vector<FieldAddress> empty;
-    const auto sources = routes_.find(from.field);
-    if (sources == routes_.end()) return empty;
-    const auto source = sources->second.find(from.node);
-    return source == sources->second.end() ? empty : source->second;
+  using SinkList = std::vector<FieldAddress>;
+  struct Fanout {
+    explicit Fanout(const FieldAddress &to) : sinks(std::make_shared<SinkList>(1, to)) {}
+    SinkList &edit() {
+      // A callback can edit the graph while a drain holds the old sink list.
+      if (sinks.use_count() > 1) sinks = std::make_shared<SinkList>(*sinks);
+      return *sinks;
+    }
+    std::shared_ptr<SinkList> sinks;
+  };
+
+  std::shared_ptr<const SinkList> canonicalSinks(X3DNode *node, const std::string &field) const {
+    const auto sources = routes_.find(field);
+    if (sources == routes_.end()) return {};
+    const auto source = sources->second.find(node);
+    return source == sources->second.end() ? nullptr : source->second.sinks;
   }
 
   // Many nodes route the same fields. A field name with no ROUTEs can miss
   // before touching a node table. A hit then needs only a pointer lookup.
-  using NodeRoutes = std::unordered_map<X3DNode *, std::vector<FieldAddress>>;
+  using NodeRoutes = std::unordered_map<X3DNode *, Fanout>;
   std::unordered_map<std::string, NodeRoutes> routes_;
 };
 
