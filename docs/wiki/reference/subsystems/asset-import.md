@@ -73,6 +73,18 @@ also supports `COLOR`. The importer uses decoded buffer views for both
 required and optional compression, with a cumulative 512 MiB decoded size
 limit.
 
+With `X3D_CPP_BUILD_DRACO=ON` (in the `full` preset), glTF also reads
+`KHR_draco_mesh_compression` through the Google Draco 1.5.9 decoder: triangle
+and point primitives with positions, normals, texture coordinates, colours,
+joints, weights and other generic attributes. The importer checks the Draco
+header, attribute counts, point and face counts against the same 512 MiB
+decoded budget before the decoder allocates, and reports a malformed or
+truncated payload as an import error. The bundled cgltf is patched
+(`runtime/import/gltf/vendor/cgltf-draco-ids.patch`) so the extension's
+attribute map keeps Draco attribute IDs, which need not be valid accessor
+indices. With the option OFF, a Draco-compressed mesh is an import error that
+names the extension.
+
 Each backend reports what it does not read in `ImportReport::warnings`. glTF
 refuses a file that requires an extension outside the list above, as the glTF
 specification asks. It also refuses, before cgltf validates the file, a buffer

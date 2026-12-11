@@ -1,0 +1,91 @@
+--- a/cgltf.h
++++ b/cgltf.h
+@@ -363,6 +363,7 @@
+ 	cgltf_attribute_type type;
+ 	cgltf_int index;
+ 	cgltf_accessor* data;
++	cgltf_uint draco_id;
+ } cgltf_attribute;
+ 
+ typedef struct cgltf_image
+@@ -2861,7 +2862,7 @@
+ 	}
+ }
+ 
+-static int cgltf_parse_json_attribute_list(cgltf_options* options, jsmntok_t const* tokens, int i, const uint8_t* json_chunk, cgltf_attribute** out_attributes, cgltf_size* out_attributes_count)
++static int cgltf_parse_json_attribute_list(cgltf_options* options, jsmntok_t const* tokens, int i, const uint8_t* json_chunk, cgltf_attribute** out_attributes, cgltf_size* out_attributes_count, cgltf_bool draco_ids)
+ {
+ 	CGLTF_CHECK_TOKTYPE(tokens[i], JSMN_OBJECT);
+ 
+@@ -2891,7 +2892,23 @@
+ 
+ 		cgltf_parse_attribute_type((*out_attributes)[j].name, &(*out_attributes)[j].type, &(*out_attributes)[j].index);
+ 
+-		(*out_attributes)[j].data = CGLTF_PTRINDEX(cgltf_accessor, cgltf_json_to_int(tokens + i, json_chunk));
++		if (draco_ids)
++		{
++			CGLTF_CHECK_TOKTYPE(tokens[i], JSMN_PRIMITIVE);
++			cgltf_uint id = 0;
++			for (int k = tokens[i].start; k < tokens[i].end; ++k)
++			{
++				cgltf_uint digit = (cgltf_uint)(json_chunk[k] - '0');
++				if (digit > 9 || id > ((cgltf_uint)-1 - digit) / 10)
++					return CGLTF_ERROR_JSON;
++				id = id * 10 + digit;
++			}
++			(*out_attributes)[j].draco_id = id;
++		}
++		else
++		{
++			(*out_attributes)[j].data = CGLTF_PTRINDEX(cgltf_accessor, cgltf_json_to_int(tokens + i, json_chunk));
++		}
+ 		++i;
+ 	}
+ 
+@@ -3007,7 +3024,7 @@
+ 
+ 		if (cgltf_json_strcmp(tokens + i, json_chunk, "attributes") == 0)
+ 		{
+-			i = cgltf_parse_json_attribute_list(options, tokens, i + 1, json_chunk, &out_draco_mesh_compression->attributes, &out_draco_mesh_compression->attributes_count);
++			i = cgltf_parse_json_attribute_list(options, tokens, i + 1, json_chunk, &out_draco_mesh_compression->attributes, &out_draco_mesh_compression->attributes_count, 1);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens + i, json_chunk, "bufferView") == 0)
+ 		{
+@@ -3042,7 +3059,7 @@
+ 
+ 		if (cgltf_json_strcmp(tokens + i, json_chunk, "attributes") == 0)
+ 		{
+-			i = cgltf_parse_json_attribute_list(options, tokens, i + 1, json_chunk, &out_mesh_gpu_instancing->attributes, &out_mesh_gpu_instancing->attributes_count);
++			i = cgltf_parse_json_attribute_list(options, tokens, i + 1, json_chunk, &out_mesh_gpu_instancing->attributes, &out_mesh_gpu_instancing->attributes_count, 0);
+ 		}
+ 		else
+ 		{
+@@ -3248,7 +3265,7 @@
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "attributes") == 0)
+ 		{
+-			i = cgltf_parse_json_attribute_list(options, tokens, i + 1, json_chunk, &out_prim->attributes, &out_prim->attributes_count);
++			i = cgltf_parse_json_attribute_list(options, tokens, i + 1, json_chunk, &out_prim->attributes, &out_prim->attributes_count, 0);
+ 		}
+ 		else if (cgltf_json_strcmp(tokens+i, json_chunk, "targets") == 0)
+ 		{
+@@ -3260,7 +3277,7 @@
+ 
+ 			for (cgltf_size k = 0; k < out_prim->targets_count; ++k)
+ 			{
+-				i = cgltf_parse_json_attribute_list(options, tokens, i, json_chunk, &out_prim->targets[k].attributes, &out_prim->targets[k].attributes_count);
++				i = cgltf_parse_json_attribute_list(options, tokens, i, json_chunk, &out_prim->targets[k].attributes, &out_prim->targets[k].attributes_count, 0);
+ 				if (i < 0)
+ 				{
+ 					return i;
+@@ -6510,10 +6527,6 @@
+ 			if (data->meshes[i].primitives[j].has_draco_mesh_compression)
+ 			{
+ 				CGLTF_PTRFIXUP_REQ(data->meshes[i].primitives[j].draco_mesh_compression.buffer_view, data->buffer_views, data->buffer_views_count);
+-				for (cgltf_size m = 0; m < data->meshes[i].primitives[j].draco_mesh_compression.attributes_count; ++m)
+-				{
+-					CGLTF_PTRFIXUP_REQ(data->meshes[i].primitives[j].draco_mesh_compression.attributes[m].data, data->accessors, data->accessors_count);
+-				}
+ 			}
+ 
+ 			for (cgltf_size k = 0; k < data->meshes[i].primitives[j].mappings_count; ++k)

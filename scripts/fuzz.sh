@@ -3,7 +3,7 @@
 #
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
-# SECONDS defaults to 60; HARNESS defaults to parse script decode x3drc.
+# SECONDS defaults to 60; HARNESS defaults to parse script decode draco x3drc.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 secs="${1:-60}"
 shift || true
 harnesses=("$@")
-[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode x3drc)
+[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode draco x3drc)
 
 cmake --preset fuzz >/dev/null
 targets=()
@@ -34,6 +34,9 @@ seed() { # name
       { printf '\x05'; cat runtime/import/tests/fixtures/twobox.glb; } > "$dir/glb"
       { printf '\x07'; cat runtime/import/tests/fixtures/mixed-order.bvh; } > "$dir/bvh"
       printf '\x01NRRD0004\ntype: uint8\ndimension: 3\nsizes: 2 2 2\nencoding: raw\n\n\x00\x40\x80\xff\x10\x20\x30\x40' > "$dir/nrrd" ;;
+    draco)
+      cp runtime/import/tests/fixtures/draco/Box/glTF-Draco/Box.bin "$dir/box"
+      cp runtime/import/tests/fixtures/draco/points.drc "$dir/points" ;;
     x3drc)
       cp adapters/x3drc/tests/fuzz_corpus/* "$dir"/ ;;
   esac
