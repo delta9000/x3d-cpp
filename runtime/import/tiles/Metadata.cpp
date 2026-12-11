@@ -199,7 +199,9 @@ void batchColumns(Fields &rows, const Value &props, Bytes binary, MetadataBudget
   for (const auto &[name,p]:props.object()) {
     if (topLevel && (name=="extensions" || name=="extras")) continue;
     if (p.isArray()) {
-      if (p.array().size()!=n) invalid("batch property row count");
+      // A JSON column with the wrong row count is dropped rather than failing the tile:
+      // production b3dm (e.g. FME exports) carry such stray columns beside valid ones.
+      if (p.array().size()!=n) continue;
       for (std::size_t i=0;i<n;++i) rows[i].push_back(jsonProperty(name,p.at(i),budget));
     } else {
       auto values=binary.subspan(count(field(p,"byteOffset"),binary.size()));

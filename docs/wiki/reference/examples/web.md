@@ -76,8 +76,11 @@ content becomes a session of its own (`X3DBrowser.loadDocument`) with an
 world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
 transform or bounding volume far from the earth's centre, or a region) at the
 origin, with its local east, up and south directions as X3D +X, +Y and +Z; any
-other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one. Particles and volumes inside tile content are not
-drawn.
+other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one; the
+frame's `local(p)` maps a tileset point (earth-fixed XYZ, e.g. from
+`geodeticToEcef(lon, lat, h)`) to X3D coordinates, for placing a Viewpoint. The wasm
+build includes the Draco decoder, since streamed tile content is often
+Draco-compressed. Particles and volumes inside tile content are not drawn.
 
 ## Scripts on the page engine
 

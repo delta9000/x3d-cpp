@@ -19,7 +19,8 @@ export function eastUpSouth(p) {
   return { east, up, south: cross(east, up) };
 }
 
-function geodeticToEcef(lon, lat, h) {
+/** WGS84 longitude, latitude (radians) and height (metres) to earth-fixed XYZ. */
+export function geodeticToEcef(lon, lat, h) {
   const a = 6378137, e2 = 6.69437999014e-3, n = a / Math.sqrt(1 - e2 * Math.sin(lat) ** 2);
   return [(n + h) * Math.cos(lat) * Math.cos(lon), (n + h) * Math.cos(lat) * Math.sin(lon), (n * (1 - e2) + h) * Math.sin(lat)];
 }
@@ -27,7 +28,8 @@ function geodeticToEcef(lon, lat, h) {
 /** A frame for a tileset's root: `origin` and `basis` for the controller, and the root bounding
  *  volume's `center` and `radius` in X3D coordinates. An earth-fixed root (a transform far from
  *  the earth's centre, or a region) is centred on itself with its local east, up and south as
- *  X3D +X, +Y and +Z; any other root keeps its origin and maps its Z-up tile frame to Y-up. */
+ *  X3D +X, +Y and +Z; any other root keeps its origin and maps its Z-up tile frame to Y-up.
+ *  `local(p)` maps a tileset-frame point (earth-fixed XYZ for an earth-fixed root) to X3D. */
 export function tilesetFrame(root = {}) {
   const t = root.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], bv = root.boundingVolume || {};
   const scale = Math.max(...[0, 1, 2].map(c => Math.hypot(t[c * 4], t[c * 4 + 1], t[c * 4 + 2])));
@@ -47,9 +49,9 @@ export function tilesetFrame(root = {}) {
   const earthFixed = len(centre) > 1e6;
   const origin = earthFixed ? (root.transform ? [t[12], t[13], t[14]] : centre) : [0, 0, 0];
   const basis = earthFixed ? (f => [...f.east, ...f.up, ...f.south])(eastUpSouth(origin)) : [1, 0, 0, 0, 0, 1, 0, -1, 0];
-  const d = centre.map((v, i) => v - origin[i]);
-  const center = [0, 1, 2].map(k => basis[k * 3] * d[0] + basis[k * 3 + 1] * d[1] + basis[k * 3 + 2] * d[2]);
-  return { origin, basis, center, radius };
+  const local = p => { const d = p.map((v, i) => v - origin[i]);
+    return [0, 1, 2].map(k => basis[k * 3] * d[0] + basis[k * 3 + 1] * d[1] + basis[k * 3 + 2] * d[2]); };
+  return { origin, basis, center: local(centre), radius, local };
 }
 
 function invertRigid(m) {   // column-major world-to-eye -> eye position

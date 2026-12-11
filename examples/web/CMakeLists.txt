@@ -14,6 +14,8 @@ set(X3D_CPP_SHARED_NODES OFF CACHE BOOL "" FORCE)
 # page's engine through an x3d_script_host (web/x3d-script-host.js).
 set(X3D_CPP_BUILD_SCRIPT OFF CACHE BOOL "" FORCE)
 set(X3D_CPP_BUILD_QUICKJS ON CACHE BOOL "" FORCE)
+# Streamed 3D Tiles content is commonly Draco-compressed (KHR_draco_mesh_compression).
+set(X3D_CPP_BUILD_DRACO ON CACHE BOOL "" FORCE)
 set(X3D_WASM_EH "-fwasm-exceptions" CACHE STRING "Exception model")
 set(X3D_WASM_OPT "-Oz" CACHE STRING "Optimisation level")
 option(X3D_WASM_LTO "Link-time optimisation" ON)
