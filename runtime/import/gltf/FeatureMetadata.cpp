@@ -101,10 +101,14 @@ Node ids(const cgltf_accessor *a,std::size_t vertices,std::size_t rows,
   if (a) elements(*a,[&](const cgltf_accessor &part,std::size_t i) {
     cgltf_uint id;
     if (part.component_type==cgltf_component_type_r_32f) {
+      // Quantized float IDs (Draco-compressed legacy _BATCHID) decode a little off whole
+      // numbers; take the nearest integer when it is within a quarter of one.
       float f;
       if (!cgltf_accessor_read_float(&part,i,&f,1) || !std::isfinite(f) || f<0 ||
-          double(f)>UINT32_MAX || std::floor(f)!=f) invalid("invalid floating point feature ID");
-      id=static_cast<cgltf_uint>(f);
+          double(f)>UINT32_MAX) invalid("invalid floating point feature ID");
+      const double r=std::nearbyint(double(f));
+      if (std::abs(double(f)-r)>0.25) invalid("invalid floating point feature ID");
+      id=static_cast<cgltf_uint>(r);
     } else if (!cgltf_accessor_read_uint(&part,i,&id,1)) invalid("invalid feature ID attribute");
     append(id);
   });
@@ -292,7 +296,8 @@ void FeatureMetadata::checkBufferBudget(const cgltf_data &data) {
   }
 }
 
-void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string &path) {
+void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string &path,
+                                       const GltfReader *read) {
   document_=extension(data.data_extensions,data.data_extensions_count,"EXT_structural_metadata",limits_);
   if (!document_) return;
   if (!document_->isObject()) invalid("invalid structural metadata declaration");
@@ -315,6 +320,10 @@ void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string 
       auto text=extract::shader_detail::decodeDataUrl(std::string(url));
       if (!text) invalid("invalid schema data URI");
       externalSchema_=readJson({reinterpret_cast<const std::uint8_t *>(text->data()),text->size()},limits_);
+    } else if (read) {
+      auto bytes=(*read)(uri(field(*document_,"schemaUri")));
+      if (!bytes || bytes->empty() || bytes->size()>limits_.jsonBytes) invalid("external schema size");
+      externalSchema_=readJson(*bytes,limits_);
     } else {
       auto dir=std::filesystem::path(path).parent_path().string();
       auto local=codec::confineLocalIncludePath(uri(field(*document_,"schemaUri")),dir,dir);

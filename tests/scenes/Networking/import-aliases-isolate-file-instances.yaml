@@ -1,3 +1,4 @@
+# Recording follows ISO/IEC 19775-1 §9.4.2. First and Second retain separate child scenes. Each imported endpoint is traced at its own Inline placement.
 title: Import aliases distinguish independent instances of the same exported file
 component: Networking
 spec: ["§9.2.5 IMPORT statement", "§9.2.6 EXPORT statement", "§9.4.2 Inline"]

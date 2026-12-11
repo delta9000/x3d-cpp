@@ -8,9 +8,8 @@
 // the activation/pause/deactivation edges and the elapsed-time clock.
 // State lives in the System keyed by node pointer — never on the node (the
 // node + reflection FieldTable stays the source of truth; outputs flow back
-// onto the node's outputOnly fields through the cascade). All writes go through
-// ctx.postPhysicalEvent(node, "<x3dName>", value) so downstream ROUTEs fire in the same
-// timestamp.
+// onto the node's outputOnly fields through the cascade). All writes queue
+// physical events so downstream ROUTEs fire in the same timestamp.
 #ifndef X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
 #define X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
 
@@ -57,10 +56,7 @@ public:
         auto timing = ctx.guardInputFilter(*this, [this, &ctx](const FieldAddress &addr, const std::any &value) {
           return acceptTimingInput(addr, value, ctx.now());
         });
-        ctx.addInputFilter([timing = std::move(timing)](const FieldAddress &addr, const std::any &value) mutable {
-          const std::string_view field = addr.field;
-          return (field != "startTime" && field != "stopTime") || timing(addr, value);
-        });
+        ctx.addTimingFilter(std::move(timing));
       }
       state_.emplace(tdn, State{});
     }
@@ -305,8 +301,7 @@ private:
           const double frac =
               fractionWithBoundary(finalNow - st.cycleBase, gCycle,
                                    readLoop(node) || st.lastCycleAnnounced > 0);
-          emit<SFTime>(ctx, node, "elapsedTime",
-                       static_cast<SFTime>(elapsed));
+          ctx.postElapsedTime(node, elapsed);
           emitCycleOutputs(node, frac, finalNow, elapsed, ctx);
         }
         deactivate(node, st, ctx);
@@ -364,7 +359,7 @@ private:
         // frozen on subsequent ticks.
         const double boundaryNow = st.cycleBase + endOfCurrentCycle;
         const double elapsed = boundaryNow - st.timeBase;
-        emit<SFTime>(ctx, node, "elapsedTime", static_cast<SFTime>(elapsed));
+        ctx.postElapsedTime(node, elapsed);
         emitCycleOutputs(node, 1.0, boundaryNow, elapsed, ctx);
         emitCycleComplete(node, boundaryNow, st.lastCycleAnnounced + 1, ctx);
         st.completed = true;
@@ -396,7 +391,7 @@ private:
         fractionWithBoundary(cycleSinceStart, gCycle,
                              readLoop(node) || st.lastCycleAnnounced > 0);
     const double elapsed = now - st.timeBase;
-    emit<SFTime>(ctx, node, "elapsedTime", static_cast<SFTime>(elapsed));
+    ctx.postElapsedTime(node, elapsed);
     emitCycleOutputs(node, frac, now, elapsed, ctx);
     st.lastCycleTick = now;
   }

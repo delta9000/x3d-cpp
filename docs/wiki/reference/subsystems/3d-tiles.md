@@ -29,10 +29,16 @@ Here `host.place` attaches or draws one placement in the embedding application. 
 
 The [C API](../c-api.md#3d-tiles) exposes the same controller through
 `x3d_tileset_create` and `x3d_tileset_tick`. The asset handler supplies
-original tile bytes. For model content, the Inline handler supplies the
-host's X3D representation of the model. Both use the resource callback's
-ready, pending and failed responses. Each `x3d_tile_selection_document`
+original tile bytes. Model urls go to the optional Inline handler, or to
+the asset handler without one. The adapter imports glTF itself, embedded
+GLBs included, through `assetResolversWithGltf`
+([Asset import](asset-import.md#inline-and-inlinegeometry-urls)). Both
+handlers use the resource callback's ready, pending and failed responses. Each `x3d_tile_selection_document`
 call gives the host a new document for the selected content.
+
+In the browser, `examples/web/web/x3d-tiles.js` drives the same calls from the
+bound camera and draws each selected content with the WebGPU renderer
+([Browser viewer](../examples/web.md#3d-tiles)).
 
 In the [Python binding](python-c-api.md), `resolve_asset` and
 `resolve_model` take a resolved URL and resource kind and return bytes,
@@ -69,7 +75,7 @@ For example, `row["height"].value` is a tuple of typed field elements.
 |---|---|---|
 | Tile, external tileset, subtree, external subtree buffer or metadata schema | `AssetResolver(resolvedUri, AssetKind::Inline)`. Content and subtree URI templates resolve against the declaring tileset. External subtree buffers resolve against the subtree URI. A schema URI resolves against the declaring tileset. Bytes determine the format. | Ready carries the complete file. Pending retries on a later tick. Failed produces a selection error. |
 | Standalone glTF/GLB or an i3dm model URI | `InlineResolver({authoredModelUri}, sourceDirectory)` | The host returns a parsed X3D scene. For standalone content its asset cache can reuse the bytes it already supplied. |
-| GLB inside b3dm, i3dm or cmpt | `InlineResolver({"data:model/gltf-binary;base64,..."}, containerDirectory)` | Decode the data URI in the host's model cache. A file-backed host can pass a cached GLB to the [mesh importer](asset-import.md). The SDK's stock mesh Inline resolver accepts local file paths. |
+| GLB inside b3dm, i3dm or cmpt | `InlineResolver({"data:model/gltf-binary;base64,..."}, containerDirectory)` | Decode the data URI and import the GLB. `importer::assetResolversWithGltf` does both in memory; `meshInlineResolver` reads only local files. |
 
 An Inline resolver signals asynchronous model loading by throwing `InlinePendingError`. A null scene reports failure. The host owns secondary glTF resources, path confinement, byte limits on transfers, and decoded model memory. Root parse errors throw. Errors for requested content appear in `Selection::errors`. A failed source retains its diagnostic while the branch remains active. A cache admission blocked by other resident content can retry when that content is released. `Selection::pending` indicates outstanding work. Calling `tick` with an empty view list releases resident selections and child documents.
 
@@ -119,7 +125,7 @@ Selected model scenes carry tile-level metadata on a wrapping Group. A pnts Shap
 | Named set or field | Meaning |
 |---|---|
 | `tileset`, `tile`, `group`, `content` | Each entity set uses its class ID as its X3D `reference`. Children have the authored property names. 1.1 entities and `3DTILES_metadata` entities use the same binding. Implicit tile and content entities use the row corresponding to their rank among available entries. |
-| `batch` on the tile Group or pnts Shape | `propertyTable.value[id]` holds a legacy batch row. A pnts point or i3dm placement uses `featureIds.value[index]` when present and its own index otherwise. For b3dm, the model Shape supplies the IDs from `_BATCHID` or `BATCHID`. |
+| `batch` on the tile Group or pnts Shape | `propertyTable.value[id]` holds a legacy batch row. A pnts point or i3dm placement uses `featureIds.value[index]` when present and its own index otherwise. For b3dm, the model Shape supplies the IDs from `_BATCHID` or `BATCHID`. Float IDs round to the nearest whole number when within 0.25 of it (Draco quantizes them); a JSON batch column whose length is not `BATCH_LENGTH` is dropped and the rest of the row kept. |
 | `meshFeatures` on a glTF Shape | A feature set uses its authored label or `featureId_N`, where N is the set index. The set's `featureIds` is a MetadataInteger indexed by primitive vertex for attribute and implicit IDs. A null ID maps to −1. On a skinned Shape with shared coordinates, subtract its `vertexOffset` when present. |
 | `propertyTable` in a feature set | A shared MetadataSet containing row sets in feature-ID order. Its `reference` names the class. `meshFeatures.propertyTables` also lists the tables in document order. The legacy glTF feature set is named `batch`. |
 | `texture` in a texture feature set | `texCoords` holds source UV pairs in glTF convention, `channels` lists image components least significant byte first, and `wrap` gives the glTF S and T modes when a sampler is present. An authored `KHR_texture_transform` set supplies the UV transform. The host samples `imageUri` or the image file bytes in `encodedImage` and compares the ID with the set's optional `nullFeatureId`. |

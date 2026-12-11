@@ -1383,7 +1383,12 @@ try:
         data = buf.split(b"event: world\n", 1)[1].split(b"\n\n", 1)[0]
         return json.loads(b"".join(l[6:] for l in data.split(b"\n") if l.startswith(b"data: ")))
     w = event()
-    print("event", w["version"], w["scene"], w["report"]["counts"]["total"])
+    print("event", w["version"], w["scene"], w["report"]["counts"]["total"], w["editable"])
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("PUT", "/x3d-view/scene", body=b"<X3D/>",
+              headers={"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "X3D-View-Save": "1"})
+    print("save without --edit", c.getresponse().status)
+    c.close()
     time.sleep(0.4)
     with open(scene, "a") as f:
         f.write("\n")
@@ -1399,8 +1404,67 @@ check "view serves the page with COEP" "$(grep -c '^page 200 require-corp True$'
 check "view serves the scene" "$(grep -c '^scene 200$' <<< "$view_out")" "1"
 check "view refuses paths outside the scene folder" "$(grep -c '^traversal 404 404$' <<< "$view_out")" "1"
 check "view refuses a foreign Host header" "$(grep -c '^foreign host 403$' <<< "$view_out")" "1"
-check "view sends the world with its report" "$(grep -c '^event 1 /scene/world.x3d 0$' <<< "$view_out")" "1"
+check "view sends the world with its report" "$(grep -c '^event 1 /scene/world.x3d 0 False$' <<< "$view_out")" "1"
+check "view refuses saves without --edit" "$(grep -c '^save without --edit 403$' <<< "$view_out")" "1"
 check "view reloads on save" "$(grep -c '^reload 2$' <<< "$view_out")" "1"
+
+# x3d view --edit: the page saves the scene back; only its own origin may.
+cp "$FIXTURE_XML" "$TD/view_scene/world.wrl"
+ec=$("$CLI" view "$TD/view_scene/world.wrl" --edit --site "$TD/view_site" --port 0 >/dev/null 2>&1; echo $?)
+check "view --edit refuses encodings it cannot save" "$ec" "1"
+rm -f "$TD/view_scene/world.wrl"
+edit_out=$(python3 - "$CLI" "$TD" <<'PY' 2>&1
+import http.client, os, stat, subprocess, sys
+cli, td = sys.argv[1], sys.argv[2]
+scene = os.path.join(td, "view_scene", "world.x3d")
+os.chmod(scene, 0o640)
+proc = subprocess.Popen([cli, "view", scene, "--edit", "--site", os.path.join(td, "view_site"), "--port", "0"],
+                        stdout=subprocess.PIPE, text=True)
+try:
+    port = int(proc.stdout.readline().split("http://127.0.0.1:")[1].split("/")[0])
+    def put(body, origin="self", flag="1", path="/x3d-view/scene", length=None):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        h = {"Host": f"127.0.0.1:{port}"}
+        if origin:
+            h["Origin"] = f"http://127.0.0.1:{port}" if origin == "self" else origin
+        if flag:
+            h["X3D-View-Save"] = flag
+        if length is not None:
+            c.putrequest("PUT", path, skip_host=True)
+            for k, v in h.items():
+                c.putheader(k, v)
+            c.putheader("Content-Length", str(length))
+            c.endheaders()
+        else:
+            c.request("PUT", path, body=body, headers=h)
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+    saved = b'<X3D profile="Interchange" version="4.0"><Scene><Shape><Box/></Shape></Scene></X3D>\n'
+    print("save", put(saved), open(scene, "rb").read() == saved, oct(stat.S_IMODE(os.stat(scene).st_mode)))
+    print("localhost origin", put(saved, origin=f"http://localhost:{port}"))
+    print("foreign origin", put(b"x", origin="http://evil.example"))
+    print("no origin", put(b"x", origin=None))
+    print("no header", put(b"x", flag=None))
+    print("other path", put(b"x", path="/scene/world.x3d"))
+    print("too large", put(None, length=64 * 1024 * 1024))
+    print("unchanged", open(scene, "rb").read() == saved)
+    print("no temp files", sorted(os.listdir(os.path.dirname(scene))))
+finally:
+    proc.terminate()
+    proc.wait(timeout=10)
+PY
+)
+check "view --edit saves the scene" "$(grep -c '^save 200 True 0o640$' <<< "$edit_out")" "1"
+check "view --edit accepts the localhost origin" "$(grep -c '^localhost origin 200$' <<< "$edit_out")" "1"
+check "view --edit refuses a foreign origin" "$(grep -c '^foreign origin 403$' <<< "$edit_out")" "1"
+check "view --edit refuses a save without Origin" "$(grep -c '^no origin 403$' <<< "$edit_out")" "1"
+check "view --edit refuses a save without its header" "$(grep -c '^no header 403$' <<< "$edit_out")" "1"
+check "view --edit writes nothing but the scene" "$(grep -c '^other path 405$' <<< "$edit_out")" "1"
+check "view --edit refuses an oversized save" "$(grep -c '^too large 413$' <<< "$edit_out")" "1"
+check "view --edit leaves the scene after refusals" "$(grep -c '^unchanged True$' <<< "$edit_out")" "1"
+check "view --edit leaves no temp files" "$(grep -c "^no temp files \['sub', 'world.x3d'\]$" <<< "$edit_out")" "1"
 
 # --help works after other arguments too.
 for sub in convert validate extract canonicalize sim import run view; do

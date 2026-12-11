@@ -41,19 +41,17 @@ namespace x3d::runtime {
 
 
 namespace detail_loadsensor {
-// an Inline counts as loaded only once it and every nested sub-Inline
-// it asks to load have loaded. Expansion replaces each loaded Inline with a
-// Group, so an Inline node still present (load `TRUE`, url not empty) in an
-// expanded child's content is a sub-Inline that is still pending
-// (Scene::pendingInlines) or failed to load. A failure decides the result.
+// A loaded Inline is ready when every nested Inline with a requested URL is
+// ready. An unresolved request is pending or failed in the owning scene.
 enum class NestedLoad { Loaded, Pending, Failed };
 inline NestedLoad nestedInlineState(const X3DNode &n, const Scene *scene,
                                     std::size_t depth = 0) {
   if (depth >= kMaxNestingDepth) return NestedLoad::Loaded;
   NestedLoad state = NestedLoad::Loaded;
-  forEachChildNode(n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+  const auto visit = [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
     if (state == NestedLoad::Failed) return;
-    if (dynamic_cast<const x3d::nodes::Inline *>(c.get()) != nullptr) {
+    if (dynamic_cast<const x3d::nodes::Inline *>(c.get()) &&
+        !(scene && scene->expandedInlineScenes.contains(c.get()))) {
       auto *uo = dynamic_cast<const x3d::nodes::X3DUrlObject *>(c.get());
       // An empty url names nothing to load, so it cannot have failed.
       if (uo && (!uo->getLoad() || uo->getUrl().empty())) return;
@@ -63,7 +61,9 @@ inline NestedLoad nestedInlineState(const X3DNode &n, const Scene *scene,
     }
     const NestedLoad inner = nestedInlineState(*c, scene, depth + 1);
     if (inner != NestedLoad::Loaded) state = inner;
-  });
+  };
+  if (scene) forEachSceneChild(scene->expandedInlineScenes, n, visit);
+  else forEachChildNode(n, visit);
   return state;
 }
 // Embedded schemes carry their bytes in the URL string itself, so they resolve
@@ -163,6 +163,7 @@ private:
     std::size_t candidate = 0;       // next MFString index to try
     MFString lastUrl;
     bool lastLoad = true;
+    std::weak_ptr<Scene> content;
     bool preseeded = false;          // parse-time expanded Inline (already Ready)
     std::uint64_t shaderRefreshGeneration = 0;
   };
@@ -265,7 +266,12 @@ inline void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, boo
         continue;
       if (resolverWithBase_ && scene_) owners.emplace(c, childAny);
 
-      const bool pre = scene_ && scene_->expandedInlines.count(c) > 0;
+      std::shared_ptr<Scene> content;
+      if (scene_) {
+        const auto it = scene_->expandedInlineScenes.find(c);
+        if (it != scene_->expandedInlineScenes.end()) content = it->second;
+      }
+      const bool pre = content || (scene_ && scene_->expandedInlines.contains(c));
       ChildLoadPlan plan;
       if (!pre) {
         if (!x3d::nodes::X3DInterfaceRegistry::nodeImplements(
@@ -295,7 +301,10 @@ inline void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, boo
       }
       auto *uo = dynamic_cast<x3d::nodes::X3DUrlObject *>(c);
       const bool anchor = dynamic_cast<const x3d::nodes::Anchor *>(c) != nullptr;
-      if (inserted) {
+      // A stable Inline can acquire, replace or release its child scene.
+      if (inserted || pre != cs.preseeded || content != cs.content.lock()) {
+        cs = ChildState{};
+        cs.content = content;
         cs.preseeded = pre;
         const auto nested = pre ? detail_loadsensor::nestedInlineState(*c, scene_)
                                 : detail_loadsensor::NestedLoad::Loaded;
@@ -311,16 +320,14 @@ inline void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, boo
         }
         // A newly watched child that still needs loading reopens a terminal
         // sensor (membership growth is a watched-child reset) and restarts the window.
-        // An Inline put back by an unload (load FALSE) loads nothing (§9.4.2), so
+        // An unloaded Inline (load FALSE) loads nothing (§9.4.2), so
         // it reopens nothing.
         const bool idle = !pre && uo && !anchor && !uo->getLoad();
         if (cs.status != ChildStatus::Ready && !idle) {
           st.terminal = false;
           restartTimeout = true;
         } else if (pre && st.everEvaluated) {
-          // §9.4.3: a reload of a watched element (an Inline whose url changed
-          // is unloaded and expanded again, so a new Group takes its place)
-          // resets the sensor, and the new content's load is reported afresh.
+          // §9.4.3: a new child scene restarts monitoring of the same Inline.
           st.terminal = false;
           restartTimeout = true;
         }

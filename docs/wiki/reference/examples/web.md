@@ -24,7 +24,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 |---|---|
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `scriptEngine`, `scriptHost`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
@@ -33,9 +33,12 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-webgpu.js` | WebGPU renderer: `X3DWebGPUView` and `renderToPixels` |
+| `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
+| `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, wheel and key input |
 | `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
-| `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report |
+| `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report and, with `--edit`, the scene editor |
+| `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`) over the C ABI [edit calls](../c-api.md#editing-a-document); `encodingOf(name)` |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes with WebGPU |
 | `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
@@ -56,9 +59,29 @@ loads three.js 0.170 from jsDelivr through the page's import map.
 The page API answers resource requests from the runtime by fetching Inline,
 EXTERNPROTO and Script urls relative to the world. The loader returns
 `X3D_PENDING` until the bytes arrive; `loadString` retries, and an Inline
-loads on the tick after its bytes arrive. Set `browser.interactive = false`
+loads on the tick after its bytes arrive. An Inline may name a `.glb` or
+`.gltf` model; its buffers are fetched the same way and its images load as
+textures. Set `browser.interactive = false`
 before loading for a session without user navigation: the session then does
 not move the bound Viewpoint for avatar collision.
+
+## 3D Tiles
+
+`tiles.html` loads a tileset through `X3DTileset` ([3D Tiles](../subsystems/3d-tiles.md)).
+Tile, subtree and model bytes come through the world browser's resource fetcher;
+the runtime imports glTF and the GLBs inside b3dm, i3dm and cmpt content. On each
+frame the bound camera's eye, vertical field of view, viewport height and
+world-to-clip matrix select content against `?error=` pixels (default 16). New
+content becomes a session of its own (`X3DBrowser.loadDocument`) with an
+`X3DWebGPUView` that the world's view draws at the content's placements, under the
+world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
+transform or bounding volume far from the earth's centre, or a region) at the
+origin, with its local east, up and south directions as X3D +X, +Y and +Z; any
+other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one; the
+frame's `local(p)` maps a tileset point (earth-fixed XYZ, e.g. from
+`geodeticToEcef(lon, lat, h)`) to X3D coordinates, for placing a Viewpoint. The wasm
+build includes the Draco decoder, since streamed tile content is often
+Draco-compressed. Particles and volumes inside tile content are not drawn.
 
 ## Scripts on the page engine
 

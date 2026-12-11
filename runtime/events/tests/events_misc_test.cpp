@@ -162,13 +162,10 @@ TEST_CASE("events misc: same instant restart") {
 }
 
 TEST_CASE("events misc: nested inline readiness") {
-  // An expanded Inline (a Group recorded in expandedInlines) whose content still
-  // holds an un-expanded Inline (load `TRUE`): its nested sub-Inline failed.
-  auto good = createX3DNode("Group");
-  auto bad = createX3DNode("Group");
+  auto good = createX3DNode("Inline");
+  auto bad = createX3DNode("Inline");
   auto nested = createX3DNode("Inline");
   setF(nested, "url", std::any(MFString{"missing.x3d"}));
-  addChild(bad, nested);
   auto sensorOk = createX3DNode("LoadSensor");
   auto sensorBad = createX3DNode("LoadSensor");
   setF(sensorOk, "children", std::any(std::vector<NodeP>{good}));
@@ -176,8 +173,9 @@ TEST_CASE("events misc: nested inline readiness") {
   Scene scene;
   scene.addRootNode(sensorOk);
   scene.addRootNode(sensorBad);
-  scene.expandedInlines[good.get()] = createX3DNode("Inline");
-  scene.expandedInlines[bad.get()] = createX3DNode("Inline");
+  scene.expandedInlineScenes[good] = std::make_shared<Scene>();
+  scene.expandedInlineScenes[bad] = std::make_shared<Scene>();
+  scene.expandedInlineScenes[bad]->addRootNode(nested);
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
   auto sys = std::make_shared<LoadSensorSystem>();

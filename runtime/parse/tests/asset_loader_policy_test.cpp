@@ -447,8 +447,8 @@ TEST_CASE("asset policy: paired loaders preserve fetched body and nested source 
       Encoding::XML, "memory://project/protos", pair.proto, pair.inlineScene);
   CHECK(inner.inlineWarnings.empty());
   CHECK(calls.back() == std::pair{std::string("memory://project/protos/tiles/inner.x3d"), AssetKind::Inline});
-  REQUIRE(inner.scene.expandedInlines.size() == 1);
-  CHECK(x3d::runtime::inline_detail::readUrl(*inner.scene.expandedInlines.begin()->second)
+  REQUIRE(inner.scene.expandedInlineScenes.size() == 1);
+  CHECK(x3d::runtime::inline_detail::readUrl(*inner.scene.expandedInlineScenes.begin()->first)
         == std::vector<std::string>{"../tiles/inner.x3d"});
 }
 
@@ -467,8 +467,8 @@ TEST_CASE("asset policy: cached selected declarations retain origin across impor
     auto doc = parseDocument(scene(external("Selected", "cached#Selected")),
         Encoding::XML, base, cache, pair.inlineScene);
     CHECK(doc.inlineWarnings.empty());
-    REQUIRE(doc.scene.expandedInlines.size() == 1);
-    CHECK(x3d::runtime::inline_detail::readUrl(*doc.scene.expandedInlines.begin()->second)
+    REQUIRE(doc.scene.expandedInlineScenes.size() == 1);
+    CHECK(x3d::runtime::inline_detail::readUrl(*doc.scene.expandedInlineScenes.begin()->first)
           == std::vector<std::string>{"child.x3d"});
   }
   CHECK(calls == Calls{{"memory://library/protos.x3d", AssetKind::ExternProto},
@@ -576,7 +576,7 @@ TEST_CASE("asset policy: local Inline confinement rejects escape and preserves a
   const auto allowed = parseDocument(scene("<Inline url='&quot;allowed.x3d&quot;'/>") ,
       Encoding::XML, files.path());
   CHECK(allowed.inlineWarnings.empty());
-  CHECK(allowed.scene.expandedInlines.size() == 1);
+  CHECK(allowed.scene.expandedInlineScenes.size() == 1);
   positiveControl.expectRead(); // the file-event audit detects a permitted read
 }
 
@@ -755,11 +755,11 @@ TEST_CASE("asset policy: fetched directory URLs give nested Inline its exact sou
             Encoding::XML, item.base, pair.proto, pair.inlineScene);
         CHECK(doc.protoWarnings.empty());
         CHECK(doc.inlineWarnings.empty());
-        CHECK(doc.scene.expandedInlines.size() == 1);
+        CHECK(doc.scene.expandedInlineScenes.size() == 1);
       } else {
         const auto loaded = pair.inlineScene({item.raw}, item.base);
         REQUIRE(loaded != nullptr);
-        CHECK(loaded->expandedInlines.size() == 1);
+        CHECK(loaded->expandedInlineScenes.size() == 1);
       }
       CHECK(calls == Calls{{item.fetched, throughProto ? AssetKind::ExternProto : AssetKind::Inline},
                           {item.leaf, AssetKind::Inline}});
@@ -775,7 +775,7 @@ TEST_CASE("asset policy: rooted Inline URLs keep scheme-relative source authorit
         {"//host/leaf.x3d", scene("<Box/>")}}, calls));
     const auto loaded = pair.inlineScene({source}, "");
     REQUIRE(loaded != nullptr);
-    CHECK(loaded->expandedInlines.size() == 1);
+    CHECK(loaded->expandedInlineScenes.size() == 1);
     CHECK(calls == Calls{{source, AssetKind::Inline},
                         {"//host/leaf.x3d", AssetKind::Inline}});
   }

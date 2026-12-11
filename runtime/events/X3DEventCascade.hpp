@@ -14,7 +14,9 @@
 
 #include <algorithm>
 #include <any>
+#include <array>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <deque>
@@ -24,11 +26,13 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
+class X3DExecutionContext;
 
 /// resolveFieldAlias() over the node's effective fields: the generated table
 /// first, then its author fields, so `set_xxx` / `xxx_changed` also name an
@@ -45,12 +49,17 @@ inline std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStor
 // Compiled by the execution context for an effective, immutable generated
 // field. Dynamic fields continue to resolve their write effects at delivery.
 struct FieldWriteEffects {
+  enum class Slot : std::uint8_t {
+    Generic, ElapsedTime, Time, Fraction, PositionInput, OrientationInput,
+    PositionOutput, OrientationOutput, Translation, Rotation
+  };
   unsigned flags = 0;
   bool nodeField = false;
   bool referencesChanged = false;
   bool transform = false;
   bool pickMesh = false;
   bool animationValue = false;
+  Slot slot = Slot::Generic;
 };
 
 /// The concrete factory types have immutable generated reflection tables.
@@ -261,11 +270,11 @@ public:
       endpoints_ = std::move(fresh);
       for (std::size_t i = 0; i < targets.size(); ++i) pending_[i].target = targets[i];
       fired_.clear();
-      edgeStamps_.clear();
+      boundEdges_.clear();
     }
     if (++timestamp_ == 0) {
-      for (std::size_t i = 0; i < endpoints_.size(); ++i) endpoints_[i].produced = 0;
-      std::fill(edgeStamps_.begin(), edgeStamps_.end(), 0);
+      for (std::size_t i = 0; i < endpoints_.size(); ++i) endpoints_.dispatch(i).produced = 0;
+      for (auto &edge : boundEdges_) edge.stamp = 0;
       ++timestamp_;
     }
     activeEndpoints_ = 0;
@@ -293,51 +302,59 @@ public:
     DepthGuard drain{processDepth_};
     std::size_t newProductions = 0;
     while (!pending_.empty()) {
+      // Drain only the eligible prefix. A callback can change the next
+      // delivery's type, binding or filters, or drain the queue itself.
+      if (std::holds_alternative<AnimationValue>(pending_.front().payload)) {
+        newProductions += processAnimation();
+        if (pending_.empty()) break;
+      }
       Delivery d = std::move(pending_.front());
       pending_.pop_front();
       const auto &posted = endpoints_[d.target].address;
       if (removed_.count(posted.node) || frozen_.count(posted.node) || destroyed(posted.node)) continue;
+      if (const auto *value = std::get_if<AnimationValue>(&d.payload))
+        d.payload = Boxed{box(*value)};
+      auto &[value, previousNodes] = std::get<Boxed>(d.payload);
       // An empty value is a re-read request (editNodeList): deliver the
       // field's value as it stands now.
-      if (!d.value.has_value() && posted.node) {
+      if (!value.has_value() && posted.node) {
         for (const auto &info : posted.node->fields())
-          if (info.x3dName == posted.field && info.get) d.value = info.get(*posted.node);
-        if (!d.value.has_value()) continue;
+          if (info.x3dName == posted.field && info.get) value = info.get(*posted.node);
+        if (!value.has_value()) continue;
       }
 
       // Normalize field aliases before cap-check + delivery so that a seed
       // posted as `set_translation` and a ROUTE to `translation` share the
       // same per-field entry. §4.4.2.2 alias resolution.
       const FieldInfo *reflected = resolveEndpoint(d.target);
-      auto &target = endpoints_[d.target];
-      const FieldAddress &norm = target.address;
-      const auto prepared = target.effects;
-      const FieldWriteEffects *effects = prepared ? &*prepared : nullptr;
+      auto &target = endpoints_.dispatch(d.target);
+      const FieldAddress &norm = endpoints_[d.target].address;
+      // Filters can drain the queue and grow the generated field table.
+      const auto prepared = target.binding == noIndex ? std::nullopt
+          : std::optional{generated_[target.binding].effects};
+      const auto *effects = prepared ? &*prepared : nullptr;
 
       if (d.origin != Origin::Output && d.origin != Origin::Staged &&
-          !acceptsInput(norm, d.value, effects))
+          !acceptsInput(norm, value, effects))
         continue;
 
       if (normalizeInput_ && !(effects && effects->animationValue) &&
           d.origin != Origin::Output && d.origin != Origin::Staged)
-        normalizeInput_(norm, d.value);
+        normalizeInput_(norm, value);
 
       // Normalize an incoming MFString only for an MFEnum setter. Plain
       // MFString fields and handlers receive the original list.
-      const auto *enumField = reflected && reflected->isEnum() && carriesEnumTokens(d.value)
+      const auto *enumField = reflected && reflected->isEnum() && carriesEnumTokens(value)
           ? reflected : nullptr;
-      if (enumField && !normalizeEnumList(*norm.node, *enumField, d.value)) continue;
-      const auto *tokens = enumField ? std::any_cast<std::string>(&d.value) : nullptr;
+      if (enumField && !normalizeEnumList(*norm.node, *enumField, value)) continue;
+      const auto *tokens = enumField ? std::any_cast<std::string>(&value) : nullptr;
       if (!tokens) enumField = nullptr;
       if (enumField && d.origin != Origin::Seed &&
           !acceptsEnumString(*norm.node, *enumField, *tokens))
         continue;
 
       const bool firstProduction = target.produced != timestamp_;
-      if (firstProduction) {
-        target.produced = timestamp_;
-        ++activeEndpoints_;
-      }
+      if (firstProduction) markProduced(target);
 
       // Admit the selected output before reflection mutates its backing field.
       // A suppressed value must never leak into readback or observers. Keep
@@ -354,7 +371,7 @@ public:
       // Snapshot sinks before callbacks can mutate the graph. A later input
       // can change an inputOutput value, but it cannot produce a second output
       // for an edge added after the first production of this timestamp.
-      std::shared_ptr<const BoundRoutes> sinks;
+      BoundRoutes sinks;
       if (firstProduction || isInputOnly(norm)) {
         const auto bind = [&](const auto &list) { return bindRoutes(d.target, list); };
         if (reflected)
@@ -363,32 +380,28 @@ public:
           sinks = bind(graph_.canonicalSinks(norm.node, resolveFieldAlias(norm.node, norm.field)));
       }
 
-      for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
+      for (const auto &tap : deliveryTaps_) tap(norm, value, firstProduction);
 
       if (d.origin == Origin::Staged) {
         // Staged storage is already set. Keep the previous node slots alive
         // and supply them to the topology observer to account for removals.
         if (observer_)
-          observer_(norm, std::move(d.previousNodes), d.value, effects);
+          observer_(norm, std::move(previousNodes), value, effects);
         if (norm.node && !authorInputListeners_.empty() && !reflected)
           if (auto info = findEffectiveField(*norm.node, *authorFields_, norm.field))
             for (const auto &listener : authorInputListeners_)
-              listener(norm, *info, d.value);
+              listener(norm, *info, value);
       } else if (enumField) {
         setEnumInput(*norm.node, *enumField, *tokens);
-        if (observer_) observer_(norm, {}, d.value, effects);
+        if (observer_) observer_(norm, {}, value, effects);
       } else {
-        struct OriginGuard {
-          Origin &slot;
-          Origin previous;
-          ~OriginGuard() { slot = previous; }
-        } guard{deliveryOrigin_, deliveryOrigin_};
+        OriginGuard guard{deliveryOrigin_, deliveryOrigin_};
         deliveryOrigin_ = d.origin;
         if (effects && effects->animationValue) {
-          reflected->set(*norm.node, d.value);
-          if (observer_) observer_(norm, {}, d.value, effects);
+          reflected->set(*norm.node, value);
+          if (observer_) observer_(norm, {}, value, effects);
         } else {
-          deliver(norm, reflected, d.value, effects);
+          deliver(norm, reflected, value, effects);
         }
       }
       if (firstProduction) {
@@ -397,9 +410,10 @@ public:
 
       // A generated enum uses its X3D field type on the wire, including
       // multiple distinct SFString elements for MFEnum.
-      if (!sinks) continue;
+      const auto edges = sinks.edges();
+      if (edges.empty()) continue;
       std::any forwarded;
-      if (reflected && reflected->getEnumString && d.value.has_value()) {
+      if (reflected && reflected->getEnumString && value.has_value()) {
         if (reflected->type == X3DFieldType::MFEnum) {
           std::string normalized;
           forwarded = tokens ? parseEnumTokens(normalizedEnumInput(*norm.node, *reflected, *tokens, normalized))
@@ -408,13 +422,12 @@ public:
           forwarded = reflected->getEnumString(*norm.node);
         }
       }
-      auto &routeValue = forwarded.has_value() ? forwarded : d.value;
+      auto &routeValue = forwarded.has_value() ? forwarded : value;
 
-      for (const auto &edge : *sinks) {
-        if (edgeStamps_[edge.stamp] == timestamp_) continue;
-        edgeStamps_[edge.stamp] = timestamp_;
-        ++activeEdges_;
-        if (&edge == &sinks->back())
+      for (std::size_t i = 0; i < edges.size(); ++i) {
+        auto &edge = boundEdges_[edges[i]];
+        if (!fire(edge)) continue;
+        if (i + 1 == edges.size())
           pending_.emplace_back(edge.target, std::move(routeValue), Origin::Route);
         else
           pending_.emplace_back(edge.target, routeValue, Origin::Route);
@@ -433,6 +446,7 @@ public:
 
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
     inputFilters_.push_back(std::move(filter));
+    hasGeneralFilters_ = true;
   }
 
   /// Called for every admitted delivery, in delivery order, before the value
@@ -475,23 +489,53 @@ public:
 private:
   enum class Origin { Seed, Output, Route, Staged, ViewpointUrl, ViewpointSelection };
 
+  struct OriginGuard {
+    Origin &slot;
+    Origin previous;
+    ~OriginGuard() { slot = previous; }
+  };
+
+  static constexpr std::size_t noIndex = static_cast<std::size_t>(-1);
+  using Slot = FieldWriteEffects::Slot;
+
   struct BoundRoute {
     std::size_t target;
-    std::size_t stamp;
+    std::uint64_t stamp = 0;
   };
-  using BoundRoutes = std::vector<BoundRoute>;
 
-  static constexpr std::size_t noEndpoint = static_cast<std::size_t>(-1);
+  // Snapshots name stable indexes in the edge table. The two common
+  // fan-outs need no heap allocation, even on the reflected path.
+  struct BoundRoutes {
+    using Short = std::array<std::size_t, 2>;
+    using Long = std::shared_ptr<const std::vector<std::size_t>>;
+    std::variant<Short, Long> list = Short{noIndex, noIndex};
+
+    std::span<const std::size_t> edges() const {
+      if (const auto *s = std::get_if<Short>(&list)) {
+        if (s->front() == noIndex) return {};
+        return {s->data(), s->back() == noIndex ? 1u : 2u};
+      }
+      return *std::get<Long>(list);
+    }
+  };
 
   struct Endpoint {
     FieldAddress address;
-    EventGraph::SourceBinding<std::shared_ptr<const BoundRoutes>> routes{};
     std::size_t hash = 0;
-    std::size_t nextPosted = noEndpoint;
+    std::size_t nextPosted = noIndex;
+  };
+
+  struct GeneratedField {
+    const std::type_info *builtin;
+    const FieldInfo *field;
+    FieldWriteEffects effects;
+  };
+
+  struct Dispatch {
+    X3DNode *node = nullptr;
     std::uint64_t produced = 0;
-    const std::type_info *builtin = nullptr;
-    const FieldInfo *field = nullptr;
-    std::optional<FieldWriteEffects> effects;
+    std::size_t binding = noIndex;
+    EventGraph::SourceBinding<BoundRoutes> routes{};
   };
 
   struct DepthGuard {
@@ -502,10 +546,34 @@ private:
 
   class EndpointTable {
   public:
-    Endpoint &operator[](std::size_t i) { return pages_[i / pageSize][i % pageSize]; }
-    const Endpoint &operator[](std::size_t i) const { return pages_[i / pageSize][i % pageSize]; }
+    // Both arrays stay live across callbacks. A typed drain only walks
+    // dispatch records, without bringing field names into the working set.
+    Dispatch &dispatch(std::size_t i) { return pages_[i / pageSize].dispatch[i % pageSize]; }
+    Endpoint &operator[](std::size_t i) { return pages_[i / pageSize].entries[i % pageSize]; }
+    const Endpoint &operator[](std::size_t i) const { return pages_[i / pageSize].entries[i % pageSize]; }
     std::size_t size() const { return size_; }
-    void rewind() { last_ = noEndpoint; next_ = first_; }
+    void rewind() { last_ = noIndex; next_ = first_; posted_ = 0; }
+
+    // Each producer slot names one field. Validate each recurring post
+    // independently and bound the hints by the endpoint count. Occasional
+    // cycle pulses are ordinary events and do not disturb this sequence.
+    std::size_t animation(X3DNode *node, std::string_view field, Slot slot) {
+      if (posted_ < posts_.size()) {
+        const auto &p = posts_[posted_];
+        if (p.node == node && p.slot == slot) {
+          ++posted_;
+          return p.target;
+        }
+      }
+      const auto target = intern(node, field);
+      const Post post{node, slot, target};
+      if (posted_ < posts_.size()) posts_[posted_++] = post;
+      else if (posts_.size() < size_) {
+        posts_.push_back(post);
+        ++posted_;
+      }
+      return target;
+    }
 
     // Recurring producers usually enqueue in the same order. Remember the
     // last successor rather than relying on the order of first insertion:
@@ -514,7 +582,7 @@ private:
       const auto matches = [&](const Endpoint &e) {
         return e.address.node == node && e.address.field == field;
       };
-      if (next_ != noEndpoint) {
+      if (next_ != noIndex) {
         const auto &entry = (*this)[next_];
         if (matches(entry)) {
           last_ = next_;
@@ -538,7 +606,8 @@ private:
         slot = vacantSlot(hash);
       }
       FieldAddress address{node, std::string(field)};
-      if (size_ % pageSize == 0) pages_.emplace_back(pageSize);
+      if (size_ / pageSize == pages_.size()) pages_.emplace_back();
+      dispatch(size_).node = node;
       const auto i = size_++;
       auto &entry = (*this)[i];
       entry.address = std::move(address);
@@ -560,7 +629,7 @@ private:
     }
 
     std::size_t remember(std::size_t index) {
-      if (last_ == noEndpoint) first_ = index;
+      if (last_ == noIndex) first_ = index;
       else (*this)[last_].nextPosted = index;
       last_ = index;
       next_ = (*this)[index].nextPosted;
@@ -569,24 +638,56 @@ private:
 
     // Each page is allocated at its final size. Enqueuing from a callback
     // can grow the page directory while its current field address stays live.
-    static constexpr std::size_t pageSize = 32;
-    std::vector<std::vector<Endpoint>> pages_;
+    static constexpr std::size_t pageSize = 64;
+    struct Page {
+      Page() : dispatch(pageSize), entries(pageSize) {}
+      std::vector<Dispatch> dispatch;
+      std::vector<Endpoint> entries;
+    };
+    struct Post { X3DNode *node; Slot slot; std::size_t target; };
+    std::vector<Post> posts_;
+    std::size_t posted_ = 0;
+    std::vector<Page> pages_;
     std::size_t size_ = 0;
-    std::size_t first_ = noEndpoint;
-    std::size_t last_ = noEndpoint;
+    std::size_t first_ = noIndex;
+    std::size_t last_ = noIndex;
     std::vector<std::size_t> slots_; // index plus one, zero for an empty slot
-    std::size_t next_ = noEndpoint;
+    std::size_t next_ = noIndex;
   };
 
+  // Keys borrow names only from immutable generated tables. The number
+  // of bindings is bounded by the schema, independent of instance count.
+  struct FieldKey {
+    const std::type_info *type;
+    std::string_view name;
+    bool operator==(const FieldKey &) const = default;
+  };
+  struct FieldKeyHash {
+    std::size_t operator()(const FieldKey &key) const noexcept {
+      return std::hash<const std::type_info *>{}(key.type) ^ std::hash<std::string_view>{}(key.name);
+    }
+  };
+  std::unordered_map<FieldKey, std::size_t, FieldKeyHash> fieldIndexes_;
+  std::vector<GeneratedField> generated_;
+
   const FieldInfo *resolveEndpoint(std::size_t &index) {
-    auto &entry = endpoints_[index];
-    const auto &[node, name] = entry.address;
+    const auto &[node, name] = endpoints_[index].address;
     if (!node) return nullptr;
     const auto *type = &typeid(*node);
-    if (entry.builtin == type) return entry.field;
+    auto &binding = endpoints_.dispatch(index).binding;
+    if (binding != noIndex && generated_[binding].builtin == type)
+      return generated_[binding].field;
     // The same address may now hold an extension with per-instance fields.
-    entry.effects.reset();
-    entry.builtin = nullptr;
+    binding = noIndex;
+    // Share only immutable, exact generated matches. Aliases still have to
+    // intern the canonical endpoint to share its production stamp.
+    if (prepareField_) {
+      auto it = fieldIndexes_.find({type, name});
+      if (it != fieldIndexes_.end()) {
+        binding = it->second;
+        return generated_[binding].field;
+      }
+    }
     const auto *field = resolveReflectedField(node->fields(), name);
     if (field) {
       if (field->x3dName != name) index = endpoints_.intern(node, field->x3dName);
@@ -598,24 +699,60 @@ private:
         field = findField(*node, canonical);
       }
     }
-    auto &canonical = endpoints_[index];
-    canonical.effects.reset();
-    canonical.builtin = nullptr;
-    if (field && prepareField_ && isGeneratedType(*node)) {
-      canonical.builtin = type;
-      canonical.field = field;
-      if (isEffectiveReflectedField(*node, *field))
-        canonical.effects = prepareField_(*node, *field);
+    auto &canonical = endpoints_.dispatch(index).binding;
+    canonical = noIndex;
+    if (field && prepareField_ && isGeneratedType(*node) && isEffectiveReflectedField(*node, *field)) {
+      const FieldKey key{type, field->x3dName};
+      auto [it, inserted] = fieldIndexes_.try_emplace(key, generated_.size());
+      if (inserted) {
+        try {
+          generated_.push_back({type, field, prepareField_(*node, *field)});
+        } catch (...) {
+          fieldIndexes_.erase(it);
+          throw;
+        }
+      }
+      canonical = it->second;
     }
     return field;
   }
 
-  struct Delivery {
-    std::size_t target;
+  // Both representations occupy the same FIFO. The typed payload owns a
+  // copy, just like a boxed event, even across a nested drain or graph edit.
+  using AnimationValue = std::variant<SFTime, SFFloat, SFVec3f, SFRotation>;
+  static std::any box(const AnimationValue &value) {
+    return std::visit([](const auto &v) -> std::any { return v; }, value);
+  }
+
+  struct Boxed {
     std::any value;
-    Origin origin;
     std::any previousNodes{};
   };
+
+  struct Delivery {
+    std::size_t target;
+    Origin origin;
+    std::variant<Boxed, AnimationValue> payload;
+
+    Delivery(std::size_t to, std::any value, Origin from, std::any previous = {})
+        : target(to), origin(from), payload(std::in_place_type<Boxed>, std::move(value), std::move(previous)) {}
+    Delivery(std::size_t to, Origin from, const AnimationValue &value)
+        : target(to), origin(from), payload(value) {}
+  };
+
+  void markProduced(Dispatch &target) {
+    target.produced = timestamp_;
+    ++activeEndpoints_;
+  }
+
+  bool fire(BoundRoute &edge) {
+    if (edge.stamp == timestamp_) return false;
+    edge.stamp = timestamp_;
+    ++activeEdges_;
+    return true;
+  }
+
+  std::size_t processAnimation();
 
   struct RouteEdge {
     std::size_t from;
@@ -631,24 +768,30 @@ private:
 
   // The stamp belongs to the logical (source, destination) edge, including
   // when a callback removes and re-adds it in the same timestamp.
-  std::shared_ptr<const BoundRoutes> bindRoutes(std::size_t from,
-      const std::shared_ptr<const EventGraph::SinkList> &sinks) {
+  BoundRoutes bindRoutes(std::size_t from, const std::shared_ptr<const EventGraph::SinkList> &sinks) {
     if (!sinks) return {};
-    auto routes = std::make_shared<BoundRoutes>();
-    routes->reserve(sinks->size());
-    for (const auto &sink : *sinks) {
+    const auto bind = [&](const FieldAddress &sink) {
       const auto to = endpoints_.intern(sink.node, sink.field);
-      const auto edge = RouteEdge{from, to};
-      auto [it, inserted] = fired_.try_emplace(edge, edgeStamps_.size());
+      auto [it, inserted] = fired_.try_emplace(RouteEdge{from, to}, boundEdges_.size());
       if (inserted) {
         try {
-          edgeStamps_.push_back(0);
+          boundEdges_.push_back({to});
         } catch (...) {
           fired_.erase(it);
           throw;
         }
       }
-      routes->push_back({to, it->second});
+      return it->second;
+    };
+    BoundRoutes routes;
+    auto &shortList = std::get<BoundRoutes::Short>(routes.list);
+    if (sinks->size() <= shortList.size()) {
+      std::transform(sinks->begin(), sinks->end(), shortList.begin(), bind);
+    } else {
+      auto list = std::make_shared<std::vector<std::size_t>>();
+      list->reserve(sinks->size());
+      std::transform(sinks->begin(), sinks->end(), std::back_inserter(*list), bind);
+      routes.list = std::move(list);
     }
     return routes;
   }
@@ -847,16 +990,16 @@ private:
   void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes) {
     if (nodes.empty()) return;
     for (std::size_t i = 0; i < endpoints_.size(); ++i) {
-      auto &entry = endpoints_[i];
-      if (entry.produced == timestamp_ && nodes.contains(entry.address.node)) {
+      auto &entry = endpoints_.dispatch(i);
+      if (entry.produced == timestamp_ && nodes.contains(entry.node)) {
         entry.produced = 0;
         --activeEndpoints_;
       }
     }
-    for (auto &[edge, stamp] : fired_)
-      if (edgeStamps_[stamp] == timestamp_ &&
+    for (auto &[edge, index] : fired_)
+      if (boundEdges_[index].stamp == timestamp_ &&
           (nodes.contains(endpoints_[edge.from].address.node) || nodes.contains(endpoints_[edge.to].address.node))) {
-        edgeStamps_[stamp] = 0;
+        boundEdges_[index].stamp = 0;
         --activeEdges_;
       }
   }
@@ -903,6 +1046,8 @@ private:
   FieldWriteEffects (*prepareField_)(const X3DNode &, const FieldInfo &) = nullptr;
   std::function<bool(const FieldAddress &, const std::any &, const FieldWriteEffects *)> fieldFilter_;
   FieldObserver observer_;
+  X3DExecutionContext *context_ = nullptr;
+  bool hasGeneralFilters_ = false;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
   void (*normalizeInput_)(const FieldAddress &, std::any &) = nullptr;
   std::vector<AuthorInputListener> authorInputListeners_;
@@ -911,7 +1056,7 @@ private:
   // several process() calls one tick may make (the §4.4.8.3 step-4 re-eval
   // loop), so the per-field cap bounds the whole tick — not just one drain.
   std::unordered_map<RouteEdge, std::size_t, RouteEdgeHash> fired_;
-  std::vector<std::uint64_t> edgeStamps_;
+  std::vector<BoundRoute> boundEdges_;
   std::size_t activeEdges_ = 0;
   EndpointTable endpoints_;
   std::size_t heldQueues_ = 0;

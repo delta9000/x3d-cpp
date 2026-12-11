@@ -36,6 +36,40 @@ adapter embeds the SDK implementation.
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
 
+### Editing a document
+
+These calls change an `x3d_doc` in place, as an authoring tool does; save it
+with `x3d_doc_write`. A session consumes its document, so edit before
+`x3d_session_create`. The edits go through
+[SceneBuilder](subsystems/authoring.md#scenebuilder).
+
+| Function | Behavior |
+|---|---|
+| `x3d_doc_create_node` | A detached node of a built-in type, or an instance of a PROTO or EXTERNPROTO the scene declares. Unknown type: `ERR_ARGUMENT`. |
+| `x3d_doc_find_def` | The node a DEF name binds. |
+| `x3d_doc_node_describe` | Type (the PROTO name for an instance), DEF name, whether it is a PROTO instance, whether it is reachable from a root. |
+| `x3d_doc_set_def` | Binds a DEF name, following the ROUTEs that name the node. NULL or `""` removes it; `ERR_ARGUMENT` while a ROUTE or a second USE needs it, or when the name binds another node. |
+| `x3d_doc_field_count`, `x3d_doc_field_desc` | Reflected fields, then author-declared fields (Script, shader); a PROTO instance lists its interface. |
+| `x3d_doc_get_field_text`, `x3d_doc_set_field_text` | A value as XML attribute text, in both directions. Malformed text: `ERR_PARSE`, value unchanged. Node fields: `ERR_TYPE`. inputOnly and outputOnly: `ERR_NOT_READABLE` / `ERR_NOT_WRITABLE`. |
+| `x3d_doc_child_count`, `x3d_doc_child` | Nodes in a slot; a NULL parent names the root nodes. |
+| `x3d_doc_insert` | Puts a node at an index (`SIZE_MAX` appends) of a node field, or of the roots. An empty field takes the child's containerField. An SFNode slot must be empty; a child that contains the parent is `ERR_ARGUMENT`. A node already in the scene is shared (DEF/USE). |
+| `x3d_doc_remove` | Takes the node at an index out of its slot. A node in the scene nowhere else loses its DEF binding and the ROUTEs, IMPORTs and EXPORTs that name it; the handle still names it, so it can be inserted again. |
+| `x3d_doc_route_count`, `x3d_doc_route` | ROUTEs as DEF names and fields. |
+| `x3d_doc_add_route` | Adds a ROUTE between two nodes in the scene: output to input, same type (`ERR_TYPE`). `set_x` and `x_changed` name inputOutput `x`. An endpoint without a DEF gets a generated `_Type<n>` name. |
+| `x3d_doc_remove_route` | Deletes the ROUTE at an index. |
+
+An `x3d_doc_node` belongs to its document and stays valid until
+`x3d_doc_free`. Strings in `x3d_doc_node_info`, `x3d_route_info` and
+`x3d_field_desc` stay valid until the next call on the document.
+
+A PROTO instance is one node: its fields are the interface, its body is not
+reachable through these calls, and its node-valued interface fields are
+`ERR_UNSUPPORTED`. Setting an interface field rebuilds the body from the
+declaration; the instance's handle and DEF name follow the new body. An
+instance out of the scene drops its body's peer nodes and internal ROUTEs, and
+gets a fresh body when it is inserted again. Inserting into or removing from a
+node field that a Script or shader declares is `ERR_UNSUPPORTED`.
+
 ### Load options and cancel
 
 `x3d_load_options` bounds the work one load may do. `struct_size` is the
@@ -94,6 +128,11 @@ A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
 | `X3D_RESOURCE_FAILED` | The next url candidate is tried. |
 | `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. A Script url stays unloaded and is asked for again on later ticks. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory_with_resources` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
 
+An Inline url ending in `.gltf` or `.glb` (or a `data:model/gltf…` url) is
+imported as a glTF model: its external buffers come through the handler as
+`X3D_RESOURCE_INLINE`, and its images become texture urls (embedded images as
+`data:` urls). See [Asset import](subsystems/asset-import.md#inline-and-inlinegeometry-urls).
+
 A host that fetches asynchronously, such as a browser, starts the fetch on the
 first PENDING answer and keeps the bytes to answer later requests. On
 `X3D_PENDING` from the loader it waits for those fetches and loads again. Pass
@@ -111,7 +150,7 @@ bytes. It must include `asset_user`. Malformed root JSON returns
 | Option | Meaning |
 |---|---|
 | `asset_handler`, `asset_user` | Required resource handler for original tile, subtree, buffer and schema bytes. Requests use `X3D_RESOURCE_INLINE`. |
-| `inline_handler`, `inline_user` | Resource handler for model scenes. Return an X3D document for the resolved model URL or embedded GLB data URI. The host converts the model. The normal Inline loader handles nested references through this handler. Point clouds need only the asset handler. |
+| `inline_handler`, `inline_user` | Optional resource handler for model urls; without it the asset handler answers them. The adapter imports glTF and GLB bytes itself and decodes embedded GLB data URIs without a request ([Asset import](subsystems/asset-import.md#inline-and-inlinegeometry-urls)). Any other model is parsed as an X3D document, whose nested references load through the same handler. |
 | `origin`, `basis` | Three geocentric coordinates in metres and an optional pointer to nine doubles giving the east, up and south vectors in order. With NULL basis, placements use origin subtraction alone. |
 | `json_bytes`, `content_bytes`, `resident_bytes`, `tiles`, `depth`, `children`, `instances`, `points`, `requests_per_tick`, `in_flight_requests`, `subtree_bits`, `metadata_values` | Zero and omitted trailing fields keep the [controller defaults](subsystems/3d-tiles.md#selection-and-limits). |
 
@@ -226,6 +265,7 @@ apply on the next tick.
 | `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
 | `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](subsystems/system-navigation.md#exposed-interface). |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
+| `x3d_session_view_offset`, `x3d_session_set_view_offset` | Read the user's navigation offset from the bound viewpoint as of the last tick (column-major 4×4 in the viewpoint's frame; identity before the first tick), or replace it on the next tick. A host keeps the view across a reload of the same world by reading it and the bound viewpoint first, then binding that viewpoint and setting the offset. A non-finite element is `X3D_ERR_ARGUMENT`. |
 | `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
 | `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index in the viewpoint list. |
 | `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. Every viewpoint call walks the current scene, so an index always names the same viewpoint in all of them. The walk stops 1,000 levels below a root. |

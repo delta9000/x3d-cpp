@@ -217,7 +217,7 @@ public:
   void buildSceneGraph(Scene &scene);
   void buildSceneGraph(Scene &scene, std::string_view worldUrl);
 
-  // Called after an Inline subtree is spliced into the live Scene.
+  // Reindex after mounting or retiring content in the live scene.
   void refreshSceneTopology(Scene &scene);
   /// Finish replacing live EXTERNPROTO placeholders, preserving their IDs,
   /// ROUTEs and field observations without posting initialization events.
@@ -236,7 +236,9 @@ public:
   bool removeRootNode(Scene &scene, const X3DNode *node);
 
   void attachNewSubtree(X3DNode *root);
-  bool isStaticDescendant(const X3DNode *node) const { return cascade_.frozen_.contains(node); }
+  bool isStaticDescendant(const X3DNode *node) const {
+    return !cascade_.frozen_.empty() && cascade_.frozen_.contains(node);
+  }
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,
@@ -482,6 +484,8 @@ public:
   void markActiveChildChanged(X3DNode *n) {
     if (n) dirty_.markDirty(n, DirtyActiveChild);
   }
+  const Scene::InlineScenes &inlineScenes() const { return inlineScenes_; }
+
   const ForcedLodLevels &forcedLodLevels() const { return forcedLodLevels_; }
   void publishForcedLodLevels(ForcedLodLevels levels) { forcedLodLevels_ = std::move(levels); }
   /// §9.3.2 autoRefresh: a url node's content is due for reload
@@ -810,7 +814,7 @@ private:
   void installFieldWriteObserver();
   // True when `value` (an SFNode or MFNode) reaches `node` through
   // containment fields, so writing it into `node` would close a cycle.
-  static bool wouldContain(const X3DNode &node, const std::any &value);
+  bool wouldContain(const X3DNode &node, const std::any &value) const;
   bool wouldCrossStaticGroup(const std::any &value,
                              const std::unordered_set<const X3DNode *> *stagedNodes = nullptr,
                              const std::unordered_set<const X3DNode *> *stagedFrozen = nullptr) const;
@@ -1036,8 +1040,16 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
+  friend class EventCascade;
+  friend class X3DTimeDependentSystem;
+  void addTimingFilter(std::function<bool(const FieldAddress &, const std::any &)> filter);
+  void postElapsedTime(X3DNode *node, SFTime elapsed);
+
   friend class TimeSensorSystem;
   void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
+
+  template<class, class> friend class InterpolatorSystem;
+  void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
 
   friend class NavigationSystem;
   friend class ViewpointBindSystem;
@@ -1091,6 +1103,7 @@ private:
   // then the Systems that react to inputOutput writes.
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
                       const FieldWriteEffects *effects = nullptr);
+  bool hasFieldListeners() const;
   void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
@@ -1109,6 +1122,7 @@ private:
   std::shared_ptr<DynamicFieldStore> authorFields_ = std::make_shared<DynamicFieldStore>();
   mutable bool authorOwnerFixed_ = false;
   const Scene *scene_ = nullptr; // scene for services that need document topology
+  Scene::InlineScenes inlineScenes_; // traversal snapshot, like sceneRoots_
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};

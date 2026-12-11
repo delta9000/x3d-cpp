@@ -238,6 +238,8 @@ using x3d::runtime::importer::importFile; ///< glTF / BVH / OBJ / FBX / USD -> X
 using x3d::runtime::importer::ImportOptions;
 using x3d::runtime::importer::ImportResult;
 using x3d::runtime::importer::meshInlineResolver; ///< Inline/InlineGeometry loader that imports mesh files
+using x3d::runtime::importer::importGltf; ///< glTF bytes a host fetched -> X3D, used in place
+using x3d::runtime::importer::assetResolversWithGltf; ///< asset-policy loaders whose Inlines read glTF
 using x3d::runtime::extract::Topology;
 using x3d::runtime::extract::MaterialDesc;
 using x3d::runtime::extract::MaterialModel;

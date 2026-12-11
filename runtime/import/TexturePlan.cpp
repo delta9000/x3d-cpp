@@ -1,6 +1,7 @@
 // TexturePlan.cpp — writes imported textures under <assetsRoot>/assets/.
 #include "TexturePlan.hpp"
 
+#include "AssetDocumentResolvers.hpp"
 #include "PathConfine.hpp"
 #include "../io/ktx2/Ktx2Input.hpp"
 
@@ -288,6 +289,57 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
     const std::string url = urlPrefix + "/" + fileName;
     urlByHash[hash] = url;
     plan.urlByKey[key] = url;
+  }
+  return plan;
+}
+
+namespace {
+
+std::string base64(const std::vector<std::uint8_t> &bytes) {
+  static constexpr char digits[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve((bytes.size() + 2) / 3 * 4);
+  for (std::size_t i = 0; i < bytes.size(); i += 3) {
+    const std::uint32_t n = std::uint32_t{bytes[i]} << 16 |
+        (i + 1 < bytes.size() ? std::uint32_t{bytes[i + 1]} << 8 : 0u) |
+        (i + 2 < bytes.size() ? std::uint32_t{bytes[i + 2]} : 0u);
+    out += digits[n >> 18 & 63];
+    out += digits[n >> 12 & 63];
+    out += i + 1 < bytes.size() ? digits[n >> 6 & 63] : '=';
+    out += i + 2 < bytes.size() ? digits[n & 63] : '=';
+  }
+  return out;
+}
+
+std::string mediaType(const std::string &ext) {
+  if (ext == "jpg" || ext == "jpeg") return "image/jpeg";
+  if (ext == "ktx2") return "image/ktx2";
+  if (ext.empty()) return "application/octet-stream";
+  return "image/" + ext;
+}
+
+} // namespace
+
+TexturePlan planTextureUrls(const ImportScene &scene, const std::string &baseDir,
+                            std::size_t maxEmbeddedBytes) {
+  TexturePlan plan;
+  std::vector<const TextureRef *> refs;
+  for (const ImportMaterial &mat : scene.materials) collectRefs(mat.textures, refs);
+  if (scene.background)
+    for (const auto &face : scene.background->faces)
+      if (face) refs.push_back(&*face);
+  for (const TextureRef *ref : refs) {
+    const std::string key = textureKey(*ref);
+    if (key.empty() || plan.urlByKey.count(key)) continue;
+    if (ref->externalPath) {
+      plan.urlByKey.emplace(key, x3d::codec::asset_document_detail::resolveUrl(*ref->externalPath, baseDir));
+    } else if (ref->embeddedIndex && *ref->embeddedIndex >= 0 &&
+               static_cast<std::size_t>(*ref->embeddedIndex) < scene.embedded.size()) {
+      const EmbeddedTexture &e = scene.embedded[static_cast<std::size_t>(*ref->embeddedIndex)];
+      if (e.width || e.height || e.bytes.empty() || e.bytes.size() > maxEmbeddedBytes) continue;
+      plan.urlByKey.emplace(key, "data:" + mediaType(e.hintExt) + ";base64," + base64(e.bytes));
+    }
   }
   return plan;
 }

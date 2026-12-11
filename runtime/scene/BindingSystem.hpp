@@ -81,12 +81,12 @@ public:
     frozen_ = std::move(frozen);
     std::unordered_set<const X3DNode *> seen;
     for (const auto &root : scene.rootNodes)
-      walk(root.get(), seen);
+      walk(root.get(), seen, scene.expandedInlineScenes);
     for (const auto &peer : scene.protoPeerNodes)
-      walk(peer.get(), seen);
+      walk(peer.get(), seen, scene.expandedInlineScenes);
 
     initialFirst_.clear();
-    if (scene.expandedInlines.empty()) {
+    if (scene.expandedInlineScenes.empty()) {
       for (const auto &[key, nodes] : enrolled_)
         if (!nodes.empty()) initialFirst_.emplace(key, nodes.front());
     } else {
@@ -283,16 +283,17 @@ private:
     }));
   }
 
-  void walk(X3DNode *n, std::unordered_set<const X3DNode *> &seen) {
+  void walk(X3DNode *n, std::unordered_set<const X3DNode *> &seen,
+            const Scene::InlineScenes &inlines = {}) {
     // Binding state is per node. Keep the first depth-first encounter so
     // shared placements never change which Viewpoint is the default.
     if (!n || (frozen_ && frozen_(n)) || !seen.insert(n).second) return;
     enroll(n);
-    forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+    forEachSceneChild(inlines, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       // §18.4.7: a RenderedTexture's Viewpoint, Background, Fog and
       // NavigationInfo serve that texture's scene; they never bind.
       if (rendered::isSceneField(*n, f)) return;
-      walk(c.get(), seen);
+      walk(c.get(), seen, inlines);
     });
   }
 

@@ -716,7 +716,7 @@ TEST_CASE("UNIT writer guard does not reject retained Inline references") {
   auto expanded = child.scene.rootNodes.front();
   parent.scene.rootNodes = {expanded};
   parent.scene.expandedInlines[expanded.get()] = retained;
-  parent.scene.expandedInlineScenes[expanded.get()] =
+  parent.scene.expandedInlineScenes[expanded] =
       std::make_shared<runtime::Scene>(child.scene);
   runtime::normalizeRuntimeUnits(parent.scene);
   auto transform = findNode<Transform>(child.scene);

@@ -106,7 +106,6 @@ private:
     Mat4 parentWorld;
     std::vector<const X3DNode *> groups;
     bool excluded = false;
-    std::shared_ptr<X3DNode> expandedTarget{};
     extract::PathKey parentPath;
   };
 
@@ -212,7 +211,7 @@ private:
   // The children a pick traversal enters: a Switch's chosen child, an LOD's
   // current level, never a RenderedTexture's scene or a pick sensor's fields.
   template <class F>
-  static void forEachPickChild(const X3DNode *n, const extract::PathKey &path,
+  void forEachPickChild(const X3DNode *n, const extract::PathKey &path,
                                const X3DExecutionContext &ctx, F &&f) {
     const std::string &type = n->nodeTypeName();
     if (type == "Switch" || type == "LOD") {
@@ -226,7 +225,7 @@ private:
       if (which >= 0 && which < static_cast<int>(kids.size()) && kids[which]) f(kids[which]);
       return;
     }
-    forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+    forEachSceneChild(scene_ ? scene_->expandedInlineScenes : ctx.inlineScenes(), *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
       if (rendered::isSceneField(*n, field)) return;
       f(c);
     });
@@ -265,11 +264,7 @@ private:
                  std::size_t &visits, X3DExecutionContext &ctx) {
     if (++visits > kMaxVisits || path.size() >= kMaxDepth) return;
     if (std::find(path.begin(), path.end(), n) != path.end()) return; // cycle
-    if (targets.count(n)) placements_[n].push_back(Placement{world, groups, excluded, {}, path});
-    if (const auto inl = originalInline(n); inl && targets.count(inl.get())) {
-      if (auto expanded = ctx.sceneNodeRef(n))
-        placements_[inl.get()].push_back(Placement{world, groups, excluded, std::move(expanded), path});
-    }
+    if (targets.count(n)) placements_[n].push_back(Placement{world, groups, excluded, path});
     if (isPickSensor(n)) return; // its pickTarget is not part of the scene's placement
     const bool group = isPickFilter(n);
     if (group) {
@@ -299,23 +294,15 @@ private:
       Mat4 parent = ctx.worldTransformAny(t);
       if (TransformSystem::isTransform(t))
         parent = parent * TransformSystem::localMatrix(t, ctx.geoProjection()).inverse();
-      where.push_back(Placement{parent, {}, false, {}, {}});
+      where.push_back(Placement{parent, {}, false, {}});
     }
     for (const Placement &p : where) {
       if (p.excluded) continue;
       std::vector<const X3DNode *> groups = p.groups, path = p.parentPath;
       std::size_t visits = 0;
-      gatherWalk(p.expandedTarget ? p.expandedTarget : target, p.parentWorld, nullptr,
+      gatherWalk(target, p.parentWorld, nullptr,
                  groups, path, visits, ctx, out);
     }
-  }
-
-  std::shared_ptr<X3DNode> originalInline(const X3DNode *node) const {
-    if (!scene_) return {};
-    const auto found = scene_->expandedInlines.find(const_cast<X3DNode *>(node));
-    if (found == scene_->expandedInlines.end() || found->second->nodeTypeName() != "Inline")
-      return {};
-    return found->second;
   }
 
   void gatherWalk(const std::shared_ptr<X3DNode> &node, const Mat4 &world,
@@ -331,10 +318,7 @@ private:
       if (!geombounds::getField<bool>(*n, "pickable", true)) return;
       groups.push_back(n);
     }
-    if (!inlineWrapper) {
-      inlineWrapper = originalInline(n);
-      if (n->nodeTypeName() == "Inline") inlineWrapper = node;
-    }
+    if (!inlineWrapper && n->nodeTypeName() == "Inline") inlineWrapper = node;
     const Mat4 here = TransformSystem::isTransform(n)
                           ? world * TransformSystem::localMatrix(n, ctx.geoProjection())
                           : world;

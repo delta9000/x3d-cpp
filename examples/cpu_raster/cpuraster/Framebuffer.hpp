@@ -19,6 +19,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace x3d::cpuraster {
@@ -78,6 +79,8 @@ public:
   // Pixel depth: sample 0 (all samples of a whole-pixel fragment agree).
   float depth(int x, int y) const { return depth_[idx(x, y) * s_]; }
   float sampleDepth(int x, int y, int k) const { return depth_[idx(x, y) * s_ + k]; }
+  // Retain just the depth attachment after a shadow pass.
+  std::vector<float> takeDepth() && { return std::move(depth_); }
 
   // Read back a pixel as linear RGBA in [0,1] (8-bit → float): sample 0.
   glsl::vec4 colorAt(int x, int y) const { return sampleColor(x, y, 0); }

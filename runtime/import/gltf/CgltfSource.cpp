@@ -49,6 +49,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
+#include <exception>
 #include <limits>
 #include <map>
 #include <memory>
@@ -700,7 +702,7 @@ class Reader {
 public:
   Reader(const cgltf_data *d, ImportScene &s) : d_(d), s_(s) {}
 
-  void run(const std::string &path) {
+  void run(const std::string &path, const GltfReader *read) {
     for (cgltf_size i = 0; i < d_->extensions_required_count; ++i) {
       const std::string ext = str(d_->extensions_required[i]);
       if (!supportedRequired(ext))
@@ -725,7 +727,7 @@ public:
             texcoordSets_ = std::max(texcoordSets_, static_cast<int>(at.index) + 1);
         }
     readMaterials();
-    features_.readDeclarations(*d_,path);
+    features_.readDeclarations(*d_, path, read);
     readMeshes();
     readCameras();
     readLights();
@@ -1535,10 +1537,9 @@ private:
 
 } // namespace
 
-ImportScene CgltfSource::load(const std::string &path) {
-  cgltf_options opt{};
-  cgltf_data *d = nullptr;
-  const cgltf_result pr = cgltf_parse_file(&opt, path.c_str(), &d);
+namespace {
+
+void checkParse(cgltf_result pr, const std::string &path) {
   if (pr == cgltf_result_out_of_memory) throw std::bad_alloc();
   if (pr != cgltf_result_success) {
     const char *why = pr == cgltf_result_file_not_found   ? "file not found"
@@ -1548,6 +1549,42 @@ ImportScene CgltfSource::load(const std::string &path) {
                                                           : "invalid glTF";
     throw std::runtime_error(std::string("glTF: ") + why + ": " + path);
   }
+}
+
+// External buffers of an in-memory model come from the caller's reader. An
+// exception it throws (a pending fetch) is carried past cgltf and rethrown.
+struct ReaderFiles {
+  const GltfReader *read;
+  std::exception_ptr error;
+};
+
+cgltf_result readerFile(const cgltf_memory_options *, const cgltf_file_options *files,
+                        const char *path, cgltf_size *size, void **data) {
+  auto &state = *static_cast<ReaderFiles *>(files->user_data);
+  try {
+    auto bytes = (*state.read)(path);
+    if (!bytes) return cgltf_result_file_not_found;
+    if (*size && bytes->size() < *size) return cgltf_result_data_too_short;
+    void *copy = std::malloc(std::max<std::size_t>(bytes->size(), 1));
+    if (!copy) return cgltf_result_out_of_memory;
+    if (!bytes->empty()) std::memcpy(copy, bytes->data(), bytes->size());
+    if (!*size) *size = bytes->size();
+    *data = copy;
+    return cgltf_result_success;
+  } catch (...) {
+    state.error = std::current_exception();
+    return cgltf_result_io_error;
+  }
+}
+
+void releaseReaderFile(const cgltf_memory_options *, const cgltf_file_options *, void *data) {
+  std::free(data);
+}
+
+} // namespace
+
+static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &path,
+                   ReaderFiles *files) {
   std::vector<MeshoptView> compressed;
   struct Guard {
     cgltf_data *d;
@@ -1568,7 +1605,9 @@ ImportScene CgltfSource::load(const std::string &path) {
     }
   }
 #endif
-  const auto loaded = loadBuffers(opt, *d, path, compressed);
+  // An in-memory model resolves buffer uris itself, so cgltf gets no base path.
+  const auto loaded = loadBuffers(opt, *d, files ? std::string() : path, compressed);
+  if (files && files->error) std::rethrow_exception(files->error);
   if (loaded == cgltf_result_out_of_memory) throw std::bad_alloc();
   if (loaded != cgltf_result_success)
     throw std::runtime_error("glTF: cannot load the buffers of " + path);
@@ -1650,8 +1689,27 @@ ImportScene CgltfSource::load(const std::string &path) {
                                " elements, more than the file's buffer data backs: " + path);
   }
   ImportScene scene;
-  Reader(d, scene).run(path);
+  Reader(d, scene).run(path, files ? files->read : nullptr);
   return scene;
+}
+
+ImportScene CgltfSource::load(const std::string &path) {
+  cgltf_options opt{};
+  cgltf_data *d = nullptr;
+  checkParse(cgltf_parse_file(&opt, path.c_str(), &d), path);
+  return finish(d, opt, path, nullptr);
+}
+
+ImportScene CgltfSource::loadMemory(std::span<const std::uint8_t> bytes, const std::string &name,
+                                    const GltfReader &read) {
+  ReaderFiles files{&read, {}};
+  cgltf_options opt{};
+  opt.file.read = readerFile;
+  opt.file.release = releaseReaderFile;
+  opt.file.user_data = &files;
+  cgltf_data *d = nullptr;
+  checkParse(cgltf_parse(&opt, bytes.data(), bytes.size(), &d), name);
+  return finish(d, opt, name, &files);
 }
 
 } // namespace x3d::runtime::importer

@@ -1168,7 +1168,7 @@ TEST_CASE("an imported node cannot be exported through a second Inline") {
   REQUIRE(doc.scene.resolve("Good"));
   CHECK(doc.scene.resolve("Good")->getDEF() == "Local");
   CHECK_FALSE(doc.scene.resolve("Leak"));
-  const auto middle = doc.scene.expandedInlineScenes.at(doc.scene.resolve("Middle").get());
+  const auto middle = doc.scene.expandedInlineScenes.at(doc.scene.resolve("Middle"));
   REQUIRE(middle->resolve("Incoming"));
   CHECK(middle->resolve("Incoming")->getDEF() == "Original");
   CHECK(only(doc, Category::Value).empty());

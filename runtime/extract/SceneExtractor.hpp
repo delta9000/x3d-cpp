@@ -293,8 +293,8 @@ public:
   // Per changed node n: texture-coordinate and transform nodes may affect both
   // geometry UVs and material coordinate-generation descriptors.
   //   * DirtyLocalTransform|DirtyWorldTransform & n in transformDeps_  =>
-  //       re-accumulate each dependent item's worldTransform along its stored
-  //       PathKey (O(path) per item) — never ctx.worldTransform() (first-path).
+  //       use the propagated frame for a unique Transform chain, or compose
+  //       along the placement path for shared and view-dependent frames.
   //   * DirtyField & n in geomDeps_  =>  bump GeomId.contentVersion + re-extract
   //       the local mesh => updatedGeometry. Gated on the DirtyField bit, not the
   //       bare DirtyBounds bit (ancestor-scale animation sets DirtyBounds on the
@@ -313,6 +313,25 @@ private:
   RenderDelta finished(RenderDelta d) const;
 
   RenderDelta deltaWalk();
+
+  // Dirty lists from successive animation ticks often contain the same nodes
+  // in the same positions. A slot hit avoids looking up that node in every
+  // reverse index. Keys are checked even when only the dirty order changes.
+  struct DeltaSource {
+    const X3DNode *node = nullptr;
+    const nodes::Transform *plain = nullptr;
+    unsigned replacementFlags = 0;
+    unsigned transformFlags = 0;
+    bool geometry = false, material = false, localFrame = false, geoOrigin = false;
+  };
+  std::vector<DeltaSource> deltaSources_;
+  std::vector<unsigned> dirtyFlags_;
+  void classifyDeltaSources(const std::vector<const X3DNode *> &nodes);
+
+  // Indexed by RenderItemId. Null entries use the stored placement path.
+  std::vector<const X3DNode *> worldSources_;
+  std::optional<std::uint64_t> worldSourcesRevision_;
+  void indexWorldSources();
 
 public:
 
@@ -699,28 +718,18 @@ private:
   static const std::vector<RenderItemId> &depsOf(const DepMap &m,
                                                  const X3DNode *n);
 
-  // re-accumulate an item's world matrix along its stored PathKey by re-reading
-  // each Transform ancestor's current local matrix (O(path)). This is the
-  // incremental, per-path-correct staleness fix: it never reads
-  // ctx.worldTransform()/TransformSystem.world_ (the first-path table), so
-  // a USE-shared placement under two Transforms updates each placement correctly.
-  // Per-node memo for one delta(): TransformSystem::isTransform() allocates a type-name string and
-  // localMatrix() does five reflective field scans + a quaternion compose, so a
-  // dirty ancestor shared by every dependent item would otherwise be recomposed
-  // O(items * depth) times. Field values are stable between the end of tick()'s
-  // cascade and the next tick(), so caching per delta() is safe; localMatrix is a
-  // function of the node's own fields (path-independent), so the cache stays
-  // correct under DEF/USE instancing — only the accumulated product differs by
-  // path, and that product is still formed fresh per PathKey below.
+  // Per-path composition shares local frames even when the same node has
+  // several world matrices under USE. A Billboard also needs the tracked view.
   struct LocalXf {
     bool isXform;
     bool isBillboard;
+    bool valid = false;
     SFVec3f billboardAxis;
     Mat4 local;
   };
   using LocalXfCache = std::unordered_map<const X3DNode *, LocalXf>;
-  // delta()'s local frames, kept across deltas: each delta drops the nodes its
-  // tick changed, and every snapshot clears it (node addresses can be reused).
+  // Keep the storage for edited local frames and refill them on first use.
+  // Every snapshot clears the cache because node addresses can be reused.
   LocalXfCache deltaLocalXf_;
 
   // The eye and up vectors are fixed for one extraction pass, but every
@@ -846,7 +855,8 @@ private:
       const PlacementVisitor &visit) const;
   static void visitPlacementChildren(const X3DNode &n, const Mat4 &world, const PathKey &path,
                                      const SFVec3f &eye, const ForcedLodLevels &levels,
-                                     bool emitCollisionProxies, const PlacementVisitor &visit);
+                                     bool emitCollisionProxies, const Scene::InlineScenes &inlines,
+                                     const PlacementVisitor &visit);
 
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix

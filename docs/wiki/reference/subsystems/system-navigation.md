@@ -85,6 +85,7 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `setMove(f, r, u)` | Forward zooms, right/up orbit (held until changed) | Travel in three axes, clamped with the keys | Horizontal travel; `u` ignored |
 | `viewAll()` | Frame the scene (below) | Same | Same |
 | `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |
+| `setViewOffset(m)` | Replace the user offset (the bound viewpoint's local `ViewpointOffset`) on the next update and end any LOOKAT transition; `viewOffset()` reads it as of the last update | Same | Same |
 
 `setForcedMode(mode)` overrides `NavigationInfo.type` until reset with
 `std::nullopt`; `activeMode()` reports the mode the last update used.

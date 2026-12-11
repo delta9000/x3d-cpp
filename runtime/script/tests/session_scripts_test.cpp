@@ -70,6 +70,47 @@ struct Host {
 
 } // namespace
 
+TEST_CASE("session scripts: a reference read from children controls the same Inline after reload") {
+  Host host;
+  host.files["memory://world/first.x3d"] = scene("<Shape><Box/></Shape>");
+  host.files["memory://world/second.x3d"] = scene("<Shape><Box/></Shape><Shape><Sphere/></Shape>");
+  const auto loaders = codec::assetResolversFrom(host.resolver());
+  const auto xml = scene(R"(
+    <Group DEF="Mount"><Inline DEF="Asset" url='"first.x3d"'/></Group>
+    <Transform translation="5 0 0"><Inline USE="Asset"/></Transform>
+    <Script DEF="Controller" directOutput="true">
+      <field name="step" type="SFInt32" accessType="inputOnly"/>
+      <![CDATA[ecmascript:
+        var placed;
+        function initialize() { placed = Browser.currentScene.getNamedNode('Mount').children[0]; }
+        function step(n) {
+          if (n == 1) placed.url = new MFString('second.x3d');
+          if (n == 2) Browser.currentScene.getNamedNode('Asset').load = false;
+          if (n == 3) placed.load = true;
+        }
+      ]]>
+    </Script>)");
+  SessionOptions options;
+  options.scripts = ecmascript();
+  options.inlineResolver = loaders.inlineScene;
+  auto session = RuntimeSession::create(codec::parseDocument(xml, codec::Encoding::XML,
+      "memory://world", loaders.proto, loaders.inlineScene), options);
+  const auto asset = session->scene().resolve("Asset");
+  const auto controller = session->scene().resolve("Controller");
+  session->tick(0);
+  REQUIRE(session->fullSnapshot().added.size() == 2);
+  int step = 0;
+  for (unsigned items : {4u, 0u, 4u}) {
+    session->context().postEvent(controller.get(), "step", ++step);
+    session->tick(step);
+    // The Script writes during the cascade. The Inline system handles the
+    // resulting fields on its next update.
+    session->tick(step + 0.1);
+    CHECK(session->fullSnapshot().added.size() == items);
+    CHECK(session->scene().resolve("Asset") == asset);
+  }
+}
+
 TEST_CASE("session scripts: no engine leaves Scripts inert") {
   auto session = RuntimeSession::create(codec::parseDocument(scene(kMover)));
   CHECK(session->scripts() == nullptr);

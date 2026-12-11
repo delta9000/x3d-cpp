@@ -1,6 +1,6 @@
 // inline_roundtrip_test.cpp
 // Writer round-trip — after Inline expansion, writers must re-emit
-// the original <Inline url=.../> and not the synthetic Group's child content.
+// the authored <Inline url=.../> with its URL and omit the mounted scene.
 // Pass the inline fixtures dir as X3D_TEST_DATA_DIR.
 #include "doctest/doctest.h"
 #include "x3d/sdk.hpp"

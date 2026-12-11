@@ -19,9 +19,12 @@
 #include "ImportSource.hpp"
 #include "MaterialGlsl.hpp"
 #include "TexturePlan.hpp"
+#include "AssetResolver.hpp"
 #include "TextureResolver.hpp"
 #include "X3DDocument.hpp"
 
+#include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -78,6 +81,18 @@ BackendRegistry builtinBackends();
 /// backend fails; content it cannot map is reported, not thrown.
 ImportResult importFile(const std::string &path, const ImportOptions &opts = {},
                         const BackendRegistry &registry = builtinBackends());
+
+/// Imports a .gltf or .glb a host fetched, for use in place (no files
+/// written). Relative uris in it resolve against `baseDir`. External buffers
+/// and an external metadata schema come through `assets` as AssetKind::Inline
+/// (a Pending answer throws InlinePendingError); external images become
+/// ImageTexture urls and embedded images base64 data: urls, both resolved by
+/// the host like any other texture. `opts.backend`, output paths and
+/// `textures` are ignored.
+ImportResult importGltf(std::span<const std::uint8_t> bytes, const std::string &name,
+                        const std::string &baseDir,
+                        const x3d::runtime::extract::AssetResolver &assets,
+                        const ImportOptions &opts = {});
 
 /// The same, for a scene a caller already built or read.
 ImportResult importScene(ImportScene scene, const std::string &modelDir,

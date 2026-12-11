@@ -11,13 +11,16 @@
 #ifndef X3D_RUNTIME_IMPORT_IMPORT_INLINE_RESOLVER_HPP
 #define X3D_RUNTIME_IMPORT_IMPORT_INLINE_RESOLVER_HPP
 
+#include "AssetDocumentResolvers.hpp"
 #include "AssetImport.hpp"
 #include "InlineResolver.hpp"
+#include "ShaderExtract.hpp"
 #include "PathConfine.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DParse.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <exception>
 #include <memory>
 #include <string>
@@ -68,6 +71,107 @@ struct MeshInlineLoader {
   }
 };
 
+inline bool isGltfUrl(const std::string &url) {
+  std::string lower = url.substr(0, url.find_first_of("?#"));
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (lower.rfind("data:", 0) == 0) return lower.rfind("data:model/gltf", 0) == 0;
+  return lower.ends_with(".glb") || lower.ends_with(".gltf");
+}
+
+// GLB magic, or a JSON object whose first key is not X3D's JSON encoding root.
+inline bool isGltfBytes(const std::vector<std::uint8_t> &bytes) {
+  if (bytes.size() >= 4 && std::equal(bytes.begin(), bytes.begin() + 4, "glTF")) return true;
+  auto it = std::find_if_not(bytes.begin(), bytes.end(),
+                             [](std::uint8_t c) { return std::isspace(c) != 0; });
+  if (it == bytes.end() || *it != '{') return false;
+  it = std::find_if_not(it + 1, bytes.end(), [](std::uint8_t c) { return std::isspace(c) != 0; });
+  static constexpr char x3dKey[] = "\"X3D\"";
+  return !(bytes.end() - it >= 5 && std::equal(it, it + 5, x3dKey));
+}
+
+struct AssetGltfPolicy {
+  extract::AssetResolver assets;
+  x3d::codec::Encoding hint;
+  x3d::codec::ProtoResolverDecorator decorateProto;
+  x3d::codec::InlineExternProtos inlineExternProtos;
+};
+
+// Every Inline, nested ones included, comes back here: the parser's loaders
+// get this as their Inline override. That resets their own cycle list, so the
+// url stack is kept here.
+struct AssetGltfLoader {
+  std::shared_ptr<const AssetGltfPolicy> policy;
+
+  x3d::codec::AssetDocumentResolvers parser() const {
+    return x3d::codec::asset_document_detail::makeResolvers(
+        {policy->assets, policy->hint, {}, InlineResolver(*this), policy->decorateProto,
+         policy->inlineExternProtos});
+  }
+
+  std::shared_ptr<Scene> operator()(const std::vector<std::string> &urls,
+                                    const std::string &baseUrl) const {
+    namespace detail = x3d::codec::asset_document_detail;
+    static thread_local std::vector<std::string> active;
+    if (active.size() >= kMaxNestingDepth) return nullptr;
+    std::string cycleUrl;
+    for (const std::string &raw : urls) {
+      const std::string candidate = raw.substr(0, raw.find('#'));
+      if (candidate.empty()) continue;
+      const std::string url = detail::resolveUrl(candidate, baseUrl);
+      if (std::find(active.begin(), active.end(), url) != active.end()) {
+        cycleUrl = url;
+        continue;
+      }
+      active.push_back(url);
+      struct Pop {
+        ~Pop() { active.pop_back(); }
+      } pop;
+      if (!isGltfUrl(url)) {
+        if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
+        continue;
+      }
+      try {
+        std::vector<std::uint8_t> bytes;
+        if (url.rfind("data:", 0) == 0) {
+          auto decoded = extract::shader_detail::decodeDataUrl(url);
+          if (!decoded) continue;
+          bytes.assign(decoded->begin(), decoded->end());
+        } else {
+          auto result = policy->assets(url, extract::AssetKind::Inline);
+          if (result.pending()) throw InlinePendingError(url);
+          if (!result.ready()) continue;
+          bytes = std::move(result.bytes);
+          // An X3D document served under a model name is parsed as one.
+          if (!isGltfBytes(bytes)) {
+            if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
+            continue;
+          }
+        }
+        // A data: model has no directory of its own; its relative uris use
+        // the including document's.
+        const std::string dir = url.rfind("data:", 0) == 0 ? baseUrl : detail::documentBaseDir(url);
+        ImportOptions options;
+        auto imported = importGltf(bytes, url.rfind("data:", 0) == 0 ? "data:model/gltf" : url,
+                                   dir, policy->assets, options);
+        return std::make_shared<Scene>(std::move(imported.document.scene));
+      } catch (const InlinePendingError &) {
+        throw;
+      } catch (const InlineCycleError &) {
+        throw;
+      } catch (const ::x3d::ParseResourceLimitError &) {
+        throw;
+      } catch (const std::bad_alloc &) {
+        throw;
+      } catch (const std::exception &) {
+        // lenient: try the next candidate
+      }
+    }
+    if (!cycleUrl.empty()) throw InlineCycleError("Inline cycle rejected: " + cycleUrl, cycleUrl);
+    return nullptr;
+  }
+};
+
 } // namespace inline_import_detail
 
 /// An InlineResolver for local files: a url a backend in `registry` claims is
@@ -77,6 +181,23 @@ struct MeshInlineLoader {
 inline InlineResolver meshInlineResolver(BackendRegistry registry = builtinBackends()) {
   return inline_import_detail::MeshInlineLoader{
       std::make_shared<const BackendRegistry>(std::move(registry))};
+}
+
+/// Document loaders over a host asset policy (x3d::codec::assetResolversFrom)
+/// whose Inline loader also reads glTF: a url ending in .gltf or .glb, or a
+/// data:model/gltf url, is fetched through `assets` and imported in memory
+/// (importGltf); any other url is parsed as an X3D document whose own Inlines
+/// load the same way.
+inline x3d::codec::AssetDocumentResolvers assetResolversWithGltf(
+    extract::AssetResolver assets, x3d::codec::Encoding hint = x3d::codec::Encoding::Unknown,
+    x3d::codec::ProtoResolverDecorator decorateProto = {},
+    x3d::codec::InlineExternProtos inlineExternProtos = x3d::codec::InlineExternProtos::Wait) {
+  if (!assets) assets = extract::makeNullAssetResolver();
+  inline_import_detail::AssetGltfLoader loader{
+      std::make_shared<const inline_import_detail::AssetGltfPolicy>(inline_import_detail::AssetGltfPolicy{
+          std::move(assets), hint, std::move(decorateProto), inlineExternProtos})};
+  auto parser = loader.parser();
+  return {std::move(parser.proto), InlineResolver(std::move(loader))};
 }
 
 } // namespace x3d::runtime::importer

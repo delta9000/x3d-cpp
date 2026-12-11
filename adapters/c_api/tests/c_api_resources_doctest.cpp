@@ -5,6 +5,8 @@
 #include "x3d/x3d_c.h"
 
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -46,6 +48,7 @@ size_t itemCount(x3d_session *session) {
 TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   Host host;
   const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+                          "<Viewpoint description='Start'/>"
                           "<Inline url='\"child.x3d\"'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
@@ -74,9 +77,96 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   CHECK(host.asked["https://example.test/worlds/child.x3d"] >= 2);
 
   host.delivered["https://example.test/worlds/child.x3d"] =
-      "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape>"
+      "<ViewpointGroup description='Tour'><Viewpoint description='Inside'/></ViewpointGroup>"
+      "</Scene></X3D>";
   REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
   CHECK(itemCount(session) == 1);
+
+  size_t viewpointCount = 0;
+  REQUIRE(x3d_session_viewpoint_count(session, &viewpointCount) == X3D_OK);
+  REQUIRE(viewpointCount == 2);
+  x3d_viewpoint_data viewpoint{};
+  REQUIRE(x3d_session_viewpoint(session, 1, &viewpoint) == X3D_OK);
+  CHECK(std::string(viewpoint.description) == "Inside");
+  CHECK(viewpoint.bound == 0);
+  x3d_viewpoint_group_data group{};
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 0, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Tour");
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
+  REQUIRE(x3d_session_viewpoint(session, 1, &viewpoint) == X3D_OK);
+  CHECK(viewpoint.bound == 1);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: a loaded Inline handle survives URL replacement and unload") {
+  Host host;
+  host.delivered["memory://world/one.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
+  host.delivered["memory://world/two.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape><Shape><Sphere/></Shape></Scene></X3D>";
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Group><Inline DEF='Asset' url='"one.x3d"'/></Group>
+    <Transform translation='5 0 0'><Inline USE='Asset'/></Transform></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+              "memory://world", fetch, &host, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  const x3d_node *asset = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Asset", &asset) == X3D_OK);
+  auto check = [&](double time, size_t items) {
+    REQUIRE(x3d_session_tick(session, time) == X3D_OK);
+    const x3d_node *current = nullptr;
+    REQUIRE(x3d_session_find_def(session, "Asset", &current) == X3D_OK);
+    CHECK(current == asset);
+    x3d_string type{};
+    REQUIRE(x3d_session_node_type(session, asset, &type) == X3D_OK);
+    CHECK(std::string(type.data, type.size) == "Inline");
+    CHECK(itemCount(session) == items);
+  };
+  check(0, 2);
+  const x3d_string url{"two.x3d", 7};
+  const x3d_value replacement{X3D_MFSTRING, 1, &url};
+  REQUIRE(x3d_session_set_field(session, asset, "url", &replacement) == X3D_OK);
+  check(1, 4);
+  uint8_t enabled = 0;
+  const x3d_value load{X3D_SFBOOL, 1, &enabled};
+  REQUIRE(x3d_session_set_field(session, asset, "load", &load) == X3D_OK);
+  check(2, 0);
+  enabled = 1;
+  REQUIRE(x3d_session_set_field(session, asset, "load", &load) == X3D_OK);
+  check(3, 4);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: a host-fetched Inline may name a glTF model") {
+  Host host;
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+                          "<Inline url='\"twobox.glb\"'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+                                             "https://example.test/models", fetch, &host,
+                                             &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(itemCount(session) == 0);
+  std::ifstream glb(X3D_C_TEST_GLB, std::ios::binary);
+  host.delivered["https://example.test/models/twobox.glb"] =
+      std::string(std::istreambuf_iterator<char>(glb), {});
+  REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
+  CHECK(host.kinds.at("https://example.test/models/twobox.glb") == X3D_RESOURCE_INLINE);
+  CHECK(itemCount(session) == 2);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

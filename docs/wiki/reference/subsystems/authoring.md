@@ -1,8 +1,8 @@
 ---
 title: Authoring and SceneBuilder
-summary: The footprint-gated x3d_cpp::authoring target and SceneBuilder, the checked way to build an X3D document in code.
+summary: The footprint-gated x3d_cpp::authoring target and SceneBuilder, the checked way to build or edit an X3D document in code.
 tags: [subsystem, authoring, scenebuilder, cmake]
-updated: 2026-12-04
+updated: 2026-12-11
 related:
   - ../../explanation/decisions/0042-authoring-target.md
   - ../../how-to/build-a-scene-in-code.md
@@ -38,6 +38,10 @@ covers every generated node type.
 | `b.route(from, f, to, g)` | Adds a ROUTE; an endpoint with no DEF gets a generated `_Type<n>` name. `set_x` and `x_changed` resolve to inputOutput `x`. | An endpoint is not reachable from a root of this builder's document (a detached node, or another builder's), a field is unknown, the source is not an output, the destination is not an input, or the field types differ. |
 | `b.routeUnchecked(...)` | Adds a ROUTE without field checks, for Script and shader author fields and ProtoInstance interfaces. | An endpoint is null or not in this builder's document. |
 | `b.find(def)`, `b.document()`, `b.take()` | Looks up a node, borrows the document, or moves it out. | `find`: the DEF is unknown. |
+| `b.insert(parent, field, index, child)` | Inserts at an index of `parent.field` (npos appends; SFNode slots ignore it), or of the root nodes when `parent` is null. An empty `field` means the child's default containerField. Shares a node already in the document, as `add` does. | The field is unknown or not a node field, an SFNode slot already holds a node, or `child` contains `parent`. |
+| `b.remove(parent, field, index)` | Takes the node at an index out of `parent.field` (or the roots) and returns it. Nodes below it that are in the scene nowhere else lose their DEF bindings (they keep the name, so inserting them again binds it again), and the ROUTEs, EXPORTs and IMPORTs naming them are deleted. | The field is unknown or not a node field, or the index holds no node. |
+| `b.unroute(index)` | Deletes a ROUTE. | The index is past the end. |
+| `b.undefine(node)` | Drops the node's DEF name. | A ROUTE names the node, or it is used in more than one place. |
 
 `NameAllocator::make(wanted, fallback)` (`runtime/DefName.hpp`) turns any text
 into a valid DEF name that it has not returned before: characters outside the
