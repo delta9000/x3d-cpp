@@ -107,7 +107,10 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 
 | File | Role |
 |---|---|
-| `runtime/events/X3DEventCascade.hpp` | `EventCascade` — the cascade engine: breadth-first delivery loop, per-route and per-field guards, field-observer callback |
+| `runtime/events/X3DEventCascadeDecl.hpp` | Declares `EventCascade` and the state that `X3DExecutionContext` stores by value. |
+| `runtime/events/X3DEventCascade.hpp` | Defines the retained-input and clock-sampling templates. |
+| `runtime/events/X3DEventCascade.cpp` | Implements the breadth-first delivery loop, field and ROUTE guards, alias resolution and observer dispatch. |
+| `runtime/events/execution_context/X3DEventCascadeDetail.hpp` | Defines the private endpoint and dispatch records shared by event posting and the two delivery loops. |
 | `runtime/events/X3DEventGraph.hpp` | `EventGraph` — the ROUTE table (source `FieldAddress` → ordered sink list); `resolveFieldAlias` free function |
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` — `(X3DNode*, std::string field)` pair with equality and `std::hash` |
 | `runtime/events/X3DExecutionContext.hpp` | Declares `X3DExecutionContext`, which owns the graph and cascade, and defines the templates for guarding callbacks, finding systems and registering scripts. |
@@ -147,11 +150,11 @@ std::string resolveFieldAlias(const FieldTable &fields, const std::string &name)
 std::string resolveFieldAlias(const X3DNode *node, const std::string &name);
 // Resolves set_xxx / xxx_changed aliases to the base inputOutput field name.
 
-// X3DEventCascade.hpp — the same over generated then author (DynamicFieldStore) fields
+// X3DEventCascadeDecl.hpp — resolve generated fields before author fields
 std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &store,
                               const std::string &name);
 
-// X3DEventCascade.hpp — cascade engine
+// X3DEventCascadeDecl.hpp — cascade engine
 class EventCascade {
   explicit EventCascade(const EventGraph &graph);
 

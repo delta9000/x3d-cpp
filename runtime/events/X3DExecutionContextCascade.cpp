@@ -1,6 +1,7 @@
 // Tick phases, cascade drains and typed animation delivery.
 
 #include "execution_context/X3DExecutionContextDetail.hpp"
+#include "execution_context/X3DEventCascadeDetail.hpp"
 #include "X3DEventCascade.hpp"
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"

@@ -1,6 +1,7 @@
 // Field validation, event posting and dirty tracking.
 
 #include "execution_context/X3DExecutionContextDetail.hpp"
+#include "execution_context/X3DEventCascadeDetail.hpp"
 #include "AppearanceFieldTypes.hpp"
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
@@ -13,7 +14,6 @@
 #include "NodeKind.hpp"
 #include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
-#include "X3DEventCascade.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/AcousticProperties.hpp"
 #include "x3d/nodes/Appearance.hpp"

@@ -1,5 +1,4 @@
 #include "X3DEventGraph.hpp"
-#include "X3DEventCascade.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DScene.hpp"

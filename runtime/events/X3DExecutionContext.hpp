@@ -17,7 +17,7 @@
 #include "PointerState.hpp"
 #include "RenderItem.hpp"
 #include "ViewpointOffset.hpp"
-#include "X3DEventCascade.hpp"
+#include "X3DEventCascadeDecl.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DFieldAddress.hpp"
 #include "X3DScene.hpp"
