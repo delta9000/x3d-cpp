@@ -265,8 +265,11 @@ fn sampleCube(slot : u32, dir : vec3f) -> vec4f {
   let mag = T.t[slot].mag;
   if (mag == 3u || mag == 4u) { return faceTexel(slot, f, i32(floor(p.x + 0.5)), i32(floor(p.y + 0.5))); }
   let x0 = i32(floor(p.x)); let y0 = i32(floor(p.y)); let t = p - floor(p);
-  return mix(mix(faceTexel(slot, f, x0, y0), faceTexel(slot, f, x0 + 1, y0), t.x),
-             mix(faceTexel(slot, f, x0, y0 + 1), faceTexel(slot, f, x0 + 1, y0 + 1), t.x), t.y);
+  // Texture::lerp uses a + (b - a) * t. The order matters at half-byte steps.
+  let lo = faceTexel(slot, f, x0, y0); let hi = faceTexel(slot, f, x0, y0 + 1);
+  let a = lo + (faceTexel(slot, f, x0 + 1, y0) - lo) * t.x;
+  let b = hi + (faceTexel(slot, f, x0 + 1, y0 + 1) - hi) * t.x;
+  return a + (b - a) * t.y;
 }
 // §33 3D texture: slices stacked in one atlas (faces[0] = width, height, depth, bound;
 // faces[1] = repeat s, t, r, nearest). Texture3D.hpp sampleVolume after texture3d_matrix.
@@ -1885,6 +1888,108 @@ function imageAlpha(bytes, rgba) {
   return false;
 }
 
+// ImageBitmap cannot unpack a DDS cube. Match DdsDecode.hpp's top mip,
+// including BC1/2/3 interpolation in integer space before sRGB conversion.
+function ddsBlock(data, offset, bc, palette, alpha, pixels) {
+  const color = offset + (bc === 1 ? 0 : 8);
+  const a = data.getUint16(color, true), b = data.getUint16(color + 2, true);
+  const four = bc !== 1 || a > b;
+  for (let c = 0; c < 3; c++) {
+    const shift = c === 0 ? 11 : c === 1 ? 5 : 0, mask = c === 1 ? 63 : 31;
+    palette[c] = ((a >> shift) & mask) * 255 / mask;
+    palette[4 + c] = ((b >> shift) & mask) * 255 / mask;
+    const x = palette[c], y = palette[4 + c];
+    palette[8 + c] = four ? (2 * x + y) / 3 : (x + y) / 2;
+    palette[12 + c] = four ? (x + 2 * y) / 3 : 0;
+  }
+  if (bc === 3) {
+    const x = data.getUint8(offset), y = data.getUint8(offset + 1);
+    alpha[0] = x; alpha[1] = y; alpha[6] = 0; alpha[7] = 255;
+    const n = x > y ? 7 : 5;
+    for (let i = 1; i < n; i++) alpha[i + 1] = ((n - i) * x + i * y) / n;
+  }
+  const indices = data.getUint32(color + 4, true);
+  for (let i = 0; i < 16; i++) {
+    const k = (indices >>> (2 * i)) & 3;
+    for (let c = 0; c < 3; c++) pixels[4 * i + c] = palette[4 * k + c];
+    let opacity = !four && k === 3 ? 0 : 255;
+    if (bc === 2) opacity = ((data.getUint8(offset + (i >> 1)) >> (4 * (i & 1))) & 15) * 17;
+    if (bc === 3) {
+      const bit = 3 * i;
+      opacity = alpha[(data.getUint16(offset + 2 + (bit >> 3), true) >> (bit & 7)) & 7];
+    }
+    pixels[4 * i + 3] = opacity;
+  }
+}
+
+function ddsCube(bytes, limit) {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const word = i => data.getUint32(i, true);
+  if (bytes.length < 128 || word(4) !== 124 || word(76) !== 32) return;
+  const w = word(16), h = word(12), levels = Math.max(1, word(28)), flags = word(80), caps = word(112);
+  if (!w || !h || w > limit || h > limit || levels > 32 - Math.clz32(Math.max(w, h))) return;
+  let faces = caps & 0x200 ? caps & 0xfc00 : 0, offset = 128, bc = 0, stride = word(88) / 8;
+  let masks = [word(92), word(96), word(100), flags & 1 ? word(104) : 0];
+  if (flags & 4) {
+    const code = String.fromCharCode(...bytes.subarray(84, 88));
+    if (code === 'DX10') {
+      if (bytes.length < 148 || word(132) !== 3 || word(140) !== 1) return;
+      offset = 148;
+      if (word(136) & 4) faces = 0xfc00;
+      const format = word(128);
+      stride = 4;
+      if ([71, 72, 74, 75, 77, 78].includes(format)) bc = 1 + Math.floor((format - 71) / 3);
+      else if ([28, 29].includes(format)) masks = [0xff, 0xff00, 0xff0000, 0xff000000];
+      else if ([87, 91, 88, 93].includes(format)) masks = [0xff0000, 0xff00, 0xff, format === 88 || format === 93 ? 0 : 0xff000000];
+      else return;
+    } else {
+      bc = { DXT1: 1, DXT2: 2, DXT3: 2, DXT4: 3, DXT5: 3 }[code];
+      if (!bc) return;
+    }
+  } else if (!(flags & 0x20040) || ![1, 2, 3, 4].includes(stride)) return;
+  if (bc) stride = bc === 1 ? 8 : 16;
+  const size = (x, y) => stride * (bc ? Math.ceil(x / 4) * Math.ceil(y / 4) : x * y);
+  const top = size(w, h);
+  if (offset + top > bytes.length) return;
+  if ((!faces && !(caps & 0x200)) || (caps & 0x200000)) return null; // A decoded flat image or volume.
+  let chain = 0;
+  for (let i = 0; i < levels; i++) chain += size(Math.max(1, w >> i), Math.max(1, h >> i));
+  // DDS stores +X, -X, +Y, -Y, +Z, -Z. Mirror Z into CubeFace order
+  // (front, back, right, left, top, bottom) and flip each face bottom-up.
+  const order = [2, 3, 4, 5, 0, 1], present = order.filter((_, i) => faces & (0x400 << i));
+  // Validate the last present top mip and bound all six RGBA8 layers before allocating.
+  if (!present.length || offset + (present.length - 1) * chain + top > bytes.length || w * h * 6 * 4 > 2 ** 30) return;
+  const rgba = new Array(6);
+  if (present.length < 6) rgba.fill(new Uint8Array(w * h * 4).fill(255));
+  const palette = new Uint8Array(16), alpha = new Uint8Array(8), pixels = new Uint8Array(64);
+  if ((flags & 0x20000) && !(flags & 0x40)) masks[1] = masks[2] = masks[0];
+  const shifts = masks.map(m => 31 - Math.clz32(m & -m)), max = masks.map((m, i) => m >>> shifts[i]);
+  for (const face of present) {
+    const out = rgba[face] = new Uint8Array(w * h * 4);
+    if (bc) {
+      let at = offset;
+      for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
+        ddsBlock(data, at, bc, palette, alpha, pixels);
+        at += stride;
+        for (let r = 0; r < 4 && y + r < h; r++)
+          out.set(pixels.subarray(16 * r, 16 * r + 4 * Math.min(4, w - x)), 4 * ((h - 1 - y - r) * w + x));
+      }
+    } else {
+      let at = offset;
+      for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) {
+        let pixel = 0;
+        for (let i = 0; i < stride; i++) pixel |= bytes[at++] << (i * 8);
+        for (let c = 0; c < 4; c++) {
+          const value = (pixel & masks[c]) >>> shifts[c];
+          out[4 * (y * w + x) + c] = max[c] ? Math.round(value * 255 / max[c]) : c === 3 ? 255 : 0;
+        }
+      }
+    }
+    offset += chain;
+  }
+  return { width: w, height: h, rgba };
+}
+
 // Stable LSD radix sort. Each lane owns a contiguous tile of pairs. A
 // digit-major exclusive scan gives every tile a disjoint output interval
 // for each digit, independent of workgroup execution order.
@@ -2406,7 +2511,7 @@ export class X3DWebGPUView {
     this.emptyEnvironment = device.createBuffer({ size: ENV_BYTES, usage: GPUBufferUsage.STORAGE });
     this.emptyDepth = device.createTexture({ size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.lightPool = [];
-    this.environmentLights = []; this.envImages = []; this.frameResources = [];
+    this.environmentLights = []; this.envImages = new Map(); this.frameResources = [];
     this.pending = new Set(); this.decoded = new Map();
     this.projectors = []; this.projectorAtlas = this.white;
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
@@ -2434,7 +2539,7 @@ export class X3DWebGPUView {
           const key = `${it.id}:${k}`;
           let c = placed.get(key);
           if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model) });
-          if (this.fitShadows && !it.splats) it.mesh.positions ??= view.browser.itemMesh(it.id).positions;
+          if (this.fitShadows && !it.splats) it.mesh.positions ??= view.browser.itemMesh(it.id, true).positions;
           out.push({ ...it, model: c.matrix, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
         });
       }
@@ -2467,7 +2572,7 @@ export class X3DWebGPUView {
     for (const r of this.splatPool.values()) r.destroy();
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
     for (const b of this.lightPool) b.destroy();
-    for (const r of [...this.envImages, ...this.frameResources]) r.destroy();
+    for (const r of [...this.envImages.values(), ...this.frameResources]) r.destroy();
     if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
@@ -2524,7 +2629,7 @@ export class X3DWebGPUView {
   }
 
   // ---- feed ----
-  _readMesh(id, cameraToWorld, deformed = false) {
+  _readMesh(id, cameraToWorld, base, shared) {
     const br = this.browser, b = br.b, M = br.M;
     return b.scoped(a => {
       const out = a.out();
@@ -2533,13 +2638,23 @@ export class X3DWebGPUView {
         M.HEAPF32.set(cameraToWorld.subarray(0, 3), right >> 2);
         M.HEAPF32.set(cameraToWorld.subarray(4, 7), up >> 2);
         br._check(b.fn.x3d_session_item_particle_mesh(br.session, id, right, up, out));
-      } else br._check((deformed ? b.fn.x3d_session_item_deformed_mesh : b.fn.x3d_session_item_mesh)(br.session, id, out));
+      } else br._check(b.fn.x3d_session_item_deformed_mesh(br.session, id, out));
       const mp = b.u32(out), view = a.struct('x3d_mesh_data');
       try {
         br._check(b.fn.x3d_mesh_view(mp, view));
         const m = b.read('x3d_mesh_data', view), n = m.vertex_count;
         const f32 = (p, k) => p ? M.HEAPF32.subarray(p >> 2, (p >> 2) + n * k) : null;
         const P = f32(m.positions, 3), N = f32(m.normals, 3), Cc = f32(m.colors, 4), FD = f32(m.fog_depths, 1);
+        // The feed has no skin flag on additions. Only share a USE's upload
+        // when the placement draws the base positions and normals.
+        const matches = (a, b) => {
+          if (!a || !b) return a === b;
+          if (a.length !== b.length) return false;
+          for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+          return true;
+        };
+        const atRest = base && matches(P, base.positions) && matches(N, base.normals);
+        if (atRest && shared) return null;
         const S = STRIDE, v = new Float32Array(n * S);
         const sets = [];
         for (let k = 0; k < Math.min(4, m.texcoord_set_count); k++) {
@@ -2571,7 +2686,7 @@ export class X3DWebGPUView {
           else { v[i * S + 19] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + 20] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + 21] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
         }
         const idx = m.index_count ? M.HEAPU32.slice(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
-        return { vertices: v, positions: this.fitShadows && (deformed || cameraToWorld) ? P?.slice() : null,
+        return { vertices: v, atRest, positions: this.fitShadows ? P?.slice() : null,
           indices: idx, count: idx ? idx.length : n, topology: m.topology,
           ccw: !!m.ccw, solid: !!m.solid && !m.glyph_mesh, glyph: !!m.glyph_mesh, hasNormals: !!N, hasTc3: !!tc3, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
       } finally { b.fn.x3d_mesh_free(mp); }
@@ -2672,12 +2787,7 @@ export class X3DWebGPUView {
           it.vres = undefined;
         }
       };
-      const decoded = this._decodeURL(urls, base);
-      if (decoded.image !== undefined) install(decoded.image);
-      else {
-        const p = decoded.then(install).finally(() => this.pending.delete(p));
-        this.pending.add(p);
-      }
+      this._whenDecoded(this._decodeURL(urls, base), install);
     }
     return it;
   }
@@ -2930,21 +3040,28 @@ export class X3DWebGPUView {
       return Array.from(M.HEAPU32.subarray(buf >> 2, (buf >> 2) + n));
     });
   }
-  _mesh(id, deformed, changed) {
-    // Poses belong to placements, not to the shared geometry key. In a
-    // shadowed scene both passes must see the same deformed positions.
-    const key = deformed ? `pose:${id}` : this.browser.itemMeshKey(id);
-    let g = this.meshes.get(key);
-    if (!g || (deformed && (changed || (this.fitShadows && !g.positions)))) {
-      const m = this._readMesh(id, null, deformed);
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (let i = 0; i < m.vertices.length; i += STRIDE) for (let k = 0; k < 3; k++) {
-        lo[k] = Math.min(lo[k], m.vertices[i + k]); hi[k] = Math.max(hi[k], m.vertices[i + k]); }
-      const centroid = [0, 0, 0], n = m.vertices.length / STRIDE;
-      for (let i = 0; i < m.vertices.length; i += STRIDE) for (let k = 0; k < 3; k++) centroid[k] += m.vertices[i + k] / n;
-      g = { ...this._uploadMesh(m, g), lo, hi, centroid };
-      this.meshes.set(key, g);
+  _mesh(id, previousPose) {
+    // sceneWorldBounds and transparent sorting use the base mesh. Pose
+    // deltas only change the vertices drawn in the colour and depth passes.
+    const base = previousPose ? null : this.browser.itemMesh(id);
+    const source = base && this.browser.itemMeshKey(id);
+    const shared = base && this.meshes.get(source);
+    const m = this._readMesh(id, null, base, shared);
+    if (!m) return shared;
+    const key = m.atRest ? source : `pose:${id}`;
+    const g = this._uploadMesh(m, this.meshes.get(key));
+    if (previousPose || shared) {
+      const { lo, hi, centroid } = previousPose || shared;
+      Object.assign(g, { lo, hi, centroid });
+    } else {
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], centroid = [0, 0, 0];
+      const p = base.positions || [], n = p.length / 3;
+      for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], p[i + k]); hi[k] = Math.max(hi[k], p[i + k]); centroid[k] += p[i + k] / n;
+      }
+      Object.assign(g, { lo, hi, centroid });
     }
+    this.meshes.set(key, g);
     return g;
   }
 
@@ -3026,6 +3143,18 @@ export class X3DWebGPUView {
     return t;
   }
 
+  // An image cube has equally sized faces. Use one array layer per face,
+  // as for a generated cube, so the six rows of faces need not fit an atlas.
+  _uploadImageCube({ width, height, rgba }) {
+    const t = this.device.createTexture({ size: [width, height, 6], format: 'rgba8unorm',
+      usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
+    t.faces = rgba.map((face, i) => {
+      this.device.queue.writeTexture({ texture: t, origin: [0, 0, i] }, face, { bytesPerRow: width * 4 }, [width, height]);
+      return [0, width, height, i + 1];
+    });
+    return t;
+  }
+
   // A volume (RGBA8, x fastest, then y, then z) as its slices stacked bottom to top. A
   // ComposedTexture3D takes the first slice's size; others are sampled to it (nearest).
   _uploadVolume(vol) {
@@ -3047,24 +3176,36 @@ export class X3DWebGPUView {
 
   // Decode an ImageTexture url the SDK has no pixels for: RGBA8, bottom row first, no colour conversion.
   // Decoded images by url list and base, shared by every item and rebuild that names them.
-  _decodeURL(urls, base) {
-    const key = JSON.stringify([urls, base || '']);
+  _decodeURL(urls, base, cubeGeneration) {
+    const cube = cubeGeneration !== undefined;
+    const key = JSON.stringify([urls, base || '', cube]);
     let p = this.decoded.get(key);
-    if (!p) {
-      this.decoded.set(key, p = this._fetchImage(urls, base));
+    if (!p || p.generation !== cubeGeneration) {
+      this.decoded.set(key, p = this._fetchImage(urls, base, cube));
+      p.generation = cubeGeneration;
       p.then(img => { p.image = img; });
     }
     return p;
   }
-  /** The decoded image of a url list once it has arrived (null when it failed), else undefined. */
-  _decodedNow(urls, base) { return this.decoded.get(JSON.stringify([urls, base || '']))?.image; }
-  async _fetchImage(urls, base) {
+  _whenDecoded(decoded, install) {
+    if (decoded.image !== undefined) { install(decoded.image); return; }
+    const p = decoded.then(install).finally(() => this.pending.delete(p));
+    this.pending.add(p);
+  }
+  async _fetchImage(urls, base, cube) {
     for (const u of urls) {
       try {
         const res = await fetch(new URL(u, base || document.baseURI));
         if (!res.ok) continue;
         const blob = await res.blob(), head = new Uint8Array(await blob.arrayBuffer());
+        if (cube && String.fromCharCode(...head.subarray(0, 4)) === 'DDS ') {
+          const image = ddsCube(head, this.device.limits.maxTextureDimension2D);
+          if (image === undefined) continue; // Malformed or unsupported DDS.
+          return image;
+        }
         const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
+        // A successfully resolved 2D image stops URL fallback but has no cube layers.
+        if (cube) { bmp.close(); return null; }
         const d = this.device, t = d.createTexture({ size: [bmp.width, bmp.height], format: 'rgba8unorm',
           usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
         d.queue.copyExternalImageToTexture({ source: bmp, flipY: false }, { texture: t, premultipliedAlpha: false }, [bmp.width, bmp.height]);
@@ -3102,7 +3243,7 @@ export class X3DWebGPUView {
           const t = b.read('x3d_texture_data', td), n = t.width * t.height * 4;
           // §34.4: cube faces arrive front, back, left, right, top, bottom; kept in Texture.hpp CubeFace order.
           let faces = null;
-          if (t.source === C.X3D_TEXTURE_CUBE) {
+          if (t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count)) {
             faces = new Array(6).fill(null);
             const order = [0, 1, 3, 2, 4, 5];
             if (t.depth === 6 && t.rgba && n) {
@@ -3126,6 +3267,7 @@ export class X3DWebGPUView {
           }
           const P = t.tex_coord_gen_parameter ? Array.from(M.HEAPF32.subarray(t.tex_coord_gen_parameter >> 2, (t.tex_coord_gen_parameter >> 2) + t.tex_coord_gen_parameter_count)) : [];
           list.push({ slot: t.slot, source: t.source, target: t.target, channel: t.texcoord_set, ...image(t), components: t.components, faces, volume,
+            refresh: t.refresh_generation,
             genMode: t.has_tex_coord_gen ? (t.tex_coord_gen_mode || 1) : 0, genParams: P,
             genXform: Array.from(t.generated_transform), m3d: Array.from(t.texture3d_matrix),
             wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)],
@@ -3183,7 +3325,7 @@ export class X3DWebGPUView {
         u[o + 16] = { DIFFUSE: 1, SPECULAR: 2, FACTOR: 3 }[t.sourceArg] || 0;
         u[o + 17] = { COMPLEMENT: 1, ALPHAREPLICATE: 2 }[t.func] || 0;
         u[o + 84] = phys && (k < 4 || k === 5) ? 1 : 0;   // colour textures decode from sRGB (buildTextures)
-        u[o + 18] = t.genMode; u[o + 19] = t.faces || t.source === C.X3D_TEXTURE_GENERATED_CUBE ? 1 : t.volume ? 2 : 0;
+        u[o + 18] = t.genMode; u[o + 19] = t.source === C.X3D_TEXTURE_CUBE || t.source === C.X3D_TEXTURE_GENERATED_CUBE ? 1 : t.volume ? 2 : 0;
         f.set(t.factor, o + 20);
         const g = (i, fb) => i < t.genParams.length ? t.genParams[i] : fb;
         if (t.genMode === 8 || t.genMode === 9) { f.set([g(0, 1), g(1, 1), g(2, 1), g(3, 0), g(4, 0), g(5, 0)], o + 24); }
@@ -3224,18 +3366,15 @@ export class X3DWebGPUView {
         return;
       }
       if (t.rgba && t.width && t.height) entry.texViews[k] = this._uploadTexture(t, mip);
-      else if (t.source === C.X3D_TEXTURE_URL && t.urls.length && this._decodedNow(t.urls, t.base) !== undefined) {
-        const img = this._decodedNow(t.urls, t.base);
-        if (img) { entry.texViews[k] = this._uploadTexture({ ...img }, mip); if (isStage(k) && img.alpha) entry.alpha = true; }
-      } else if (t.source === C.X3D_TEXTURE_URL && t.urls.length) {
-        const p = this._decodeURL(t.urls, t.base).then(img => {
-          if (img && !this.destroyed && !entry.released) {
-            entry.texViews[k] = this._uploadTexture({ ...img }, mip);
-            if (isStage(k) && img.alpha) entry.alpha = true;
-            write();
-          }
-        }).finally(() => this.pending.delete(p));
-        this.pending.add(p);
+      else if ((t.source === C.X3D_TEXTURE_URL || t.source === C.X3D_TEXTURE_CUBE) && t.urls.length) {
+        const cube = t.source === C.X3D_TEXTURE_CUBE;
+        this._whenDecoded(this._decodeURL(t.urls, t.base, cube ? t.refresh : undefined), img => {
+          if (!img || this.destroyed || entry.released) return;
+          entry.texViews[k] = cube ? this._uploadImageCube(img) : this._uploadTexture(img, mip);
+          if (cube) entry.imageCube = true;
+          if (isStage(k) && img.alpha) entry.alpha = true;
+          if (entry.texGroup) write();
+        });
       }
     });
     write();
@@ -3255,8 +3394,10 @@ export class X3DWebGPUView {
   // EnvironmentLight field edits can leave the ordinary light delta unchanged.
   _readEnvironmentLights() {
     const br = this.browser, b = br.b, d = this.device;
-    for (const img of this.envImages) img.destroy();
-    this.envImages.length = 0;
+    // A light snapshot is rebuilt every tick. Reuse the upload while the
+    // same decoded image supplies any diffuse or specular cube.
+    const previous = this.envImages, images = new Map();
+    this.envImages = images;
     this.envIndices?.destroy(); this.envIndices = null;
     this.environmentLights = [];
     b.scoped(a => {
@@ -3269,16 +3410,24 @@ export class X3DWebGPUView {
           br._check(b.fn.x3d_environment_lights_texture(lights, i, which, td));
           const t = b.read('x3d_texture_data', td), nearest = t.mag_filter === 3 || t.mag_filter === 4;
           if (t.source === C.X3D_TEXTURE_GENERATED_CUBE) return { target: t.target, nearest };
-          if (!t.rgba || t.depth !== 6 || !t.width || !t.height) return null;
-          const image = d.createTexture({ size: [t.width, t.height, 6], format: 'rgba8unorm',
-            usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-          this.envImages.push(image);
-          const bytes = t.width * t.height * 4, order = [0, 1, 3, 2, 4, 5];
-          for (let f = 0; f < 6; f++) {
-            const p = t.rgba + f * bytes;
-            d.queue.writeTexture({ texture: image, origin: [0, 0, order[f]] }, br.M.HEAPU8.subarray(p, p + bytes),
-              { bytesPerRow: t.width * 4 }, [t.width, t.height]);
+          if (t.source === C.X3D_TEXTURE_CUBE && !t.rgba && t.url_count) {
+            const urls = Array.from({ length: t.url_count }, (_, j) => b.xstr(b.read('x3d_string', t.urls + j * 8)));
+            const ref = { nearest };
+            this._whenDecoded(this._decodeURL(urls, b.str(t.base_url), t.refresh_generation), img => {
+              if (!img || this.destroyed || images !== this.envImages) return;
+              ref.image = images.get(img) || previous.get(img) || this._uploadImageCube(img);
+              images.set(img, ref.image);
+            });
+            return ref;
           }
+          if (!t.rgba || t.depth !== 6 || !t.width || !t.height) return null;
+          const bytes = t.width * t.height * 4;
+          const rgba = [0, 1, 3, 2, 4, 5].map(f => {
+            const p = t.rgba + f * bytes;
+            return br.M.HEAPU8.subarray(p, p + bytes);
+          });
+          const image = this._uploadImageCube({ width: t.width, height: t.height, rgba });
+          images.set(t, image);
           return { image, nearest };
         };
         for (let i = 0; i < n; i++) {
@@ -3306,6 +3455,7 @@ export class X3DWebGPUView {
         }
       } finally { b.fn.x3d_environment_lights_free(lights); }
     });
+    for (const [key, image] of previous) if (!images.has(key)) image.destroy();
   }
 
   _envBuffer(size, usage) {
@@ -3612,8 +3762,12 @@ export class X3DWebGPUView {
     }
     if (full) { for (const it of this.items.values()) this._releaseTextures(it.tex); this.items.clear(); }
     for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseTextures(it.tex); this.items.delete(id); }
-    const changedMeshes = new Set([...d.added, ...d.geometry, ...d.skin]);
+    const changedMeshes = new Set([...d.added, ...d.geometry]);
     const touched = new Set([...changedMeshes, ...d.material]);
+    for (const id of d.skin) {
+      const it = this.items.get(id);
+      if (it && !changedMeshes.has(id)) it.mesh = this._mesh(id, it.mesh);
+    }
     if (d.lights) for (const [id, it] of this.items) if (!it.splats) touched.add(id);
     // A moved mesh keeps its mesh, material and textures: re-read only its placement.
     for (const id of d.transform) {
@@ -3641,16 +3795,23 @@ export class X3DWebGPUView {
       const old = this.items.get(id);
       if (old) this._releaseTextures(old.tex);
       const lights = this._itemLights(id);
-      const deformed = !particles && lights.some(i => shadowEnabled(this.lights[i]));
-      const mesh = this._mesh(id, deformed, changedMeshes.has(id) || !old?.deformed);
+      const mesh = !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh;
+      if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
       const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TRIANGLES && !mesh.solid);
       const m = surface.material;
       const pointSprite = !!m.point_sprite;
-      this.items.set(id, { id, mesh, deformed, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
+      this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
         tex: this._itemTextures(surface, pointSprite && !mesh.hasNormals ? C.X3D_MATERIAL_UNLIT : m.model),
         lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.target, viewport: Array.from(info.viewport),
         clip: br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); }),
         clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
+    }
+    // A morph can publish a new geometry version every tick.
+    if (full || d.removed.length || d.geometry.length || d.skin.length) {
+      const live = new Set(Array.from(this.items.values(), it => it.mesh));
+      for (const [key, g] of this.meshes) if (!live.has(g)) {
+        g.vb.destroy(); g.ib?.destroy(); this.meshes.delete(key);
+      }
     }
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
     // §35 layers: re-read each sync (cameras follow navigation); environments when they change.
@@ -4102,11 +4263,11 @@ export class X3DWebGPUView {
         const texGroup = samplesCapture ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
         const slot = used.items++;
         this._writeItem(slot, it, h, blend);
-        // Specular highlights and fog depend on the eye position interpolated
-        // from unsnapped vertices. Flat unlit colours need only the hatch mask.
+        // Interpolate image cube directions, specular highlights and fog
+        // from unsnapped vertices, as Rasterizer::rasterTriangle does.
         const preciseSurface = (it.backMaterial || it.material.hatched) &&
           (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
-        draws.push({ it, blend, slot, texGroup, preciseCoordinates: samplesCapture || !!preciseSurface });
+        draws.push({ it, blend, slot, texGroup, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
       }
       step.lighting = this._lighting(draws, view, cameraToWorld, used);
       const groups = new Map();

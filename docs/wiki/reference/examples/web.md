@@ -45,6 +45,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer, at 1 sample or at the sample count given, and counts pixels more than 2 steps apart |
+| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph and DDS cube maps on a material and an EnvironmentLight |
 
 ## Build and run
 
@@ -164,11 +165,11 @@ written without a transfer function and clamped at 1.
 
 | Feature | Drawn as cpu_raster draws it | Not drawn |
 |---|---|---|
-| Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. Placements in scope of an enabled shadow light use the same skin deformation for colour and shadow depth. | Texture-coordinate streams on lines and non-sprite points, skin deformation outside shadow light scope, morphed meshes |
+| Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. Each placement’s skin pose supplies positions and normals for colour, with or without shadow lights. Shadow depth uses the same pose. The feed includes morphs from coordinate changes and HAnim displacers. | Authored texture-coordinate streams on lines and non-sprite points. Neither renderer samples these streams. |
 | Point sprites | The material’s `point_sprite` flag selects PointSet sprites even at the default point size. Each 2D texture stage applies its TextureTransform to the pixel-centre coordinates and their derivatives. The material’s alpha mode controls coverage and blending. | |
 | Particle systems | Each layer expands the live particles with the camera’s world right and up axes. Blended systems sort by the eye depth of their local origin. | |
 | Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with alpha: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | Author shader programs |
-| Textures | Every material slot, sampled texel-exact (wrap, border, filters, mipmaps, anisotropy); PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, 3D textures, TextureProjector and TextureProjectorParallel (first 4) | ImageCubeMapTexture urls |
+| Textures | Every material slot uses texel-exact sampling (wrap, border, filters, mipmaps, anisotropy). Textures include PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, ImageCubeMapTexture (DDS cube URLs), 3D textures, TextureProjector and TextureProjectorParallel (first 4) | |
 | Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
 | Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
 | Shadows | [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) hard shadows for directional, point and spot lights. Each view uses up to 48 single-sample 512 × 512 depth layers. A light whose complete map cannot fit still illuminates the scene. Phong and physical materials receive shadows at the pixel centre at both sample counts. | Texture projector shadows |
@@ -176,6 +177,14 @@ written without a transfer function and clamped at 1.
 | Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
 | Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort). VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style, including opacity and blend weight transfer functions from image URLs. | |
+
+For ImageCubeMapTexture, the browser tries URLs in order relative to the
+texture’s base URL. It decodes the top mip level of DDS cubes for materials
+and EnvironmentLight. Supported formats include uncompressed RGB and
+luminance with optional alpha, BC1, BC2 and BC3. The six RGBA8 faces
+must fit within 1 GiB and each face must fit the device’s 2D texture limit.
+Missing faces in a partial cube sample white. A resolved 2D image supplies
+no cube map. `texturesReady()` waits for the decode.
 
 GaussianSplats use [Mip-Splatting](../../explanation/decisions/0115-mip-splatting.md).
 The renderer estimates the capture pitch from each splat's smallest local
