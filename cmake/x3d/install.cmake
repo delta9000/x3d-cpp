@@ -74,6 +74,7 @@ foreach(_sub IN LISTS X3D_CPP_RUNTIME_PUBLIC_SUBDIRS)
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/${_sub}"
         FILES_MATCHING
             PATTERN "*.hpp"
+            PATTERN "events/execution_context" EXCLUDE
             PATTERN "ValidateInternal.hpp" EXCLUDE
             # parse/tinfl.h (bundled public-domain DEFLATE decompressor, included
             # by parse/Inflate.hpp) is the only public non-.hpp header; allow *.h
