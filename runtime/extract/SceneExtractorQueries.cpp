@@ -2,6 +2,7 @@
 #include "Billboard.hpp"
 #include "FieldRead.hpp"
 #include "GeoMetadataSummary.hpp"
+#include "GeoNodes.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "LocalFogSystem.hpp"
 #include "MaterialSystem.hpp"
