@@ -113,7 +113,14 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterAnimation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterBinary.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterExtras.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterMaterials.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterMeshes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterScene.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterSkins.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
 target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
