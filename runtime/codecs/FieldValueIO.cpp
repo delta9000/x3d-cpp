@@ -11,9 +11,11 @@
 #include <cstdlib>
 #include <limits>
 #include <locale>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -255,8 +257,28 @@ double parseUnitConversionFactor(const std::string &s) {
   return value;
 }
 
-int parseInt(const std::string &s) {
-  const char *begin = s.c_str();
+namespace {
+
+// A sign and at most nine decimal digits cannot overflow int, so such a token
+// needs no general from_chars call. Anything else returns nullopt.
+std::optional<int> shortDecimal(std::string_view t) {
+  std::size_t i = 0;
+  const bool negative = !t.empty() && t[0] == '-';
+  if (!t.empty() && (t[0] == '+' || t[0] == '-')) i = 1;
+  const std::size_t digits = t.size() - i;
+  if (digits == 0 || digits > 9) return std::nullopt;
+  int v = 0;
+  for (; i < t.size(); ++i) {
+    const unsigned d = static_cast<unsigned char>(t[i]) - unsigned('0');
+    if (d > 9) return std::nullopt;
+    v = v * 10 + static_cast<int>(d);
+  }
+  return negative ? -v : v;
+}
+
+int parseIntView(std::string_view s) {
+  if (const auto v = shortDecimal(s)) return *v;
+  const char *begin = s.data();
   const char *end = begin + s.size();
   while (begin < end &&
          (*begin == ' ' || *begin == '\t' || *begin == '\n' || *begin == '\r'))
@@ -278,6 +300,29 @@ int parseInt(const std::string &s) {
   return negative ? static_cast<int>(-static_cast<std::int64_t>(v))
                   : static_cast<int>(v);
 }
+
+// MF decoders: count first (the meter has already bounded the count), then
+// decode each token in place without a string per token.
+std::size_t countTokens(std::string_view s) {
+  FieldTokens cursor(s);
+  std::size_t n = 0;
+  while (!cursor.next().empty()) ++n;
+  return n;
+}
+
+template <typename T, typename Decode>
+std::any readScalars(std::string_view s, Decode decode) {
+  std::vector<T> vec;
+  vec.reserve(countTokens(s));
+  FieldTokens cursor(s);
+  for (auto token = cursor.next(); !token.empty(); token = cursor.next())
+    vec.push_back(decode(token));
+  return std::any(std::move(vec));
+}
+
+} // namespace
+
+int parseInt(const std::string &s) { return parseIntView(s); }
 
 std::vector<std::string> parseMFString(const std::string &s) {
   std::string buf = s;
@@ -747,7 +792,10 @@ std::size_t fieldElements(X3DFieldType type, const std::string &s) {
   std::size_t tokens = 0;
   bool inToken = false;
   for (const char c : s) {
-    const bool separator = c == ',' || std::isspace(static_cast<unsigned char>(c));
+    // Printable ASCII is never space; only other bytes need isspace.
+    const auto u = static_cast<unsigned char>(c);
+    const bool separator =
+        c == ',' || ((u <= ' ' || u >= 0x7F) && std::isspace(u));
     if (!separator && !inToken) ++tokens;
     inToken = !separator;
   }
@@ -885,39 +933,17 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
       r.angle = parseFloat(t[3]);
     return std::any(r);
   }
-  case X3DFieldType::MFBool: {
-    auto t = tokenize(s);
-    std::vector<bool> vec;
-    vec.reserve(t.size());
-    for (auto &x : t)
-      vec.push_back(x == "true" || x == "TRUE" || x == "1");
-    return std::any(vec);
-  }
-  case X3DFieldType::MFInt32: {
-    auto t = tokenize(s);
-    std::vector<int> vec;
-    vec.reserve(t.size());
-    for (auto &x : t)
-      vec.push_back(parseInt(x));
-    return std::any(vec);
-  }
-  case X3DFieldType::MFFloat: {
-    auto t = tokenize(s);
-    std::vector<float> vec;
-    vec.reserve(t.size());
-    for (auto &x : t)
-      vec.push_back(parseFloat(x));
-    return std::any(vec);
-  }
+  case X3DFieldType::MFBool:
+    return readScalars<bool>(s, [](std::string_view x) {
+      return x == "true" || x == "TRUE" || x == "1";
+    });
+  case X3DFieldType::MFInt32:
+    return readScalars<int>(s, parseIntView);
+  case X3DFieldType::MFFloat:
+    return readScalars<float>(s, parseReal<float>);
   case X3DFieldType::MFDouble:
-  case X3DFieldType::MFTime: {
-    auto t = tokenize(s);
-    std::vector<double> vec;
-    vec.reserve(t.size());
-    for (auto &x : t)
-      vec.push_back(parseDouble(x));
-    return std::any(vec);
-  }
+  case X3DFieldType::MFTime:
+    return readScalars<double>(s, parseReal<double>);
   case X3DFieldType::MFString:
     return std::any(parseMFString(s));
   case X3DFieldType::MFColor:
@@ -1024,6 +1050,11 @@ namespace {
 thread_local std::vector<ValueDiagnostic> *activeValueSink = nullptr;
 
 std::string_view trimSpace(std::string_view v) {
+  const auto plain = [](char c) {
+    const auto u = static_cast<unsigned char>(c);
+    return u > ' ' && u < 0x7F;
+  };
+  if (!v.empty() && plain(v.front()) && plain(v.back())) return v;
   while (!v.empty() && std::isspace(static_cast<unsigned char>(v.front())))
     v.remove_prefix(1);
   while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back())))
@@ -1031,7 +1062,7 @@ std::string_view trimSpace(std::string_view v) {
   return v;
 }
 
-bool isFloatToken(std::string_view t) {
+bool isFloatToken(std::string_view t, double *parsed = nullptr) {
   const char *begin = t.data(), *end = t.data() + t.size();
   // from_chars accepts a leading '-' itself; skip an optional '+' by hand.
   if (begin < end && *begin == '+') {
@@ -1041,10 +1072,12 @@ bool isFloatToken(std::string_view t) {
   if (begin == end) return false;
   double v = 0.0;
   auto [ptr, ec] = std::from_chars(begin, end, v);
+  if (parsed) *parsed = v;
   return ec == std::errc{} && ptr == end && std::isfinite(v);
 }
 
 bool isIntToken(std::string_view t) {
+  if (shortDecimal(t)) return true;
   const char *begin = t.data(), *end = t.data() + t.size();
   if (begin < end && (*begin == '+' || *begin == '-')) ++begin;
   int base = 10;
@@ -1126,17 +1159,19 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
                                             const std::string &s) {
   const Shape shape = shapeOf(type);
   if (shape.width == 0) return std::nullopt;
+  const bool floatType = isFloatType(type);
   FieldTokens tokens(s);
   std::size_t n = 0;
   for (auto token = tokens.next(); !token.empty(); token = tokens.next(), ++n) {
     const std::string_view t = trimSpace(token);
+    double value = 0.0;
     const bool ok = shape.kind == TokenKind::Int    ? isIntToken(t)
                     : shape.kind == TokenKind::Bool ? isBoolToken(t)
-                                                    : isFloatToken(t);
+                                                    : isFloatToken(t, &value);
     if (!ok)
       return "'" + std::string(t) + "' is not " + kindName(shape.kind);
-    if (isFloatType(type) &&
-        std::fabs(parseReal<double>(t)) > double(std::numeric_limits<float>::max()))
+    // A valid float token parses to the same finite double here.
+    if (floatType && std::fabs(value) > double(std::numeric_limits<float>::max()))
       return "'" + std::string(t) + "' is outside float range";
   }
   if (!shape.multiple && n != shape.width)
@@ -1188,6 +1223,89 @@ void noteValueSyntax(const std::string &node, const std::string &field,
   if (!activeValueSink) return;
   if (auto problem = checkValueSyntax(type, wire))
     recordValueDiagnostic(node, field, wire, std::move(*problem));
+}
+
+namespace {
+
+// Check one token as checkValueSyntax does and decode it as parseValue does.
+template <typename Number>
+bool checkedNumber(std::string_view token, bool floatType, Number &out) {
+  if constexpr (std::is_same_v<Number, int>) {
+    if (const auto v = shortDecimal(token)) {
+      out = *v;
+      return true;
+    }
+    if (!isIntToken(trimSpace(token))) return false;
+    out = parseIntView(token);
+  } else {
+    double value = 0.0;
+    if (!isFloatToken(trimSpace(token), &value) ||
+        (floatType && std::fabs(value) > double(std::numeric_limits<float>::max())))
+      return false;
+    out = parseReal<Number>(token);
+  }
+  return true;
+}
+
+// nullopt when checkValueSyntax would report anything; the caller then takes
+// the general path, which records the diagnostic.
+template <typename Tuple, typename Number, std::size_t Width>
+std::optional<std::any> readCheckedTuples(X3DFieldType type, std::string_view s,
+                                          std::size_t elements) {
+  if (elements % Width != 0) return std::nullopt;
+  const bool floatType = isFloatType(type);
+  std::vector<Tuple> values;
+  values.reserve(elements / Width);
+  std::array<Number, Width> c{};
+  std::size_t n = 0;
+  FieldTokens tokens(s);
+  for (auto token = tokens.next(); !token.empty(); token = tokens.next()) {
+    if (!checkedNumber(token, floatType, c[n % Width])) return std::nullopt;
+    if (++n % Width != 0) continue;
+    if constexpr (Width == 1)
+      values.push_back(c[0]);
+    else
+      values.push_back(std::apply([](auto... v) { return Tuple{v...}; }, c));
+  }
+  if (n % Width != 0) return std::nullopt;
+  return std::any(std::move(values));
+}
+
+std::optional<std::any> readChecked(X3DFieldType type, const std::string &s) {
+  using T = X3DFieldType;
+  switch (type) {
+  case T::MFInt32: case T::MFFloat: case T::MFDouble: case T::MFTime:
+  case T::MFVec2f: case T::MFVec3f: case T::MFColor: case T::MFColorRGBA:
+  case T::MFVec4f: case T::MFVec2d: case T::MFVec3d: case T::MFVec4d:
+    break;
+  default:
+    return std::nullopt;
+  }
+  const std::size_t elements = fieldElements(type, s);
+  if (parse_meter::active()) parse_meter::checkFieldElements(elements);
+  switch (type) {
+  case T::MFInt32: return readCheckedTuples<int, int, 1>(type, s, elements);
+  case T::MFFloat: return readCheckedTuples<float, float, 1>(type, s, elements);
+  case T::MFDouble:
+  case T::MFTime: return readCheckedTuples<double, double, 1>(type, s, elements);
+  case T::MFVec2f: return readCheckedTuples<SFVec2f, float, 2>(type, s, elements);
+  case T::MFVec3f: return readCheckedTuples<SFVec3f, float, 3>(type, s, elements);
+  case T::MFColor: return readCheckedTuples<SFColor, float, 3>(type, s, elements);
+  case T::MFColorRGBA: return readCheckedTuples<SFColorRGBA, float, 4>(type, s, elements);
+  case T::MFVec4f: return readCheckedTuples<SFVec4f, float, 4>(type, s, elements);
+  case T::MFVec2d: return readCheckedTuples<SFVec2d, double, 2>(type, s, elements);
+  case T::MFVec3d: return readCheckedTuples<SFVec3d, double, 3>(type, s, elements);
+  default: return readCheckedTuples<SFVec4d, double, 4>(type, s, elements);
+  }
+}
+
+} // namespace
+
+std::any parseCheckedValue(const std::string &node, const std::string &field,
+                           X3DFieldType type, const std::string &wire) {
+  if (auto value = readChecked(type, wire)) return std::move(*value);
+  noteValueSyntax(node, field, type, wire);
+  return parseValue(type, wire);
 }
 
 MFInt32 parsePixelTexture3DImage(const std::string &wire) {
