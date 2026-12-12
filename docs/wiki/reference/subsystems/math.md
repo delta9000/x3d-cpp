@@ -104,12 +104,12 @@ acceptance.
 
 - TransformSystem — `runtime/scene/TransformSystem.hpp` calls `transformMatrix` for every dirty `Transform` node and accumulates world-space `Mat4` down the scene graph.
 - BoundsSystem — `runtime/scene/BoundsSystem.hpp` and `runtime/scene/GeometryBounds.hpp` use `Aabb::expand`, `Aabb::unionWith`, and `Aabb::transformed` to propagate and merge bounding volumes up the hierarchy.
-- PickSystem — `runtime/scene/PickSystem.hpp` builds a `Ray` from the pointer state and calls `rayAabb` (broad phase) then `rayTriangle`/`rayTriangleBary`/`raySphere`/etc. (narrow phase) to resolve pick hits for pointing-device sensors.
+- PickSystem — `runtime/scene/PickSystem.cpp` builds a `Ray` from the pointer state and calls `rayAabb` (broad phase) then `rayTriangle`/`rayTriangleBary`/`raySphere`/etc. (narrow phase) to resolve pick hits for pointing-device sensors.
 - Drag sensors — `runtime/events/drag/PlaneDrag.hpp`, `SphereDrag.hpp`, `CylinderDrag.hpp` each import the intersection primitives they need (`raySphere`, `rayCylinder`, `Mat4::inverse`) to compute drag deltas in sensor-local space.
 - Extract layer — `runtime/extract/RenderItem.hpp`, `PackedMesh.hpp`, and `SceneExtractor.hpp` carry `Aabb` and `Mat4` fields in the structs they hand to the renderer consumer.
-- Navigation / viewpoint — `runtime/events/NavigationSystem.hpp`, `ViewpointBindSystem.hpp`, and `ViewpointOffset.hpp` use `Mat4` (including `rotationFromMatrix`) for head-pose composition and viewpoint-offset accumulation.
+- Navigation / viewpoint — `runtime/events/NavigationSystem.cpp`, `ViewpointBindSystem.hpp`, and `ViewpointOffset.hpp` use `Mat4` (including `rotationFromMatrix`) for head-pose composition and viewpoint-offset accumulation.
 - Billboard — `runtime/scene/Billboard.hpp` uses `Mat4` to align geometry to the viewer axis.
-- ViewDependentSystem — `runtime/scene/ViewDependentSystem.hpp` uses `Mat4` for LOD distance and Billboard view-coupling, and `rotationFromMatrix` for sensor orientation.
+- ViewDependentSystem — `runtime/scene/ViewDependentSystem.cpp` uses `Mat4` for LOD distance and Billboard view-coupling, and `rotationFromMatrix` for sensor orientation.
 - LightSystem — `runtime/extract/LightSystem.hpp` uses `transformDirection` / `transformPoint` to bring light direction and position into world space.
 
 The math module has no upward dependencies. It sits at the bottom of the dependency graph.

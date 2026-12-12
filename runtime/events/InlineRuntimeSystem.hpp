@@ -9,7 +9,6 @@
 #include "UrlRefreshSystem.hpp"
 #include "GeoNodes.hpp"
 #include "Vec3.hpp"
-#include "ViewDependentSystem.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/InlineGeometry.hpp"

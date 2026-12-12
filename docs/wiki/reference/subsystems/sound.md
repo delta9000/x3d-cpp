@@ -317,7 +317,7 @@ since the previous update.
 | Path or target | Role |
 |---|---|
 | `runtime/sound/AudioBackend.hpp` | Node kinds, initial params, scalar updates, rendering, and metering. |
-| `runtime/sound/SoundSystem.hpp` | Scene attachment, scalar updates, voice ranking, and host render and analysis calls. |
+| `runtime/sound/SoundSystem.hpp`, `runtime/sound/SoundSystem.cpp` | Scene attachment, scalar updates, voice ranking, and host render and analysis calls. |
 | `runtime/sound/Attenuation.hpp` | Ellipsoid, distance and cone level at the listener. |
 | `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to planar PCM. |
