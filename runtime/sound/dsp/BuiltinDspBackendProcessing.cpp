@@ -136,7 +136,6 @@ void convolve(Voice &voice, const Node &node, double sampleRate) {
     state.partition = b;
     state.channels.resize(channels);
     for (auto &c : state.channels) {
-      c.head.assign(b, 0.0f);
       c.input.assign(2 * b, 0.0);
       c.fdl.assign(partitions, std::vector<std::complex<double>>(2 * b));
       c.tail.assign(b, 0.0);
@@ -145,22 +144,38 @@ void convolve(Voice &voice, const Node &node, double sampleRate) {
   const std::size_t headTaps = std::min(b, ir.size());
   const double gain = node.normalizeImpulse ? p.gain * node.impulseScale / sampleRate : p.gain;
   std::vector<std::complex<double>> work(partitions ? 2 * b : 0);
-  for (std::size_t frame = 0; frame < block.samples.size(); frame += channels) {
+  const std::size_t frames = block.samples.size() / channels;
+  for (std::size_t frame = 0; frame < frames;) {
+    const auto count = std::min(frames - frame, b - state.fill);
     for (std::size_t channel = 0; channel < channels; ++channel) {
       auto &c = state.channels[channel];
-      const float x = block.samples[frame + channel];
-      c.head[state.headWrite] = x;
-      c.input[b + state.fill] = x;
-      double sum = c.tail[state.fill];
-      std::size_t pos = state.headWrite;
-      for (std::size_t tap = 0; tap < headTaps; ++tap) {
-        sum += double(ir[tap]) * c.head[pos];
-        pos = pos == 0 ? b - 1 : pos - 1;
+      auto *input = c.input.data() + b + state.fill;
+      auto *sum = c.tail.data() + state.fill;
+      for (std::size_t i = 0; i < count; ++i)
+        input[i] = block.samples[(frame + i) * channels + channel];
+
+      // The overlap-save input already holds the previous B samples. Apply
+      // four taps per pass over the outputs to reduce loads and stores,
+      // keeping the tail first and the taps in order for every sample.
+      std::size_t tap = 0;
+      for (; tap + 4 <= headTaps; tap += 4) {
+        const double h0 = ir[tap], h1 = ir[tap + 1], h2 = ir[tap + 2], h3 = ir[tap + 3];
+        const auto *delayed = input - tap - 3;
+        for (std::size_t i = 0; i < count; ++i)
+          sum[i] = sum[i] + h0 * delayed[i + 3] + h1 * delayed[i + 2]
+                          + h2 * delayed[i + 1] + h3 * delayed[i];
       }
-      block.samples[frame + channel] = static_cast<float>(sum * gain);
+      for (; tap < headTaps; ++tap) {
+        const auto *delayed = input - tap;
+        for (std::size_t i = 0; i < count; ++i)
+          sum[i] += double(ir[tap]) * delayed[i];
+      }
+      for (std::size_t i = 0; i < count; ++i)
+        block.samples[(frame + i) * channels + channel] = static_cast<float>(sum[i] * gain);
     }
-    state.headWrite = (state.headWrite + 1) % b;
-    if (++state.fill < b) continue;
+    frame += count;
+    state.fill += count;
+    if (state.fill < b) continue;
     state.fill = 0;
     // A block completed: add its spectrum to the delay line, then form the
     // next block's tail from partitions k = 1..P-1 and the k-1 older spectra.
@@ -178,6 +193,8 @@ void convolve(Voice &voice, const Node &node, double sampleRate) {
         inverseFft(work);
         for (std::size_t i = 0; i < b; ++i) c.tail[i] = work[b + i].real();
         c.fdlWrite = (c.fdlWrite + 1) % partitions;
+      } else {
+        std::fill(c.tail.begin(), c.tail.end(), 0.0);
       }
       std::copy(c.input.begin() + b, c.input.end(), c.input.begin());
     }
