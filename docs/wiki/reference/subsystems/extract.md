@@ -36,9 +36,10 @@ The pipeline answers one question per frame: "given the current scene graph stat
   incremental `delta()` keeps geometry, material, and TRS refreshes
   proportional to the affected items.
 - Switch and LOD selection changes keep path IDs and mesh caches.
-- A single Inline edit or `addChildren` can use the same scoped walk.
-  Other structural edits and changes to cached item descriptors replace
-  the baseline.
+- A single Inline edit or appended child can use the same scoped walk
+  ([structural deltas](extract-deltas.md#structural-deltas)). Other
+  structural edits and changes to cached item descriptors replace the
+  baseline.
 - An advancing `delta()` re-collects the light list that items index, and
   re-tags live items, only when the published list changed or a light node
   was written; `lightsChanged` is set only when the published list differs.
@@ -47,34 +48,11 @@ The pipeline answers one question per frame: "given the current scene graph stat
 
 ## Structural deltas
 
-Apply `removed` before `added`. A URL swap can reuse a departing item's
-dense ID. Surviving placements retain their IDs, mesh references and
-geometry versions unless their own inputs change. Independent scalar
-updates still appear in their usual buckets.
-
-| Edit | Scoped result |
-|---|---|
-| Inline mount | Add the visible placements in the arriving document. |
-| Inline unload | Remove the site's live placements and forget its inactive choices. |
-| Inline URL change | Remove the old placements and add the replacement. A pending load can deliver the additions on a later tick. |
-| `Group.addChildren` or `Transform.addChildren` | Add placements from the appended children. Existing siblings stay live. |
-| Switch or LOD selection | Remove the outgoing choice and add the incoming choice per placement. Unedited dormant meshes keep their content identities. |
-
-The extractor takes a replacement snapshot for an Inline or child edit
-under any of the following conditions.
-
-| Condition | Cases |
-|---|---|
-| Missing proof of a single edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, a batch of sites, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
-| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, an append that reuses a previously walked node, or an unloaded node still reachable elsewhere. |
-| Additional document scopes | PROTO peers or expanded sources, dynamic fields, substituted InlineGeometry or a nested Inline in the arriving or departing branch. |
-| Scene-wide or ordered state | Lights, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
-| Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
-| Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |
-
-Replacement removes every old live ID and adds the current snapshot.
-The [selection rules](extract-deltas.md#view-dependent-placements) apply
-to selection-only ticks. See [ADR-0115](../../explanation/decisions/0115-session-load.md#scoped-structural-deltas).
+Node-reference edits, `visible` changes and topology revisions take a scoped
+walk for a single eligible Inline edit or appended child, and otherwise
+replace the baseline. The rules, the fallback conditions and what a
+replacement delta resets are in
+[Extraction delta contracts](extract-deltas.md#structural-deltas).
 
 ## Key files
 
@@ -422,7 +400,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 
 - `X3DExecutionContext` (runtime dependency) — provides `dirtyTracker()` (the `DirtyTracker` read by `delta()`), `tickGeneration()` (the monotonic advance count the one-delta-per-tick guard keys on — deliberately not `now()`, which an embedder may pause or replay), `boundViewpoint()`, `boundBackground()`, `boundNavigationInfo()`, `viewMatrix()`, and `cameraWorldPosition()`. See [Execution context](execution-context.md).
 
-- `DirtyTracker` supplies the current tick's `changedNodes()` and `flags(n)`. Local and world transform flags update placement matrices. `DirtyField` refreshes geometry or material dependencies. `DirtyChildren` requires replacement unless the extractor verifies an append. See [Dirty/bounds/transform](dirty-bounds-transform.md).
+- `DirtyTracker` supplies the current tick's `changedNodes()` and `flags(n)`. Local and world transform flags update placement matrices. `DirtyField` refreshes geometry or material dependencies. `DirtyChildren` takes a scoped walk for an eligible Inline edit or append and otherwise replaces the baseline ([structural deltas](extract-deltas.md#structural-deltas)). See [Dirty/bounds/transform](dirty-bounds-transform.md).
 
 > Per-`delta()` transform memoization. The transform re-accumulation walks each
 > dirty item's full root→leaf `PathKey`, but `TransformSystem::localMatrix` (five
@@ -462,7 +440,7 @@ between-tick writes, ticks and extraction.
 
 | Page | Contents |
 |---|---|
-| [Extraction delta contracts](extract-deltas.md) | Update cost, content identity, view-dependent placements, structural and scoped replacement, visibility hints, geometry liveness |
+| [Extraction delta contracts](extract-deltas.md) | Update cost, content identity, view-dependent placements, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints, geometry liveness |
 | [Geometry extraction](extract-geometry.md) | `buildLocalMesh`, the geometry types handled, NURBS |
 | [glTF export](gltf-export.md) | `writeGlb` and what it writes |
 
