@@ -165,10 +165,6 @@ bool evalCurveWith(const CurveDef& in, double t, SFVec3f& point, At at) {
 // segments+1 samples across the valid domain [knot[order-1], knot[numCP]].
 std::vector<SFVec3f> tessellateCurve(const CurveDef& in, int segments);
 
-// The curve at `fraction` of its valid domain (tessellation sampling).
-// Returns false for an unusable definition.
-bool evalCurve(const CurveDef& in, double fraction, SFVec3f& point);
-
 // The curve at knot parameter `u`, clamped to the valid domain. §27.4.7: an
 // interpolator's set_fraction is this parameter; the knot vector plays the
 // role of a conventional interpolator's key.
@@ -180,10 +176,6 @@ bool evalCurveAt(const CurveDef& in, double u, SFVec3f& point);
 // derivative is taken from above, at the domain's end from below. False for
 // an unusable definition or a vanishing derivative.
 bool evalCurveTangentAt(const CurveDef &in, double u, SFVec3f &tangent);
-
-// The valid parameter domain [knot[order-1], knot[n]] after knot defaulting,
-// or false when the curve cannot be evaluated.
-bool curveDomain(const CurveDef& in, double& lo, double& hi);
 
 std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,
                                              int uSeg, int vSeg);
