@@ -1,5 +1,7 @@
 #include "x3d/nodes/ComposedTexture3D.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -351,6 +353,33 @@ void ComposedTexture3D::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createComposedTexture3D() {
   return std::make_shared<ComposedTexture3D>();
+}
+
+static void cloneFields(const ComposedTexture3D &src, ComposedTexture3D &dst,
+                        Remap &remap) {
+  dst.X3DTextureNode::setDescription(src.X3DTextureNode::getDescription());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTexture3DNode::setRepeatRUnchecked(src.X3DTexture3DNode::getRepeatR());
+  dst.X3DTexture3DNode::setRepeatSUnchecked(src.X3DTexture3DNode::getRepeatS());
+  dst.X3DTexture3DNode::setRepeatTUnchecked(src.X3DTexture3DNode::getRepeatT());
+  dst.setTexture(remap(src.getTexture()));
+  dst.X3DTexture3DNode::setTexturePropertiesUnchecked(
+      remap(src.X3DTexture3DNode::getTextureProperties()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneComposedTexture3D(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ComposedTexture3D))
+    return nullptr;
+  auto dst = std::make_shared<ComposedTexture3D>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ComposedTexture3D>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

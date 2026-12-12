@@ -1,5 +1,7 @@
 #include "x3d/nodes/CollisionSpace.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -368,6 +370,38 @@ void CollisionSpace::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCollisionSpace() {
   return std::make_shared<CollisionSpace>();
+}
+
+static void cloneFields(const CollisionSpace &src, CollisionSpace &dst,
+                        Remap &remap) {
+  dst.X3DNBodyCollisionSpaceNode::setBboxCenterUnchecked(
+      src.X3DNBodyCollisionSpaceNode::getBboxCenter());
+  dst.X3DNBodyCollisionSpaceNode::setBboxDisplay(
+      src.X3DNBodyCollisionSpaceNode::getBboxDisplay());
+  dst.X3DNBodyCollisionSpaceNode::setBboxSizeUnchecked(
+      src.X3DNBodyCollisionSpaceNode::getBboxSize());
+  dst.setCollidables(remap(src.getCollidables()));
+  dst.X3DNBodyCollisionSpaceNode::setEnabled(
+      src.X3DNBodyCollisionSpaceNode::getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setUseGeometry(src.getUseGeometry());
+  dst.X3DNBodyCollisionSpaceNode::setVisible(
+      src.X3DNBodyCollisionSpaceNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCollisionSpace(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(CollisionSpace))
+    return nullptr;
+  auto dst = std::make_shared<CollisionSpace>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const CollisionSpace>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

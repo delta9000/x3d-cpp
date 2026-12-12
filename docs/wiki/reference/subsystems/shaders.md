@@ -47,8 +47,10 @@ agree on the selection.
 
 ## Events and updates (§31.3.2)
 
-`ShaderSystem` attaches to every Appearance, shader and part. It re-runs the
-selection after a write to `Appearance.shaders`, a shader's `parts`/`programs`,
+`ShaderSystem` attaches to every Appearance, shader and part. Listeners for
+the same role share a fixed list of field names. Each listener tracks
+its own node. The system re-runs selection after a write to
+`Appearance.shaders`, a shader's `parts`/`programs`,
 or a part's `url`/`load`/`sourceCode`/`type`, after `activate` TRUE, after an
 [autoRefresh](system-asset-io.md#autorefresh), and each tick while a url is
 Pending. It emits:

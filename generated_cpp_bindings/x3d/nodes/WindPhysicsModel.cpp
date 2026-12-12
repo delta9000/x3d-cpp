@@ -1,5 +1,7 @@
 #include "x3d/nodes/WindPhysicsModel.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -352,6 +354,32 @@ void WindPhysicsModel::checkRangesTurbulence(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createWindPhysicsModel() {
   return std::make_shared<WindPhysicsModel>();
+}
+
+static void cloneFields(const WindPhysicsModel &src, WindPhysicsModel &dst,
+                        Remap &remap) {
+  dst.setDirection(src.getDirection());
+  dst.X3DParticlePhysicsModelNode::setEnabled(
+      src.X3DParticlePhysicsModelNode::getEnabled());
+  dst.setGustinessUnchecked(src.getGustiness());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setSpeedUnchecked(src.getSpeed());
+  dst.setTurbulenceUnchecked(src.getTurbulence());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneWindPhysicsModel(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(WindPhysicsModel))
+    return nullptr;
+  auto dst = std::make_shared<WindPhysicsModel>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const WindPhysicsModel>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

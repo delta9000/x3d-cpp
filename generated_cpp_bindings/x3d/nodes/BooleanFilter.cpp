@@ -1,5 +1,7 @@
 #include "x3d/nodes/BooleanFilter.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -274,6 +276,29 @@ void BooleanFilter::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createBooleanFilter() {
   return std::make_shared<BooleanFilter>();
+}
+
+static void cloneFields(const BooleanFilter &src, BooleanFilter &dst,
+                        Remap &remap) {
+  dst.emitInputFalse(src.getInputFalse());
+  dst.emitInputNegate(src.getInputNegate());
+  dst.emitInputTrue(src.getInputTrue());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneBooleanFilter(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(BooleanFilter))
+    return nullptr;
+  auto dst = std::make_shared<BooleanFilter>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const BooleanFilter>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

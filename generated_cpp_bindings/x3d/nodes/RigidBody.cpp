@@ -1,5 +1,7 @@
 #include "x3d/nodes/RigidBody.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -815,6 +817,54 @@ void RigidBody::checkRangesDisableTime(const SFTime &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createRigidBody() {
   return std::make_shared<RigidBody>();
+}
+
+static void cloneFields(const RigidBody &src, RigidBody &dst, Remap &remap) {
+  dst.setAngularDampingFactor(src.getAngularDampingFactor());
+  dst.setAngularVelocity(src.getAngularVelocity());
+  dst.setAutoDamp(src.getAutoDamp());
+  dst.setAutoDisable(src.getAutoDisable());
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setCenterOfMass(src.getCenterOfMass());
+  dst.setDisableAngularSpeed(src.getDisableAngularSpeed());
+  dst.setDisableLinearSpeed(src.getDisableLinearSpeed());
+  dst.setDisableTimeUnchecked(src.getDisableTime());
+  dst.setEnabled(src.getEnabled());
+  dst.setFiniteRotationAxis(src.getFiniteRotationAxis());
+  dst.setFixed(src.getFixed());
+  dst.setForces(src.getForces());
+  dst.setGeometry(remap(src.getGeometry()));
+  dst.setInertia(src.getInertia());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLinearDampingFactor(src.getLinearDampingFactor());
+  dst.setLinearVelocity(src.getLinearVelocity());
+  dst.setMass(src.getMass());
+  dst.setMassDensityModel(remap(src.getMassDensityModel()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setOrientation(src.getOrientation());
+  dst.setPosition(src.getPosition());
+  dst.setTorques(src.getTorques());
+  dst.setUseFiniteRotation(src.getUseFiniteRotation());
+  dst.setUseGlobalGravity(src.getUseGlobalGravity());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneRigidBody(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(RigidBody))
+    return nullptr;
+  auto dst = std::make_shared<RigidBody>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const RigidBody>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

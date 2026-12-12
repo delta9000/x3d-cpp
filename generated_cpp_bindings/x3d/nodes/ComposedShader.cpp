@@ -1,5 +1,7 @@
 #include "x3d/nodes/ComposedShader.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -334,6 +336,31 @@ void ComposedShader::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createComposedShader() {
   return std::make_shared<ComposedShader>();
+}
+
+static void cloneFields(const ComposedShader &src, ComposedShader &dst,
+                        Remap &remap) {
+  dst.setField(remap(src.getField()));
+  dst.setIS(remap(src.getIS()));
+  dst.X3DShaderNode::emitIsSelected(src.X3DShaderNode::getIsSelected());
+  dst.X3DShaderNode::emitIsValid(src.X3DShaderNode::getIsValid());
+  dst.X3DShaderNode::setLanguageUnchecked(src.X3DShaderNode::getLanguage());
+  dst.setMetadata(remap(src.getMetadata()));
+  dst.setParts(remap(src.getParts()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneComposedShader(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ComposedShader))
+    return nullptr;
+  auto dst = std::make_shared<ComposedShader>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ComposedShader>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

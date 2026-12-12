@@ -1,5 +1,7 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -993,6 +995,60 @@ void HAnimHumanoid::checkRangesScale(const SFVec3f &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createHAnimHumanoid() {
   return std::make_shared<HAnimHumanoid>();
+}
+
+static void cloneFields(const HAnimHumanoid &src, HAnimHumanoid &dst,
+                        Remap &remap) {
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setCenter(src.getCenter());
+  dst.setChildren(remap(src.getChildren()));
+  dst.setDescription(src.getDescription());
+  dst.setDisplacers(remap(src.getDisplacers()));
+  dst.setInfo(src.getInfo());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setJointBindingPositions(src.getJointBindingPositions());
+  dst.setJointBindingRotations(src.getJointBindingRotations());
+  dst.setJointBindingScales(src.getJointBindingScales());
+  dst.setJoints(remap(src.getJoints()));
+  dst.setLoaUnchecked(src.getLoa());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMotions(remap(src.getMotions()));
+  dst.setMotionsEnabled(src.getMotionsEnabled());
+  dst.setName(src.getName());
+  dst.setRotation(src.getRotation());
+  dst.setScaleUnchecked(src.getScale());
+  dst.setScaleOrientation(src.getScaleOrientation());
+  dst.setSegments(remap(src.getSegments()));
+  dst.setSites(remap(src.getSites()));
+  dst.setSkeletalConfiguration(src.getSkeletalConfiguration());
+  dst.setSkeleton(remap(src.getSkeleton()));
+  dst.setSkin(remap(src.getSkin()));
+  dst.setSkinBindingCoords(remap(src.getSkinBindingCoords()));
+  dst.setSkinBindingNormals(remap(src.getSkinBindingNormals()));
+  dst.setSkinCoord(remap(src.getSkinCoord()));
+  dst.setSkinNormal(remap(src.getSkinNormal()));
+  dst.setTranslation(src.getTranslation());
+  dst.setVersion(src.getVersion());
+  dst.setViewpoints(remap(src.getViewpoints()));
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneHAnimHumanoid(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(HAnimHumanoid))
+    return nullptr;
+  auto dst = std::make_shared<HAnimHumanoid>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const HAnimHumanoid>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/TransmitterPdu.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -1414,6 +1416,78 @@ void TransmitterPdu::checkRangesWriteInterval(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createTransmitterPdu() {
   return std::make_shared<TransmitterPdu>();
+}
+
+static void cloneFields(const TransmitterPdu &src, TransmitterPdu &dst,
+                        Remap &remap) {
+  dst.setAddress(src.getAddress());
+  dst.setAntennaLocation(src.getAntennaLocation());
+  dst.setAntennaPatternLength(src.getAntennaPatternLength());
+  dst.setAntennaPatternType(src.getAntennaPatternType());
+  dst.setApplicationID(src.getApplicationID());
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setCryptoKeyID(src.getCryptoKeyID());
+  dst.setCryptoSystem(src.getCryptoSystem());
+  dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
+  dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
+  dst.setEntityID(src.getEntityID());
+  dst.setFrequencyUnchecked(src.getFrequency());
+  dst.setGeoCoords(src.getGeoCoords());
+  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.setInputSource(src.getInputSource());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
+  dst.emitIsNetworkReader(src.getIsNetworkReader());
+  dst.emitIsNetworkWriter(src.getIsNetworkWriter());
+  dst.emitIsRtpHeaderHeard(src.getIsRtpHeaderHeard());
+  dst.emitIsStandAlone(src.getIsStandAlone());
+  dst.setLengthOfModulationParameters(src.getLengthOfModulationParameters());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setModulationTypeDetail(src.getModulationTypeDetail());
+  dst.setModulationTypeMajor(src.getModulationTypeMajor());
+  dst.setModulationTypeSpreadSpectrum(src.getModulationTypeSpreadSpectrum());
+  dst.setModulationTypeSystem(src.getModulationTypeSystem());
+  dst.setMulticastRelayHost(src.getMulticastRelayHost());
+  dst.setMulticastRelayPort(src.getMulticastRelayPort());
+  dst.setNetworkMode(src.getNetworkMode());
+  dst.setPort(src.getPort());
+  dst.setPower(src.getPower());
+  dst.setRadioEntityTypeCategory(src.getRadioEntityTypeCategory());
+  dst.setRadioEntityTypeCountry(src.getRadioEntityTypeCountry());
+  dst.setRadioEntityTypeDomain(src.getRadioEntityTypeDomain());
+  dst.setRadioEntityTypeKind(src.getRadioEntityTypeKind());
+  dst.setRadioEntityTypeNomenclature(src.getRadioEntityTypeNomenclature());
+  dst.setRadioEntityTypeNomenclatureVersion(
+      src.getRadioEntityTypeNomenclatureVersion());
+  dst.setRadioID(src.getRadioID());
+  dst.setReadIntervalUnchecked(src.getReadInterval());
+  dst.setRelativeAntennaLocation(src.getRelativeAntennaLocation());
+  dst.setRtpHeaderExpected(src.getRtpHeaderExpected());
+  dst.setSiteID(src.getSiteID());
+  dst.emitTimestamp(src.getTimestamp());
+  dst.setTransmitFrequencyBandwidth(src.getTransmitFrequencyBandwidth());
+  dst.setTransmitState(src.getTransmitState());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.setWhichGeometry(src.getWhichGeometry());
+  dst.setWriteIntervalUnchecked(src.getWriteInterval());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneTransmitterPdu(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(TransmitterPdu))
+    return nullptr;
+  auto dst = std::make_shared<TransmitterPdu>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const TransmitterPdu>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

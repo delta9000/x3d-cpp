@@ -1,5 +1,7 @@
 #include "x3d/nodes/ProgramShader.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -307,6 +309,30 @@ void ProgramShader::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createProgramShader() {
   return std::make_shared<ProgramShader>();
+}
+
+static void cloneFields(const ProgramShader &src, ProgramShader &dst,
+                        Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DShaderNode::emitIsSelected(src.X3DShaderNode::getIsSelected());
+  dst.X3DShaderNode::emitIsValid(src.X3DShaderNode::getIsValid());
+  dst.X3DShaderNode::setLanguageUnchecked(src.X3DShaderNode::getLanguage());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setPrograms(remap(src.getPrograms()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneProgramShader(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ProgramShader))
+    return nullptr;
+  auto dst = std::make_shared<ProgramShader>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ProgramShader>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

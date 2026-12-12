@@ -89,6 +89,231 @@ TEST_CASE("RuntimeSession keeps material dependencies local to each Inline insta
   CHECK(ex.item(snapshot.added[1]).material.phong.diffuse.r == 1);
 }
 
+TEST_CASE("RuntimeSession mounts independent Inline trees with live bindings and child routes") {
+  struct Observer : System {
+    void attach(X3DNode *node, X3DExecutionContext &) override {
+      if (node->getDEF() == "Leaf") ++leaves;
+    }
+    int leaves = 0;
+  };
+  for (bool deferred : {false, true}) {
+    CAPTURE(deferred);
+    bool ready = !deferred;
+    const InlineResolver resolve = [&](const auto &urls, const auto &) {
+      if (!ready) throw InlinePendingError(urls.at(0));
+      auto child = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+        <Viewpoint DEF="Eye"/>
+        <Transform DEF="Frame" translation="2 0 0"><Shape><Box DEF="Leaf"/></Shape></Transform>
+        <TimeSensor DEF="Clock" loop="true" cycleInterval="4"/>
+        <PositionInterpolator DEF="Move" key="0 1" keyValue="2 0 0 6 0 0"/>
+        <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Move" toField="set_fraction"/>
+        <ROUTE fromNode="Move" fromField="value_changed" toNode="Frame" toField="set_translation"/>
+        </Scene></X3D>)");
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+      <Transform translation="10 0 0"><Inline DEF="One" url='"child"'/></Transform>
+      <Inline DEF="Two" url='"child"'/><Viewpoint DEF="Home"/>
+      </Scene></X3D>)", x3d::codec::Encoding::XML, "", {}, resolve);
+    auto observer = std::make_shared<Observer>();
+    SessionOptions options;
+    options.inlineResolver = resolve;
+    options.systems.push_back(observer);
+    auto session = RuntimeSession::create(std::move(doc), std::move(options));
+    auto &scene = session->scene();
+    auto &ctx = session->context();
+    auto one = scene.resolve("One");
+    auto two = scene.resolve("Two");
+    auto home = scene.resolve("Home");
+    REQUIRE(one);
+    REQUIRE(two);
+    REQUIRE(home);
+    CHECK(ctx.boundViewpoint() == home.get());
+    CHECK(session->fullSnapshot().added.size() == (deferred ? 0 : 2));
+    ready = true;
+    session->tick(0);
+    CHECK(session->delta().added.size() == (deferred ? 2 : 0));
+    REQUIRE(scene.expandedInlineScenes.size() == 2);
+    auto first = scene.expandedInlineScenes.at(one);
+    auto second = scene.expandedInlineScenes.at(two);
+    REQUIRE(first != second);
+    auto frame = first->resolve("Frame");
+    auto eye = first->resolve("Eye");
+    REQUIRE(frame);
+    REQUIRE(eye);
+    CHECK_FALSE(scene.resolve("Frame"));
+    CHECK(first->normalizedUnitFields.contains(frame, "translation"));
+    CHECK_FALSE(scene.normalizedUnitFields.contains(frame, "translation"));
+    CHECK(ctx.layerIndex().contains(frame.get()));
+    CHECK(ctx.worldBounds(frame.get()).min.x == doctest::Approx(11));
+    CHECK(ctx.graph().routeCount() == 4);
+    CHECK(observer->leaves == 2);
+    CHECK(ctx.boundViewpoint() == home.get());
+    ctx.postEvent(eye.get(), "set_bind", SFBool(true));
+    session->tick(1);
+    CHECK(ctx.boundViewpoint() == eye.get());
+    CHECK(ctx.worldBounds(frame.get()).min.x == doctest::Approx(12));
+    ctx.postEvent(one.get(), "load", SFBool(false));
+    session->tick(2);
+    REQUIRE(scene.expandedInlineScenes.size() == 1);
+    CHECK(ctx.graph().routeCount() == 2);
+    CHECK(ctx.boundViewpoint() == home.get());
+    CHECK_FALSE(ctx.sceneNodes().contains(frame.get()));
+    ctx.postEvent(one.get(), "load", SFBool(true));
+    session->tick(3);
+    REQUIRE(scene.expandedInlineScenes.size() == 2);
+    CHECK(scene.expandedInlineScenes.at(two) == second);
+    CHECK(scene.expandedInlineScenes.at(one)->resolve("Frame") != frame);
+    CHECK(ctx.graph().routeCount() == 4);
+    CHECK(ctx.boundViewpoint() == home.get());
+    CHECK(observer->leaves == 3);
+  }
+}
+
+TEST_CASE("Late Inline edits preserve the host index and propagate through the mounting edge") {
+  std::string world = R"(<X3D profile="Full" version="4.0"><Scene><Viewpoint DEF="Home"/>)";
+  for (int i = 0; i < 64; ++i) world += "<Transform><Shape><Box/></Shape></Transform>";
+  world += R"(<Transform DEF="Host" translation="10 0 0">
+      <Group><Inline DEF="Site" url='"absent" "first"'/></Group>
+    </Transform></Scene></X3D>)";
+  bool ready = false;
+  std::vector<std::string> requests;
+  SessionOptions options;
+  options.inlineResolver = [&](const auto &urls, const auto &) -> std::shared_ptr<Scene> {
+    requests.push_back(urls.at(0));
+    if (urls.front() == "absent") return nullptr;
+    if (!ready) throw InlinePendingError(urls.front());
+    const auto x = urls.front() == "first" ? "2" : "5";
+    auto child = x3d::codec::parseDocument(
+        std::string("<X3D profile='Full' version='4.0'><Scene><Viewpoint DEF='Eye'/>") +
+        "<Transform DEF='Frame' translation='" + x + " 0 0'><Shape><Box DEF='Leaf'/></Shape>"
+        "</Transform></Scene></X3D>");
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(world), options);
+  auto &scene = session->scene();
+  auto &ctx = session->context();
+  const auto host = scene.resolve("Host");
+  const auto site = scene.resolve("Site");
+  REQUIRE(host);
+  REQUIRE(site);
+  session->tick(0);
+  REQUIRE(scene.pendingInlines.contains(site.get()));
+  CHECK(ctx.localBounds(host.get()).empty);
+  auto edit = [&](double t) {
+    const auto before = TransformSystem::localMatrixCallCount();
+    session->tick(t);
+    // Even a single full transform pass would visit all 64 unrelated roots.
+    CHECK(TransformSystem::localMatrixCallCount() - before < 64);
+  };
+  ready = true;
+  edit(1);
+  CHECK(requests == std::vector<std::string>{"absent", "first", "first"});
+  REQUIRE(scene.expandedInlineScenes.contains(site));
+  auto first = scene.expandedInlineScenes.at(site);
+  auto frame = first->resolve("Frame");
+  auto leaf = first->resolve("Leaf");
+  auto eye = first->resolve("Eye");
+  REQUIRE(frame);
+  REQUIRE(leaf);
+  REQUIRE(eye);
+  CHECK(ctx.sceneNodeRef(leaf.get()) == leaf);
+  CHECK(ctx.layerIndex().contains(leaf.get()));
+  CHECK(ctx.localBounds(host.get()).max.x == 3);
+  CHECK(ctx.worldBounds(leaf.get()).min.x == 11);
+  ctx.postEvent(eye.get(), "set_bind", SFBool(true));
+  ctx.postEvent(frame.get(), "translation", SFVec3f{4, 0, 0});
+  session->tick(2);
+  CHECK(ctx.boundViewpoint() == eye.get());
+  CHECK(ctx.localBounds(host.get()).max.x == 5);
+  ctx.postEvent(host.get(), "translation", SFVec3f{20, 0, 0});
+  session->tick(3);
+  CHECK(ctx.worldTransform(leaf.get()).transformPoint({}).x == 24);
+
+  ctx.postEvent(site.get(), "url", MFString{"second"});
+  edit(4);
+  CHECK(requests.back() == "second");
+  CHECK(ctx.boundViewpoint() == scene.resolve("Home").get());
+  CHECK_FALSE(ctx.sceneNodeRef(leaf.get()));
+  CHECK_FALSE(ctx.sceneNodes().contains(eye.get()));
+  CHECK_FALSE(ctx.layerIndex().contains(leaf.get()));
+  CHECK(ctx.localBounds(frame.get()).empty);
+  CHECK(ctx.worldBounds(host.get()).max.x == 26);
+  auto second = scene.expandedInlineScenes.at(site)->resolve("Frame");
+  REQUIRE(second);
+  CHECK(ctx.worldTransform(second.get()).transformPoint({}).x == 25);
+  ctx.postEvent(site.get(), "load", SFBool(false));
+  edit(5);
+  CHECK(ctx.localBounds(host.get()).empty);
+  CHECK_FALSE(ctx.sceneNodeRef(second.get()));
+  ctx.postEvent(site.get(), "load", SFBool(true));
+  edit(6);
+  CHECK(ctx.worldBounds(host.get()).max.x == 26);
+
+  // A subsequent structural diff materializes compact edges, including the
+  // reloaded forest but no stale edges from either retired copy.
+  auto current = scene.expandedInlineScenes.at(site)->resolve("Frame");
+  REQUIRE(current);
+  ctx.postEvent(current.get(), "children", MFNode{});
+  session->tick(7);
+  CHECK(ctx.localBounds(host.get()).empty);
+  CHECK_FALSE(ctx.sceneNodeRef(leaf.get()));
+}
+
+TEST_CASE("Inline capture falls back for shared placements and simultaneous selection changes") {
+  SessionOptions options;
+  options.inlineResolver = [](const auto &, const auto &) {
+    auto child = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+      <Transform DEF="Left" translation="-3 0 0"><Shape DEF="Both"><Box/></Shape></Transform>
+      <Transform DEF="Right" translation="4 0 0"><Shape USE="Both"/></Transform>
+      </Scene></X3D>)");
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  for (bool selected : {false, true}) {
+    CAPTURE(selected);
+    std::string body = R"(<Inline DEF="Site" url='"child"'/>)";
+    if (selected) body = "<Switch DEF='Choice' whichChoice='-1'>" + body + "</Switch>";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>"), options);
+    auto &ctx = session->context();
+    const auto site = session->scene().resolve("Site");
+    REQUIRE(site);
+    CHECK(session->fullSnapshot().added.empty());
+    if (selected)
+      ctx.postEvent(session->scene().resolve("Choice").get(), "whichChoice", SFInt32(0));
+    session->tick(0);
+    CHECK(session->delta().added.size() == 2);
+    CHECK(ctx.localBounds(site.get()).min.x == -4);
+    CHECK(ctx.localBounds(site.get()).max.x == 5);
+    ctx.postEvent(site.get(), "load", SFBool(false));
+    session->tick(1);
+    CHECK(ctx.localBounds(site.get()).empty);
+    CHECK(session->delta().removed.size() == 2);
+  }
+}
+
+TEST_CASE("An Inline inherits a containing frame edited by its resolver") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <Transform DEF="Host"><Inline DEF="Site" url='"child"'/></Transform>
+    </Scene></X3D>)");
+  auto host = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.resolve("Host"));
+  REQUIRE(host);
+  SessionOptions options;
+  options.inlineResolver = [&](const auto &, const auto &) {
+    host->setTranslation({7, 0, 0});
+    auto child = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+      <Transform DEF="Child" translation="2 0 0"/>
+      </Scene></X3D>)");
+    return std::make_shared<Scene>(std::move(child.scene));
+  };
+  auto session = RuntimeSession::create(std::move(doc), options);
+  session->tick(0);
+  auto &scene = session->scene();
+  const auto frame = scene.expandedInlineScenes.at(scene.resolve("Site"))->resolve("Child");
+  REQUIRE(frame);
+  CHECK(session->context().worldTransform(frame.get()).transformPoint({}).x == 9);
+}
+
 TEST_CASE("RuntimeSession initial membership ends at attachment, before live snapshot edits") {
   auto doc = x3d::codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
     <Viewpoint DEF="View"/>

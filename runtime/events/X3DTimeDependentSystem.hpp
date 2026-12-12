@@ -13,6 +13,7 @@
 #ifndef X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
 #define X3D_RUNTIME_TIME_DEPENDENT_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "X3DExecutionContext.hpp"
 #include "NodeKind.hpp"
 #include "X3DSystem.hpp"
@@ -23,7 +24,6 @@
 #include <any>
 #include <cmath>
 #include <cstdint>
-#include <unordered_map>
 #include <unordered_set>
 #include "CoreTypes.hpp"
 
@@ -58,7 +58,7 @@ public:
         });
         ctx.addTimingFilter(std::move(timing));
       }
-      state_.emplace(tdn, State{});
+      state_.try_emplace(tdn);
     }
   }
 
@@ -527,7 +527,7 @@ private:
     return f;
   }
 
-  std::unordered_map<x3d::nodes::X3DTimeDependentNode *, State> state_;
+  OrderedNodeMap<x3d::nodes::X3DTimeDependentNode, State> state_;
   std::unordered_set<const X3DExecutionContext *> filteredContexts_;
 };
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/StreamAudioDestination.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -489,6 +491,41 @@ void StreamAudioDestination::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createStreamAudioDestination() {
   return std::make_shared<StreamAudioDestination>();
+}
+
+static void cloneFields(const StreamAudioDestination &src,
+                        StreamAudioDestination &dst, Remap &remap) {
+  dst.X3DSoundDestinationNode::emitChannelCount(
+      src.X3DSoundDestinationNode::getChannelCount());
+  dst.X3DSoundDestinationNode::setChannelCountMode(
+      src.X3DSoundDestinationNode::getChannelCountMode());
+  dst.X3DSoundDestinationNode::setChannelInterpretation(
+      src.X3DSoundDestinationNode::getChannelInterpretation());
+  dst.setChildren(remap(src.getChildren()));
+  dst.X3DSoundNode::setDescription(src.X3DSoundNode::getDescription());
+  dst.X3DSoundNode::setEnabled(src.X3DSoundNode::getEnabled());
+  dst.X3DSoundDestinationNode::setGain(src.X3DSoundDestinationNode::getGain());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSoundDestinationNode::emitIsActive(
+      src.X3DSoundDestinationNode::getIsActive());
+  dst.X3DSoundDestinationNode::setMediaDeviceID(
+      src.X3DSoundDestinationNode::getMediaDeviceID());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setStreamIdentifier(src.getStreamIdentifier());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneStreamAudioDestination(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(StreamAudioDestination))
+    return nullptr;
+  auto dst = std::make_shared<StreamAudioDestination>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const StreamAudioDestination>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

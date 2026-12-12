@@ -1,5 +1,7 @@
 #include "x3d/nodes/CollidableShape.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -395,6 +397,41 @@ void CollidableShape::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCollidableShape() {
   return std::make_shared<CollidableShape>();
+}
+
+static void cloneFields(const CollidableShape &src, CollidableShape &dst,
+                        Remap &remap) {
+  dst.X3DNBodyCollidableNode::setBboxCenterUnchecked(
+      src.X3DNBodyCollidableNode::getBboxCenter());
+  dst.X3DNBodyCollidableNode::setBboxDisplay(
+      src.X3DNBodyCollidableNode::getBboxDisplay());
+  dst.X3DNBodyCollidableNode::setBboxSizeUnchecked(
+      src.X3DNBodyCollidableNode::getBboxSize());
+  dst.X3DNBodyCollidableNode::setEnabled(
+      src.X3DNBodyCollidableNode::getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DNBodyCollidableNode::setRotation(
+      src.X3DNBodyCollidableNode::getRotation());
+  dst.setShapeUnchecked(remap(src.getShape()));
+  dst.X3DNBodyCollidableNode::setTranslation(
+      src.X3DNBodyCollidableNode::getTranslation());
+  dst.X3DNBodyCollidableNode::setVisible(
+      src.X3DNBodyCollidableNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCollidableShape(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(CollidableShape))
+    return nullptr;
+  auto dst = std::make_shared<CollidableShape>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const CollidableShape>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

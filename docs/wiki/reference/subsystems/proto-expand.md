@@ -2,7 +2,7 @@
 title: PROTO and EXTERNPROTO expansion
 summary: Clones and splices PROTO/EXTERNPROTO instances into the live scene graph after parsing, forwarding field values and wiring IS-connections.
 tags: [subsystem, proto, externproto, expansion, is-connection]
-updated: 2026-12-02
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -47,7 +47,7 @@ the instance.
 | File | Role |
 |---|---|
 | `runtime/X3DProtoExpand.hpp` | Entry points `expandScene` and `expandInstance`; `ExpandGuard` depth limiter; `proto_detail` helpers (`findField`, `interfaceField`, `instanceValue`, `attachToParent`) |
-| `runtime/X3DProtoClone.hpp` | `deepClone` — deep-copies a node tree via the reflection layer; preserves DEF/USE shared identity within the clone; `FallbackNodeCreator` hook for ext nodes |
+| `runtime/X3DProtoClone.hpp` | `deepClone` remaps node references and author fields, dispatches to generated copies and handles unknown and extension nodes |
 | `runtime/X3DProto.hpp` | Data model: `ProtoDeclaration`, `ExternProtoDeclaration`, `ProtoBody`, `ProtoField`, `ProtoFieldValue`, `ProtoInstance`, `IsConnection`, `ResolvedProtoRoute`, `ProtoRedirect`, `ProtoWarning` |
 | `runtime/parse/X3DProtoResolver.hpp` | `ProtoDeclarationResolver` function type + `noopProtoResolver` default |
 | `runtime/parse/AssetProtoResolver.hpp` | `protoResolverFrom(AssetResolver)` — EXTERNPROTO resolution over the AssetResolver seam |
@@ -117,9 +117,9 @@ expandInstance(ProtoInstance &inst, Scene &scene,
 struct ExpandGuard { int depth = 0; int maxDepth = 32; };
 
 // Deep-clone a node tree. cloneMap preserves DEF/USE shared identity.
-std::shared_ptr<X3DNode>
-deepClone(const std::shared_ptr<X3DNode> &src,
-          std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> &cloneMap);
+SFNode deepClone(const SFNode &src, clone_detail::CloneMap &cloneMap,
+                 const CloneContext &context = {});
+SFNode deepClone(const SFNode &src, const CloneContext &context = {});
 
 } // namespace x3d::runtime
 
@@ -137,7 +137,18 @@ noopProtoResolver(const std::vector<std::string> &, const std::string &);
 } // namespace x3d::codec
 ```
 
-Both `expandScene` and `expandInstance` are inline, header-only functions in `runtime/X3DProtoExpand.hpp`. `deepClone` is inline in `runtime/X3DProtoClone.hpp`.
+### Node copies
+
+`deepClone` registers each destination before copying its fields. For an
+exact generated type, `cloneFields` uses typed getters and the same data
+setters and output emitters as reflection. It skips input-only handlers
+and preserves omitted `HAnimMotion.endFrame` and `frameIndex` values.
+All SFNode and MFNode fields, including metadata and IS nodes, use the
+instance's clone map. Expansion uses that map to locate IS targets and
+copy authored-field marks and URL provenance.
+
+Extensions use their reflected field tables. An `UnknownNode` also
+retains its opaque attributes, text, container field and child order.
 
 ### Seam points
 

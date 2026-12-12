@@ -1,5 +1,7 @@
 #include "x3d/nodes/PixelTexture.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -312,6 +314,32 @@ void PixelTexture::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createPixelTexture() {
   return std::make_shared<PixelTexture>();
+}
+
+static void cloneFields(const PixelTexture &src, PixelTexture &dst,
+                        Remap &remap) {
+  dst.X3DTextureNode::setDescription(src.X3DTextureNode::getDescription());
+  dst.setImage(src.getImage());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTexture2DNode::setRepeatSUnchecked(src.X3DTexture2DNode::getRepeatS());
+  dst.X3DTexture2DNode::setRepeatTUnchecked(src.X3DTexture2DNode::getRepeatT());
+  dst.X3DTexture2DNode::setTexturePropertiesUnchecked(
+      remap(src.X3DTexture2DNode::getTextureProperties()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode clonePixelTexture(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(PixelTexture))
+    return nullptr;
+  auto dst = std::make_shared<PixelTexture>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const PixelTexture>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

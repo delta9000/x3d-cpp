@@ -1,5 +1,7 @@
 #include "x3d/nodes/NurbsCurve.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -347,6 +349,31 @@ void NurbsCurve::checkRangesWeight(const MFDouble &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createNurbsCurve() {
   return std::make_shared<NurbsCurve>();
+}
+
+static void cloneFields(const NurbsCurve &src, NurbsCurve &dst, Remap &remap) {
+  dst.setClosedUnchecked(src.getClosed());
+  dst.setControlPoint(remap(src.getControlPoint()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setKnotUnchecked(src.getKnot());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setOrderUnchecked(src.getOrder());
+  dst.setTessellation(src.getTessellation());
+  dst.setWeightUnchecked(src.getWeight());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneNurbsCurve(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(NurbsCurve))
+    return nullptr;
+  auto dst = std::make_shared<NurbsCurve>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const NurbsCurve>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/Cone.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -311,6 +313,30 @@ void Cone::checkRangesHeight(const SFFloat &value, const std::string &nodeType,
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCone() { return std::make_shared<Cone>(); }
+
+static void cloneFields(const Cone &src, Cone &dst, Remap &remap) {
+  dst.setBottom(src.getBottom());
+  dst.setBottomRadiusUnchecked(src.getBottomRadius());
+  dst.setHeightUnchecked(src.getHeight());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setSide(src.getSide());
+  dst.setSolidUnchecked(src.getSolid());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCone(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Cone))
+    return nullptr;
+  auto dst = std::make_shared<Cone>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Cone>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

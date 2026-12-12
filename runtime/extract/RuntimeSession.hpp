@@ -29,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -155,6 +156,27 @@ struct SessionOptions {
   std::optional<HostCapabilities> hostCapabilities;
 };
 
+/// One occurrence on a pick path. An empty field indexes a scene's roots.
+/// The Inline mount or expanded PROTO primary is itself the scope entry.
+struct PickPathStep {
+  const X3DNode *node = nullptr;
+  std::string_view field;
+  std::size_t index = 0;
+  const Scene *inlineScene = nullptr;
+  const ProtoInstance *protoInstance = nullptr;
+};
+
+struct PickHit : PickResult {
+  extract::RenderItemId itemId = extract::kInvalidRenderItemId;
+  std::vector<PickPathStep> steps; ///< Same nodes as path, with slots and scopes.
+};
+
+struct PickHits {
+  std::vector<PickHit> hits;
+  std::size_t total = 0; ///< Includes hits beyond the requested capacity.
+  bool budgetExceeded = false;
+};
+
 class RuntimeSession {
 public:
   /// Take ownership of `doc`, wire the runtime, and return a ready session.
@@ -226,6 +248,13 @@ public:
   X3DNode *findByPath(const NodePath &path) const {
     return x3d::runtime::findByPath(doc_.scene, path);
   }
+
+  /// One surface per placement, nearest first. Without a ray, use the
+  /// present pointer (the topmost hit layer for per-layer rays). Item IDs
+  /// refer to the last extraction, or kInvalidRenderItemId for an unlisted
+  /// placement. Nodes and scope information borrow the current scene.
+  PickHits pickAll(std::optional<Ray> ray = std::nullopt,
+                   std::size_t capacity = kMaxGraphWalkVisits) const;
 
   /// Inline diagnostics appended since `cursor`, an index into
   /// document().inlineWarnings that the host keeps (start it at 0 to include

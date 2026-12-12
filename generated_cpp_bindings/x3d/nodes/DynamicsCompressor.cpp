@@ -1,5 +1,7 @@
 #include "x3d/nodes/DynamicsCompressor.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -810,6 +812,60 @@ void DynamicsCompressor::checkRangesThreshold(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createDynamicsCompressor() {
   return std::make_shared<DynamicsCompressor>();
+}
+
+static void cloneFields(const DynamicsCompressor &src, DynamicsCompressor &dst,
+                        Remap &remap) {
+  dst.setAttackUnchecked(src.getAttack());
+  dst.X3DSoundProcessingNode::emitChannelCount(
+      src.X3DSoundProcessingNode::getChannelCount());
+  dst.X3DSoundProcessingNode::setChannelCountMode(
+      src.X3DSoundProcessingNode::getChannelCountMode());
+  dst.X3DSoundProcessingNode::setChannelInterpretation(
+      src.X3DSoundProcessingNode::getChannelInterpretation());
+  dst.setChildren(remap(src.getChildren()));
+  dst.X3DTimeDependentNode::setDescription(
+      src.X3DTimeDependentNode::getDescription());
+  dst.X3DTimeDependentNode::emitElapsedTime(
+      src.X3DTimeDependentNode::getElapsedTime());
+  dst.X3DSoundProcessingNode::setEnabled(
+      src.X3DSoundProcessingNode::getEnabled());
+  dst.X3DSoundProcessingNode::setGain(src.X3DSoundProcessingNode::getGain());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DTimeDependentNode::emitIsActive(
+      src.X3DTimeDependentNode::getIsActive());
+  dst.X3DTimeDependentNode::emitIsPaused(
+      src.X3DTimeDependentNode::getIsPaused());
+  dst.setKneeUnchecked(src.getKnee());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTimeDependentNode::setPauseTime(
+      src.X3DTimeDependentNode::getPauseTime());
+  dst.setRatioUnchecked(src.getRatio());
+  dst.emitReduction(src.getReduction());
+  dst.setReleaseUnchecked(src.getRelease());
+  dst.X3DTimeDependentNode::setResumeTime(
+      src.X3DTimeDependentNode::getResumeTime());
+  dst.X3DTimeDependentNode::setStartTime(
+      src.X3DTimeDependentNode::getStartTime());
+  dst.X3DTimeDependentNode::setStopTime(
+      src.X3DTimeDependentNode::getStopTime());
+  dst.X3DSoundProcessingNode::setTailTimeUnchecked(
+      src.X3DSoundProcessingNode::getTailTime());
+  dst.setThresholdUnchecked(src.getThreshold());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneDynamicsCompressor(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(DynamicsCompressor))
+    return nullptr;
+  auto dst = std::make_shared<DynamicsCompressor>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const DynamicsCompressor>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

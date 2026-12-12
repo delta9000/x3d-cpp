@@ -12,6 +12,7 @@
 #ifndef X3D_RUNTIME_GENERATED_CUBE_MAP_SYSTEM_HPP
 #define X3D_RUNTIME_GENERATED_CUBE_MAP_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "X3DExecutionContext.hpp"
 #include "NodeKind.hpp"
 #include "X3DSystem.hpp"
@@ -19,7 +20,6 @@
 
 #include <any>
 #include <cstdint>
-#include <unordered_map>
 
 namespace x3d::runtime {
 
@@ -67,7 +67,7 @@ private:
     nodes_[cube] = ctx.ticking() ? ctx.tickGeneration() : ctx.tickGeneration() + 1;
   }
 
-  std::unordered_map<x3d::nodes::GeneratedCubeMapTexture *, std::uint64_t> nodes_;
+  OrderedNodeMap<x3d::nodes::GeneratedCubeMapTexture, std::uint64_t> nodes_;
 };
 
 } // namespace x3d::runtime

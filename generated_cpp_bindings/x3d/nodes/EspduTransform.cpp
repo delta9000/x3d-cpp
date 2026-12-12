@@ -1,5 +1,7 @@
 #include "x3d/nodes/EspduTransform.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -2383,6 +2385,122 @@ void EspduTransform::checkRangesWriteInterval(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createEspduTransform() {
   return std::make_shared<EspduTransform>();
+}
+
+static void cloneFields(const EspduTransform &src, EspduTransform &dst,
+                        Remap &remap) {
+  dst.setAddress(src.getAddress());
+  dst.setApplicationID(src.getApplicationID());
+  dst.setArticulationParameterArray(src.getArticulationParameterArray());
+  dst.setArticulationParameterChangeIndicatorArray(
+      src.getArticulationParameterChangeIndicatorArray());
+  dst.setArticulationParameterCount(src.getArticulationParameterCount());
+  dst.setArticulationParameterDesignatorArray(
+      src.getArticulationParameterDesignatorArray());
+  dst.setArticulationParameterIdPartAttachedToArray(
+      src.getArticulationParameterIdPartAttachedToArray());
+  dst.setArticulationParameterTypeArray(
+      src.getArticulationParameterTypeArray());
+  dst.emitArticulationParameterValue0_changed(
+      src.getArticulationParameterValue0_changed());
+  dst.emitArticulationParameterValue1_changed(
+      src.getArticulationParameterValue1_changed());
+  dst.emitArticulationParameterValue2_changed(
+      src.getArticulationParameterValue2_changed());
+  dst.emitArticulationParameterValue3_changed(
+      src.getArticulationParameterValue3_changed());
+  dst.emitArticulationParameterValue4_changed(
+      src.getArticulationParameterValue4_changed());
+  dst.emitArticulationParameterValue5_changed(
+      src.getArticulationParameterValue5_changed());
+  dst.emitArticulationParameterValue6_changed(
+      src.getArticulationParameterValue6_changed());
+  dst.emitArticulationParameterValue7_changed(
+      src.getArticulationParameterValue7_changed());
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.setCenter(src.getCenter());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.emitCollideTime(src.getCollideTime());
+  dst.setCollisionType(src.getCollisionType());
+  dst.setDeadReckoning(src.getDeadReckoning());
+  dst.setDescription(src.getDescription());
+  dst.emitDetonateTime(src.getDetonateTime());
+  dst.setDetonationLocation(src.getDetonationLocation());
+  dst.setDetonationRelativeLocation(src.getDetonationRelativeLocation());
+  dst.setDetonationResult(src.getDetonationResult());
+  dst.setEnabled(src.getEnabled());
+  dst.setEntityCategory(src.getEntityCategory());
+  dst.setEntityCountry(src.getEntityCountry());
+  dst.setEntityDomain(src.getEntityDomain());
+  dst.setEntityExtra(src.getEntityExtra());
+  dst.setEntityID(src.getEntityID());
+  dst.setEntityKind(src.getEntityKind());
+  dst.setEntitySpecific(src.getEntitySpecific());
+  dst.setEntitySubcategory(src.getEntitySubcategory());
+  dst.setEventApplicationID(src.getEventApplicationID());
+  dst.setEventEntityID(src.getEventEntityID());
+  dst.setEventNumber(src.getEventNumber());
+  dst.setEventSiteID(src.getEventSiteID());
+  dst.setFired1(src.getFired1());
+  dst.setFired2(src.getFired2());
+  dst.emitFiredTime(src.getFiredTime());
+  dst.setFireMissionIndex(src.getFireMissionIndex());
+  dst.setFiringRange(src.getFiringRange());
+  dst.setFiringRate(src.getFiringRate());
+  dst.setForceID(src.getForceID());
+  dst.setFuse(src.getFuse());
+  dst.setGeoCoords(src.getGeoCoords());
+  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.emitIsActive(src.getIsActive());
+  dst.emitIsCollided(src.getIsCollided());
+  dst.emitIsDetonated(src.getIsDetonated());
+  dst.emitIsNetworkReader(src.getIsNetworkReader());
+  dst.emitIsNetworkWriter(src.getIsNetworkWriter());
+  dst.emitIsRtpHeaderHeard(src.getIsRtpHeaderHeard());
+  dst.emitIsStandAlone(src.getIsStandAlone());
+  dst.setLinearAcceleration(src.getLinearAcceleration());
+  dst.setLinearVelocity(src.getLinearVelocity());
+  dst.setMarking(src.getMarking());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMulticastRelayHost(src.getMulticastRelayHost());
+  dst.setMulticastRelayPort(src.getMulticastRelayPort());
+  dst.setMunitionApplicationID(src.getMunitionApplicationID());
+  dst.setMunitionEndPoint(src.getMunitionEndPoint());
+  dst.setMunitionEntityID(src.getMunitionEntityID());
+  dst.setMunitionQuantity(src.getMunitionQuantity());
+  dst.setMunitionSiteID(src.getMunitionSiteID());
+  dst.setMunitionStartPoint(src.getMunitionStartPoint());
+  dst.setNetworkMode(src.getNetworkMode());
+  dst.setPort(src.getPort());
+  dst.setReadIntervalUnchecked(src.getReadInterval());
+  dst.setRotation(src.getRotation());
+  dst.setRtpHeaderExpected(src.getRtpHeaderExpected());
+  dst.setScale(src.getScale());
+  dst.setScaleOrientation(src.getScaleOrientation());
+  dst.setSiteID(src.getSiteID());
+  dst.emitTimestamp(src.getTimestamp());
+  dst.setTranslation(src.getTranslation());
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.setWarhead(src.getWarhead());
+  dst.setWriteIntervalUnchecked(src.getWriteInterval());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneEspduTransform(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(EspduTransform))
+    return nullptr;
+  auto dst = std::make_shared<EspduTransform>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const EspduTransform>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

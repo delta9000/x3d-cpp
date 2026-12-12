@@ -1,5 +1,7 @@
 #include "x3d/nodes/ParticleSystem.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -777,6 +779,47 @@ void ParticleSystem::checkRangesTexCoordKey(const MFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createParticleSystem() {
   return std::make_shared<ParticleSystem>();
+}
+
+static void cloneFields(const ParticleSystem &src, ParticleSystem &dst,
+                        Remap &remap) {
+  dst.X3DShapeNode::setAppearance(remap(src.X3DShapeNode::getAppearance()));
+  dst.X3DShapeNode::setBboxCenterUnchecked(src.X3DShapeNode::getBboxCenter());
+  dst.X3DShapeNode::setBboxDisplay(src.X3DShapeNode::getBboxDisplay());
+  dst.X3DShapeNode::setBboxSizeUnchecked(src.X3DShapeNode::getBboxSize());
+  dst.X3DShapeNode::setCastShadow(src.X3DShapeNode::getCastShadow());
+  dst.setColorUnchecked(remap(src.getColor()));
+  dst.setColorKeyUnchecked(src.getColorKey());
+  dst.setCreateParticles(src.getCreateParticles());
+  dst.setEmitterUnchecked(remap(src.getEmitter()));
+  dst.setEnabled(src.getEnabled());
+  dst.setGeometry(remap(src.getGeometry()));
+  dst.setGeometryTypeUnchecked(src.getGeometryType());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.emitIsActive(src.getIsActive());
+  dst.setLifetimeVariationUnchecked(src.getLifetimeVariation());
+  dst.setMaxParticlesUnchecked(src.getMaxParticles());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setParticleLifetimeUnchecked(src.getParticleLifetime());
+  dst.setParticleSizeUnchecked(src.getParticleSize());
+  dst.setPhysicsUnchecked(remap(src.getPhysics()));
+  dst.setTexCoordUnchecked(remap(src.getTexCoord()));
+  dst.setTexCoordKeyUnchecked(src.getTexCoordKey());
+  dst.X3DShapeNode::setVisible(src.X3DShapeNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneParticleSystem(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ParticleSystem))
+    return nullptr;
+  auto dst = std::make_shared<ParticleSystem>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ParticleSystem>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <typeinfo>
 #include <unordered_map>
@@ -32,11 +33,11 @@
 
 namespace x3d::runtime {
 
-// Preorder placements from the initial membership walk, when containment is a
-// forest and every edge is spatial. Used only while building the two indexes.
+// Verified preorder, when containment is a forest and every edge is spatial.
 struct SceneTreeEntry {
   SFNode node;
   const X3DNode *parent;
+  const X3DNode *mount;
 };
 
 class TransformSystem {
@@ -197,8 +198,7 @@ public:
           if (auto live = it->second.lock()) scene.rootNodes.push_back(live);
       }
       scene.expandedInlineScenes = inlineScenes_;
-      buildIndex(scene);
-      for (const auto &entry : world_) dirty.markDirty(entry.first, DirtyWorldTransform);
+      buildInitialIndex(scene, nullptr, &dirty);
       return;
     }
     if (changed) ++revision_;
@@ -270,21 +270,25 @@ public:
 private:
   friend class X3DExecutionContext;
 
-  void buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree) {
+  void buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree,
+                         DirtyTracker *rebuilt = nullptr) {
     inlineScenes_ = scene.expandedInlineScenes;
     world_.clear(); children_.clear(); walked_.clear();
     nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
     roots_.clear(); lifetime_.clear();
     initialEdges_.clear();
+    mountedEdges_.clear();
     ++structureRevision_;
     roots_.reserve(scene.rootNodes.size());
     if (tree) {
+      initialEdges_.reserve(tree->size());
+      nearestTransform_.reserve(tree->size());
       indexTree(*tree);
     } else {
       for (const auto &root : scene.rootNodes)
         if (root) {
           roots_.push_back(root.get());
-          walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr);
+          walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr, 0, rebuilt);
         }
     }
     ++revision_;
@@ -321,18 +325,22 @@ private:
     return it == nearestTransform_.end() ? nullptr : it->second;
   }
 
-  void indexTree(const std::vector<SceneTreeEntry> &tree) {
-    initialEdges_.reserve(tree.size());
-    nearestTransform_.reserve(tree.size());
+  void indexTree(std::span<const SceneTreeEntry> tree) {
     // The captured preorder lets descendants inherit their frame directly.
     struct Frame { const X3DNode *node, *transform; };
     std::vector<Frame> path;
-    for (const auto &[owner, parent] : tree) {
+    const X3DNode *source = nullptr;
+    auto *edges = &initialEdges_;
+    for (const auto &[owner, parent, mount] : tree) {
       const auto *node = owner.get();
-      initialEdges_.push_back({node, parent, owner});
+      if (source != mount) {
+        source = mount;
+        edges = mount ? &mountedEdges_[mount] : &initialEdges_;
+      }
+      edges->push_back({node, parent, owner});
       if (!parent) roots_.push_back(node);
       while (!path.empty() && path.back().node != parent) path.pop_back();
-      const auto *ancestor = path.empty() ? nullptr : path.back().transform;
+      const auto *ancestor = path.empty() ? servingTransformOf(parent) : path.back().transform;
       if (isTransform(node)) {
         registerEdge(owner, ancestor, /*unique=*/true);
         ancestor = node;
@@ -343,17 +351,45 @@ private:
     }
   }
 
+  // Each mounted forest owns its compact edge list. Only its top-level
+  // transforms can occur in a surviving transform's children.
+  void removeMount(const X3DNode *mount) {
+    const auto *ancestor = servingTransformOf(mount);
+    if (auto edges = mountedEdges_.find(mount); edges != mountedEdges_.end()) {
+      for (const auto &edge : edges->second) {
+        if (world_.erase(edge.node)) children_.erase(edge.node);
+        else nearestTransform_.erase(edge.node);
+      }
+      mountedEdges_.erase(edges);
+      if (ancestor) {
+        auto kids = children_.find(ancestor);
+        if (kids != children_.end())
+          std::erase_if(kids->second, [&](const auto *n) { return !world_.contains(n); });
+      }
+    }
+    inlineScenes_.erase(inlineScenes_.find(mount));
+    ++structureRevision_;
+    ++revision_;
+  }
+
   // Only a child-set diff needs the mutable, all-node adjacency tables.
   // Recreate them from the original edges, never from the already edited
   // fields. Even an expired child must still be present on the old side.
   void expandInitialEdges() {
-    lifetime_.reserve(initialEdges_.size());
-    walked_.reserve(initialEdges_.size());
-    for (const auto &[node, parent, owner] : initialEdges_) {
-      walked_.insert(node);
-      lifetime_.emplace(node, owner);
-      if (parent) directChildren_.try_emplace(parent, 2).first->second.insert(node);
-    }
+    const auto expand = [&](const auto &edges) {
+      for (const auto &[node, parent, owner] : edges) {
+        walked_.insert(node);
+        lifetime_.emplace(node, owner);
+        if (parent) directChildren_.try_emplace(parent, 2).first->second.insert(node);
+      }
+    };
+    std::size_t count = initialEdges_.size();
+    for (const auto &[_, edges] : mountedEdges_) count += edges.size();
+    lifetime_.reserve(count);
+    walked_.reserve(count);
+    expand(initialEdges_);
+    for (const auto &[_, edges] : mountedEdges_) expand(edges);
+    mountedEdges_.clear();
     std::vector<InitialEdge>().swap(initialEdges_);
   }
 
@@ -392,12 +428,14 @@ private:
   // Descent stops at kMaxNestingDepth, like the extractor's walk, so a deep
   // graph (Inline chains, embedder-built scenes) cannot exhaust the stack.
   void walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
-            const X3DNode *parentTransform, std::size_t depth = 0) {
+            const X3DNode *parentTransform, std::size_t depth = 0,
+            DirtyTracker *rebuilt = nullptr) {
     const X3DNode *n = node.get();
     const bool first = lifetime_.insert_or_assign(n, node).second;
     const X3DNode *nextParent = parentTransform;
     if (isTransform(n)) {
       registerEdge(node, parentTransform);
+      if (first && rebuilt) rebuilt->markDirty(n, DirtyWorldTransform);
       nextParent = n;
     } else if (parentTransform) {
       // Non-Transform node inherits the nearest ancestor Transform; used by
@@ -415,7 +453,7 @@ private:
     // per-path itself, so the render path is unaffected.
     if (depth >= kMaxNestingDepth || !walked_.insert(n).second) return;
     forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c) {
-      walk(c, n, nextParent, depth + 1);
+      walk(c, n, nextParent, depth + 1, rebuilt);
     });
   }
 
@@ -508,26 +546,25 @@ private:
     auto live = lifetime_.at(g).lock();
     if (!live) return false; // removed earlier in the same batch of field writes
     std::unordered_set<const X3DNode *> now;
-    std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> owners;
-    forEachSpatialChild(*g, [&](const std::shared_ptr<X3DNode> &c) {
-      now.insert(c.get());
-      owners.emplace(c.get(), c);
-    });
     auto oldIt = directChildren_.find(g);
-    std::vector<const X3DNode *> removed, added;
+    std::vector<const X3DNode *> removed;
+    std::vector<SFNode> added;
+    forEachSpatialChild(*g, [&](const SFNode &c) {
+      if (now.insert(c.get()).second &&
+          (oldIt == directChildren_.end() || !oldIt->second.contains(c.get()) ||
+           lifetime_.at(c.get()).expired()))
+        added.push_back(c);
+    });
     if (oldIt != directChildren_.end())
       for (const X3DNode *c : oldIt->second)
         if (!now.count(c) || lifetime_.at(c).expired()) removed.push_back(c);
-    for (const X3DNode *c : now)
-      if (oldIt == directChildren_.end() || !oldIt->second.count(c) ||
-          lifetime_.at(c).expired()) added.push_back(c);
     if (removed.empty() && added.empty()) return false;
 
     const X3DNode *serving = servingTransformOf(g);
     for (const X3DNode *c : removed) dropEdge(g, c);
-    for (const X3DNode *c : added) {
-      walk(owners.at(c), g, serving);
-      dirty.markDirty(c, DirtyWorldTransform);
+    for (const auto &c : added) {
+      walk(c, g, serving);
+      dirty.markDirty(c.get(), DirtyWorldTransform);
     }
     directChildren_[g] = std::move(now);
     return true;
@@ -540,6 +577,7 @@ private:
     std::weak_ptr<X3DNode> owner;
   };
   std::vector<InitialEdge> initialEdges_;
+  std::unordered_map<const X3DNode *, std::vector<InitialEdge>> mountedEdges_;
 
   // Non-owning lifetime tokens: field replacement can destroy indexed nodes
   // before propagate gets a chance to remove their cached edges.

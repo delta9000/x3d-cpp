@@ -1,5 +1,7 @@
 #include "x3d/nodes/HAnimPose.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -432,6 +434,32 @@ void HAnimPose::checkRangesTransitionDuration(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createHAnimPose() {
   return std::make_shared<HAnimPose>();
+}
+
+static void cloneFields(const HAnimPose &src, HAnimPose &dst, Remap &remap) {
+  dst.setChildren(remap(src.getChildren()));
+  dst.setDescription(src.getDescription());
+  dst.setEnabled(src.getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.emitIsActive(src.getIsActive());
+  dst.setLoaUnchecked(src.getLoa());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setName(src.getName());
+  dst.setTransitionDurationUnchecked(src.getTransitionDuration());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneHAnimPose(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(HAnimPose))
+    return nullptr;
+  auto dst = std::make_shared<HAnimPose>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const HAnimPose>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

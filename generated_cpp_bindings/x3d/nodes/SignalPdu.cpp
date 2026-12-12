@@ -1,5 +1,7 @@
 #include "x3d/nodes/SignalPdu.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -962,6 +964,60 @@ void SignalPdu::checkRangesWriteInterval(const SFTime &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createSignalPdu() {
   return std::make_shared<SignalPdu>();
+}
+
+static void cloneFields(const SignalPdu &src, SignalPdu &dst, Remap &remap) {
+  dst.setAddress(src.getAddress());
+  dst.setApplicationID(src.getApplicationID());
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setData(src.getData());
+  dst.setDataLength(src.getDataLength());
+  dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
+  dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
+  dst.setEncodingScheme(src.getEncodingScheme());
+  dst.setEntityID(src.getEntityID());
+  dst.setGeoCoords(src.getGeoCoords());
+  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
+  dst.emitIsNetworkReader(src.getIsNetworkReader());
+  dst.emitIsNetworkWriter(src.getIsNetworkWriter());
+  dst.emitIsRtpHeaderHeard(src.getIsRtpHeaderHeard());
+  dst.emitIsStandAlone(src.getIsStandAlone());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMulticastRelayHost(src.getMulticastRelayHost());
+  dst.setMulticastRelayPort(src.getMulticastRelayPort());
+  dst.setNetworkMode(src.getNetworkMode());
+  dst.setPort(src.getPort());
+  dst.setRadioID(src.getRadioID());
+  dst.setReadIntervalUnchecked(src.getReadInterval());
+  dst.setRtpHeaderExpected(src.getRtpHeaderExpected());
+  dst.setSampleRate(src.getSampleRate());
+  dst.setSamples(src.getSamples());
+  dst.setSiteID(src.getSiteID());
+  dst.setTdlType(src.getTdlType());
+  dst.emitTimestamp(src.getTimestamp());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.setWhichGeometry(src.getWhichGeometry());
+  dst.setWriteIntervalUnchecked(src.getWriteInterval());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneSignalPdu(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(SignalPdu))
+    return nullptr;
+  auto dst = std::make_shared<SignalPdu>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const SignalPdu>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

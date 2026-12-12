@@ -1,5 +1,7 @@
 #include "x3d/nodes/Matrix4VertexAttribute.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -254,6 +256,29 @@ void Matrix4VertexAttribute::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createMatrix4VertexAttribute() {
   return std::make_shared<Matrix4VertexAttribute>();
+}
+
+static void cloneFields(const Matrix4VertexAttribute &src,
+                        Matrix4VertexAttribute &dst, Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DVertexAttributeNode::setNameUnchecked(
+      src.X3DVertexAttributeNode::getName());
+  dst.setValue(src.getValue());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneMatrix4VertexAttribute(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Matrix4VertexAttribute))
+    return nullptr;
+  auto dst = std::make_shared<Matrix4VertexAttribute>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Matrix4VertexAttribute>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

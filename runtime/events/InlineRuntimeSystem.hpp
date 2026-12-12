@@ -1,6 +1,7 @@
 #ifndef X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 #define X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "InlineExpand.hpp"
 #include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -27,6 +29,18 @@
 
 namespace x3d::runtime {
 
+namespace detail {
+// Substitution leaves the original InlineGeometry outside the live graph.
+// Visit each original at the position of its mounted geometry.
+inline void forEachInlineGeometry(const Scene &scene, const auto &visit) {
+  if (scene.expandedInlines.empty()) return;
+  forEachNode(scene, [&](X3DNode *geometry) {
+    if (auto it = scene.expandedInlines.find(geometry); it != scene.expandedInlines.end())
+      visit(geometry, it->second);
+  });
+}
+} // namespace detail
+
 // §9.4.2: load=`FALSE` removes the content; a changed URL replaces it. The
 // same holds for an X3D 4.1 InlineGeometry, whose loaded geometry node stands
 // in its Shape's geometry slot while loaded. A §9.3.2 autoRefresh
@@ -35,15 +49,18 @@ class InlineRuntimeSystem : public System {
 public:
   InlineRuntimeSystem(Scene &scene, InlineResolver resolver, std::string baseUrl)
       : scene_(scene), resolver_(std::move(resolver)), baseUrl_(std::move(baseUrl)) {
-    for (const auto &[node, child] : scene_.expandedInlineScenes)
-      if (!inline_detail::isInlineGeometry(node.get()))
-        loaded_[node.get()] = {node, {}, {}, inline_detail::readUrl(*node), 0, true, 0};
-    for (const auto &[geometry, original] : scene_.expandedInlines) {
+    if (!scene_.expandedInlineScenes.empty())
+      detail::forEachNode(scene_, [&](X3DNode *node) {
+        auto it = scene_.expandedInlineScenes.find(node);
+        if (it != scene_.expandedInlineScenes.end() && !inline_detail::isInlineGeometry(node))
+          loaded_[node] = {it->first, {}, {}, inline_detail::readUrl(*node), 0, true, 0};
+      });
+    detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
       auto [node, parents] = geometryPlacement(geometry);
       if (node && original)
         loaded_[original.get()] = {original, node, std::move(parents),
                                    inline_detail::readUrl(*original), 0, smoothOf(*original), 0};
-    }
+    });
   }
 
   ~InlineRuntimeSystem() override { retireCallbacksBeforeDestruction(); }
@@ -128,7 +145,7 @@ public:
     lastPoll_ = ctx.tickGeneration();
     std::unordered_set<const X3DNode *> due;
     for (X3DNode *n : inlines_) {
-      if (loaded_.count(n)) continue;
+      if (loaded_.contains(n)) continue;
       if (!inline_detail::readLoad(*n)) {
         attempted_.erase(n);
         scene_.pendingInlines.erase(n);
@@ -144,8 +161,7 @@ public:
     }
     if (due.empty()) return;
 
-    struct Expansion { X3DNode *geometryParent; SFNode node; };
-    std::vector<Expansion> expansions;
+    std::vector<X3DExecutionContext::InlineMount> expansions;
     const std::size_t oldRoutes = scene_.resolvedInlineRoutes.size();
     const std::size_t oldPeers = scene_.protoPeerNodes.size();
     std::vector<bool> routeBound;
@@ -153,24 +169,34 @@ public:
     for (const Route &r : scene_.routes)
       routeBound.push_back(!r.from.expired() && !r.to.expired());
 
-    expandInlines(scene_, resolver_, baseUrl_, scene_.pendingInlineWarnings,
-                  [&](X3DNode *parent, const SFNode &node) {
-                    expansions.push_back({parent, node});
-                  },
-                  [&](const X3DNode *n) { return due.count(n) > 0; });
+    const auto expanded = [&](X3DNode *parent, const SFNode &node) {
+      expansions.push_back({parent, node});
+    };
+    const auto single = due.size() == 1 ? ctx.sceneNodeRef(*due.begin()) : nullptr;
+    if (single && ctx.canEditInlineTree(scene_) && ctx.inlineDepth(single.get()) &&
+        !scene_.expandedInlineScenes.contains(single))
+      expandSite(single, expanded);
+    else
+      expandInlines(scene_, resolver_, baseUrl_, scene_.pendingInlineWarnings, expanded,
+                    [&](const X3DNode *n) { return due.count(n) > 0; });
     if (expansions.empty()) return;
 
     wireInlineImports(scene_);
     scene_.resolveRoutes();
-    ctx.refreshSceneTopology(scene_);
-    ctx.markSceneTopologyChanged();
-    for (const auto &[geometryParent, mounted] : expansions) {
+    const auto order = ctx.refreshInlineMounts(scene_, expansions);
+    X3DExecutionContext::AttachmentLists lists;
+    std::size_t next = 0;
+    for (const auto &[geometryParent, mounted, end] : expansions) {
       if (!geometryParent) {
         auto *node = mounted.get();
         loaded_[node] = {mounted, {}, {}, inline_detail::readUrl(*node), generation(node),
                          true, urlWrites(node)};
-        for (const auto &root : scene_.expandedInlineScenes.at(mounted)->rootNodes)
-          ctx.attachNewSubtree(root.get());
+        if (!order.empty()) {
+          while (next < end) ctx.attachOwnedNode(order[next++], &lists);
+        } else {
+          for (const auto &root : scene_.expandedInlineScenes.at(mounted)->rootNodes)
+            ctx.attachNewSubtree(root.get());
+        }
         continue;
       }
       auto original = scene_.expandedInlines.at(mounted.get());
@@ -182,8 +208,8 @@ public:
       }
       entry.parents.push_back(geometryParent);
     }
-    for (const auto &[geometry, original] : scene_.expandedInlines) {
-      if (!original || seen_.count(original.get())) continue;
+    detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
+      if (!original || seen_.count(original.get())) return;
       auto [node, parents] = geometryPlacement(geometry);
       if (node) {
         loaded_[original.get()] = {original, node, std::move(parents),
@@ -191,7 +217,7 @@ public:
                                    smoothOf(*original), urlWrites(original.get())};
         attach(original.get(), ctx);
       }
-    }
+    });
     for (std::size_t i = oldPeers; i < scene_.protoPeerNodes.size(); ++i)
       ctx.attachNewSubtree(scene_.protoPeerNodes[i].get());
     for (std::size_t i = oldRoutes; i < scene_.resolvedInlineRoutes.size(); ++i) {
@@ -214,6 +240,41 @@ public:
   BridgeResult takeLateRoutes() { return std::exchange(lateRoutes_, {}); }
 
 private:
+  // expandInlines normally discovers sites by walking every placement. With
+  // one known top-level site, project just its source declarations and pending
+  // cursor. The resolver still sees the complete, unmodified host document.
+  void expandSite(const SFNode &node, const auto &expanded) {
+    Scene site;
+    site.rootNodes.push_back(node);
+    site.sourceProfile = scene_.sourceProfile;
+    site.sourceVersion = scene_.sourceVersion;
+    site.sourceComponents = scene_.sourceComponents;
+    site.authorFields = scene_.authorFields;
+    site.pendingInlineFallbacks.insert(scene_.pendingInlineFallbacks.extract(node.get()));
+    auto origin = scene_.nodeBaseUrls.find(node);
+    auto retained = scene_.deferredInlineResolvers.find(node);
+    expandInlines(site, retained == scene_.deferredInlineResolvers.end() ? resolver_ : retained->second,
+                  origin == scene_.nodeBaseUrls.end() ? baseUrl_ : origin->second,
+                  scene_.pendingInlineWarnings, expanded,
+                  [&](const X3DNode *candidate) { return candidate == node.get(); });
+
+    scene_.pendingInlines.erase(node.get());
+    scene_.pendingInlines.merge(site.pendingInlines);
+    scene_.pendingInlineFallbacks.merge(site.pendingInlineFallbacks);
+    scene_.nodeBaseUrls.merge(site.nodeBaseUrls);
+    scene_.deferredInlineResolvers.merge(site.deferredInlineResolvers);
+    scene_.expandedInlineScenes.merge(site.expandedInlineScenes);
+    for (auto &[group, original] : site.expandedInlines)
+      scene_.expandedInlines[group] = std::move(original);
+    auto append = [](auto &to, auto &from) {
+      to.insert(to.end(), std::make_move_iterator(from.begin()), std::make_move_iterator(from.end()));
+    };
+    append(scene_.resolvedInlineRoutes, site.resolvedInlineRoutes);
+    append(scene_.deferredProtoRoutes, site.deferredProtoRoutes);
+    append(scene_.protoPeerNodes, site.protoPeerNodes);
+    append(scene_.protoPeerPlacements, site.protoPeerPlacements);
+  }
+
   struct Tile {
     std::shared_ptr<Scene> scene;
     std::shared_ptr<X3DNode> group;
@@ -493,10 +554,12 @@ private:
     for (X3DNode *n : nested) unload(n, ctx);
     // Nested unload can retire nodes or restore an InlineGeometry slot.
     // Collect the surviving nodes for final detach.
-    nodes.clear();
-    for (const auto &root : scopeRoots) collect(root.get());
+    if (!nested.empty()) {
+      nodes.clear();
+      for (const auto &root : scopeRoots) collect(root.get());
+    }
 
-    ctx.retireResourceNodes(nodes);
+    ctx.retireResourceNodes(nodes, inlineNode);
     auto touches = [&](const ResolvedProtoRoute &r) {
       return nodes.count(r.from.get()) || nodes.count(r.to.get());
     };
@@ -553,11 +616,10 @@ private:
         for (auto &root : *roots)
           if (root.get() == old.geometry.get()) root = old.original;
     }
-    loaded_.erase(it);
+    loaded_.erase(inlineNode);
     attempted_.erase(inlineNode);
     scene_.resolveRoutes();
-    ctx.refreshSceneTopology(scene_);
-    ctx.markSceneTopologyChanged();
+    ctx.removeInlineTree(scene_, old.original, nodes);
   }
 
   Scene &scene_;
@@ -569,8 +631,8 @@ private:
   std::unordered_map<X3DNode *, MFString> attempted_;
   std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
-  std::unordered_map<X3DNode *, Loaded> loaded_;
-  std::unordered_map<X3DNode *, GeoLodState> geoLods_;
+  OrderedNodeMap<X3DNode, Loaded> loaded_;
+  OrderedNodeMap<X3DNode, GeoLodState> geoLods_;
 };
 
 } // namespace x3d::runtime

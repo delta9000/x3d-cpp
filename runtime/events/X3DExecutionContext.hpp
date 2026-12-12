@@ -19,6 +19,7 @@
 #include "LayoutFrames.hpp"
 #include "FieldValue.hpp"
 #include "NodeIdentity.hpp"
+#include "OrderedNodeMap.hpp"
 #include "PickSystem.hpp"
 #include "PointerState.hpp"
 #include "RecursionLimits.hpp"
@@ -242,7 +243,8 @@ public:
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,
-                           std::size_t depth = 0) const;
+                           std::size_t depth = 0,
+                           std::vector<const X3DNode *> *order = nullptr) const;
 
   /// Detach nodes from every index. `eraseAuthorFields` (the default) is for
   /// nodes that are going away and drops their ROUTEs. Without it the nodes
@@ -1063,7 +1065,7 @@ private:
   // node that leaves the scene can be told apart from one that was destroyed.
   void collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
                           std::unordered_set<const X3DNode *> &nodes, NodeRefs &refs,
-                          std::size_t depth = 0) const;
+                          std::vector<X3DNode *> &order, std::size_t depth = 0) const;
 
   // Drop the kept ROUTEs and the removed mark of removed nodes that have since
   // been destroyed, so neither grows with every removal and a node built at a
@@ -1072,17 +1074,39 @@ private:
   // removed_ membership; clears a stale entry left at a destroyed node's address.
   bool removedNode(const X3DNode *node);
 
+  void retireResourceNodes(const std::unordered_set<const X3DNode *> &nodes,
+                           const X3DNode *mount);
+  void detachNodes(const std::unordered_set<const X3DNode *> &nodes, bool eraseAuthorFields,
+                   const X3DNode *mount);
+  std::vector<const X3DNode *> detachOrder(const std::unordered_set<const X3DNode *> &nodes,
+                                          const X3DNode *mount = nullptr) const;
   void attachNode(X3DNode *node);
+  using AttachmentLists = std::unordered_map<std::uint64_t, std::vector<System *>>;
+  void attachOwnedNode(X3DNode *node, AttachmentLists *lists = nullptr);
 
   struct InitialTree;
   friend class RuntimeSession;
+  friend class InlineRuntimeSystem;
+  struct InlineMount {
+    X3DNode *geometryParent;
+    SFNode node;
+    std::size_t end = 0;
+  };
+  bool canEditInlineTree(const Scene &scene) const;
+  std::optional<std::size_t> inlineDepth(const X3DNode *mount) const;
+  std::vector<X3DNode *> refreshInlineMounts(Scene &scene, std::vector<InlineMount> &mounts);
+  bool appendInlineTrees(Scene &scene, std::vector<InlineMount> &mounts, InitialTree &tree);
+  void removeInlineTree(Scene &scene, const SFNode &mount,
+                        const std::unordered_set<const X3DNode *> &nodes);
+  void finishInlineEdit(const Scene &scene);
+  std::vector<X3DNode *> indexSceneTree(Scene &scene, InitialTree &tree);
   std::vector<X3DNode *> initializeSceneGraph(Scene &scene, std::string_view worldUrl,
                                              bool forSession);
   BridgeResult bridgeInitialTree(Scene &scene);
   void attachTreeOwners(InitialTree &tree);
   static void normalizeBridgeUnits(Scene &scene);
   bool captureUnitlessSubtree(Scene &scene, const SFNode &node, const X3DNode *parent,
-                              std::size_t depth, InitialTree &tree);
+                              std::size_t depth, InitialTree &tree, const X3DNode *mount = nullptr);
   void captureSceneNodes(Scene &scene, InitialTree *initialTree = nullptr);
   void indexStaticInstancePeers(const Scene &scene);
   ProtoPeersByPrimary orderedProtoPeers() const;
@@ -1138,7 +1162,7 @@ private:
   // detach. Systems keep raw node pointers between those calls; this keeps
   // every such pointer valid whichever path dropped the scene's last owner.
   // Declared before systems_ so the nodes outlive the systems at teardown.
-  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> attachedOwners_;
+  OrderedNodeMap<const X3DNode, std::shared_ptr<X3DNode>> attachedOwners_;
   std::vector<std::shared_ptr<System>> systems_;
   std::vector<std::function<void()>> scriptShutdown_;
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;

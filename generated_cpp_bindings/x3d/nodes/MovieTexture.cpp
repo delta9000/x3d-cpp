@@ -1,5 +1,7 @@
 #include "x3d/nodes/MovieTexture.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -813,6 +815,59 @@ void MovieTexture::checkRangesPitch(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createMovieTexture() {
   return std::make_shared<MovieTexture>();
+}
+
+static void cloneFields(const MovieTexture &src, MovieTexture &dst,
+                        Remap &remap) {
+  dst.X3DUrlObject::setAutoRefreshUnchecked(src.X3DUrlObject::getAutoRefresh());
+  dst.X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
+      src.X3DUrlObject::getAutoRefreshTimeLimit());
+  dst.emitColorDepth(src.getColorDepth());
+  dst.X3DUrlObject::setDescription(src.X3DUrlObject::getDescription());
+  dst.emitDuration_changed(src.getDuration_changed());
+  dst.X3DTimeDependentNode::emitElapsedTime(
+      src.X3DTimeDependentNode::getElapsedTime());
+  dst.X3DSoundSourceNode::setEnabled(src.X3DSoundSourceNode::getEnabled());
+  dst.X3DSoundSourceNode::setGain(src.X3DSoundSourceNode::getGain());
+  dst.emitHasSound(src.getHasSound());
+  dst.emitHeight(src.getHeight());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DTimeDependentNode::emitIsActive(
+      src.X3DTimeDependentNode::getIsActive());
+  dst.X3DTimeDependentNode::emitIsPaused(
+      src.X3DTimeDependentNode::getIsPaused());
+  dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
+  dst.setLoop(src.getLoop());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTimeDependentNode::setPauseTime(
+      src.X3DTimeDependentNode::getPauseTime());
+  dst.setPitchUnchecked(src.getPitch());
+  dst.X3DTexture2DNode::setRepeatSUnchecked(src.X3DTexture2DNode::getRepeatS());
+  dst.X3DTexture2DNode::setRepeatTUnchecked(src.X3DTexture2DNode::getRepeatT());
+  dst.X3DTimeDependentNode::setResumeTime(
+      src.X3DTimeDependentNode::getResumeTime());
+  dst.setSpeed(src.getSpeed());
+  dst.X3DTimeDependentNode::setStartTime(
+      src.X3DTimeDependentNode::getStartTime());
+  dst.X3DTimeDependentNode::setStopTime(
+      src.X3DTimeDependentNode::getStopTime());
+  dst.setTexturePropertiesUnchecked(remap(src.getTextureProperties()));
+  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.emitWidth(src.getWidth());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneMovieTexture(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(MovieTexture))
+    return nullptr;
+  auto dst = std::make_shared<MovieTexture>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const MovieTexture>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

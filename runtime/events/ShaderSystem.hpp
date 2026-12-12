@@ -17,6 +17,7 @@
 #ifndef X3D_RUNTIME_SHADER_SYSTEM_HPP
 #define X3D_RUNTIME_SHADER_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "X3DExecutionContext.hpp"
 #include "NodeKind.hpp"
 #include "X3DSystem.hpp"
@@ -27,13 +28,17 @@
 #include "x3d/nodes/ShaderProgram.hpp"
 #include "x3d/nodes/X3DShaderNode.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
@@ -48,9 +53,10 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (!hasNodeKind(node, kKindShaderAttachment)) return;
     if (dynamic_cast<x3d::nodes::Appearance *>(node)) {
-      appearances_.insert(node);
+      appearances_.try_emplace(node);
       dirty_ = true;
-      listen(node, ctx, {"shaders"});
+      static constexpr std::string_view appearanceFields[]{"shaders"};
+      listen(node, ctx, appearanceFields);
     } else if (auto *shader = dynamic_cast<x3d::nodes::X3DShaderNode *>(node)) {
       if (auto *composed = dynamic_cast<x3d::nodes::ComposedShader *>(node)) {
         composed_.try_emplace(composed);
@@ -69,10 +75,12 @@ public:
             }
             dirty_ = true;
           }));
-      listen(node, ctx, {"parts", "programs", "url", "load"});
+      static constexpr std::string_view shaderFields[]{"parts", "programs", "url", "load"};
+      listen(node, ctx, shaderFields);
     } else if (dynamic_cast<x3d::nodes::ShaderPart *>(node) ||
                dynamic_cast<x3d::nodes::ShaderProgram *>(node)) {
-      listen(node, ctx, {"url", "load", "sourceCode", "type"});
+      static constexpr std::string_view stageFields[]{"url", "load", "sourceCode", "type"};
+      listen(node, ctx, stageFields);
     }
   }
 
@@ -108,10 +116,10 @@ public:
 
 private:
   void listen(X3DNode *node, X3DExecutionContext &ctx,
-              std::unordered_set<std::string> fields) {
+              std::span<const std::string_view> fields) {
     ctx.addNodeFieldWriteListener(
-        node, ctx.guardCallback(*this, [this, fields = std::move(fields)](const FieldAddress &a) {
-          if (!fields.count(a.field)) return;
+        node, ctx.guardCallback(*this, [this, fields](const FieldAddress &a) {
+          if (std::find(fields.begin(), fields.end(), a.field) == fields.end()) return;
           stages_.erase(a.node);
           dirty_ = true;
         }));
@@ -141,10 +149,10 @@ private:
                              extract::ShaderCandidate &candidate, extract::ShaderProgramDesc &program);
 
   extract::ShaderOptions options_;
-  std::unordered_set<X3DNode *> appearances_;
-  std::unordered_map<const x3d::nodes::ComposedShader *, ComposedProgram> composed_;
+  OrderedNodeMap<X3DNode, std::monostate> appearances_;
+  OrderedNodeMap<const x3d::nodes::ComposedShader, ComposedProgram> composed_;
   std::unordered_map<const X3DNode *, StagedPart> stages_;
-  std::unordered_map<const X3DNode *, bool> lastSelected_;
+  OrderedNodeMap<const X3DNode, bool> lastSelected_;
   std::unordered_map<const X3DNode *, bool> lastValid_;
   std::unordered_set<const X3DNode *> lastUnsupported_;
   std::unordered_set<const X3DNode *> forced_; // activate `TRUE` since last update
@@ -252,26 +260,34 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
         stageFor(*part, ctx);
   }
 
-  std::unordered_map<const X3DNode *, bool> valid;
-  std::unordered_set<const X3DNode *> selected, unsupported;
-  for (X3DNode *app : appearances_) {
+  // Aggregate shared shaders once, in appearance and candidate order.
+  struct Result {
+    std::optional<bool> valid;
+    bool selected = false;
+    bool unsupported = false;
+  };
+  OrderedNodeMap<const X3DNode, Result> results;
+  for (const auto &[app, _] : appearances_) {
     const extract::ShaderSelection sel = select(app, ctx);
     for (const auto &c : sel.candidates) {
-      if (!c.languageSupported) unsupported.insert(c.node);
+      auto &result = results[c.node];
+      if (!c.languageSupported) result.unsupported = true;
       if (!c.supported) continue;
       if (c.pending) {
         retry_ = true;
         continue;
       }
-      valid[c.node] = valid[c.node] || c.valid;
+      result.valid = result.valid.value_or(false) || c.valid;
     }
-    if (sel.selected) selected.insert(sel.selected);
+    if (sel.selected) results[sel.selected].selected = true;
   }
 
   auto post = [&](const X3DNode *n, const char *field, bool v) {
     ctx.postOutputEvent(const_cast<X3DNode *>(n), field, std::any(SFBool{v}));
   };
-  for (const auto &[node, v] : valid) {
+  for (const auto &[node, result] : results) {
+    if (!result.valid) continue;
+    const bool v = *result.valid;
     auto it = lastValid_.find(node);
     auto state = composed_.find(dynamic_cast<const x3d::nodes::ComposedShader *>(node));
     const bool explicitLink = state != composed_.end() && std::exchange(state->second.reportLink, false);
@@ -281,16 +297,22 @@ inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
     }
   }
   for (auto &[node, was] : lastSelected_) {
-    if (was && !selected.count(node)) {
+    auto it = results.find(node);
+    if (was && (it == results.end() || !it->second.selected)) {
       was = false;
       post(node, "isSelected", false);
-      if (unsupported.contains(node)) lastUnsupported_.insert(node);
+      if (it != results.end() && it->second.unsupported) lastUnsupported_.insert(node);
     }
   }
-  for (const X3DNode *node : unsupported)
+  std::unordered_set<const X3DNode *> unsupported;
+  for (const auto &[node, result] : results) {
+    if (!result.unsupported) continue;
+    unsupported.insert(node);
     if (!lastUnsupported_.contains(node)) post(node, "isSelected", false);
+  }
   lastUnsupported_ = std::move(unsupported);
-  for (const X3DNode *node : selected) {
+  for (const auto &[node, result] : results) {
+    if (!result.selected) continue;
     bool &was = lastSelected_[node];
     if (!was) {
       was = true;

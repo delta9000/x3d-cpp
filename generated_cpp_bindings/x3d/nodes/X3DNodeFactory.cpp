@@ -1,6 +1,7 @@
 // X3DNodeFactory.cpp
 // Auto-generated: the registry definition (compiled once into the node lib).
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include "x3d/nodes/X3DNode.hpp"
 
 namespace x3d::nodes {
 
@@ -272,6 +273,549 @@ std::shared_ptr<X3DNode> createVolumePickSensor();
 std::shared_ptr<X3DNode> createWaveShaper();
 std::shared_ptr<X3DNode> createWindPhysicsModel();
 std::shared_ptr<X3DNode> createWorldInfo();
+
+core::SFNode cloneAcousticProperties(const X3DNode&, Remap&);
+core::SFNode cloneAnalyser(const X3DNode&, Remap&);
+core::SFNode cloneAnchor(const X3DNode&, Remap&);
+core::SFNode cloneAppearance(const X3DNode&, Remap&);
+core::SFNode cloneArc2D(const X3DNode&, Remap&);
+core::SFNode cloneArcClose2D(const X3DNode&, Remap&);
+core::SFNode cloneAudioClip(const X3DNode&, Remap&);
+core::SFNode cloneAudioDestination(const X3DNode&, Remap&);
+core::SFNode cloneBackground(const X3DNode&, Remap&);
+core::SFNode cloneBallJoint(const X3DNode&, Remap&);
+core::SFNode cloneBillboard(const X3DNode&, Remap&);
+core::SFNode cloneBiquadFilter(const X3DNode&, Remap&);
+core::SFNode cloneBlendedVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneBooleanFilter(const X3DNode&, Remap&);
+core::SFNode cloneBooleanSequencer(const X3DNode&, Remap&);
+core::SFNode cloneBooleanToggle(const X3DNode&, Remap&);
+core::SFNode cloneBooleanTrigger(const X3DNode&, Remap&);
+core::SFNode cloneBoundaryEnhancementVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneBoundedPhysicsModel(const X3DNode&, Remap&);
+core::SFNode cloneBox(const X3DNode&, Remap&);
+core::SFNode cloneBufferAudioSource(const X3DNode&, Remap&);
+core::SFNode cloneCADAssembly(const X3DNode&, Remap&);
+core::SFNode cloneCADFace(const X3DNode&, Remap&);
+core::SFNode cloneCADLayer(const X3DNode&, Remap&);
+core::SFNode cloneCADPart(const X3DNode&, Remap&);
+core::SFNode cloneCartoonVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneChannelMerger(const X3DNode&, Remap&);
+core::SFNode cloneChannelSelector(const X3DNode&, Remap&);
+core::SFNode cloneChannelSplitter(const X3DNode&, Remap&);
+core::SFNode cloneCircle2D(const X3DNode&, Remap&);
+core::SFNode cloneClipPlane(const X3DNode&, Remap&);
+core::SFNode cloneCollidableOffset(const X3DNode&, Remap&);
+core::SFNode cloneCollidableShape(const X3DNode&, Remap&);
+core::SFNode cloneCollision(const X3DNode&, Remap&);
+core::SFNode cloneCollisionCollection(const X3DNode&, Remap&);
+core::SFNode cloneCollisionSensor(const X3DNode&, Remap&);
+core::SFNode cloneCollisionSpace(const X3DNode&, Remap&);
+core::SFNode cloneColor(const X3DNode&, Remap&);
+core::SFNode cloneColorChaser(const X3DNode&, Remap&);
+core::SFNode cloneColorDamper(const X3DNode&, Remap&);
+core::SFNode cloneColorInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneColorRGBA(const X3DNode&, Remap&);
+core::SFNode cloneComposedCubeMapTexture(const X3DNode&, Remap&);
+core::SFNode cloneComposedShader(const X3DNode&, Remap&);
+core::SFNode cloneComposedTexture3D(const X3DNode&, Remap&);
+core::SFNode cloneComposedVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneCone(const X3DNode&, Remap&);
+core::SFNode cloneConeEmitter(const X3DNode&, Remap&);
+core::SFNode cloneContact(const X3DNode&, Remap&);
+core::SFNode cloneContour2D(const X3DNode&, Remap&);
+core::SFNode cloneContourPolyline2D(const X3DNode&, Remap&);
+core::SFNode cloneConvolver(const X3DNode&, Remap&);
+core::SFNode cloneCoordinate(const X3DNode&, Remap&);
+core::SFNode cloneCoordinateChaser(const X3DNode&, Remap&);
+core::SFNode cloneCoordinateDamper(const X3DNode&, Remap&);
+core::SFNode cloneCoordinateDouble(const X3DNode&, Remap&);
+core::SFNode cloneCoordinateInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneCoordinateInterpolator2D(const X3DNode&, Remap&);
+core::SFNode cloneCylinder(const X3DNode&, Remap&);
+core::SFNode cloneCylinderSensor(const X3DNode&, Remap&);
+core::SFNode cloneDISEntityManager(const X3DNode&, Remap&);
+core::SFNode cloneDISEntityTypeMapping(const X3DNode&, Remap&);
+core::SFNode cloneDelay(const X3DNode&, Remap&);
+core::SFNode cloneDirectionalLight(const X3DNode&, Remap&);
+core::SFNode cloneDisk2D(const X3DNode&, Remap&);
+core::SFNode cloneDoubleAxisHingeJoint(const X3DNode&, Remap&);
+core::SFNode cloneDynamicsCompressor(const X3DNode&, Remap&);
+core::SFNode cloneEaseInEaseOut(const X3DNode&, Remap&);
+core::SFNode cloneEdgeEnhancementVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneElevationGrid(const X3DNode&, Remap&);
+core::SFNode cloneEnvironmentLight(const X3DNode&, Remap&);
+core::SFNode cloneEspduTransform(const X3DNode&, Remap&);
+core::SFNode cloneExplosionEmitter(const X3DNode&, Remap&);
+core::SFNode cloneExtrusion(const X3DNode&, Remap&);
+core::SFNode cloneFillProperties(const X3DNode&, Remap&);
+core::SFNode cloneFloatVertexAttribute(const X3DNode&, Remap&);
+core::SFNode cloneFog(const X3DNode&, Remap&);
+core::SFNode cloneFogCoordinate(const X3DNode&, Remap&);
+core::SFNode cloneFontLibrary(const X3DNode&, Remap&);
+core::SFNode cloneFontStyle(const X3DNode&, Remap&);
+core::SFNode cloneForcePhysicsModel(const X3DNode&, Remap&);
+core::SFNode cloneGain(const X3DNode&, Remap&);
+core::SFNode cloneGaussianSplats(const X3DNode&, Remap&);
+core::SFNode cloneGeneratedCubeMapTexture(const X3DNode&, Remap&);
+core::SFNode cloneGeoCoordinate(const X3DNode&, Remap&);
+core::SFNode cloneGeoElevationGrid(const X3DNode&, Remap&);
+core::SFNode cloneGeoLOD(const X3DNode&, Remap&);
+core::SFNode cloneGeoLocation(const X3DNode&, Remap&);
+core::SFNode cloneGeoMetadata(const X3DNode&, Remap&);
+core::SFNode cloneGeoOrigin(const X3DNode&, Remap&);
+core::SFNode cloneGeoPositionInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneGeoProximitySensor(const X3DNode&, Remap&);
+core::SFNode cloneGeoTouchSensor(const X3DNode&, Remap&);
+core::SFNode cloneGeoTransform(const X3DNode&, Remap&);
+core::SFNode cloneGeoViewpoint(const X3DNode&, Remap&);
+core::SFNode cloneGroup(const X3DNode&, Remap&);
+core::SFNode cloneHAnimDisplacer(const X3DNode&, Remap&);
+core::SFNode cloneHAnimHumanoid(const X3DNode&, Remap&);
+core::SFNode cloneHAnimJoint(const X3DNode&, Remap&);
+core::SFNode cloneHAnimMotion(const X3DNode&, Remap&);
+core::SFNode cloneHAnimPose(const X3DNode&, Remap&);
+core::SFNode cloneHAnimSegment(const X3DNode&, Remap&);
+core::SFNode cloneHAnimSite(const X3DNode&, Remap&);
+core::SFNode cloneImageCubeMapTexture(const X3DNode&, Remap&);
+core::SFNode cloneImageTexture(const X3DNode&, Remap&);
+core::SFNode cloneImageTexture3D(const X3DNode&, Remap&);
+core::SFNode cloneIndexedFaceSet(const X3DNode&, Remap&);
+core::SFNode cloneIndexedLineSet(const X3DNode&, Remap&);
+core::SFNode cloneIndexedQuadSet(const X3DNode&, Remap&);
+core::SFNode cloneIndexedTriangleFanSet(const X3DNode&, Remap&);
+core::SFNode cloneIndexedTriangleSet(const X3DNode&, Remap&);
+core::SFNode cloneIndexedTriangleStripSet(const X3DNode&, Remap&);
+core::SFNode cloneInline(const X3DNode&, Remap&);
+core::SFNode cloneInlineGeometry(const X3DNode&, Remap&);
+core::SFNode cloneIntegerSequencer(const X3DNode&, Remap&);
+core::SFNode cloneIntegerTrigger(const X3DNode&, Remap&);
+core::SFNode cloneIsoSurfaceVolumeData(const X3DNode&, Remap&);
+core::SFNode cloneKeySensor(const X3DNode&, Remap&);
+core::SFNode cloneLOD(const X3DNode&, Remap&);
+core::SFNode cloneLayer(const X3DNode&, Remap&);
+core::SFNode cloneLayerSet(const X3DNode&, Remap&);
+core::SFNode cloneLayout(const X3DNode&, Remap&);
+core::SFNode cloneLayoutGroup(const X3DNode&, Remap&);
+core::SFNode cloneLayoutLayer(const X3DNode&, Remap&);
+core::SFNode cloneLinePickSensor(const X3DNode&, Remap&);
+core::SFNode cloneLineProperties(const X3DNode&, Remap&);
+core::SFNode cloneLineSet(const X3DNode&, Remap&);
+core::SFNode cloneListenerPointSource(const X3DNode&, Remap&);
+core::SFNode cloneLoadSensor(const X3DNode&, Remap&);
+core::SFNode cloneLocalFog(const X3DNode&, Remap&);
+core::SFNode cloneMaterial(const X3DNode&, Remap&);
+core::SFNode cloneMatrix3VertexAttribute(const X3DNode&, Remap&);
+core::SFNode cloneMatrix4VertexAttribute(const X3DNode&, Remap&);
+core::SFNode cloneMetadataBoolean(const X3DNode&, Remap&);
+core::SFNode cloneMetadataDouble(const X3DNode&, Remap&);
+core::SFNode cloneMetadataFloat(const X3DNode&, Remap&);
+core::SFNode cloneMetadataInteger(const X3DNode&, Remap&);
+core::SFNode cloneMetadataSet(const X3DNode&, Remap&);
+core::SFNode cloneMetadataString(const X3DNode&, Remap&);
+core::SFNode cloneMicrophoneSource(const X3DNode&, Remap&);
+core::SFNode cloneMotorJoint(const X3DNode&, Remap&);
+core::SFNode cloneMovieTexture(const X3DNode&, Remap&);
+core::SFNode cloneMultiTexture(const X3DNode&, Remap&);
+core::SFNode cloneMultiTextureCoordinate(const X3DNode&, Remap&);
+core::SFNode cloneMultiTextureTransform(const X3DNode&, Remap&);
+core::SFNode cloneNavigationInfo(const X3DNode&, Remap&);
+core::SFNode cloneNormal(const X3DNode&, Remap&);
+core::SFNode cloneNormalInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneNurbsCurve(const X3DNode&, Remap&);
+core::SFNode cloneNurbsCurve2D(const X3DNode&, Remap&);
+core::SFNode cloneNurbsOrientationInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneNurbsPatchSurface(const X3DNode&, Remap&);
+core::SFNode cloneNurbsPositionInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneNurbsSet(const X3DNode&, Remap&);
+core::SFNode cloneNurbsSurfaceInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneNurbsSweptSurface(const X3DNode&, Remap&);
+core::SFNode cloneNurbsSwungSurface(const X3DNode&, Remap&);
+core::SFNode cloneNurbsTextureCoordinate(const X3DNode&, Remap&);
+core::SFNode cloneNurbsTrimmedSurface(const X3DNode&, Remap&);
+core::SFNode cloneOpacityMapVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneOrientationChaser(const X3DNode&, Remap&);
+core::SFNode cloneOrientationDamper(const X3DNode&, Remap&);
+core::SFNode cloneOrientationInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneOrthoViewpoint(const X3DNode&, Remap&);
+core::SFNode cloneOscillatorSource(const X3DNode&, Remap&);
+core::SFNode clonePackagedShader(const X3DNode&, Remap&);
+core::SFNode cloneParticleSystem(const X3DNode&, Remap&);
+core::SFNode clonePeriodicWave(const X3DNode&, Remap&);
+core::SFNode clonePhysicalMaterial(const X3DNode&, Remap&);
+core::SFNode clonePickableGroup(const X3DNode&, Remap&);
+core::SFNode clonePixelTexture(const X3DNode&, Remap&);
+core::SFNode clonePixelTexture3D(const X3DNode&, Remap&);
+core::SFNode clonePlaneSensor(const X3DNode&, Remap&);
+core::SFNode clonePointEmitter(const X3DNode&, Remap&);
+core::SFNode clonePointLight(const X3DNode&, Remap&);
+core::SFNode clonePointPickSensor(const X3DNode&, Remap&);
+core::SFNode clonePointProperties(const X3DNode&, Remap&);
+core::SFNode clonePointSet(const X3DNode&, Remap&);
+core::SFNode clonePolyline2D(const X3DNode&, Remap&);
+core::SFNode clonePolylineEmitter(const X3DNode&, Remap&);
+core::SFNode clonePolypoint2D(const X3DNode&, Remap&);
+core::SFNode clonePositionChaser(const X3DNode&, Remap&);
+core::SFNode clonePositionChaser2D(const X3DNode&, Remap&);
+core::SFNode clonePositionDamper(const X3DNode&, Remap&);
+core::SFNode clonePositionDamper2D(const X3DNode&, Remap&);
+core::SFNode clonePositionInterpolator(const X3DNode&, Remap&);
+core::SFNode clonePositionInterpolator2D(const X3DNode&, Remap&);
+core::SFNode clonePrimitivePickSensor(const X3DNode&, Remap&);
+core::SFNode cloneProgramShader(const X3DNode&, Remap&);
+core::SFNode cloneProjectionVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneProtoInstance(const X3DNode&, Remap&);
+core::SFNode cloneProximitySensor(const X3DNode&, Remap&);
+core::SFNode cloneQuadSet(const X3DNode&, Remap&);
+core::SFNode cloneReceiverPdu(const X3DNode&, Remap&);
+core::SFNode cloneRectangle2D(const X3DNode&, Remap&);
+core::SFNode cloneRenderedTexture(const X3DNode&, Remap&);
+core::SFNode cloneRigidBody(const X3DNode&, Remap&);
+core::SFNode cloneRigidBodyCollection(const X3DNode&, Remap&);
+core::SFNode cloneScalarChaser(const X3DNode&, Remap&);
+core::SFNode cloneScalarDamper(const X3DNode&, Remap&);
+core::SFNode cloneScalarInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneScreenFontStyle(const X3DNode&, Remap&);
+core::SFNode cloneScreenGroup(const X3DNode&, Remap&);
+core::SFNode cloneScript(const X3DNode&, Remap&);
+core::SFNode cloneSegmentedVolumeData(const X3DNode&, Remap&);
+core::SFNode cloneShadedVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneShaderPart(const X3DNode&, Remap&);
+core::SFNode cloneShaderProgram(const X3DNode&, Remap&);
+core::SFNode cloneShape(const X3DNode&, Remap&);
+core::SFNode cloneSignalPdu(const X3DNode&, Remap&);
+core::SFNode cloneSilhouetteEnhancementVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneSingleAxisHingeJoint(const X3DNode&, Remap&);
+core::SFNode cloneSliderJoint(const X3DNode&, Remap&);
+core::SFNode cloneSound(const X3DNode&, Remap&);
+core::SFNode cloneSpatialSound(const X3DNode&, Remap&);
+core::SFNode cloneSphere(const X3DNode&, Remap&);
+core::SFNode cloneSphereSensor(const X3DNode&, Remap&);
+core::SFNode cloneSplinePositionInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneSplinePositionInterpolator2D(const X3DNode&, Remap&);
+core::SFNode cloneSplineScalarInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneSpotLight(const X3DNode&, Remap&);
+core::SFNode cloneSquadOrientationInterpolator(const X3DNode&, Remap&);
+core::SFNode cloneStaticGroup(const X3DNode&, Remap&);
+core::SFNode cloneStreamAudioDestination(const X3DNode&, Remap&);
+core::SFNode cloneStreamAudioSource(const X3DNode&, Remap&);
+core::SFNode cloneStringSensor(const X3DNode&, Remap&);
+core::SFNode cloneSurfaceEmitter(const X3DNode&, Remap&);
+core::SFNode cloneSwitch(const X3DNode&, Remap&);
+core::SFNode cloneTangent(const X3DNode&, Remap&);
+core::SFNode cloneTexCoordChaser2D(const X3DNode&, Remap&);
+core::SFNode cloneTexCoordDamper2D(const X3DNode&, Remap&);
+core::SFNode cloneText(const X3DNode&, Remap&);
+core::SFNode cloneTextureBackground(const X3DNode&, Remap&);
+core::SFNode cloneTextureCoordinate(const X3DNode&, Remap&);
+core::SFNode cloneTextureCoordinate3D(const X3DNode&, Remap&);
+core::SFNode cloneTextureCoordinate4D(const X3DNode&, Remap&);
+core::SFNode cloneTextureCoordinateGenerator(const X3DNode&, Remap&);
+core::SFNode cloneTextureProjector(const X3DNode&, Remap&);
+core::SFNode cloneTextureProjectorParallel(const X3DNode&, Remap&);
+core::SFNode cloneTextureProperties(const X3DNode&, Remap&);
+core::SFNode cloneTextureTransform(const X3DNode&, Remap&);
+core::SFNode cloneTextureTransform3D(const X3DNode&, Remap&);
+core::SFNode cloneTextureTransformMatrix3D(const X3DNode&, Remap&);
+core::SFNode cloneTimeSensor(const X3DNode&, Remap&);
+core::SFNode cloneTimeTrigger(const X3DNode&, Remap&);
+core::SFNode cloneToneMappedVolumeStyle(const X3DNode&, Remap&);
+core::SFNode cloneTouchSensor(const X3DNode&, Remap&);
+core::SFNode cloneTransform(const X3DNode&, Remap&);
+core::SFNode cloneTransformSensor(const X3DNode&, Remap&);
+core::SFNode cloneTransmitterPdu(const X3DNode&, Remap&);
+core::SFNode cloneTriangleFanSet(const X3DNode&, Remap&);
+core::SFNode cloneTriangleSet(const X3DNode&, Remap&);
+core::SFNode cloneTriangleSet2D(const X3DNode&, Remap&);
+core::SFNode cloneTriangleStripSet(const X3DNode&, Remap&);
+core::SFNode cloneTwoSidedMaterial(const X3DNode&, Remap&);
+core::SFNode cloneUniversalJoint(const X3DNode&, Remap&);
+core::SFNode cloneUnlitMaterial(const X3DNode&, Remap&);
+core::SFNode cloneViewpoint(const X3DNode&, Remap&);
+core::SFNode cloneViewpointGroup(const X3DNode&, Remap&);
+core::SFNode cloneViewport(const X3DNode&, Remap&);
+core::SFNode cloneVisibilitySensor(const X3DNode&, Remap&);
+core::SFNode cloneVolumeData(const X3DNode&, Remap&);
+core::SFNode cloneVolumeEmitter(const X3DNode&, Remap&);
+core::SFNode cloneVolumePickSensor(const X3DNode&, Remap&);
+core::SFNode cloneWaveShaper(const X3DNode&, Remap&);
+core::SFNode cloneWindPhysicsModel(const X3DNode&, Remap&);
+core::SFNode cloneWorldInfo(const X3DNode&, Remap&);
+
+core::SFNode tryClone(const X3DNode& source, Remap& remap) {
+    using Clone = core::SFNode (*)(const X3DNode&, Remap&);
+    static const std::unordered_map<std::string, Clone> clones = {
+        {"AcousticProperties", &cloneAcousticProperties},
+        {"Analyser", &cloneAnalyser},
+        {"Anchor", &cloneAnchor},
+        {"Appearance", &cloneAppearance},
+        {"Arc2D", &cloneArc2D},
+        {"ArcClose2D", &cloneArcClose2D},
+        {"AudioClip", &cloneAudioClip},
+        {"AudioDestination", &cloneAudioDestination},
+        {"Background", &cloneBackground},
+        {"BallJoint", &cloneBallJoint},
+        {"Billboard", &cloneBillboard},
+        {"BiquadFilter", &cloneBiquadFilter},
+        {"BlendedVolumeStyle", &cloneBlendedVolumeStyle},
+        {"BooleanFilter", &cloneBooleanFilter},
+        {"BooleanSequencer", &cloneBooleanSequencer},
+        {"BooleanToggle", &cloneBooleanToggle},
+        {"BooleanTrigger", &cloneBooleanTrigger},
+        {"BoundaryEnhancementVolumeStyle", &cloneBoundaryEnhancementVolumeStyle},
+        {"BoundedPhysicsModel", &cloneBoundedPhysicsModel},
+        {"Box", &cloneBox},
+        {"BufferAudioSource", &cloneBufferAudioSource},
+        {"CADAssembly", &cloneCADAssembly},
+        {"CADFace", &cloneCADFace},
+        {"CADLayer", &cloneCADLayer},
+        {"CADPart", &cloneCADPart},
+        {"CartoonVolumeStyle", &cloneCartoonVolumeStyle},
+        {"ChannelMerger", &cloneChannelMerger},
+        {"ChannelSelector", &cloneChannelSelector},
+        {"ChannelSplitter", &cloneChannelSplitter},
+        {"Circle2D", &cloneCircle2D},
+        {"ClipPlane", &cloneClipPlane},
+        {"CollidableOffset", &cloneCollidableOffset},
+        {"CollidableShape", &cloneCollidableShape},
+        {"Collision", &cloneCollision},
+        {"CollisionCollection", &cloneCollisionCollection},
+        {"CollisionSensor", &cloneCollisionSensor},
+        {"CollisionSpace", &cloneCollisionSpace},
+        {"Color", &cloneColor},
+        {"ColorChaser", &cloneColorChaser},
+        {"ColorDamper", &cloneColorDamper},
+        {"ColorInterpolator", &cloneColorInterpolator},
+        {"ColorRGBA", &cloneColorRGBA},
+        {"ComposedCubeMapTexture", &cloneComposedCubeMapTexture},
+        {"ComposedShader", &cloneComposedShader},
+        {"ComposedTexture3D", &cloneComposedTexture3D},
+        {"ComposedVolumeStyle", &cloneComposedVolumeStyle},
+        {"Cone", &cloneCone},
+        {"ConeEmitter", &cloneConeEmitter},
+        {"Contact", &cloneContact},
+        {"Contour2D", &cloneContour2D},
+        {"ContourPolyline2D", &cloneContourPolyline2D},
+        {"Convolver", &cloneConvolver},
+        {"Coordinate", &cloneCoordinate},
+        {"CoordinateChaser", &cloneCoordinateChaser},
+        {"CoordinateDamper", &cloneCoordinateDamper},
+        {"CoordinateDouble", &cloneCoordinateDouble},
+        {"CoordinateInterpolator", &cloneCoordinateInterpolator},
+        {"CoordinateInterpolator2D", &cloneCoordinateInterpolator2D},
+        {"Cylinder", &cloneCylinder},
+        {"CylinderSensor", &cloneCylinderSensor},
+        {"DISEntityManager", &cloneDISEntityManager},
+        {"DISEntityTypeMapping", &cloneDISEntityTypeMapping},
+        {"Delay", &cloneDelay},
+        {"DirectionalLight", &cloneDirectionalLight},
+        {"Disk2D", &cloneDisk2D},
+        {"DoubleAxisHingeJoint", &cloneDoubleAxisHingeJoint},
+        {"DynamicsCompressor", &cloneDynamicsCompressor},
+        {"EaseInEaseOut", &cloneEaseInEaseOut},
+        {"EdgeEnhancementVolumeStyle", &cloneEdgeEnhancementVolumeStyle},
+        {"ElevationGrid", &cloneElevationGrid},
+        {"EnvironmentLight", &cloneEnvironmentLight},
+        {"EspduTransform", &cloneEspduTransform},
+        {"ExplosionEmitter", &cloneExplosionEmitter},
+        {"Extrusion", &cloneExtrusion},
+        {"FillProperties", &cloneFillProperties},
+        {"FloatVertexAttribute", &cloneFloatVertexAttribute},
+        {"Fog", &cloneFog},
+        {"FogCoordinate", &cloneFogCoordinate},
+        {"FontLibrary", &cloneFontLibrary},
+        {"FontStyle", &cloneFontStyle},
+        {"ForcePhysicsModel", &cloneForcePhysicsModel},
+        {"Gain", &cloneGain},
+        {"GaussianSplats", &cloneGaussianSplats},
+        {"GeneratedCubeMapTexture", &cloneGeneratedCubeMapTexture},
+        {"GeoCoordinate", &cloneGeoCoordinate},
+        {"GeoElevationGrid", &cloneGeoElevationGrid},
+        {"GeoLOD", &cloneGeoLOD},
+        {"GeoLocation", &cloneGeoLocation},
+        {"GeoMetadata", &cloneGeoMetadata},
+        {"GeoOrigin", &cloneGeoOrigin},
+        {"GeoPositionInterpolator", &cloneGeoPositionInterpolator},
+        {"GeoProximitySensor", &cloneGeoProximitySensor},
+        {"GeoTouchSensor", &cloneGeoTouchSensor},
+        {"GeoTransform", &cloneGeoTransform},
+        {"GeoViewpoint", &cloneGeoViewpoint},
+        {"Group", &cloneGroup},
+        {"HAnimDisplacer", &cloneHAnimDisplacer},
+        {"HAnimHumanoid", &cloneHAnimHumanoid},
+        {"HAnimJoint", &cloneHAnimJoint},
+        {"HAnimMotion", &cloneHAnimMotion},
+        {"HAnimPose", &cloneHAnimPose},
+        {"HAnimSegment", &cloneHAnimSegment},
+        {"HAnimSite", &cloneHAnimSite},
+        {"ImageCubeMapTexture", &cloneImageCubeMapTexture},
+        {"ImageTexture", &cloneImageTexture},
+        {"ImageTexture3D", &cloneImageTexture3D},
+        {"IndexedFaceSet", &cloneIndexedFaceSet},
+        {"IndexedLineSet", &cloneIndexedLineSet},
+        {"IndexedQuadSet", &cloneIndexedQuadSet},
+        {"IndexedTriangleFanSet", &cloneIndexedTriangleFanSet},
+        {"IndexedTriangleSet", &cloneIndexedTriangleSet},
+        {"IndexedTriangleStripSet", &cloneIndexedTriangleStripSet},
+        {"Inline", &cloneInline},
+        {"InlineGeometry", &cloneInlineGeometry},
+        {"IntegerSequencer", &cloneIntegerSequencer},
+        {"IntegerTrigger", &cloneIntegerTrigger},
+        {"IsoSurfaceVolumeData", &cloneIsoSurfaceVolumeData},
+        {"KeySensor", &cloneKeySensor},
+        {"LOD", &cloneLOD},
+        {"Layer", &cloneLayer},
+        {"LayerSet", &cloneLayerSet},
+        {"Layout", &cloneLayout},
+        {"LayoutGroup", &cloneLayoutGroup},
+        {"LayoutLayer", &cloneLayoutLayer},
+        {"LinePickSensor", &cloneLinePickSensor},
+        {"LineProperties", &cloneLineProperties},
+        {"LineSet", &cloneLineSet},
+        {"ListenerPointSource", &cloneListenerPointSource},
+        {"LoadSensor", &cloneLoadSensor},
+        {"LocalFog", &cloneLocalFog},
+        {"Material", &cloneMaterial},
+        {"Matrix3VertexAttribute", &cloneMatrix3VertexAttribute},
+        {"Matrix4VertexAttribute", &cloneMatrix4VertexAttribute},
+        {"MetadataBoolean", &cloneMetadataBoolean},
+        {"MetadataDouble", &cloneMetadataDouble},
+        {"MetadataFloat", &cloneMetadataFloat},
+        {"MetadataInteger", &cloneMetadataInteger},
+        {"MetadataSet", &cloneMetadataSet},
+        {"MetadataString", &cloneMetadataString},
+        {"MicrophoneSource", &cloneMicrophoneSource},
+        {"MotorJoint", &cloneMotorJoint},
+        {"MovieTexture", &cloneMovieTexture},
+        {"MultiTexture", &cloneMultiTexture},
+        {"MultiTextureCoordinate", &cloneMultiTextureCoordinate},
+        {"MultiTextureTransform", &cloneMultiTextureTransform},
+        {"NavigationInfo", &cloneNavigationInfo},
+        {"Normal", &cloneNormal},
+        {"NormalInterpolator", &cloneNormalInterpolator},
+        {"NurbsCurve", &cloneNurbsCurve},
+        {"NurbsCurve2D", &cloneNurbsCurve2D},
+        {"NurbsOrientationInterpolator", &cloneNurbsOrientationInterpolator},
+        {"NurbsPatchSurface", &cloneNurbsPatchSurface},
+        {"NurbsPositionInterpolator", &cloneNurbsPositionInterpolator},
+        {"NurbsSet", &cloneNurbsSet},
+        {"NurbsSurfaceInterpolator", &cloneNurbsSurfaceInterpolator},
+        {"NurbsSweptSurface", &cloneNurbsSweptSurface},
+        {"NurbsSwungSurface", &cloneNurbsSwungSurface},
+        {"NurbsTextureCoordinate", &cloneNurbsTextureCoordinate},
+        {"NurbsTrimmedSurface", &cloneNurbsTrimmedSurface},
+        {"OpacityMapVolumeStyle", &cloneOpacityMapVolumeStyle},
+        {"OrientationChaser", &cloneOrientationChaser},
+        {"OrientationDamper", &cloneOrientationDamper},
+        {"OrientationInterpolator", &cloneOrientationInterpolator},
+        {"OrthoViewpoint", &cloneOrthoViewpoint},
+        {"OscillatorSource", &cloneOscillatorSource},
+        {"PackagedShader", &clonePackagedShader},
+        {"ParticleSystem", &cloneParticleSystem},
+        {"PeriodicWave", &clonePeriodicWave},
+        {"PhysicalMaterial", &clonePhysicalMaterial},
+        {"PickableGroup", &clonePickableGroup},
+        {"PixelTexture", &clonePixelTexture},
+        {"PixelTexture3D", &clonePixelTexture3D},
+        {"PlaneSensor", &clonePlaneSensor},
+        {"PointEmitter", &clonePointEmitter},
+        {"PointLight", &clonePointLight},
+        {"PointPickSensor", &clonePointPickSensor},
+        {"PointProperties", &clonePointProperties},
+        {"PointSet", &clonePointSet},
+        {"Polyline2D", &clonePolyline2D},
+        {"PolylineEmitter", &clonePolylineEmitter},
+        {"Polypoint2D", &clonePolypoint2D},
+        {"PositionChaser", &clonePositionChaser},
+        {"PositionChaser2D", &clonePositionChaser2D},
+        {"PositionDamper", &clonePositionDamper},
+        {"PositionDamper2D", &clonePositionDamper2D},
+        {"PositionInterpolator", &clonePositionInterpolator},
+        {"PositionInterpolator2D", &clonePositionInterpolator2D},
+        {"PrimitivePickSensor", &clonePrimitivePickSensor},
+        {"ProgramShader", &cloneProgramShader},
+        {"ProjectionVolumeStyle", &cloneProjectionVolumeStyle},
+        {"ProtoInstance", &cloneProtoInstance},
+        {"ProximitySensor", &cloneProximitySensor},
+        {"QuadSet", &cloneQuadSet},
+        {"ReceiverPdu", &cloneReceiverPdu},
+        {"Rectangle2D", &cloneRectangle2D},
+        {"RenderedTexture", &cloneRenderedTexture},
+        {"RigidBody", &cloneRigidBody},
+        {"RigidBodyCollection", &cloneRigidBodyCollection},
+        {"ScalarChaser", &cloneScalarChaser},
+        {"ScalarDamper", &cloneScalarDamper},
+        {"ScalarInterpolator", &cloneScalarInterpolator},
+        {"ScreenFontStyle", &cloneScreenFontStyle},
+        {"ScreenGroup", &cloneScreenGroup},
+        {"Script", &cloneScript},
+        {"SegmentedVolumeData", &cloneSegmentedVolumeData},
+        {"ShadedVolumeStyle", &cloneShadedVolumeStyle},
+        {"ShaderPart", &cloneShaderPart},
+        {"ShaderProgram", &cloneShaderProgram},
+        {"Shape", &cloneShape},
+        {"SignalPdu", &cloneSignalPdu},
+        {"SilhouetteEnhancementVolumeStyle", &cloneSilhouetteEnhancementVolumeStyle},
+        {"SingleAxisHingeJoint", &cloneSingleAxisHingeJoint},
+        {"SliderJoint", &cloneSliderJoint},
+        {"Sound", &cloneSound},
+        {"SpatialSound", &cloneSpatialSound},
+        {"Sphere", &cloneSphere},
+        {"SphereSensor", &cloneSphereSensor},
+        {"SplinePositionInterpolator", &cloneSplinePositionInterpolator},
+        {"SplinePositionInterpolator2D", &cloneSplinePositionInterpolator2D},
+        {"SplineScalarInterpolator", &cloneSplineScalarInterpolator},
+        {"SpotLight", &cloneSpotLight},
+        {"SquadOrientationInterpolator", &cloneSquadOrientationInterpolator},
+        {"StaticGroup", &cloneStaticGroup},
+        {"StreamAudioDestination", &cloneStreamAudioDestination},
+        {"StreamAudioSource", &cloneStreamAudioSource},
+        {"StringSensor", &cloneStringSensor},
+        {"SurfaceEmitter", &cloneSurfaceEmitter},
+        {"Switch", &cloneSwitch},
+        {"Tangent", &cloneTangent},
+        {"TexCoordChaser2D", &cloneTexCoordChaser2D},
+        {"TexCoordDamper2D", &cloneTexCoordDamper2D},
+        {"Text", &cloneText},
+        {"TextureBackground", &cloneTextureBackground},
+        {"TextureCoordinate", &cloneTextureCoordinate},
+        {"TextureCoordinate3D", &cloneTextureCoordinate3D},
+        {"TextureCoordinate4D", &cloneTextureCoordinate4D},
+        {"TextureCoordinateGenerator", &cloneTextureCoordinateGenerator},
+        {"TextureProjector", &cloneTextureProjector},
+        {"TextureProjectorParallel", &cloneTextureProjectorParallel},
+        {"TextureProperties", &cloneTextureProperties},
+        {"TextureTransform", &cloneTextureTransform},
+        {"TextureTransform3D", &cloneTextureTransform3D},
+        {"TextureTransformMatrix3D", &cloneTextureTransformMatrix3D},
+        {"TimeSensor", &cloneTimeSensor},
+        {"TimeTrigger", &cloneTimeTrigger},
+        {"ToneMappedVolumeStyle", &cloneToneMappedVolumeStyle},
+        {"TouchSensor", &cloneTouchSensor},
+        {"Transform", &cloneTransform},
+        {"TransformSensor", &cloneTransformSensor},
+        {"TransmitterPdu", &cloneTransmitterPdu},
+        {"TriangleFanSet", &cloneTriangleFanSet},
+        {"TriangleSet", &cloneTriangleSet},
+        {"TriangleSet2D", &cloneTriangleSet2D},
+        {"TriangleStripSet", &cloneTriangleStripSet},
+        {"TwoSidedMaterial", &cloneTwoSidedMaterial},
+        {"UniversalJoint", &cloneUniversalJoint},
+        {"UnlitMaterial", &cloneUnlitMaterial},
+        {"Viewpoint", &cloneViewpoint},
+        {"ViewpointGroup", &cloneViewpointGroup},
+        {"Viewport", &cloneViewport},
+        {"VisibilitySensor", &cloneVisibilitySensor},
+        {"VolumeData", &cloneVolumeData},
+        {"VolumeEmitter", &cloneVolumeEmitter},
+        {"VolumePickSensor", &cloneVolumePickSensor},
+        {"WaveShaper", &cloneWaveShaper},
+        {"WindPhysicsModel", &cloneWindPhysicsModel},
+        {"WorldInfo", &cloneWorldInfo},
+    };
+    auto it = clones.find(source.nodeTypeName());
+    return it == clones.end() ? nullptr : it->second(source, remap);
+}
 } // namespace factory_detail
 
 const std::unordered_map<std::string, X3DNodeFactory::Creator>&

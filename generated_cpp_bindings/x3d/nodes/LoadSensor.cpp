@@ -1,5 +1,7 @@
 #include "x3d/nodes/LoadSensor.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -384,6 +386,33 @@ void LoadSensor::checkRangesTimeOut(const SFTime &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createLoadSensor() {
   return std::make_shared<LoadSensor>();
+}
+
+static void cloneFields(const LoadSensor &src, LoadSensor &dst, Remap &remap) {
+  dst.setChildren(remap(src.getChildren()));
+  dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
+  dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
+  dst.emitIsLoaded(src.getIsLoaded());
+  dst.emitLoadTime(src.getLoadTime());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitProgress(src.getProgress());
+  dst.setTimeOutUnchecked(src.getTimeOut());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneLoadSensor(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(LoadSensor))
+    return nullptr;
+  auto dst = std::make_shared<LoadSensor>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const LoadSensor>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

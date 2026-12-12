@@ -1,5 +1,7 @@
 #include "x3d/nodes/ComposedVolumeStyle.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -255,6 +257,29 @@ void ComposedVolumeStyle::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createComposedVolumeStyle() {
   return std::make_shared<ComposedVolumeStyle>();
+}
+
+static void cloneFields(const ComposedVolumeStyle &src,
+                        ComposedVolumeStyle &dst, Remap &remap) {
+  dst.X3DVolumeRenderStyleNode::setEnabled(
+      src.X3DVolumeRenderStyleNode::getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRenderStyle(remap(src.getRenderStyle()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneComposedVolumeStyle(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ComposedVolumeStyle))
+    return nullptr;
+  auto dst = std::make_shared<ComposedVolumeStyle>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ComposedVolumeStyle>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

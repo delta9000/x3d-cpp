@@ -136,6 +136,7 @@ X3D_C_5 {
     x3d_session_node_type;
     x3d_session_pdu_visual;
     x3d_session_pdu_visual_count;
+    x3d_session_pick;
     x3d_session_pointer_target;
     x3d_session_post_event;
     x3d_session_projectors;

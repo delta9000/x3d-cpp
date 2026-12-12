@@ -41,6 +41,47 @@ Keep the original edges with weak ownership until the first structural
 diff needs mutable adjacency tables. Take a fresh census and read live
 fields for each full snapshot.
 
+A tree can include a single level of mounted Inline scenes when every
+source uses implicit units. Visit each child document after the Inline's
+reflected fields and record its unit marks in that document. Check that
+the walk reached every mount. The bindable list follows this order, but
+only the containing world supplies initial stack entries.
+
+### Runtime Inline edits
+
+For a verified layer-zero forest, capture the arriving child roots in
+mount order. Start each walk at the Inline's depth plus one. Install
+membership, ownership, transforms, bounds and layers for the entire batch
+before calling the first system. Reuse that preorder for attachment.
+Bindables join the live lists without binding defaults again. Install
+child ROUTEs and bridge newly resolved IMPORT endpoints after attachment.
+
+Keep compact transform edges per mount. A new root inherits the transform
+serving its Inline. Bounds use a two-part postorder key. An arriving tree
+sorts just before its Inline, with children before parents inside the
+tree. Refit each affected ancestor once, leaving other positions intact.
+On unload, remove those edges and bounds and refit the surviving path.
+The first later child-set diff expands only the surviving compact edges.
+
+The following cases use the general builders for the whole batch.
+
+| Condition | Reason |
+|---|---|
+| Missing or stale layer-zero preorder, changed roots, a LayerSet, or transform edges already expanded for a structural edit | The initial tree no longer proves membership and placement order. |
+| A containing edge or an ancestor's local matrix differs from the index | A direct host or resolver edit can change the inherited frame without a field event. |
+| Pending child, selection, local transform or bounds changes in the tick | The current spatial indexes can precede those writes. |
+| Inline below a Switch, LOD, GeoLOD, StaticGroup, RenderedTexture, LayerSet, another Inline or a geometry field dependency | Selection, freezing, private scenes or field dependencies need the enclosing walk. |
+| New transform edges would precede existing siblings | Appending would change propagation order. |
+| PROTO instances or peers, retained nodes, dynamic fields, substituted InlineGeometry, nested mounts, explicit units or field-specific unit sources | Membership, binding and conversion can depend on other scopes. |
+| Missing or inconsistent mount records, shared nodes, cycles, depth limit, report-only references or H-Anim placement aliases | A single spatial parent and a complete preorder cannot be established. |
+| Extension types, Text, EspduTransform or geographic nodes, or arriving Inline, LayerSet, StaticGroup or RenderedTexture nodes | Host callbacks or additional scopes can invalidate the captured order. |
+
+The general bounds index keeps every distinct parent of a shared node.
+Both paths advance the topology revision and invalidate picking. The
+extractor still takes a fresh census on a structural snapshot.
+
+### Mesh publication
+
 Freeze primitive mesh bytes during extraction. When another geometry node
 matches the same primitive inputs, give its placements a shared slot for
 their own copy. Fill that slot on the first item read. Keep the internal
@@ -62,6 +103,28 @@ Ordinary animation uses the initial matrices and boxes immediately. The
 first structural diff on a tree pays for expanding its original edges,
 including edges to nodes that have since expired. Shared graphs retain the
 general index builders.
+
+Resolution still runs for each Inline. Equal URLs can yield different
+documents, and each instance has its own field values, names and routes.
+Nested mounts, substituted geometry and explicit unit conversions retain
+the general source walk. A RenderedTexture requires the field-aware
+binding walk to identify its private scene.
+
+The default local-file resolver keeps a parsed child document for the rest
+of one `expandInlines` pass and answers each later request for the same
+confined path with a deep clone. Each mount still gets its own nodes, DEF
+table, ROUTEs, provenance and authored-field marks, and the resolver is
+still called for every Inline. The cache ends with the pass, so a later
+tick or session reads the file again. Documents whose read result lives
+partly outside node fields are parsed for every use.
+
+Inline and PROTO expansion use typed copies generated from the same UOM
+descriptors as reflection. Each concrete class copies its stored fields in
+reflection order without boxing them. The runtime registers the destination
+before following node references, so every USE in the copy reaches the same
+destination. Dispatch checks the exact C++ type because a subclass can
+inherit a built-in name and supply a different field table. Extensions and
+opaque nodes retain the generic copy path.
 
 Reading every item pays for the distinct mesh allocations and any remaining
 crease passes. Peak memory can rise after the snapshot returns. An item

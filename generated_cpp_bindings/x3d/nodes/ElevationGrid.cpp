@@ -1,5 +1,7 @@
 #include "x3d/nodes/ElevationGrid.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -613,6 +615,41 @@ void ElevationGrid::checkRangesZSpacing(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createElevationGrid() {
   return std::make_shared<ElevationGrid>();
+}
+
+static void cloneFields(const ElevationGrid &src, ElevationGrid &dst,
+                        Remap &remap) {
+  dst.setAttrib(remap(src.getAttrib()));
+  dst.setCcwUnchecked(src.getCcw());
+  dst.setColor(remap(src.getColor()));
+  dst.setColorPerVertexUnchecked(src.getColorPerVertex());
+  dst.setCreaseAngleUnchecked(src.getCreaseAngle());
+  dst.setFogCoord(remap(src.getFogCoord()));
+  dst.setHeightUnchecked(src.getHeight());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setNormal(remap(src.getNormal()));
+  dst.setNormalPerVertexUnchecked(src.getNormalPerVertex());
+  dst.setSolidUnchecked(src.getSolid());
+  dst.setTexCoord(remap(src.getTexCoord()));
+  dst.setXDimensionUnchecked(src.getXDimension());
+  dst.setXSpacingUnchecked(src.getXSpacing());
+  dst.setZDimensionUnchecked(src.getZDimension());
+  dst.setZSpacingUnchecked(src.getZSpacing());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneElevationGrid(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ElevationGrid))
+    return nullptr;
+  auto dst = std::make_shared<ElevationGrid>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ElevationGrid>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 
