@@ -1,8 +1,8 @@
 ---
 title: Build and mise tasks
-summary: Build configuration, compiled libraries, and developer tooling.
+summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-10
+updated: 2026-12-12
 related: []
 ---
 
@@ -15,7 +15,11 @@ verification boundaries.
 
 ## Prerequisites
 
-The C++ build needs CMake 3.21 or later, Ninja, and a C++20 compiler.
+The C++ build needs CMake 3.21 or later, Ninja, a C++20 compiler, a C compiler
+(the project enables C for vendored decoders) and `git` on `PATH` (configure
+applies the vendored cgltf patch with `git apply`, also in a source archive
+without a `.git` directory). Presets and options that fetch dependencies need
+network access at configure time.
 `mise install` installs the tools pinned in `mise.toml`. Tasks use `uv run`
 for Python commands, so you don't need to activate a virtual environment.
 
@@ -26,7 +30,7 @@ for Python commands, so you don't need to activate a virtual environment.
 | Preset | Directory | Configuration |
 |---|---|---|
 | `dev` | `build/` | Unoptimized; per-header isolation disabled |
-| `full` | `build-full/` | `dev` with stb_image, Wuffs, stb_truetype, libcurl, QuickJS, DIS, pl_mpeg, and Jolt physics |
+| `full` | `build-full/` | `dev` with stb_image, Wuffs, KTX2 (Basis Universal), stb_truetype, libcurl, QuickJS, DIS, pl_mpeg, Draco and Jolt physics; fetches the pinned Cesium 3D Tiles samples for the importer tests (`X3D_CPP_FETCH_TILES_SAMPLES`) |
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
 | `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, QuickJS, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
@@ -47,6 +51,54 @@ excludes them.
 Each case covers one scenario and is named `<file stem>: <scenario>` (for example
 `mat4 inverse: rank-2 matrix has no tryInverse`), so
 `--test-case="mat4 inverse:*"` runs one file's cases.
+
+## CMake options
+
+Every `X3D_*` cache option the build declares. Pass them as `-D<option>=<value>`
+at configure time; optional backends that fetch sources do so at configure time.
+
+| Option | Default | Effect |
+|---|---|---|
+| `X3D_CPP_BUILD_TESTS` | ON at top level | Test suites and compile contracts |
+| `X3D_CPP_PER_HEADER_CHECKS` | ON | One isolation translation unit per listed header (off in `dev`) |
+| `X3D_CPP_TEST_PCH` | ON | Precompiled headers for the grouped doctest binaries |
+| `X3D_CPP_BUILD_EXAMPLES` | ON at top level | SDK examples, benchmark and profile tools |
+| `X3D_CPP_SHARED_NODES` | ON except Windows | Node and runtime libraries as shared libraries |
+| `X3D_CPP_BUILD_C_API` | OFF | Shared and static C API (`adapters/c_api`) |
+| `X3D_C_API_SCRIPT_ENGINE` | `AUTO` | Script engine in the C API: `AUTO`, `ECMASCRIPT`, `QUICKJS` or `NONE` |
+| `X3D_CPP_BUILD_X3DRC` | OFF | X3DRC control-protocol server and `x3drc-serve` (POSIX) |
+| `X3D_CPP_X3DRC_REQUIRE_JAVA` | OFF | Fail configure without Java 17+ instead of omitting the Java Script host |
+| `X3D_CPP_BUILD_SCRIPT` | ON | ECMAScript Script engine on vendored Duktape |
+| `X3D_CPP_BUILD_QUICKJS` | OFF | QuickJS Script engine (fetched) |
+| `X3D_CPP_BUILD_EXT` | OFF | Opt-in `runtime/ext` extensions (foreign-format codecs, binary geometry) |
+| `X3D_CPP_BUILD_STB` | OFF | stb_image texture decoder |
+| `X3D_CPP_BUILD_WUFFS` | OFF | Wuffs texture decoder |
+| `X3D_CPP_BUILD_KTX2` | OFF | Basis Universal KTX2 texture decoder (fetched) |
+| `X3D_CPP_BUILD_STBTT` | OFF | stb_truetype font metrics |
+| `X3D_CPP_BUILD_CURL` | OFF | libcurl HTTP asset resolver (needs libcurl development files) |
+| `X3D_CPP_BUILD_PLMPEG` | OFF | pl_mpeg MovieTexture decoder |
+| `X3D_CPP_BUILD_DIS` | OFF | open-dis-cpp and asio UDP DIS network backend (fetched) |
+| `X3D_CPP_BUILD_PROJ` | OFF | PROJ GeoProjection backend (needs a system PROJ) |
+| `X3D_CPP_BUILD_PHYSICS` | OFF | Jolt rigid-body physics (fetches Jolt 5.5.0 and applies its vendored patch with `git apply`) |
+| `X3D_CPP_BUILD_DRACO` | OFF | Draco decoding for `KHR_draco_mesh_compression` (fetches Draco 1.5.9) |
+| `X3D_CPP_BUILD_ASSIMP` | OFF | Assimp mesh-import backend (needs a system Assimp) |
+| `X3D_CPP_BUILD_USD` | OFF | USD mesh-import backend (fetches tinyusdz and applies its vendored patch) |
+| `X3D_CPP_FETCH_TILES_SAMPLES` | OFF | Fetch the pinned Cesium 3D Tiles samples for the importer tests |
+| `X3D_TILES_SAMPLE_DIR` | empty | Local Cesium 3D Tiles samples checkout for the importer tests |
+| `X3D_CPP_CORPUS_DIR` | `$X3D_CORPUS_DIR` | X3D conformance archive for the corpus smoke test; skipped when empty |
+| `X3D_CPP_WEB_SITE` | empty | Staged browser viewer (`build-web/site`) that `x3d view` installs |
+| `X3D_CPP_BUILD_POC` | OFF | OpenGL proof-of-concept renderer ([poc renderer](examples/poc-renderer.md)) |
+| `X3D_CPP_BUILD_CPURASTER` | OFF | Headless CPU rasterizer, the reference renderer (also builds stb_image) |
+| `X3D_CPP_BUILD_X3D2SVG` | OFF | Headless X3D-to-SVG projector example |
+| `X3D_CPP_WERROR` | OFF | Warnings as errors (on in `ci`) |
+| `X3D_CPP_HARDEN` | ON | [Hardening](#hardening) |
+| `X3D_CPP_SAN` | OFF | AddressSanitizer and UndefinedBehaviorSanitizer on every project target (on in `san`) |
+| `X3D_CPP_FUZZ` | OFF | libFuzzer harnesses; Clang only (on in `fuzz`) |
+| `X3D_CPP_ENABLE_DEV_TOOLING` | ON at top level | ccache, fast linker and Ninja job pool ([developer tooling](#developer-tooling)) |
+| `X3D_CPP_COMPILE_JOBS` | logical cores | Ninja compile pool size |
+
+Subsystem pages describe what each backend provides; the
+[seam matrix](seam-matrix.md) lists the seams they implement.
 
 ## Compiled libraries
 

@@ -15,7 +15,8 @@ Write a small host that loads a spinning box, advances the scene clock, and
 prints how the box turns. You'll take a `fullSnapshot()`, advance time with
 `tick(now)`, and read each frame's changes with `delta()`.
 
-You need a C++20 compiler, CMake 3.21 or later, Ninja, and an x3d-cpp checkout.
+You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja, `git`, and an
+x3d-cpp checkout.
 
 ## 1. Install the SDK
 
