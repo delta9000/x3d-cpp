@@ -9,11 +9,29 @@ if(X3D_CPP_BUILD_TESTS)
         target_compile_definitions(x3d_c_api_test PRIVATE X3D_C_TEST_MAIN)
         target_link_libraries(x3d_c_api_test PRIVATE x3d_cpp::c_api)
 
+        set(_x3d_c_api_suites
+            c_api_audio
+            c_api_document
+            c_api_feed_geometry
+            c_api_feed_layers
+            c_api_feed_lighting
+            c_api_feed_materials
+            c_api_feed_pick
+            c_api_feed_shaders
+            c_api_feed_snapshot
+            c_api_feed_text
+            c_api_feed_textures
+            c_api_feed_volumes
+            c_api_interaction
+            c_api_physics
+            c_api_session
+            c_api_work_limits)
         add_executable(x3d_c_api_doctest
-            "${_c_api_tests}/c_api_doctest.cpp"
-            "${_c_api_tests}/c_api_feed_doctest.cpp"
             "${_c_api_tests}/c_api_resources_doctest.cpp"
             "${_c_api_tests}/c_api_test.c")
+        foreach(_suite IN LISTS _x3d_c_api_suites)
+            target_sources(x3d_c_api_doctest PRIVATE "${_c_api_tests}/${_suite}_test.cpp")
+        endforeach()
         target_compile_definitions(x3d_c_api_doctest PRIVATE
             X3D_C_TEST_GZIP="${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data/gzip/HelloWorld.x3dv.gz"
             X3D_C_TEST_GLB="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/twobox.glb")
@@ -35,7 +53,15 @@ if(X3D_CPP_BUILD_TESTS)
             target_compile_options(x3d_c_header_test PRIVATE -Wall -Wextra -pedantic -Werror)
         endif()
         add_test(NAME x3d_c_api_test COMMAND x3d_c_api_test)
-        add_test(NAME x3d_c_api_doctest COMMAND x3d_c_api_doctest)
+        string(JOIN "," _x3d_c_api_theme_suites ${_x3d_c_api_suites})
+        add_test(NAME x3d_c_api_doctest COMMAND x3d_c_api_doctest
+            "--test-suite-exclude=${_x3d_c_api_theme_suites}")
+        set(X3D_C_API_THEME_TESTS)
+        foreach(_suite IN LISTS _x3d_c_api_suites)
+            set(_test x3d_c_api_doctest_${_suite})
+            add_test(NAME ${_test} COMMAND x3d_c_api_doctest "--test-suite=${_suite}")
+            list(APPEND X3D_C_API_THEME_TESTS ${_test})
+        endforeach()
         add_test(NAME x3d_c_header_test COMMAND x3d_c_header_test)
         # The linked library exports exactly the header's functions (ELF only).
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_NM)

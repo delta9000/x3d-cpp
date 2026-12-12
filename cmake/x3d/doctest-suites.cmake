@@ -15,7 +15,6 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/geometry_bounds_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/getfield_typecheck_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/dirty_tracker_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/view_dependent_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/billboard_basis_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/viewer_world_pose_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/transform_system_test.cpp"
@@ -37,6 +36,16 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/binding_system_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/bind_time_conformance_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/binding_stack_audit_test.cpp")
+    set(_x3d_view_dependent_suites
+        view_dependent_billboard_lod
+        view_dependent_proximity_sensor
+        view_dependent_sensor_paths
+        view_dependent_transform_sensor
+        view_dependent_visibility)
+    foreach(_suite IN LISTS _x3d_view_dependent_suites)
+        target_sources(x3d_geometry_scene_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/${_suite}_test.cpp")
+    endforeach()
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_geometry_scene_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)
@@ -46,8 +55,17 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     # poc_triangle_asset_test needs its fixture path.
     target_compile_definitions(x3d_geometry_scene_tests PRIVATE
         "X3D_POC_TRIANGLE_ASSET=\"${CMAKE_CURRENT_SOURCE_DIR}/examples/poc_renderer/assets/triangle.x3d\"")
-    add_test(NAME x3d_geometry_scene COMMAND x3d_geometry_scene_tests)
+    string(JOIN "," _x3d_view_dependent_theme_suites ${_x3d_view_dependent_suites})
+    add_test(NAME x3d_geometry_scene COMMAND x3d_geometry_scene_tests
+        "--test-suite-exclude=${_x3d_view_dependent_theme_suites}")
     set_tests_properties(x3d_geometry_scene PROPERTIES TIMEOUT 120)
+    set(X3D_VIEW_DEPENDENT_THEME_TESTS)
+    foreach(_suite IN LISTS _x3d_view_dependent_suites)
+        set(_test x3d_geometry_scene_${_suite})
+        add_test(NAME ${_test} COMMAND x3d_geometry_scene_tests "--test-suite=${_suite}")
+        set_tests_properties(${_test} PROPERTIES TIMEOUT 120)
+        list(APPEND X3D_VIEW_DEPENDENT_THEME_TESTS ${_test})
+    endforeach()
 endif()
 
 # Namespace taxonomy lock (ADR-0039): pin x3d::core / x3d::nodes placement
@@ -143,7 +161,6 @@ endif()
 if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     add_executable(x3d_extract_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/render_item_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/gltf_writer_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/render_budget_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_delta_perf_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_instancing_test.cpp"
@@ -235,6 +252,18 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_geom2d_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scheme_router_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/extract_untrusted_input_test.cpp")
+    set(_x3d_gltf_writer_suites
+        gltf_writer_animation
+        gltf_writer_container
+        gltf_writer_environment
+        gltf_writer_geometry
+        gltf_writer_hanim
+        gltf_writer_materials
+        gltf_writer_morph_targets)
+    foreach(_suite IN LISTS _x3d_gltf_writer_suites)
+        target_sources(x3d_extract_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/${_suite}_test.cpp")
+    endforeach()
     set(_x3d_validate_suites
         validate_appearance
         validate_document
@@ -293,12 +322,12 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${_x3d_extract_capacity_cad_properties}"
         "${_x3d_extract_capacity_profile_fixtures}")
     string(JOIN "," _x3d_extract_theme_suites
-        ${_x3d_validate_suites} ${_x3d_runtime_session_suites})
+        ${_x3d_validate_suites} ${_x3d_runtime_session_suites} ${_x3d_gltf_writer_suites})
     add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests
         "--test-suite-exclude=${_x3d_extract_theme_suites}")
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
     set(X3D_EXTRACT_THEME_TESTS)
-    foreach(_suite IN LISTS _x3d_validate_suites _x3d_runtime_session_suites)
+    foreach(_suite IN LISTS _x3d_validate_suites _x3d_runtime_session_suites _x3d_gltf_writer_suites)
         set(_test x3d_extract_tests_${_suite})
         add_test(NAME ${_test} COMMAND x3d_extract_tests
             "--test-suite=${_suite}"
