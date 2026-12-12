@@ -63,6 +63,8 @@ public:
     active_.erase(sensor);
   }
 
+  bool hasSensors() const { return !sensors_.empty(); }
+
   void report(const std::vector<ResolvedContact> &contacts,
               X3DExecutionContext &ctx) {
     for (x3d::nodes::CollisionSensor *sensor : sensors_) {

@@ -27,7 +27,6 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
-#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -197,7 +196,7 @@ private:
       handleFor.emplace(body, handle);
       // Record the resolution so drained contacts (world,handle) map back to the
       // scene nodes, with a stable ordinal for deterministic contact ordering.
-      bodyRef_[{world, handle}] =
+      bodyRefs_[world][handle] =
           BodyRef{bodyNode, std::move(bodyShape.partNodes), nextOrdinal_++};
     }
 
@@ -228,6 +227,7 @@ private:
       // The collection stays: take the body out of the engine too, so it no
       // longer moves or collides (§37: only bodies in the scene are simulated).
       if (backend_) backend_->removeBody(m.world, m.handle);
+      bodyRefs_.at(m.world).erase(m.handle);
       return true;
     });
     if (removed != 0) {
@@ -235,12 +235,7 @@ private:
       for (std::size_t i = 0; i < bodies_.size(); ++i)
         firstBodyIndex_.try_emplace(bodies_[i].body, i);
     }
-    for (auto it = bodyRef_.begin(); it != bodyRef_.end();) {
-      if (it->second.bodyNode.get() == node ||
-          (world != kInvalidWorldHandle && it->first.first == world))
-        it = bodyRef_.erase(it);
-      else ++it;
-    }
+    if (world != kInvalidWorldHandle) bodyRefs_.erase(world);
   }
 
   // §37.4.11: start a collection enabled since the last step and stop one
@@ -403,6 +398,7 @@ public:
     // response solve already happened inside the backend — this is read-only.
     std::vector<ResolvedContact> resolved;
     std::vector<ContactPoint> buf;
+    const bool reportContacts = reporter_.hasSensors();
     // Precondition: bodies_ is grouped by world — attach() pushes all of a
     // collection's bodies contiguously and each collection gets its own world
     // (createWorld per RigidBodyCollection), so a simple lastDrained sentinel
@@ -413,13 +409,16 @@ public:
       lastDrained = m.world;
       buf.clear();
       backend_->drainContacts(m.world, buf);
+      const auto &refs = bodyRefs_.at(m.world);
       for (const ContactPoint &cp : buf) {
-        auto a = bodyRef_.find({m.world, cp.bodyA});
-        auto b = bodyRef_.find({m.world, cp.bodyB});
-        if (a == bodyRef_.end() || b == bodyRef_.end()) {
+        const auto a = refs.find(cp.bodyA);
+        const auto b = refs.find(cp.bodyB);
+        if (a == refs.end() || b == refs.end()) {
           ++unmappedContacts_;  // a collidable not tied to an enrolled body
           continue;
         }
+        // Drain and count unmapped contacts even when no sensor needs the nodes.
+        if (!reportContacts) continue;
         // body1/geometry1 follow the engine's manifold body-A ordering (not the
         // pairKey ordinal order); pairKey below canonicalizes dedupe/emission
         // order, but which scene body lands in Contact.body1 vs body2 is
@@ -460,17 +459,15 @@ public:
    *         RigidBodyCollection, disabled, or dropped).
    */
   std::optional<BodyState> bodyState(const xn::RigidBody &body) const {
-    if (!backend_) return std::nullopt;
-    for (const Mapped &m : bodies_) {
-      if (m.body != &body) continue;
-      if (!m.config.enabled) return std::nullopt;
-      BodyState state;
-      backend_->getBodyTransform(m.world, m.handle, state.position, state.orientation);
-      backend_->getBodyVelocity(m.world, m.handle, state.linearVelocity, state.angularVelocity);
-      state.awake = backend_->isBodyActive(m.world, m.handle);
-      return state;
-    }
-    return std::nullopt;
+    const auto it = firstBodyIndex_.find(&body);
+    if (it == firstBodyIndex_.end()) return std::nullopt;
+    const Mapped &m = bodies_[it->second];
+    if (!m.config.enabled) return std::nullopt;
+    BodyState state;
+    backend_->getBodyTransform(m.world, m.handle, state.position, state.orientation);
+    backend_->getBodyVelocity(m.world, m.handle, state.linearVelocity, state.angularVelocity);
+    state.awake = backend_->isBodyActive(m.world, m.handle);
+    return state;
   }
 
   /// The step clock this system was built with.
@@ -657,8 +654,7 @@ private:
           fromFields = m.fixed && !is.fixed;
           m.fixed = is.fixed;
           m.collidables = std::move(placed);
-          if (auto ref = bodyRef_.find({m.world, m.handle}); ref != bodyRef_.end())
-            ref->second.partNodes = std::move(shape.partNodes);
+          bodyRefs_.at(m.world).at(m.handle).partNodes = std::move(shape.partNodes);
           m.target.reset();
           m.kinematicMoving = false;
         }
@@ -803,8 +799,7 @@ private:
         if (!shapeOf(*m.body, ctx, filter, m.collidables, shape))
           continue; // no surface: keep the old shape
         if (!backend_->setBodyShape(m.world, m.handle, shape.shape)) continue;
-        if (auto ref = bodyRef_.find({m.world, m.handle}); ref != bodyRef_.end())
-          ref->second.partNodes = std::move(shape.partNodes);
+        bodyRefs_.at(m.world).at(m.handle).partNodes = std::move(shape.partNodes);
       }
     }
   }
@@ -979,7 +974,7 @@ private:
   bool writeListener_ = false;
   std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
-  // Field writes resolve to the first enrollment when collections share a body.
+  // State reads and field writes use the first enrollment when collections share a body.
   std::unordered_map<const X3DNode *, std::size_t> firstBodyIndex_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;
   /// Every RigidBodyCollection in the scene, enabled or not.
@@ -1011,7 +1006,7 @@ private:
       return partNodes[std::min<std::size_t>(i, partNodes.size() - 1)];
     }
   };
-  std::map<std::pair<WorldHandle, BodyHandle>, BodyRef> bodyRef_;
+  std::unordered_map<WorldHandle, std::unordered_map<BodyHandle, BodyRef>> bodyRefs_;
   std::uint32_t nextOrdinal_ = 0;
   ContactReporter reporter_;
   std::size_t unmappedContacts_ = 0;  // contacts whose body wasn't enrolled
