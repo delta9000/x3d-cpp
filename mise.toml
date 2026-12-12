@@ -213,6 +213,7 @@ cmake --build build-web/compile/wasm --target x3d_viewer x3d_viewer_pagejs
 rm -rf build-web/compile/site && mkdir -p build-web/compile/site
 cp examples/web/web/*.js build-web/compile/gen/x3d_c.js build-web/compile/wasm/x3d_viewer.js \
   build-web/compile/wasm/x3d_viewer.wasm build-web/compile/site/
+cp -r examples/web/web/webgpu build-web/compile/site/
 """
 
 [tasks.web-wgsl]
