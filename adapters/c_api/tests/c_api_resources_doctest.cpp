@@ -145,6 +145,80 @@ TEST_CASE("C API: a loaded Inline handle survives URL replacement and unload") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C pick: a shared Inline keeps both placements and its own PROTO scope") {
+  Host host;
+  host.delivered["memory://world/part.x3d"] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Group/>
+    <ProtoDeclare name='Part'><ProtoBody><Group>
+      <Shape DEF='Surface'><Sphere DEF='Solid'/></Shape>
+    </Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance name='Part' DEF='Inside'/>
+  </Scene></X3D>)";
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform DEF='Front'><Inline DEF='Mount' url='"part.x3d"'/></Transform>
+    <Transform DEF='Back' translation='0 0 -4'><Inline USE='Mount'/></Transform>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+              "memory://world", fetch, &host, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_ray ray{{0, 0, 5}, {0, 0, -1}};
+  x3d_pick_hit hits[2]{};
+  size_t count = 0;
+  REQUIRE(x3d_session_pick(session, &ray, hits, 2, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  CHECK(hits[0].item_id == UINT32_MAX);
+  const auto *shape = hits[0].shape;
+  REQUIRE(itemCount(session) == 2);
+  REQUIRE(x3d_session_pick(session, &ray, hits, 2, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  CHECK(hits[0].item_id != hits[1].item_id);
+  CHECK(hits[0].geometry == hits[1].geometry);
+  const x3d_node *mount = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Mount", &mount) == X3D_OK);
+  for (size_t i = 0; i < count; ++i) {
+    const auto &hit = hits[i];
+    float world[16]{};
+    REQUIRE(x3d_session_item_transform(session, hit.item_id, world) == X3D_OK);
+    CHECK(world[14] == (i ? -4 : 0));
+    REQUIRE(hit.path_count == 4);
+    const x3d_node *root = nullptr;
+    REQUIRE(x3d_session_find_def(session, i ? "Back" : "Front", &root) == X3D_OK);
+    CHECK(hit.path[0].node == root);
+    CHECK(hit.path[1].node == mount);
+    CHECK(hit.path[1].enters_inline == 1);
+    CHECK(hit.path[2].field.size == 0);
+    CHECK(hit.path[2].index == 1);
+    CHECK(std::string(hit.path[2].proto_name.data, hit.path[2].proto_name.size) == "Part");
+    CHECK(std::string(hit.path[3].def.data, hit.path[3].def.size) == "Surface");
+    CHECK(hit.path[3].node == shape);
+    CHECK(hit.shape == shape);
+    x3d_string type{};
+    REQUIRE(x3d_session_node_type(session, hit.path[3].node, &type) == X3D_OK);
+    CHECK(std::string(type.data, type.size) == "Shape");
+    REQUIRE(x3d_session_node_type(session, hit.geometry, &type) == X3D_OK);
+    CHECK(std::string(type.data, type.size) == "Sphere");
+  }
+  const x3d_node *outside = nullptr;
+  CHECK(x3d_session_find_def(session, "Inside", &outside) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_find_def(session, "Surface", &outside) == X3D_ERR_NOT_FOUND);
+  const uint8_t off = 0;
+  const x3d_value load{X3D_SFBOOL, 1, &off};
+  REQUIRE(x3d_session_set_field(session, mount, "load", &load) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  x3d_string type{};
+  CHECK(x3d_session_node_type(session, shape, &type) == X3D_ERR_DETACHED);
+  REQUIRE(x3d_session_pick(session, &ray, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 0);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API: a host-fetched Inline may name a glTF model") {
   Host host;
   const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"

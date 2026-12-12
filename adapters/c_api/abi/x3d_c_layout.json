@@ -1960,6 +1960,96 @@
     ]
    ]
   },
+  "x3d_ray": {
+   "size": 24,
+   "align": 4,
+   "members": [
+    [
+     "origin",
+     0
+    ],
+    [
+     "direction",
+     12
+    ]
+   ]
+  },
+  "x3d_pick_step": {
+   "size": 72,
+   "align": 8,
+   "members": [
+    [
+     "node",
+     0
+    ],
+    [
+     "def",
+     8
+    ],
+    [
+     "field",
+     24
+    ],
+    [
+     "index",
+     40
+    ],
+    [
+     "enters_inline",
+     48
+    ],
+    [
+     "proto_name",
+     56
+    ]
+   ]
+  },
+  "x3d_pick_hit": {
+   "size": 80,
+   "align": 8,
+   "members": [
+    [
+     "item_id",
+     0
+    ],
+    [
+     "triangle_index",
+     4
+    ],
+    [
+     "barycentric",
+     8
+    ],
+    [
+     "distance",
+     20
+    ],
+    [
+     "point",
+     24
+    ],
+    [
+     "normal",
+     36
+    ],
+    [
+     "shape",
+     48
+    ],
+    [
+     "geometry",
+     56
+    ],
+    [
+     "path",
+     64
+    ],
+    [
+     "path_count",
+     72
+    ]
+   ]
+  },
   "x3d_tileset_options": {
    "size": 168,
    "align": 8,

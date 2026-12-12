@@ -156,6 +156,7 @@ struct x3d_session {
   // Handles for nodes without a DEF name (viewpoints), one per identity. They
   // stay allocated until destroy so a host's stale pointer is never dangling.
   mutable std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
+  mutable std::vector<x3d_pick_step> pickSteps;
   mutable std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
   // Views handed out by x3d_session_rendered_texture.
   mutable runtime::extract::RenderedTextureDesc renderedTexture;
@@ -350,6 +351,8 @@ template <class T> T &output(T *pointer) {
   value = {};
   return value;
 }
+
+x3d_string viewOf(std::string_view text) { return {text.data(), text.size()}; }
 
 void checkThread(const x3d_session &session) {
   require(session.thread == std::this_thread::get_id(), X3D_ERR_THREAD,
@@ -3617,6 +3620,65 @@ x3d_status x3d_session_pointer_target(const x3d_session *pointer, x3d_pointer_ta
   });
 }
 
+x3d_status x3d_session_pick(const x3d_session *pointer, const x3d_ray *ray,
+                            x3d_pick_hit *hits, size_t capacity, size_t *count) {
+  return boundary([&] {
+    auto &total = output(count);
+    require(hits || !capacity, X3D_ERR_ARGUMENT, "hit buffer is null");
+    const auto &session = checkedSession(pointer);
+    std::optional<sdk::Ray> bearing;
+    if (ray) {
+      const auto vector = [](const float v[3]) {
+        require(std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]),
+                X3D_ERR_ARGUMENT, "ray must be finite");
+        return x3d::core::SFVec3f{v[0], v[1], v[2]};
+      };
+      bearing = sdk::Ray{vector(ray->origin), vector(ray->direction)};
+      const auto &d = bearing->direction;
+      require(d.x != 0 || d.y != 0 || d.z != 0, X3D_ERR_ARGUMENT, "ray direction is zero");
+    }
+    const auto picks = session.runtime->pickAll(bearing, capacity);
+    require(!picks.budgetExceeded, X3D_ERR_LIMIT, "pick traversal exceeded its visit limit");
+    const auto &ctx = session.runtime->context();
+    const auto handle = [&](const sdk::X3DNode *node) -> const x3d_node * {
+      if (!node || ctx.isStaticDescendant(node)) return nullptr;
+      // Issue a tracked identity even for an anonymous or scope-local node.
+      auto owner = ctx.sceneNodeRef(node);
+      return owner ? handleFor(session, owner) : nullptr;
+    };
+    auto &steps = session.pickSteps;
+    steps.clear();
+    size_t length = 0;
+    for (const auto &hit : picks.hits) length += hit.steps.size();
+    steps.reserve(length); // Keep every returned path stable while filling later hits.
+    for (const auto &hit : picks.hits) {
+      auto &out = *hits++;
+      out = {};
+      out.item_id = session.liveItems.contains(hit.itemId) ? hit.itemId : UINT32_MAX;
+      out.triangle_index = hit.triangleIndex;
+      copy3(out.barycentric, hit.barycentric);
+      out.distance = hit.distance;
+      copy3(out.point, hit.point);
+      copy3(out.normal, hit.normal);
+      out.geometry = handle(hit.geometry);
+      out.path_count = hit.steps.size();
+      out.path = steps.data() + steps.size();
+      for (const auto &step : hit.steps) {
+        auto &entry = steps.emplace_back();
+        entry.node = handle(step.node);
+        entry.field = viewOf(step.field);
+        entry.index = step.index;
+        if (!entry.node) continue;
+        entry.def = viewOf(step.node->getDEF());
+        entry.enters_inline = step.inlineScene != nullptr;
+        if (step.protoInstance) entry.proto_name = viewOf(step.protoInstance->name);
+      }
+      out.shape = steps.back().node;
+    }
+    total = picks.total;
+  });
+}
+
 x3d_status x3d_session_node_type(const x3d_session *pointer, const x3d_node *handle, x3d_string *out) {
   return boundary([&] {
     auto &result = output(out);
@@ -3694,8 +3756,6 @@ std::string_view keep(x3d_doc &doc, std::size_t slot, std::string text) {
   doc.scratch[slot] = std::move(text);
   return doc.scratch[slot];
 }
-
-x3d_string viewOf(std::string_view text) { return {text.data(), text.size()}; }
 
 runtime::ProtoInstance *instanceOf(x3d_doc &doc, const sdk::X3DNode &node) {
   auto &sources = doc.doc().scene.expandedSources;

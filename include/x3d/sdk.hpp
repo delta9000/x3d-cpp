@@ -181,6 +181,9 @@ using x3d::runtime::RouteError;
 using x3d::runtime::System;
 using x3d::runtime::DirtyTracker; ///< per-tick change set
 using x3d::runtime::PickResult;
+using x3d::runtime::PickHit;
+using x3d::runtime::PickHits;
+using x3d::runtime::PickPathStep;
 using x3d::runtime::Ray;
 using x3d::runtime::Mat4; ///< column-major 4×4
 using x3d::runtime::Aabb;
