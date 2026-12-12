@@ -154,11 +154,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_scoped_light_fog_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_state_delta_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_visibility_delta_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/inline_diagnostics_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/control_primitives_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/field_value_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/tests/validate_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/default_viewer_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/resolver_base_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/interactive_profile_test.cpp"
@@ -237,6 +235,35 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_geom2d_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scheme_router_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/extract_untrusted_input_test.cpp")
+    set(_x3d_validate_suites
+        validate_appearance
+        validate_document
+        validate_environment
+        validate_field_limits
+        validate_geometry
+        validate_hanim
+        validate_motion
+        validate_profiles
+        validate_sound)
+    set(_x3d_runtime_session_suites
+        runtime_session_geometry_capacity
+        runtime_session_inline
+        runtime_session_lifecycle
+        runtime_session_physics
+        runtime_session_profiles
+        runtime_session_prototypes
+        runtime_session_rendering
+        runtime_session_units)
+    foreach(_suite IN LISTS _x3d_validate_suites)
+        target_sources(x3d_extract_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/tests/${_suite}_test.cpp")
+    endforeach()
+    set(_x3d_runtime_session_test_sources)
+    foreach(_suite IN LISTS _x3d_runtime_session_suites)
+        list(APPEND _x3d_runtime_session_test_sources
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/${_suite}_test.cpp")
+    endforeach()
+    target_sources(x3d_extract_tests PRIVATE ${_x3d_runtime_session_test_sources})
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_extract_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)
@@ -265,9 +292,20 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${_x3d_extract_capacity_cad_prefix}*"
         "${_x3d_extract_capacity_cad_properties}"
         "${_x3d_extract_capacity_profile_fixtures}")
+    string(JOIN "," _x3d_extract_theme_suites
+        ${_x3d_validate_suites} ${_x3d_runtime_session_suites})
     add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests
-        "--test-case-exclude=${_x3d_extract_capacity_cases}")
+        "--test-suite-exclude=${_x3d_extract_theme_suites}")
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
+    set(X3D_EXTRACT_THEME_TESTS)
+    foreach(_suite IN LISTS _x3d_validate_suites _x3d_runtime_session_suites)
+        set(_test x3d_extract_tests_${_suite})
+        add_test(NAME ${_test} COMMAND x3d_extract_tests
+            "--test-suite=${_suite}"
+            "--test-case-exclude=${_x3d_extract_capacity_cases}")
+        set_tests_properties(${_test} PROPERTIES TIMEOUT 180)
+        list(APPEND X3D_EXTRACT_THEME_TESTS ${_test})
+    endforeach()
     set(X3D_EXTRACT_CAPACITY_TESTS x3d_extract_capacity_authored)
     add_test(NAME x3d_extract_capacity_authored COMMAND x3d_extract_tests
         "--test-case=${_x3d_extract_capacity_authored}")
@@ -419,7 +457,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
        AND NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ AND NOT X3D_CPP_WERROR
        AND NOT MSVC)
         set_source_files_properties(
-            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_test.cpp"
+            ${_x3d_runtime_session_test_sources}
             PROPERTIES
                 COMPILE_OPTIONS "-O2"
                 SKIP_PRECOMPILE_HEADERS ON)
