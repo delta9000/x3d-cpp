@@ -26,9 +26,9 @@ sensor or a target (by ROUTE, script or host write) is enough.
 
 | File | Role |
 |---|---|
-| `runtime/events/PickSensorSystem.hpp` | The System: target placement, PickableGroup and layer filtering, the four sensors' tests, sort order and outputs |
+| `runtime/events/PickSensorSystem.hpp`, `runtime/events/PickSensorSystem.cpp` | The System: target placement, PickableGroup and layer filtering, the four sensors' tests, sort order and outputs |
 | `runtime/scene/ConvexOverlap.hpp` | `convex::Volume` (sphere, box, cylinder, cone, convex hull under an affine matrix), GJK `intersects()`, `contains()` |
-| `runtime/scene/PickSystem.hpp` | `intersectGeometryHit()`: the analytic narrow phase with normal and texture coordinate |
+| `runtime/scene/PickSystem.cpp` | `intersectGeometryHit()`: the analytic narrow phase with normal and texture coordinate |
 | `runtime/events/X3DSceneBridge.cpp` | Registers the System in `attachStandardRuntime` |
 
 ## Behavior

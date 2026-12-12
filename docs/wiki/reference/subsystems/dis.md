@@ -29,7 +29,7 @@ implements that network with open-dis-cpp and asio.
 |---|---|
 | `runtime/dis/DisPdu.hpp` | PDU structs, `Pdu`, `Endpoint`, the `Channel` and `Network` seam, `LoopbackNetwork` |
 | `runtime/dis/DisMath.hpp` | §28.3.3 axis change, DIS Euler angles, IEEE 1278.1 dead reckoning (`deadReckon`) |
-| `runtime/events/DisSystem.hpp` | `DisSystem` and `installDis` |
+| `runtime/events/DisSystem.hpp`, `runtime/events/DisSystem.cpp` | `DisSystem` and `installDis` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachDis`, called by `attachStandardRuntime` |
 | `runtime/extract/RuntimeSession.hpp` | `SessionOptions::disNetwork` |
 | `runtime/scene/TransformSystem.hpp` | `EspduTransform` as a transform, with the geocentric frame of `geoCoords` |
