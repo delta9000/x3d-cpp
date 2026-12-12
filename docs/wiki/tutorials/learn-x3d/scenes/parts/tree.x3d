@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform translation="0 0.75 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.45 0.3 0.15"/></Appearance>
+        <Cylinder radius="0.2" height="1.5"/>
+      </Shape>
+    </Transform>
+    <Transform translation="0 2.3 0">
+      <Shape>
+        <Appearance><Material DEF="Leaves" diffuseColor="0.2 0.6 0.25"/></Appearance>
+        <Cone bottomRadius="1" height="2"/>
+      </Shape>
+    </Transform>
+    <!-- Lets a world that inlines this file reach the leaf colour. -->
+    <EXPORT localDEF="Leaves"/>
+  </Scene>
+</X3D>

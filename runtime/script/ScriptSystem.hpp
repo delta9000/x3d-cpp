@@ -431,6 +431,13 @@ public:
     if (!e->running) finishCall(*e);
   }
 
+  /** @brief Calls `f(script, sai)` for each enrolled Script, in enrolment order. `f` must not
+   *         run script code or change the scene. */
+  template <class F> void forEachScript(F &&f) const {
+    for (const auto &e : scripts_)
+      if (!e->detached) f(*e->script, e->sai);
+  }
+
   /** @brief The SAI surface for a script (null if not enrolled). */
   SaiContext *saiFor(x3d::nodes::Script *script) {
     Entry *e = entryFor(script);
@@ -933,6 +940,11 @@ private:
   // Once-per-tick guard for the URL phases (retry-pending + autoRefresh).
   std::uint64_t lastUpdateGen_ = ~std::uint64_t{0};
 };
+
+/// One message per Script program in `scene` that `engine` does not compile: "Script 'DEF':
+/// <error>", with " url[i]" for an inline url entry. `x3d validate` and `x3d_doc_validate`
+/// report them. Programs the engine does not accept are skipped; nothing runs.
+std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine);
 
 } // namespace x3d::runtime
 

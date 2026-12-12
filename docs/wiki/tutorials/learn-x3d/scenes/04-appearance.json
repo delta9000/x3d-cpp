@@ -1,0 +1,21 @@
+{
+  "title": "4 · Materials and textures",
+  "scene": "04-appearance.x3d",
+  "solution": "04-appearance.solution.x3d",
+  "exercises": [
+    { "task": "Make the red sphere glossy: give `Gloss` a white `specularColor` and a `shininess` of `0.9`.",
+      "hint": "`specularColor=\"1 1 1\" shininess=\"0.9\"`. Orbit the view to watch the highlight move.",
+      "check": { "all": [{ "def": "Gloss", "field": "specularColor", "equals": [1, 1, 1] },
+                         { "def": "Gloss", "field": "shininess", "equals": 0.9 }] } },
+    { "task": "Make the sphere half see-through.",
+      "hint": "`transparency` runs from 0 (solid) to 1 (invisible).",
+      "check": { "def": "Gloss", "field": "transparency", "equals": 0.5 } },
+    { "task": "Repeat the checker three times across each face: add `<TextureTransform DEF=\"Tiles\" scale=\"3 3\"/>` to the box's Appearance.",
+      "hint": "TextureTransform sits next to ImageTexture, inside Appearance.",
+      "check": { "def": "Tiles", "field": "scale", "equals": [3, 3] } },
+    { "task": "Add a gold cylinder below the others with a `PhysicalMaterial DEF=\"Metal\"`: `metallic` 1, `roughness` 0.3.",
+      "hint": "PhysicalMaterial uses `baseColor` where Material uses `diffuseColor`.",
+      "check": { "all": [{ "def": "Metal", "field": "metallic", "equals": 1 },
+                         { "def": "Metal", "field": "roughness", "equals": 0.3 }] } }
+  ]
+}

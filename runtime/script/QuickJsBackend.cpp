@@ -81,7 +81,7 @@ void logException(JSContext *ctx, const char *where) {
   JsValue exc(ctx, JS_GetException(ctx));
   const char *str = JS_ToCString(ctx, exc.get());
   if (SaiContext *sai = saiOf(ctx))
-    sai->print(std::string(where) + " error: " + (str ? str : "<unprintable>") + "\n");
+    sai->printError(std::string(where) + " error: " + (str ? str : "<unprintable>") + "\n");
   if (str) JS_FreeCString(ctx, str);
 }
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <!-- Where the camera starts: 8 metres back along +Z, looking at the origin. -->
+    <Viewpoint description="Front" position="0 0 8"/>
+    <Shape>
+      <Appearance>
+        <Material DEF="Paint" diffuseColor="0.2 0.5 0.9"/>
+      </Appearance>
+      <Box DEF="Block" size="2 2 2"/>
+    </Shape>
+  </Scene>
+</X3D>

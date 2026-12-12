@@ -36,4 +36,28 @@ std::size_t ScriptSystem::attachTo(const std::shared_ptr<ScriptSystem> &system, 
   return found.size();
 }
 
+std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine) {
+  std::vector<std::string> errors;
+  detail::forEachNode(scene, [&](X3DNode *n) {
+    auto *script = dynamic_cast<x3d::nodes::Script *>(n);
+    if (!script) return;
+    const std::string name =
+        script->getDEF().empty() ? std::string("Script") : "Script '" + script->getDEF() + "'";
+    auto check = [&](const std::string &program, const std::string &where) {
+      if (!engine.acceptsSource(program)) return;
+      const std::string error = engine.syntaxError(program);
+      if (!error.empty()) errors.push_back(name + where + ": " + error);
+    };
+    if (!script->getSourceCode().empty()) {
+      check(script->getSourceCode(), "");
+      return;
+    }
+    const auto &url = script->getUrl();
+    for (std::size_t i = 0; i < url.size(); ++i)
+      if (isInlineScriptUrl(url[i]))
+        check(url[i].substr(url[i].find(':') + 1), " url[" + std::to_string(i) + "]");
+  });
+  return errors;
+}
+
 } // namespace x3d::runtime

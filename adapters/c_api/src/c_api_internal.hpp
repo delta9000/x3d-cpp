@@ -105,6 +105,8 @@ struct x3d_session {
   // session's resource handler, else the local file system.
   runtime::extract::AssetResolver worldAssets;
   std::shared_ptr<runtime::SoundSystem> sound;
+  // How much of each Script's log x3d_session_script_log has returned.
+  std::unordered_map<const sdk::X3DNode *, std::size_t> scriptLogRead;
   // Destroy the native observer before its captured session state.
   std::unique_ptr<sdk::RuntimeSession> runtime;
 };
@@ -255,6 +257,8 @@ void configurePhysics(sdk::SessionOptions &options, const x3d_session_options *o
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
                  runtime::extract::AssetResolver &&resolveAsset);
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts);
+/// The Script engine this build links (QuickJS or Duktape), or null.
+std::shared_ptr<runtime::ScriptEngine> makeScriptEngine();
 
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle);
 std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_node *pointer);

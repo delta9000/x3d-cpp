@@ -59,6 +59,18 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Tutorials:
+      - Learn X3D in the browser:
+          - Overview: tutorials/learn-x3d/index.md
+          - "1. Shapes": tutorials/learn-x3d/01-shapes.md
+          - "2. Transforms": tutorials/learn-x3d/02-transforms.md
+          - "3. Your own geometry": tutorials/learn-x3d/03-geometry.md
+          - "4. Materials and textures": tutorials/learn-x3d/04-appearance.md
+          - "5. Lights, viewpoints and the sky": tutorials/learn-x3d/05-lights-and-views.md
+          - "6. Animation with ROUTEs": tutorials/learn-x3d/06-animation.md
+          - "7. Sensors and interaction": tutorials/learn-x3d/07-interaction.md
+          - "8. Prototypes": tutorials/learn-x3d/08-prototypes.md
+          - "9. Scripts": tutorials/learn-x3d/09-scripts.md
+          - "10. Inlines and reuse": tutorials/learn-x3d/10-inlines.md
       - Load, run and extract your first scene: tutorials/first-scene.md
       - Tour the x3d command line: tutorials/cli-tour.md
       - Watch and change a running scene: tutorials/x3drc-first-session.md

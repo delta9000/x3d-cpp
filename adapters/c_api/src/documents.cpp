@@ -285,6 +285,9 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
                                                         : X3D_DIAGNOSTIC_WARNING,
            std::move(d.message)});
     }
+    if (const auto engine = makeScriptEngine())
+      for (auto &message : runtime::scriptSyntaxErrors(doc.scene, *engine))
+        diagnostics->entries.push_back({X3D_DIAGNOSTIC_SCRIPT, X3D_DIAGNOSTIC_ERROR, std::move(message)});
     result = diagnostics.release();
   });
 }

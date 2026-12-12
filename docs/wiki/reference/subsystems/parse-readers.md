@@ -2,7 +2,7 @@
 title: Parse readers
 summary: Parse frontend — XML, VRML97, Classic VRML, and JSON readers; node builder; encoding sniffing; version-inference ladder.
 tags: [subsystem, parse, readers, xml, vrml, json, version-inference]
-updated: 2026-12-03
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - proto-expand.md
@@ -27,6 +27,12 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   (lenient-read policy); only unrecoverable malformation throws.
 - The XML reader throws on an element or attribute name that is not an XML 1.0
   Name (`xml::isName` in `codecs/XmlLite.hpp`), such as `<">`.
+- An XML structural error (unbalanced or mismatched tags, an unterminated
+  attribute value, comment or CDATA section) ends its message with
+  `at line L, column C` (1-based; columns count bytes). An unterminated
+  attribute value names its opening quote, and an element left open at the end
+  of input names its start tag. Resource-limit and cancellation errors keep
+  their own type and message.
 - ClassicVRML content without a `#` header line is read from its first line;
   a header version with no leading integer (`#X3D Vbeta`) leaves the version
   undeclared, and an enum field with no value before `}` is skipped.

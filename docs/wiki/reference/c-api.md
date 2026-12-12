@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -31,7 +31,7 @@ adapter embeds the SDK implementation.
 | `x3d_doc_load_memory_with_resources` | The same, with every Inline and EXTERNPROTO document fetched through an `x3d_resource_handler` instead of the local file system. |
 | `x3d_doc_load_memory_with_options`, `x3d_doc_load_file_with_options` | The same loads with `x3d_load_options` (see [Load options and cancel](#load-options-and-cancel)). NULL options behave as `x3d_doc_load_memory` with `X3D_ENCODING_AUTO`, or as `x3d_doc_load_file`. |
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
-| `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`. |
+| `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
@@ -597,6 +597,14 @@ parses with the SDK's string scene factory. External Script urls go to the
 directory without a handler. Without an engine, `scripts` makes
 `x3d_session_create_with_options` return `X3D_ERR_UNSUPPORTED`. Engine and
 limits are in [Script execution](subsystems/system-script.md).
+
+`x3d_session_script_log(session, &buffer)` returns what the session's Scripts
+wrote since the previous call: `Browser.print` output and the errors their
+programs raised while loading or handling events, one `NAME: line` per line,
+`NAME` being the Script's DEF name or `Script`. An engine error always starts a
+line of its own. Each Script's log is bounded (`SaiContext` `logBytes`); output
+past the bound is dropped. The buffer is empty when nothing was written; free it
+with `x3d_buffer_free`.
 
 With `scripts` set and `script_host` non-NULL, the session runs Scripts on an
 ECMAScript host the embedder reaches instead of the linked engine: the

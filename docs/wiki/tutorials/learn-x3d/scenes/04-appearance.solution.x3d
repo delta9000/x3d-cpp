@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint description="Front" position="0 0 9"/>
+    <Transform translation="-2 0 0">
+      <Shape>
+        <Appearance>
+          <Material DEF="Gloss" diffuseColor="0.8 0.1 0.1" specularColor="1 1 1" shininess="0.9"
+                    transparency="0.5"/>
+        </Appearance>
+        <Sphere radius="1.4"/>
+      </Shape>
+    </Transform>
+    <Transform translation="2 0 0">
+      <Shape>
+        <Appearance>
+          <Material diffuseColor="1 1 1"/>
+          <ImageTexture DEF="Checker" url='"checker.png"'/>
+          <TextureTransform DEF="Tiles" scale="3 3"/>
+        </Appearance>
+        <Box size="2.4 2.4 2.4"/>
+      </Shape>
+    </Transform>
+    <Transform translation="0 -2.5 0">
+      <Shape>
+        <Appearance>
+          <PhysicalMaterial DEF="Metal" baseColor="0.95 0.8 0.4" metallic="1" roughness="0.3"/>
+        </Appearance>
+        <Cylinder radius="0.6" height="1"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

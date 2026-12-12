@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -88,6 +88,7 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | `deliverInputEvent(script, eventName, value, type, timestamp)` | Delivers one `inputOnly` event: invokes now when `mustEvaluate` is TRUE, otherwise queues it for the eventsProcessed flush |
 | `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). A `url` or `set_url` event on an enrolled Script runs it through a field-write listener, so the old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2). It retires the old program through `ScriptEngine::retire`, which the Duktape and QuickJS backends implement by sending the outputs shutdown() wrote as events (§29.2.3). A Script's program is replaced at most `kMaxReloads` (8) times per tick, so a program that sets its own url as it starts cannot reload without end; a later change waits for the next tick |
 | `saiFor(script)`, `handleFor(script)` | The script's `SaiContext` and engine handle |
+| `forEachScript(f)` | Calls `f(script, sai)` for each enrolled Script in enrolment order; `f` must not run script code or change the scene |
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
 | `shutdown()` | Unloads every script while the context is alive |
@@ -152,6 +153,7 @@ handler would run twice.
 | `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
 | `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
 | `getName()`, `getVersion()`, `currentTime()`, `currentFrameRate()`, `print(text)` | The `Browser` object's data |
+| `printError(text)` | Logs an engine error on a line of its own |
 | `log()`, `logTruncated()` | Captured `print` output and script errors, and whether they hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
 
@@ -204,8 +206,12 @@ virtual std::string syntaxError(std::string_view source);
 
 `syntaxError` compiles in a heap of its own under the engine's memory limit and
 runs nothing. The Duktape backend uses `duk_pcompile_lstring` and QuickJS
-`JS_EVAL_FLAG_COMPILE_ONLY`; `x3d validate` reports a message as a `syntax`
-error ([CLI suite](cli-suite.md#validation)).
+`JS_EVAL_FLAG_COMPILE_ONLY`. `scriptSyntaxErrors(scene, engine)` (in
+`ScriptSystem.hpp`) checks every Script program in a scene, `sourceCode` or
+inline url entry, and returns one `Script 'DEF': message` per failure (with
+` url[i]` for a url entry); `x3d validate` reports them as `syntax` errors
+([CLI suite](cli-suite.md#validation)) and `x3d_doc_validate` as
+`X3D_DIAGNOSTIC_SCRIPT` ([C API](../c-api.md)).
 
 Values cross the seam as `std::any` holding the runtime's own field types plus
 an `X3DFieldType` tag; no language objects cross it. SFString and MFString
@@ -250,8 +256,10 @@ expansion, native graph sizes, field writes or route creation.
 
 Script errors (a throw in a handler, a syntax error at load, a call-budget
 interrupt, an out-of-memory error) go to the script's `SaiContext` log as one
-line, `<where> error: <message>`, in both engines; a host reads them with
-`RuntimeSession::scripts()->saiFor(script)->log()`. They share the `print`
+line, `<where> error: <message>`, in both engines, starting a new line when
+`print` output without a final line break came before it (`SaiContext::printError`);
+a host reads them with `RuntimeSession::scripts()->saiFor(script)->log()`, and a
+C host with `x3d_session_script_log`. They share the `print`
 cap, so a handler that fails every tick stops adding to the log once it is
 full. Neither engine writes to stderr.
 

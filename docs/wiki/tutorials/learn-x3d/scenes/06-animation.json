@@ -1,0 +1,23 @@
+{
+  "title": "6 · Animation with ROUTEs",
+  "scene": "06-animation.x3d",
+  "solution": "06-animation.solution.x3d",
+  "exercises": [
+    { "task": "Make the ball fly along `Path`: route `Clock.fraction_changed` to `Path.set_fraction`, and `Path.value_changed` to `Ball.set_translation`.",
+      "hint": "`<ROUTE fromNode=\"Clock\" fromField=\"fraction_changed\" toNode=\"Path\" toField=\"set_fraction\"/>`, then a second ROUTE from Path to Ball. ROUTEs go after the nodes they name.",
+      "check": { "all": [{ "route": "Clock.fraction_changed Path.set_fraction" },
+                         { "route": "Path.value_changed Ball.set_translation" },
+                         { "def": "Ball", "field": "translation", "changes": true }] } },
+    { "task": "Spin the bar: route the same clock through `Spin` into `Spinner.set_rotation`.",
+      "hint": "One output can feed many ROUTEs: `Clock.fraction_changed` can go to Path and to Spin.",
+      "check": { "all": [{ "route": "Spin.value_changed Spinner.set_rotation" },
+                         { "def": "Spinner", "field": "rotation", "changes": true }] } },
+    { "task": "Double the speed: one lap in 2 seconds.",
+      "hint": "`cycleInterval` is the length of one cycle in seconds.",
+      "check": { "def": "Clock", "field": "cycleInterval", "equals": 2 } },
+    { "task": "Fade the ball's colour as it flies: add a `ColorInterpolator DEF=\"Fade\"` and route it into `BallPaint.set_diffuseColor`.",
+      "hint": "A ColorInterpolator's `keyValue` holds one colour per `key`. End on the colour you started with for a smooth loop.",
+      "check": { "all": [{ "route": "Fade.value_changed BallPaint.set_diffuseColor" },
+                         { "def": "BallPaint", "field": "diffuseColor", "changes": true }] } }
+  ]
+}

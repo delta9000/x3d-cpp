@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <!-- Where the camera starts: 8 metres back along +Z, looking at the origin. -->
+    <Viewpoint description="Front" position="0 0 8"/>
+    <Shape>
+      <Appearance>
+        <Material DEF="Paint" diffuseColor="1 0 0"/>
+      </Appearance>
+      <Box DEF="Block" size="1 3 1"/>
+    </Shape>
+    <Shape>
+      <Appearance>
+        <Material diffuseColor="1 0.8 0.2"/>
+      </Appearance>
+      <Cone DEF="Hat" bottomRadius="1.5" height="1"/>
+    </Shape>
+    <Shape>
+      <Appearance>
+        <Material diffuseColor="1 1 1"/>
+      </Appearance>
+      <Text DEF="Label" string='"Hello, X3D"'>
+        <FontStyle justify='"MIDDLE"' size="0.6"/>
+      </Text>
+    </Shape>
+  </Scene>
+</X3D>

@@ -405,6 +405,13 @@ public:
     if (count != message.size()) logTruncated_ = true;
   }
 
+  /** @brief print() an engine's error message on a line of its own: a line break first when
+   *         the log does not end with one. */
+  void printError(std::string_view message) {
+    if (!log_.empty() && log_.back() != '\n') print("\n");
+    print(message);
+  }
+
   /** @brief Accumulated print() output (test/inspection surface). */
   const std::string &log() const { return log_; }
 

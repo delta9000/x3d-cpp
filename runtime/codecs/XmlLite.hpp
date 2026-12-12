@@ -24,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -257,17 +258,32 @@ public:
   Parser &operator=(const Parser &) = delete;
 
   /// Parse and return the single root element. Throws std::runtime_error on a
-  /// structural error (unbalanced tags, EOF inside a tag, etc.).
+  /// structural error (unbalanced tags, EOF inside a tag, etc.); its message
+  /// ends with the 1-based line and column where parsing stopped.
   std::unique_ptr<Element> parse() {
-    skipProlog();
-    if (pos_ >= src_.size() || src_[pos_] != '<') {
-      throw std::runtime_error("XML: expected root element");
+    try {
+      skipProlog();
+      if (pos_ >= src_.size() || src_[pos_] != '<') {
+        throw std::runtime_error("XML: expected root element");
+      }
+      return parseElement();
+    } catch (const std::runtime_error &e) {
+      // Typed errors (resource limits, cancellation) keep their type for callers that rethrow them.
+      if (typeid(e) != typeid(std::runtime_error)) throw;
+      throw std::runtime_error(std::string(e.what()) + where());
     }
-    auto root = parseElement();
-    return root;
   }
 
 private:
+  /// " at line L, column C" for the parse position (columns count bytes).
+  std::string where() const {
+    const std::size_t end = std::min(pos_, src_.size());
+    std::size_t line = 1, lineStart = 0;
+    for (std::size_t i = 0; i < end; ++i)
+      if (src_[i] == '\n') { ++line; lineStart = i + 1; }
+    return " at line " + std::to_string(line) + ", column " + std::to_string(end - lineStart + 1);
+  }
+
   struct Borrow {};
   Parser(std::string_view source, Borrow) : src_(source) {}
 
@@ -417,7 +433,7 @@ private:
       std::size_t vstart = pos_;
       pos_ = src_.find(quote, pos_);
       if (pos_ == std::string::npos) {
-        pos_ = src_.size();
+        pos_ = vstart - 1; // report the opening quote
         throw std::runtime_error("XML: unterminated attribute value");
       }
       // Lenient recovery for an inner same-kind quote inside the value (e.g.
@@ -472,6 +488,7 @@ private:
   void parseContent(Element &parent) {
     for (;;) {
       if (pos_ >= src_.size()) {
+        pos_ = parent.sourceOffset; // report the element left open
         throw std::runtime_error("XML: EOF before </" + parent.name + ">");
       }
       if (src_[pos_] == '<') {

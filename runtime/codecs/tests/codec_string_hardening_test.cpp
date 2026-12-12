@@ -976,6 +976,17 @@ TEST_CASE("XML reader and writers refuse invalid element and attribute names") {
   CHECK_THROWS_AS(codec::CanonicalXmlWriter().writeDocument(doc), std::runtime_error);
 }
 
+// A structural XML error names the line and column where parsing stopped.
+TEST_CASE("XML reader errors carry the line and column") {
+  CHECK_THROWS_WITH_AS(codec::XmlReader().readDocument("<X3D>\n<Scene>\n  <Shape>\n  </Shap>\n</Scene></X3D>"),
+                       doctest::Contains("mismatched end tag </Shap> for <Shape> at line 4, column"),
+                       std::runtime_error);
+  CHECK_THROWS_WITH_AS(codec::XmlReader().readDocument("<X3D>\n<Scene>\n<Box size='1 1 1/>\n"),
+                       doctest::Contains("unterminated attribute value at line 3, column 11"), std::runtime_error);
+  CHECK_THROWS_WITH_AS(codec::XmlReader().readDocument("<X3D>\n  <Scene>\n<Box/>\n"),
+                       doctest::Contains("EOF before </Scene> at line 2, column 3"), std::runtime_error);
+}
+
 // An inline url stays in the url: no reader copies it into sourceCode, which
 // ScriptSystem prefers, so a later set_url replaces the program (§29.2.2) in
 // every encoding and no writer gains a second copy of the body.

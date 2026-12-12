@@ -83,13 +83,15 @@ SEAM_PATTERNS = {
         r"^tools/tests/check_scene_nonblank\.py$",
     ),
     # The wasm viewers compile the C ABI adapter with the importer (glTF,
-    # 3D Tiles) for Emscripten; the page-module tests run on that build.
+    # 3D Tiles) for Emscripten; the page-module tests, including the Learn
+    # X3D lesson checks, run on that build.
     "wasm": (
         r"^adapters/c_api/",
         r"^runtime/import/",
         r"^include/x3d/(?:x3d_c|tiles)\.h(?:pp)?$",
         r"^examples/web/(?:CMakeLists\.txt|gen_bindings\.py)$",
         r"^examples/web/(?:web/[^/]+\.js|tests/)",
+        r"^docs/wiki/tutorials/learn-x3d/scenes/",
     ),
     "physics": (
         r"^runtime/physics/",

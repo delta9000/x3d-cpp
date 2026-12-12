@@ -756,6 +756,62 @@ TEST_CASE(
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: validate reports Script syntax errors and the session returns Script output") {
+  if (!x3d_script_engine()) return;
+  const std::string xml =
+      "<X3D profile='Immersive' version='4.0'><Scene>"
+      "<Script DEF='Broken'><![CDATA[ecmascript: function initialize( { ]]></Script>"
+      "<Script DEF='Talker'><field name='ping' type='SFTime' accessType='inputOnly'/>"
+      "<![CDATA[ecmascript: function initialize() { Browser.print('hello'); }"
+      " function ping(t) { Browser.print('ping'); missing(); }]]></Script>"
+      "</Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_diagnostics *diagnostics = nullptr;
+  REQUIRE(x3d_doc_validate(doc, &diagnostics) == X3D_OK);
+  size_t count = 0, scripts = 0;
+  REQUIRE(x3d_diagnostics_count(diagnostics, &count) == X3D_OK);
+  for (size_t i = 0; i < count; ++i) {
+    x3d_diagnostic entry{};
+    REQUIRE(x3d_diagnostics_get(diagnostics, i, &entry) == X3D_OK);
+    if (entry.category != X3D_DIAGNOSTIC_SCRIPT) continue;
+    ++scripts;
+    CHECK(entry.severity == X3D_DIAGNOSTIC_ERROR);
+    CHECK(std::strstr(entry.message, "Script 'Broken'") == entry.message);
+  }
+  x3d_diagnostics_free(diagnostics);
+  CHECK(scripts == 1);
+
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.scripts = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  auto drain = [&] {
+    x3d_buffer log{};
+    REQUIRE(x3d_session_script_log(session, &log) == X3D_OK);
+    std::string text(log.data ? log.data : "", log.size);
+    x3d_buffer_free(&log);
+    return text;
+  };
+  const std::string first = drain();
+  CHECK(first.find("Talker: hello\n") != std::string::npos);
+  CHECK(first.find("Broken: ") != std::string::npos);
+  CHECK(drain().empty());
+  const x3d_node *talker = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Talker", &talker) == X3D_OK);
+  const double at = 0.5;
+  const x3d_value time{X3D_SFTIME, 1, &at};
+  REQUIRE(x3d_session_post_event(session, talker, "ping", &time) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.5) == X3D_OK);
+  const std::string second = drain();
+  CHECK(second.find("Talker: ping\n") != std::string::npos);
+  CHECK(second.find("missing") != std::string::npos);
+  CHECK(second.find("hello") == std::string::npos);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 namespace {
 struct WorldRequests {
   std::vector<std::string> loads;

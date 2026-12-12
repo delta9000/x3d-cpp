@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint description="Front" position="0 1 12"/>
+    <Transform DEF="Left" translation="-3 0 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.9 0.3 0.2"/></Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+    <Transform DEF="Middle">
+      <Shape>
+        <Appearance><Material diffuseColor="0.2 0.7 0.3"/></Appearance>
+        <Sphere/>
+      </Shape>
+    </Transform>
+    <Transform DEF="Right" translation="3 0 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.2 0.4 0.9"/></Appearance>
+        <Cylinder/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

@@ -193,6 +193,20 @@ export class X3DBrowser extends EventTarget {
     const p = this.M._x3d_script_engine(); return p ? this.M.UTF8ToString(p) : null;
   }
 
+  /** What the world's Scripts printed (Browser.print) or raised since the previous call,
+   *  one "NAME: line" per line, NAME being the Script's DEF; '' when nothing. */
+  scriptLog() {
+    if (!this.session) return '';
+    const b = this.b;
+    return b.scoped(a => {
+      const buf = a.struct('x3d_buffer');
+      this._check(b.fn.x3d_session_script_log(this.session, buf));
+      const r = b.read('x3d_buffer', buf);
+      try { return r.size ? new TextDecoder().decode(this.M.HEAPU8.subarray(r.data, r.data + r.size)) : ''; }
+      finally { b.fn.x3d_buffer_free(buf); }
+    });
+  }
+
   _onResource(urlPtr, kind, dataOut, sizeOut) {
     const url = this.M.UTF8ToString(urlPtr);
     let r = this._resources.get(url);

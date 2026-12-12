@@ -43,16 +43,6 @@ void notifyBrowserRequest(x3d_session &session, const runtime::BrowserRequest &r
   session.browserHandler(session.browserUser, &view);
 }
 
-std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
-#if defined(X3D_C_SCRIPT_QUICKJS)
-  return std::make_shared<runtime::QuickJsBackend>();
-#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
-  return std::make_shared<runtime::EcmaScriptBackend>();
-#else
-  return nullptr;
-#endif
-}
-
 #if defined(X3D_C_SCRIPT_HOST)
 // x3d_script_host as the byte link of one external Script host. The session
 // counts as inside a hook while a callback runs, so it cannot call back in.
@@ -128,6 +118,16 @@ private:
 
 namespace x3d::c_api {
 
+std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
+#if defined(X3D_C_SCRIPT_QUICKJS)
+  return std::make_shared<runtime::QuickJsBackend>();
+#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
+  return std::make_shared<runtime::EcmaScriptBackend>();
+#else
+  return nullptr;
+#endif
+}
+
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts) {
   if (hasOption(opts, offsetof(x3d_session_options, world_url), sizeof(const char *)) && opts->world_url)
     options.scripts.worldUrl = opts->world_url;
@@ -189,6 +189,36 @@ const char *x3d_script_engine(void) {
 #else
   return nullptr;
 #endif
+}
+
+x3d_status x3d_session_script_log(x3d_session *pointer, x3d_buffer *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = {};
+    auto &session = checkedSession(pointer);
+    std::string text;
+    if (const auto &scripts = session.runtime->scripts())
+      scripts->forEachScript([&](const x3d::nodes::Script &script, const runtime::SaiContext &sai) {
+        const std::string &log = sai.log();
+        auto &read = session.scriptLogRead[&script];
+        if (read > log.size()) read = 0;   // another Script now lives at this address
+        std::string_view rest(log);
+        rest.remove_prefix(read);
+        read = log.size();
+        const std::string name = script.getDEF().empty() ? std::string("Script") : script.getDEF();
+        while (!rest.empty()) {
+          const auto nl = rest.find('\n');
+          text.append(name).append(": ").append(rest.substr(0, nl)).push_back('\n');
+          if (nl == std::string_view::npos) break;
+          rest.remove_prefix(nl + 1);
+        }
+      });
+    if (text.empty()) return;
+    auto *data = static_cast<char *>(std::malloc(text.size() + 1));
+    if (!data) throw std::bad_alloc();
+    std::memcpy(data, text.c_str(), text.size() + 1);
+    result = {data, text.size()};
+  });
 }
 
 x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {

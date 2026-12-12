@@ -1,7 +1,8 @@
 # Publishes the built wiki (docs/wiki, including the generated node reference
-# and errata pages) to GitHub Pages on every push to main, and on dispatch.
-# The repository's Pages source is "GitHub Actions". The strict build gate
-# itself runs in ci.yml's `checks` job.
+# and errata pages) to GitHub Pages on every push to main, and on dispatch,
+# with the browser viewer (`mise run web`) in viewer/, which the Learn X3D
+# lessons embed (`mise run pages-site`). The repository's Pages source is
+# "GitHub Actions". The strict build gate itself runs in ci.yml's `checks` job.
 name: Pages
 
 on:
@@ -20,18 +21,43 @@ concurrency:
 
 jobs:
   build:
-    name: build the wiki
+    name: build the wiki and the browser viewer
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
+    env:
+      EMSDK_VERSION: "7.0.4"   # keep in sync with ci.yml
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
         with:
-          version: "0.10.4"   # keep in sync with mise.toml [tools]
-          enable-cache: true
-      - name: Build (strict)
-        run: uv run --group docs mkdocs build --strict --site-dir _site
+          install_args: uv
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: emsdk and Emscripten cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - name: Install emsdk
+        run: |
+          [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+      - name: ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-pages-${{ github.sha }}
+          restore-keys: ccache-pages-
+      - name: Build (strict wiki, release viewer)
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          ccache --max-size=1G
+          mise run pages-site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: _site

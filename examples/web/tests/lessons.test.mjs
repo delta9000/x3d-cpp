@@ -1,0 +1,86 @@
+// The Learn X3D lessons (docs/wiki/tutorials/learn-x3d/scenes): every starting scene and solution
+// validates without errors; each exercise fails on the starting scene and passes on the solution,
+// with the lesson's test input (pointer moves, waits) applied to both, checked the way the
+// playground checks it (x3d-lesson.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { page } from './harness.mjs';
+
+const lessons = resolve(fileURLToPath(import.meta.url), '../../../../docs/wiki/tutorials/learn-x3d/scenes');
+const { loadRuntime } = await page('x3d.js');
+const { X3DEditDocument } = await page('x3d-edit.js');
+const { LessonChecker, documentFacts } = await page('x3d-lesson.js');
+
+// The runtime fetches Inline, texture and Script urls; serve file: urls from disk.
+const netFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const u = new URL(String(url));
+  if (u.protocol !== 'file:') return netFetch(url, init);
+  try { return new Response(readFileSync(fileURLToPath(u))); } catch { return new Response(null, { status: 404 }); }
+};
+
+const runtime = await loadRuntime({ moduleUrl: pathToFileURL(resolve(process.env.X3D_WEB_SITE || 'build-web/compile/site', 'x3d_viewer.js')).href });
+const browser = runtime.createBrowser();
+const base = pathToFileURL(lessons).href + '/';
+
+async function facts(text) {
+  const doc = await X3DEditDocument.load(browser, text, base);
+  try { return { diagnostics: doc.validate(), facts: documentFacts(doc) }; } finally { doc.free(); }
+}
+
+// Load `text`, apply the exercise's test input while sampling, and say whether it passed.
+async function passes(text, exercise) {
+  const { facts: f } = await facts(text);
+  await browser.loadString(text, base, base + 'lesson.x3d');
+  const checker = new LessonChecker(browser, [exercise]);
+  checker.begin(text, f);
+  let t = 0;
+  const step = () => { t += 0.05; browser.tick(t); checker.sample(); };
+  browser.tick(0);
+  await browser.resourcesSettled();
+  for (let i = 0; i < 4; i++) step();
+  for (const action of exercise.test || []) {
+    if (action.pointer) {
+      const p = action.pointer;
+      browser.setPointer({ x: 0.5, y: 0.5, origin: p.origin, direction: p.direction, button: !!p.button });
+      step();
+    }
+    for (let w = action.wait || 0; w > 0; w -= 0.05) step();
+  }
+  for (let i = 0; i < 4; i++) step();
+  return checker.passed[0];
+}
+
+for (const name of readdirSync(lessons).filter(n => n.endsWith('.json')).sort()) {
+  const lesson = JSON.parse(readFileSync(resolve(lessons, name), 'utf8'));
+  const start = readFileSync(resolve(lessons, lesson.scene), 'utf8');
+  const solution = readFileSync(resolve(lessons, lesson.solution), 'utf8');
+
+  test(`${name}: the starting scene and the solution validate`, async () => {
+    for (const [which, text] of [['start', start], ['solution', solution]]) {
+      const { diagnostics } = await facts(text);
+      assert.deepEqual(diagnostics, [], `${which}: ${JSON.stringify(diagnostics)}`);
+    }
+    assert.ok(lesson.exercises.length >= 3, 'a lesson has at least three exercises');
+  });
+
+  lesson.exercises.forEach((exercise, i) => {
+    test(`${name} exercise ${i + 1}: open on the starting scene, done on the solution`, async () => {
+      assert.equal(await passes(start, exercise), false, 'passes before any change');
+      assert.equal(await passes(solution, exercise), true, 'fails on the solution');
+    });
+  });
+}
+
+test('every lesson scene is used by a lesson', () => {
+  const used = new Set(['parts/tree.x3d', 'checker.png']);
+  for (const name of readdirSync(lessons).filter(n => n.endsWith('.json'))) {
+    const lesson = JSON.parse(readFileSync(resolve(lessons, name), 'utf8'));
+    used.add(name); used.add(lesson.scene); used.add(lesson.solution);
+  }
+  const files = readdirSync(lessons, { recursive: true }).map(String).filter(n => /\.\w+$/.test(n));
+  assert.deepEqual(files.filter(n => !used.has(n.replace(/\\/g, '/'))), []);
+});
