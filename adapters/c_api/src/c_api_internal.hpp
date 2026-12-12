@@ -1,0 +1,285 @@
+#ifndef X3D_C_API_INTERNAL_HPP
+#define X3D_C_API_INTERNAL_HPP
+
+#include "field_value.hpp"
+
+#include "FieldValue.hpp"
+#include "x3d/sdk.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <new>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace x3d::runtime { class SoundSystem; }
+
+namespace sdk = x3d::sdk;
+namespace runtime = x3d::runtime;
+
+struct x3d_doc_node;
+
+struct x3d_doc {
+  sdk::X3DDocument document;
+  std::string baseDir;
+  x3d::codec::ProtoDeclarationResolver pendingProtoResolver{};
+  runtime::InlineResolver deferredInlineResolver{};
+  // Edit state, made on the first edit call: the builder then owns the
+  // document. One handle per node, kept until the document is freed.
+  std::unique_ptr<sdk::SceneBuilder> editor{};
+  std::unordered_map<const sdk::X3DNode *, std::unique_ptr<x3d_doc_node>> handles{};
+  std::array<std::string, 4> scratch{}; // strings handed out by the last call
+  // PROTO instances out of the scene whose body peers and ROUTEs were dropped.
+  std::unordered_set<const sdk::X3DNode *> retired{};
+
+  sdk::X3DDocument &doc() { return editor ? editor->document() : document; }
+  const sdk::X3DDocument &doc() const { return editor ? editor->document() : document; }
+  sdk::X3DDocument take() { return editor ? editor->take() : std::move(document); }
+};
+
+struct x3d_doc_node {
+  x3d_doc *doc;
+  std::shared_ptr<sdk::X3DNode> node;
+};
+
+struct x3d_cancel {
+  std::atomic<bool> requested{false};
+};
+
+struct x3d_node {
+  const x3d_session *session;
+  std::string def;
+  sdk::NodeId id; // the node named when the handle was issued
+};
+
+struct x3d_session {
+  struct PendingEvent {
+    const x3d_node *node;
+    std::string field;
+    runtime::FieldValue value;
+    bool viewpointSelection = false;
+  };
+
+  const std::thread::id thread = std::this_thread::get_id();
+  bool busy = false;
+  bool failed = false;
+  bool inHook = false; // inside a shader, glyph or script-host callback
+  const x3d_cancel *cancel = nullptr;
+  bool needsSnapshot = false; // a snapshot or delta was cancelled
+  std::optional<double> lastTick;
+  // Handle caches and the views below are filled by read-only calls.
+  mutable std::unordered_map<std::string, std::vector<std::unique_ptr<x3d_node>>> nodes;
+  std::vector<PendingEvent> pending;
+  // Destinations of events a cancelled tick handed to the native queue: kept
+  // alive until the next tick delivers them.
+  std::vector<std::shared_ptr<sdk::X3DNode>> heldTargets;
+  // Runtime listener ids this API issued; only these may be removed through it.
+  std::unordered_set<x3d_listener_id> listeners;
+  std::unordered_set<uint32_t> liveItems;
+  // Handles for nodes without a DEF name (viewpoints), one per identity. They
+  // stay allocated until destroy so a host's stale pointer is never dangling.
+  mutable std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
+  mutable std::vector<x3d_pick_step> pickSteps;
+  mutable std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
+  // Views handed out by x3d_session_rendered_texture.
+  mutable runtime::extract::RenderedTextureDesc renderedTexture;
+  mutable std::vector<x3d_string> renderedTextureUrls;
+  x3d_anchor_handler anchorHandler = nullptr;
+  void *anchorUser = nullptr;
+  const sdk::AnchorActivation *anchorCandidate = nullptr;
+  x3d_browser_handler browserHandler = nullptr;
+  void *browserUser = nullptr;
+  // How a replaceWorld document loads its Inline and EXTERNPROTO urls: the
+  // session's resource handler, else the local file system.
+  runtime::extract::AssetResolver worldAssets;
+  std::shared_ptr<runtime::SoundSystem> sound;
+  // Destroy the native observer before its captured session state.
+  std::unique_ptr<sdk::RuntimeSession> runtime;
+};
+
+namespace x3d::c_api {
+// An owned texture descriptor with stable views for x3d_texture_data.
+struct TextureCopy {
+  x3d_texture_slot slot = X3D_TEXTURE_BASE_COLOR;
+  x3d_texture_source source = X3D_TEXTURE_URL;
+  std::vector<std::string> urls;
+  std::vector<x3d_string> urlViews;
+  std::string baseUrl;
+  uint32_t texcoordSet = 0;
+  bool repeatS = true, repeatT = true;
+  std::vector<uint8_t> rgba;
+  uint32_t width = 0, height = 0, depth = 0;
+  uint32_t components = 0;
+  uint64_t target = 0;
+  std::string multiMode;
+  std::string multiSource, multiFunction;
+  std::array<float, 3> multiColor{1, 1, 1};
+  float multiAlpha = 1;
+  std::vector<TextureCopy> stages;
+  runtime::extract::ExtendedSamplerParams sampler;
+  bool hasTexCoordGen = false;
+  x3d_tex_coord_gen_mode texCoordGenMode = X3D_TEXGEN_SPHERE;
+  std::vector<float> texCoordGenParameter;
+  std::array<float, 9> generatedTransform{1, 0, 0, 0, 1, 0, 0, 0, 1};
+  std::array<float, 16> texture3DMatrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  uint64_t refreshGeneration = 0;
+};
+} // namespace x3d::c_api
+
+struct x3d_shader {
+  struct Field {
+    x3d_field_value value;
+    std::vector<x3d::c_api::TextureCopy> textures;
+  };
+  runtime::extract::ShaderProgramDesc desc;
+  std::vector<Field> fields;
+};
+
+namespace x3d::c_api {
+
+extern thread_local char lastError[1024];
+x3d_status fail(x3d_status status, const char *message) noexcept;
+
+// A failure whose message is not a literal.
+struct OwnedError {
+  x3d_status status;
+  std::string message;
+};
+
+template <class F>
+x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept {
+  try {
+    fn();
+    lastError[0] = '\0';
+    return X3D_OK;
+  } catch (const Error &e) {
+    return fail(e.status, e.message);
+  } catch (const OwnedError &e) {
+    return fail(e.status, e.message.c_str());
+  } catch (const x3d::OperationCancelled &e) {
+    return fail(X3D_ERR_CANCELLED, e.what());
+  } catch (const x3d::ParseResourceLimitError &e) {
+    return fail(X3D_ERR_LIMIT, e.what());
+  } catch (const std::bad_alloc &e) {
+    return fail(X3D_ERR_MEMORY, e.what());
+  } catch (const std::length_error &e) {
+    return fail(X3D_ERR_LIMIT, e.what());
+  } catch (const std::runtime_error &e) {
+    return fail(runtimeError, e.what());
+  } catch (const std::exception &e) {
+    return fail(X3D_ERR_INTERNAL, e.what());
+  } catch (...) {
+    return fail(X3D_ERR_INTERNAL, "unexpected exception");
+  }
+}
+
+template <class T> T &required(T *pointer) {
+  require(pointer, X3D_ERR_ARGUMENT, "required pointer is null");
+  return *pointer;
+}
+
+template <class T> T &output(T *pointer) {
+  auto &value = required(pointer);
+  value = {};
+  return value;
+}
+
+inline x3d_string viewOf(std::string_view text) { return {text.data(), text.size()}; }
+
+inline void checkThread(const x3d_session &session) {
+  require(session.thread == std::this_thread::get_id(), X3D_ERR_THREAD,
+          "session belongs to another thread");
+}
+
+template <class Session> Session &checkedSession(Session *pointer) {
+  auto &session = required(pointer);
+  checkThread(session);
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
+  require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
+  return session;
+}
+
+inline void requireIdle(const x3d_session &session) {
+  require(!session.busy, X3D_ERR_BUSY, "session is already advancing or extracting");
+}
+
+// A failed SDK advance/extraction can leave partial native state.
+class SessionOperation {
+public:
+  explicit SessionOperation(x3d_session &session) : session_(session) {
+    requireIdle(session_);
+    session_.busy = true;
+  }
+
+  ~SessionOperation() {
+    session_.failed = !completed_;
+    session_.busy = false;
+  }
+
+  void complete() { completed_ = true; }
+
+private:
+  x3d_session &session_;
+  bool completed_ = false;
+};
+
+// A field of a caller's options struct, or nullopt past its struct_size.
+template <class Options, class T>
+std::optional<T> optionField(const Options *opts, std::size_t offset, const T &value) {
+  if (!opts || opts->struct_size < offset + sizeof(T)) return std::nullopt;
+  return value;
+}
+
+inline bool hasOption(const x3d_session_options *opts, std::size_t offset, std::size_t size) {
+  return opts && opts->struct_size >= offset + size;
+}
+
+runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user,
+                                                 size_t limit = SIZE_MAX);
+
+#if defined(X3D_HAVE_PHYSICS)
+void configurePhysics(sdk::SessionOptions &options, const x3d_session_options *opts);
+#endif
+void enableAudio(x3d_session &session, sdk::SessionOptions &options,
+                 runtime::extract::AssetResolver &&resolveAsset);
+void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts);
+
+std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle);
+std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_node *pointer);
+const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node);
+const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node);
+x3d_access accessOf(x3d::core::AccessType access);
+
+const sdk::RenderItem &checkedItem(const x3d_session &session, uint32_t id);
+TextureCopy copyTexture(const runtime::extract::TextureRef &ref);
+x3d_texture_data textureView(const TextureCopy &t);
+std::unique_ptr<x3d_shader> copyShader(const runtime::extract::ShaderProgramDesc &desc);
+x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &stage);
+
+inline void copy3(float out[3], const x3d::core::SFColor &c) { out[0] = c.r; out[1] = c.g; out[2] = c.b; }
+inline void copy3(float out[3], const x3d::core::SFVec3f &v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
+
+inline void copyViewport(float out[4], const runtime::extract::ViewportFractions &v) {
+  out[0] = v.left;
+  out[1] = v.right;
+  out[2] = v.bottom;
+  out[3] = v.top;
+}
+
+inline void copyMatrix(float out[16], const runtime::Mat4 &m) { std::copy(m.m.begin(), m.m.end(), out); }
+
+} // namespace x3d::c_api
+
+#endif

@@ -1,0 +1,324 @@
+#include "c_api_internal.hpp"
+
+#include "AssetDocumentResolvers.hpp"
+#include "ImportInlineResolver.hpp"
+#include "ViewDependentSystem.hpp"
+#include "io/file/FileResolver.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <iterator>
+#include <span>
+
+using namespace x3d::c_api;
+
+namespace x3d::c_api {
+
+thread_local char lastError[1024]{};
+
+x3d_status fail(x3d_status status, const char *message) noexcept {
+  std::snprintf(lastError, sizeof lastError, "%s", message);
+  return status;
+}
+
+} // namespace x3d::c_api
+
+namespace {
+
+template<class Callback>
+auto withAnchorActivation(x3d_session &session, const sdk::AnchorActivation &activation,
+                          Callback callback) {
+  std::vector<x3d_string> urls, parameters;
+  for (const auto &url : activation.url) urls.push_back({url.data(), url.size()});
+  for (const auto &p : activation.parameter) parameters.push_back({p.data(), p.size()});
+  const x3d_node *anchor = nullptr;
+  if (activation.anchor && !activation.anchor->getDEF().empty())
+    if (auto node = session.runtime->scene().resolve(activation.anchor->getDEF());
+        node.get() == activation.anchor)
+      anchor = handleFor(session, node);
+  const x3d_anchor_activation view{anchor, urls.data(), urls.size(), parameters.data(),
+                                   parameters.size(), activation.baseUrl.c_str(),
+                                   activation.description.c_str()};
+  struct RestoreCandidate {
+    x3d_session &session;
+    const sdk::AnchorActivation *previous;
+    ~RestoreCandidate() { session.anchorCandidate = previous; }
+  } restore{session, std::exchange(session.anchorCandidate,
+                                  activation.checkWorld ? &activation : nullptr)};
+  return callback(&view);
+}
+
+// The host's x3d_glyph_handler as the SDK's FontMetrics. A non-finite or
+// out-of-range answer counts as a missing glyph.
+runtime::extract::FontMetrics glyphMetricsFor(x3d_glyph_handler handler, void *user,
+                                              x3d_session *state) {
+  return [handler, user, state](const runtime::extract::FontKey &key) {
+    using runtime::extract::GlyphResult;
+    const runtime::extract::GlyphMetrics defaults;
+    x3d_glyph_metrics m{};
+    m.advance_em = defaults.advanceEm;
+    m.has_glyph_box = defaults.hasGlyphBox;
+    m.bearing_x = defaults.bearingX;
+    m.size_x = defaults.sizeX;
+    m.size_y = defaults.sizeY;
+    m.top = defaults.top;
+    m.ascent = defaults.ascent;
+    m.descent = defaults.descent;
+    const x3d_glyph_request request{key.family.c_str(), key.style.c_str(), key.codepoint,
+                                    key.language.c_str()};
+    const bool outer = std::exchange(state->inHook, true);
+    const x3d_glyph_status status = handler(user, &request, &m);
+    state->inHook = outer;
+    switch (status) {
+    case X3D_GLYPH_READY: break;
+    case X3D_GLYPH_PENDING: return GlyphResult::makePending();
+    default: return GlyphResult::makeFailed();
+    }
+    const float values[] = {m.advance_em, m.bearing_x, m.size_x, m.size_y, m.top,
+                            m.ascent,     m.descent,   m.u0,     m.v0,     m.u1, m.v1};
+    if (!std::all_of(std::begin(values), std::end(values), [](float v) { return std::isfinite(v); }) ||
+        m.ascent < 0 || m.descent > 0 || m.size_x < 0 || m.size_y < 0)
+      return GlyphResult::makeFailed();
+    runtime::extract::GlyphMetrics out;
+    out.advanceEm = m.advance_em;
+    out.hasGlyphBox = m.has_glyph_box != 0;
+    out.bearingX = m.bearing_x;
+    out.sizeX = m.size_x;
+    out.sizeY = m.size_y;
+    out.top = m.top;
+    out.ascent = m.ascent;
+    out.descent = m.descent;
+    out.hasAtlasUv = m.has_atlas_uv != 0;
+    out.u0 = m.u0;
+    out.v0 = m.v0;
+    out.u1 = m.u1;
+    out.v1 = m.v1;
+    out.atlas = m.atlas;
+    return GlyphResult::makeReady(out);
+  };
+}
+
+} // namespace
+
+extern "C" {
+
+uint32_t x3d_abi_version(void) { return X3D_C_API_VERSION; }
+
+const char *x3d_last_error(void) { return lastError; }
+
+x3d_status x3d_cancel_create(x3d_cancel **out) {
+  return boundary([&] { output(out) = new x3d_cancel; });
+}
+
+void x3d_cancel_request(x3d_cancel *cancel) {
+  if (cancel) cancel->requested.store(true, std::memory_order_relaxed);
+}
+
+void x3d_cancel_reset(x3d_cancel *cancel) {
+  if (cancel) cancel->requested.store(false, std::memory_order_relaxed);
+}
+
+void x3d_cancel_free(x3d_cancel *cancel) { delete cancel; }
+
+x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out) {
+  return x3d_session_create_with_options(doc, nullptr, out);
+}
+
+x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_options *opts,
+                                           x3d_session **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &source = required(doc);
+    required(source);
+    // Callers built against an older header pass a shorter struct.
+    constexpr std::size_t minimumSize =
+        offsetof(x3d_session_options, anchor_user) + sizeof(void *);
+    if (opts)
+      require(opts->struct_size >= minimumSize, X3D_ERR_ARGUMENT,
+              "x3d_session_options.struct_size is too small");
+    std::unique_ptr<x3d_doc> consumed(std::exchange(source, nullptr));
+    auto session = std::make_unique<x3d_session>();
+    sdk::SessionOptions options;
+#if defined(X3D_HAVE_PHYSICS)
+    configurePhysics(options, opts);
+#endif
+    options.baseUrl = std::move(consumed->baseDir);
+    options.protoResolver = std::move(consumed->pendingProtoResolver);
+    const bool deferInlineExterns = bool(consumed->deferredInlineResolver);
+    options.inlineResolver = deferInlineExterns ? std::move(consumed->deferredInlineResolver)
+        : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
+    if (opts) {
+      options.interactive = opts->interactive != 0;
+      session->anchorHandler = opts->anchor_handler;
+      session->anchorUser = opts->anchor_user;
+      if (opts->anchor_handler)
+        options.anchorActivationHandler = [state = session.get()](const sdk::AnchorActivation &a) {
+          withAnchorActivation(*state, a, [&](const auto *view) {
+            state->anchorHandler(state->anchorUser, view);
+          });
+        };
+    }
+    if (hasOption(opts, offsetof(x3d_session_options, anchor_candidate_user), sizeof(void *)) &&
+        opts->anchor_candidate_handler)
+      options.anchorCandidateHandler =
+          [state = session.get(), handler = opts->anchor_candidate_handler,
+           user = opts->anchor_candidate_user](const sdk::AnchorActivation &activation,
+                                               const auto &request) {
+            const auto status = withAnchorActivation(*state, activation, [&](const auto *view) {
+              return handler(user, view, request.candidate);
+            });
+            switch (status) {
+            case X3D_RESOURCE_READY: return sdk::AssetStatus::Ready;
+            case X3D_RESOURCE_PENDING: return sdk::AssetStatus::Pending;
+            default: return sdk::AssetStatus::Failed;
+            }
+          };
+    if (hasOption(opts, offsetof(x3d_session_options, cancel), sizeof(const x3d_cancel *)) && opts->cancel) {
+      session->cancel = opts->cancel;
+      options.budget.cancel = &opts->cancel->requested;
+    }
+    if (hasOption(opts, offsetof(x3d_session_options, emit_collision_proxies), sizeof(uint8_t)))
+      options.meshOptions.emitCollisionProxies = opts->emit_collision_proxies != 0;
+    if (hasOption(opts, offsetof(x3d_session_options, resource_user), sizeof(void *)) &&
+        opts->resource_handler) {
+      options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
+      const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
+                                          : x3d::codec::InlineExternProtos::Wait;
+      options.inlineResolver = runtime::importer::assetResolversWithGltf(
+          options.assetResolver, sdk::Encoding::Unknown, {}, mode).inlineScene;
+      // The handler gets urls resolved against the requesting document's base.
+      options.assetResolverWithBase = [resolver = options.assetResolver](
+                                          const std::string &url, runtime::extract::AssetKind kind,
+                                          const std::string &base) {
+        return resolver(x3d::codec::asset_document_detail::resolveUrl(url, base), kind);
+      };
+    }
+    // Shader and audio URLs use a session resolver anchored at the document's directory.
+    runtime::extract::AssetResolver resolveAsset;
+    if (options.assetResolverWithBase)
+      resolveAsset = [resolver = options.assetResolverWithBase, base = options.baseUrl](
+                         const std::string &url, runtime::extract::AssetKind kind) {
+        return resolver(url, kind, base);
+      };
+    else
+      resolveAsset = runtime::io::file::makeFileResolver(options.baseUrl);
+    options.meshOptions.shaders.resolver = resolveAsset;
+    if (hasOption(opts, offsetof(x3d_session_options, enable_audio), sizeof(uint64_t)) && opts->enable_audio) {
+      enableAudio(*session, options, std::move(resolveAsset));
+    }
+    if (hasOption(opts, offsetof(x3d_session_options, shader_user), sizeof(void *)) &&
+        opts->shader_validator)
+      options.meshOptions.shaders.validator =
+          [validator = opts->shader_validator, user = opts->shader_user,
+           state = session.get()](const runtime::extract::ShaderProgramDesc &program) {
+            const auto shader = copyShader(program);
+            const char *error = nullptr;
+            const bool outer = std::exchange(state->inHook, true);
+            const bool valid = validator(user, shader.get(), &error) != 0;
+            state->inHook = outer;
+            return runtime::extract::ShaderValidation{
+                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+          };
+    if (hasOption(opts, offsetof(x3d_session_options, glyph_user), sizeof(void *)) && opts->glyph_handler)
+      options.meshOptions.fontMetrics = glyphMetricsFor(opts->glyph_handler, opts->glyph_user, session.get());
+    if (hasOption(opts, offsetof(x3d_session_options, shader_stage_user), sizeof(void *)) &&
+        opts->shader_stage_compiler) {
+      options.meshOptions.shaders.compiler =
+          [compiler = opts->shader_stage_compiler, user = opts->shader_stage_user,
+           state = session.get()](const runtime::extract::ShaderStageDesc &stage) {
+            const auto view = shaderStageView(stage);
+            const char *error = nullptr;
+            const bool outer = std::exchange(state->inHook, true);
+            const bool valid = compiler(user, &view, &error) != 0;
+            state->inHook = outer;
+            return runtime::extract::ShaderValidation{
+                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+          };
+    }
+    configureScripts(*session, options, opts);
+    session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));
+    result = session.release();
+  });
+}
+
+x3d_status x3d_session_invalidate_glyphs(x3d_session *pointer, uint64_t atlas) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    session.runtime->extractor().invalidateGlyphs(atlas);
+  });
+}
+
+x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_doc *world) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    require(session.anchorCandidate, X3D_ERR_ARGUMENT,
+            "Anchor world checks require an active candidate callback");
+    require(session.anchorCandidate->checkWorld(required(world).doc().scene),
+            X3D_ERR_UNSUPPORTED, "Anchor world exceeds its source document's component capabilities");
+  });
+}
+
+x3d_status x3d_session_set_view_volumes(x3d_session *pointer, const float *matrices16,
+                                        uint32_t count) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    require(count <= runtime::ViewDependentSystem::kMaxViewVolumes, X3D_ERR_ARGUMENT,
+            "view volume count must be at most 16");
+    require(count == 0 || matrices16, X3D_ERR_ARGUMENT, "view volume matrices are required");
+    std::array<sdk::Mat4, runtime::ViewDependentSystem::kMaxViewVolumes> matrices;
+    for (uint32_t i = 0; i < count; ++i)
+      std::copy_n(matrices16 + i * matrices[i].m.size(), matrices[i].m.size(), matrices[i].m.begin());
+    require(session.runtime->context().setViewVolumes(std::span{matrices}.first(count)),
+            X3D_ERR_UNSUPPORTED, "the session has no view-dependent system");
+  });
+}
+
+x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    require(std::isfinite(now_seconds) && (!session.lastTick || now_seconds >= *session.lastTick),
+            X3D_ERR_ARGUMENT, "tick time must be finite and nondecreasing");
+    if (session.cancel && session.cancel->requested.load(std::memory_order_relaxed))
+      throw x3d::OperationCancelled("x3d_session_tick: cancelled");
+    // The native queue addresses raw nodes. Keep the resolved destinations
+    // alive through the drain, including if one is detached during this tick.
+    std::vector<std::shared_ptr<sdk::X3DNode>> keepAlive;
+    keepAlive.reserve(session.pending.size());
+    SessionOperation operation(session);
+    auto pending = std::exchange(session.pending, {});
+    for (auto &entry : pending) {
+      if (auto node = resolve(session, *entry.node)) {
+        auto &ctx = session.runtime->context();
+        if (entry.viewpointSelection) (void)ctx.postViewpointSelection(node.get());
+        else (void)ctx.postEvent(node.get(), entry.field, entry.value);
+        keepAlive.push_back(std::move(node));
+      }
+    }
+    try {
+      session.runtime->tick(now_seconds);
+    } catch (const x3d::OperationCancelled &) {
+      // A cancel requested from another thread after the check above: the
+      // runtime stopped before changing anything, and the events posted above
+      // wait in the native queue for the next tick.
+      std::move(keepAlive.begin(), keepAlive.end(), std::back_inserter(session.heldTargets));
+      operation.complete();
+      throw;
+    }
+    session.heldTargets.clear();
+    session.lastTick = now_seconds;
+    operation.complete();
+  });
+}
+
+x3d_status x3d_session_destroy(x3d_session *session) {
+  return boundary([&] {
+    if (!session) return;
+    checkThread(*session);
+    requireIdle(*session);
+    delete session;
+  });
+}
+
+} // extern "C"
