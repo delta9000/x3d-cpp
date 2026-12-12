@@ -1,0 +1,347 @@
+#include "c_api_test.h"
+
+#include "doctest/doctest.h"
+#include "x3d/x3d_c.h"
+
+#include <cstring>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+TEST_SUITE_BEGIN("c_api_session");
+
+TEST_CASE("C API reads and queues each SF and MF value representation") {
+  CHECK(x3d_c_test_values() == 0);
+}
+TEST_CASE("C API reentrant listeners, routed input and render deltas") {
+  CHECK(x3d_c_test_runtime() == 0);
+}
+
+TEST_CASE("C API rejects foreign and detached node bindings") {
+  CHECK(x3d_c_test_retirement() == 0);
+}
+TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
+  const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"
+                     "<StaticGroup DEF='Fixed'><Transform DEF='Hidden'/></StaticGroup>"
+                     "<Transform DEF='Live'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  CHECK(x3d_session_find_def(session, "Hidden", &node) == X3D_ERR_NOT_FOUND);
+  CHECK(node == nullptr);
+  CHECK(x3d_session_find_def(session, "Fixed", &node) == X3D_OK);
+  CHECK(x3d_session_find_def(session, "Live", &node) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API enforces session thread affinity and isolates last-error strings") {
+  const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Missing", &node) == X3D_ERR_NOT_FOUND);
+  const std::string mainError = x3d_last_error();
+  x3d_status wrongThreadTick = X3D_OK;
+  x3d_status wrongThreadDestroy = X3D_OK;
+  std::string initialError, workerError;
+  std::thread worker([&] {
+    initialError = x3d_last_error();
+    wrongThreadTick = x3d_session_tick(session, 0);
+    wrongThreadDestroy = x3d_session_destroy(session);
+    workerError = x3d_last_error();
+  });
+  worker.join();
+  CHECK(initialError.empty());
+  CHECK(wrongThreadTick == X3D_ERR_THREAD);
+  CHECK(wrongThreadDestroy == X3D_ERR_THREAD);
+  CHECK_FALSE(workerError.empty());
+  CHECK(workerError != mainError);
+  CHECK(mainError == x3d_last_error());
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API contains native exceptions and retires a partially advanced session") {
+  const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Root", &node) == X3D_OK);
+  x3d_listener_id id = 0;
+  x3d_field_listener listener = [](void *, const x3d_node *, const char *, const x3d_value *) {
+    throw std::runtime_error("test callback failure");
+  };
+  REQUIRE(x3d_session_add_field_listener(session, node, "translation", listener, nullptr, &id) ==
+          X3D_OK);
+  const float translation[] = {1, 2, 3};
+  const x3d_value value{X3D_SFVEC3F, 1, translation};
+  REQUIRE(x3d_session_set_field(session, node, "translation", &value) == X3D_OK);
+  CHECK(x3d_session_tick(session, 0) == X3D_ERR_INTERNAL);
+  CHECK(std::strcmp(x3d_last_error(), "test callback failure") == 0);
+  CHECK(x3d_session_tick(session, 1) == X3D_ERR_SESSION_FAILED);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("An unset author field has no stored value and its session remains usable") {
+  const char xml[] = R"(<X3D><Scene><Script DEF="S">
+    <field name="signal" type="SFString" accessType="outputOnly"/>
+    <field name="count" type="SFInt32" accessType="inputOutput" value="17"/>
+    </Script></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "S", &node) == X3D_OK);
+  x3d_field_value *field = nullptr;
+  CHECK(x3d_session_get_field(session, node, "signal", &field) == X3D_ERR_NOT_READABLE);
+  CHECK(field == nullptr);
+  REQUIRE(x3d_session_get_field(session, node, "count", &field) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(field, &view) == X3D_OK);
+  REQUIRE(view.type == X3D_SFINT32);
+  CHECK(*static_cast<const int32_t *>(view.data) == 17);
+  x3d_field_value_free(field);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("An active TimeSensor can reject queued C host input without notifying listeners") {
+  const char xml[] = "<X3D><Scene><TimeSensor DEF='T' loop='true'/></Scene></X3D>trailing";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - sizeof "trailing", X3D_ENCODING_AUTO,
+                              nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *timer = nullptr;
+  REQUIRE(x3d_session_find_def(session, "T", &timer) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  const double future = 5;
+  const x3d_value value{X3D_SFTIME, 1, &future};
+  int calls = 0;
+  x3d_listener_id listener;
+  REQUIRE(x3d_session_add_field_listener(session, timer, "startTime",
+      [](void *user, const x3d_node *, const char *, const x3d_value *) {
+        ++*static_cast<int *>(user);
+      }, &calls, &listener) == X3D_OK);
+  REQUIRE(x3d_session_set_field(session, timer, "startTime", &value) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  CHECK(calls == 0);
+  x3d_field_value *read = nullptr;
+  REQUIRE(x3d_session_get_field(session, timer, "startTime", &read) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
+  REQUIRE(view.type == X3D_SFTIME);
+  CHECK(*static_cast<const double *>(view.data) == 0);
+  x3d_field_value_free(read);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API describes node types and fields") {
+  const char xml[] =
+      "<X3D><Scene><Transform DEF='T'/><Viewpoint DEF='V'/>"
+      "<Script DEF='S'><field name='level' type='SFInt32' accessType='inputOutput' value='3'/>"
+      "</Script></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *t = nullptr, *v = nullptr, *script = nullptr;
+  REQUIRE(x3d_session_find_def(session, "T", &t) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "V", &v) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "S", &script) == X3D_OK);
+  x3d_string type{};
+  REQUIRE(x3d_session_node_type(session, t, &type) == X3D_OK);
+  CHECK(std::string(type.data, type.size) == "Transform");
+  x3d_field_desc desc{};
+  REQUIRE(x3d_session_find_field(session, t, "translation", &desc) == X3D_OK);
+  CHECK(std::string(desc.name) == "translation");
+  CHECK(desc.type == X3D_SFVEC3F);
+  CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+  REQUIRE(x3d_session_find_field(session, t, "children", &desc) == X3D_OK);
+  CHECK(desc.type == X3D_MFNODE);
+  REQUIRE(x3d_session_find_field(session, v, "set_bind", &desc) == X3D_OK);
+  CHECK(desc.type == X3D_SFBOOL);
+  CHECK(desc.access == X3D_ACCESS_INPUT_ONLY);
+  CHECK(x3d_session_find_field(session, t, "nope", &desc) == X3D_ERR_NOT_FOUND);
+  size_t count = 0;
+  REQUIRE(x3d_session_field_count(session, script, &count) == X3D_OK);
+  REQUIRE(x3d_session_field_desc(session, script, count - 1, &desc) == X3D_OK);
+  CHECK(std::string(desc.name) == "level");
+  CHECK(desc.type == X3D_SFINT32);
+  CHECK(x3d_session_field_desc(session, script, count, &desc) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API keeps valid font extents when queued inputs are outside their ranges") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Text DEF='Label' maxExtent='3'><FontStyle DEF='Font' size='2'/></Text></Shape>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *font = nullptr, *label = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Font", &font) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Label", &label) == X3D_OK);
+  const float negative = -1, zero = 0;
+  const x3d_value invalid = {X3D_SFFLOAT, 1, &negative};
+  const x3d_value valid = {X3D_SFFLOAT, 1, &zero};
+  REQUIRE(x3d_session_set_field(session, font, "size", &invalid) == X3D_OK);
+  REQUIRE(x3d_session_post_event(session, label, "maxExtent", &invalid) == X3D_OK);
+  REQUIRE(x3d_session_set_field(session, font, "spacing", &valid) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  const auto checkField = [&](const x3d_node *node, const char *name, float expected) {
+    x3d_field_value *stored = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, name, &stored) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(stored, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFFLOAT);
+    REQUIRE(view.count == 1);
+    CHECK(*static_cast<const float *>(view.data) == expected);
+    x3d_field_value_free(stored);
+  };
+  checkField(font, "size", 2);
+  checkField(font, "spacing", 0);
+  checkField(label, "maxExtent", 3);
+  REQUIRE(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-map faces") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint description='A'/>
+    <Viewpoint DEF='B' description='B' position='0 0 5'/>
+    <TextureBackground>
+      <ComposedCubeMapTexture containerField='frontTexture'>
+        <ImageTexture containerField='frontTexture' url='"f.png"'/>
+        <ImageTexture containerField='backTexture' url='"b.png"'/>
+      </ComposedCubeMapTexture>
+    </TextureBackground>
+    <Shape><Appearance DEF='App'/><Text DEF='Text'><FontStyle DEF='Font'/></Text></Shape>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  // The bound viewpoint's index needs no earlier viewpoint enumeration.
+  x3d_navigation_data nav{};
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.bound_viewpoint == 0);
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.bound_viewpoint == 1);
+
+  // SFEnum and MFEnum writes; unknown tokens and type mismatches are rejected.
+  const x3d_node *app = nullptr, *font = nullptr;
+  REQUIRE(x3d_session_find_def(session, "App", &app) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Font", &font) == X3D_OK);
+  const x3d_string blend = {"BLEND", 5}, bogus = {"BOGUS", 5};
+  const x3d_string justify[] = {{"MIDDLE", 6}, {"BEGIN", 5}};
+  const x3d_value sfEnum = {X3D_SFENUM, 1, &blend};
+  const x3d_value unknown = {X3D_SFENUM, 1, &bogus};
+  const x3d_value asString = {X3D_SFSTRING, 1, &blend};
+  const x3d_value twoTokens = {X3D_SFENUM, 2, justify};
+  const x3d_value mfEnum = {X3D_MFENUM, 2, justify};
+  CHECK(x3d_session_set_field(session, app, "alphaMode", &unknown) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_field(session, app, "alphaMode", &asString) == X3D_ERR_TYPE);
+  CHECK(x3d_session_set_field(session, app, "alphaMode", &twoTokens) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_set_field(session, app, "alphaMode", &sfEnum) == X3D_OK);
+  REQUIRE(x3d_session_post_event(session, font, "justify", &mfEnum) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  x3d_field_value *stored = nullptr;
+  x3d_value view{};
+  REQUIRE(x3d_session_get_field(session, app, "alphaMode", &stored) == X3D_OK);
+  REQUIRE(x3d_field_value_view(stored, &view) == X3D_OK);
+  REQUIRE(view.count == 1);
+  const auto *token = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(token->data, token->size) == "BLEND");
+  x3d_field_value_free(stored);
+  REQUIRE(x3d_session_get_field(session, font, "justify", &stored) == X3D_OK);
+  REQUIRE(x3d_field_value_view(stored, &view) == X3D_OK);
+  REQUIRE(view.count == 2);
+  token = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(token[0].data, token[0].size) == "MIDDLE");
+  CHECK(std::string(token[1].data, token[1].size) == "BEGIN");
+  x3d_field_value_free(stored);
+
+  // A TextureBackground face authored as a ComposedCubeMapTexture.
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  x3d_environment *env = nullptr;
+  REQUIRE(x3d_session_environment(session, &env) == X3D_OK);
+  x3d_texture_data face{};
+  REQUIRE(x3d_environment_face(env, 0, &face) == X3D_OK);
+  CHECK(face.source == X3D_TEXTURE_CUBE);
+  CHECK(face.stage_count == 6);
+  CHECK(x3d_environment_face(env, 1, &face) == X3D_ERR_NOT_FOUND);
+  x3d_environment_free(env);
+  REQUIRE(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API reaches an IS-connected PROTO interface field") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Ball'><ProtoInterface>
+    <field accessType='inputOutput' type='SFColor' name='col' value='1 0 0'/>
+    <field accessType='inputOutput' type='SFFloat' name='extra' value='5'/></ProtoInterface>
+    <ProtoBody><Transform><Shape><Appearance><Material DEF='M'><IS><connect nodeField='diffuseColor' protoField='col'/></IS></Material></Appearance><Sphere/></Shape></Transform></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='P' name='Ball'><fieldValue name='col' value='0 1 0'/></ProtoInstance></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *p = nullptr;
+  REQUIRE(x3d_session_find_def(session, "P", &p) == X3D_OK);
+  x3d_field_desc desc{};
+  REQUIRE(x3d_session_find_field(session, p, "col", &desc) == X3D_OK);
+  CHECK(std::string(desc.name) == "col");
+  CHECK(desc.type == X3D_SFCOLOR);
+  CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+  REQUIRE(x3d_session_find_field(session, p, "extra", &desc) == X3D_OK);
+  CHECK(desc.type == X3D_SFFLOAT);
+
+  struct Heard { int calls = 0; std::string field; float green = -1; } heard;
+  x3d_listener_id id = 0;
+  REQUIRE(x3d_session_add_field_listener(
+              session, p, "col",
+              [](void *user, const x3d_node *, const char *field, const x3d_value *value) {
+                auto &h = *static_cast<Heard *>(user);
+                ++h.calls;
+                h.field = field;
+                h.green = static_cast<const float *>(value->data)[1];
+              },
+              &heard, &id) == X3D_OK);
+
+  x3d_field_value *read = nullptr;
+  REQUIRE(x3d_session_get_field(session, p, "col", &read) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[1] == 1.0f);
+  x3d_field_value_free(read);
+
+  float blue[3] = {0, 0.5f, 1};
+  const x3d_value value{X3D_SFCOLOR, 1, blue};
+  CHECK(x3d_session_set_field(session, p, "col", &value) == X3D_OK);
+  CHECK(x3d_session_post_event(session, p, "set_col", &value) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.0) == X3D_OK);
+  CHECK(heard.calls >= 1);
+  CHECK(heard.field == "col");
+  CHECK(heard.green == 0.5f);
+  REQUIRE(x3d_session_get_field(session, p, "col", &read) == X3D_OK);
+  REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[2] == 1.0f);
+  x3d_field_value_free(read);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_SUITE_END();

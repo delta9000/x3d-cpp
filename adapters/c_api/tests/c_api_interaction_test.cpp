@@ -1,0 +1,572 @@
+#include "doctest/doctest.h"
+#include "x3d/x3d_c.h"
+
+#include <limits>
+#include <string>
+
+TEST_SUITE_BEGIN("c_api_interaction");
+
+TEST_CASE("C API sets and clears VisibilitySensor view volumes") {
+  const char xml[] = "<X3D><Scene><VisibilitySensor DEF='Sensor' size='0.2 0.2 0.2' "
+                     "center='6 0 0'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *sensor = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Sensor", &sensor) == X3D_OK);
+  const auto active = [&] {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, sensor, "isActive", &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFBOOL);
+    const bool result = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(value);
+    return result;
+  };
+
+  // Two orthographic volumes, centered at x=0 and x=6 respectively.
+  float matrices[] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+                      1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -6, 0, 0, 1};
+  CHECK(x3d_session_set_view_volumes(nullptr, nullptr, 0) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_set_view_volumes(session, matrices, 2) == X3D_OK);
+  matrices[28] = 0; // The call copies the input.
+  CHECK(x3d_session_set_view_volumes(session, nullptr, 1) == X3D_ERR_ARGUMENT);
+  const float tooMany[17 * 16] = {};
+  CHECK(x3d_session_set_view_volumes(session, tooMany, 17) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(active());
+
+  REQUIRE(x3d_session_set_view_volumes(session, nullptr, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  CHECK_FALSE(active());
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+namespace {
+struct AnchorLog {
+  int calls = 0;
+  std::string url, description, base;
+};
+x3d_pointer pointerAt(float x, float y, float ox, float oy, float oz, bool down,
+                      x3d_modifiers modifiers = 0) {
+  x3d_pointer p{};
+  p.screen_x = x;
+  p.screen_y = y;
+  p.ray_origin[0] = ox;
+  p.ray_origin[1] = oy;
+  p.ray_origin[2] = oz;
+  p.ray_direction[2] = -1;
+  p.present = 1;
+  p.button = down ? 1 : 0;
+  p.modifiers = modifiers;
+  return p;
+}
+} // namespace
+
+TEST_CASE("C API reports the initial and offered NavigationInfo modes") {
+  const auto bit = [](x3d_nav_mode mode) { return 1u << mode; };
+  const uint32_t all = bit(X3D_NAV_NONE) | bit(X3D_NAV_EXAMINE) | bit(X3D_NAV_FLY) |
+                       bit(X3D_NAV_WALK) | bit(X3D_NAV_LOOKAT) | bit(X3D_NAV_EXPLORE);
+  struct Case {
+    const char *types;
+    x3d_nav_mode initial;
+    uint32_t offered;
+  };
+  for (const Case test : {
+           Case{R"('"unknown" "WALK" "FLY" "WALK"')", X3D_NAV_WALK, bit(X3D_NAV_WALK) | bit(X3D_NAV_FLY)},
+           Case{R"('"NONE" "EXAMINE"')", X3D_NAV_NONE, bit(X3D_NAV_NONE) | bit(X3D_NAV_EXAMINE)},
+           Case{R"('"LOOKAT" "EXPLORE"')", X3D_NAV_LOOKAT, bit(X3D_NAV_LOOKAT) | bit(X3D_NAV_EXPLORE)},
+           Case{R"('"FLY" "ANY"')", X3D_NAV_FLY, all},
+           Case{R"('"ANY" "WALK"')", X3D_NAV_EXAMINE, all},
+           Case{R"('"any" "WALK"')", X3D_NAV_WALK, bit(X3D_NAV_WALK)},
+           Case{R"('"any" "unrecognized"')", X3D_NAV_EXAMINE, all},
+           Case{"''", X3D_NAV_EXAMINE, all},
+           Case{nullptr, X3D_NAV_EXAMINE, all},
+       }) {
+    CAPTURE(std::string(test.types ? test.types : "no NavigationInfo"));
+    std::string xml = "<X3D version='4.0' profile='Full'><Scene><Viewpoint/>";
+    if (test.types) xml += "<NavigationInfo type=" + std::string(test.types) + "/>";
+    xml += "</Scene></X3D>";
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.interactive = 1;
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+    x3d_navigation_data state{};
+    REQUIRE(x3d_session_navigation(session, &state) == X3D_OK);
+    CHECK(state.mode == test.initial);
+    CHECK(state.offered_modes == test.offered);
+    // A host can build the menu from offered_modes. The explicit override
+    // remains available to an inspector even outside the authored choices.
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_EXPLORE) == X3D_OK);
+    REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+    REQUIRE(x3d_session_navigation(session, &state) == X3D_OK);
+    CHECK(state.mode == X3D_NAV_EXPLORE);
+    CHECK(state.offered_modes == test.offered);
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_SCENE) == X3D_OK);
+    REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+    REQUIRE(x3d_session_navigation(session, &state) == X3D_OK);
+    CHECK(state.mode == test.initial);
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+  }
+}
+
+TEST_CASE("C API EXPLORE cursor feedback follows the Shift navigation override") {
+  const char xml[] = R"(<X3D version='4.0' profile='Full'><Scene>
+    <Viewpoint/><NavigationInfo type='"EXAMINE" "EXPLORE"'/>
+    <Group><TouchSensor/><Shape><Box/></Shape></Group>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  auto pointer = pointerAt(0.5f, 0.5f, 0, 0, 10, false);
+  pointer.modifiers = X3D_MODIFIER_SHIFT;
+  REQUIRE(x3d_session_set_pointer(session, &pointer) == X3D_OK);
+  x3d_pointer_target target{};
+  REQUIRE(x3d_session_pointer_target(session, &target) == X3D_OK);
+  CHECK(target.sensor == 1);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_EXPLORE) == X3D_OK);
+  REQUIRE(x3d_session_pointer_target(session, &target) == X3D_OK);
+  CHECK(target.hit == 1);
+  CHECK(target.sensor == 0);
+  CHECK(target.anchor == 0);
+  pointer.modifiers = 0;
+  REQUIRE(x3d_session_set_pointer(session, &pointer) == X3D_OK);
+  REQUIRE(x3d_session_pointer_target(session, &target) == X3D_OK);
+  CHECK(target.sensor == 1);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
+  const char xml[] =
+      "<X3D><Scene>"
+      "<NavigationInfo type='\"EXAMINE\" \"FLY\"' speed='2'/>"
+      "<Viewpoint DEF='Front' description='Front' position='0 0 10' nearDistance='0.5'/>"
+      "<Viewpoint description='Side' position='10 0 0' orientation='0 1 0 1.5708'/>"
+      "<Transform DEF='Target'><TouchSensor DEF='Touch'/>"
+      "<Shape><Box size='2 2 2'/></Shape></Transform>"
+      "<Transform translation='0 5 0'><Anchor url='\"next.x3d\"' description='Next'>"
+      "<Shape><Box size='2 2 2'/></Shape></Anchor></Transform>"
+      "</Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+
+  // Without interactive input the interaction calls are unsupported.
+  x3d_doc *plainDoc = nullptr;
+  x3d_session *plain = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &plainDoc) == X3D_OK);
+  REQUIRE(x3d_session_create(&plainDoc, &plain) == X3D_OK);
+  const x3d_pointer idle = pointerAt(0.5f, 0.5f, 0, 0, 10, false);
+  CHECK(x3d_session_set_pointer(plain, &idle) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_nav_zoom(plain, 1) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_destroy(plain) == X3D_OK);
+
+  AnchorLog log;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  options.anchor_user = &log;
+  options.anchor_handler = [](void *user, const x3d_anchor_activation *a) {
+    auto &l = *static_cast<AnchorLog *>(user);
+    ++l.calls;
+    REQUIRE(a->url_count == 1);
+    l.url.assign(a->urls[0].data, a->urls[0].size);
+    l.description = a->description;
+  };
+  x3d_session_options tooSmall = options;
+  tooSmall.struct_size = 4;
+  x3d_doc *spare = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &spare) == X3D_OK);
+  CHECK(x3d_session_create_with_options(&spare, &tooSmall, &session) == X3D_ERR_ARGUMENT);
+  x3d_doc_free(spare);
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  // Viewpoint list in document order, with handles for DEF and anonymous nodes.
+  size_t count = 0;
+  REQUIRE(x3d_session_viewpoint_count(session, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  x3d_viewpoint_data vp{};
+  REQUIRE(x3d_session_viewpoint(session, 0, &vp) == X3D_OK);
+  CHECK(std::string(vp.description) == "Front");
+  CHECK(std::string(vp.type.data, vp.type.size) == "Viewpoint");
+  CHECK(vp.bound == 1);
+  REQUIRE(x3d_session_viewpoint(session, 1, &vp) == X3D_OK);
+  CHECK(std::string(vp.description) == "Side");
+  CHECK(vp.bound == 0);
+  const x3d_node *side = vp.node;
+  CHECK(x3d_session_viewpoint(session, 2, &vp) == X3D_ERR_NOT_FOUND);
+
+  x3d_navigation_data nav{};
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.mode == X3D_NAV_EXAMINE);
+  CHECK(nav.offered_modes == ((1u << X3D_NAV_EXAMINE) | (1u << X3D_NAV_FLY)));
+  CHECK(nav.speed == doctest::Approx(2));
+  CHECK(nav.avatar_size[1] == doctest::Approx(1.6));
+  CHECK(nav.near_distance == doctest::Approx(0.5));
+  CHECK(nav.far_distance == doctest::Approx(-1));
+  CHECK(nav.bound_viewpoint == 0);
+
+  // Zoom halves the distance to the default centre of rotation.
+  REQUIRE(x3d_session_nav_zoom(session, 0.69314718f) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-5).epsilon(1e-3));
+  // The view offset reads back and restores the zoomed view after a reset.
+  float offset[16]{};
+  REQUIRE(x3d_session_view_offset(session, offset) == X3D_OK);
+  CHECK(offset[14] == doctest::Approx(-5).epsilon(1e-3));
+  REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.15) == X3D_OK);
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-10).epsilon(1e-3));
+  REQUIRE(x3d_session_set_view_offset(session, offset) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.18) == X3D_OK);
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-5).epsilon(1e-3));
+  float bad[16]{};
+  bad[3] = std::numeric_limits<float>::quiet_NaN();
+  CHECK(x3d_session_set_view_offset(session, bad) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_view_offset(session, nullptr) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-10).epsilon(1e-3));
+
+  // A forced FLY mode with an analog move travels at speed.
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_FLY) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 1, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.3) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.8) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 0, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.mode == X3D_NAV_FLY);
+  REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-8.8).epsilon(1e-3)); // 0.6 s at speed 2
+  CHECK(x3d_session_set_nav_mode(session, 99) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_SCENE) == X3D_OK);
+  REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.9) == X3D_OK);
+
+  // Pointer target: the TouchSensor box, then the Anchor box.
+  x3d_pointer p = pointerAt(0.5f, 0.5f, 0, 0, 10, false);
+  REQUIRE(x3d_session_set_pointer(session, &p) == X3D_OK);
+  x3d_pointer_target target{};
+  REQUIRE(x3d_session_pointer_target(session, &target) == X3D_OK);
+  CHECK(target.hit == 1);
+  CHECK(target.point[2] == doctest::Approx(1));
+  CHECK(target.sensor == 1);
+  CHECK(target.anchor == 0);
+  p = pointerAt(0.5f, 0.7f, 0, 5, 10, false);
+  REQUIRE(x3d_session_set_pointer(session, &p) == X3D_OK);
+  REQUIRE(x3d_session_pointer_target(session, &target) == X3D_OK);
+  CHECK(target.anchor == 1);
+  CHECK(std::string(target.description) == "Next");
+
+  // Clicking the Anchor reaches the host handler with the url.
+  REQUIRE(x3d_session_tick(session, 1.0) == X3D_OK);
+  p.button = 1;
+  REQUIRE(x3d_session_set_pointer(session, &p) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1.1) == X3D_OK);
+  p.button = 0;
+  REQUIRE(x3d_session_set_pointer(session, &p) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1.2) == X3D_OK);
+  CHECK(log.calls == 1);
+  CHECK(log.url == "next.x3d");
+  CHECK(log.description == "Next");
+
+  // Binding the anonymous viewpoint by index, and reading it through its handle.
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1.3) == X3D_OK);
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.bound_viewpoint == 1);
+  x3d_field_value *bound = nullptr;
+  REQUIRE(x3d_session_get_field(session, side, "isBound", &bound) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(bound, &view) == X3D_OK);
+  CHECK(*static_cast<const uint8_t *>(view.data) == 1);
+  x3d_field_value_free(bound);
+
+  // Navigation keys and key-sensor input validate their arguments.
+  CHECK(x3d_session_set_nav_key(session, X3D_NAV_KEY_FORWARD, 1) == X3D_OK);
+  CHECK(x3d_session_set_nav_key(session, 9, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_key_character(session, "a", 1) == X3D_OK);
+  CHECK(x3d_session_key_character(session, "", 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_action_key(session, 13, 1) == X3D_OK);
+  CHECK(x3d_session_modifier_key(session, 4, 1) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_nav_view_all(session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1.4) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API viewpoint list carries ViewpointGroup nesting and proximity") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint description='Start' position='0 0 10'/>
+    <ViewpointGroup DEF='Tour' description='Tour' retainUserOffsets='true'>
+      <ViewpointGroup description='Hidden' displayed='false'>
+        <Viewpoint description='Secret'/>
+      </ViewpointGroup>
+    </ViewpointGroup>
+    <ViewpointGroup description='Room' center='100 0 0' size='4 4 4'>
+      <Viewpoint description='Inside'/>
+    </ViewpointGroup>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  size_t depth = 9;
+  REQUIRE(x3d_session_viewpoint_group_count(session, 0, &depth) == X3D_OK);
+  CHECK(depth == 0);
+  REQUIRE(x3d_session_viewpoint_group_count(session, 1, &depth) == X3D_OK);
+  REQUIRE(depth == 2);
+  x3d_viewpoint_group_data group{};
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 0, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Tour");
+  CHECK(group.displayed == 1);
+  CHECK(group.in_range == 1);
+  CHECK(group.retain_user_offsets == 1);
+  const x3d_node *tour = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Tour", &tour) == X3D_OK);
+  CHECK(group.node == tour);
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 1, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Hidden");
+  CHECK(group.displayed == 0);
+  CHECK(x3d_session_viewpoint_group(session, 1, 2, &group) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_viewpoint_group_count(session, 3, &depth) == X3D_ERR_NOT_FOUND);
+
+  // The viewer at 0 0 10 is outside the room's box: its viewpoint is not usable.
+  REQUIRE(x3d_session_viewpoint_group(session, 2, 0, &group) == X3D_OK);
+  CHECK(std::string(group.description) == "Room");
+  CHECK(group.in_range == 0);
+  CHECK(x3d_session_bind_viewpoint(session, 2) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  x3d_session_destroy(session);
+}
+
+TEST_CASE("C API viewpoint list accepts an in-range instance of a ViewpointGroup") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint position='98 0 10'/>
+    <Transform>
+      <ViewpointGroup DEF='Room' center='0 0 10' size='4 4 4'>
+        <Viewpoint description='Inside'/>
+      </ViewpointGroup>
+    </Transform>
+    <Transform translation='100 0 0'><ViewpointGroup USE='Room'/></Transform>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_viewpoint_count(session, &count) == X3D_OK);
+  CHECK(count == 2);
+  x3d_viewpoint_group_data group{};
+  REQUIRE(x3d_session_viewpoint_group(session, 1, 0, &group) == X3D_OK);
+  CHECK(group.in_range == 1);
+  CHECK(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API viewpoint list selection replaces a binding and reselection honors retained offsets") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <NavigationInfo type='"FLY"' transitionType='"TELEPORT"'/>
+    <Viewpoint DEF='A' position='0 0 10'/>
+    <ViewpointGroup retainUserOffsets='true'>
+      <Viewpoint DEF='B' position='0 0 20'/>
+    </ViewpointGroup>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_node *a = nullptr, *b = nullptr;
+  REQUIRE(x3d_session_find_def(session, "A", &a) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "B", &b) == X3D_OK);
+  auto checkEye = [&](float z) {
+    x3d_camera_data camera{};
+    REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+    CHECK(camera.view[14] == doctest::Approx(-z));
+  };
+  REQUIRE(x3d_session_nav_move(session, 1, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 0, 0, 0) == X3D_OK);
+  checkEye(9);
+  const uint8_t yes = 1, no = 0;
+  const x3d_value bind{X3D_SFBOOL, 1, &yes}, unbind{X3D_SFBOOL, 1, &no};
+  REQUIRE(x3d_session_post_event(session, a, "set_bind", &bind) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  checkEye(9);
+  REQUIRE(x3d_session_bind_viewpoint(session, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 3) == X3D_OK);
+  checkEye(10);
+
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 4) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 1, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 5) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(session, 0, 0, 0) == X3D_OK);
+  checkEye(19);
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 6) == X3D_OK);
+  checkEye(19);
+  REQUIRE(x3d_session_post_event(session, b, "set_bind", &unbind) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 7) == X3D_OK);
+  x3d_navigation_data state{};
+  REQUIRE(x3d_session_navigation(session, &state) == X3D_OK);
+  CHECK(state.bound_viewpoint == -1);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API lists secondary PROTO Viewpoints where their instance appears") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Cameras'><ProtoBody>
+      <Viewpoint description='primary'/>
+      <Viewpoint description='peer'/>
+    </ProtoBody></ProtoDeclare>
+    <Viewpoint description='start'/>
+    <ProtoInstance name='Cameras'/>
+    <Viewpoint description='end'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_viewpoint_count(session, &count) == X3D_OK);
+  REQUIRE(count == 4);
+  size_t index = 0;
+  for (const char *expected : {"start", "primary", "peer", "end"}) {
+    x3d_viewpoint_data view{};
+    REQUIRE(x3d_session_viewpoint(session, index++, &view) == X3D_OK);
+    CHECK(std::string(view.description) == expected);
+  }
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API key and pointer input rejects malformed values and ends StringSensor text") {
+  const char xml[] = "<X3D profile='Immersive' version='4.0'><Scene>"
+                     "<StringSensor DEF='S' deletionAllowed='true'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+
+  x3d_pointer pointer{};
+  pointer.present = 1;
+  pointer.ray_direction[2] = -1;
+  CHECK(x3d_session_set_pointer(session, &pointer) == X3D_OK);
+  pointer.screen_x = std::numeric_limits<float>::quiet_NaN();
+  CHECK(x3d_session_set_pointer(session, &pointer) == X3D_ERR_ARGUMENT);
+  pointer.screen_x = 0;
+  pointer.ray_origin[1] = std::numeric_limits<float>::infinity();
+  CHECK(x3d_session_set_pointer(session, &pointer) == X3D_ERR_ARGUMENT);
+
+  CHECK(x3d_session_key_character(session, "ab", 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_key_character(session, "\xC3", 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_key_character(session, "\xC0\x80", 1) == X3D_ERR_ARGUMENT); // overlong
+  CHECK(x3d_session_key_character(session, "\xED\xA0\x80", 1) == X3D_ERR_ARGUMENT); // surrogate
+  CHECK(x3d_session_action_key(session, 0, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_action_key(session, 21, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_string_key(session, 3) == X3D_ERR_ARGUMENT);
+
+  REQUIRE(x3d_session_key_character(session, "\xC3\xA9", 1) == X3D_OK);
+  REQUIRE(x3d_session_key_character(session, "x", 1) == X3D_OK);
+  REQUIRE(x3d_session_string_key(session, X3D_STRING_KEY_DELETE) == X3D_OK);
+  REQUIRE(x3d_session_string_key(session, X3D_STRING_KEY_TERMINATE) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_node *sensor = nullptr;
+  REQUIRE(x3d_session_find_def(session, "S", &sensor) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, sensor, "finalText", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  const auto *text = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(text->data, text->size) == "\xC3\xA9");
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  CHECK(x3d_session_string_key(session, X3D_STRING_KEY_TERMINATE) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API exposes inherited keyboard fields and delivers input to one owner") {
+  const char xml[] = "<X3D profile='Immersive' version='4.0'><Scene>"
+                     "<StringSensor DEF='S'/><KeySensor DEF='K'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  const x3d_node *keys = nullptr, *words = nullptr;
+  REQUIRE(x3d_session_find_def(session, "K", &keys) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "S", &words) == X3D_OK);
+  const auto booleanField = [&](const x3d_node *node, const char *field) {
+    x3d_field_value *value = nullptr;
+    REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+    REQUIRE(view.type == X3D_SFBOOL);
+    const bool result = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(value);
+    return result;
+  };
+  for (const auto *node : {keys, words}) {
+    x3d_field_desc desc{};
+    REQUIRE(x3d_session_find_field(session, node, "description", &desc) == X3D_OK);
+    CHECK(desc.type == X3D_SFSTRING);
+    CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+    REQUIRE(x3d_session_find_field(session, node, "metadata", &desc) == X3D_OK);
+    CHECK(desc.type == X3D_SFNODE);
+    CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+    REQUIRE(x3d_session_find_field(session, node, "enabled", &desc) == X3D_OK);
+    CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+    REQUIRE(x3d_session_find_field(session, node, "isActive", &desc) == X3D_OK);
+    CHECK(desc.access == X3D_ACCESS_OUTPUT_ONLY);
+    CHECK(booleanField(node, "enabled"));
+    CHECK_FALSE(booleanField(node, "isActive"));
+  }
+  REQUIRE(x3d_session_key_character(session, "a", 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(booleanField(words, "isActive"));
+  CHECK_FALSE(booleanField(keys, "enabled"));
+  CHECK_FALSE(booleanField(keys, "isActive"));
+  const uint8_t enable = 1;
+  const x3d_value value{X3D_SFBOOL, 1, &enable};
+  REQUIRE(x3d_session_set_field(session, keys, "enabled", &value) == X3D_OK);
+  REQUIRE(x3d_session_key_character(session, "b", 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(booleanField(keys, "isActive"));
+  CHECK_FALSE(booleanField(words, "enabled"));
+  CHECK_FALSE(booleanField(words, "isActive"));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_SUITE_END();

@@ -1,0 +1,232 @@
+#include "c_api_feed_test_detail.hpp"
+
+#include <array>
+#include <map>
+#include <memory>
+
+using c_api_feed_test_detail::Session;
+
+TEST_SUITE_BEGIN("c_api_feed_lighting");
+
+TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
+  std::string coefficients;
+  for (int i = 0; i < 27; ++i) coefficients += std::to_string(i) + " ";
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Group>
+      <TextureProjector global='false' location='0 0 5' direction='0 0 -1' fieldOfView='0.5'
+                        intensity='0.75'>
+        <PixelTexture containerField='texture' image='2 1 3 0xFF0000 0x00FF00'/>
+      </TextureProjector>
+      <Shape><Box/></Shape>
+    </Group>
+    <Transform translation='10 0 0'><Shape><Sphere/></Shape></Transform>
+    <EnvironmentLight intensity='0.5' diffuseCoefficients=')" + coefficients + R"('/>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+
+  x3d_projectors *projectors = nullptr;
+  REQUIRE(x3d_session_projectors(s.session, &projectors) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_projectors_count(projectors, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  x3d_projector_data p{};
+  REQUIRE(x3d_projectors_get(projectors, 0, &p) == X3D_OK);
+  CHECK(p.type == X3D_PROJECTOR_PERSPECTIVE);
+  CHECK(p.intensity == doctest::Approx(0.75));
+  CHECK(p.global == 0);
+  CHECK(p.location[2] == doctest::Approx(5));
+  CHECK(p.direction[2] == doctest::Approx(-1));
+  CHECK(p.field_of_view == doctest::Approx(0.5));
+  CHECK(p.aspect_ratio == doctest::Approx(2)); // the 2 x 1 image
+  CHECK(p.view[14] == doctest::Approx(-5));
+  x3d_texture_data texture{};
+  REQUIRE(x3d_projectors_texture(projectors, 0, &texture) == X3D_OK);
+  CHECK(texture.source == X3D_TEXTURE_PIXELS);
+  CHECK(texture.width == 2);
+  // Only the Box in the projector's Group is lit.
+  int lit = 0;
+  for (uint32_t id : s.items) {
+    uint32_t index = 99;
+    size_t n = 0;
+    REQUIRE(x3d_projectors_for_item(projectors, s.session, id, &index, 1, &n) == X3D_OK);
+    if (n == 1) {
+      CHECK(index == 0);
+      ++lit;
+    }
+  }
+  CHECK(lit == 1);
+  x3d_projectors_free(projectors);
+
+  x3d_environment_lights *lights = nullptr;
+  REQUIRE(x3d_session_environment_lights(s.session, &lights) == X3D_OK);
+  REQUIRE(x3d_environment_lights_count(lights, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  x3d_environment_light_data e{};
+  REQUIRE(x3d_environment_lights_get(lights, 0, &e) == X3D_OK);
+  CHECK(e.intensity == doctest::Approx(0.5));
+  CHECK(e.global == 1);
+  CHECK(e.layer == 0);
+  CHECK(e.target == 0);
+  REQUIRE(e.diffuse_coefficients != nullptr);
+  CHECK(e.diffuse_coefficients[26] == 26);
+  CHECK(e.has_diffuse_texture == 0);
+  CHECK(e.has_specular_texture == 0);
+  CHECK(e.environment_to_world[0] == doctest::Approx(1));
+  CHECK(x3d_environment_lights_texture(lights, 0, 0, &texture) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture(lights, 0, 2, &texture) == X3D_ERR_ARGUMENT);
+  for (uint32_t id : s.items) {
+    size_t n = 0;
+    REQUIRE(x3d_environment_lights_for_item(lights, s.session, id, nullptr, 0, &n) == X3D_OK);
+    CHECK(n == 1);
+  }
+
+  // A list answers only for the session that made it.
+  Session other("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>");
+  size_t n = 0;
+  CHECK(x3d_environment_lights_for_item(lights, other.session, other.items[0], nullptr, 0, &n) ==
+        X3D_ERR_ARGUMENT);
+  x3d_environment_lights_free(lights);
+}
+
+TEST_CASE("C feed: EnvironmentLight layers and render targets") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <LayerSet order='2 1'>
+      <Layer>
+        <Group><EnvironmentLight intensity='0.25'/></Group>
+        <Shape><Box/></Shape>
+      </Layer>
+      <Layer>
+        <EnvironmentLight intensity='0.5'/>
+        <Shape><Appearance><Material>
+          <RenderedTexture containerField='emissiveTexture'>
+            <EnvironmentLight intensity='0.75'/>
+            <Shape><Sphere/></Shape>
+          </RenderedTexture>
+        </Material></Appearance><Box/></Shape>
+      </Layer>
+    </LayerSet>
+  </Scene></X3D>)");
+
+  x3d_layer_data first{}, second{};
+  REQUIRE(x3d_session_layer(s.session, 1, &first) == X3D_OK);
+  REQUIRE(x3d_session_layer(s.session, 0, &second) == X3D_OK);
+  REQUIRE(first.ordinal == 1);
+  REQUIRE(second.ordinal == 2);
+
+  x3d_rendered_texture_data rendered{};
+  REQUIRE(x3d_session_rendered_texture(s.session, 0, &rendered) == X3D_OK);
+  REQUIRE(rendered.target != 0);
+
+  x3d_environment_lights *raw = nullptr;
+  REQUIRE(x3d_session_environment_lights(s.session, &raw) == X3D_OK);
+  const std::unique_ptr<x3d_environment_lights, decltype(&x3d_environment_lights_free)> lights(
+      raw, x3d_environment_lights_free);
+  size_t count = 0;
+  REQUIRE(x3d_environment_lights_count(lights.get(), &count) == X3D_OK);
+  REQUIRE(count == 3);
+  std::map<float, x3d_environment_light_data> byIntensity;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_environment_light_data light{};
+    REQUIRE(x3d_environment_lights_get(lights.get(), i, &light) == X3D_OK);
+    byIntensity.emplace(light.intensity, light);
+  }
+  REQUIRE(byIntensity.count(0.25f) == 1);
+  REQUIRE(byIntensity.count(0.5f) == 1);
+  REQUIRE(byIntensity.count(0.75f) == 1);
+  CHECK(byIntensity.at(0.25f).layer == first.ordinal);
+  CHECK(byIntensity.at(0.25f).target == 0);
+  CHECK(byIntensity.at(0.5f).layer == second.ordinal);
+  CHECK(byIntensity.at(0.5f).target == 0);
+  CHECK(byIntensity.at(0.75f).layer == 0);
+  CHECK(byIntensity.at(0.75f).target == rendered.target);
+}
+
+TEST_CASE("C feed: RenderedTexture targets, cameras and environments") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><Material>
+      <RenderedTexture DEF='Capture' containerField='emissiveTexture' width='64' height='32'
+                       colorDepth='3' url='"capture.png"'>
+        <Viewpoint position='0 0 7'/>
+        <Background skyColor='0 1 0'/>
+        <Shape><Box/></Shape>
+      </RenderedTexture>
+    </Material></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  size_t count = 0;
+  REQUIRE(x3d_session_rendered_texture_count(s.session, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  x3d_rendered_texture_data t{};
+  REQUIRE(x3d_session_rendered_texture(s.session, 0, &t) == X3D_OK);
+  CHECK(t.width == 64);
+  CHECK(t.height == 32);
+  CHECK(t.color_depth == 3);
+  CHECK(t.depth_map == 0);
+  CHECK(t.render == 1);
+  CHECK(t.camera.view[14] == doctest::Approx(-7));
+  REQUIRE(t.url_count == 1);
+  CHECK(std::string(t.urls[0].data, t.urls[0].size) == "capture.png");
+  CHECK(t.target != 0);
+
+  // The texture's scene items name it as their render target, and the
+  // sampling material texture names the same target.
+  int inScene = 0;
+  for (uint32_t id : s.items) {
+    uint64_t target = 0;
+    REQUIRE(x3d_session_item_render_target(s.session, id, &target) == X3D_OK);
+    if (target == t.target) ++inScene;
+  }
+  CHECK(inScene == 1);
+
+  x3d_environment *env = nullptr;
+  REQUIRE(x3d_session_rendered_texture_environment(s.session, 0, &env) == X3D_OK);
+  x3d_environment_data data{};
+  REQUIRE(x3d_environment_view(env, &data) == X3D_OK);
+  CHECK(data.has_background == 1);
+  REQUIRE(data.sky_color_count == 1);
+  CHECK(data.sky_color[1] == 1);
+  x3d_environment_free(env);
+  CHECK(x3d_session_rendered_texture(s.session, 1, &t) == X3D_ERR_NOT_FOUND);
+}
+
+TEST_CASE("C feed: lights report their world-to-falloff transform") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <DirectionalLight direction='0 0 -1'/>
+    <Transform translation='1 0 0' scale='2 1 1'><PointLight location='0 0 0'/></Transform>
+    <Shape><Box/></Shape>
+  </Scene></X3D>)");
+  x3d_lights *raw = nullptr;
+  REQUIRE(x3d_session_lights(s.session, &raw) == X3D_OK);
+  const std::unique_ptr<x3d_lights, decltype(&x3d_lights_free)> lights{raw, x3d_lights_free};
+  size_t count = 0;
+  REQUIRE(x3d_lights_count(lights.get(), &count) == X3D_OK);
+  REQUIRE(count == 2);
+  // Column-major: out[row] = sum over col of m[col * 4 + row] * p[col].
+  const auto apply = [](const float *m, std::array<float, 3> p) {
+    std::array<float, 3> out{};
+    for (int row = 0; row < 3; ++row)
+      out[row] = m[row] * p[0] + m[4 + row] * p[1] + m[8 + row] * p[2] + m[12 + row];
+    return out;
+  };
+  int checked = 0;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_light_data light{};
+    REQUIRE(x3d_lights_get(lights.get(), i, &light) == X3D_OK);
+    if (light.type == X3D_LIGHT_DIRECTIONAL) {
+      for (int k = 0; k < 16; ++k) CHECK(light.world_to_falloff[k] == (k % 5 == 0 ? 1.0f : 0.0f));
+      ++checked;
+    } else if (light.type == X3D_LIGHT_POINT) {
+      // Offsets from the light: inverse of scale(2,1,1) without the
+      // translation, times the largest axis scale 2.
+      const auto x = apply(light.world_to_falloff, {2, 0, 0});
+      const auto y = apply(light.world_to_falloff, {0, 1, 0});
+      CHECK(x[0] == doctest::Approx(2)); CHECK(x[1] == doctest::Approx(0)); CHECK(x[2] == doctest::Approx(0));
+      CHECK(y[0] == doctest::Approx(0)); CHECK(y[1] == doctest::Approx(2)); CHECK(y[2] == doctest::Approx(0));
+      CHECK(light.world_to_falloff[12] == 0); CHECK(light.world_to_falloff[13] == 0);
+      CHECK(light.world_to_falloff[14] == 0);
+      ++checked;
+    }
+  }
+  CHECK(checked == 2);
+}
+
+TEST_SUITE_END();
