@@ -1,6 +1,7 @@
 // Standalone ext-gated cases. Each CTest case selects one function by argument.
 // Checks remain active in Release builds; no assertions with side effects.
 #include "x3d/ext.hpp"
+#include "PickSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "XmlWriter.hpp"

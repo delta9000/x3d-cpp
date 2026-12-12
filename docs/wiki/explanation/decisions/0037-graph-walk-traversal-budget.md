@@ -2,7 +2,7 @@
 title: "ADR-0037: Graph-Walk Traversal Budget for Acyclic Fan-Out"
 summary: The per-path scene-graph walks (extractor, light collection, pick) carry a node-visit budget that bounds an acyclic "doubling DAG" fan-out, surfaced as a graceful budgetExceeded signal; worldOf instead memoizes since it is a first-found search.
 tags: [adr, traversal-budget, doubling-dag, dos, scene-graph, extractor, pick, instancing]
-updated: 2026-06-26
+updated: 2026-12-12
 related:
   - 0016-cycle-breaker.md
   - ../../reference/subsystems/extract.md
@@ -37,10 +37,9 @@ under N distinct placements legitimately yields N RenderItems / LightDescs / pic
 candidates, each in its own world frame — the emitters **cannot** be deduplicated
 by a visited set without collapsing valid instancing. They explode:
 
-- `SceneExtractor::walk` emits one RenderItem **per path** → ~10⁹ emissions;
+- `SceneExtractor::Impl::walk` emits one RenderItem **per path** → ~10⁹ emissions;
 - `LightSystem::walk` emits one LightDesc per path;
-- `PickSystem::pickNode` tests geometry per path (each placement's world hit
-  differs).
+- `PickSystem::enumerate` records geometry placements per path for picking.
 
 `PickSystem::worldOfRec` is the exception: it is a **search** that returns the
 *first* DFS match. Pruning already-explored subtrees does not change that result.
@@ -99,8 +98,9 @@ read paths; a throw would surprise an embedder mid-frame).
 - [Extract subsystem](../../reference/subsystems/extract.md)
 - [Scene Graph subsystem](../../reference/subsystems/scene-graph.md)
 - Primary implementation: `runtime/RecursionLimits.hpp` (`WalkBudget`,
-  `kMaxGraphWalkVisits`), `runtime/extract/SceneExtractor.hpp`,
-  `runtime/extract/LightSystem.hpp`, `runtime/scene/PickSystem.hpp`
+  `kMaxGraphWalkVisits`), `runtime/extract/SceneExtractor.cpp` (`SceneExtractor::Impl::walk`),
+  `runtime/extract/SceneExtractorDetail.hpp` (`walkBudget_`),
+  `runtime/extract/LightSystem.hpp`, `runtime/scene/PickSystem.cpp`
 - Design spec: [`docs/superpowers/specs/2026-06-26-graph-walk-traversal-budget-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-26-graph-walk-traversal-budget-design.md)
 - Regression test: `runtime/scene/tests/walker_budget_test.cpp`
 - Discovery context: adversarial review of the SEC-1/SEC-2/MEM-1 hardening (#20)

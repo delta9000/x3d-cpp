@@ -1,5 +1,6 @@
 #include "GeometryBounds.hpp"
 #include "MeshBuilder.hpp"
+#include "PickSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"

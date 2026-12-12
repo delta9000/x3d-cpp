@@ -2,6 +2,7 @@
 // §10.3.1 bboxDisplay, §18.4.9 TextureProperties hints, and §28.4.4-6 PDU
 // whichGeometry.
 #include "MaterialSystem.hpp"
+#include "PickSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"

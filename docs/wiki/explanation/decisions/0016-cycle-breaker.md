@@ -2,7 +2,7 @@
 title: "ADR-0016: Containment Cycles Severed Once at Scene Build"
 summary: Containment cycles in the scene graph are severed once in buildSceneGraph via breakContainmentCycles, converting the graph to a DAG before any recursive walker touches it.
 tags: [adr, cycle-breaker, containment-cycle, dag, stack-overflow, bounds, scene-graph]
-updated: 2026-06-26
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/dirty-bounds-transform.md
@@ -25,7 +25,7 @@ The runtime has many recursive scene-graph walkers:
 
 - `BindingSystem::walk` — enrolls binding-stack nodes
 - `PickSystem::worldOfRec` — computes world-space pick transforms
-- `SceneExtractor::walk` — traverses the scene for geometry extraction
+- `SceneExtractor::Impl::walk` — traverses the scene for geometry extraction
 - `BoundsSystem::index` + `BoundsSystem::compute` — builds the bounds side-table and propagates AABBs bottom-up
 
 None of these can use a naive `visited` set to detect back-edges without wrongly pruning **legitimate** USE-sharing — the same node reached by two distinct, non-ancestor paths is a valid DAG and must be traversed along each path that reaches it. A cycle check per-walker would require each walker to independently maintain an ancestor-path stack, duplicating fragile logic across every future walker.
@@ -36,7 +36,7 @@ This was a latent defect until the v1.0 confidence step widened the corpus smoke
 
 ## Decision
 
-We decided to run a single DFS sanitizer, `breakContainmentCycles(scene)` (`runtime/scene/CycleBreaker.hpp`), as the **first** step of `X3DExecutionContext::buildSceneGraph()` (`runtime/events/X3DExecutionContext.hpp`, line 77), before any walker (transform index, bounds build, binding enrollment, pick build) touches the scene. The sanitizer performs a standard gray/black DFS over all SFNode and MFNode fields: any child that is already on the current DFS path (on-stack = gray = an ancestor) is a containment back-edge and is severed — SFNode fields are nulled, MFNode entries are dropped. Legitimate USE-sharing (a node reachable by multiple distinct non-ancestor paths) is never severed. The function returns the number of edges removed (0 for any well-formed scene, making it a true no-op on valid content).
+We decided to run a single DFS sanitizer, `breakContainmentCycles(scene)` (`runtime/scene/CycleBreaker.hpp`), as the **first** step of `X3DExecutionContext::buildSceneGraph()` (`runtime/events/X3DExecutionContext.cpp`), before any walker (transform index, bounds build, binding enrollment, pick build) touches the scene. The sanitizer performs a standard gray/black DFS over all SFNode and MFNode fields: any child that is already on the current DFS path (on-stack = gray = an ancestor) is a containment back-edge and is severed — SFNode fields are nulled, MFNode entries are dropped. Legitimate USE-sharing (a node reachable by multiple distinct non-ancestor paths) is never severed. The function returns the number of edges removed (0 for any well-formed scene, making it a true no-op on valid content).
 
 `BoundsSystem::compute` additionally guards its own in-progress traversal with a `computing_` set to catch any cycle that might exist in its `children_` side-table (which records all parent edges including back-edges accumulated before `breakContainmentCycles` ran, or edge sets acquired later).
 
@@ -70,7 +70,7 @@ We decided to run a single DFS sanitizer, `breakContainmentCycles(scene)` (`runt
 carry their own cycle guards while these did not, so a USE-cyclic or
 pathologically deep scene SIGSEGV'd at extraction/pick time. Mirroring
 `BoundsSystem`'s `computing_` defense-in-depth, the recursive walkers now
-self-guard: `SceneExtractor::walk` and `PickSystem::pickNode` carry the live
+self-guard: `SceneExtractor::Impl::walk` and `PickSystem::enumerate` carry the live
 root→node `PathKey`, so they take a hard depth cap (`x3d::kMaxNestingDepth`,
 `runtime/RecursionLimits.hpp`) plus a path-membership test before descending;
 `PickSystem::worldOfRec` and `LightSystem::walk` (no path accumulator) take the
@@ -84,8 +84,8 @@ the walkers safe when invoked directly. Pinned by
 - [Dirty Bounds and Transform Subsystem](../../reference/subsystems/dirty-bounds-transform.md)
 - [Scene Graph Subsystem](../../reference/subsystems/scene-graph.md)
 - Primary implementation: `runtime/scene/CycleBreaker.hpp`
-- Call site: `runtime/events/X3DExecutionContext.hpp` (`buildSceneGraph`, line 77)
+- Call site: `runtime/events/X3DExecutionContext.cpp` (`buildSceneGraph`)
 - Defense-in-depth guard: `runtime/scene/BoundsSystem.hpp` (`compute`, `computing_` set)
-- Standalone-walker self-guards (MEM-1): `runtime/extract/SceneExtractor.hpp` (`walk`), `runtime/extract/LightSystem.hpp` (`walk`), `runtime/scene/PickSystem.hpp` (`pickNode`/`worldOfRec`), shared cap `runtime/RecursionLimits.hpp`
+- Standalone-walker self-guards (MEM-1): `runtime/extract/SceneExtractor.cpp` (`SceneExtractor::Impl::walk`), `runtime/extract/LightSystem.hpp` (`walk`), `runtime/scene/PickSystem.cpp` (`enumerate`/`worldOfRec`), shared cap `runtime/RecursionLimits.hpp`
 - Regression tests: `runtime/scene/tests/cycle_breaker_test.cpp`, `runtime/scene/tests/bounds_cycle_test.cpp`, `runtime/scene/tests/walker_cycle_guard_test.cpp`
 - Discovery context: v1.0 confidence step (`ec9bc83`/`a67bf6a`), corpus sweep over 17,719 files

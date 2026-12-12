@@ -2,7 +2,7 @@
 title: "ADR-0034: Environmental Sensor Activation Under Switch/LOD"
 summary: "An environmental sensor reachable only through a non-selected Switch child or inactive LOD level is treated as removed from the transformation hierarchy (deactivated); Script and time-dependent nodes are not gated."
 tags: [adr, sensors, switch, lod, traversal, conformance]
-updated: 2026-11-15
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/system-viewdependent.md
@@ -24,12 +24,11 @@ counts as "in" it. §10.4.3 (`grouping.md:222`) pulls the other way for *event r
 in a dead branch keeps ticking. Implementations split — Xj3D/Contact cull such sensors; Vivaty does
 not. Open since 2009 (Parisi/Puk).
 
-x3d-cpp is currently branch-blind (Vivaty-like) for sensors while branch-aware for rendering — a
-contradiction inside one engine. Enrolment is a flat full-graph walk (`X3DSceneBridge.hpp:305`
-`forEachNode` recurses *all* Switch children / LOD levels → `:338` `attach`), and
-`ViewDependentSystem::update` (`ViewDependentSystem.hpp:63-92`) ticks every enrolled sensor
-unconditionally, so a ProximitySensor in a hidden Switch child still fires. But the render path culls
-(`SceneExtractor.hpp:570-593` recurses only `children[whichChoice]` / the selected LOD level).
+Originally, `attachViewDependent()` enrolled sensors in every branch, and
+`ViewDependentSystem::update` ticked them all. A ProximitySensor in a hidden Switch
+child could still fire. The render walk
+in `runtime/extract/SceneExtractor.cpp` uses `traversedChild()` to visit only the selected
+Switch child or LOD level.
 
 ## Decision
 
@@ -40,8 +39,8 @@ least one active path reaches it (union over DEF/USE, consistent with the existi
 
 - **ProximitySensor / VisibilitySensor / TransformSensor** tick only while in the active hierarchy.
     - active→inactive edge (branch deselected / LOD level changes away): treated as *removed* — if
-    active, force `isActive=FALSE` and emit `exitTime` once (reuse `deactivateIfActive`,
-    `ViewDependentSystem.hpp:101-107`), then suppress events.
+    active, `deactivateIfActive()` in `runtime/scene/ViewDependentSystem.cpp` sets
+    `isActive=FALSE` and emits `exitTime` once. Further events are suppressed.
     - inactive→active edge (branch reselected): treated as *inserted* — re-evaluate this tick; emit
     `isActive=TRUE` + `enterTime` if the condition holds; reset the change-gate state.
 - **Script and time-dependent nodes are NOT gated** — they keep initializing, running, and routing

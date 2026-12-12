@@ -7,11 +7,9 @@
 // run at ~25fps (delta() alone was ~19ms/frame, all in repeated localMatrix()
 // recomposition over shared ancestors).
 //
-// Guarded by TransformSystem::localMatrixCallCount(). A second case pins per-
-// path correctness under DEF/USE instancing so the memoization is never
-// "simplified" into ctx.worldTransform()/world_ (the first-path-only table that
-// holds a single matrix per node and would collapse all instances onto the
-// first path — the first-path hazard called out in SceneExtractor.hpp).
+// TransformSystem::localMatrixCallCount() counts recompositions. The second
+// case checks that each DEF/USE path keeps its own world matrix. Reading
+// ctx.worldTransform() would give every instance the first path's matrix.
 #include "SceneExtractor.hpp"
 
 #include "TransformSystem.hpp"

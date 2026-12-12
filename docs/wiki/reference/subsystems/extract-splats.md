@@ -2,7 +2,7 @@
 title: Gaussian splats
 summary: How X3D 4.1 GaussianSplats reach the render feed, glTF, picking and the example renderers.
 tags: [subsystem, extract, gaussian-splats, x3d-4.1]
-updated: 2026-12-03
+updated: 2026-12-12
 related:
   - extract.md
   - gltf-export.md
@@ -29,7 +29,7 @@ and writes the glTF extension, and picks splats.
 | `runtime/extract/Splats.hpp` | `SplatData`, `splatColor` (spherical harmonics along a direction), `splatCovariance`, `raySplat` |
 | `runtime/extract/SplatProjection.hpp` | `projectSplats`: sorted screen-space splats for a camera |
 | `runtime/extract/MeshBuilder.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
-| `runtime/extract/SceneExtractor.hpp` | Emits one RenderItem per GaussianSplats placement |
+| `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per GaussianSplats placement |
 | `runtime/scene/GeometryBounds.hpp` | Bounds: each splat's 3-sigma extent |
 | `runtime/scene/PickSystem.cpp` | Pointer picking against splat ellipsoids |
 | `runtime/extract/GltfWriter.cpp` | `KHR_gaussian_splatting` primitives on export |

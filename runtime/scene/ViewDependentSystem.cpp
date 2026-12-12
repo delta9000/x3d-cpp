@@ -338,8 +338,7 @@ void ViewDependentSystem::leaveHierarchy(X3DNode *node, bool &last, double now, 
   deactivateIfActive(node, last, now, ctx);
 }
 
-// The `children` MFNode slot of a grouping node (empty if absent). Matches the
-// extractor's child selection (SceneExtractor::childrenOf).
+// The `children` MFNode slot of a grouping node (empty if absent).
 const std::vector<std::shared_ptr<X3DNode>> &ViewDependentSystem::childrenOf(const X3DNode &n) {
   static const std::vector<std::shared_ptr<X3DNode>> kNone;
   for (const auto &f : n.fields())

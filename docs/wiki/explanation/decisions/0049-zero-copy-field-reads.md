@@ -2,7 +2,7 @@
 title: "ADR-0049: Zero-Copy Field Reads"
 summary: Every generated getter returns const T& to its member, and FieldInfo gains a plain function-pointer view thunk that hands out the member's address plus its std::type_info. runtime/FieldRead.hpp wraps it as fieldPtr<T>, FieldRef<T> (boxed get() fallback for author fields) and forEachChildNode. Reflection reads and the runtime's scene walks borrow values instead of boxing and copying them. A full walk of an 82,001-node scene drops from about 11.7 ms to 7.0 ms.
 tags: [adr, reflection, codegen, performance, api]
-updated: 2026-09-26
+updated: 2026-12-12
 related:
   - ../../reference/subsystems/reflection.md
   - ../../reference/subsystems/generated-bindings.md
@@ -54,9 +54,8 @@ there was no way to read a large field without copying it, typed or not.
     SFNode/MFNode child and never copies a vector or a `shared_ptr`.
 - The duplicated SFNode/MFNode walks in the runtime now use
   `forEachChildNode` (TransformSystem, BoundsSystem, BindingSystem,
-  PickSystem, PointingSensorSystem, LightSystem, SceneExtractor ×3,
-  X3DSceneBridge, InlineExpand). `SceneExtractor::childrenOf` returns a
-  reference, and PROTO cloning borrows the source's child lists.
+  PickSystem, PointingSensorSystem, LightSystem, SceneExtractor,
+  X3DSceneBridge, InlineExpand). PROTO cloning borrows the source's child lists.
 
 The `std::any` `get`/`set` API is unchanged. Codecs and anything that needs an
 owned value keep using it.

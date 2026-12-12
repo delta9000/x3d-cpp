@@ -21,6 +21,7 @@
 // from being "fixed" into a global one-mesh-for-everything bug.
 #include "SceneExtractor.hpp"
 
+#include "GeometryBounds.hpp"
 #include "MeshBuilder.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
