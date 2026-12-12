@@ -4,7 +4,6 @@
 #ifndef X3D_RUNTIME_SOUND_TIME_SYSTEM_HPP
 #define X3D_RUNTIME_SOUND_TIME_SYSTEM_HPP
 
-#include "X3DExecutionContext.hpp"
 #include "NodeKind.hpp"
 #include "X3DTimeDependentSystem.hpp"
 

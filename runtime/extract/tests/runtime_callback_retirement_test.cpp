@@ -1,4 +1,5 @@
 #include "RuntimeSession.hpp"
+#include "BindingSystem.hpp"
 #include "ScriptSystem.hpp"
 #include "../../script/tests/MockScriptEngine.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"

@@ -13,6 +13,7 @@
 #define X3D_RUNTIME_TEXT_SYSTEM_HPP
 
 #include "FieldRead.hpp"
+#include "GeometryBounds.hpp"
 #include "NodeKind.hpp"
 #include "FontMetrics.hpp"
 #include "TextExtract.hpp"
