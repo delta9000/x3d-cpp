@@ -4,7 +4,7 @@
 #include "GeoMetadataSummary.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "LocalFogSystem.hpp"
-#include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "PackedMeshView.hpp"
 #include "RenderedTextureSystem.hpp"
 #include "TransformSystem.hpp"

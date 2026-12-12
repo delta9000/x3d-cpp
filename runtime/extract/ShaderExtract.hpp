@@ -30,7 +30,7 @@
 #define X3D_RUNTIME_EXTRACT_SHADER_EXTRACT_HPP
 
 #include "AssetResolver.hpp"
-#include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "DynamicField.hpp"
 #include "RenderItem.hpp"
 #include "ShaderOptions.hpp"

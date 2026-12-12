@@ -14,7 +14,7 @@
 #include "RenderedTextureScope.hpp"
 #include "TransformSystem.hpp"
 #include "LODSelection.hpp"
-#include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "EnvironmentLight.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"

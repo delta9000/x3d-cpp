@@ -5,6 +5,7 @@
 #include "FieldRead.hpp"
 #include "LocalFogSystem.hpp"
 #include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "NodeKind.hpp"
 #include "PackedMeshView.hpp"
 #include "ParticleSystemSim.hpp"

@@ -19,7 +19,7 @@
 
 #include "FieldRead.hpp"
 #include "GeometryBounds.hpp"
-#include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "RenderItem.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"

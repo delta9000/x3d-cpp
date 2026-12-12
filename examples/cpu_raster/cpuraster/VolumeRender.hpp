@@ -10,6 +10,7 @@
 #include "Framebuffer.hpp"
 #include "RenderItem.hpp"
 #include "SceneExtractor.hpp"
+#include "Volume.hpp"
 #include "VolumeTrace.hpp"
 #include "glsl.hpp"
 

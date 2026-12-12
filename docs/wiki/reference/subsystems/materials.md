@@ -2,7 +2,7 @@
 title: Materials
 summary: "MaterialDesc discriminated union (Phong/Physical/Unlit), backMaterial two-sided support, multi-UV texCoordMapping, and ORM channel-packing docs — the extraction seam between X3D Appearance nodes and the renderer-facing descriptor."
 tags: [subsystem, materials, extract, appearance, pbr, phong]
-updated: 2026-09-26
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -21,7 +21,7 @@ Converts an X3D `Appearance` node (and its child `material`, `backMaterial`, and
 | File | Role |
 |---|---|
 | `runtime/extract/RenderItem.hpp` | Defines `MaterialDesc`, `PhongParams`, `PhysicalParams`, `TextureRef`, `MaterialModel`, `AlphaMode`, `ShaderProgramDesc`, `ShaderStageDesc`, `ShaderFieldBinding` — the full renderer contract |
-| `runtime/extract/MaterialSystem.hpp` | `materialOf(appearance)` + `texturesOf(appearance)` — the extraction logic; header-only, no generated-node dependency |
+| `runtime/extract/MaterialSystem.hpp`, `MaterialSystem.cpp` | `materialOf()` and `texturesOf()` read material properties and select texture slots for an `Appearance` |
 | `runtime/extract/X3DFieldValue.hpp` | `X3DFieldValue` discriminated union for typed author-shader field values |
 
 ## MaterialDesc layout
@@ -61,7 +61,7 @@ MaterialDesc {
 
 ## materialOf dispatch
 
-`materialOf(const X3DNode *appearance)` in `runtime/extract/MaterialSystem.hpp` walks `Appearance.material` node type name and fills the correct variant block.  Every read goes through `geombounds::getField` so the function is free of generated-node `#include` dependencies.
+`materialOf()` in `runtime/extract/MaterialSystem.cpp` selects the descriptor model by the type name of `Appearance.material` and reads its fields through reflection.
 
 Fields covered per model:
 

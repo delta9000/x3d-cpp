@@ -7,7 +7,7 @@
 #include "CameraFit.hpp"
 #include "ConstrainedTriangulation.hpp"
 #include "GeoFrame.hpp"
-#include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "MeshBuilder.hpp"
 #include "Texture3D.hpp"
 #include "VolumeTrace.hpp"

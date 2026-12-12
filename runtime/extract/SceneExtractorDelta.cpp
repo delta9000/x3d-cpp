@@ -1,5 +1,6 @@
 #include "extract/scene_extractor/SceneExtractorDetail.hpp"
 #include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "NodeKind.hpp"
 #include "TextSystem.hpp"
 #include "TransformSystem.hpp"

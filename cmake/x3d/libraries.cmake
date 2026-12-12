@@ -112,6 +112,9 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MaterialSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/TextureExtract.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/VolumeTrace.cpp"
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
