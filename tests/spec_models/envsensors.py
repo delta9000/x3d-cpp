@@ -34,8 +34,7 @@ import random
 
 from . import x3dmath as xm
 from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, Send, act, exact, one_of
-from .pointing import (attr, compose, draw_rotation, f32v, invert, point, transform,
-                       transform_attrs)
+from ._pointing_detail import attr, draw_rotation, f32v, invert, point, transform, transform_attrs
 
 FACE_MARGIN = 0.02      # in sensor coordinates; poses this near a face are drawn again
 

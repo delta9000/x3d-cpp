@@ -96,7 +96,7 @@ SEAM_PATTERNS = {
     "physics": (
         r"^runtime/physics/",
         r"^tests/scenes/RigidBodyPhysics/",
-        r"^tests/spec_models/physics\.py$",
+        r"^tests/spec_models/(?:_physics_detail|physics_(?:motion|joints|collisions|sleep))\.py$",
         r"^scripts/(?:spec_oracle|scene_suite|scene_relations)\.py$",
         r"^tools/x3d-cli/(?:fixtures|goldens)/sim-(?:physics|joints|quadcopter|vehicle)",
     ),
