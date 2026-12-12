@@ -206,7 +206,7 @@ description = "Check the WebGPU renderer against the pixel models in headless Ch
 run = """
 set -euo pipefail
 uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds "${X3D_WEBGPU_SEEDS:-8}" \
-  --models LitFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals
+  --models LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals
 """
 
 [tasks.web-scripts]
