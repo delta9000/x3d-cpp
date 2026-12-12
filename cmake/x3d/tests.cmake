@@ -166,6 +166,20 @@ if(X3D_CPP_BUILD_TESTS)
     if(X3D_CPP_PER_HEADER_CHECKS)
         set(X3D_CPP_HEADER_ISOLATION_SOURCES)
 
+        # Share only the literal include prefix of the generated nodes. Recheck
+        # membership on edits so deleting or reordering an include cannot be
+        # hidden by a forced include. All other headers compile without a PCH.
+        set(_x3d_node_includes
+            [["x3d/core/X3DReflection.hpp"]]
+            [["x3d/core/X3Denums.hpp"]]
+            [["x3d/core/X3Dtypes.hpp"]]
+            <algorithm> <any> <functional> <stdexcept>)
+        set(_x3d_node_prefix "#pragma once\n\n")
+        foreach(_include IN LISTS _x3d_node_includes)
+            string(APPEND _x3d_node_prefix "#include ${_include}\n")
+        endforeach()
+        string(LENGTH "${_x3d_node_prefix}" _x3d_prefix_length)
+
         function(_x3d_add_header_isolation_source group include_root header)
             file(RELATIVE_PATH _header_include "${include_root}" "${header}")
             string(REGEX REPLACE
@@ -176,6 +190,13 @@ if(X3D_CPP_BUILD_TESTS)
             set(_source "${_source_dir}/${_source_name}.cpp")
             file(GENERATE OUTPUT "${_source}"
                 CONTENT "#include \"${_header_include}\"\n")
+            set(_prefix "")
+            if(group STREQUAL "generated")
+                file(READ "${header}" _prefix LIMIT ${_x3d_prefix_length})
+            endif()
+            if(NOT _prefix STREQUAL _x3d_node_prefix)
+                set_source_files_properties("${_source}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+            endif()
             set(X3D_CPP_HEADER_ISOLATION_SOURCES
                 ${X3D_CPP_HEADER_ISOLATION_SOURCES} "${_source}"
                 PARENT_SCOPE)
@@ -221,6 +242,12 @@ if(X3D_CPP_BUILD_TESTS)
         add_library(x3d_header_isolation OBJECT EXCLUDE_FROM_ALL
             ${X3D_CPP_HEADER_ISOLATION_SOURCES})
         target_link_libraries(x3d_header_isolation PRIVATE x3d_cpp::headers)
+        set_target_properties(x3d_header_isolation PROPERTIES UNITY_BUILD OFF)
+        if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_SUPPRESS_REGENERATION
+           AND NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${X3D_CPP_HEADERS})
+            target_precompile_headers(x3d_header_isolation PRIVATE ${_x3d_node_includes})
+        endif()
         add_test(NAME x3d_header_isolation
             COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}"
                     --target x3d_header_isolation --config "$<CONFIG>")

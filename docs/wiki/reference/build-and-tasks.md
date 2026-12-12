@@ -91,9 +91,10 @@ Use separate build directories for different backend or instrumentation choices.
 
 ## Header checks and warnings
 
-`cmake/x3d/tests.cmake` builds one isolation translation unit per public header
-when `X3D_CPP_PER_HEADER_CHECKS` is enabled. These are compile contracts, not
-hundreds of individual CTest executions. The `build-ci` task builds
+`cmake/x3d/tests.cmake` builds one isolation translation unit per listed header
+when `X3D_CPP_PER_HEADER_CHECKS` is enabled. Ninja builds can precompile the
+opening includes shared by generated nodes. CMake rechecks the exact prefix
+on edits and compiles nonmatching headers without it. The `build-ci` task builds
 `x3d_behavior_tests` and `x3d_compile_contracts` separately, then runs their
 corresponding CTest labels. `cmake/x3d/test-suites.cmake` owns these lists.
 
