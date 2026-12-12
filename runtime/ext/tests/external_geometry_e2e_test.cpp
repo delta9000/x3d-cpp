@@ -7,7 +7,7 @@
 #include "MeshBuilder.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "PackedMesh.hpp"
-#include "RenderItem.hpp"
+#include "RenderPlacement.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DDocument.hpp"          // inline Scene::addRootNode definition
 #include "X3DExecutionContext.hpp"

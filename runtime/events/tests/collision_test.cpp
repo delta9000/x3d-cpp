@@ -21,7 +21,7 @@
 
 #include "AvatarSweep.hpp"
 #include "NavigationSystem.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemMesh.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"

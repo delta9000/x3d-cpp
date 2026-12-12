@@ -1,7 +1,6 @@
 // demo_animation_test.cpp — the interpolator demo scenes actually animate over
 // time (TimeSensor -> interpolator -> field ROUTE moves pixels), and
 // fixed sample frames match committed golden PPMs byte-for-byte.
-#include "RenderItem.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"

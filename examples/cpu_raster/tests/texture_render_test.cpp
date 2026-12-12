@@ -1,6 +1,6 @@
 // texture_render_test.cpp — procedural textures, the resolver seam, PPM IO, and
 // end-to-end textured rendering (incl. a no-V-flip UV-orientation check).
-#include "RenderItem.hpp"
+#include "RenderPlacement.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"

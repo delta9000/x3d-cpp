@@ -41,7 +41,8 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 | `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
 | `runtime/scene/RenderedTextureScope.hpp` | `rendered::collect`, `isSceneField`, `sceneOfPath`: a RenderedTexture's `children` as a separate scene, skipped by the render, light, LocalFog, pick and binding walks. |
 | `runtime/events/TextureProjectorSystem.hpp` | §42 `aspectRatio` output: emits width/height for a PixelTexture projector texture, or the reported width/height of an ImageTexture or MovieTexture, on load and when the texture or its size changes ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)). Attached by `attachStandardRuntime`. |
-| `runtime/extract/RenderItem.hpp` | Descriptor contract shared by the whole extraction layer: `TextureRef`, `MaterialDesc`, `LightDesc`, `MeshData`, `SamplerParams`. Includes `TextureTransform2D.hpp`. |
+| `runtime/extract/RenderItem.hpp` | Defines `TextureRef`, `MaterialDesc`, `LightDesc` and `SamplerParams`. Includes `TextureTransform2D.hpp`. |
+| `runtime/extract/RenderItemMesh.hpp` | `MeshData` holds the texture coordinate sets used for UV transforms. |
 
 ## Interfaces and seams
 

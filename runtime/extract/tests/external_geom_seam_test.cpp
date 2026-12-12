@@ -7,7 +7,7 @@
 #include "MeshBuilder.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "PackedMesh.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"

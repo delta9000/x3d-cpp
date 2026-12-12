@@ -4,7 +4,7 @@
 #include "GeometryBounds.hpp"
 #include "MeshBuilder.hpp"
 #include "PickSystem.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemMesh.hpp"
 #include "Vec3.hpp"
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
