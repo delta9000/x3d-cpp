@@ -33,6 +33,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace x3d::cpuraster {
@@ -109,6 +110,15 @@ public:
     t.sampler_ = sampler;
     t.srgb_ = srgb;
     t.data_.assign(rgba, rgba + static_cast<std::size_t>(w) * h * 4);
+    // A single texel is constant under both filters unless a tap can
+    // reach the border. Keep multi-tap anisotropic accumulation as-is.
+    const auto inside = [](ex::BoundaryMode mode) {
+      return mode == ex::BoundaryMode::Repeat || mode == ex::BoundaryMode::MirroredRepeat ||
+             mode == ex::BoundaryMode::ClampToEdge;
+    };
+    if (w == 1 && h == 1 && sampler.anisotropy <= 1 &&
+        inside(sampler.wrapS) && inside(sampler.wrapT))
+      t.constant_ = t.texel(0, 0);
     if (sampler.generateMipmaps) {
       const Texture *previous = &t;
       while (previous->w_ > 1 || previous->h_ > 1) {
@@ -283,6 +293,7 @@ public:
 
   // GLSL texture(sampler2D, vec2) — wrapped, filtered, sRGB-decoded if color.
   glsl::vec4 sample(glsl::vec2 uv) const {
+    if (constant_) return *constant_;
     if (!valid()) return {1, 1, 1, 1};
     // Continuous texel coords (GL samples at texel centers, +0.5).
     float fx = wrapf(uv.x, sampler_.wrapS, w_) * w_ - 0.5f;
@@ -298,8 +309,17 @@ public:
     return lerp(a, b, ty);
   }
 
+  // With identical filters, one tap and one level, every footprint samples
+  // the same UV. Generated coordinates then need no neighbouring evaluations.
+  bool usesFootprint() const {
+    return sampler_.anisotropy > 1 || !mipmaps_.empty() ||
+           sampler_.nearestMagnification != minIsNearest(sampler_.minification);
+  }
+
   // Footprint-aware §18.4.9 filtering. Maximum supported anisotropy is 16.
   glsl::vec4 sample(glsl::vec2 uv, glsl::vec2 dx, glsl::vec2 dy) const {
+    if (constant_) return *constant_;
+    if (!usesFootprint()) return sample(uv);
     if (!valid())
       return {1, 1, 1, 1};
     float lx = std::sqrt(dx.x * dx.x * w_ * w_ + dx.y * dx.y * h_ * h_);
@@ -347,8 +367,7 @@ private:
   glsl::vec4 sampleMinified(glsl::vec2 uv, float lod) const {
     using F = ex::MinFilter;
     F f = sampler_.minification;
-    bool nearest = f == F::NearestPixel || f == F::NearestPixelAvgMipmap ||
-                   f == F::NearestPixelNearestMipmap || f == F::Fastest;
+    const bool nearest = minIsNearest(f);
     bool mip = f == F::AvgPixelAvgMipmap || f == F::AvgPixelNearestMipmap ||
                f == F::NearestPixelAvgMipmap ||
                f == F::NearestPixelNearestMipmap;
@@ -381,6 +400,11 @@ private:
   // DEFAULT interpolate (bilinear).
   static bool magIsNearest(ex::MagFilter f) {
     return f == ex::MagFilter::NearestPixel || f == ex::MagFilter::Fastest;
+  }
+  static bool minIsNearest(ex::MinFilter f) {
+    using F = ex::MinFilter;
+    return f == F::NearestPixel || f == F::NearestPixelAvgMipmap ||
+           f == F::NearestPixelNearestMipmap || f == F::Fastest;
   }
 
   // Map a texture coordinate to [0,1] (wrapped) or into the mode's clamp range
@@ -425,6 +449,7 @@ private:
   // clamps to the edge texel, both staying inside the image.
   static int wrapIndex(int x, int n, ex::BoundaryMode m, bool &border) {
     border = false;
+    if (x >= 0 && x < n) return x;
     switch (m) {
       case ex::BoundaryMode::Repeat:
         return ((x % n) + n) % n;
@@ -434,10 +459,10 @@ private:
         return k < n ? k : (period - 1 - k);
       }
       case ex::BoundaryMode::ClampToEdge:
-        return x < 0 ? 0 : (x >= n ? n - 1 : x);
+        return x < 0 ? 0 : n - 1;
       default: // Clamp / ClampToBoundary: an out-of-image tap reads the border.
-        if (x < 0 || x >= n) { border = true; return 0; }
-        return x;
+        border = true;
+        return 0;
     }
   }
   // Fetch a texel with integer wrap, decode to float (sRGB→linear if color).
@@ -455,6 +480,7 @@ private:
 
   int w_ = 0, h_ = 0;
   bool srgb_ = false;
+  std::optional<glsl::vec4> constant_;
   Sampler sampler_;
   std::vector<Texture> mipmaps_;
   std::vector<std::uint8_t> data_; // RGBA8, bottom-left origin.

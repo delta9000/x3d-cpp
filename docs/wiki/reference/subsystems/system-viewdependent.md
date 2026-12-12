@@ -52,7 +52,13 @@ basis. A zero forward vector returns the identity orientation.
 | `runtime/scene/Billboard.hpp` | `billboardLocalMatrix` free function (§23.4.1), using `runtime/math/Vec3.hpp`; no `X3DExecutionContext` dependency |
 | `runtime/scene/LODSelection.hpp` | `traversedChild()` selects the active Switch child or LOD level for a path |
 | `runtime/events/X3DSceneBridge.hpp` | `attachViewDependent(Scene&, X3DExecutionContext&)` — production wiring: scene walk + per-node `attach` call |
-| `runtime/scene/tests/view_dependent_test.cpp` | Full unit test suite (31 test functions, one `main`); doctest case `view_dependent_test` in the `x3d_geometry_scene` target |
+| `runtime/scene/tests/view_dependent_billboard_lod_test.cpp` | Camera pose, Billboard orientation, LOD and GeoLOD |
+| `runtime/scene/tests/view_dependent_proximity_sensor_test.cpp` | ProximitySensor and GeoProximitySensor |
+| `runtime/scene/tests/view_dependent_visibility_test.cpp` | VisibilitySensor, hidden subtrees and visibility limits |
+| `runtime/scene/tests/view_dependent_transform_sensor_test.cpp` | TransformSensor |
+| `runtime/scene/tests/view_dependent_sensor_paths_test.cpp` | Sensor attachment order, active scene paths and removal |
+
+`ctest -R x3d_geometry_scene` runs the geometry and scene suites.
 
 ## Interfaces and seams
 

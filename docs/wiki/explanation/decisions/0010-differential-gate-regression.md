@@ -44,7 +44,7 @@ The gate logic is: **PASS-in-baseline and FAIL-now = regression; exit non-zero.*
 
 Canon Tier-1 (idempotence) is a hard 100% gate: every file must canonicalize to the same output twice, with no baseline allowlist. This check is always enforced, regardless of whether Tier-2 or Tier-3 agrees with X3DJSAIL.
 
-The zero-checks footgun is closed: `cli_gate.cpp` exits 1 immediately if the gate runs 0 checks (`currentState.empty()` after the corpus walk — `tools/x3d-cli/cli_gate.cpp` line 720), rather than reporting "no regressions" on an absent corpus.
+The zero-checks footgun is closed: `cli_gate.cpp` exits 1 immediately if the gate runs 0 checks (`currentState.empty()` after the corpus walk — `tools/x3d-cli/cli_gate.cpp`), rather than reporting "no regressions" on an absent corpus.
 
 Baselines are refreshed explicitly, not automatically: `mise run cli-gate-baseline` (runs both harnesses with `--write-baseline`), then the caller reviews and commits the updated TSVs. This makes baseline widening a deliberate, visible commit rather than a silent side effect of CI.
 

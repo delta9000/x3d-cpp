@@ -45,6 +45,7 @@
 #include <cstdio>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -1079,10 +1080,38 @@ public:
     }
   }
   bool compiled() const { return compiled_; }
+  // A single output assignment from uniforms and literals (including
+  // texture lookups at uniform coordinates) has the same result throughout
+  // a draw. Leave globals, side effects and user calls to the interpreter.
+  bool uniformOutput() const {
+    const auto main = funcs_.find("main");
+    if (main == funcs_.end() || !globalInits_.empty()) return false;
+    const auto &body = main->second.body;
+    if (body.size() != 1 || body[0]->k != Stmt::K::Expr) return false;
+    const auto &e = body[0]->expr;
+    return e->k == Expr::K::Assign && e->name == "=" && e->a->k == Expr::K::Ident &&
+           (e->a->name == "FragColor" || e->a->name == "gl_FragColor") &&
+           uniformExpr(e->b, 0);
+  }
   const std::unordered_map<std::string, Function> &functions() const { return funcs_; }
   const std::vector<StmtP> &globalInits() const { return globalInits_; }
 
 private:
+  bool uniformExpr(const ExprP &e, int depth) const {
+    if (!e) return true;
+    if (depth >= kMaxGlslDepth || e->k == Expr::K::Assign) return false;
+    if (e->k == Expr::K::Unary && e->name != "-" && e->name != "+" && e->name != "!")
+      return false; // pre/post increment or decrement
+    if (e->k == Expr::K::Ident)
+      return e->name != "vPosEye" && e->name != "vNormalEye" && e->name != "vColor" &&
+             e->name != "vTexCoord" && e->name != "gl_FrontFacing";
+    if (e->k == Expr::K::Call && funcs_.contains(e->name)) return false;
+    for (const auto &arg : e->args)
+      if (!uniformExpr(arg, depth + 1)) return false;
+    return uniformExpr(e->a, depth + 1) && uniformExpr(e->b, depth + 1) &&
+           uniformExpr(e->c, depth + 1);
+  }
+
   std::unordered_map<std::string, Function> funcs_;
   std::vector<StmtP> globalInits_;
   bool compiled_ = false;
@@ -1231,10 +1260,15 @@ makeInterpretedShader(const InterpretedProgram &prog,
   Interpreter interp(pp->functions());
   for (const auto &kv : base) interp.defineGlobal(kv.first, kv.second);
 
-  return [pp, tx, fieldTextures, hasColors, fallback, interp, errorLogged = false](const FragmentInput &f,
-                                             glsl::vec4 &out) mutable -> bool {
+  return [pp, tx, fieldTextures, hasColors, fallback, interp, errorLogged = false,
+          uniform = prog.uniformOutput(), color = std::optional<glsl::vec4>{}](
+             const FragmentInput &f, glsl::vec4 &out) mutable -> bool {
     (void)tx; // keep the sampler texture storage alive for interp's pointers.
     (void)fieldTextures;
+    if (color) {
+      out = *color;
+      return true;
+    }
     interp.beginFragment(f);
     interp.defineGlobal("vPosEye", Value::v3(f.posEye));
     interp.defineGlobal("vNormalEye", Value::v3(f.normalEye));
@@ -1258,6 +1292,7 @@ makeInterpretedShader(const InterpretedProgram &prog,
     if (flow == Flow::Discard) return false;
     Value *fc = interp.find("FragColor");
     out = fc->vec4v();
+    if (uniform) color = out; // Only successful invocations are reusable.
     return true;
   };
 }

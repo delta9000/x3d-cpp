@@ -1538,6 +1538,8 @@ struct SceneExtractor::Impl::MeshPublication {
   MeshRef finish(const MeshRef &raw) {
     if (!published) {
       if (pendingNormals) {
+        if (pendingNormals->texcoords.empty())
+          mesh_detail::generateDefaultTexCoords(*pendingNormals);
         mesh_detail::creaseSmoothNormals(*pendingNormals, pendingNormals->sourceCoordIndex, crease);
         published = std::move(pendingNormals);
       } else {
@@ -1651,7 +1653,7 @@ MeshRef SceneExtractor::Impl::bakedMesh(const X3DNode *geom, MeshRef raw,
   auto key = textureBakeKey(plan);
   auto it = variants.find(key);
   if (it == variants.end()) {
-    // A baked variant needs the final normals even before any raw item read.
+    // A baked variant needs the final normals and UVs before any raw item read.
     const auto entry = rawMeshCache_.find(geom);
     if (entry != rawMeshCache_.end() && entry->second.mesh == raw &&
         entry->second.publication && entry->second.publication->pendingNormals)

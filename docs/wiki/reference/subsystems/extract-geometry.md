@@ -13,7 +13,7 @@ related:
 
 # Geometry extraction
 
-`runtime/extract/MeshBuilder.hpp` turns one geometry node into local-frame
+`runtime/extract/MeshBuilder.cpp` turns one geometry node into local-frame
 `MeshData`. The extractor that calls it is in [Extraction pipeline](extract.md);
 topology rules are in [Topology classification](extract-topology.md).
 
@@ -74,8 +74,10 @@ The expanded `sourceCoordIndex` stream also supplies the adjacency keys.
 For densely shared coordinates, smoothing groups corners by source index
 and accumulates each sum in triangle order. Coincident points with
 different source indices remain separate. `buildLocalMesh` returns the
-completed normals. The [extraction pipeline](extract.md) can finish them
-when it publishes the mesh.
+completed mesh. When the [extraction pipeline](extract.md) defers crease
+smoothing, it keeps the expanded positions, winding, source indices and
+crease angle. It fills `normals`, `texcoords` and `texcoordSets[0]` at the
+first item read or texture bake, without reading the scene again.
 
 ## External geometry
 

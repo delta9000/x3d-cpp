@@ -190,6 +190,11 @@ int main() {
     CHECK(std::fabs(averageClamp.sample({1.75f, 0.5f}).x - 0.5f) < 1e-4f);
     CHECK(std::fabs(averageClamp.sample({1.75f, 0.5f}).w - 0.5f) < 1e-4f);
 
+    // A single texel can still mix with the border, including at minification.
+    auto single = cr::Texture::fromRGBA8(px + 12, 1, 1, s, false);
+    CHECK(single.sample({0.0f, 0.5f}).x == 0.5f);
+    CHECK(single.sample({1.0f, 0.5f}, {2, 0}, {0, 2}).x == 0.5f);
+
     // Magnification NEAREST_PIXEL fetches one texel; the default stays bilinear.
     s.wrapS = ex::BoundaryMode::Repeat;
     s.nearestMagnification = true;

@@ -59,7 +59,6 @@ struct AnalyserHistory {
 // 1..P-1 run in the frequency domain, one block behind, from a delay line of
 // input spectra.
 struct ConvolverChannel {
-  std::vector<float> head;                            // last B inputs, ring
   std::vector<double> input;                          // previous + current block
   std::vector<std::vector<std::complex<double>>> fdl; // input spectra, ring
   std::vector<double> tail;                           // tail output for this block
@@ -69,7 +68,6 @@ struct ConvolverChannel {
 struct ConvolverState {
   std::size_t partition = 0;
   std::size_t fill = 0; // samples of the current block received
-  std::size_t headWrite = 0;
   std::vector<ConvolverChannel> channels;
 };
 

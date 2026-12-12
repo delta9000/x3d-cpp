@@ -523,7 +523,7 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
     std::vector<Framebuffer> targets;
     targets.reserve(views.size());
     for (std::size_t f = 0; f < views.size(); ++f)
-      targets.emplace_back(shadow::side, shadow::side);
+      targets.emplace_back(shadow::side, shadow::side, 1, Framebuffer::Attachments::DepthOnly);
 
     for (auto id : casters) {
       ex::RenderItem withFaces;
@@ -745,12 +745,12 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
     const auto clipEye = clipPlanes(it, viewRT);
 
+    const bool textured = !it.material.textures.empty() ||
+                          (it.material.backMaterial && !it.material.backMaterial->textures.empty());
     // Glyph coverage uses atlas UVs. The material shader samples the
     // independent Text appearance coordinates from the surface UV sets.
     if (mesh.isGlyphMesh && mesh.atlas && opt.glyphAtlas) {
       const Texture *atlas = opt.glyphAtlas;
-      const bool textured = !it.material.textures.empty() ||
-                            (it.material.backMaterial && !it.material.backMaterial->textures.empty());
       FragmentShader surface;
       if (textured)
         surface = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog);
@@ -763,7 +763,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       };
       raster.drawTriangles(verts, mesh.indices, modelG, viewG, projG, normalMat,
                            mesh.ccw, /*solid=*/false, blend,
-                           withFillProperties(glyphFs, fill, fog), fill,
+                           withFillProperties(std::move(glyphFs), fill, fog), fill,
                            clipEye);
       return;
     }
@@ -772,9 +772,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     // unlit material color, which differs from a lit Material's diffuse color.
     const glsl::vec4 linePointColor =
         glsl::vec4(it.material.unlitGeometryRGBA());
-    const FragmentShader linePointShader = mesh.hasNormals
-        ? makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog)
-        : FragmentShader{};
+    FragmentShader linePointShader;
+    if (mesh.hasNormals && mesh.topology != ex::Topology::Triangles)
+      linePointShader = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog);
     raster.setPrimitiveBlend(blend);
     if (mesh.topology == ex::Topology::Lines) {
       // §12.4.4 LineProperties.linewidthScaleFactor (0/absent => default width).
@@ -790,30 +790,31 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (mesh.topology == ex::Topology::Points) {
       // §12.4.7 PointProperties: scale + distance attenuation clamped to [min,max].
       const ex::PointPropertiesDesc &pp = it.material.point;
-      FragmentShader shader = linePointShader;
-      if (pp.sprite && !shader) {
+      if (pp.sprite && !linePointShader) {
         auto material = it.material;
         material.model = ex::MaterialModel::Unlit;
-        shader = makeUnlitShader(material, VertexColors::of(mesh), fog);
+        linePointShader = makeUnlitShader(material, VertexColors::of(mesh), fog);
       }
       raster.drawPoints(verts, mesh.indices, modelG, viewG, projG, linePointColor,
                         mesh.hasColors, pp.pointSizeScaleFactor,
                         glsl::vec3{pp.attenuation.x, pp.attenuation.y,
                                    pp.attenuation.z},
                         pp.pointSizeMinValue, pp.pointSizeMaxValue,
-                        shader, pp.sprite);
+                        linePointShader, pp.sprite);
       return;
     }
 
     const bool forceUnlit = !mesh.hasNormals;
     FragmentShader fs;
     if (opt.authorShaderFor) fs = opt.authorShaderFor(it, scopedLights, mesh.hasColors);
-    if (!fs)
+    if (!fs) {
+      raster.setTextureInputs(textured);
       fs = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), forceUnlit,
                               fog);
+    }
     raster.drawTriangles(verts, mesh.indices, modelG, viewG, projG, normalMat,
                          mesh.ccw, mesh.solid, blend,
-                         withFillProperties(fs, fill, fog), fill, clipEye);
+                         withFillProperties(std::move(fs), fill, fog), fill, clipEye);
   };
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);

@@ -171,6 +171,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_canon_gate_test
         x3d_cli_gate_test
         x3d_geometry_scene
+        ${X3D_VIEW_DEPENDENT_THEME_TESTS}
         x3d_namespace_taxonomy
         x3d_codecs_tests
         x3d_parse_tests
@@ -213,7 +214,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
 
     if(TARGET x3d_c_api_test)
-        list(APPEND _x3d_behavior_tests x3d_c_api_test x3d_c_api_doctest)
+        list(APPEND _x3d_behavior_tests x3d_c_api_test x3d_c_api_doctest ${X3D_C_API_THEME_TESTS})
         if(TEST x3d_c_api_exports)
             list(APPEND _x3d_behavior_tests x3d_c_api_exports)
         endif()

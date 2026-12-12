@@ -460,7 +460,7 @@ struct SceneExtractor::Impl {
     MeshRef mesh = emptyMeshRef();
     bool recognized = false; // Cached alongside the mesh.
     bool pendingGlyphs = false;
-    // All USEs share the first copy or normal pass for this geometry.
+    // All USEs share the first copy or generation of normals and default UVs.
     std::shared_ptr<MeshPublication> publication{};
     // Generated bind normals by source coordinate, or empty for a split mesh.
     mutable std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};

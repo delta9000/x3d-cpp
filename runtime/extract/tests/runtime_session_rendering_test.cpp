@@ -1,6 +1,7 @@
 #include "RuntimeSession.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
+#include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 
 #include <algorithm>
@@ -45,6 +46,40 @@ TEST_CASE("RuntimeSession shares frozen triangle normals across USE and texture 
     CHECK(ex.item(next.added.front()).mesh->normals[0].y == 0);
     CHECK(first->normals[0].y == doctest::Approx(0.70710678f));
   }
+}
+
+TEST_CASE("RuntimeSession derives normals and both UV streams from frozen triangle positions") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Immersive" version="4.0">
+    <Scene><Shape><IndexedFaceSet DEF="Faces" ccw="false" creaseAngle="2"
+        coordIndex="0 1 2 -1 0 3 1 -1 0 2 3 -1 1 3 2 -1 0 0 0 -1 1 1 1">
+      <Coordinate DEF="Points" point="0 0 0 2 0 0 0 3 0 0 0 1"/>
+    </IndexedFaceSet></Shape></Scene></X3D>)"));
+  auto faces = session->scene().resolve("Faces");
+  auto points = std::dynamic_pointer_cast<x3d::nodes::Coordinate>(session->scene().resolve("Points"));
+  REQUIRE(faces);
+  REQUIRE(points);
+  const auto &projection = session->context().geoProjection();
+  const auto expected = buildLocalMesh(faces.get(), projection);
+  REQUIRE(expected.normals.size() == 18);
+  REQUIRE(expected.texcoords.size() == 18);
+
+  float crease = 0;
+  const auto pending = mesh_detail::buildMesh(faces.get(), projection, {}, nullptr, &crease);
+  REQUIRE(crease == 2);
+  CHECK(pending.normals.empty());
+  CHECK(pending.texcoords.empty());
+  REQUIRE(pending.texcoordSets.size() == 1);
+  CHECK(pending.texcoordSets.front().empty());
+
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  points->setPoint(MFVec3f{});
+  const auto mesh = session->extractor().item(snapshot.added.front()).mesh;
+  CHECK(mesh->positions == expected.positions);
+  CHECK(mesh->hasNormals);
+  CHECK(mesh->normals == expected.normals);
+  CHECK(mesh->texcoords == expected.texcoords);
+  CHECK(mesh->texcoordSets == expected.texcoordSets);
 }
 
 TEST_CASE("RuntimeSession keeps material dependencies local to each Inline instance") {

@@ -120,7 +120,7 @@ result.
 ## How it is tested
 
 - `ctest -R x3d_extract_tests` (`gaussian_splats_test.cpp`): the RenderItem and `SplatData`, degree selection, clamping, field changes, DEF/USE, `visible`, `projectSplats`, bounds and picking.
-- `ctest -R x3d_extract_tests` (`gltf_writer_test.cpp`): the exported primitive and attributes.
+- `ctest -R x3d_extract_tests` runs the extraction suites. The exported splat primitive and attributes are checked in `gltf_writer_geometry_test.cpp`.
 - `ctest -R x3d_import` (`cgltf_source_test.cpp`): export, import and the emitted GaussianSplats node.
 - `examples/cpu_raster/tests/splat_render_test.cpp` and `examples/poc_renderer/tests/splat_gl_test.py` (the example renderers' ctest suites): the ellipse kernel, orientation, sorting and depth test in both renderers.
 

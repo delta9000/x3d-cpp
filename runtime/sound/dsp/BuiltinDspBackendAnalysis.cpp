@@ -19,13 +19,19 @@ void fft(std::vector<std::complex<double>> &values) {
   }
   for (std::size_t length = 2; length <= size; length *= 2) {
     const auto step = std::polar(1.0, -kTwoPi / static_cast<double>(length));
-    for (std::size_t i = 0; i < size; i += length) {
+    // Share each rotation across butterflies at the same offset. Work in
+    // groups of 1024 bins (16 KiB), or one full butterfly span if larger.
+    const auto group = std::clamp<std::size_t>(1024, length, size);
+    for (std::size_t base = 0; base < size; base += group) {
       std::complex<double> rotation{1.0};
-      for (std::size_t j = i; j < i + length / 2; ++j) {
-        const auto even = values[j];
-        const auto odd = rotation * values[j + length / 2];
-        values[j] = even + odd;
-        values[j + length / 2] = even - odd;
+      for (std::size_t offset = 0; offset < length / 2; ++offset) {
+        for (std::size_t j = base + offset; j < base + group; j += length) {
+          auto &even = values[j];
+          auto &odd = values[j + length / 2];
+          const auto rotated = rotation * odd;
+          odd = even - rotated;
+          even += rotated;
+        }
         rotation *= step;
       }
     }
