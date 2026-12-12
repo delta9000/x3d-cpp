@@ -14,6 +14,9 @@ from tests import spec_models
 from tests.spec_models import framework as fw
 from tests.spec_models import geometry as geo
 from tests.spec_models import geometry2d
+from tests.spec_models import geometry3d_extrusion as extrusion
+from tests.spec_models import geometry3d_indexed_faces as indexed_faces
+from tests.spec_models import geometry3d_primitives as primitives
 from tests.spec_models import nurbs_surfaces as nrb
 from tests.spec_models import rendering
 from tests.spec_models import x3dmath as xm
@@ -195,18 +198,16 @@ def test_a_unit_normal_is_unit() -> None:
 
 # ------------------------------------------------------------ IndexedFaceSet
 
-from tests.spec_models import geometry3d  # noqa: E402
-
 CUBE = [(-1.0, -1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0),
         (-1.0, -1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, 1.0), (-1.0, 1.0, 1.0)]
 CUBE_INDEX = [4, 5, 6, 7, -1, 1, 0, 3, 2, -1, 0, 4, 7, 3, -1,
               5, 1, 2, 6, -1, 3, 7, 6, 2, -1, 0, 1, 5, 4, -1]
 
 
-def face_set(points, coord_index, crease=0.0, npv=True) -> geometry3d.IndexedFaceSet:
-    model = geometry3d.IndexedFaceSet(random.Random("ifs"))
+def face_set(points, coord_index, crease=0.0, npv=True) -> indexed_faces.IndexedFaceSet:
+    model = indexed_faces.IndexedFaceSet(random.Random("ifs"))
     model.points, model.coord_index = points, coord_index
-    model.faces = geometry3d.faces_of(coord_index)
+    model.faces = indexed_faces.faces_of(coord_index)
     model.ccw, model.solid, model.convex, model.crease = True, True, True, crease
     model.cpv, model.npv = True, npv
     model.color_kind, model.colors, model.color_index = "none", [], []
@@ -224,11 +225,11 @@ def normal_at(p: geo.MeshPrediction, position: tuple):
 
 
 def test_index_lists_split_into_faces() -> None:
-    assert geometry3d.faces_of([0, 1, 2, -1, 2, 3, 0]) == [[0, 1, 2], [2, 3, 0]]
-    assert geometry3d.faces_of([0, 1, 2, -1]) == [[0, 1, 2]]
-    assert geometry3d.matches_markers([5, 5, 5, -1, 1, 1, 1], [0, 1, 2, -1, 2, 3, 0])
-    assert not geometry3d.matches_markers([5, 5, -1, 5, 1, 1, 1], [0, 1, 2, -1, 2, 3, 0])
-    assert not geometry3d.matches_markers([5, 5, 5, -1], [0, 1, 2, -1, 2, 3, 0])
+    assert indexed_faces.faces_of([0, 1, 2, -1, 2, 3, 0]) == [[0, 1, 2], [2, 3, 0]]
+    assert indexed_faces.faces_of([0, 1, 2, -1]) == [[0, 1, 2]]
+    assert indexed_faces.matches_markers([5, 5, 5, -1, 1, 1, 1], [0, 1, 2, -1, 2, 3, 0])
+    assert not indexed_faces.matches_markers([5, 5, -1, 5, 1, 1, 1], [0, 1, 2, -1, 2, 3, 0])
+    assert not indexed_faces.matches_markers([5, 5, 5, -1], [0, 1, 2, -1, 2, 3, 0])
 
 
 def test_crease_angle_splits_a_cube_corner() -> None:
@@ -304,21 +305,21 @@ def test_a_line_set_takes_its_counts_from_consecutive_coordinates() -> None:
 
 def test_a_collinear_spine_rotates_plus_y_onto_its_first_segment() -> None:
     # 13.3.5.4.3: +Y to +Z is 90 degrees about +X, so Z goes to -Y.
-    frames, _ = geometry3d.scp_frames([(0.0, 0.0, 0.0), (0.0, 0.0, 4.0)])
+    frames, _ = extrusion.scp_frames([(0.0, 0.0, 0.0), (0.0, 0.0, 4.0)])
     (x, y, z), rules = frames[0]
     assert rules == {"spine-collinear"}
     for got, want in ((x, (1, 0, 0)), (y, (0, 0, 1)), (z, (0, -1, 0))):
         assert all(abs(a - b) < 1e-12 for a, b in zip(got, want))
     # Along -Y: 180 degrees about Z.
-    (x, y, z), _ = geometry3d.scp_frames([(0.0, 0.0, 0.0), (0.0, -2.0, 0.0)])[0][0]
+    (x, y, z), _ = extrusion.scp_frames([(0.0, 0.0, 0.0), (0.0, -2.0, 0.0)])[0][0]
     assert x == (-1.0, 0.0, 0.0) and z == (0.0, 0.0, 1.0)
     # One distinct point: nothing is drawn.
-    assert geometry3d.scp_frames([(1.0, 1.0, 1.0)] * 3) == ("none", None)
+    assert extrusion.scp_frames([(1.0, 1.0, 1.0)] * 3) == ("none", None)
 
 
 def test_a_bent_spine_flips_z_to_follow_the_previous_point() -> None:
     spine = [(0.0, 0.0, 0.0), (0.0, 2.0, 0.0), (2.0, 2.0, 0.0), (2.0, 4.0, 0.0)]
-    frames, _ = geometry3d.scp_frames(spine)
+    frames, _ = extrusion.scp_frames(spine)
     zs = [f[0][2] for f in frames]
     # The raw cross products at the two bends point opposite ways; step 7 flips the second.
     assert zs[1] == zs[2] == (0.0, 0.0, -1.0)
@@ -326,7 +327,7 @@ def test_a_bent_spine_flips_z_to_follow_the_previous_point() -> None:
 
 
 def test_the_default_extrusion_is_a_box_with_outward_faces() -> None:
-    model = geometry3d.Extrusion(random.Random("ext"))
+    model = extrusion.Extrusion(random.Random("ext"))
     model.cross = [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
     model.spine = [(0.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
     model.scales = model.orientations = None
@@ -374,8 +375,8 @@ def _cylinder_item(slices=8, drop=None, double=None, flip=None) -> dict:
             "indices": idx, "normals": None, "texcoordSets": []}
 
 
-def _side_only_cylinder() -> geometry3d.Cylinder:
-    model = geometry3d.Cylinder(random.Random("cyl"))
+def _side_only_cylinder() -> primitives.Cylinder:
+    model = primitives.Cylinder(random.Random("cyl"))
     model.radius, model.height = 1.0, 2.0
     model.side, model.top, model.bottom = True, False, False
     model.position_tol = model.tol()
@@ -395,7 +396,7 @@ def test_a_tessellated_surface_must_cover_its_part_once_facing_out() -> None:
 
 
 def test_wrap_s_starts_at_the_back_and_turns_counter_clockwise_from_above() -> None:
-    s = lambda x, z: geometry3d.wrap_s(x, z, 1e-6)
+    s = lambda x, z: primitives.wrap_s(x, z, 1e-6)
     assert s(0.0, -1.0) == (0.0, 1.0)                             # the seam
     assert s(-1.0, 0.0) == pytest.approx((0.25,))                 # then -X
     assert s(0.0, 1.0) == pytest.approx((0.5,))
