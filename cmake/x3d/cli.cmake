@@ -141,14 +141,20 @@ if(X3D_CPP_BUILD_TESTS)
     # Spec models (tests/spec_models/): generated cases checked against
     # executable readings of the clauses, then each rule falsified to show the
     # comparison can fail.
-    add_test(NAME x3d_spec_models
-        COMMAND ${_x3d_scene_python}
-                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/spec_oracle.py" run
-                --runner "$<TARGET_FILE:x3d_scene_run>")
-    add_test(NAME x3d_spec_models_selfcheck
-        COMMAND ${_x3d_scene_python}
-                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/spec_oracle.py" selfcheck
-                --runner "$<TARGET_FILE:x3d_scene_run>")
+    # One batch runner per CTest slot, with independent scratch directories.
+    set(_x3d_spec_model_tests)
+    set(_x3d_run_shards 11)
+    set(_x3d_selfcheck_shards 4)
+    foreach(_mode IN ITEMS run selfcheck)
+        set(_count ${_x3d_${_mode}_shards})
+        foreach(_shard RANGE 1 ${_count})
+            add_test(NAME x3d_spec_models_${_mode}_${_shard}
+                COMMAND ${_x3d_scene_python}
+                        "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_models/ctest.py"
+                        ${_mode} ${_shard} ${_count} --runner "$<TARGET_FILE:x3d_scene_run>")
+            list(APPEND _x3d_spec_model_tests x3d_spec_models_${_mode}_${_shard})
+        endforeach()
+    endforeach()
 endif()
 
 # CLI test: arg parsing, convert round-trips, help, error paths, + `sim`

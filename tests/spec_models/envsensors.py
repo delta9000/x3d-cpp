@@ -587,7 +587,9 @@ class TransformSensor(Model):
     def status(self, state):
         """True inside, False outside, None where bounding conventions could disagree."""
         center, size = state["center"], state["size"]
-        here = point(invert(self.sensor_frame(state)), self.target_origin(state))
+        frame = self.sensor_frame(state)
+        origin = self.target_origin(state)
+        here = point(invert(frame), origin)
         if not self.half:
             return side(here, center, size)
         # Every point of the Box lies within r of its centre; a world-aligned box
@@ -600,11 +602,10 @@ class TransformSensor(Model):
         if gap > -reach:
             return None
         # Also clear of the region's world-aligned bounds.
-        world = [point(self.sensor_frame(state), c) for c in corners(center, size)]
-        o = self.target_origin(state)
+        world = [point(frame, c) for c in corners(center, size)]
         for i in range(3):
             lo, hi = min(c[i] for c in world), max(c[i] for c in world)
-            if o[i] < lo - r - FACE_MARGIN or o[i] > hi + r + FACE_MARGIN:
+            if origin[i] < lo - r - FACE_MARGIN or origin[i] > hi + r + FACE_MARGIN:
                 return False
         return None
 
@@ -636,11 +637,12 @@ class TransformSensor(Model):
             p.emit(k, "enterTime" if now_inside else "exitTime", exact(clock.time(k)),
                    "event-time")
 
+        here, rot = self.pose(state)
         for k in range(clock.ticks):
             s = by_tick.get(k)
             was_enabled = enabled
             moved = region = False
-            old_pose = self.pose(state)
+            old_pose = here, rot
             if s is not None:
                 sub, _, fname = s.field.rpartition(".")
                 if sub == "Target":
@@ -657,7 +659,8 @@ class TransformSensor(Model):
                     else:
                         state[fname] = s.value
                         region = True
-            here, rot = self.pose(state)
+            if moved:
+                here, rot = self.pose(state)
             live = enabled and all(z > 0.0 for z in state["size"])
             inside = self.status(state)
 

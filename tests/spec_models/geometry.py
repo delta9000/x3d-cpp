@@ -227,12 +227,13 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
                  ) -> tuple[list[GeoMismatch], collections.Counter]:
     out: list[GeoMismatch] = []
     hits: collections.Counter = collections.Counter()
+    readings = {r for r, spec in model.rules.items() if spec.kind == "reading"}
 
     def settled(rule: str, also: tuple[str, ...] = ()) -> None:
         hits[rule] += 1
         for extra in also:
             hits["also:" + extra] += 1
-        if any(r in model.rules and model.rules[r].kind == "reading" for r in (rule, *also)):
+        if rule in readings or not readings.isdisjoint(also):
             hits[READING] += 1
 
     if p.open_rule:
@@ -251,7 +252,7 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
             settled(p.extra_rule)
         return out, hits
     seen = observe_mesh(item)
-    if model.position_tol:
+    if model.position_tol and p.primitives:
         snap_positions(seen, p, model.position_tol)
     for c in p.checks:
         settled(c.rule)
@@ -336,8 +337,14 @@ def merge_close(seen: ObservedMesh, tol: float) -> None:
     copies of a vertex can differ in the last bits)."""
     cell = 4.0 * tol
     grid_: dict[tuple, list[tuple]] = collections.defaultdict(list)
+    # Unindexed meshes repeat the same vertex for every incident triangle.
+    # Representatives never move, so an exact repeat of one needs no search.
+    representatives: dict[tuple, tuple] = {}
     for corner in seen.corners:
         q = corner["position"]
+        if q in representatives:
+            corner["position"] = representatives[q]
+            continue
         home = tuple(int(x // cell) for x in q)
         found = None
         for dx in (-1, 0, 1):
@@ -348,8 +355,15 @@ def merge_close(seen: ObservedMesh, tol: float) -> None:
                             found = cand
         if found is None:
             grid_[home].append(q)
+            representatives[q] = q
         else:
             corner["position"] = found
+
+
+def _triangle_measures(a, b, c):
+    """Unnormalized face normal and squared length of the longest edge."""
+    ab, ac, bc = xm.sub(b, a), xm.sub(c, a), xm.sub(c, b)
+    return cross(ab, ac), max(xm.norm(ab), xm.norm(bc), xm.norm(ac)) ** 2
 
 
 def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
@@ -362,14 +376,15 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
     flip = not seen.ccw
     edges = {part.name: collections.Counter() for part in p.surface}
     used = {part.name: 0 for part in p.surface}
-    counted: set = set()
+    # Adjacent triangles share the prediction at a position on a part, but
+    # each emitted corner (including both sides of a seam) must still match.
+    predictions: dict[tuple, dict] = {}
     for prim_idx in seen.primitives:
         corners = [seen.corners[i] for i in prim_idx]
         tri = [c["position"] for c in corners]
         if flip:
             tri = [tri[0], tri[2], tri[1]]
-        rh = face_normal(*tri)
-        span = max(xm.norm(xm.sub(a, b)) for a, b in zip(tri, tri[1:] + tri[:1])) ** 2
+        rh, span = _triangle_measures(*tri)
         if len(set(tri)) < 3 or xm.norm(rh) <= 1e-6 * span:
             hits["open:collapsed"] += 1                 # covers nothing
             continue
@@ -380,7 +395,7 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
             out.append(GeoMismatch(p.extra_rule, "triangle", "on the surface",
                                    " | ".join(_show("SFVec3f", q) for q in tri)))
             continue
-        centre = tuple(sum(q[k] for q in tri) / 3 for k in range(3))
+        centre = tuple(sum(axis) / 3 for axis in zip(*tri))
         facing = [part for part in holders if xm.dot(rh, part.outward(centre)) > 0]
         part = (facing or holders)[0]
         settled(part.rule, part.also)
@@ -392,9 +407,11 @@ def compare_surface(model: MeshModel, p: MeshPrediction, seen: ObservedMesh,
             edges[part.name][(a, b)] += 1
         for got in corners:
             q = got["position"]
-            for attr, spec in part.values(q).items():
-                first = (part.name, q, attr) not in counted
-                counted.add((part.name, q, attr))
+            key = part.name, q
+            first = key not in predictions
+            if first:
+                predictions[key] = part.values(q)
+            for attr, spec in predictions[key].items():
                 if spec is None:
                     if first:
                         hits["open:" + attr] += 1
@@ -564,8 +581,7 @@ def compare_polygon(prim: Primitive, parts: list[list[dict]], flip: bool,
         tri = [c["position"] for c in corners]
         if flip:
             tri = [tri[0], tri[2], tri[1]]
-        rh = face_normal(*tri)
-        span = max(xm.norm(xm.sub(a, b)) for a, b in zip(tri, tri[1:] + tri[:1])) ** 2
+        rh, span = _triangle_measures(*tri)
         if xm.norm(rh) > 1e-6 * span:
             drawn.append(corners)
             if xm.dot(rh, normal) <= 0:

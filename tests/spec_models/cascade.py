@@ -255,11 +255,19 @@ class EventCascade(Model):
         at once is the order that processes the publication first.
         """
         leaving = self.leaving
-        start = tuple(sorted((Delivery(*s.field.split("."), s.value, frozenset(), frozenset(),
-                                       frozenset()) for s in inputs), key=repr))
         outcomes: set[Outcome] = set()
         seen: set = set()
         empty = frozenset()
+        # Only the multiset of pending events matters to the search. Give each
+        # distinct delivery or publication a stable order within this timestamp
+        # without formatting the entire causal history at every branch.
+        order = {}
+
+        def rank(event):
+            return order.setdefault(event, len(order))
+
+        start = tuple(sorted((Delivery(*s.field.split("."), s.value, empty, empty, empty)
+                              for s in inputs), key=rank))
         stack = [(state, start, (), (), empty, empty, empty, empty, False, ())]
         while stack:
             item = stack.pop()
@@ -270,18 +278,19 @@ class EventCascade(Model):
             if not pending:
                 outcomes.add(Outcome(st, sent, capped, excluded, reached, branched, wrote))
                 continue
-            for i in sorted({pending.index(x) for x in pending}):
-                x = pending[i]
+            for i, x in enumerate(pending):
+                if i and x == pending[i - 1]:
+                    continue
                 rest = list(pending[:i] + pending[i + 1:])
                 if isinstance(x, str):
                     # Publish: the field sends its one event along every route.
-                    (value, lead, rests, chain), = [v for f, *v in slots if f == x]
+                    value, lead, rests, chain = dict(slots)[x]
                     for r, rules in leaving.get(x, []):
                         rest.append(Delivery(r.dst, r.inp, value, rules, rests | {lead},
                                              chain | {x}))
-                    stack.append((st, tuple(sorted(rest, key=repr)),
+                    stack.append((st, tuple(sorted(rest, key=rank)),
                                   tuple(s for s in slots if s[0] != x),
-                                  tuple(sorted(sent + ((x, value, lead, rests),), key=repr)),
+                                  tuple(sorted(sent + ((x, value, lead, rests),))),
                                   arrived, capped, excluded, reached, branched, wrote))
                     continue
                 d = x
@@ -292,8 +301,8 @@ class EventCascade(Model):
                     here.add("fan-in")
                 lead = "fan-out" if "fan-out" in d.hop else ("route" if d.hop else rule)
                 rests = frozenset((here | d.prov) - {lead})
-                done = {f for f, *_ in sent}
-                waiting = {f: v for f, *v in slots}
+                done = {event[0] for event in sent}
+                waiting = dict(slots)
                 new_capped = set(capped)
                 took = False
                 for out, value in events:
@@ -309,8 +318,8 @@ class EventCascade(Model):
                     else:
                         waiting[field] = (value, lead, rests, d.chain)
                         rest.append(field)
-                common = (tuple(sorted(rest, key=repr)),
-                          tuple(sorted(((f, *v) for f, v in waiting.items()), key=repr)), sent,
+                common = (tuple(sorted(rest, key=rank)),
+                          tuple(sorted(waiting.items())), sent,
                           arrived | {f"{d.dst}.{d.inp}"}, frozenset(new_capped),
                           excluded | {(f"{d.dst}.{o}", rule) for o in ruled_out},
                           reached | {d.dst})
@@ -319,7 +328,7 @@ class EventCascade(Model):
                     continue
                 changed = tuple(new if p == d.dst else v for p, v in zip(STATEFUL, st))
                 written = tuple(sorted({w for w in wrote if w[0] != d.dst} |
-                                       {(d.dst, frozenset(here))}, key=repr))
+                                       {(d.dst, frozenset(here))}))
                 if events and not took:
                     # Every output was dropped: the state change may or may not happen.
                     stack.append((changed, *common, True, written))

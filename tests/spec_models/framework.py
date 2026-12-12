@@ -126,11 +126,16 @@ def same(ftype: str, actual, expected, tol: float, scale: float,
         bound = max(tol * 20, 2e-4) if atol is None else max(_bounds(atol, 1))
         return all(abs(x - y) <= bound for x, y in zip(ma, me))
     if SF_WIDTH[ftype] == 1:
-        actual, expected = (actual,), (expected,)
+        if atol is not None:
+            return abs(actual - expected) <= _bounds(atol, 1)[0]
+        return _close(actual, expected, tol, scale)
     if atol is not None:
         return len(actual) == len(expected) and all(
             abs(a - e) <= b for a, e, b in zip(actual, expected, _bounds(atol, len(expected))))
-    return all(_close(a, e, tol, scale) for a, e in zip(actual, expected))
+    for a, e in zip(actual, expected):
+        if not _close(a, e, tol, scale):
+            return False
+    return True
 
 
 # ----------------------------------------------------------------- matching
@@ -150,10 +155,10 @@ class Want:
     atol: float | tuple | None = None
 
     def accepts(self, ftype: str, actual) -> bool:
-        if not self.values:
-            return True
-        return any(same(ftype, actual, v, self.tol, self.scale, self.atol)
-                   for v in self.values)
+        for value in self.values:
+            if same(ftype, actual, value, self.tol, self.scale, self.atol):
+                return True
+        return not self.values
 
     def show(self, ftype: str) -> str:
         if not self.values:
@@ -697,12 +702,13 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
     """
     out: list[Mismatch] = []
     hits: collections.Counter = collections.Counter()
+    readings = {r for r, spec in model.rules.items() if spec.kind == "reading"}
 
     def settled(rule: str, also: tuple[str, ...] = ()) -> None:
         hits[rule] += 1
         for extra in also:
             hits["also:" + extra] += 1
-        if any(r in model.rules and model.rules[r].kind == "reading" for r in (rule, *also)):
+        if rule in readings or not readings.isdisjoint(also):
             hits[READING] += 1
 
     for name, (want, rule) in prediction.initial.items():
@@ -716,12 +722,15 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
                                 repr(text), "initial"))
 
     for k in range(ticks):
-        expected = prediction.events.get(k, [])
+        expected = prediction.events.get(k, ())
         actual = seen.events.get(k, {})
         fields = seen.stored.get(k, {})
         for name, ftype in model.outputs.items():
-            outs = [o for o in expected if o.field == name]
-            got = list(actual.get(name, []))
+            outs = [o for o in expected if o.field == name] if expected else ()
+            got = actual.get(name, ())
+            if not outs and not got:
+                hits[SILENT] += 1
+                continue
             if any(o.presence == OPEN for o in outs):
                 for o in outs:
                     hits["open:" + o.rule] += 1
@@ -763,12 +772,10 @@ def compare(model: Model, prediction: Prediction, seen: Observed, ticks: int
                 rule = never_rule or SILENT
                 out.append(Mismatch(rule, k, name, "no event" if not outs else "no further event",
                                     " | ".join(got[pos:]), "event"))
-            elif not outs:
-                hits[SILENT] += 1
         for name, (want, rule) in prediction.stored.get(k, {}).items():
             ftype = model.stored[name]
             settled(rule)
-            text = seen.stored.get(k, {}).get(name)
+            text = fields.get(name)
             value = None if text is None else _decoded(ftype, text)
             resolved = _resolve(want, ftype, fields)
             if value is None or resolved is None or not resolved.accepts(ftype, value):

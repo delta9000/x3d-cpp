@@ -164,8 +164,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sim_behavior_test
         x3d_scene_suite
         x3d_scene_relations
-        x3d_spec_models
-        x3d_spec_models_selfcheck
+        ${_x3d_spec_model_tests}
         x3d_scene_equiv_test
         x3d_gate_baseurl_roundtrip_test
         x3d_canonicalize_unit_test
@@ -235,7 +234,7 @@ if(X3D_CPP_BUILD_TESTS)
         # sanitizers they cost more time than the rest of the set together.
         # The unsanitized gates still run them.
         list(REMOVE_ITEM _x3d_behavior_tests
-            x3d_spec_models x3d_spec_models_selfcheck x3d_scene_relations x3d_cli_test)
+            ${_x3d_spec_model_tests} x3d_scene_relations x3d_cli_test)
     endif()
     set_tests_properties(${_x3d_behavior_tests} PROPERTIES LABELS behavior)
     if(X3D_CPP_SAN)
