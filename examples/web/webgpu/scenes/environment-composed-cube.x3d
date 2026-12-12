@@ -1,0 +1,31 @@
+<X3D profile="Full" version="4.1">
+  <Scene>
+    <OrthoViewpoint fieldOfView="-2.5 -2.5 2.5 2.5"/>
+    <NavigationInfo headlight="false"/>
+    <EnvironmentLight rotation="0 1 0 1.5707963">
+      <ComposedCubeMapTexture DEF="Faces" containerField="diffuseTexture">
+        <PixelTexture containerField="frontTexture" image="2 2 3 0x882211 0x882211 0xcc4422 0xcc4422"/>
+        <PixelTexture containerField="backTexture" image="2 2 3 0x228844 0x228844 0x44cc66 0x44cc66"/>
+        <PixelTexture containerField="leftTexture" image="2 2 3 0x2244aa 0x3366ee 0x3366ee 0x2244aa">
+          <TextureProperties magnificationFilter="NEAREST_PIXEL"/>
+        </PixelTexture>
+        <PixelTexture containerField="rightTexture" image="2 2 3 0xccaa22 0xccaa22 0xffdd44 0xffdd44"/>
+        <PixelTexture containerField="topTexture" image="2 2 3 0xdd88ff 0xdd88ff 0xffccff 0xffccff"/>
+        <PixelTexture containerField="bottomTexture" image="2 2 3 0x113344 0x113344 0x226688 0x226688"/>
+      </ComposedCubeMapTexture>
+      <ComposedCubeMapTexture USE="Faces" containerField="specularTexture"/>
+    </EnvironmentLight>
+    <Transform translation="-1.125 0 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.4 0.4 0.4" specularColor="0.6 0.6 0.6"/></Appearance>
+        <Sphere/>
+      </Shape>
+    </Transform>
+    <Transform translation="1.125 0 0">
+      <Shape>
+        <Appearance><PhysicalMaterial baseColor="0.8 0.8 0.8" metallic="0.7" roughness="0.25"/></Appearance>
+        <Sphere/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

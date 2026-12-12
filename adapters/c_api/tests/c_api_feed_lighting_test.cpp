@@ -74,6 +74,7 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(e.environment_to_world[0] == doctest::Approx(1));
   CHECK(x3d_environment_lights_texture(lights, 0, 0, &texture) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_environment_lights_texture(lights, 0, 2, &texture) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage(lights, 0, 0, 0, &texture) == X3D_ERR_NOT_FOUND);
   for (uint32_t id : s.items) {
     size_t n = 0;
     REQUIRE(x3d_environment_lights_for_item(lights, s.session, id, nullptr, 0, &n) == X3D_OK);
@@ -86,6 +87,57 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(x3d_environment_lights_for_item(lights, other.session, other.items[0], nullptr, 0, &n) ==
         X3D_ERR_ARGUMENT);
   x3d_environment_lights_free(lights);
+}
+
+TEST_CASE("C feed: EnvironmentLight cube faces belong to the light snapshot") {
+  x3d_environment_lights *raw = nullptr;
+  {
+    Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+      <EnvironmentLight>
+        <ComposedCubeMapTexture containerField='diffuseTexture'>
+          <PixelTexture containerField='frontTexture' image='1 1 1 10'/>
+          <PixelTexture containerField='backTexture' image='1 1 1 20'/>
+          <PixelTexture containerField='leftTexture' image='1 1 1 30'/>
+          <PixelTexture containerField='rightTexture' image='1 1 1 40'/>
+          <PixelTexture containerField='topTexture' image='1 1 1 50'/>
+          <PixelTexture containerField='bottomTexture' image='1 1 1 60'/>
+        </ComposedCubeMapTexture>
+        <ComposedCubeMapTexture containerField='specularTexture'>
+          <ImageTexture containerField='leftTexture' url='"left.png" "fallback.png"'/>
+        </ComposedCubeMapTexture>
+      </EnvironmentLight>
+      <Shape><Box/></Shape>
+    </Scene></X3D>)");
+    REQUIRE(x3d_session_environment_lights(s.session, &raw) == X3D_OK);
+  }
+  const std::unique_ptr<x3d_environment_lights, decltype(&x3d_environment_lights_free)> lights(
+      raw, x3d_environment_lights_free);
+  x3d_texture_data cube{}, face{};
+  REQUIRE(x3d_environment_lights_texture(lights.get(), 0, 0, &cube) == X3D_OK);
+  CHECK(cube.source == X3D_TEXTURE_CUBE);
+  REQUIRE(cube.stage_count == 6);
+  for (size_t stage = 0; stage < cube.stage_count; ++stage) {
+    REQUIRE(x3d_environment_lights_texture_stage(lights.get(), 0, 0, stage, &face) == X3D_OK);
+    CHECK(face.source == X3D_TEXTURE_PIXELS);
+    CHECK(face.width == 1);
+    CHECK(face.height == 1);
+    REQUIRE(face.rgba != nullptr);
+    CHECK(face.rgba[0] == 10 * (stage + 1));
+    CHECK(face.rgba[3] == 255);
+  }
+  REQUIRE(x3d_environment_lights_texture_stage(lights.get(), 0, 1, 2, &face) == X3D_OK);
+  CHECK(face.source == X3D_TEXTURE_URL);
+  REQUIRE(face.url_count == 2);
+  CHECK(std::string(face.urls[0].data, face.urls[0].size) == "left.png");
+  CHECK(std::string(face.urls[1].data, face.urls[1].size) == "fallback.png");
+  REQUIRE(x3d_environment_lights_texture_stage(lights.get(), 0, 1, 3, &face) == X3D_OK);
+  CHECK(face.url_count == 0);
+  CHECK(face.rgba == nullptr);
+  CHECK(x3d_environment_lights_texture_stage(lights.get(), 0, 0, 6, &face) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture_stage(lights.get(), 1, 0, 0, &face) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture_stage(lights.get(), 0, 2, 0, &face) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage(nullptr, 0, 0, 0, &face) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage(lights.get(), 0, 0, 0, nullptr) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C feed: EnvironmentLight layers and render targets") {

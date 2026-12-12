@@ -9,8 +9,9 @@ const IRRADIANCE_WGSL = SH_BASIS + /* wgsl */`
 @group(0) @binding(0) var cube : texture_2d_array<f32>;
 @group(0) @binding(1) var<storage, read_write> columns : array<array<vec4f, 9>>;
 @group(0) @binding(2) var<storage, read_write> coefficients : array<vec4f, 9>;
+@group(0) @binding(3) var<uniform> faces : array<vec4u, 6>;
 @compute @workgroup_size(64) fn project(@builtin(global_invocation_id) id : vec3u) {
-  let n = textureDimensions(cube);
+  let n = faces[id.y].yz;
   if (id.x >= n.x) { return; }
   var sum : array<vec3f, 9>;
   let u = 2.0 * (f32(id.x) + 0.5) / f32(n.x) - 1.0;
@@ -26,13 +27,14 @@ const IRRADIANCE_WGSL = SH_BASIS + /* wgsl */`
       default: { d = vec3f(u, -1.0, -v); }
     }
     let r2 = 1.0 + u*u + v*v;
-    let weight = 4.0 / (f32(n.x*n.y) * r2 * sqrt(r2));
+    let weight = 4.0 / f32(n.x*n.y) / (r2 * sqrt(r2));
     let c = textureLoad(cube, vec2u(id.x, y), id.y, 0).xyz;
     let linear = select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-    let basis = shBasis(normalize(d));
-    for (var k = 0u; k < 9u; k++) { sum[k] += linear * (basis[k] * weight); }
+    let basis = shBasis(d / length(d));
+    for (var k = 0u; k < 9u; k++) { sum[k] += linear * basis[k] * weight; }
   }
-  for (var k = 0u; k < 9u; k++) { columns[id.y*n.x + id.x][k] = vec4f(sum[k], 0.0); }
+  let column = id.y * textureDimensions(cube).x + id.x;
+  for (var k = 0u; k < 9u; k++) { columns[column][k] = vec4f(sum[k], 0.0); }
 }
 @compute @workgroup_size(9) fn convolve(@builtin(local_invocation_index) k : u32) {
   var sum = vec4f(0.0);
@@ -59,29 +61,38 @@ export const environmentMethods = {
       try {
         br._check(b.fn.x3d_environment_lights_count(lights, out));
         const n = b.u32(out), ld = a.struct('x3d_environment_light_data'), td = a.struct('x3d_texture_data');
+        const nearest = mag => mag === C.X3D_MAG_NEAREST_PIXEL || mag === C.X3D_MAG_FASTEST;
         const texture = (i, which) => {
           br._check(b.fn.x3d_environment_lights_texture(lights, i, which, td));
-          const t = b.read('x3d_texture_data', td), nearest = t.mag_filter === 3 || t.mag_filter === 4;
-          if (t.source === C.X3D_TEXTURE_GENERATED_CUBE) return { target: t.target, nearest };
-          if (t.source === C.X3D_TEXTURE_CUBE && !t.rgba && t.url_count) {
-            const urls = Array.from({ length: t.url_count }, (_, j) => b.xstr(b.read('x3d_string', t.urls + j * 8)));
-            const ref = { nearest };
-            this._whenDecoded(this._decodeURL(urls, b.str(t.base_url), t.refresh_generation), img => {
+          const t = b.read('x3d_texture_data', td);
+          const ref = { nearestMask: nearest(t.mag_filter) ? 0x3f : 0 };
+          if (t.source === C.X3D_TEXTURE_GENERATED_CUBE) return { ...ref, target: t.target };
+          if (t.source !== C.X3D_TEXTURE_CUBE) return null;
+          if (t.stage_count || (t.rgba && t.depth === 6)) {
+            const faces = this._cubeFaces(t, td, k => b.fn.x3d_environment_lights_texture_stage(lights, i, which, k, td));
+            ref.nearestMask = faces.reduce((mask, f, k) => nearest(f?.mag) ? mask | (1 << k) : mask, 0);
+            this._whenCubeFaces(faces, decoded => {
+              if (this.destroyed || images !== this.envImages) return;
+              // cubeFacesOf needs all six faces. Texture::sampleCube returns white for a missing specular face.
+              if (which === 0 && !decoded.every(Boolean)) return;
+              // URL faces are stable until a refresh. Inline pixels belong to this snapshot only.
+              const key = faces.some(f => f?.rgba) ? t
+                : JSON.stringify(faces.map(f => f && [f.base, f.urls, String(f.refresh)]));
+              ref.image = images.get(key) || previous.get(key) || this._uploadCubeLayers(decoded);
+              if (ref.image) images.set(key, ref.image);
+            });
+            return ref;
+          }
+          if (!t.rgba && t.url_count) {
+            const { urls, base, refresh } = this._textureImage(t);
+            this._whenDecoded(this._decodeURL(urls, base, { cube: true, generation: refresh }), img => {
               if (!img || this.destroyed || images !== this.envImages) return;
               ref.image = images.get(img) || previous.get(img) || this._uploadImageCube(img);
               images.set(img, ref.image);
             });
             return ref;
           }
-          if (!t.rgba || t.depth !== 6 || !t.width || !t.height) return null;
-          const bytes = t.width * t.height * 4;
-          const rgba = [0, 1, 3, 2, 4, 5].map(f => {
-            const p = t.rgba + f * bytes;
-            return br.M.HEAPU8.subarray(p, p + bytes);
-          });
-          const image = this._uploadImageCube({ width: t.width, height: t.height, rgba });
-          images.set(t, image);
-          return { image, nearest };
+          return null;
         };
         for (let i = 0; i < n; i++) {
           br._check(b.fn.x3d_environment_lights_get(lights, i, ld));
@@ -109,6 +120,7 @@ export const environmentMethods = {
       } finally { b.fn.x3d_environment_lights_free(lights); }
     });
     for (const [key, image] of previous) if (!images.has(key)) image.destroy();
+    previous.clear(); // A pending URL must not pick up a destroyed upload.
   },
 
   _envBuffer(size, usage) {
@@ -127,6 +139,8 @@ export const environmentMethods = {
     const { project, convolve } = this.shared.irradiance;
     const columns = this._envBuffer(6 * image.width * SH_BYTES, GPUBufferUsage.STORAGE);
     const sh = this._envBuffer(SH_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    const faces = this._envBuffer(6 * 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    d.queue.writeBuffer(faces, 0, new Uint32Array(image.faces.flat()));
     const dispatch = (pipeline, entries, x, y) => {
       const pass = encoder.beginComputePass();
       pass.setPipeline(pipeline);
@@ -134,7 +148,8 @@ export const environmentMethods = {
       pass.dispatchWorkgroups(x, y); pass.end();
     };
     const sums = { binding: 1, resource: { buffer: columns } };
-    dispatch(project, [{ binding: 0, resource: image.createView({ dimension: '2d-array' }) }, sums], Math.ceil(image.width / 64), 6);
+    dispatch(project, [{ binding: 0, resource: image.createView({ dimension: '2d-array' }) }, sums,
+      { binding: 3, resource: { buffer: faces } }], Math.ceil(image.width / 64), 6);
     dispatch(convolve, [sums, { binding: 2, resource: { buffer: sh } }], 1, 1);
     return sh;
   },
@@ -148,12 +163,12 @@ export const environmentMethods = {
     if (images.size === 1) {
       const [image] = images;
       this.specularAtlas = image;
-      return regions.set(image, [0, 0, image.width, image.height]);
+      return regions.set(image, [0, 0]);
     }
     let y = 0, layer = 0, width = 0, height = 0;
     for (const image of images) {
       if (y + image.height > d.limits.maxTextureDimension2D) { y = 0; layer += 6; }
-      regions.set(image, [y, layer, image.width, image.height]);
+      regions.set(image, [y, layer]);
       y += image.height;
       width = Math.max(width, image.width); height = Math.max(height, y);
     }
@@ -181,16 +196,21 @@ export const environmentMethods = {
       f.set(e.color.map(c => c * e.intensity), o + 12);
       u[o + 15] = !e.sh && e.diffuse?.target ? 1 : 0;
       f.set(e.color.map(c => c * e.ambient_intensity), o + 16);
-      u[o + 19] = (e.specular?.target ? 1 : 0) | (e.specular?.nearest ? 2 : 0);
-      const region = regions.get(imageOf(e.specular));
-      if (region) u.set(region, o + 20);
+      u[o + 19] = e.specular?.target ? 1 : 0;
+      const specular = imageOf(e.specular);
+      if (specular) {
+        u.set(regions.get(specular), o + 20);
+        u[o + 22] = 1; u[o + 23] = e.specular.nearestMask;
+        specular.faces.forEach(([, w, h], k) => u.set([w, h], o + 24 + k * 2));
+      }
+      const sh = o + 36;
       if (e.sh) {
-        for (let k = 0; k < 9; k++) f.set(e.sh.subarray(k * 3, k * 3 + 3), o + 24 + k * 4);
+        for (let k = 0; k < 9; k++) f.set(e.sh.subarray(k * 3, k * 3 + 3), sh + k * 4);
       } else {
         const img = imageOf(e.diffuse);
         if (img) {
           if (!projected.has(img)) projected.set(img, this._projectIrradiance(encoder, img));
-          encoder.copyBufferToBuffer(projected.get(img), 0, this.envData, (o + 24) * 4, SH_BYTES);
+          encoder.copyBufferToBuffer(projected.get(img), 0, this.envData, sh * 4, SH_BYTES);
         }
       }
     });
