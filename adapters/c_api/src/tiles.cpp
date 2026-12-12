@@ -5,16 +5,6 @@
 #include "x3d/nodes/MetadataSet.hpp"
 #include "x3d/tiles.hpp"
 
-#if defined(__EMSCRIPTEN__) && !defined(X3D_C_LINK_BUILTIN_DSP)
-// The standalone web targets compile the adapter sources directly and
-// link only the core runtime. Include the same tile implementation here.
-#include "tiles/Metadata.cpp"
-#include "tiles/Subtree.cpp"
-#include "tiles/TileContainer.cpp"
-#include "tiles/TileTree.cpp"
-#include "tiles/Tileset.cpp"
-#endif
-
 #include <cmath>
 #include <cstring>
 

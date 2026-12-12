@@ -4,10 +4,6 @@
 #include "dsp/BuiltinDspBackend.hpp"
 #include "io/wav/WavDecoder.hpp"
 
-#if defined(__EMSCRIPTEN__) && !defined(X3D_C_LINK_BUILTIN_DSP)
-#include "dsp/BuiltinDspBackend.cpp"
-#endif
-
 #include <cmath>
 
 using namespace x3d::c_api;

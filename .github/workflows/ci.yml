@@ -55,6 +55,7 @@ jobs:
       quickjs: ${{ steps.f.outputs.quickjs }}
       examples: ${{ steps.f.outputs.examples }}
       physics: ${{ steps.f.outputs.physics }}
+      wasm: ${{ steps.f.outputs.wasm }}
       cpp: ${{ steps.f.outputs.cpp }}
       generator: ${{ steps.f.outputs.generator }}
       docs: ${{ steps.f.outputs.docs }}
@@ -474,6 +475,57 @@ jobs:
           cmake -S . -B build-poc -G Ninja -DX3D_CPP_BUILD_POC=ON
           cmake --build build-poc --target x3d_poc_renderer
           ctest --test-dir build-poc -L gl_pixel_models --output-on-failure --no-tests=error -j1
+
+  # Both wasm viewers compiled and linked at -O0 without LTO (`mise run
+  # web-compile`) when the C ABI adapter, the importer or the web build
+  # changes. The rendering checks stay in examples-webgpu-pixels.
+  wasm-compile:
+    name: wasm viewer compile (Emscripten)
+    needs: changes
+    if: needs.changes.outputs.wasm == 'true' && github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EMSDK_VERSION: "7.0.4"
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          install_args: uv
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: Restore emsdk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - name: Install emsdk
+        run: |
+          [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-wasm-${{ github.sha }}
+          restore-keys: ccache-wasm-
+      - name: Compile and link both wasm viewers
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          ccache --max-size=1G --zero-stats
+          mise run web-compile
+          ccache --show-stats
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-wasm-${{ github.sha }}
 
   # The WebGPU renderer (examples/web) against the pixel models in headless
   # Chromium on SwiftShader, on the schedules and on dispatch. `mise run web` and
