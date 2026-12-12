@@ -1625,12 +1625,12 @@ fn unproject(x : f32, y : f32, z : f32) -> vec3f {
 }
 `;
 
-// X3D 4.1 GaussianSplats (cpu_raster SplatRender.hpp over runtime/extract/SplatProjection.hpp):
+// X3D 4.1 GaussianSplats (cpu_raster SplatRender.hpp, ADR-0116):
 // one quad per sorted index, written back to front; the EWA projection, conic, 3-sigma radius
 // and spherical-harmonic colour are evaluated here; depth tested, not written.
 const SPLAT_BATCH = 4096;
 const SPLAT_WGSL = /* wgsl */`
-struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec3u, splatDepth : u32, viewport : vec2f };
+struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec3u, splatDepth : u32, viewport : vec4f };
 @group(0) @binding(0) var<uniform> F : Frame;
 struct Shape { s0 : vec4f, s1 : vec2f, placement : u32, sh : u32 };
 struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
@@ -1639,7 +1639,8 @@ struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
 @group(1) @binding(2) var<storage, read> shapes : array<Shape>;
 @group(1) @binding(3) var<storage, read> placements : array<Placement>;
 @group(1) @binding(4) var<storage, read> sh : array<f32>;
-struct VOut { @builtin(position) pos : vec4f, @location(0) d : vec2f, @location(1) @interpolate(flat) conic : vec3f,
+struct VOut { @builtin(position) pos : vec4f, @location(0) @interpolate(flat) centre : vec2f,
+  @location(1) @interpolate(flat) conic : vec3f,
   @location(2) @interpolate(flat) color : vec4f };
 fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, 12.92 * x, x <= 0.0031308); }
 @vertex fn vs(@builtin(vertex_index) vi : u32, @builtin(instance_index) ii : u32) -> VOut {
@@ -1659,14 +1660,20 @@ fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(
   let V = mat3x3f(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz);
   let sp = shapes[index];
   let Sw = mat3x3f(vec3f(sp.s0.x, sp.s0.y, sp.s0.z), vec3f(sp.s0.y, sp.s0.w, sp.s1.x), vec3f(sp.s0.z, sp.s1.x, sp.s1.y));
-  let E = V * Sw * transpose(V);
   let fx = F.proj[0][0] * w * 0.5; let fy = F.proj[1][1] * h * 0.5;
-  let j0 = vec3f(fx / z, 0.0, fx * t.x / (z * z)); let j1 = vec3f(0.0, fy / z, fy * t.y / (z * z));
-  let a = dot(j0, E * j0) + 0.3; let b = dot(j0, E * j1); let c = dot(j1, E * j1) + 0.3;
+  let dw = -F.proj[2].w / (clip.w * clip.w); // zero for orthographic views
+  let j0 = vec3f(fx / clip.w, 0.0, fx * t.x * dw) * V;
+  let j1 = vec3f(0.0, fy / clip.w, fy * t.y * dw) * V;
+  let xx = dot(j0, Sw * j0); let b = dot(j0, Sw * j1); let yy = dot(j1, Sw * j1);
+  // Convolve once per pixel at either sample count, preserving projected mass.
+  let area2 = xx * yy - b * b;
+  let a = xx + 0.3; let c = yy + 0.3;
   let det = a * c - b * b;
-  if (det <= 0.0) { return o; }
+  if (!(area2 > 0.0 && det > 0.0)) { return o; }
+  let opacity = centre.w * sqrt(area2 / det);
+  if (!(opacity >= 1.0 / 255.0)) { return o; }
   let mid = 0.5 * (a + c);
-  let r = ceil(3.0 * sqrt(mid + sqrt(max(0.1, mid * mid - det))));
+  let r = ceil(3.0 * sqrt(mid + sqrt(max(0.0, mid * mid - det))));
   if (sx + r < 0.0 || sx - r > w || sy + r < 0.0 || sy - r > h) { return o; }
   // SplatProjection: the view direction in the splats' local frame (normalised model columns).
   let eye = -(transpose(V) * F.view[3].xyz);
@@ -1698,17 +1705,35 @@ fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(
   let lo = floor(vec2f(sx, sy) - r); let hi = ceil(vec2f(sx, sy) + r) + 1.0;
   let px = mix(lo, hi, corner);
   o.pos = vec4f(px.x / w * 2.0 - 1.0, px.y / h * 2.0 - 1.0, ndc.z, 1.0);
-  o.d = px - vec2f(sx, sy);
+  o.centre = vec2f(sx, sy);
   o.conic = vec3f(c / det, -b / det, a / det);
-  o.color = vec4f(rgb, centre.w);
+  // Match the reference's byte source-over inputs (no half-byte ties).
+  o.color = vec4f(floor(rgb * 255.0 + vec3f(0.5)) / 255.0, opacity);
   return o;
 }
+// SplatRender.hpp gaussian: native exp can disagree at byte boundaries.
+fn gaussian(power : f32) -> f32 {
+  const ln2 = 0.69314718056f;
+  let k = u32(0.5 - power / ln2);
+  let r = power + f32(k) * ln2;
+  var p = 1.0f / 5040.0;
+  p = p * r + 1.0 / 720.0;
+  p = p * r + 1.0 / 120.0;
+  p = p * r + 1.0 / 24.0;
+  p = p * r + 1.0 / 6.0;
+  p = p * r + 0.5;
+  p = p * r + 1.0;
+  return (p * r + 1.0) / f32(1u << k);
+}
 @fragment fn fs(v : VOut) -> @location(0) vec4f {
-  let p = -0.5 * (v.conic.x * v.d.x * v.d.x + 2.0 * v.conic.y * v.d.x * v.d.y + v.conic.z * v.d.y * v.d.y);
+  // Use the pixel centre directly, independent of quad interpolation.
+  let pixel = v.pos.xy - F.viewport.zw;
+  let d = vec2f(pixel.x, F.viewport.y - pixel.y) - v.centre;
+  let p = -0.5 * (v.conic.x * d.x * d.x + 2.0 * v.conic.y * d.x * d.y + v.conic.z * d.y * d.y);
   if (p > 0.0 || p < -4.5) { discard; }
-  let a = min(0.99, v.color.a * exp(p));
+  let a = min(0.99, v.color.a * gaussian(p));
   if (a < 1.0 / 255.0) { discard; }
-  return vec4f(v.color.rgb, a);
+  return vec4f(v.color.rgb, floor(a * 255.0 + 0.5) / 255.0);
 }
 `;
 
@@ -2749,9 +2774,15 @@ export class X3DWebGPUView {
       sh.set(s.sh, offset);
       for (let i = 0; i < s.count; i++, k++) {
         for (let r = 0; r < 3; r++) centres[k*4+r] = rowDot3(m, r, s.centres, 3*i) + m[12+r];
-        centres[k*4+3] = s.opacities[i];
-        // World covariance M R S S^T R^T M^T (Splats.hpp splatCovariance).
-        const sx = s.scales[3*i], sy = s.scales[3*i+1], sz = s.scales[3*i+2];
+        // Smooth in the capture frame before placement. Store the volume
+        // compensation with opacity so camera motion only changes the 2D filter.
+        const ax = s.scales[3*i], ay = s.scales[3*i+1], az = s.scales[3*i+2];
+        const pitch = Math.min(ax, ay, az), variance = f32(f32(f32(0.2) * pitch) * pitch);
+        const smooth = a => f32(Math.sqrt(f32(f32(a * a) + variance)));
+        const sx = smooth(ax), sy = smooth(ay), sz = smooth(az);
+        const volume = pitch > 0 ? f32(f32(f32(ax/sx) * f32(ay/sy)) * f32(az/sz)) : 1;
+        centres[k*4+3] = s.opacities[i] * volume;
+        // World covariance M R S' S'^T R^T M^T.
         const x = s.rotations[4*i], y = s.rotations[4*i+1], z = s.rotations[4*i+2], q = s.rotations[4*i+3];
         const R = [[sx * (1 - 2 * (y * y + z * z)), sy * 2 * (x * y - q * z), sz * 2 * (x * z + q * y)],
           [sx * 2 * (x * y + q * z), sy * (1 - 2 * (x * x + z * z)), sz * 2 * (y * z - q * x)],
@@ -3973,7 +4004,9 @@ export class X3DWebGPUView {
           used.splats.add(key);
           const group = this._splatGroup(encoder, key, splats, count, view);
           const fb = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
-          this._writeFrame(region, fb, L.headlight, null, n === 4 && opaque.some(it => it.mesh.topology === C.X3D_TRIANGLES));
+          // Fragment positions are relative to the target's top left.
+          const viewport = { ...region, y: h - region.y - region.height };
+          this._writeFrame(viewport, fb, L.headlight, null, n === 4 && opaque.some(it => it.mesh.topology === C.X3D_TRIANGLES));
           step.splats = { count, frame: this._frameGroup(fb), group };
         }
       }
