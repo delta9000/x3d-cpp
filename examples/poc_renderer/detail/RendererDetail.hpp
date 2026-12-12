@@ -3,6 +3,7 @@
 #include <glad/gl.h>
 
 #include "MovieDecoder.hpp"
+#include "RenderItem.hpp"
 #include "ShaderOptions.hpp"
 
 #include <array>

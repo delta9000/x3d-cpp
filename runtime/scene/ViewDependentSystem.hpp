@@ -8,7 +8,7 @@
 #include "CoreTypes.hpp"
 #include "Mat4.hpp"
 #include "OrderedNodeMap.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
 #include "X3DSystem.hpp"
 
 #include <array>

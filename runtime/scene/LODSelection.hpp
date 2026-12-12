@@ -3,7 +3,7 @@
 
 #include "GeometryBounds.hpp"
 #include "Mat4.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
 #include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/Switch.hpp"

@@ -1,6 +1,6 @@
 #include "GeoFrame.hpp"
 #include "MeshBuilder.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemMesh.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"

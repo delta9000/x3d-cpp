@@ -2,7 +2,7 @@
 title: Topology classification
 summary: Minimal enum that classifies extracted mesh primitives as Triangles, Lines, or Points so the extraction pipeline and renderers agree on draw mode without an ad-hoc integer.
 tags: [subsystem, extract, topology, mesh, lines, points]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -16,14 +16,14 @@ related:
 
 ## Behavior
 
-The enum was factored into its own header (Phase 1 / B4) so both the AoS path (`MeshData` in `RenderItem.hpp`) and the binary-slab path (`PackedMesh`) can depend on it without either depending on the other. The default value `Triangles` was chosen so every mesh that existed before B4 remains byte-for-byte unchanged — no existing golden output was touched.
+`MeshData` in `RenderItemMesh.hpp` and `PackedMesh` in `PackedMesh.hpp` both include `Topology.hpp` and default to `Triangles`. Neither descriptor depends on the other.
 
 ## Key files
 
 | File | Role |
 |---|---|
 | `runtime/extract/Topology.hpp` | Defines `enum class Topology { Triangles, Lines, Points }` in `x3d::runtime::extract`. The entire subsystem is this one 8-line header. |
-| `runtime/extract/RenderItem.hpp` | Includes `Topology.hpp`; `MeshData::topology` carries the classification for AoS geometry. |
+| `runtime/extract/RenderItemMesh.hpp` | `MeshData::topology` carries the classification for AoS geometry. |
 | `runtime/extract/PackedMesh.hpp` | Includes `Topology.hpp`; `PackedMesh::topology` carries the classification for binary-slab geometry. |
 | `runtime/extract/MeshBuilderLinesAndPoints.cpp` | Sets `topology` to `Lines` or `Points` in the B4 line/point branches (`IndexedLineSet`, `LineSet`, `PointSet`). |
 | `runtime/extract/TextExtract.hpp` | Explicitly sets `mesh.topology = Topology::Triangles` to make the glyph-quad path unambiguous. |
@@ -46,7 +46,7 @@ That is the complete public surface of this subsystem. There are no functions, n
 
 ### Where the value lives on descriptors
 
-`MeshData` (the AoS extraction result, defined in `runtime/extract/RenderItem.hpp`):
+`MeshData` in `runtime/extract/RenderItemMesh.hpp` carries the draw mode for AoS geometry.
 
 ```cpp
 Topology topology = Topology::Triangles; // B4: Triangles (default) / Lines / Points.
@@ -66,14 +66,7 @@ Both fields default to `Triangles`, so code written before B4 is unaffected.
 - An embedder supplying a `PackedMesh` fills `PackedMesh::topology`.
   `PackedMeshView::triangleCount()` uses this value, and consumers read it at
   draw time. [External geometry contract](extract-geometry.md#external-geometry)
-- Consumer renderer — the renderer reads `MeshData::topology` (or `PackedMesh::topology`) and selects `GL_TRIANGLES`, `GL_LINES`, or `GL_POINTS`. The `RenderItem.hpp` header documents the exact shading-path selector the consumer must honor:
-  ```
-  topology != Triangles  OR  !hasNormals  =>  bind the UNLIT program,
-                                               skip the normal-matrix and
-                                               light uniforms, and disable
-                                               GL_CULL_FACE.
-  ```
-  Additionally, the producer sets `solid = false` on every line and point mesh, so a consumer's existing cull-disable path (solid=false ⇒ no `GL_CULL_FACE`) covers line/point meshes without an extra branch; the topology check is the belt-and-braces guard.
+- Consumer renderer — the renderer reads `MeshData::topology` (or `PackedMesh::topology`) and selects `GL_TRIANGLES`, `GL_LINES`, or `GL_POINTS`. As documented in `RenderItemMesh.hpp`, meshes without normals use unlit shading and omit the normal matrix and light uniforms. Lines and points with authored normals can be lit. Both use `solid = false` to disable face culling.
 
 ## Related
 

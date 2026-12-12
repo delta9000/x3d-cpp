@@ -7,7 +7,7 @@
 
 #include "FontMetrics.hpp"
 #include "GeometryBounds.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemMesh.hpp"
 #include "TextLayout.hpp"
 #include "FieldRead.hpp"
 #include "Utf8.hpp"

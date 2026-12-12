@@ -2,7 +2,7 @@
 title: Materials
 summary: "MaterialDesc discriminated union (Phong/Physical/Unlit), backMaterial two-sided support, multi-UV texCoordMapping, and ORM channel-packing docs — the extraction seam between X3D Appearance nodes and the renderer-facing descriptor."
 tags: [subsystem, materials, extract, appearance, pbr, phong]
-updated: 2026-09-26
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -20,7 +20,9 @@ Converts an X3D `Appearance` node (and its child `material`, `backMaterial`, and
 
 | File | Role |
 |---|---|
-| `runtime/extract/RenderItem.hpp` | Defines `MaterialDesc`, `PhongParams`, `PhysicalParams`, `TextureRef`, `MaterialModel`, `AlphaMode`, `ShaderProgramDesc`, `ShaderStageDesc`, `ShaderFieldBinding` — the full renderer contract |
+| `runtime/extract/RenderItem.hpp` | Defines `MaterialDesc`, `PhongParams`, `PhysicalParams`, `TextureRef`, `MaterialModel`, `AlphaMode` and `ShaderFieldBinding` |
+| `runtime/extract/RenderItem.cpp` | Implements material copying, comparisons, alpha checks and colour conversion |
+| `runtime/extract/RenderItemShader.hpp` | Defines `ShaderProgramDesc` and `ShaderStageDesc` |
 | `runtime/extract/MaterialSystem.hpp` | `materialOf(appearance)` + `texturesOf(appearance)` — the extraction logic; header-only, no generated-node dependency |
 | `runtime/extract/X3DFieldValue.hpp` | `X3DFieldValue` discriminated union for typed author-shader field values |
 

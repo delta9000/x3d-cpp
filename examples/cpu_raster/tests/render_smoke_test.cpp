@@ -1,7 +1,7 @@
 // render_smoke_test.cpp — end-to-end: parse the bundled scene, extract, render to
 // a CPU framebuffer, and assert the image is non-empty (geometry actually drew),
 // for BOTH the material-model path and the GLSL-interpreter author path.
-#include "RenderItem.hpp"
+#include "RenderPlacement.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"

@@ -5,7 +5,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_PARTICLES_HPP
 #define X3D_RUNTIME_EXTRACT_PARTICLES_HPP
 
-#include "RenderItem.hpp"
+#include "RenderItemMesh.hpp"
 #include "Vec3.hpp"
 
 #include <array>
