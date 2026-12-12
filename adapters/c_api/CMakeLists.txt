@@ -1,4 +1,5 @@
-set(_sources src/x3d_c.cpp src/field_value.cpp
+include(src/sources.cmake)
+set(_sources ${_x3d_c_sources}
     "${PROJECT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
 
 # Reuse the same position-independent objects for both artifacts when the
