@@ -12,6 +12,7 @@
 #ifndef X3D_RUNTIME_LOAD_SENSOR_SYSTEM_HPP
 #define X3D_RUNTIME_LOAD_SENSOR_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "X3DSystem.hpp"
 #include "NodeKind.hpp"
 #include "FieldRead.hpp"
@@ -140,7 +141,7 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &) override {
     if (!hasNodeKind(node, kKindLoadSensor)) return;
     if (auto *ls = dynamic_cast<x3d::nodes::LoadSensor *>(node))
-      state_.emplace(ls, SensorState{});
+      state_.try_emplace(ls);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
@@ -201,7 +202,7 @@ private:
   std::function<std::optional<ShaderLoadReport>(const X3DNode *)> shaderLoadProbe_;
   std::function<void(X3DNode *, bool, double)> sensorHook_;
   std::function<void(X3DNode *, X3DNode *, ChildStatus)> childHook_;
-  std::unordered_map<x3d::nodes::LoadSensor *, SensorState> state_;
+  OrderedNodeMap<x3d::nodes::LoadSensor, SensorState> state_;
   std::unordered_set<std::string> readyMemo_; // ADR-0045: memo Ready only.
 };
 

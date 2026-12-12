@@ -50,6 +50,8 @@ output guarantee. See the [findings register](https://github.com/delta9000/x3d-c
 
 ## Animation delivery
 
+Each time-dependent system queues simultaneous outputs in attachment order, with parsed nodes in document order, Inline content in mount order and later attachments last.
+
 The FIFO carries `SFTime`, `SFFloat`, `SFVec3f` and `SFRotation` inline for
 these generated fields. Each row describes individual deliveries in the
 same cascade.
