@@ -1,5 +1,6 @@
 // Viewpoint binds in a session: what the viewer-dependent nodes see of them.
-#include <x3d/sdk.hpp>
+#include <x3d/session.hpp>
+#include "GeometryBounds.hpp"
 #include "doctest/doctest.h"
 
 #include <any>

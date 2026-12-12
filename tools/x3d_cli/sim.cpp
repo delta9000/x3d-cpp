@@ -3,7 +3,7 @@
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
 #include "x3d/nodes/Script.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 #ifdef X3D_SIM_HAVE_JAVA
 #include "x3drc/script_host.hpp"
 #endif

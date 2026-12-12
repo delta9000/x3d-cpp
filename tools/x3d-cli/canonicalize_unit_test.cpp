@@ -1,7 +1,7 @@
 // Check canonical XML formatting, escaping, and idempotence.
 #include "CanonicalXmlWriter.hpp"
 #include "XmlWriter.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 
 #include <cassert>
 #include <cstring>

@@ -1,6 +1,7 @@
 #include "detail.hpp"
 
-#include "x3d/sdk.hpp"
+#include "AssetImport.hpp"
+#include "x3d/document.hpp"
 #ifdef X3D_IMPORT_HAVE_STB
 #include "StbTextureResolver.hpp"
 #elif defined(X3D_IMPORT_HAVE_KTX2)

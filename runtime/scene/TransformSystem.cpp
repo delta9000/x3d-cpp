@@ -1,0 +1,367 @@
+#include "TransformSystem.hpp"
+
+#include "RecursionLimits.hpp"
+
+#include <algorithm>
+
+namespace x3d::runtime {
+
+void TransformSystem::buildIndex(const Scene &scene) {
+  buildInitialIndex(scene, nullptr);
+}
+
+Mat4 TransformSystem::worldTransform(const X3DNode *n) const {
+  auto it = world_.find(n);
+  if (it != world_.end()) return it->second.world;
+  auto nt = nearestTransform_.find(n);
+  if (nt == nearestTransform_.end() || !nt->second) return Mat4::identity();
+  auto wt = world_.find(nt->second);
+  return wt == world_.end() ? Mat4::identity() : wt->second.world;
+}
+
+Mat4 TransformSystem::worldTransformAny(const X3DNode *n, const DirtyTracker *dirty) const {
+  if (!n) return Mat4::identity();
+  const auto local = [&](const X3DNode *a) {
+    if (dirty && !(dirty->flags(a) & (DirtyLocalTransform | DirtyField)) &&
+        !hasNodeKind(a, kKindGeoLocation | kKindGeoTransform))
+      if (const Mat4 *cached = cachedLocal(a)) return *cached;
+    return localMatrix(a, geoProjection());
+  };
+  // Only non-Transform nodes have a nearestTransform_ entry. Every
+  // indexed Transform has a world_ entry, including roots with no parent.
+  if (auto it = nearestTransform_.find(n); it != nearestTransform_.end()) n = it->second;
+  auto parent = world_.find(n);
+  if (parent == world_.end()) return Mat4::identity();
+  Mat4 m = local(n);
+  for (const X3DNode *a = parent->second.parent; a; a = parentOf(a)) m = local(a) * m;
+  return m;
+}
+
+Mat4 TransformSystem::worldTransformUnder(const X3DNode *parent, const X3DNode *n) const {
+  if (!n || !isTransform(n)) return Mat4::identity();
+  if (!parent) {
+    auto pit = world_.find(n);
+    return (pit != world_.end() && pit->second.parent == nullptr)
+               ? worldTransform(n)
+               : Mat4::identity();
+  }
+  auto it = children_.find(parent);
+  if (it == children_.end()) return Mat4::identity();
+  for (const X3DNode *c : it->second)
+    if (c == n) return worldTransform(parent) * localMatrix(n, geoProjection());
+  return Mat4::identity();
+}
+
+const Mat4 *TransformSystem::cachedLocal(const X3DNode *n) const {
+  auto it = world_.find(n);
+  return it == world_.end() ? nullptr : &it->second.local;
+}
+
+void TransformSystem::propagate(DirtyTracker &dirty) {
+  // Collect the dirtied Transform roots: nodes flagged DirtyLocalTransform with
+  // no ancestor also so flagged (the ancestor's subtree pass covers them).
+  // Also collect the grouping nodes whose children changed. Snapshot both
+  // before marking -- recompute/reindex append to changedNodes().
+  std::vector<std::pair<const X3DNode *, Placement *>> roots;
+  std::vector<const X3DNode *> structural;
+  for (const auto [n, f] : dirty.changes()) {
+    if (f & DirtyChildren) structural.push_back(n);
+    if (!(f & DirtyLocalTransform)) continue;
+    auto placement = world_.find(n);
+    if (placement == world_.end()) continue;
+    bool ancestorDirty = false;
+    for (const X3DNode *p = placement->second.parent; p; p = parentOf(p))
+      if (dirty.flags(p) & DirtyLocalTransform) { ancestorDirty = true; break; }
+    if (!ancestorDirty) roots.emplace_back(n, &placement->second);
+  }
+  std::unordered_set<const X3DNode *> visited;
+  for (auto [r, placement] : roots) {
+    const auto *parent = placement->parent;
+    recompute(r, *placement, parent ? worldTransform(parent) : Mat4::identity(), dirty, visited, true);
+  }
+
+  bool changed = !roots.empty();
+  sharedEdgeRemoved_ = false;
+  for (const X3DNode *g : structural)
+    if (reindexChildren(g, dirty)) {
+      changed = true;
+      ++structureRevision_;
+    }
+  // Removing an edge to a shared subtree can change the serving Transform of
+  // its non-Transform nodes as well as the canonical parent of descendants.
+  // Rebuild once from live roots in that case; patching just the direct child's
+  // parent leaves stale flattened edges/ancestor pointers below a shared Group.
+  if (sharedEdgeRemoved_) {
+    Scene scene;
+    for (const X3DNode *r : roots_) {
+      auto it = lifetime_.find(r);
+      if (it != lifetime_.end())
+        if (auto live = it->second.lock()) scene.rootNodes.push_back(live);
+    }
+    scene.expandedInlineScenes = inlineScenes_;
+    buildInitialIndex(scene, nullptr, &dirty);
+    return;
+  }
+  if (changed) ++revision_;
+}
+
+void TransformSystem::buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree,
+                                        DirtyTracker *rebuilt) {
+  inlineScenes_ = scene.expandedInlineScenes;
+  world_.clear(); children_.clear(); walked_.clear();
+  nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
+  roots_.clear(); lifetime_.clear();
+  initialEdges_.clear();
+  mountedEdges_.clear();
+  ++structureRevision_;
+  roots_.reserve(scene.rootNodes.size());
+  if (tree) {
+    initialEdges_.reserve(tree->size());
+    nearestTransform_.reserve(tree->size());
+    indexTree(*tree);
+  } else {
+    for (const auto &root : scene.rootNodes)
+      if (root) {
+        roots_.push_back(root.get());
+        walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr, 0, rebuilt);
+      }
+  }
+  ++revision_;
+}
+
+const X3DNode *TransformSystem::parentOf(const X3DNode *n) const {
+  auto it = world_.find(n);
+  return it == world_.end() ? nullptr : it->second.parent;
+}
+
+SFVec3f TransformSystem::getVec(const X3DNode *n, const char *name) {
+  for (const auto &f : n->fields())
+    if (f.x3dName == name) {
+      FieldRef<SFVec3f> v(*n, f);
+      return v ? *v : SFVec3f{0, 0, 0};
+    }
+  return SFVec3f{0, 0, 0};
+}
+
+SFRotation TransformSystem::getRot(const X3DNode *n, const char *name) {
+  for (const auto &f : n->fields())
+    if (f.x3dName == name) {
+      FieldRef<SFRotation> v(*n, f);
+      return v ? *v : SFRotation{0, 0, 1, 0};
+    }
+  return SFRotation{0, 0, 1, 0};
+}
+
+const X3DNode *TransformSystem::servingTransformOf(const X3DNode *p) const {
+  if (!p) return nullptr;
+  if (world_.count(p)) return p;
+  auto it = nearestTransform_.find(p);
+  return it == nearestTransform_.end() ? nullptr : it->second;
+}
+
+void TransformSystem::indexTree(std::span<const SceneTreeEntry> tree) {
+  // The captured preorder lets descendants inherit their frame directly.
+  struct Frame { const X3DNode *node, *transform; };
+  std::vector<Frame> path;
+  const X3DNode *source = nullptr;
+  auto *edges = &initialEdges_;
+  for (const auto &[owner, parent, mount] : tree) {
+    const auto *node = owner.get();
+    if (source != mount) {
+      source = mount;
+      edges = mount ? &mountedEdges_[mount] : &initialEdges_;
+    }
+    edges->push_back({node, parent, owner});
+    if (!parent) roots_.push_back(node);
+    while (!path.empty() && path.back().node != parent) path.pop_back();
+    const auto *ancestor = path.empty() ? servingTransformOf(parent) : path.back().transform;
+    if (isTransform(node)) {
+      registerEdge(owner, ancestor, /*unique=*/true);
+      ancestor = node;
+    } else if (ancestor) {
+      nearestTransform_.emplace(node, ancestor);
+    }
+    path.push_back({node, ancestor});
+  }
+}
+
+void TransformSystem::removeMount(const X3DNode *mount) {
+  const auto *ancestor = servingTransformOf(mount);
+  if (auto edges = mountedEdges_.find(mount); edges != mountedEdges_.end()) {
+    for (const auto &edge : edges->second) {
+      if (world_.erase(edge.node)) children_.erase(edge.node);
+      else nearestTransform_.erase(edge.node);
+    }
+    mountedEdges_.erase(edges);
+    if (ancestor) {
+      auto kids = children_.find(ancestor);
+      if (kids != children_.end())
+        std::erase_if(kids->second, [&](const auto *n) { return !world_.contains(n); });
+    }
+  }
+  inlineScenes_.erase(inlineScenes_.find(mount));
+  ++structureRevision_;
+  ++revision_;
+}
+
+void TransformSystem::expandInitialEdges() {
+  const auto expand = [&](const auto &edges) {
+    for (const auto &[node, parent, owner] : edges) {
+      walked_.insert(node);
+      lifetime_.emplace(node, owner);
+      if (parent) directChildren_.try_emplace(parent, 2).first->second.insert(node);
+    }
+  };
+  std::size_t count = initialEdges_.size();
+  for (const auto &[_, edges] : mountedEdges_) count += edges.size();
+  lifetime_.reserve(count);
+  walked_.reserve(count);
+  expand(initialEdges_);
+  for (const auto &[_, edges] : mountedEdges_) expand(edges);
+  mountedEdges_.clear();
+  std::vector<InitialEdge>().swap(initialEdges_);
+}
+
+void TransformSystem::registerEdge(const SFNode &owner, const X3DNode *parentTransform, bool unique) {
+  const auto *n = owner.get();
+  auto &placement = world_.try_emplace(n, parentTransform).first->second;
+  placement.lifetime = owner;
+  placement.local = localMatrix(n, geoProjection());
+  if (placement.parent == parentTransform)
+    placement.world = (parentTransform ? worldTransform(parentTransform) : Mat4::identity()) * placement.local;
+  if (parentTransform) {
+    auto &kids = children_[parentTransform];
+    if (unique || std::find(kids.begin(), kids.end(), n) == kids.end()) kids.push_back(n);
+  }
+}
+
+void TransformSystem::walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
+                           const X3DNode *parentTransform, std::size_t depth,
+                           DirtyTracker *rebuilt) {
+  const X3DNode *n = node.get();
+  const bool first = lifetime_.insert_or_assign(n, node).second;
+  const X3DNode *nextParent = parentTransform;
+  if (isTransform(n)) {
+    registerEdge(node, parentTransform);
+    if (first && rebuilt) rebuilt->markDirty(n, DirtyWorldTransform);
+    nextParent = n;
+  } else if (parentTransform) {
+    // Non-Transform node inherits the nearest ancestor Transform; used by
+    // worldTransformAny() to compute the world matrix of any node without
+    // needing to walk down from roots (which can find a non-Transform path).
+    nearestTransform_.try_emplace(n, parentTransform); // first path wins, as world_ does
+  }
+  // Record the direct-parent edge (all node types) for structural diffing; a
+  // USE-shared node reached via several parents counts each distinct edge.
+  if ((!parentNode || directChildren_[parentNode].insert(n).second) && !first)
+    ++refCount_.try_emplace(n, 1).first->second; // the first reference is implicit
+  // Recurse each subtree once: a USE-shared node reachable by many paths must not
+  // re-walk its subtree per path (multiplicative explosion / hang). world_ stays the
+  // documented per-node (first-path) approximation; the extractor re-accumulates
+  // per-path itself, so the render path is unaffected.
+  if (depth >= kMaxNestingDepth || !walked_.insert(n).second) return;
+  forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c) {
+    walk(c, n, nextParent, depth + 1, rebuilt);
+  });
+}
+
+void TransformSystem::recompute(const X3DNode *n, Placement &placement,
+                                const Mat4 &parentWorld, DirtyTracker &dirty,
+                                std::unordered_set<const X3DNode *> &visited, bool localDirty) {
+  // In a flat index every root is distinct and there is no recursion.
+  if (!children_.empty() && !visited.insert(n).second) return;
+  auto live = placement.lifetime.lock();
+  if (!live) return; // a dirty ancestor may precede the removing parent's diff
+  // DirtyField too: a non-TRS field can still feed the local matrix (a geo
+  // node's geoSystem) when the writer's classification did not say so.
+  if (localDirty || (dirty.flags(n) & (DirtyLocalTransform | DirtyField)))
+    placement.local = localMatrix(n, geoProjection());
+  placement.world = parentWorld * placement.local;
+  dirty.markDirty(n, DirtyWorldTransform);
+  auto it = children_.find(n);
+  if (it == children_.end()) return;
+  for (const X3DNode *c : it->second) {
+    auto child = world_.find(c);
+    if (child != world_.end() && child->second.parent == n)
+      recompute(c, child->second, placement.world, dirty, visited);
+  }
+}
+
+void TransformSystem::removeEdgeChild(const X3DNode *serving, const X3DNode *c) {
+  auto it = children_.find(serving);
+  if (it == children_.end()) return;
+  auto &v = it->second;
+  auto p = std::find(v.begin(), v.end(), c);
+  if (p != v.end()) v.erase(p);
+}
+
+void TransformSystem::dropEdge(const X3DNode *g, const X3DNode *c) {
+  auto it = directChildren_.find(g);
+  if (it == directChildren_.end() || !it->second.erase(c)) return;
+  const X3DNode *serving = servingTransformOf(g);
+  if (world_.count(c) && serving) removeEdgeChild(serving, c);
+  auto rc = refCount_.find(c);
+  if (rc != refCount_.end() && rc->second > 1) {
+    --rc->second;
+    sharedEdgeRemoved_ = true;
+    return;
+  }
+  if (rc != refCount_.end()) refCount_.erase(rc);
+  eraseSubtree(c, serving);
+}
+
+void TransformSystem::eraseSubtree(const X3DNode *c, const X3DNode *parentServing) {
+  // Removed children may already be destroyed. Classification comes from the
+  // index, never from a virtual call through a cached raw pointer.
+  const X3DNode *serving = world_.count(c) ? c : parentServing;
+  auto it = directChildren_.find(c);
+  if (it != directChildren_.end()) {
+    std::vector<const X3DNode *> kids(it->second.begin(), it->second.end());
+    directChildren_.erase(it);
+    for (const X3DNode *k : kids) {
+      auto rc = refCount_.find(k);
+      if (rc != refCount_.end() && rc->second > 1) {
+        --rc->second;
+        sharedEdgeRemoved_ = true;
+        continue;
+      }
+      if (rc != refCount_.end()) refCount_.erase(rc);
+      if (world_.count(k) && serving) removeEdgeChild(serving, k);
+      eraseSubtree(k, serving);
+    }
+  }
+  world_.erase(c); children_.erase(c); lifetime_.erase(c);
+  nearestTransform_.erase(c); walked_.erase(c); refCount_.erase(c);
+}
+
+bool TransformSystem::reindexChildren(const X3DNode *g, DirtyTracker &dirty) {
+  if (!initialEdges_.empty()) expandInitialEdges();
+  if (!walked_.count(g)) return false; // g is not part of the indexed graph
+  auto live = lifetime_.at(g).lock();
+  if (!live) return false; // removed earlier in the same batch of field writes
+  std::unordered_set<const X3DNode *> now;
+  auto oldIt = directChildren_.find(g);
+  std::vector<const X3DNode *> removed;
+  std::vector<SFNode> added;
+  forEachSpatialChild(*g, [&](const SFNode &c) {
+    if (now.insert(c.get()).second &&
+        (oldIt == directChildren_.end() || !oldIt->second.contains(c.get()) ||
+         lifetime_.at(c.get()).expired()))
+      added.push_back(c);
+  });
+  if (oldIt != directChildren_.end())
+    for (const X3DNode *c : oldIt->second)
+      if (!now.count(c) || lifetime_.at(c).expired()) removed.push_back(c);
+  if (removed.empty() && added.empty()) return false;
+
+  const X3DNode *serving = servingTransformOf(g);
+  for (const X3DNode *c : removed) dropEdge(g, c);
+  for (const auto &c : added) {
+    walk(c, g, serving);
+    dirty.markDirty(c.get(), DirtyWorldTransform);
+  }
+  directChildren_[g] = std::move(now);
+  return true;
+}
+
+} // namespace x3d::runtime

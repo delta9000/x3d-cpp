@@ -1,6 +1,6 @@
 // Run an inline ECMAScript Script node through the installed x3d_cpp::ecmascript
 // target: parse, attach every Script, tick, and read the ROUTEd result back.
-#include <x3d/sdk.hpp>
+#include <x3d/session.hpp>
 #include <EcmaScriptBackend.hpp>
 #include <ScriptSystem.hpp>
 #include <x3d/nodes/Transform.hpp>

@@ -1,5 +1,5 @@
 // Resolver URL provenance through the public session wiring. No files or decoders.
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "TextureExtract.hpp"
 #include "doctest/doctest.h"

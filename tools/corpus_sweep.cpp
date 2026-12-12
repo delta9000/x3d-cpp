@@ -1,7 +1,7 @@
 // Sweep scene files through parse, scene construction, extraction, and ticking.
 // Report failures by encoding; --strict and --min-success-ratio control failure status.
 // A missing corpus directory is skipped for portable ctest runs.
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 
 #include <algorithm>
 #include <cctype>
