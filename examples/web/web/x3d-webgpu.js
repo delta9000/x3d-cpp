@@ -2402,6 +2402,8 @@ export class X3DWebGPUView {
     this.shared = shared;
     this.rendered = []; this.cubes = []; this.images = new Map(); this.captureTargets = new Map();
     this.capturePool = []; this.captureParams = []; this.volumePool = []; this.retiredCaptures = [];
+    // Capture targets whose one-shot draw a sync has seen but no render() has drawn yet.
+    this.pendingCaptures = new Set();
     this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = new Map(); this.dashPool = [];
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
@@ -3468,12 +3470,22 @@ export class X3DWebGPUView {
       if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
     }
     this.rendered = []; this.cubes = [];
+    // A one-shot capture (RenderedTexture update NEXT_FRAME_ONLY, GeneratedCubeMapTexture
+    // NEXT_FRAME_ONLY) asks for a draw during one tick only. A host that ticks and syncs twice
+    // before drawing still draws it: the request stays pending until render() consumes it.
+    const pending = br.session === this.captureSession ? this.pendingCaptures : new Set();
+    this.pendingCaptures = new Set();
+    const keep = t => {
+      if (!t.render && pending.has(t.target)) t.render = 1;
+      if (t.render) this.pendingCaptures.add(t.target);
+    };
     b.scoped(a => {
       const count = a.out(), td = a.struct('x3d_rendered_texture_data');
       br._check(b.fn.x3d_session_rendered_texture_count(br.session, count));
       for (let i = 0; i < b.u32(count); i++) {
         br._check(b.fn.x3d_session_rendered_texture(br.session, i, td));
         const t = b.read('x3d_rendered_texture_data', td);
+        keep(t);
         if (t.render) {
           t.env = this._captureEnvironment(i);
           this._backgroundFaces(t);
@@ -3492,6 +3504,7 @@ export class X3DWebGPUView {
           const ids = a.bytes(cube.user_count * 4);
           br._check(b.fn.x3d_generated_cube_maps_users(maps, i, ids, cube.user_count, got));
           cube.users = new Set(br.M.HEAPU32.subarray(ids >> 2, (ids >> 2) + b.u32(got)));
+          keep(cube);
           this.cubes.push(cube);
         }
       } finally { b.fn.x3d_generated_cube_maps_free(maps); }
@@ -3951,6 +3964,7 @@ export class X3DWebGPUView {
       // Nested RenderedTextures appear first. Other cubes sample last frame's faces.
       if (cube) cubes.push([desc.target, target]);
       else this.images.set(desc.target, target.output);
+      this.pendingCaptures.delete(desc.target);
     }
     for (const [key, t] of cubes) {
       this.images.set(key, t.output);
