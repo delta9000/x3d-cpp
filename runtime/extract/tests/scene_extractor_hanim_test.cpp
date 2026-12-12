@@ -1,3 +1,4 @@
+#include "GeometryBounds.hpp"
 #include "HAnimJointLimits.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"

@@ -88,8 +88,8 @@ struct NestingGuard {
 // reports truncation. See ADR-0037.
 inline constexpr std::size_t kMaxGraphWalkVisits = 1'000'000;
 
-// Per-traversal node-visit budget for the per-path emitters (SceneExtractor::walk,
-// LightSystem::walk, PickSystem::pickNode). Each visit calls spend() once; when
+// Per-traversal node-visit budget for SceneExtractor::Impl::walk,
+// LightSystem::walk and the pick walks. Each visit calls spend() once. When
 // the budget is exhausted spend() latches `tripped` and returns false so the
 // walker stops descending and returns a partial result (the caller surfaces
 // `tripped` via budgetExceeded()/PickResult.budgetExceeded — a non-throwing

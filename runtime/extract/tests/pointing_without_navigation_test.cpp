@@ -1,5 +1,6 @@
 // Host-owned navigation and pre-press resolution of SDK interaction targets.
 #include <x3d/sdk.hpp>
+#include "NavigationSystem.hpp"
 #include "doctest/doctest.h"
 
 #include <any>

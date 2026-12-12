@@ -13,6 +13,7 @@
 
 #include "BuiltinDspBackend.hpp"
 #include "FieldValueIO.hpp"
+#include "NavigationSystem.hpp"
 #include "SoundSystem.hpp"
 #include "WavDecoder.hpp"
 #include "sim_runtime.hpp"

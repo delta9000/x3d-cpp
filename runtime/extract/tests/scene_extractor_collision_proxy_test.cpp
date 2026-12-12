@@ -3,6 +3,7 @@
 // item (ISO/IEC 19775-1 §23.4.2). The Collision `children` still render normally.
 #include "SceneExtractor.hpp"
 #include "MaterialSystem.hpp"
+#include "PickSystem.hpp"
 #include "X3DParse.hpp"
 
 #include "X3DDocument.hpp"

@@ -1,5 +1,8 @@
 // GltfWriter.cpp — see GltfWriter.hpp for what is and is not exported.
 #include "GltfWriter.hpp"
+#include "MaterialSystem.hpp"
+#include "SceneExtractor.hpp"
+#include "TextureExtract.hpp"
 #include "Utf8.hpp"
 
 #include "Interpolation.hpp"
