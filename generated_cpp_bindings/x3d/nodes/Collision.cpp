@@ -1,5 +1,7 @@
 #include "x3d/nodes/Collision.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -461,6 +463,36 @@ void Collision::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCollision() {
   return std::make_shared<Collision>();
+}
+
+static void cloneFields(const Collision &src, Collision &dst, Remap &remap) {
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.emitCollideTime(src.getCollideTime());
+  dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
+  dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setProxyUnchecked(remap(src.getProxy()));
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCollision(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Collision))
+    return nullptr;
+  auto dst = std::make_shared<Collision>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Collision>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

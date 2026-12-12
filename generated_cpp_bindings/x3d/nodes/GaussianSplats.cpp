@@ -1,5 +1,7 @@
 #include "x3d/nodes/GaussianSplats.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -875,6 +877,71 @@ void GaussianSplats::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createGaussianSplats() {
   return std::make_shared<GaussianSplats>();
+}
+
+static void cloneFields(const GaussianSplats &src, GaussianSplats &dst,
+                        Remap &remap) {
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setCastShadow(src.getCastShadow());
+  dst.setColorSpace(src.getColorSpace());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setOpacities(src.getOpacities());
+  dst.setOrientations(src.getOrientations());
+  dst.setPointerEvents(src.getPointerEvents());
+  dst.setPositions(src.getPositions());
+  dst.setScales(src.getScales());
+  dst.setSphericalHarmonicsDegree0Coef0(
+      src.getSphericalHarmonicsDegree0Coef0());
+  dst.setSphericalHarmonicsDegree1Coef0(
+      src.getSphericalHarmonicsDegree1Coef0());
+  dst.setSphericalHarmonicsDegree1Coef1(
+      src.getSphericalHarmonicsDegree1Coef1());
+  dst.setSphericalHarmonicsDegree1Coef2(
+      src.getSphericalHarmonicsDegree1Coef2());
+  dst.setSphericalHarmonicsDegree2Coef0(
+      src.getSphericalHarmonicsDegree2Coef0());
+  dst.setSphericalHarmonicsDegree2Coef1(
+      src.getSphericalHarmonicsDegree2Coef1());
+  dst.setSphericalHarmonicsDegree2Coef2(
+      src.getSphericalHarmonicsDegree2Coef2());
+  dst.setSphericalHarmonicsDegree2Coef3(
+      src.getSphericalHarmonicsDegree2Coef3());
+  dst.setSphericalHarmonicsDegree2Coef4(
+      src.getSphericalHarmonicsDegree2Coef4());
+  dst.setSphericalHarmonicsDegree3Coef0(
+      src.getSphericalHarmonicsDegree3Coef0());
+  dst.setSphericalHarmonicsDegree3Coef1(
+      src.getSphericalHarmonicsDegree3Coef1());
+  dst.setSphericalHarmonicsDegree3Coef2(
+      src.getSphericalHarmonicsDegree3Coef2());
+  dst.setSphericalHarmonicsDegree3Coef3(
+      src.getSphericalHarmonicsDegree3Coef3());
+  dst.setSphericalHarmonicsDegree3Coef4(
+      src.getSphericalHarmonicsDegree3Coef4());
+  dst.setSphericalHarmonicsDegree3Coef5(
+      src.getSphericalHarmonicsDegree3Coef5());
+  dst.setSphericalHarmonicsDegree3Coef6(
+      src.getSphericalHarmonicsDegree3Coef6());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneGaussianSplats(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(GaussianSplats))
+    return nullptr;
+  auto dst = std::make_shared<GaussianSplats>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const GaussianSplats>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

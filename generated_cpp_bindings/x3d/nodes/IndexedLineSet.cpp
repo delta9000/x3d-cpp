@@ -1,5 +1,7 @@
 #include "x3d/nodes/IndexedLineSet.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -448,6 +450,34 @@ void IndexedLineSet::checkRangesCoordIndex(const MFInt32 &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createIndexedLineSet() {
   return std::make_shared<IndexedLineSet>();
+}
+
+static void cloneFields(const IndexedLineSet &src, IndexedLineSet &dst,
+                        Remap &remap) {
+  dst.setAttrib(remap(src.getAttrib()));
+  dst.setColor(remap(src.getColor()));
+  dst.setColorIndexUnchecked(src.getColorIndex());
+  dst.setColorPerVertexUnchecked(src.getColorPerVertex());
+  dst.setCoord(remap(src.getCoord()));
+  dst.setCoordIndexUnchecked(src.getCoordIndex());
+  dst.setFogCoord(remap(src.getFogCoord()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setNormal(remap(src.getNormal()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneIndexedLineSet(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(IndexedLineSet))
+    return nullptr;
+  auto dst = std::make_shared<IndexedLineSet>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const IndexedLineSet>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

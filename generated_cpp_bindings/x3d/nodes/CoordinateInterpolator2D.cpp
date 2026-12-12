@@ -1,5 +1,7 @@
 #include "x3d/nodes/CoordinateInterpolator2D.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -299,6 +301,29 @@ void CoordinateInterpolator2D::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCoordinateInterpolator2D() {
   return std::make_shared<CoordinateInterpolator2D>();
+}
+
+static void cloneFields(const CoordinateInterpolator2D &src,
+                        CoordinateInterpolator2D &dst, Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DInterpolatorNode::setKey(src.X3DInterpolatorNode::getKey());
+  dst.setKeyValue(src.getKeyValue());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitValue_changed(src.getValue_changed());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCoordinateInterpolator2D(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(CoordinateInterpolator2D))
+    return nullptr;
+  auto dst = std::make_shared<CoordinateInterpolator2D>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const CoordinateInterpolator2D>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

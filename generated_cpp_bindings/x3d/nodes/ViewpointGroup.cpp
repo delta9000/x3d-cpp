@@ -1,5 +1,7 @@
 #include "x3d/nodes/ViewpointGroup.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -330,6 +332,32 @@ void ViewpointGroup::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createViewpointGroup() {
   return std::make_shared<ViewpointGroup>();
+}
+
+static void cloneFields(const ViewpointGroup &src, ViewpointGroup &dst,
+                        Remap &remap) {
+  dst.setCenter(src.getCenter());
+  dst.setChildren(remap(src.getChildren()));
+  dst.setDescription(src.getDescription());
+  dst.setDisplayed(src.getDisplayed());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRetainUserOffsets(src.getRetainUserOffsets());
+  dst.setSize(src.getSize());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneViewpointGroup(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ViewpointGroup))
+    return nullptr;
+  auto dst = std::make_shared<ViewpointGroup>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ViewpointGroup>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

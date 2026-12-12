@@ -1,5 +1,7 @@
 #include "x3d/nodes/ImageTexture.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -465,6 +467,39 @@ void ImageTexture::validateRanges(std::vector<RangeDiagnostic> &out) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createImageTexture() {
   return std::make_shared<ImageTexture>();
+}
+
+static void cloneFields(const ImageTexture &src, ImageTexture &dst,
+                        Remap &remap) {
+  dst.X3DUrlObject::setAutoRefreshUnchecked(src.X3DUrlObject::getAutoRefresh());
+  dst.X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
+      src.X3DUrlObject::getAutoRefreshTimeLimit());
+  dst.emitColorDepth(src.getColorDepth());
+  dst.X3DUrlObject::setDescription(src.X3DUrlObject::getDescription());
+  dst.emitHeight(src.getHeight());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTexture2DNode::setRepeatSUnchecked(src.X3DTexture2DNode::getRepeatS());
+  dst.X3DTexture2DNode::setRepeatTUnchecked(src.X3DTexture2DNode::getRepeatT());
+  dst.X3DTexture2DNode::setTexturePropertiesUnchecked(
+      remap(src.X3DTexture2DNode::getTextureProperties()));
+  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.emitWidth(src.getWidth());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneImageTexture(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ImageTexture))
+    return nullptr;
+  auto dst = std::make_shared<ImageTexture>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ImageTexture>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

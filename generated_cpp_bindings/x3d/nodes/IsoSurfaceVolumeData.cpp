@@ -1,5 +1,7 @@
 #include "x3d/nodes/IsoSurfaceVolumeData.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -499,6 +501,41 @@ void IsoSurfaceVolumeData::checkRangesSurfaceTolerance(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createIsoSurfaceVolumeData() {
   return std::make_shared<IsoSurfaceVolumeData>();
+}
+
+static void cloneFields(const IsoSurfaceVolumeData &src,
+                        IsoSurfaceVolumeData &dst, Remap &remap) {
+  dst.X3DVolumeDataNode::setBboxCenterUnchecked(
+      src.X3DVolumeDataNode::getBboxCenter());
+  dst.X3DVolumeDataNode::setBboxDisplay(
+      src.X3DVolumeDataNode::getBboxDisplay());
+  dst.X3DVolumeDataNode::setBboxSizeUnchecked(
+      src.X3DVolumeDataNode::getBboxSize());
+  dst.setContourStepSize(src.getContourStepSize());
+  dst.X3DVolumeDataNode::setDimensionsUnchecked(
+      src.X3DVolumeDataNode::getDimensions());
+  dst.setGradients(remap(src.getGradients()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRenderStyle(remap(src.getRenderStyle()));
+  dst.setSurfaceToleranceUnchecked(src.getSurfaceTolerance());
+  dst.setSurfaceValues(src.getSurfaceValues());
+  dst.X3DVolumeDataNode::setVisible(src.X3DVolumeDataNode::getVisible());
+  dst.setVoxels(remap(src.getVoxels()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneIsoSurfaceVolumeData(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(IsoSurfaceVolumeData))
+    return nullptr;
+  auto dst = std::make_shared<IsoSurfaceVolumeData>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const IsoSurfaceVolumeData>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

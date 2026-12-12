@@ -1,5 +1,7 @@
 #include "x3d/nodes/CADAssembly.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -375,6 +377,34 @@ void CADAssembly::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCADAssembly() {
   return std::make_shared<CADAssembly>();
+}
+
+static void cloneFields(const CADAssembly &src, CADAssembly &dst,
+                        Remap &remap) {
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DProductStructureChildNode::setName(
+      src.X3DProductStructureChildNode::getName());
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCADAssembly(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(CADAssembly))
+    return nullptr;
+  auto dst = std::make_shared<CADAssembly>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const CADAssembly>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/NavigationInfo.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -496,6 +498,36 @@ void NavigationInfo::checkRangesVisibilityLimit(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createNavigationInfo() {
   return std::make_shared<NavigationInfo>();
+}
+
+static void cloneFields(const NavigationInfo &src, NavigationInfo &dst,
+                        Remap &remap) {
+  dst.setAvatarSizeUnchecked(src.getAvatarSize());
+  dst.X3DBindableNode::emitBindTime(src.X3DBindableNode::getBindTime());
+  dst.setHeadlight(src.getHeadlight());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DBindableNode::emitIsBound(src.X3DBindableNode::getIsBound());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setSpeedUnchecked(src.getSpeed());
+  dst.emitTransitionComplete(src.getTransitionComplete());
+  dst.setTransitionTimeUnchecked(src.getTransitionTime());
+  dst.setTransitionType(src.getTransitionType());
+  dst.setType(src.getType());
+  dst.setVisibilityLimitUnchecked(src.getVisibilityLimit());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneNavigationInfo(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(NavigationInfo))
+    return nullptr;
+  auto dst = std::make_shared<NavigationInfo>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const NavigationInfo>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

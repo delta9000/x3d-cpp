@@ -329,13 +329,18 @@ bool canCloneInlineScene(const Scene &source) {
 
 std::shared_ptr<Scene> cloneInlineScene(const Scene &source, std::size_t *nodes) {
   auto copy = std::make_shared<Scene>();
-  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> clones;
+  clone_detail::CloneMap clones;
+  // The file reader records a base URL for each distinct node.
+  clones.reserve(source.nodeBaseUrls.size());
+  const CloneContext context;
+  clone_detail::NodeRemap remap(clones, context);
   const auto cloneOf = [&](const X3DNode *node) -> std::shared_ptr<X3DNode> {
     const auto it = clones.find(node);
     return it == clones.end() ? nullptr : it->second;
   };
   copy->rootNodes.reserve(source.rootNodes.size());
-  for (const auto &root : source.rootNodes) copy->rootNodes.push_back(deepClone(root, clones));
+  for (const auto &root : source.rootNodes) copy->rootNodes.push_back(remap(root));
+  copy->defs.reserve(source.defs.size());
   for (const auto &[name, node] : source.defs) copy->defs.emplace(name, cloneOf(node.get()));
   copy->routes = source.routes;
   for (auto &route : copy->routes) {
@@ -344,6 +349,7 @@ std::shared_ptr<Scene> cloneInlineScene(const Scene &source, std::size_t *nodes)
   }
   copy->pendingInlineWarnings = source.pendingInlineWarnings;
   copy->externalProtoDefinitionDepthIssues = source.externalProtoDefinitionDepthIssues;
+  copy->childFieldOrder.reserve(source.childFieldOrder.size());
   for (const auto &[node, fields] : source.childFieldOrder)
     copy->childFieldOrder.emplace(cloneOf(node).get(), fields);
   copy->imports = source.imports;
@@ -356,10 +362,7 @@ std::shared_ptr<Scene> cloneInlineScene(const Scene &source, std::size_t *nodes)
   source.normalizedUnitFields.copyClonesTo(clones, copy->normalizedUnitFields);
   for (const auto &[weak, url] : source.nodeBaseUrls)
     if (const auto node = weak.lock()) copy->nodeBaseUrls.emplace(cloneOf(node.get()), url);
-  if (nodes) // deepClone charges every node except opaque unknown ones
-    *nodes = static_cast<std::size_t>(std::count_if(clones.begin(), clones.end(), [](const auto &entry) {
-      return typeid(*entry.first) != typeid(UnknownNode);
-    }));
+  if (nodes) *nodes = remap.chargedNodes();
   return copy;
 }
 void expandInlines(Scene &scene, const InlineResolver &resolver,

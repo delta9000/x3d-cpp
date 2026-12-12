@@ -1,5 +1,7 @@
 #include "x3d/nodes/ProtoInstance.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -242,6 +244,29 @@ void ProtoInstance::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createProtoInstance() {
   return std::make_shared<ProtoInstance>();
+}
+
+static void cloneFields(const ProtoInstance &src, ProtoInstance &dst,
+                        Remap &remap) {
+  dst.setFieldValue(remap(src.getFieldValue()));
+  dst.X3DPrototypeInstance::setIS(remap(src.X3DPrototypeInstance::getIS()));
+  dst.X3DPrototypeInstance::setMetadata(
+      remap(src.X3DPrototypeInstance::getMetadata()));
+  dst.setName(src.getName());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneProtoInstance(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ProtoInstance))
+    return nullptr;
+  auto dst = std::make_shared<ProtoInstance>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ProtoInstance>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

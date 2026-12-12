@@ -1,5 +1,7 @@
 #include "x3d/nodes/MotorJoint.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -796,6 +798,52 @@ void MotorJoint::checkRangesEnabledAxes(const SFInt32 &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createMotorJoint() {
   return std::make_shared<MotorJoint>();
+}
+
+static void cloneFields(const MotorJoint &src, MotorJoint &dst, Remap &remap) {
+  dst.setAutoCalcUnchecked(src.getAutoCalc());
+  dst.setAxis1Angle(src.getAxis1Angle());
+  dst.setAxis1Torque(src.getAxis1Torque());
+  dst.setAxis2Angle(src.getAxis2Angle());
+  dst.setAxis2Torque(src.getAxis2Torque());
+  dst.setAxis3Angle(src.getAxis3Angle());
+  dst.setAxis3Torque(src.getAxis3Torque());
+  dst.X3DRigidJointNode::setBody1(remap(src.X3DRigidJointNode::getBody1()));
+  dst.X3DRigidJointNode::setBody2(remap(src.X3DRigidJointNode::getBody2()));
+  dst.setEnabledAxesUnchecked(src.getEnabledAxes());
+  dst.X3DRigidJointNode::setForceOutput(
+      src.X3DRigidJointNode::getForceOutput());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitMotor1Angle(src.getMotor1Angle());
+  dst.emitMotor1AngleRate(src.getMotor1AngleRate());
+  dst.setMotor1Axis(src.getMotor1Axis());
+  dst.emitMotor2Angle(src.getMotor2Angle());
+  dst.emitMotor2AngleRate(src.getMotor2AngleRate());
+  dst.setMotor2Axis(src.getMotor2Axis());
+  dst.emitMotor3Angle(src.getMotor3Angle());
+  dst.emitMotor3AngleRate(src.getMotor3AngleRate());
+  dst.setMotor3Axis(src.getMotor3Axis());
+  dst.setStop1Bounce(src.getStop1Bounce());
+  dst.setStop1ErrorCorrection(src.getStop1ErrorCorrection());
+  dst.setStop2Bounce(src.getStop2Bounce());
+  dst.setStop2ErrorCorrection(src.getStop2ErrorCorrection());
+  dst.setStop3Bounce(src.getStop3Bounce());
+  dst.setStop3ErrorCorrection(src.getStop3ErrorCorrection());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneMotorJoint(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(MotorJoint))
+    return nullptr;
+  auto dst = std::make_shared<MotorJoint>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const MotorJoint>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

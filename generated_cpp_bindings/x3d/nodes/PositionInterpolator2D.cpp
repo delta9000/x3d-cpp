@@ -1,5 +1,7 @@
 #include "x3d/nodes/PositionInterpolator2D.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -296,6 +298,29 @@ void PositionInterpolator2D::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createPositionInterpolator2D() {
   return std::make_shared<PositionInterpolator2D>();
+}
+
+static void cloneFields(const PositionInterpolator2D &src,
+                        PositionInterpolator2D &dst, Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DInterpolatorNode::setKey(src.X3DInterpolatorNode::getKey());
+  dst.setKeyValue(src.getKeyValue());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitValue_changed(src.getValue_changed());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode clonePositionInterpolator2D(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(PositionInterpolator2D))
+    return nullptr;
+  auto dst = std::make_shared<PositionInterpolator2D>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const PositionInterpolator2D>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

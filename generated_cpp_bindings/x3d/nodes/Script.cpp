@@ -1,5 +1,7 @@
 #include "x3d/nodes/Script.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -403,6 +405,36 @@ void Script::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createScript() { return std::make_shared<Script>(); }
+
+static void cloneFields(const Script &src, Script &dst, Remap &remap) {
+  dst.X3DScriptNode::setAutoRefreshUnchecked(
+      src.X3DScriptNode::getAutoRefresh());
+  dst.X3DScriptNode::setAutoRefreshTimeLimitUnchecked(
+      src.X3DScriptNode::getAutoRefreshTimeLimit());
+  dst.X3DScriptNode::setDescription(src.X3DScriptNode::getDescription());
+  dst.setDirectOutputUnchecked(src.getDirectOutput());
+  dst.setField(remap(src.getField()));
+  dst.X3DScriptNode::setIS(remap(src.X3DScriptNode::getIS()));
+  dst.X3DScriptNode::setLoad(src.X3DScriptNode::getLoad());
+  dst.X3DScriptNode::setMetadata(remap(src.X3DScriptNode::getMetadata()));
+  dst.setMustEvaluateUnchecked(src.getMustEvaluate());
+  dst.setSourceCode(src.getSourceCode());
+  dst.X3DScriptNode::setUrl(src.X3DScriptNode::getUrl());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneScript(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Script))
+    return nullptr;
+  auto dst = std::make_shared<Script>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Script>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

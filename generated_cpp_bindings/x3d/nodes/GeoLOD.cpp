@@ -1,5 +1,7 @@
 #include "x3d/nodes/GeoLOD.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -552,6 +554,43 @@ void GeoLOD::checkRangesRange(const SFFloat &value, const std::string &nodeType,
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createGeoLOD() { return std::make_shared<GeoLOD>(); }
+
+static void cloneFields(const GeoLOD &src, GeoLOD &dst, Remap &remap) {
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setCenterUnchecked(src.getCenter());
+  dst.setChild1UrlUnchecked(src.getChild1Url());
+  dst.setChild2UrlUnchecked(src.getChild2Url());
+  dst.setChild3UrlUnchecked(src.getChild3Url());
+  dst.setChild4UrlUnchecked(src.getChild4Url());
+  dst.emitChildren(remap(src.getChildren()));
+  dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
+  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.emitLevel_changed(src.getLevel_changed());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRangeUnchecked(src.getRange());
+  dst.setRootNodeUnchecked(remap(src.getRootNode()));
+  dst.setRootUrlUnchecked(src.getRootUrl());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneGeoLOD(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(GeoLOD))
+    return nullptr;
+  auto dst = std::make_shared<GeoLOD>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const GeoLOD>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

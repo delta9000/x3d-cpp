@@ -1,5 +1,7 @@
 #include "x3d/nodes/HAnimSegment.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -539,6 +541,39 @@ void HAnimSegment::checkRangesMomentsOfInertia(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createHAnimSegment() {
   return std::make_shared<HAnimSegment>();
+}
+
+static void cloneFields(const HAnimSegment &src, HAnimSegment &dst,
+                        Remap &remap) {
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.setCenterOfMass(src.getCenterOfMass());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.setCoord(remap(src.getCoord()));
+  dst.setDescription(src.getDescription());
+  dst.setDisplacers(remap(src.getDisplacers()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setMassUnchecked(src.getMass());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMomentsOfInertiaUnchecked(src.getMomentsOfInertia());
+  dst.setName(src.getName());
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneHAnimSegment(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(HAnimSegment))
+    return nullptr;
+  auto dst = std::make_shared<HAnimSegment>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const HAnimSegment>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

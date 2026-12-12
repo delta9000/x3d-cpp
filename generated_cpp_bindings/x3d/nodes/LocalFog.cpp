@@ -1,5 +1,7 @@
 #include "x3d/nodes/LocalFog.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -296,6 +298,30 @@ void LocalFog::validateRanges(std::vector<RangeDiagnostic> &out) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createLocalFog() {
   return std::make_shared<LocalFog>();
+}
+
+static void cloneFields(const LocalFog &src, LocalFog &dst, Remap &remap) {
+  dst.X3DFogObject::setColorUnchecked(src.X3DFogObject::getColor());
+  dst.setEnabled(src.getEnabled());
+  dst.X3DFogObject::setFogType(src.X3DFogObject::getFogType());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DFogObject::setVisibilityRangeUnchecked(
+      src.X3DFogObject::getVisibilityRange());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneLocalFog(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(LocalFog))
+    return nullptr;
+  auto dst = std::make_shared<LocalFog>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const LocalFog>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

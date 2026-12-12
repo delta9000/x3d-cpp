@@ -1,5 +1,7 @@
 #include "x3d/nodes/RigidBodyCollection.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -704,6 +706,47 @@ void RigidBodyCollection::checkRangesDisableTime(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createRigidBodyCollection() {
   return std::make_shared<RigidBodyCollection>();
+}
+
+static void cloneFields(const RigidBodyCollection &src,
+                        RigidBodyCollection &dst, Remap &remap) {
+  dst.setAutoDisable(src.getAutoDisable());
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setBodies(remap(src.getBodies()));
+  dst.setColliderUnchecked(remap(src.getCollider()));
+  dst.setConstantForceMix(src.getConstantForceMix());
+  dst.setContactSurfaceThickness(src.getContactSurfaceThickness());
+  dst.setDisableAngularSpeed(src.getDisableAngularSpeed());
+  dst.setDisableLinearSpeed(src.getDisableLinearSpeed());
+  dst.setDisableTimeUnchecked(src.getDisableTime());
+  dst.setEnabled(src.getEnabled());
+  dst.setErrorCorrection(src.getErrorCorrection());
+  dst.setGravity(src.getGravity());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setIterations(src.getIterations());
+  dst.setJoints(remap(src.getJoints()));
+  dst.setMaxCorrectionSpeed(src.getMaxCorrectionSpeed());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setPreferAccuracy(src.getPreferAccuracy());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneRigidBodyCollection(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(RigidBodyCollection))
+    return nullptr;
+  auto dst = std::make_shared<RigidBodyCollection>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const RigidBodyCollection>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

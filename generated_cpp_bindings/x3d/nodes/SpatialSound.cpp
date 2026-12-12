@@ -1,5 +1,7 @@
 #include "x3d/nodes/SpatialSound.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -700,6 +702,44 @@ void SpatialSound::checkRangesRolloffFactor(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createSpatialSound() {
   return std::make_shared<SpatialSound>();
+}
+
+static void cloneFields(const SpatialSound &src, SpatialSound &dst,
+                        Remap &remap) {
+  dst.setChildren(remap(src.getChildren()));
+  dst.setConeInnerAngleUnchecked(src.getConeInnerAngle());
+  dst.setConeOuterAngleUnchecked(src.getConeOuterAngle());
+  dst.setConeOuterGain(src.getConeOuterGain());
+  dst.X3DSoundNode::setDescription(src.X3DSoundNode::getDescription());
+  dst.setDirection(src.getDirection());
+  dst.setDistanceModel(src.getDistanceModel());
+  dst.setDopplerEnabled(src.getDopplerEnabled());
+  dst.X3DSoundNode::setEnabled(src.X3DSoundNode::getEnabled());
+  dst.setEnableHRTF(src.getEnableHRTF());
+  dst.setGain(src.getGain());
+  dst.setIntensityUnchecked(src.getIntensity());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLocation(src.getLocation());
+  dst.setMaxDistanceUnchecked(src.getMaxDistance());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setPriorityUnchecked(src.getPriority());
+  dst.setReferenceDistanceUnchecked(src.getReferenceDistance());
+  dst.setRolloffFactorUnchecked(src.getRolloffFactor());
+  dst.setSpatializeUnchecked(src.getSpatialize());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneSpatialSound(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(SpatialSound))
+    return nullptr;
+  auto dst = std::make_shared<SpatialSound>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const SpatialSound>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

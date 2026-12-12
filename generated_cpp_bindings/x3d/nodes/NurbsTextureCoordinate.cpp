@@ -1,5 +1,7 @@
 #include "x3d/nodes/NurbsTextureCoordinate.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -452,6 +454,34 @@ void NurbsTextureCoordinate::checkRangesWeight(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createNurbsTextureCoordinate() {
   return std::make_shared<NurbsTextureCoordinate>();
+}
+
+static void cloneFields(const NurbsTextureCoordinate &src,
+                        NurbsTextureCoordinate &dst, Remap &remap) {
+  dst.setControlPoint(src.getControlPoint());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setUDimensionUnchecked(src.getUDimension());
+  dst.setUKnotUnchecked(src.getUKnot());
+  dst.setUOrderUnchecked(src.getUOrder());
+  dst.setVDimensionUnchecked(src.getVDimension());
+  dst.setVKnotUnchecked(src.getVKnot());
+  dst.setVOrderUnchecked(src.getVOrder());
+  dst.setWeightUnchecked(src.getWeight());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneNurbsTextureCoordinate(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(NurbsTextureCoordinate))
+    return nullptr;
+  auto dst = std::make_shared<NurbsTextureCoordinate>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const NurbsTextureCoordinate>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

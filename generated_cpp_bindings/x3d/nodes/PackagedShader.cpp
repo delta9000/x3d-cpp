@@ -1,5 +1,7 @@
 #include "x3d/nodes/PackagedShader.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -445,6 +447,36 @@ void PackagedShader::validateRanges(std::vector<RangeDiagnostic> &out) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createPackagedShader() {
   return std::make_shared<PackagedShader>();
+}
+
+static void cloneFields(const PackagedShader &src, PackagedShader &dst,
+                        Remap &remap) {
+  dst.X3DUrlObject::setAutoRefreshUnchecked(src.X3DUrlObject::getAutoRefresh());
+  dst.X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
+      src.X3DUrlObject::getAutoRefreshTimeLimit());
+  dst.X3DUrlObject::setDescription(src.X3DUrlObject::getDescription());
+  dst.setField(remap(src.getField()));
+  dst.setIS(remap(src.getIS()));
+  dst.X3DShaderNode::emitIsSelected(src.X3DShaderNode::getIsSelected());
+  dst.X3DShaderNode::emitIsValid(src.X3DShaderNode::getIsValid());
+  dst.X3DShaderNode::setLanguageUnchecked(src.X3DShaderNode::getLanguage());
+  dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
+  dst.setMetadata(remap(src.getMetadata()));
+  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode clonePackagedShader(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(PackagedShader))
+    return nullptr;
+  auto dst = std::make_shared<PackagedShader>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const PackagedShader>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

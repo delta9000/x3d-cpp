@@ -1,5 +1,7 @@
 #include "x3d/nodes/PhysicalMaterial.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -747,6 +749,47 @@ void PhysicalMaterial::checkRangesTransparency(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createPhysicalMaterial() {
   return std::make_shared<PhysicalMaterial>();
+}
+
+static void cloneFields(const PhysicalMaterial &src, PhysicalMaterial &dst,
+                        Remap &remap) {
+  dst.setBaseColorUnchecked(src.getBaseColor());
+  dst.setBaseTexture(remap(src.getBaseTexture()));
+  dst.setBaseTextureMapping(src.getBaseTextureMapping());
+  dst.setEmissiveColorUnchecked(src.getEmissiveColor());
+  dst.setEmissiveTexture(remap(src.getEmissiveTexture()));
+  dst.X3DOneSidedMaterialNode::setEmissiveTextureMapping(
+      src.X3DOneSidedMaterialNode::getEmissiveTextureMapping());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMetallicUnchecked(src.getMetallic());
+  dst.setMetallicRoughnessTexture(remap(src.getMetallicRoughnessTexture()));
+  dst.setMetallicRoughnessTextureMapping(
+      src.getMetallicRoughnessTextureMapping());
+  dst.X3DOneSidedMaterialNode::setNormalScaleUnchecked(
+      src.X3DOneSidedMaterialNode::getNormalScale());
+  dst.setNormalTexture(remap(src.getNormalTexture()));
+  dst.X3DOneSidedMaterialNode::setNormalTextureMapping(
+      src.X3DOneSidedMaterialNode::getNormalTextureMapping());
+  dst.setOcclusionStrengthUnchecked(src.getOcclusionStrength());
+  dst.setOcclusionTexture(remap(src.getOcclusionTexture()));
+  dst.setOcclusionTextureMapping(src.getOcclusionTextureMapping());
+  dst.setRoughnessUnchecked(src.getRoughness());
+  dst.setTransparencyUnchecked(src.getTransparency());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode clonePhysicalMaterial(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(PhysicalMaterial))
+    return nullptr;
+  auto dst = std::make_shared<PhysicalMaterial>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const PhysicalMaterial>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

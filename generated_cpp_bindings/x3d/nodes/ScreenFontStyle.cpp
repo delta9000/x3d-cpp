@@ -1,5 +1,7 @@
 #include "x3d/nodes/ScreenFontStyle.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -431,6 +433,34 @@ void ScreenFontStyle::checkRangesSpacing(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createScreenFontStyle() {
   return std::make_shared<ScreenFontStyle>();
+}
+
+static void cloneFields(const ScreenFontStyle &src, ScreenFontStyle &dst,
+                        Remap &remap) {
+  dst.X3DFontStyleNode::setClass_(src.X3DFontStyleNode::getClass_());
+  dst.setFamily(src.getFamily());
+  dst.setHorizontal(src.getHorizontal());
+  dst.X3DFontStyleNode::setId(src.X3DFontStyleNode::getId());
+  dst.X3DFontStyleNode::setIS(remap(src.X3DFontStyleNode::getIS()));
+  dst.setJustify(src.getJustify());
+  dst.setLanguage(src.getLanguage());
+  dst.setLeftToRight(src.getLeftToRight());
+  dst.X3DFontStyleNode::setMetadata(remap(src.X3DFontStyleNode::getMetadata()));
+  dst.setPointSizeUnchecked(src.getPointSize());
+  dst.setSpacingUnchecked(src.getSpacing());
+  dst.setStyle(src.getStyle());
+  dst.setTopToBottom(src.getTopToBottom());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+}
+
+SFNode cloneScreenFontStyle(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ScreenFontStyle))
+    return nullptr;
+  auto dst = std::make_shared<ScreenFontStyle>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ScreenFontStyle>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

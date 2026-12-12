@@ -1,5 +1,7 @@
 #include "x3d/nodes/Sound.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -539,6 +541,38 @@ void Sound::checkRangesPriority(const SFFloat &value,
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createSound() { return std::make_shared<Sound>(); }
+
+static void cloneFields(const Sound &src, Sound &dst, Remap &remap) {
+  dst.X3DSoundNode::setDescription(src.X3DSoundNode::getDescription());
+  dst.setChildren(remap(src.getChildren()));
+  dst.setDirection(src.getDirection());
+  dst.X3DSoundNode::setEnabled(src.X3DSoundNode::getEnabled());
+  dst.setIntensityUnchecked(src.getIntensity());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLocation(src.getLocation());
+  dst.setMaxBackUnchecked(src.getMaxBack());
+  dst.setMaxFrontUnchecked(src.getMaxFront());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMinBackUnchecked(src.getMinBack());
+  dst.setMinFrontUnchecked(src.getMinFront());
+  dst.setPriorityUnchecked(src.getPriority());
+  dst.setSource(remap(src.getSource()));
+  dst.setSpatializeUnchecked(src.getSpatialize());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneSound(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Sound))
+    return nullptr;
+  auto dst = std::make_shared<Sound>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Sound>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

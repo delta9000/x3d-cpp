@@ -1,5 +1,7 @@
 #include "x3d/nodes/ColorDamper.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -454,6 +456,33 @@ void ColorDamper::checkRangesInitialValue(const SFColor &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createColorDamper() {
   return std::make_shared<ColorDamper>();
+}
+
+static void cloneFields(const ColorDamper &src, ColorDamper &dst,
+                        Remap &remap) {
+  dst.setInitialDestinationUnchecked(src.getInitialDestination());
+  dst.setInitialValueUnchecked(src.getInitialValue());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DFollowerNode::emitIsActive(src.X3DFollowerNode::getIsActive());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DDamperNode::setOrderUnchecked(src.X3DDamperNode::getOrder());
+  dst.X3DDamperNode::setTauUnchecked(src.X3DDamperNode::getTau());
+  dst.X3DDamperNode::setTolerance(src.X3DDamperNode::getTolerance());
+  dst.emitValue_changed(src.getValue_changed());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneColorDamper(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ColorDamper))
+    return nullptr;
+  auto dst = std::make_shared<ColorDamper>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ColorDamper>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

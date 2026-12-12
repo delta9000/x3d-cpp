@@ -2,6 +2,7 @@
 // Auto-generated: maps an X3D node-type name to a fresh node instance.
 #pragma once
 
+#include "x3d/core/X3Dtypes.hpp"
 #include <functional>
 #include <memory>
 #include <string>
@@ -27,5 +28,28 @@ public:
 
 /// Convenience free function mirroring X3DNodeFactory::create.
 std::shared_ptr<X3DNode> createX3DNode(const std::string& typeName);
+
+namespace factory_detail {
+// The runtime owns the graph walk. Bind each new node before copying its edges.
+struct Remap {
+    virtual void bind(const X3DNode& source, const core::SFNode& copy) = 0;
+    virtual core::SFNode clone(const core::SFNode& node) = 0;
+
+    core::SFNode operator()(const core::SFNode& node) {
+        return node ? clone(node) : nullptr;
+    }
+    core::MFNode operator()(const core::MFNode& nodes) {
+        core::MFNode copies;
+        copies.reserve(nodes.size());
+        for (const auto& node : nodes) copies.push_back((*this)(node));
+        return copies;
+    }
+protected:
+    ~Remap() = default;
+};
+
+// Null for types outside the generated set, including extension subclasses.
+core::SFNode tryClone(const X3DNode& source, Remap& remap);
+} // namespace factory_detail
 
 } // namespace x3d::nodes

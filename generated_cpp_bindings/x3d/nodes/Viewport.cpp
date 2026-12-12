@@ -1,5 +1,7 @@
 #include "x3d/nodes/Viewport.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -386,6 +388,32 @@ void Viewport::checkRangesClipBoundary(const MFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createViewport() {
   return std::make_shared<Viewport>();
+}
+
+static void cloneFields(const Viewport &src, Viewport &dst, Remap &remap) {
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.setClipBoundaryUnchecked(src.getClipBoundary());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneViewport(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Viewport))
+    return nullptr;
+  auto dst = std::make_shared<Viewport>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Viewport>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 
