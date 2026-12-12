@@ -4,9 +4,8 @@
 #include "x3d/x3d_c.h"
 
 #include "x3d/core/X3DReflection.hpp"
-#include "FieldValue.hpp"
+#include "FieldValueFwd.hpp"
 
-#include <any>
 #include <string>
 #include <variant>
 #include <vector>
