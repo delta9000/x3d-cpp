@@ -74,8 +74,10 @@ The expanded `sourceCoordIndex` stream also supplies the adjacency keys.
 For densely shared coordinates, smoothing groups corners by source index
 and accumulates each sum in triangle order. Coincident points with
 different source indices remain separate. `buildLocalMesh` returns the
-completed normals. The [extraction pipeline](extract.md) can finish them
-when it publishes the mesh.
+completed mesh. When the [extraction pipeline](extract.md) defers crease
+smoothing, it keeps the expanded positions, winding, source indices and
+crease angle. It fills `normals`, `texcoords` and `texcoordSets[0]` at the
+first item read or texture bake, without reading the scene again.
 
 ## External geometry
 

@@ -213,22 +213,36 @@ static void smoothCorners(std::vector<SFVec3f> &normals, std::span<const SFVec3f
     store(corners[i], {sx[i], sy[i], sz[i]});
 }
 
+static SFVec3f flatNormal(const MeshData &mesh, SFVec3f n) {
+  // ccw=FALSE reverses generated normals without changing the authored winding.
+  return mesh.ccw ? n : SFVec3f{-n.x, -n.y, -n.z};
+}
+
 void creaseSmoothNormals(MeshData &m,
                          const std::vector<std::uint32_t> &sourceId,
                          float creaseAngle,
                          const std::vector<std::uint32_t> *triangleFace) {
-  const std::size_t n = m.normals.size();
+  const bool pending = m.hasNormals && m.normals.empty() && !triangleFace;
+  const std::size_t n = pending ? m.positions.size() : m.normals.size();
   if (n == 0 || sourceId.size() != n || n % 3 != 0)
     return;
   const std::size_t triCount = n / 3;
   if (triangleFace && triangleFace->size() != triCount)
     triangleFace = nullptr;
 
-  // Per-triangle flat face normal == the (shared) normal of its first corner.
-  // Capture before we mutate, so accumulation reads the pristine flat normals.
+  // Allocate the persistent stream before the temporary adjacency buffers
+  // so consecutive publications can reuse their scratch space.
+  std::vector<SFVec3f> out(pending ? n : 0);
+
+  // Pending triangle lists need only the frozen positions. Other meshes
+  // already carry the flat face normal at the first corner of each triangle.
   std::vector<SFVec3f> faceN(triCount);
-  for (std::size_t t = 0; t < triCount; ++t)
-    faceN[t] = m.normals[t * 3];
+  for (std::size_t t = 0; t < triCount; ++t) {
+    const auto i = t * 3;
+    faceN[t] = pending
+        ? flatNormal(m, faceNormal(m.positions[i], m.positions[i + 1], m.positions[i + 2]))
+        : m.normals[i];
+  }
 
   const float threshold =
       std::cos(std::clamp(creaseAngle, 0.0f, 3.14159265358979323846f)) - 1e-6f;
@@ -253,10 +267,12 @@ void creaseSmoothNormals(MeshData &m,
       // corner ordinal so each vertex can write its own results in place.
       for (std::size_t c = n; c-- > 0;)
         triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c);
+      auto &normals = pending ? out : m.normals;
       for (std::size_t id = 0; id + 1 < offsets.size(); ++id)
-        smoothCorners(m.normals, faceN,
+        smoothCorners(normals, faceN,
                       std::span(triangles).subspan(offsets[id], offsets[id + 1] - offsets[id]),
                       threshold);
+      if (pending) m.normals.swap(out);
       return;
     }
     for (std::size_t c = n; c-- > 0;)
@@ -300,7 +316,7 @@ void creaseSmoothNormals(MeshData &m,
     }
   }
 
-  std::vector<SFVec3f> out(n);
+  if (!pending) out.resize(n);
   for (std::size_t c = 0; c < n; ++c) {
     const std::size_t tri = c / 3;
     const SFVec3f &fn = faceN[tri];
@@ -429,7 +445,8 @@ static void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> point
   m.texcoords.reserve(m.positions.size());
   // The primary coordinates are also UV set zero. Write both streams
   // while the projected value is in hand.
-  auto &first = m.texcoordSets.emplace_back();
+  auto &first = m.texcoordSets.size() == 1 && m.texcoordSets.front().empty()
+      ? m.texcoordSets.front() : m.texcoordSets.emplace_back();
   first.reserve(m.positions.size());
   // Select the two components once for the whole stream.
   constexpr float SFVec3f::*axis[] = {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
@@ -2194,11 +2211,6 @@ SFColorRGBA cornerColor(const mesh_detail::AttrResolvers &attrs, const mesh_deta
   return index < 0 ? SFColorRGBA{1, 1, 1, 1} : attrs.colors[index];
 }
 
-SFVec3f flatNormal(const MeshData &mesh, SFVec3f n) {
-  // ccw=FALSE reverses generated normals without changing the authored winding.
-  return mesh.ccw ? n : SFVec3f{-n.x, -n.y, -n.z};
-}
-
 // Append whole runs of expanded corners. Reuse the source index buffer for
 // the identity indices once the original coordinates have been recorded.
 struct TriangleBatch {
@@ -2223,7 +2235,7 @@ struct TriangleBatch {
 // final triangle. Other index layouts use the polygon path below.
 bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
                       std::span<const int> idx, const mesh_detail::AttrResolvers &attrs,
-                      std::size_t limit) {
+                      std::size_t limit, bool deferNormals) {
   using namespace mesh_detail;
   if (attrs.hasNormal || attrs.hasTangent || attrs.hasTexCoord ||
       !attrs.vertexAttributes.empty() || (idx.size() % 4 != 0 && idx.size() % 4 != 3))
@@ -2241,7 +2253,7 @@ bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
     return true;
   }
   mesh.positions.reserve(count);
-  mesh.normals.reserve(count);
+  if (!deferNormals) mesh.normals.reserve(count);
   mesh.sourceCoordIndex.reserve(count);
   mesh.indices.resize(count);
   std::iota(mesh.indices.begin(), mesh.indices.end(), 0u);
@@ -2250,10 +2262,12 @@ bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
     mesh.positions.push_back(a);
     mesh.positions.push_back(b);
     mesh.positions.push_back(c);
-    const auto n = flatNormal(mesh, faceNormal(a, b, c));
-    mesh.normals.push_back(n);
-    mesh.normals.push_back(n);
-    mesh.normals.push_back(n);
+    if (!deferNormals) {
+      const auto n = flatNormal(mesh, faceNormal(a, b, c));
+      mesh.normals.push_back(n);
+      mesh.normals.push_back(n);
+      mesh.normals.push_back(n);
+    }
     for (std::size_t k = 0; k < 3; ++k)
       mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(idx[p + k]));
   }
@@ -2850,7 +2864,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     // concave, so we ear-clip in its best-fit plane to avoid the fan's
     // inverted/overlapping triangles.
     const bool convex = geombounds::getField<SFBool>(*geom, "convex", true);
-    const bool triangles = convex && emitTriangleList(mesh, pts, idx, attrs, opt.maxMeshVertices);
+    const float crease = trackFaces ? geombounds::getField<float>(*geom, "creaseAngle", 0.0f) : 0.0f;
+    const bool triangles = convex && emitTriangleList(mesh, pts, idx, attrs, opt.maxMeshVertices,
+                                                      pendingCrease && crease > 0.0f);
     if (!triangles) {
       // A face is a maximal run between -1 separators. `pos` tracks the
       // positional offset within `idx` (so normalIndex/colorIndex/texCoordIndex
@@ -2898,15 +2914,11 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     // creaseAngle>0; keyed on the coord source id so coincident-distinct verts
     // stay distinct, and on the face so a polygon counts once at a vertex
     // however it was triangulated.
-    if (!attrs.hasNormal && attrs.normalPerVertex) {
-      const float crease =
-          geombounds::getField<float>(*geom, "creaseAngle", 0.0f);
-      if (crease > 0.0f && !mesh.normals.empty()) {
-        if (pendingCrease && triangles)
-          *pendingCrease = crease;
-        else
-          creaseSmoothNormals(mesh, mesh.sourceCoordIndex, crease, triangles ? nullptr : &triangleFace);
-      }
+    if (crease > 0.0f && !mesh.positions.empty()) {
+      if (pendingCrease && triangles)
+        *pendingCrease = crease;
+      else
+        creaseSmoothNormals(mesh, mesh.sourceCoordIndex, crease, triangles ? nullptr : &triangleFace);
     }
   } else if (t == "IndexedTriangleSet") {
     const auto idx = indices();
@@ -3114,6 +3126,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                           t == "IndexedQuadSet" ? &triangleFace : nullptr);
   }
 
+  const bool pending = pendingCrease && *pendingCrease > 0.0f;
   // default (implicit) texcoords. When the geometry authored no
   // TextureCoordinate node, generate the normative bounding-box-projection UVs
   // so a consumer's texture path works even with no authored coords. An
@@ -3123,14 +3136,18 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // texcoords by spec.
   if (!attrs.hasTexCoord && mesh.topology == Topology::Triangles &&
       !mesh.positions.empty()) {
+    // A texture bake needs the channel count to plan its mapping. The
+    // pending mesh already owns all positions needed to fill both streams.
+    if (pending)
+      mesh.texcoordSets.emplace_back();
     // Amortize the projection table only on heavily shared coordinates.
-    if (pts.size() <= mesh.positions.size() / 4 && mesh.positions.size() <= opt.maxMeshVertices)
+    else if (pts.size() <= mesh.positions.size() / 4 && mesh.positions.size() <= opt.maxMeshVertices)
       generateDefaultTexCoords(mesh, pts);
     else
       generateDefaultTexCoords(mesh);
   }
 
-  mesh.hasNormals = !mesh.normals.empty();
+  mesh.hasNormals = pending || !mesh.normals.empty();
   mesh.hasColors = !mesh.colors.empty();
   if (tangentGap || mesh.tangents.size() != mesh.positions.size())
     mesh.tangents.clear();

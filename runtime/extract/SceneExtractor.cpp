@@ -3824,6 +3824,8 @@ struct SceneExtractor::Impl::MeshPublication {
   MeshRef finish(const MeshRef &raw) {
     if (!published) {
       if (pendingNormals) {
+        if (pendingNormals->texcoords.empty())
+          mesh_detail::generateDefaultTexCoords(*pendingNormals);
         mesh_detail::creaseSmoothNormals(*pendingNormals, pendingNormals->sourceCoordIndex, crease);
         published = std::move(pendingNormals);
       } else {
