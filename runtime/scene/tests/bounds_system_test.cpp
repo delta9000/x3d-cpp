@@ -17,6 +17,26 @@ using x3d::test::setF;
 using x3d::test::addChild;
 using x3d::test::feq;
 
+TEST_CASE("bounds propagation notices a new metadata child on a previously empty animation node") {
+  auto clock = createX3DNode("TimeSensor");
+  Scene scene;
+  scene.addRootNode(clock);
+  TransformSystem transforms;
+  transforms.buildIndex(scene);
+  BoundsSystem bounds;
+  bounds.buildBounds(scene, transforms);
+  DirtyTracker dirty;
+  dirty.markDirty(clock.get(), DirtyField);
+  bounds.propagate(dirty, transforms);
+  CHECK(bounds.localBounds(clock.get()).empty);
+
+  auto metadata = createX3DNode("MetadataSet");
+  setF(metadata, "value", MFNode{createX3DNode("Box")});
+  setF(clock, "metadata", metadata);
+  bounds.propagate(dirty, transforms);
+  CHECK(bounds.localBounds(clock.get()).max == SFVec3f{1, 1, 1});
+}
+
 TEST_CASE("bounds propagation retains metadata child bounds on animation nodes") {
   for (const char *type : {"TimeSensor", "PositionInterpolator", "OrientationInterpolator",
                            "ScalarInterpolator", "BooleanSequencer"}) {

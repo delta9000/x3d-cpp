@@ -95,13 +95,19 @@ public:
         schedule(p, local_.at(p), fieldsChanged);
     };
     std::unordered_set<const X3DNode *> checkedParents;
-    for (const X3DNode *n : dirty.changedNodes()) {
-      const unsigned flags = dirty.flags(n);
+    const auto changes = dirty.changes();
+    const auto count = std::min(changes.size(), local_.size());
+    if (independent_.size() < count) independent_.resize(count);
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+      const auto [n, flags] = changes[i];
+      auto *hint = i < count ? &independent_[i] : nullptr;
       if (!(flags & (DirtyChildren | DirtyBounds | DirtyField | DirtyLocalTransform))) continue;
+      const bool matrixOnly = !(flags & (DirtyChildren | DirtyBounds | DirtyField));
+      if (hint && hint->matches(n, matrixOnly)) continue;
       auto it = local_.find(n);
       if (it == local_.end()) continue;
       const Entry &entry = it->second;
-      if (flags & (DirtyChildren | DirtyBounds | DirtyField)) {
+      if (!matrixOnly) {
         // Unclassified field writes can replace node references too. Validate
         // all such seeds before recomputing through any cached child pointer.
         if (childrenChanged(entry)) {
@@ -110,10 +116,13 @@ public:
         }
         if (entry.kind.author || entry.kind.geometry || entry.kind.particles)
           schedule(n, entry, true);
+        else if (hint && entry.baseLeaf && !entry.fieldsReadAbove && !entry.transform)
+          *hint = {n, false, entry.lifetime};
         // A Coordinate or FontStyle can change the geometry that reads it
         // even though its own box stays empty.
         if (entry.fieldsReadAbove) scheduleParents(entry, true);
       } else {
+        if (hint && !entry.parents.size()) *hint = {n, true, {}};
         // Validate each containing node once: a field setter may have
         // detached another child before the transform write.
         for (const auto *p : entry.parents) {
@@ -213,6 +222,23 @@ private:
     Aabb geometry;
   };
 
+  // Repeated animation writes often arrive in the same order. A root matrix
+  // has no parent union to update. An otherwise inert leaf can only gain a
+  // child through the two base fields, which must still be checked live.
+  struct Independent {
+    const X3DNode *node = nullptr;
+    bool matrixOnly = false;
+    std::weak_ptr<X3DNode> leaf;
+
+    bool matches(const X3DNode *n, bool matrix) const {
+      if (n != node || matrix != matrixOnly) return false;
+      if (matrix) return true;
+      auto live = leaf.lock();
+      return live && !live->getIS() && !live->getMetadata();
+    }
+  };
+  std::vector<Independent> independent_;
+
   void buildInitialBounds(const Scene &scene, const TransformSystem &ts,
                           const std::vector<SceneTreeEntry> *tree) {
     inlineScenes_ = scene.expandedInlineScenes;
@@ -235,6 +261,7 @@ private:
   }
 
   void indexTree(std::span<const SceneTreeEntry> tree) {
+    independent_.clear();
     for (const auto &[node, parent, mount] : tree) {
       Entry &entry = local_[node.get()];
       entry.lifetime = node;
@@ -283,6 +310,7 @@ private:
 
   void removeMount(const X3DNode *mount, const std::unordered_set<const X3DNode *> &nodes,
                    const TransformSystem &ts) {
+    independent_.clear();
     local_.at(mount).children.remove(nodes);
     for (const auto *node : nodes) local_.erase(node);
     inlineScenes_.erase(inlineScenes_.find(mount));
@@ -326,6 +354,7 @@ private:
   }
 
   void clearIndex() {
+    independent_.clear();
     hasCycle_ = false;
     local_.clear(); postorder_.clear();
   }
