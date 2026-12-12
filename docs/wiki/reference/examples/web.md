@@ -161,13 +161,14 @@ written without a transfer function and clamped at 1.
 
 | Feature | Drawn as cpu_raster draws it | Not drawn |
 |---|---|---|
-| Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. | Texture-coordinate streams on lines and non-sprite points, skinned and morphed meshes |
+| Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. Placements in scope of an enabled shadow light use the same skin deformation for colour and shadow depth. | Texture-coordinate streams on lines and non-sprite points, skin deformation outside shadow light scope, morphed meshes |
 | Point sprites | The material’s `point_sprite` flag selects PointSet sprites even at the default point size. Each 2D texture stage applies its TextureTransform to the pixel-centre coordinates and their derivatives. The material’s alpha mode controls coverage and blending. | |
 | Particle systems | Each layer expands the live particles with the camera’s world right and up axes. Blended systems sort by the eye depth of their local origin. | |
 | Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with alpha: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | Author shader programs |
 | Textures | Every material slot, sampled texel-exact (wrap, border, filters, mipmaps, anisotropy); PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, 3D textures, TextureProjector and TextureProjectorParallel (first 4) | ImageCubeMapTexture urls |
 | Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
-| Lights and fog | Directional, point and spot lights in scope (first 8), the headlight, Fog, LocalFog, FogCoordinate, ClipPlane | Shadows |
+| Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
+| Shadows | [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) hard shadows for directional, point and spot lights. Each view uses up to 48 single-sample 512 × 512 depth layers. A light whose complete map cannot fit still illuminates the scene. Phong and physical materials receive shadows at the pixel centre at both sample counts. | Texture projector shadows |
 | EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. Generated cubes use world directions. | ComposedCubeMapTexture faces on lights (the C feed omits the face accessor). |
 | Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
@@ -197,13 +198,13 @@ server keeps them for later scenes. `server.mjs` serves
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
 `mise run web-webgpu` runs the pixel models the renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). On
-2026-12-10, at 8 seeds × 25 cases each, every model below had 0 differing
-cases (LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also
-at 20 seeds):
+2026-12-11, at 8 seeds × 25 cases each, every model below had 0 differing
+cases. LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also
+had 0 differing cases at 20 seeds on 2026-12-10.
 
 | Area | Models |
 |---|---|
-| Lighting, fog, clipping | LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth, CreasePixels, PhysicallyLitFace |
+| Lighting, fog, clipping | LitFace, ShadowedFace, ClipPlanes, ScopedFog, AuthoredFogDepth, CreasePixels, PhysicallyLitFace |
 | Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
