@@ -107,20 +107,29 @@ class LayerIndex {
 public:
   // A complete preorder with no LayerSet needs no second containment walk.
   void buildLayerZero(const std::vector<X3DNode *> &nodes) {
+    layerZeroTree_ = true;
     layerSet_ = nullptr;
-    screenNodes_ = false;
+    screenNodes_ = 0;
     layerOf_.clear();
     layerOf_.reserve(nodes.size());
-    for (const auto *node : nodes) {
-      layerOf_.emplace(node, nullptr);
-      noteScreenNode(node);
-    }
+    for (const auto *node : nodes) addLayerZero(node);
+  }
+
+  void reserveLayerZero(std::size_t count) { layerOf_.reserve(count); }
+
+  void addLayerZero(const X3DNode *node) {
+    if (layerOf_.emplace(node, nullptr).second && isScreenNode(node)) ++screenNodes_;
+  }
+
+  void removeLayerZero(const X3DNode *node) {
+    if (layerOf_.erase(node) && isScreenNode(node)) --screenNodes_;
   }
 
   template <class Roots> void build(const Roots &roots, const ProtoPeersByPrimary &peers = {},
                                    const Scene::InlineScenes &inlines = {}) {
     layerOf_.clear();
-    screenNodes_ = false;
+    screenNodes_ = 0;
+    layerZeroTree_ = false;
     layerSet_ = rootLayerSet(roots);
     // Layer subtrees first, so a node shared with layer-0 content reports its
     // layer, then everything else as layer 0.
@@ -133,6 +142,7 @@ public:
     if (layerSet_) layerOf_.emplace(layerSet_, nullptr);
   }
 
+  bool hasLayerZeroTree() const { return layerZeroTree_; }
   const X3DNode *layerSet() const { return layerSet_; }
   // The node's layer, or null for layer 0 (also for a node the index never met).
   const X3DNode *layerOf(const X3DNode *n) const {
@@ -154,18 +164,17 @@ public:
   }
 
 private:
-  void noteScreenNode(const X3DNode *n) {
-    if (screenNodes_) return;
+  static bool isScreenNode(const X3DNode *n) {
     const auto type = n->nodeTypeName();
-    screenNodes_ = type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
-                   type == "ScreenFontStyle";
+    return type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
+           type == "ScreenFontStyle";
   }
 
   void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth,
             const ProtoPeersByPrimary &peers, const Scene::InlineScenes &inlines) {
     if (!n || depth >= kMaxNestingDepth) return;
     if (!layerOf_.emplace(n, layer).second) return;
-    noteScreenNode(n);
+    if (isScreenNode(n)) ++screenNodes_;
     forEachSceneChild(inlines, *n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
       walk(c.get(), layer, depth + 1, peers, inlines);
     });
@@ -175,7 +184,8 @@ private:
   }
 
   const X3DNode *layerSet_ = nullptr;
-  bool screenNodes_ = false;
+  bool layerZeroTree_ = false;
+  std::size_t screenNodes_ = 0;
   std::unordered_map<const X3DNode *, const X3DNode *> layerOf_;
 };
 

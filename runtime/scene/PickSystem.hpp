@@ -103,9 +103,13 @@ public:
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
 
   void build(const Scene &scene) {
-    inlineScenes_ = scene.expandedInlineScenes;
     roots_.clear();
     for (const auto &r : scene.rootNodes) if (r) roots_.push_back(r.get());
+    refreshInlineScenes(scene);
+  }
+
+  void refreshInlineScenes(const Scene &scene) {
+    inlineScenes_ = scene.expandedInlineScenes;
     meshCache_.clear();
     indexValid_ = false;
   }
