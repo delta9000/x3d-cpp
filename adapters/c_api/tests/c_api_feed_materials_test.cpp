@@ -1,5 +1,7 @@
 #include "c_api_feed_test_detail.hpp"
 
+#include <cmath>
+
 using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_materials");
@@ -24,8 +26,9 @@ TEST_CASE("C feed: alpha mode and the alpha of per-vertex colours") {
   for (uint32_t id : s.items) {
     float world[16];
     REQUIRE(x3d_session_item_transform(s.session, id, world) == X3D_OK);
-    const int which = static_cast<int>(world[12] / 10.0f + 0.5f);
-    REQUIRE(which < 5);
+    const float index = std::round(world[12] / 10.0f);
+    REQUIRE((index >= 0 && index < 5));
+    const int which = static_cast<int>(index);
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_material_data d{};
