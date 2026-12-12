@@ -44,7 +44,7 @@ GENERATOR_PATTERNS = (
     r"^(?:pyproject\.toml|uv\.lock)$",
 )
 
-DOCS_PATTERNS = (r"^docs/", r"\.md$", r"^mkdocs\.yml$")
+DOCS_PATTERNS = (r"^docs/", r"\.md$", r"^mkdocs\.yml$", r"^\.github/workflows/pages\.yml$")
 
 TOOLING_PATTERNS = (
     r"^scripts/.*\.(?:py|sh)$",

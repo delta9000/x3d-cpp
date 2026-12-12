@@ -31,6 +31,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["scripts/benchmark_build.py"], set()),
         (["tests/scenes/Time/timesensor-loop.yaml"], {"cpp"}),
         (["docs/wiki/index.md"], {"docs"}),
+        ([".github/workflows/pages.yml"], {"docs"}),
         (
             ["CMakeLists.txt"],
             {"cpp", "audio", "quickjs", "assets", "fontmetrics", "examples", "physics", "wasm"},
