@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DLayoutNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,35 +23,23 @@ using x3d::core::X3DVersion;
  */
 class Layout : public virtual X3DLayoutNode {
 public:
-  Layout() = default;
+  Layout();
 
-  ~Layout() = default;
+  ~Layout();
 
-  static std::vector<LayoutAlignChoices> getDefaultAlign() {
-    return std::vector<LayoutAlignChoices>{LayoutAlignChoices::CENTER,
-                                           LayoutAlignChoices::CENTER};
-  }
+  static std::vector<LayoutAlignChoices> getDefaultAlign();
 
-  static MFFloat getDefaultOffset() { return std::vector<float>{0, 0}; }
+  static MFFloat getDefaultOffset();
 
-  static std::vector<LayoutUnitsChoices> getDefaultOffsetUnits() {
-    return std::vector<LayoutUnitsChoices>{LayoutUnitsChoices::WORLD,
-                                           LayoutUnitsChoices::WORLD};
-  }
+  static std::vector<LayoutUnitsChoices> getDefaultOffsetUnits();
 
-  static std::vector<LayoutScaleModeChoices> getDefaultScaleMode() {
-    return std::vector<LayoutScaleModeChoices>{LayoutScaleModeChoices::NONE,
-                                               LayoutScaleModeChoices::NONE};
-  }
+  static std::vector<LayoutScaleModeChoices> getDefaultScaleMode();
 
-  static MFFloat getDefaultSize() { return std::vector<float>{1, 1}; }
+  static MFFloat getDefaultSize();
 
-  static std::vector<LayoutUnitsChoices> getDefaultSizeUnits() {
-    return std::vector<LayoutUnitsChoices>{LayoutUnitsChoices::WORLD,
-                                           LayoutUnitsChoices::WORLD};
-  }
+  static std::vector<LayoutUnitsChoices> getDefaultSizeUnits();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "layout"; }
 
@@ -81,15 +60,9 @@ public:
    * @details The align field values align the sized rectangle to an edge or
    * center of the parent rectangle.
    */
-  void setAlign(const std::vector<LayoutAlignChoices> &value) {
+  void setAlign(const std::vector<LayoutAlignChoices> &value);
 
-    _align = value;
-  }
-
-  void setAlign(std::vector<LayoutAlignChoices> &&value) {
-
-    _align = std::move(value);
-  }
+  void setAlign(std::vector<LayoutAlignChoices> &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -103,9 +76,9 @@ public:
    * @details The values of the offset field are used to translate the location
    * of this rectangle after the initial alignment.
    */
-  void setOffset(const MFFloat &value) { _offset = value; }
+  void setOffset(const MFFloat &value);
 
-  void setOffset(MFFloat &&value) { _offset = std::move(value); }
+  void setOffset(MFFloat &&value);
 
   /**
    * std::vector<LayoutUnitsChoices>; access: inputOutput. Borrows the stored
@@ -122,15 +95,9 @@ public:
    * @details The offsetUnits field values are used to interprete the offset
    * values.
    */
-  void setOffsetUnits(const std::vector<LayoutUnitsChoices> &value) {
+  void setOffsetUnits(const std::vector<LayoutUnitsChoices> &value);
 
-    _offsetUnits = value;
-  }
-
-  void setOffsetUnits(std::vector<LayoutUnitsChoices> &&value) {
-
-    _offsetUnits = std::move(value);
-  }
+  void setOffsetUnits(std::vector<LayoutUnitsChoices> &&value);
 
   /**
    * std::vector<LayoutScaleModeChoices>; access: inputOutput. Borrows the
@@ -147,15 +114,9 @@ public:
    * @details The scaleMode field specifies how the scale of the parent is
    * modified.
    */
-  void setScaleMode(const std::vector<LayoutScaleModeChoices> &value) {
+  void setScaleMode(const std::vector<LayoutScaleModeChoices> &value);
 
-    _scaleMode = value;
-  }
-
-  void setScaleMode(std::vector<LayoutScaleModeChoices> &&value) {
-
-    _scaleMode = std::move(value);
-  }
+  void setScaleMode(std::vector<LayoutScaleModeChoices> &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -169,9 +130,9 @@ public:
    * @details The two values in the size field define the width and height of
    * the layout rectangle.
    */
-  void setSize(const MFFloat &value) { _size = value; }
+  void setSize(const MFFloat &value);
 
-  void setSize(MFFloat &&value) { _size = std::move(value); }
+  void setSize(MFFloat &&value);
 
   /**
    * std::vector<LayoutUnitsChoices>; access: inputOutput. Borrows the stored
@@ -188,15 +149,9 @@ public:
    * @details The sizeUnits field values are used to interprete the offset
    * values.
    */
-  void setSizeUnits(const std::vector<LayoutUnitsChoices> &value) {
+  void setSizeUnits(const std::vector<LayoutUnitsChoices> &value);
 
-    _sizeUnits = value;
-  }
-
-  void setSizeUnits(std::vector<LayoutUnitsChoices> &&value) {
-
-    _sizeUnits = std::move(value);
-  }
+  void setSizeUnits(std::vector<LayoutUnitsChoices> &&value);
 
   std::string nodeTypeName() const override;
 
@@ -218,22 +173,17 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  std::vector<LayoutAlignChoices> _align{std::vector<LayoutAlignChoices>{
-      LayoutAlignChoices::CENTER, LayoutAlignChoices::CENTER}};
+  std::vector<LayoutAlignChoices> _align;
 
-  MFFloat _offset{std::vector<float>{0, 0}};
+  MFFloat _offset;
 
-  std::vector<LayoutUnitsChoices> _offsetUnits{std::vector<LayoutUnitsChoices>{
-      LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD}};
+  std::vector<LayoutUnitsChoices> _offsetUnits;
 
-  std::vector<LayoutScaleModeChoices> _scaleMode{
-      std::vector<LayoutScaleModeChoices>{LayoutScaleModeChoices::NONE,
-                                          LayoutScaleModeChoices::NONE}};
+  std::vector<LayoutScaleModeChoices> _scaleMode;
 
-  MFFloat _size{std::vector<float>{1, 1}};
+  MFFloat _size;
 
-  std::vector<LayoutUnitsChoices> _sizeUnits{std::vector<LayoutUnitsChoices>{
-      LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD}};
+  std::vector<LayoutUnitsChoices> _sizeUnits;
 };
 
 } // namespace x3d::nodes

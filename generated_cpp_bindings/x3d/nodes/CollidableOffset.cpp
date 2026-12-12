@@ -1,11 +1,29 @@
 #include "x3d/nodes/CollidableOffset.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollidableOffset::CollidableOffset() noexcept
+    : _collidable{getDefaultCollidable()} {}
+
 CollidableOffset::~CollidableOffset() { releaseNodeRefs(_collidable); }
+
+std::string CollidableOffset::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode CollidableOffset::getDefaultCollidable() { return nullptr; }
+
+const std::vector<std::string> &
+CollidableOffset::acceptableCollidableNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
+  return types;
+}
+
+void CollidableOffset::setCollidableUnchecked(const SFNode &value) {
+  _collidable = value;
+}
 
 std::string CollidableOffset::nodeTypeName() const {
   return "CollidableOffset";

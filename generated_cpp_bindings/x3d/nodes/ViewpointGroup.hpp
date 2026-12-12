@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,19 +25,19 @@ using x3d::core::X3DVersion;
  */
 class ViewpointGroup : public virtual X3DChildNode {
 public:
-  ViewpointGroup() = default;
+  ViewpointGroup() noexcept;
 
   ~ViewpointGroup();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFBool getDefaultDisplayed() { return true; }
+  static SFBool getDefaultDisplayed();
 
-  static SFBool getDefaultRetainUserOffsets() { return false; }
+  static SFBool getDefaultRetainUserOffsets();
 
-  static SFVec3f getDefaultSize() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultSize();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -76,13 +70,9 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: X3DViewpointNode, ViewpointGroup
+   * @details Permitted X3D node types: "X3DViewpointNode", "ViewpointGroup"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DViewpointNode",
-                                                   "ViewpointGroup"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -90,9 +80,9 @@ public:
    * and other ViewpointGroup nodes that each have containerField='children'
    * default value.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -106,9 +96,9 @@ public:
    * @details Text description or navigation hint to identify this
    * ViewpointGroup.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -176,17 +166,17 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFVec3f _center;
 
-  MFNode _children{};
+  MFNode _children;
 
-  SFString _description{};
+  SFString _description;
 
-  SFBool _displayed{true};
+  SFBool _displayed;
 
-  SFBool _retainUserOffsets{false};
+  SFBool _retainUserOffsets;
 
-  SFVec3f _size{SFVec3f{0, 0, 0}};
+  SFVec3f _size;
 };
 
 } // namespace x3d::nodes

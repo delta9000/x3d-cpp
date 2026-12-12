@@ -1,9 +1,21 @@
 #include "x3d/nodes/Rectangle2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Rectangle2D::Rectangle2D() noexcept
+    : _size{getDefaultSize()}, _solid{getDefaultSolid()} {}
+
+Rectangle2D::~Rectangle2D() = default;
+
+std::string Rectangle2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec2f Rectangle2D::getDefaultSize() { return SFVec2f{2, 2}; }
+
+SFBool Rectangle2D::getDefaultSolid() { return false; }
 
 std::string Rectangle2D::nodeTypeName() const { return "Rectangle2D"; }
 

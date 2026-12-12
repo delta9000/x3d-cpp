@@ -1,9 +1,25 @@
 #include "x3d/nodes/TextureCoordinate4D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureCoordinate4D::TextureCoordinate4D() noexcept : _point{} {}
+
+TextureCoordinate4D::~TextureCoordinate4D() = default;
+
+std::string TextureCoordinate4D::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void TextureCoordinate4D::setPoint(const MFVec4f &value) { _point = value; }
+
+void TextureCoordinate4D::setPoint(MFVec4f &&value) {
+  _point = std::move(value);
+}
 
 std::string TextureCoordinate4D::nodeTypeName() const {
   return "TextureCoordinate4D";

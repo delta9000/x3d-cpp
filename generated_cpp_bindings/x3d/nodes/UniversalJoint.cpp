@@ -1,9 +1,101 @@
 #include "x3d/nodes/UniversalJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+UniversalJoint::UniversalJoint()
+    : _anchorPoint{getDefaultAnchorPoint()}, _axis1{getDefaultAxis1()},
+      _axis2{getDefaultAxis2()}, _body1AnchorPoint{}, _body1Axis{},
+      _body2AnchorPoint{}, _body2Axis{}, _stop1Bounce{getDefaultStop1Bounce()},
+      _stop1ErrorCorrection{getDefaultStop1ErrorCorrection()},
+      _stop2Bounce{getDefaultStop2Bounce()},
+      _stop2ErrorCorrection{getDefaultStop2ErrorCorrection()} {}
+
+UniversalJoint::~UniversalJoint() = default;
+
+std::string UniversalJoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f UniversalJoint::getDefaultAnchorPoint() { return SFVec3f{0, 0, 0}; }
+
+SFVec3f UniversalJoint::getDefaultAxis1() { return SFVec3f{1, 0, 0}; }
+
+SFVec3f UniversalJoint::getDefaultAxis2() { return SFVec3f{0, 1, 0}; }
+
+SFFloat UniversalJoint::getDefaultStop1Bounce() { return 0; }
+
+void UniversalJoint::validateStop1Bounce(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("stop1Bounce below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("stop1Bounce above maximum of 1");
+}
+
+void UniversalJoint::setStop1Bounce(const SFFloat &value) {
+  validateStop1Bounce(value);
+  setStop1BounceUnchecked(value);
+}
+
+void UniversalJoint::setStop1BounceUnchecked(const SFFloat &value) {
+  _stop1Bounce = value;
+}
+
+SFFloat UniversalJoint::getDefaultStop1ErrorCorrection() { return 0.8f; }
+
+void UniversalJoint::validateStop1ErrorCorrection(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("stop1ErrorCorrection below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("stop1ErrorCorrection above maximum of 1");
+}
+
+void UniversalJoint::setStop1ErrorCorrection(const SFFloat &value) {
+  validateStop1ErrorCorrection(value);
+  setStop1ErrorCorrectionUnchecked(value);
+}
+
+void UniversalJoint::setStop1ErrorCorrectionUnchecked(const SFFloat &value) {
+  _stop1ErrorCorrection = value;
+}
+
+SFFloat UniversalJoint::getDefaultStop2Bounce() { return 0; }
+
+void UniversalJoint::validateStop2Bounce(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("stop2Bounce below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("stop2Bounce above maximum of 1");
+}
+
+void UniversalJoint::setStop2Bounce(const SFFloat &value) {
+  validateStop2Bounce(value);
+  setStop2BounceUnchecked(value);
+}
+
+void UniversalJoint::setStop2BounceUnchecked(const SFFloat &value) {
+  _stop2Bounce = value;
+}
+
+SFFloat UniversalJoint::getDefaultStop2ErrorCorrection() { return 0.8f; }
+
+void UniversalJoint::validateStop2ErrorCorrection(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("stop2ErrorCorrection below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("stop2ErrorCorrection above maximum of 1");
+}
+
+void UniversalJoint::setStop2ErrorCorrection(const SFFloat &value) {
+  validateStop2ErrorCorrection(value);
+  setStop2ErrorCorrectionUnchecked(value);
+}
+
+void UniversalJoint::setStop2ErrorCorrectionUnchecked(const SFFloat &value) {
+  _stop2ErrorCorrection = value;
+}
 
 std::string UniversalJoint::nodeTypeName() const { return "UniversalJoint"; }
 

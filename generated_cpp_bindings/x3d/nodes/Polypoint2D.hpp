@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class Polypoint2D : public virtual X3DGeometryNode {
 public:
-  Polypoint2D() = default;
+  Polypoint2D() noexcept;
 
-  ~Polypoint2D() = default;
+  ~Polypoint2D();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -49,9 +41,9 @@ public:
    * Access: inputOutput.
    * @details 2D coordinates of vertices.
    */
-  void setPoint(const MFVec2f &value) { _point = value; }
+  void setPoint(const MFVec2f &value);
 
-  void setPoint(MFVec2f &&value) { _point = std::move(value); }
+  void setPoint(MFVec2f &&value);
 
   std::string nodeTypeName() const override;
 
@@ -73,7 +65,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _point{};
+  MFVec2f _point;
 };
 
 } // namespace x3d::nodes

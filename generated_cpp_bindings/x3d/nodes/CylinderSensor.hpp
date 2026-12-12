@@ -1,22 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
-#include "x3d/nodes/X3DPointingDeviceSensorNode.hpp"
-
 #include "x3d/nodes/X3DDragSensorNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,21 +23,21 @@ using x3d::core::X3DVersion;
  */
 class CylinderSensor : public virtual X3DDragSensorNode {
 public:
-  CylinderSensor() = default;
+  CylinderSensor() noexcept;
 
-  ~CylinderSensor() = default;
+  ~CylinderSensor();
 
-  static SFRotation getDefaultAxisRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultAxisRotation();
 
-  static SFFloat getDefaultDiskAngle() { return 0.26179167f; }
+  static SFFloat getDefaultDiskAngle();
 
-  static SFFloat getDefaultMaxAngle() { return -1; }
+  static SFFloat getDefaultMaxAngle();
 
-  static SFFloat getDefaultMinAngle() { return 0; }
+  static SFFloat getDefaultMinAngle();
 
-  static SFFloat getDefaultOffset() { return 0; }
+  static SFFloat getDefaultOffset();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -87,18 +75,14 @@ public:
    * pointer drag: acute angle whether cylinder sides or end-cap disks of
    * virtual-geometry sensor are used for manipulation.
    */
-  void setDiskAngle(const SFFloat &value) {
-
-    validateDiskAngle(value);
-
-    _diskAngle = value;
-  }
+  void setDiskAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDiskAngle() for range validation.
    */
-  void setDiskAngleUnchecked(const SFFloat &value) { _diskAngle = value; }
+
+  void setDiskAngleUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -112,18 +96,14 @@ public:
    * @details clamps rotation_changed events within range of min/max values
    * Hint: if minAngle > maxAngle, rotation is not clamped.
    */
-  void setMaxAngle(const SFFloat &value) {
-
-    validateMaxAngle(value);
-
-    _maxAngle = value;
-  }
+  void setMaxAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMaxAngle() for range validation.
    */
-  void setMaxAngleUnchecked(const SFFloat &value) { _maxAngle = value; }
+
+  void setMaxAngleUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -137,18 +117,14 @@ public:
    * @details clamps rotation_changed events within range of min/max values
    * Hint: if minAngle > maxAngle, rotation is not clamped.
    */
-  void setMinAngle(const SFFloat &value) {
-
-    validateMinAngle(value);
-
-    _minAngle = value;
-  }
+  void setMinAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMinAngle() for range validation.
    */
-  void setMinAngleUnchecked(const SFFloat &value) { _minAngle = value; }
+
+  void setMinAngleUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -228,43 +204,23 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDiskAngle(const SFFloat &value) {
+  static void validateDiskAngle(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("diskAngle below minimum of 0");
-    if (value > 1.5708f)
-      throw std::out_of_range("diskAngle above maximum of 1.5708");
-  }
+  static void validateMaxAngle(const SFFloat &value);
 
-  static void validateMaxAngle(const SFFloat &value) {
+  static void validateMinAngle(const SFFloat &value);
 
-    if (value <= -6.2832f)
-      throw std::out_of_range(
-          "maxAngle not above exclusive minimum of -6.2832");
-    if (value >= 6.2832f)
-      throw std::out_of_range("maxAngle not below exclusive maximum of 6.2832");
-  }
+  SFRotation _axisRotation;
 
-  static void validateMinAngle(const SFFloat &value) {
+  SFFloat _diskAngle;
 
-    if (value <= -6.2832f)
-      throw std::out_of_range(
-          "minAngle not above exclusive minimum of -6.2832");
-    if (value >= 6.2832f)
-      throw std::out_of_range("minAngle not below exclusive maximum of 6.2832");
-  }
+  SFFloat _maxAngle;
 
-  SFRotation _axisRotation{SFRotation{0, 0, 1, 0}};
+  SFFloat _minAngle;
 
-  SFFloat _diskAngle{0.26179167f};
+  SFFloat _offset;
 
-  SFFloat _maxAngle{-1};
-
-  SFFloat _minAngle{0};
-
-  SFFloat _offset{0};
-
-  SFRotation _rotation_changed{SFRotation{0, 0, 1, 0}};
+  SFRotation _rotation_changed;
 };
 
 } // namespace x3d::nodes

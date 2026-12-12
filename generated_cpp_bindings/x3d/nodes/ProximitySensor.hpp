@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,13 +23,13 @@ using x3d::core::X3DVersion;
  */
 class ProximitySensor : public virtual X3DEnvironmentalSensorNode {
 public:
-  ProximitySensor() = default;
+  ProximitySensor() noexcept;
 
-  ~ProximitySensor() = default;
+  ~ProximitySensor();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -154,17 +143,17 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFVec3f _center;
 
-  SFVec3f _centerOfRotation_changed{};
+  SFVec3f _centerOfRotation_changed;
 
-  SFTime _enterTime{-1.0};
+  SFTime _enterTime;
 
-  SFTime _exitTime{-1.0};
+  SFTime _exitTime;
 
-  SFRotation _orientation_changed{SFRotation{0, 0, 1, 0}};
+  SFRotation _orientation_changed;
 
-  SFVec3f _position_changed{};
+  SFVec3f _position_changed;
 };
 
 } // namespace x3d::nodes

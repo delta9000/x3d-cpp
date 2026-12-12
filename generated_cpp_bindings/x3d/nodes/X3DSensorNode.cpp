@@ -1,7 +1,25 @@
 #include "x3d/nodes/X3DSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSensorNode::X3DSensorNode() noexcept
+    : _description{}, _enabled{getDefaultEnabled()}, _isActive{} {}
+
+X3DSensorNode::~X3DSensorNode() = default;
+
+void X3DSensorNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DSensorNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFBool X3DSensorNode::getDefaultEnabled() { return true; }
 
 std::string X3DSensorNode::nodeTypeName() const { return "X3DSensorNode"; }
 

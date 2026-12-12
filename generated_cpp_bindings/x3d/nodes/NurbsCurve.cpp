@@ -1,11 +1,63 @@
 #include "x3d/nodes/NurbsCurve.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsCurve::NurbsCurve() noexcept
+    : _closed{getDefaultClosed()}, _controlPoint{getDefaultControlPoint()},
+      _knot{}, _order{getDefaultOrder()},
+      _tessellation{getDefaultTessellation()}, _weight{} {}
+
 NurbsCurve::~NurbsCurve() { releaseNodeRefs(_controlPoint); }
+
+std::string NurbsCurve::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool NurbsCurve::getDefaultClosed() { return false; }
+
+SFNode NurbsCurve::getDefaultControlPoint() { return nullptr; }
+
+const std::vector<std::string> &NurbsCurve::acceptableControlPointNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void NurbsCurve::setControlPoint(const SFNode &value) { _controlPoint = value; }
+
+void NurbsCurve::setControlPoint(SFNode &&value) {
+  _controlPoint = std::move(value);
+}
+
+void NurbsCurve::setKnotUnchecked(const MFDouble &value) { _knot = value; }
+
+SFInt32 NurbsCurve::getDefaultOrder() { return 3; }
+
+SFInt32 NurbsCurve::getDefaultTessellation() { return 0; }
+
+void NurbsCurve::validateWeight(const MFDouble &value) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      throw std::out_of_range("weight not above exclusive minimum of 0");
+  }
+}
+
+void NurbsCurve::setWeight(const MFDouble &value) {
+  validateWeight(value);
+  setWeightUnchecked(value);
+}
+
+void NurbsCurve::setWeightUnchecked(const MFDouble &value) { _weight = value; }
+
+void NurbsCurve::setWeight(MFDouble &&value) {
+  validateWeight(value);
+  _weight = std::move(value);
+}
 
 std::string NurbsCurve::nodeTypeName() const { return "NurbsCurve"; }
 

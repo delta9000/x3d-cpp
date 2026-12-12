@@ -45,7 +45,7 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | `src/x3d_cpp_gen/emit/descriptors.py` | `FieldDescriptor` + `build_descriptor(s)`: computes every per-field C++ decision (type, accessor names, default literal, constraint body, range-collect body, move-overload eligibility) |
 | `src/x3d_cpp_gen/emit/naming.py` | `pascal()`, `sanitize_field_name()`: single naming canonicalizer shared by parser and emitter |
 | `src/x3d_cpp_gen/emit/defaults.py` | `default_expr_for()`, `enum_default_expr()`, `tokenize_mfstring()`, `cpp_string_literal()`: default C++ initializer expression computation |
-| `src/x3d_cpp_gen/emit/reflection.py` | `gen_reflection_header()`: emits `X3DReflection.hpp` (the `X3DFieldType` enum, `X3DVersion`, `FieldInfo`, `FieldTable`, `RangeDiagnostic`, `NodeVisitor`) data-driven from `X3DType` |
+| `src/x3d_cpp_gen/emit/reflection.py` | `gen_reflection_header()` emits `X3DReflection.hpp` with the field tags, `FieldInfo`, `RangeDiagnostic` and `NodeVisitor` definitions |
 | `src/x3d_cpp_gen/emit/core_names.py` | `core_names()`, `used_core_names()`: each node header gets a `using x3d::core::Name;` for exactly the core names its code uses, instead of `using namespace x3d::core;` |
 | `src/x3d_cpp_gen/emit/versions.py` | `VersionFloors`: the earliest X3D version (3.0 to 4.1) defining each node and each (node, field), read from the committed conformance manifests; feeds `introducedIn()` and `FieldInfo::since` (ADR-0077). A name no manifest defines gets the version being generated |
 | `src/x3d_cpp_gen/emit/factory.py` | `gen_node_factory_header/source()`: emits `X3DNodeFactory.hpp/.cpp` |
@@ -89,7 +89,30 @@ write_interface_registry(output_dir, nodes, graph)  # X3DInterfaceRegistry.hpp +
 generate_test_file(nodes, output_dir, enum_defs=enum_defs)  # test.cpp
 ```
 
-The `CppHeaderBackend.emit(nodes, graph, out_dir)` method is the render loop: for each `X3DNode` it calls `build_descriptors(get_own_fields(node), enum_defs)` for own-field descriptors and `build_descriptors(node.fields, enum_defs)` for the full reflection table, resolves diamond-inheritance qualifiers for each reflected field, renders `class_template.hpp.jinja` and `class_template.cpp.jinja`, then runs clang-format in place.
+### Node headers and definitions
+
+`CppHeaderBackend.emit` builds descriptors for each class's own fields.
+`build_reflection_descriptors` also resolves inherited fields to the base that
+declares each accessor, including fields reached through multiple bases.
+
+Each node header includes its direct bases. `X3Dtypes.hpp` defines the stored
+field types, `X3DVersion` and the `FieldTable` alias. It forward-declares
+`X3DNode` for node references and the reflection records used by reference.
+Include `x3d/core/X3DReflection.hpp` to inspect field entries, collect range
+diagnostics or implement a visitor. Nodes with bounded enum fields include
+`X3Denums.hpp`. Nodes with input events include `<functional>` for their callbacks.
+
+`X3Denums.hpp` contains the enum definitions, token lists and conversions for
+choices with at most two values. The longer `to_string` and `from_string`
+overloads are defined in `x3d/nodes/X3Denums.cpp`. The node library and the
+standalone smoke program both compile the sources in that directory.
+
+Getters and plain value assignments stay inline. The corresponding `.cpp`
+defines the constructor, destructor, field defaults, permitted node lists,
+callback dispatch, validation, writes that manage storage and the reflection
+table. Scalar enum members keep their constant initializers. The inline
+`NurbsSet` constructor resets the inherited `bboxDisplay` default to `true`.
+`X3DNode.cpp` also defines the shared version, diagnostic and enum token helpers.
 
 ### Node factory
 
@@ -114,7 +137,7 @@ contents are unchanged.
 - Fixed namespace — generated node classes use `x3d::nodes`; value and
   reflection types use `x3d::core`. The Python API and CLI use the same layout.
 
-- Respelled enum tokens — for each X3D version older than the spec being generated whose UOM is vendored in `data/` (today 4.0), `attach_legacy_tokens` (`model/enums.py`) matches each bounded enum's values ignoring hyphens, underscores and case and records the older spelling on the `EnumMember`. `X3Denums.hpp` then accepts both spellings in `from_string` and emits `kEnumRespellings`, `enumTokensForVersion` and `canonicalEnumTokens`. The run prints one `UOM respelling` line per token.
+- Respelled enum tokens — for each X3D version older than the spec being generated whose UOM is vendored in `data/` (today 4.0), `attach_legacy_tokens` (`model/enums.py`) matches each bounded enum's values ignoring hyphens, underscores and case and records the older spelling on the `EnumMember`. The generated `from_string` overloads accept both spellings. `X3Denums.hpp` defines `kEnumRespellings`, `enumTokensForVersion` and `canonicalEnumTokens`. The run prints one `UOM respelling` line per token.
 
 - `FIELD_TYPE_MAPPING` / `XS_TYPES` — the type allowlists in `generator.py` act as a seam: adding a new UOM field type requires an entry here (and in `model/types.py`) before the parser will accept it. Unknown types are logged and skipped rather than crashing.
 

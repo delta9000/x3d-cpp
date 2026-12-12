@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DGeometricPropertyNode::X3DGeometricPropertyNode() noexcept = default;
+
+X3DGeometricPropertyNode::~X3DGeometricPropertyNode() = default;
 
 std::string X3DGeometricPropertyNode::nodeTypeName() const {
   return "X3DGeometricPropertyNode";

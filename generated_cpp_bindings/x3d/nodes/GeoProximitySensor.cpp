@@ -1,11 +1,45 @@
 #include "x3d/nodes/GeoProximitySensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoProximitySensor::GeoProximitySensor()
+    : _center{getDefaultCenter()}, _centerOfRotation_changed{},
+      _enterTime{-1.0}, _exitTime{-1.0}, _geoCenter{getDefaultGeoCenter()},
+      _geoCoord_changed{}, _geoOrigin{getDefaultGeoOrigin()},
+      _geoSystem{getDefaultGeoSystem()},
+      _orientation_changed{SFRotation{0, 0, 1, 0}}, _position_changed{} {}
+
 GeoProximitySensor::~GeoProximitySensor() { releaseNodeRefs(_geoOrigin); }
+
+std::string GeoProximitySensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3d GeoProximitySensor::getDefaultCenter() { return SFVec3d{0, 0, 0}; }
+
+SFVec3d GeoProximitySensor::getDefaultGeoCenter() { return SFVec3d{0, 0, 0}; }
+
+SFNode GeoProximitySensor::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &
+GeoProximitySensor::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoProximitySensor::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoProximitySensor::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoProximitySensor::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
 
 std::string GeoProximitySensor::nodeTypeName() const {
   return "GeoProximitySensor";

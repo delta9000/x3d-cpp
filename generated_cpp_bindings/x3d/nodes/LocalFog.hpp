@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DFogObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,13 +21,13 @@ using x3d::core::X3DVersion;
  */
 class LocalFog : public virtual X3DChildNode, public virtual X3DFogObject {
 public:
-  LocalFog() = default;
+  LocalFog() noexcept;
 
-  ~LocalFog() = default;
+  ~LocalFog();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -78,7 +69,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFBool _enabled{true};
+  SFBool _enabled;
 };
 
 } // namespace x3d::nodes

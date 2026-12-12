@@ -1,9 +1,20 @@
 #include "x3d/nodes/Polyline2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Polyline2D::Polyline2D() noexcept : _lineSegments{} {}
+
+Polyline2D::~Polyline2D() = default;
+
+std::string Polyline2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void Polyline2D::setLineSegmentsUnchecked(const MFVec2f &value) {
+  _lineSegments = value;
+}
 
 std::string Polyline2D::nodeTypeName() const { return "Polyline2D"; }
 

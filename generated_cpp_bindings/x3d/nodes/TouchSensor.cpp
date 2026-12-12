@@ -1,9 +1,17 @@
 #include "x3d/nodes/TouchSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TouchSensor::TouchSensor() noexcept
+    : _hitNormal_changed{}, _hitPoint_changed{}, _hitTexCoord_changed{} {}
+
+TouchSensor::~TouchSensor() = default;
+
+std::string TouchSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string TouchSensor::nodeTypeName() const { return "TouchSensor"; }
 

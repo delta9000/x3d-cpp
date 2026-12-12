@@ -1,9 +1,46 @@
 #include "x3d/nodes/Viewport.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Viewport::Viewport() : _clipBoundary{getDefaultClipBoundary()} {}
+
+Viewport::~Viewport() = default;
+
+std::string Viewport::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+MFFloat Viewport::getDefaultClipBoundary() {
+  return std::vector<float>{0, 1, 0, 1};
+}
+
+void Viewport::validateClipBoundary(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("clipBoundary below minimum of 0");
+    if (v > 1.0f)
+      throw std::out_of_range("clipBoundary above maximum of 1");
+  }
+}
+
+void Viewport::setClipBoundary(const MFFloat &value) {
+  validateClipBoundary(value);
+  setClipBoundaryUnchecked(value);
+}
+
+void Viewport::setClipBoundaryUnchecked(const MFFloat &value) {
+  _clipBoundary = value;
+}
+
+void Viewport::setClipBoundary(MFFloat &&value) {
+  validateClipBoundary(value);
+  _clipBoundary = std::move(value);
+}
 
 std::string Viewport::nodeTypeName() const { return "Viewport"; }
 

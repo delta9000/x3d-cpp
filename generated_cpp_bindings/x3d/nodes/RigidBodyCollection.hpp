@@ -1,18 +1,12 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,37 +31,37 @@ using x3d::core::X3DVersion;
 class RigidBodyCollection : public virtual X3DChildNode,
                             public virtual X3DBoundedObject {
 public:
-  RigidBodyCollection() = default;
+  RigidBodyCollection() noexcept;
 
   ~RigidBodyCollection();
 
-  static SFBool getDefaultAutoDisable() { return false; }
+  static SFBool getDefaultAutoDisable();
 
-  static SFNode getDefaultCollider() { return nullptr; }
+  static SFNode getDefaultCollider();
 
-  static SFFloat getDefaultConstantForceMix() { return 0.0001f; }
+  static SFFloat getDefaultConstantForceMix();
 
-  static SFFloat getDefaultContactSurfaceThickness() { return 0; }
+  static SFFloat getDefaultContactSurfaceThickness();
 
-  static SFFloat getDefaultDisableAngularSpeed() { return 0; }
+  static SFFloat getDefaultDisableAngularSpeed();
 
-  static SFFloat getDefaultDisableLinearSpeed() { return 0; }
+  static SFFloat getDefaultDisableLinearSpeed();
 
-  static SFTime getDefaultDisableTime() { return 0; }
+  static SFTime getDefaultDisableTime();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFFloat getDefaultErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultErrorCorrection();
 
-  static SFVec3f getDefaultGravity() { return SFVec3f{0, -9.8f, 0}; }
+  static SFVec3f getDefaultGravity();
 
-  static SFInt32 getDefaultIterations() { return 10; }
+  static SFInt32 getDefaultIterations();
 
-  static SFFloat getDefaultMaxCorrectionSpeed() { return -1; }
+  static SFFloat getDefaultMaxCorrectionSpeed();
 
-  static SFBool getDefaultPreferAccuracy() { return false; }
+  static SFBool getDefaultPreferAccuracy();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -97,21 +91,18 @@ public:
   const MFNode &getBodies() const { return _bodies; }
 
   /**
-   * @details Permitted X3D node types: RigidBody
+   * @details Permitted X3D node types: "RigidBody"
    */
-  static const std::vector<std::string> &acceptableBodiesNodeTypes() {
-    static const std::vector<std::string> types = {"RigidBody"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableBodiesNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Collection of top-level nodes that comprise a set of bodies
    * evaluated as a single set of interactions.
    */
-  void setBodies(const MFNode &value) { _bodies = value; }
+  void setBodies(const MFNode &value);
 
-  void setBodies(MFNode &&value) { _bodies = std::move(value); }
+  void setBodies(MFNode &&value);
 
   /**
    * SFNode; access: initializeOnly. Borrows the stored value.
@@ -122,17 +113,16 @@ public:
   const SFNode &getCollider() const { return _collider; }
 
   /**
-   * @details Permitted X3D node types: CollisionCollection
+   * @details Permitted X3D node types: "CollisionCollection"
    */
-  static const std::vector<std::string> &acceptableColliderNodeTypes() {
-    static const std::vector<std::string> types = {"CollisionCollection"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableColliderNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setColliderUnchecked(const SFNode &value) { _collider = value; }
+
+  void setColliderUnchecked(const SFNode &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -165,7 +155,6 @@ public:
    * somewhat during collision.
    */
   void setContactSurfaceThickness(const SFFloat &value) {
-
     _contactSurfaceThickness = value;
   }
 
@@ -184,7 +173,6 @@ public:
    * numeric instabilities.
    */
   void setDisableAngularSpeed(const SFFloat &value) {
-
     _disableAngularSpeed = value;
   }
 
@@ -203,7 +191,6 @@ public:
    * numeric instabilitiess.
    */
   void setDisableLinearSpeed(const SFFloat &value) {
-
     _disableLinearSpeed = value;
   }
 
@@ -219,25 +206,16 @@ public:
    * @details disableTime defines interval when body becomes at rest and not
    * part of rigid body calculations, reducing numeric instabilities.
    */
-  void setDisableTime(const SFTime &value) {
+  void setDisableTime(const SFTime &value);
 
-    validateDisableTime(value);
-
-    _disableTime = value;
-  }
-
-  void setDisableTime(SFTime &&value) {
-
-    validateDisableTime(value);
-
-    _disableTime = std::move(value);
-  }
+  void setDisableTime(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDisableTime() for range validation.
    */
-  void setDisableTimeUnchecked(const SFTime &value) { _disableTime = value; }
+
+  void setDisableTimeUnchecked(const SFTime &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -305,21 +283,18 @@ public:
   const MFNode &getJoints() const { return _joints; }
 
   /**
-   * @details Permitted X3D node types: X3DRigidJointNode
+   * @details Permitted X3D node types: "X3DRigidJointNode"
    */
-  static const std::vector<std::string> &acceptableJointsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DRigidJointNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableJointsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The joints field is used to register all joints between bodies
    * contained in this collection.
    */
-  void setJoints(const MFNode &value) { _joints = value; }
+  void setJoints(const MFNode &value);
 
-  void setJoints(MFNode &&value) { _joints = std::move(value); }
+  void setJoints(MFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -332,7 +307,6 @@ public:
    * @details or -1, maxCorrectionSpeed.
    */
   void setMaxCorrectionSpeed(const SFFloat &value) {
-
     _maxCorrectionSpeed = value;
   }
 
@@ -351,12 +325,9 @@ public:
   void setPreferAccuracy(const SFBool &value) { _preferAccuracy = value; }
 
   /**
-   * @details Permitted X3D node types: Contact
+   * @details Permitted X3D node types: "Contact"
    */
-  static const std::vector<std::string> &acceptableSet_contactsNodeTypes() {
-    static const std::vector<std::string> types = {"Contact"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSet_contactsNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -364,17 +335,12 @@ public:
    * information about contacts between bodies. Dispatches to the handler
    * registered via setOnSet_contactsHandler(); a no-op if none is set.
    */
-  void onSet_contacts(const MFNode &value) {
-    if (_onSet_contactsHandler)
-      _onSet_contactsHandler(value);
-  }
+  void onSet_contacts(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_contactsHandler(std::function<void(const MFNode &)> handler) {
-    _onSet_contactsHandler = std::move(handler);
-  }
+  void setOnSet_contactsHandler(std::function<void(const MFNode &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -408,46 +374,42 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDisableTime(const SFTime &value) {
+  static void validateDisableTime(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("disableTime below minimum of 0");
-  }
+  SFBool _autoDisable;
 
-  SFBool _autoDisable{false};
+  MFNode _bodies;
 
-  MFNode _bodies{};
+  SFNode _collider;
 
-  SFNode _collider{nullptr};
+  SFFloat _constantForceMix;
 
-  SFFloat _constantForceMix{0.0001f};
+  SFFloat _contactSurfaceThickness;
 
-  SFFloat _contactSurfaceThickness{0};
+  SFFloat _disableAngularSpeed;
 
-  SFFloat _disableAngularSpeed{0};
+  SFFloat _disableLinearSpeed;
 
-  SFFloat _disableLinearSpeed{0};
+  SFTime _disableTime;
 
-  SFTime _disableTime{0};
+  SFBool _enabled;
 
-  SFBool _enabled{true};
+  SFFloat _errorCorrection;
 
-  SFFloat _errorCorrection{0.8f};
+  SFVec3f _gravity;
 
-  SFVec3f _gravity{SFVec3f{0, -9.8f, 0}};
+  SFInt32 _iterations;
 
-  SFInt32 _iterations{10};
+  MFNode _joints;
 
-  MFNode _joints{};
+  SFFloat _maxCorrectionSpeed;
 
-  SFFloat _maxCorrectionSpeed{-1};
-
-  SFBool _preferAccuracy{false};
+  SFBool _preferAccuracy;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onSet_contactsHandler{};
+  std::function<void(const MFNode &)> _onSet_contactsHandler;
 };
 
 } // namespace x3d::nodes

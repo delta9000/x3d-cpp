@@ -1,15 +1,73 @@
 #include "x3d/nodes/DISEntityManager.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+DISEntityManager::DISEntityManager()
+    : _addedEntities{}, _address{getDefaultAddress()},
+      _applicationID{getDefaultApplicationID()}, _children{},
+      _port{getDefaultPort()}, _removedEntities{}, _siteID{getDefaultSiteID()} {
+}
 
 DISEntityManager::~DISEntityManager() {
   releaseNodeRefs(_addedEntities);
   releaseNodeRefs(_children);
   releaseNodeRefs(_removedEntities);
 }
+
+std::string DISEntityManager::getContainerFieldType() {
+  return "containerFieldChoicesDISEntityTypeMapping";
+}
+
+const std::vector<std::string> &
+DISEntityManager::acceptableAddedEntitiesNodeTypes() {
+  static const std::vector<std::string> types = {"EspduTransform"};
+  return types;
+}
+
+void DISEntityManager::emitAddedEntities(const MFNode &value) {
+  _addedEntities = value;
+}
+
+SFString DISEntityManager::getDefaultAddress() { return "localhost"; }
+
+void DISEntityManager::setAddress(const SFString &value) { _address = value; }
+
+void DISEntityManager::setAddress(SFString &&value) {
+  _address = std::move(value);
+}
+
+SFInt32 DISEntityManager::getDefaultApplicationID() { return 0; }
+
+const std::vector<std::string> &
+DISEntityManager::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"DISEntityTypeMapping"};
+  return types;
+}
+
+void DISEntityManager::setChildren(const MFNode &value) { _children = value; }
+
+void DISEntityManager::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+SFInt32 DISEntityManager::getDefaultPort() { return 0; }
+
+const std::vector<std::string> &
+DISEntityManager::acceptableRemovedEntitiesNodeTypes() {
+  static const std::vector<std::string> types = {"EspduTransform"};
+  return types;
+}
+
+void DISEntityManager::emitRemovedEntities(const MFNode &value) {
+  _removedEntities = value;
+}
+
+SFInt32 DISEntityManager::getDefaultSiteID() { return 0; }
 
 std::string DISEntityManager::nodeTypeName() const {
   return "DISEntityManager";

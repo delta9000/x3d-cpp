@@ -1,11 +1,72 @@
 #include "x3d/nodes/NurbsSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
 NurbsSet::~NurbsSet() { releaseNodeRefs(_geometry); }
+
+std::string NurbsSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &NurbsSet::acceptableAddGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DParametricGeometryNode"};
+  return types;
+}
+
+void NurbsSet::onAddGeometry(const MFNode &value) {
+  if (_onAddGeometryHandler)
+    _onAddGeometryHandler(value);
+}
+
+void NurbsSet::setOnAddGeometryHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddGeometryHandler = std::move(handler);
+}
+
+const std::vector<std::string> &NurbsSet::acceptableGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DParametricGeometryNode"};
+  return types;
+}
+
+void NurbsSet::setGeometry(const MFNode &value) { _geometry = value; }
+
+void NurbsSet::setGeometry(MFNode &&value) { _geometry = std::move(value); }
+
+const std::vector<std::string> &NurbsSet::acceptableRemoveGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DParametricGeometryNode"};
+  return types;
+}
+
+void NurbsSet::onRemoveGeometry(const MFNode &value) {
+  if (_onRemoveGeometryHandler)
+    _onRemoveGeometryHandler(value);
+}
+
+void NurbsSet::setOnRemoveGeometryHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveGeometryHandler = std::move(handler);
+}
+
+SFFloat NurbsSet::getDefaultTessellationScale() { return 1.0f; }
+
+void NurbsSet::validateTessellationScale(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range(
+        "tessellationScale not above exclusive minimum of 0");
+}
+
+void NurbsSet::setTessellationScale(const SFFloat &value) {
+  validateTessellationScale(value);
+  setTessellationScaleUnchecked(value);
+}
+
+void NurbsSet::setTessellationScaleUnchecked(const SFFloat &value) {
+  _tessellationScale = value;
+}
 
 std::string NurbsSet::nodeTypeName() const { return "NurbsSet"; }
 

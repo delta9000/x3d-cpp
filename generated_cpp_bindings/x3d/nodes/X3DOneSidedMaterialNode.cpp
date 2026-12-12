@@ -1,7 +1,49 @@
 #include "x3d/nodes/X3DOneSidedMaterialNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DOneSidedMaterialNode::X3DOneSidedMaterialNode() noexcept
+    : _emissiveTextureMapping{}, _normalScale{getDefaultNormalScale()},
+      _normalTextureMapping{} {}
+
+X3DOneSidedMaterialNode::~X3DOneSidedMaterialNode() = default;
+
+void X3DOneSidedMaterialNode::setEmissiveTextureMapping(const SFString &value) {
+  _emissiveTextureMapping = value;
+}
+
+void X3DOneSidedMaterialNode::setEmissiveTextureMapping(SFString &&value) {
+  _emissiveTextureMapping = std::move(value);
+}
+
+SFFloat X3DOneSidedMaterialNode::getDefaultNormalScale() { return 1; }
+
+void X3DOneSidedMaterialNode::validateNormalScale(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("normalScale below minimum of 0");
+}
+
+void X3DOneSidedMaterialNode::setNormalScale(const SFFloat &value) {
+  validateNormalScale(value);
+  setNormalScaleUnchecked(value);
+}
+
+void X3DOneSidedMaterialNode::setNormalScaleUnchecked(const SFFloat &value) {
+  _normalScale = value;
+}
+
+void X3DOneSidedMaterialNode::setNormalTextureMapping(const SFString &value) {
+  _normalTextureMapping = value;
+}
+
+void X3DOneSidedMaterialNode::setNormalTextureMapping(SFString &&value) {
+  _normalTextureMapping = std::move(value);
+}
 
 std::string X3DOneSidedMaterialNode::nodeTypeName() const {
   return "X3DOneSidedMaterialNode";

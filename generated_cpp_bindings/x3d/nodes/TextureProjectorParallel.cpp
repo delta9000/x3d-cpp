@@ -1,9 +1,23 @@
 #include "x3d/nodes/TextureProjectorParallel.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureProjectorParallel::TextureProjectorParallel() noexcept
+    : _fieldOfView{getDefaultFieldOfView()} {}
+
+TextureProjectorParallel::~TextureProjectorParallel() = default;
+
+std::string TextureProjectorParallel::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFVec4f TextureProjectorParallel::getDefaultFieldOfView() {
+  return SFVec4f{-1, -1, 1, 1};
+}
 
 std::string TextureProjectorParallel::nodeTypeName() const {
   return "TextureProjectorParallel";

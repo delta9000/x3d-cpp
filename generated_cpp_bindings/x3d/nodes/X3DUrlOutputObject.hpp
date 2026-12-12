@@ -1,12 +1,7 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::MFString;
@@ -20,9 +15,9 @@ using x3d::core::MFString;
  */
 class X3DUrlOutputObject {
 public:
-  X3DUrlOutputObject() = default;
+  X3DUrlOutputObject() noexcept;
 
-  virtual ~X3DUrlOutputObject() = default;
+  virtual ~X3DUrlOutputObject();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -41,12 +36,12 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setUrl(const MFString &value) { _url = value; }
+  void setUrl(const MFString &value);
 
-  void setUrl(MFString &&value) { _url = std::move(value); }
+  void setUrl(MFString &&value);
 
 private:
-  MFString _url{};
+  MFString _url;
 };
 
 } // namespace x3d::nodes

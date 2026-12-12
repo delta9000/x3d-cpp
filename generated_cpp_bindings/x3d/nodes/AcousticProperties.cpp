@@ -1,9 +1,103 @@
 #include "x3d/nodes/AcousticProperties.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+AcousticProperties::AcousticProperties() noexcept
+    : _absorption{getDefaultAbsorption()}, _description{},
+      _diffuse{getDefaultDiffuse()}, _enabled{getDefaultEnabled()},
+      _refraction{getDefaultRefraction()}, _specular{getDefaultSpecular()} {}
+
+AcousticProperties::~AcousticProperties() = default;
+
+std::string AcousticProperties::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat AcousticProperties::getDefaultAbsorption() { return 0; }
+
+void AcousticProperties::validateAbsorption(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("absorption below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("absorption above maximum of 1");
+}
+
+void AcousticProperties::setAbsorption(const SFFloat &value) {
+  validateAbsorption(value);
+  setAbsorptionUnchecked(value);
+}
+
+void AcousticProperties::setAbsorptionUnchecked(const SFFloat &value) {
+  _absorption = value;
+}
+
+void AcousticProperties::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void AcousticProperties::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFFloat AcousticProperties::getDefaultDiffuse() { return 0; }
+
+void AcousticProperties::validateDiffuse(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("diffuse below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("diffuse above maximum of 1");
+}
+
+void AcousticProperties::setDiffuse(const SFFloat &value) {
+  validateDiffuse(value);
+  setDiffuseUnchecked(value);
+}
+
+void AcousticProperties::setDiffuseUnchecked(const SFFloat &value) {
+  _diffuse = value;
+}
+
+SFBool AcousticProperties::getDefaultEnabled() { return true; }
+
+SFFloat AcousticProperties::getDefaultRefraction() { return 0; }
+
+void AcousticProperties::validateRefraction(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("refraction below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("refraction above maximum of 1");
+}
+
+void AcousticProperties::setRefraction(const SFFloat &value) {
+  validateRefraction(value);
+  setRefractionUnchecked(value);
+}
+
+void AcousticProperties::setRefractionUnchecked(const SFFloat &value) {
+  _refraction = value;
+}
+
+SFFloat AcousticProperties::getDefaultSpecular() { return 0; }
+
+void AcousticProperties::validateSpecular(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("specular below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("specular above maximum of 1");
+}
+
+void AcousticProperties::setSpecular(const SFFloat &value) {
+  validateSpecular(value);
+  setSpecularUnchecked(value);
+}
+
+void AcousticProperties::setSpecularUnchecked(const SFFloat &value) {
+  _specular = value;
+}
 
 std::string AcousticProperties::nodeTypeName() const {
   return "AcousticProperties";

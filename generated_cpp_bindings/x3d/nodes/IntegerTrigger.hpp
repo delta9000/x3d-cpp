@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DTriggerNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,13 +21,13 @@ using x3d::core::X3DVersion;
  */
 class IntegerTrigger : public virtual X3DTriggerNode {
 public:
-  IntegerTrigger() = default;
+  IntegerTrigger() noexcept;
 
-  ~IntegerTrigger() = default;
+  ~IntegerTrigger();
 
-  static SFInt32 getDefaultIntegerKey() { return -1; }
+  static SFInt32 getDefaultIntegerKey();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -62,17 +53,12 @@ public:
    * value. Dispatches to the handler registered via setOnSet_booleanHandler();
    *          a no-op if none is set.
    */
-  void onSet_boolean(const SFBool &value) {
-    if (_onSet_booleanHandler)
-      _onSet_booleanHandler(value);
-  }
+  void onSet_boolean(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_booleanHandler(std::function<void(const SFBool &)> handler) {
-    _onSet_booleanHandler = std::move(handler);
-  }
+  void setOnSet_booleanHandler(std::function<void(const SFBool &)> handler);
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -108,14 +94,14 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFInt32 _integerKey{-1};
+  SFInt32 _integerKey;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onSet_booleanHandler{};
+  std::function<void(const SFBool &)> _onSet_booleanHandler;
 
-  SFInt32 _triggerValue{};
+  SFInt32 _triggerValue;
 };
 
 } // namespace x3d::nodes

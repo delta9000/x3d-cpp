@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DLightNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class PointLight : public virtual X3DLightNode {
 public:
-  PointLight() = default;
+  PointLight() noexcept;
 
-  ~PointLight() = default;
+  ~PointLight();
 
-  static SFVec3f getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultAttenuation();
 
-  static SFBool getDefaultGlobal() { return true; }
+  static SFBool getDefaultGlobal();
 
-  static SFVec3f getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLocation();
 
-  static SFFloat getDefaultRadius() { return 100; }
+  static SFFloat getDefaultRadius();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -63,25 +55,16 @@ public:
    * @details Constant, linear-distance and squared-distance dropoff factors as
    * radial distance increases from the source.
    */
-  void setAttenuation(const SFVec3f &value) {
+  void setAttenuation(const SFVec3f &value);
 
-    validateAttenuation(value);
-
-    _attenuation = value;
-  }
-
-  void setAttenuation(SFVec3f &&value) {
-
-    validateAttenuation(value);
-
-    _attenuation = std::move(value);
-  }
+  void setAttenuation(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAttenuation() for range validation.
    */
-  void setAttenuationUnchecked(const SFVec3f &value) { _attenuation = value; }
+
+  void setAttenuationUnchecked(const SFVec3f &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -123,18 +106,14 @@ public:
    * @details Maximum effective distance of light relative to local light
    * position, affected by ancestor scaling.
    */
-  void setRadius(const SFFloat &value) {
-
-    validateRadius(value);
-
-    _radius = value;
-  }
+  void setRadius(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRadius() for range validation.
    */
-  void setRadiusUnchecked(const SFFloat &value) { _radius = value; }
+
+  void setRadiusUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -177,31 +156,17 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAttenuation(const SFVec3f &value) {
+  static void validateAttenuation(const SFVec3f &value);
 
-    if (value.x < 0.0f)
-      throw std::out_of_range("attenuation.x below minimum of 0");
+  static void validateRadius(const SFFloat &value);
 
-    if (value.y < 0.0f)
-      throw std::out_of_range("attenuation.y below minimum of 0");
+  SFVec3f _attenuation;
 
-    if (value.z < 0.0f)
-      throw std::out_of_range("attenuation.z below minimum of 0");
-  }
+  SFBool _global;
 
-  static void validateRadius(const SFFloat &value) {
+  SFVec3f _location;
 
-    if (value < 0.0f)
-      throw std::out_of_range("radius below minimum of 0");
-  }
-
-  SFVec3f _attenuation{SFVec3f{1, 0, 0}};
-
-  SFBool _global{true};
-
-  SFVec3f _location{SFVec3f{0, 0, 0}};
-
-  SFFloat _radius{100};
+  SFFloat _radius;
 };
 
 } // namespace x3d::nodes

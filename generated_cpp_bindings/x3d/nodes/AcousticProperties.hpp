@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,21 +23,21 @@ using x3d::core::X3DVersion;
  */
 class AcousticProperties : public virtual X3DAppearanceChildNode {
 public:
-  AcousticProperties() = default;
+  AcousticProperties() noexcept;
 
-  ~AcousticProperties() = default;
+  ~AcousticProperties();
 
-  static SFFloat getDefaultAbsorption() { return 0; }
+  static SFFloat getDefaultAbsorption();
 
-  static SFFloat getDefaultDiffuse() { return 0; }
+  static SFFloat getDefaultDiffuse();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFFloat getDefaultRefraction() { return 0; }
+  static SFFloat getDefaultRefraction();
 
-  static SFFloat getDefaultSpecular() { return 0; }
+  static SFFloat getDefaultSpecular();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "acousticProperties"; }
 
@@ -64,18 +57,14 @@ public:
    * @details specifies the sound absorption coefficient of a surface, meaning
    * the ratio of sound intensity not reflected by a surface.
    */
-  void setAbsorption(const SFFloat &value) {
-
-    validateAbsorption(value);
-
-    _absorption = value;
-  }
+  void setAbsorption(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAbsorption() for range validation.
    */
-  void setAbsorptionUnchecked(const SFFloat &value) { _absorption = value; }
+
+  void setAbsorptionUnchecked(const SFFloat &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -89,9 +78,9 @@ public:
    * @details Author-provided prose that describes intended purpose of the url
    * asset.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -105,18 +94,14 @@ public:
    * @details diffuse coefficient of sound reflection indicates how much of the
    * incident sound energy is reflected back in multiple directions.
    */
-  void setDiffuse(const SFFloat &value) {
-
-    validateDiffuse(value);
-
-    _diffuse = value;
-  }
+  void setDiffuse(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDiffuse() for range validation.
    */
-  void setDiffuseUnchecked(const SFFloat &value) { _diffuse = value; }
+
+  void setDiffuseUnchecked(const SFFloat &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -144,18 +129,14 @@ public:
    * in propagation direction of sound wave when obliquely crossing boundary
    * between two mediums where its speed is different.
    */
-  void setRefraction(const SFFloat &value) {
-
-    validateRefraction(value);
-
-    _refraction = value;
-  }
+  void setRefraction(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRefraction() for range validation.
    */
-  void setRefractionUnchecked(const SFFloat &value) { _refraction = value; }
+
+  void setRefractionUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -171,18 +152,14 @@ public:
    * directly reflected back into space, where angle of reflection equals angle
    * of incidence.
    */
-  void setSpecular(const SFFloat &value) {
-
-    validateSpecular(value);
-
-    _specular = value;
-  }
+  void setSpecular(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSpecular() for range validation.
    */
-  void setSpecularUnchecked(const SFFloat &value) { _specular = value; }
+
+  void setSpecularUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -243,49 +220,25 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAbsorption(const SFFloat &value) {
+  static void validateAbsorption(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("absorption below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("absorption above maximum of 1");
-  }
+  static void validateDiffuse(const SFFloat &value);
 
-  static void validateDiffuse(const SFFloat &value) {
+  static void validateRefraction(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("diffuse below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("diffuse above maximum of 1");
-  }
+  static void validateSpecular(const SFFloat &value);
 
-  static void validateRefraction(const SFFloat &value) {
+  SFFloat _absorption;
 
-    if (value < 0.0f)
-      throw std::out_of_range("refraction below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("refraction above maximum of 1");
-  }
+  SFString _description;
 
-  static void validateSpecular(const SFFloat &value) {
+  SFFloat _diffuse;
 
-    if (value < 0.0f)
-      throw std::out_of_range("specular below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("specular above maximum of 1");
-  }
+  SFBool _enabled;
 
-  SFFloat _absorption{0};
+  SFFloat _refraction;
 
-  SFString _description{};
-
-  SFFloat _diffuse{0};
-
-  SFBool _enabled{true};
-
-  SFFloat _refraction{0};
-
-  SFFloat _specular{0};
+  SFFloat _specular;
 };
 
 } // namespace x3d::nodes

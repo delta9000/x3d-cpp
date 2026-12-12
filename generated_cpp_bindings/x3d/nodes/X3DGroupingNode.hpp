@@ -1,18 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,17 +25,17 @@ using x3d::core::X3DVersion;
 class X3DGroupingNode : public virtual X3DChildNode,
                         public virtual X3DBoundedObject {
 public:
-  X3DGroupingNode() = default;
+  X3DGroupingNode() noexcept;
 
   virtual ~X3DGroupingNode();
 
-  static SFVec3f getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultBboxCenter();
 
-  static SFBool getDefaultBboxDisplay() { return false; }
+  static SFBool getDefaultBboxDisplay();
 
-  static SFVec3f getDefaultBboxSize() { return SFVec3f{-1, -1, -1}; }
+  static SFVec3f getDefaultBboxSize();
 
-  static SFBool getDefaultVisible() { return true; }
+  static SFBool getDefaultVisible();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -52,12 +45,9 @@ public:
   static int componentLevel() { return 1; }
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableAddChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAddChildrenNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -65,27 +55,24 @@ public:
    *          Dispatches to the handler registered via
    * setOnAddChildrenHandler(); a no-op if none is set.
    */
-  void onAddChildren(const MFNode &value) {
-    if (_onAddChildrenHandler)
-      _onAddChildrenHandler(value);
-  }
+  void onAddChildren(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnAddChildrenHandler(std::function<void(const MFNode &)> handler) {
-    _onAddChildrenHandler = std::move(handler);
-  }
+  void setOnAddChildrenHandler(std::function<void(const MFNode &)> handler);
 
   /**
    * SFVec3f; access: initializeOnly. Borrows the stored value.
    * @details
    */
   const SFVec3f &getBboxCenter() const { return _bboxCenter; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBboxCenterUnchecked(const SFVec3f &value) { _bboxCenter = value; }
 
   /**
@@ -105,10 +92,12 @@ public:
    * @details
    */
   const SFVec3f &getBboxSize() const { return _bboxSize; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBboxSizeUnchecked(const SFVec3f &value) { _bboxSize = value; }
 
   /**
@@ -118,28 +107,22 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableRemoveChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRemoveChildrenNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -147,17 +130,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnRemoveChildrenHandler(); a no-op if none is set.
    */
-  void onRemoveChildren(const MFNode &value) {
-    if (_onRemoveChildrenHandler)
-      _onRemoveChildrenHandler(value);
-  }
+  void onRemoveChildren(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnRemoveChildrenHandler(std::function<void(const MFNode &)> handler) {
-    _onRemoveChildrenHandler = std::move(handler);
-  }
+  void setOnRemoveChildrenHandler(std::function<void(const MFNode &)> handler);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -194,22 +172,22 @@ private:
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onAddChildrenHandler{};
+  std::function<void(const MFNode &)> _onAddChildrenHandler;
 
-  SFVec3f _bboxCenter{SFVec3f{0, 0, 0}};
+  SFVec3f _bboxCenter;
 
-  SFBool _bboxDisplay{false};
+  SFBool _bboxDisplay;
 
-  SFVec3f _bboxSize{SFVec3f{-1, -1, -1}};
+  SFVec3f _bboxSize;
 
-  MFNode _children{};
+  MFNode _children;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onRemoveChildrenHandler{};
+  std::function<void(const MFNode &)> _onRemoveChildrenHandler;
 
-  SFBool _visible{true};
+  SFBool _visible;
 };
 
 } // namespace x3d::nodes

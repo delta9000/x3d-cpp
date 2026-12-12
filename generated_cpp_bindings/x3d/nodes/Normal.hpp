@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-
 #include "x3d/nodes/X3DNormalNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,13 +22,11 @@ using x3d::core::X3DVersion;
  */
 class Normal : public virtual X3DNormalNode {
 public:
-  Normal() = default;
+  Normal() noexcept;
 
-  ~Normal() = default;
+  ~Normal();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DNormalNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "normal"; }
 
@@ -57,25 +46,16 @@ public:
    * @details set of unit-length normal vectors, corresponding to indexed
    * polygons or vertices.
    */
-  void setVector(const MFVec3f &value) {
+  void setVector(const MFVec3f &value);
 
-    validateVector(value);
-
-    _vector = value;
-  }
-
-  void setVector(MFVec3f &&value) {
-
-    validateVector(value);
-
-    _vector = std::move(value);
-  }
+  void setVector(MFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setVector() for range validation.
    */
-  void setVectorUnchecked(const MFVec3f &value) { _vector = value; }
+
+  void setVectorUnchecked(const MFVec3f &value);
 
   std::string nodeTypeName() const override;
 
@@ -109,28 +89,9 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateVector(const MFVec3f &value) {
+  static void validateVector(const MFVec3f &value);
 
-    for (const auto &v : value) {
-
-      if (v.x < -1.0f)
-        throw std::out_of_range("vector.x below minimum of -1");
-      if (v.x > 1.0f)
-        throw std::out_of_range("vector.x above maximum of 1");
-
-      if (v.y < -1.0f)
-        throw std::out_of_range("vector.y below minimum of -1");
-      if (v.y > 1.0f)
-        throw std::out_of_range("vector.y above maximum of 1");
-
-      if (v.z < -1.0f)
-        throw std::out_of_range("vector.z below minimum of -1");
-      if (v.z > 1.0f)
-        throw std::out_of_range("vector.z above maximum of 1");
-    }
-  }
-
-  MFVec3f _vector{};
+  MFVec3f _vector;
 };
 
 } // namespace x3d::nodes

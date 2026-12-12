@@ -1,11 +1,31 @@
 #include "x3d/nodes/ComposedTexture3D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ComposedTexture3D::ComposedTexture3D() noexcept : _texture{} {}
+
 ComposedTexture3D::~ComposedTexture3D() { releaseNodeRefs(_texture); }
+
+std::string ComposedTexture3D::getContainerFieldType() {
+  return "containerFieldChoicesX3DTexture3DNode";
+}
+
+const std::vector<std::string> &
+ComposedTexture3D::acceptableTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedTexture3D::setTexture(const MFNode &value) { _texture = value; }
+
+void ComposedTexture3D::setTexture(MFNode &&value) {
+  _texture = std::move(value);
+}
 
 std::string ComposedTexture3D::nodeTypeName() const {
   return "ComposedTexture3D";

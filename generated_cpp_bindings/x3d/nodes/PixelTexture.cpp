@@ -1,9 +1,27 @@
 #include "x3d/nodes/PixelTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PixelTexture::PixelTexture() noexcept : _image{getDefaultImage()} {}
+
+PixelTexture::~PixelTexture() = default;
+
+std::string PixelTexture::getContainerFieldType() {
+  return "containerFieldChoicesX3DTexture2DNode";
+}
+
+SFImage PixelTexture::getDefaultImage() {
+  return SFImage{0, 0, 0, std::vector<unsigned char>{}};
+}
+
+void PixelTexture::setImage(const SFImage &value) { _image = value; }
+
+void PixelTexture::setImage(SFImage &&value) { _image = std::move(value); }
 
 std::string PixelTexture::nodeTypeName() const { return "PixelTexture"; }
 

@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,29 +24,25 @@ using x3d::core::X3DVersion;
  */
 class GeoTransform : public virtual X3DGroupingNode {
 public:
-  GeoTransform() = default;
+  GeoTransform();
 
   ~GeoTransform();
 
-  static SFVec3d getDefaultGeoCenter() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultGeoCenter();
 
-  static SFNode getDefaultGeoOrigin() { return nullptr; }
+  static SFNode getDefaultGeoOrigin();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultScale();
 
-  static SFRotation getDefaultScaleOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultScaleOrientation();
 
-  static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultTranslation();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -88,17 +74,16 @@ public:
   const SFNode &getGeoOrigin() const { return _geoOrigin; }
 
   /**
-   * @details Permitted X3D node types: GeoOrigin
+   * @details Permitted X3D node types: "GeoOrigin"
    */
-  static const std::vector<std::string> &acceptableGeoOriginNodeTypes() {
-    static const std::vector<std::string> types = {"GeoOrigin"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeoOriginNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoOriginUnchecked(const SFNode &value) { _geoOrigin = value; }
+
+  void setGeoOriginUnchecked(const SFNode &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
@@ -106,11 +91,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -157,12 +144,10 @@ public:
    * allow scaling around arbitrary orientations).
    */
   void setScaleOrientation(const SFRotation &value) {
-
     _scaleOrientation = value;
   }
 
   void setScaleOrientation(SFRotation &&value) {
-
     _scaleOrientation = std::move(value);
   }
 
@@ -202,19 +187,19 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3d _geoCenter{SFVec3d{0, 0, 0}};
+  SFVec3d _geoCenter;
 
-  SFNode _geoOrigin{nullptr};
+  SFNode _geoOrigin;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  MFString _geoSystem;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
+  SFRotation _rotation;
 
-  SFVec3f _scale{SFVec3f{1, 1, 1}};
+  SFVec3f _scale;
 
-  SFRotation _scaleOrientation{SFRotation{0, 0, 1, 0}};
+  SFRotation _scaleOrientation;
 
-  SFVec3f _translation{SFVec3f{0, 0, 0}};
+  SFVec3f _translation;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,23 @@
 #include "x3d/nodes/MetadataBoolean.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MetadataBoolean::MetadataBoolean() noexcept : _value{} {}
+
+MetadataBoolean::~MetadataBoolean() = default;
+
+std::string MetadataBoolean::getContainerFieldType() {
+  return "containerFieldChoicesMetadata";
+}
+
+void MetadataBoolean::setValue(const MFBool &value) { _value = value; }
+
+void MetadataBoolean::setValue(MFBool &&value) { _value = std::move(value); }
 
 std::string MetadataBoolean::nodeTypeName() const { return "MetadataBoolean"; }
 

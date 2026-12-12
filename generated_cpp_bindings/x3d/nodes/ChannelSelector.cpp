@@ -1,11 +1,68 @@
 #include "x3d/nodes/ChannelSelector.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ChannelSelector::ChannelSelector() noexcept
+    : _channelSelection{getDefaultChannelSelection()}, _children{} {}
+
 ChannelSelector::~ChannelSelector() { releaseNodeRefs(_children); }
+
+std::string ChannelSelector::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+SFInt32 ChannelSelector::getDefaultChannelSelection() { return 0; }
+
+void ChannelSelector::validateChannelSelection(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("channelSelection below minimum of 0");
+}
+
+void ChannelSelector::setChannelSelection(const SFInt32 &value) {
+  validateChannelSelection(value);
+  setChannelSelectionUnchecked(value);
+}
+
+void ChannelSelector::setChannelSelectionUnchecked(const SFInt32 &value) {
+  _channelSelection = value;
+}
+
+const std::vector<std::string> &ChannelSelector::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void ChannelSelector::setChildren(const MFNode &value) { _children = value; }
+
+void ChannelSelector::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
 
 std::string ChannelSelector::nodeTypeName() const { return "ChannelSelector"; }
 

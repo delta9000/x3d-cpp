@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
 #include "x3d/nodes/X3DShaderNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +20,11 @@ using x3d::core::X3DVersion;
  */
 class ProgramShader : public virtual X3DShaderNode {
 public:
-  ProgramShader() = default;
+  ProgramShader() noexcept;
 
   ~ProgramShader();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "shaders"; }
 
@@ -48,20 +39,17 @@ public:
   const MFNode &getPrograms() const { return _programs; }
 
   /**
-   * @details Permitted X3D node types: ShaderProgram
+   * @details Permitted X3D node types: "ShaderProgram"
    */
-  static const std::vector<std::string> &acceptableProgramsNodeTypes() {
-    static const std::vector<std::string> types = {"ShaderProgram"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableProgramsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details ProgramShader contains zero or more ShaderProgram node instances.
    */
-  void setPrograms(const MFNode &value) { _programs = value; }
+  void setPrograms(const MFNode &value);
 
-  void setPrograms(MFNode &&value) { _programs = std::move(value); }
+  void setPrograms(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -83,7 +71,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _programs{};
+  MFNode _programs;
 };
 
 } // namespace x3d::nodes

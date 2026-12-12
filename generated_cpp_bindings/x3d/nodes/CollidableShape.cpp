@@ -1,11 +1,25 @@
 #include "x3d/nodes/CollidableShape.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollidableShape::CollidableShape() noexcept : _shape{getDefaultShape()} {}
+
 CollidableShape::~CollidableShape() { releaseNodeRefs(_shape); }
+
+std::string CollidableShape::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode CollidableShape::getDefaultShape() { return nullptr; }
+
+const std::vector<std::string> &CollidableShape::acceptableShapeNodeTypes() {
+  static const std::vector<std::string> types = {"Shape"};
+  return types;
+}
+
+void CollidableShape::setShapeUnchecked(const SFNode &value) { _shape = value; }
 
 std::string CollidableShape::nodeTypeName() const { return "CollidableShape"; }
 

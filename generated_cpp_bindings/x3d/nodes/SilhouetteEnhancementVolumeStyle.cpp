@@ -1,12 +1,112 @@
 #include "x3d/nodes/SilhouetteEnhancementVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SilhouetteEnhancementVolumeStyle::SilhouetteEnhancementVolumeStyle() noexcept
+    : _silhouetteBoundaryOpacity{getDefaultSilhouetteBoundaryOpacity()},
+      _silhouetteRetainedOpacity{getDefaultSilhouetteRetainedOpacity()},
+      _silhouetteSharpness{getDefaultSilhouetteSharpness()},
+      _surfaceNormals{getDefaultSurfaceNormals()} {}
+
 SilhouetteEnhancementVolumeStyle::~SilhouetteEnhancementVolumeStyle() {
   releaseNodeRefs(_surfaceNormals);
+}
+
+std::string SilhouetteEnhancementVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFFloat
+SilhouetteEnhancementVolumeStyle::getDefaultSilhouetteBoundaryOpacity() {
+  return 0;
+}
+
+void SilhouetteEnhancementVolumeStyle::validateSilhouetteBoundaryOpacity(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("silhouetteBoundaryOpacity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("silhouetteBoundaryOpacity above maximum of 1");
+}
+
+void SilhouetteEnhancementVolumeStyle::setSilhouetteBoundaryOpacity(
+    const SFFloat &value) {
+  validateSilhouetteBoundaryOpacity(value);
+  setSilhouetteBoundaryOpacityUnchecked(value);
+}
+
+void SilhouetteEnhancementVolumeStyle::setSilhouetteBoundaryOpacityUnchecked(
+    const SFFloat &value) {
+  _silhouetteBoundaryOpacity = value;
+}
+
+SFFloat
+SilhouetteEnhancementVolumeStyle::getDefaultSilhouetteRetainedOpacity() {
+  return 1;
+}
+
+void SilhouetteEnhancementVolumeStyle::validateSilhouetteRetainedOpacity(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("silhouetteRetainedOpacity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("silhouetteRetainedOpacity above maximum of 1");
+}
+
+void SilhouetteEnhancementVolumeStyle::setSilhouetteRetainedOpacity(
+    const SFFloat &value) {
+  validateSilhouetteRetainedOpacity(value);
+  setSilhouetteRetainedOpacityUnchecked(value);
+}
+
+void SilhouetteEnhancementVolumeStyle::setSilhouetteRetainedOpacityUnchecked(
+    const SFFloat &value) {
+  _silhouetteRetainedOpacity = value;
+}
+
+SFFloat SilhouetteEnhancementVolumeStyle::getDefaultSilhouetteSharpness() {
+  return 0.5f;
+}
+
+void SilhouetteEnhancementVolumeStyle::validateSilhouetteSharpness(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("silhouetteSharpness below minimum of 0");
+}
+
+void SilhouetteEnhancementVolumeStyle::setSilhouetteSharpness(
+    const SFFloat &value) {
+  validateSilhouetteSharpness(value);
+  setSilhouetteSharpnessUnchecked(value);
+}
+
+void SilhouetteEnhancementVolumeStyle::setSilhouetteSharpnessUnchecked(
+    const SFFloat &value) {
+  _silhouetteSharpness = value;
+}
+
+SFNode SilhouetteEnhancementVolumeStyle::getDefaultSurfaceNormals() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+SilhouetteEnhancementVolumeStyle::acceptableSurfaceNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void SilhouetteEnhancementVolumeStyle::setSurfaceNormals(const SFNode &value) {
+  _surfaceNormals = value;
+}
+
+void SilhouetteEnhancementVolumeStyle::setSurfaceNormals(SFNode &&value) {
+  _surfaceNormals = std::move(value);
 }
 
 std::string SilhouetteEnhancementVolumeStyle::nodeTypeName() const {

@@ -1,20 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
 #include "x3d/nodes/X3DSoundNode.hpp"
+#include "x3d/nodes/X3DTimeDependentNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::ChannelCountModeChoices;
@@ -38,26 +29,22 @@ using x3d::core::X3DVersion;
 class X3DSoundProcessingNode : public virtual X3DTimeDependentNode,
                                public virtual X3DSoundNode {
 public:
-  X3DSoundProcessingNode() = default;
+  X3DSoundProcessingNode() noexcept;
 
-  virtual ~X3DSoundProcessingNode() = default;
+  virtual ~X3DSoundProcessingNode();
 
   /// X3D Part 1 §§16.4.1 and 16.4.12 fix the tail time for some processors.
   bool hasFixedZeroTailTime() const noexcept;
 
-  static ChannelCountModeChoices getDefaultChannelCountMode() {
-    return ChannelCountModeChoices::MAX;
-  }
+  static ChannelCountModeChoices getDefaultChannelCountMode();
 
-  static ChannelInterpretationChoices getDefaultChannelInterpretation() {
-    return ChannelInterpretationChoices::SPEAKERS;
-  }
+  static ChannelInterpretationChoices getDefaultChannelInterpretation();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFFloat getDefaultGain() { return 1; }
+  static SFFloat getDefaultGain();
 
-  static SFTime getDefaultTailTime() { return 0; }
+  static SFTime getDefaultTailTime();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -91,7 +78,6 @@ public:
    * @details
    */
   void setChannelCountMode(const ChannelCountModeChoices &value) {
-
     _channelCountMode = value;
   }
 
@@ -109,7 +95,6 @@ public:
    * @details
    */
   void setChannelInterpretation(const ChannelInterpretationChoices &value) {
-
     _channelInterpretation = value;
   }
 
@@ -147,25 +132,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setTailTime(const SFTime &value) {
+  void setTailTime(const SFTime &value);
 
-    validateTailTime(value);
-
-    _tailTime = value;
-  }
-
-  void setTailTime(SFTime &&value) {
-
-    validateTailTime(value);
-
-    _tailTime = std::move(value);
-  }
+  void setTailTime(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTailTime() for range validation.
    */
-  void setTailTimeUnchecked(const SFTime &value) { _tailTime = value; }
+
+  void setTailTimeUnchecked(const SFTime &value);
 
   std::string nodeTypeName() const override;
 
@@ -201,18 +177,18 @@ protected:
 private:
   void validateTailTime(const SFTime &value) const;
 
-  SFInt32 _channelCount{};
+  SFInt32 _channelCount;
 
   ChannelCountModeChoices _channelCountMode{ChannelCountModeChoices::MAX};
 
   ChannelInterpretationChoices _channelInterpretation{
       ChannelInterpretationChoices::SPEAKERS};
 
-  SFBool _enabled{true};
+  SFBool _enabled;
 
-  SFFloat _gain{1};
+  SFFloat _gain;
 
-  SFTime _tailTime{0};
+  SFTime _tailTime;
 };
 
 } // namespace x3d::nodes

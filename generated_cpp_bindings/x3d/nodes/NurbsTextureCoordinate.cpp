@@ -1,9 +1,69 @@
 #include "x3d/nodes/NurbsTextureCoordinate.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+NurbsTextureCoordinate::NurbsTextureCoordinate() noexcept
+    : _controlPoint{}, _uDimension{getDefaultUDimension()}, _uKnot{},
+      _uOrder{getDefaultUOrder()}, _vDimension{getDefaultVDimension()},
+      _vKnot{}, _vOrder{getDefaultVOrder()}, _weight{} {}
+
+NurbsTextureCoordinate::~NurbsTextureCoordinate() = default;
+
+std::string NurbsTextureCoordinate::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void NurbsTextureCoordinate::setControlPoint(const MFVec2f &value) {
+  _controlPoint = value;
+}
+
+void NurbsTextureCoordinate::setControlPoint(MFVec2f &&value) {
+  _controlPoint = std::move(value);
+}
+
+SFInt32 NurbsTextureCoordinate::getDefaultUDimension() { return 0; }
+
+void NurbsTextureCoordinate::setUKnotUnchecked(const MFDouble &value) {
+  _uKnot = value;
+}
+
+SFInt32 NurbsTextureCoordinate::getDefaultUOrder() { return 3; }
+
+SFInt32 NurbsTextureCoordinate::getDefaultVDimension() { return 0; }
+
+void NurbsTextureCoordinate::setVKnotUnchecked(const MFDouble &value) {
+  _vKnot = value;
+}
+
+SFInt32 NurbsTextureCoordinate::getDefaultVOrder() { return 3; }
+
+void NurbsTextureCoordinate::validateWeight(const MFDouble &value) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      throw std::out_of_range("weight not above exclusive minimum of 0");
+  }
+}
+
+void NurbsTextureCoordinate::setWeight(const MFDouble &value) {
+  validateWeight(value);
+  setWeightUnchecked(value);
+}
+
+void NurbsTextureCoordinate::setWeightUnchecked(const MFDouble &value) {
+  _weight = value;
+}
+
+void NurbsTextureCoordinate::setWeight(MFDouble &&value) {
+  validateWeight(value);
+  _weight = std::move(value);
+}
 
 std::string NurbsTextureCoordinate::nodeTypeName() const {
   return "NurbsTextureCoordinate";

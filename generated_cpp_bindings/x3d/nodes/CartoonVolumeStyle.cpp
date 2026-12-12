@@ -1,11 +1,136 @@
 #include "x3d/nodes/CartoonVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CartoonVolumeStyle::CartoonVolumeStyle() noexcept
+    : _colorSteps{getDefaultColorSteps()},
+      _orthogonalColor{getDefaultOrthogonalColor()},
+      _parallelColor{getDefaultParallelColor()},
+      _surfaceNormals{getDefaultSurfaceNormals()} {}
+
 CartoonVolumeStyle::~CartoonVolumeStyle() { releaseNodeRefs(_surfaceNormals); }
+
+std::string CartoonVolumeStyle::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFInt32 CartoonVolumeStyle::getDefaultColorSteps() { return 4; }
+
+void CartoonVolumeStyle::validateColorSteps(const SFInt32 &value) {
+  if (value < 1)
+    throw std::out_of_range("colorSteps below minimum of 1");
+  if (value > 64)
+    throw std::out_of_range("colorSteps above maximum of 64");
+}
+
+void CartoonVolumeStyle::setColorSteps(const SFInt32 &value) {
+  validateColorSteps(value);
+  setColorStepsUnchecked(value);
+}
+
+void CartoonVolumeStyle::setColorStepsUnchecked(const SFInt32 &value) {
+  _colorSteps = value;
+}
+
+SFColorRGBA CartoonVolumeStyle::getDefaultOrthogonalColor() {
+  return SFColorRGBA{1, 1, 1, 1};
+}
+
+void CartoonVolumeStyle::validateOrthogonalColor(const SFColorRGBA &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("orthogonalColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("orthogonalColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("orthogonalColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("orthogonalColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("orthogonalColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("orthogonalColor.b above maximum of 1");
+
+  if (value.a < 0.0f)
+    throw std::out_of_range("orthogonalColor.a below minimum of 0");
+  if (value.a > 1.0f)
+    throw std::out_of_range("orthogonalColor.a above maximum of 1");
+}
+
+void CartoonVolumeStyle::setOrthogonalColor(const SFColorRGBA &value) {
+  validateOrthogonalColor(value);
+  setOrthogonalColorUnchecked(value);
+}
+
+void CartoonVolumeStyle::setOrthogonalColorUnchecked(const SFColorRGBA &value) {
+  _orthogonalColor = value;
+}
+
+void CartoonVolumeStyle::setOrthogonalColor(SFColorRGBA &&value) {
+  validateOrthogonalColor(value);
+  _orthogonalColor = std::move(value);
+}
+
+SFColorRGBA CartoonVolumeStyle::getDefaultParallelColor() {
+  return SFColorRGBA{0, 0, 0, 1};
+}
+
+void CartoonVolumeStyle::validateParallelColor(const SFColorRGBA &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("parallelColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("parallelColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("parallelColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("parallelColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("parallelColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("parallelColor.b above maximum of 1");
+
+  if (value.a < 0.0f)
+    throw std::out_of_range("parallelColor.a below minimum of 0");
+  if (value.a > 1.0f)
+    throw std::out_of_range("parallelColor.a above maximum of 1");
+}
+
+void CartoonVolumeStyle::setParallelColor(const SFColorRGBA &value) {
+  validateParallelColor(value);
+  setParallelColorUnchecked(value);
+}
+
+void CartoonVolumeStyle::setParallelColorUnchecked(const SFColorRGBA &value) {
+  _parallelColor = value;
+}
+
+void CartoonVolumeStyle::setParallelColor(SFColorRGBA &&value) {
+  validateParallelColor(value);
+  _parallelColor = std::move(value);
+}
+
+SFNode CartoonVolumeStyle::getDefaultSurfaceNormals() { return nullptr; }
+
+const std::vector<std::string> &
+CartoonVolumeStyle::acceptableSurfaceNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void CartoonVolumeStyle::setSurfaceNormals(const SFNode &value) {
+  _surfaceNormals = value;
+}
+
+void CartoonVolumeStyle::setSurfaceNormals(SFNode &&value) {
+  _surfaceNormals = std::move(value);
+}
 
 std::string CartoonVolumeStyle::nodeTypeName() const {
   return "CartoonVolumeStyle";

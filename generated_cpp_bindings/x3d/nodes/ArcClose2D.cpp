@@ -1,9 +1,30 @@
 #include "x3d/nodes/ArcClose2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ArcClose2D::ArcClose2D() noexcept
+    : _endAngle{getDefaultEndAngle()}, _radius{getDefaultRadius()},
+      _solid{getDefaultSolid()}, _startAngle{getDefaultStartAngle()} {}
+
+ArcClose2D::~ArcClose2D() = default;
+
+std::string ArcClose2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+ClosureTypeChoices ArcClose2D::getDefaultClosureType() {
+  return ClosureTypeChoices::PIE;
+}
+
+SFFloat ArcClose2D::getDefaultEndAngle() { return 1.570796f; }
+
+SFFloat ArcClose2D::getDefaultRadius() { return 1; }
+
+SFBool ArcClose2D::getDefaultSolid() { return false; }
+
+SFFloat ArcClose2D::getDefaultStartAngle() { return 0; }
 
 std::string ArcClose2D::nodeTypeName() const { return "ArcClose2D"; }
 

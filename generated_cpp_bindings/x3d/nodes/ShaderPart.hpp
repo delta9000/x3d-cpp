@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,15 +20,13 @@ using x3d::core::X3DVersion;
  */
 class ShaderPart : public virtual X3DNode, public virtual X3DUrlObject {
 public:
-  ShaderPart() = default;
+  ShaderPart();
 
-  ~ShaderPart() = default;
+  ~ShaderPart();
 
-  static SFString getDefaultType() { return "VERTEX"; }
+  static SFString getDefaultType();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesShaderPart";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "parts"; }
 
@@ -57,9 +48,9 @@ public:
    * node as a plain-text CDATA block, without requiring escaping of special
    * characters.
    */
-  void setSourceCode(const SFString &value) { _sourceCode = value; }
+  void setSourceCode(const SFString &value);
 
-  void setSourceCode(SFString &&value) { _sourceCode = std::move(value); }
+  void setSourceCode(SFString &&value);
 
   /**
    * SFString; access: initializeOnly. Borrows the stored value.
@@ -67,11 +58,13 @@ public:
    * (pixel) shader.
    */
   const SFString &getType() const { return _type; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTypeUnchecked(const SFString &value) { _type = value; }
+
+  void setTypeUnchecked(const SFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -95,9 +88,9 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFString _sourceCode{};
+  SFString _sourceCode;
 
-  SFString _type{"VERTEX"};
+  SFString _type;
 };
 
 } // namespace x3d::nodes

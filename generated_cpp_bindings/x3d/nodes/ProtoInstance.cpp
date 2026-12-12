@@ -1,11 +1,32 @@
 #include "x3d/nodes/ProtoInstance.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ProtoInstance::ProtoInstance() noexcept : _fieldValue{}, _name{} {}
+
 ProtoInstance::~ProtoInstance() { releaseNodeRefs(_fieldValue); }
+
+std::string ProtoInstance::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &ProtoInstance::acceptableFieldValueNodeTypes() {
+  static const std::vector<std::string> types = {"fieldValue"};
+  return types;
+}
+
+void ProtoInstance::setFieldValue(const MFNode &value) { _fieldValue = value; }
+
+void ProtoInstance::setFieldValue(MFNode &&value) {
+  _fieldValue = std::move(value);
+}
+
+void ProtoInstance::setName(const SFString &value) { _name = value; }
+
+void ProtoInstance::setName(SFString &&value) { _name = std::move(value); }
 
 std::string ProtoInstance::nodeTypeName() const { return "ProtoInstance"; }
 

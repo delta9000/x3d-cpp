@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class FogCoordinate : public virtual X3DGeometricPropertyNode {
 public:
-  FogCoordinate() = default;
+  FogCoordinate() noexcept;
 
-  ~FogCoordinate() = default;
+  ~FogCoordinate();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "fogCoord"; }
 
@@ -50,25 +43,16 @@ public:
    * Access: inputOutput.
    * @details depth contains a set of 3D coordinate (triplet) point values.
    */
-  void setDepth(const MFFloat &value) {
+  void setDepth(const MFFloat &value);
 
-    validateDepth(value);
-
-    _depth = value;
-  }
-
-  void setDepth(MFFloat &&value) {
-
-    validateDepth(value);
-
-    _depth = std::move(value);
-  }
+  void setDepth(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDepth() for range validation.
    */
-  void setDepthUnchecked(const MFFloat &value) { _depth = value; }
+
+  void setDepthUnchecked(const MFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -102,18 +86,9 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDepth(const MFFloat &value) {
+  static void validateDepth(const MFFloat &value);
 
-    for (const auto &v : value) {
-
-      if (v < 0.0f)
-        throw std::out_of_range("depth below minimum of 0");
-      if (v > 1.0f)
-        throw std::out_of_range("depth above maximum of 1");
-    }
-  }
-
-  MFFloat _depth{};
+  MFFloat _depth;
 };
 
 } // namespace x3d::nodes

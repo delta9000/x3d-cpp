@@ -1,9 +1,65 @@
 #include "x3d/nodes/PointLight.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PointLight::PointLight() noexcept
+    : _attenuation{getDefaultAttenuation()}, _global{getDefaultGlobal()},
+      _location{getDefaultLocation()}, _radius{getDefaultRadius()} {}
+
+PointLight::~PointLight() = default;
+
+std::string PointLight::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f PointLight::getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
+
+void PointLight::validateAttenuation(const SFVec3f &value) {
+  if (value.x < 0.0f)
+    throw std::out_of_range("attenuation.x below minimum of 0");
+
+  if (value.y < 0.0f)
+    throw std::out_of_range("attenuation.y below minimum of 0");
+
+  if (value.z < 0.0f)
+    throw std::out_of_range("attenuation.z below minimum of 0");
+}
+
+void PointLight::setAttenuation(const SFVec3f &value) {
+  validateAttenuation(value);
+  setAttenuationUnchecked(value);
+}
+
+void PointLight::setAttenuationUnchecked(const SFVec3f &value) {
+  _attenuation = value;
+}
+
+void PointLight::setAttenuation(SFVec3f &&value) {
+  validateAttenuation(value);
+  _attenuation = std::move(value);
+}
+
+SFBool PointLight::getDefaultGlobal() { return true; }
+
+SFVec3f PointLight::getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+
+SFFloat PointLight::getDefaultRadius() { return 100; }
+
+void PointLight::validateRadius(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("radius below minimum of 0");
+}
+
+void PointLight::setRadius(const SFFloat &value) {
+  validateRadius(value);
+  setRadiusUnchecked(value);
+}
+
+void PointLight::setRadiusUnchecked(const SFFloat &value) { _radius = value; }
 
 std::string PointLight::nodeTypeName() const { return "PointLight"; }
 

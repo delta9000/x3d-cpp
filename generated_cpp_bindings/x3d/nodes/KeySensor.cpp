@@ -1,9 +1,22 @@
 #include "x3d/nodes/KeySensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+KeySensor::KeySensor() noexcept
+    : _actionKeyPress{}, _actionKeyRelease{}, _altKey{}, _controlKey{},
+      _keyPress{}, _keyRelease{}, _shiftKey{} {}
+
+KeySensor::~KeySensor() = default;
+
+std::string KeySensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void KeySensor::emitKeyPress(const SFString &value) { _keyPress = value; }
+
+void KeySensor::emitKeyRelease(const SFString &value) { _keyRelease = value; }
 
 std::string KeySensor::nodeTypeName() const { return "KeySensor"; }
 

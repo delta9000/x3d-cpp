@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSensorNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,23 +25,19 @@ using x3d::core::X3DVersion;
  */
 class X3DPickSensorNode : public virtual X3DSensorNode {
 public:
-  X3DPickSensorNode() = default;
+  X3DPickSensorNode();
 
   virtual ~X3DPickSensorNode();
 
-  static SFString getDefaultIntersectionType() { return "BOUNDS"; }
+  static SFString getDefaultIntersectionType();
 
-  static PickSensorMatchCriterionChoices getDefaultMatchCriterion() {
-    return PickSensorMatchCriterionChoices::MATCH_ANY;
-  }
+  static PickSensorMatchCriterionChoices getDefaultMatchCriterion();
 
-  static MFString getDefaultObjectType() {
-    return std::vector<std::string>{"ALL"};
-  }
+  static MFString getDefaultObjectType();
 
-  static SFNode getDefaultPickingGeometry() { return nullptr; }
+  static SFNode getDefaultPickingGeometry();
 
-  static SFString getDefaultSortOrder() { return "CLOSEST"; }
+  static SFString getDefaultSortOrder();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -63,13 +51,13 @@ public:
    * @details
    */
   const SFString &getIntersectionType() const { return _intersectionType; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setIntersectionTypeUnchecked(const SFString &value) {
-    _intersectionType = value;
-  }
+
+  void setIntersectionTypeUnchecked(const SFString &value);
 
   /**
    * PickSensorMatchCriterionChoices; access: inputOutput. Borrows the stored
@@ -85,7 +73,6 @@ public:
    * @details
    */
   void setMatchCriterion(const PickSensorMatchCriterionChoices &value) {
-
     _matchCriterion = value;
   }
 
@@ -99,9 +86,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setObjectType(const MFString &value) { _objectType = value; }
+  void setObjectType(const MFString &value);
 
-  void setObjectType(MFString &&value) { _objectType = std::move(value); }
+  void setObjectType(MFString &&value);
 
   /**
    * MFNode; access: outputOnly. Borrows the stored value.
@@ -113,15 +100,12 @@ public:
    * Access: outputOnly. Runtime output write path.
    * @details
    */
-  void emitPickedGeometry(const MFNode &value) { _pickedGeometry = value; }
+  void emitPickedGeometry(const MFNode &value);
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptablePickedGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptablePickedGeometryNodeTypes();
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -130,23 +114,17 @@ public:
   const SFNode &getPickingGeometry() const { return _pickingGeometry; }
 
   /**
-   * @details Permitted X3D node types: X3DGeometryNode
+   * @details Permitted X3D node types: "X3DGeometryNode"
    */
-  static const std::vector<std::string> &acceptablePickingGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DGeometryNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptablePickingGeometryNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setPickingGeometry(const SFNode &value) { _pickingGeometry = value; }
+  void setPickingGeometry(const SFNode &value);
 
-  void setPickingGeometry(SFNode &&value) {
-
-    _pickingGeometry = std::move(value);
-  }
+  void setPickingGeometry(SFNode &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -155,32 +133,31 @@ public:
   const MFNode &getPickTarget() const { return _pickTarget; }
 
   /**
-   * @details Permitted X3D node types: X3DGroupingNode, X3DShapeNode, Inline
+   * @details Permitted X3D node types: "X3DGroupingNode", "X3DShapeNode",
+   * "Inline"
    */
-  static const std::vector<std::string> &acceptablePickTargetNodeTypes() {
-    static const std::vector<std::string> types = {"X3DGroupingNode",
-                                                   "X3DShapeNode", "Inline"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptablePickTargetNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setPickTarget(const MFNode &value) { _pickTarget = value; }
+  void setPickTarget(const MFNode &value);
 
-  void setPickTarget(MFNode &&value) { _pickTarget = std::move(value); }
+  void setPickTarget(MFNode &&value);
 
   /**
    * SFString; access: initializeOnly. Borrows the stored value.
    * @details
    */
   const SFString &getSortOrder() const { return _sortOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setSortOrderUnchecked(const SFString &value) { _sortOrder = value; }
+
+  void setSortOrderUnchecked(const SFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -202,20 +179,20 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _intersectionType{"BOUNDS"};
+  SFString _intersectionType;
 
   PickSensorMatchCriterionChoices _matchCriterion{
       PickSensorMatchCriterionChoices::MATCH_ANY};
 
-  MFString _objectType{std::vector<std::string>{"ALL"}};
+  MFString _objectType;
 
-  MFNode _pickedGeometry{};
+  MFNode _pickedGeometry;
 
-  SFNode _pickingGeometry{nullptr};
+  SFNode _pickingGeometry;
 
-  MFNode _pickTarget{};
+  MFNode _pickTarget;
 
-  SFString _sortOrder{"CLOSEST"};
+  SFString _sortOrder;
 };
 
 } // namespace x3d::nodes

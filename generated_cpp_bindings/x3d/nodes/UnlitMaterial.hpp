@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DMaterialNode.hpp"
-
 #include "x3d/nodes/X3DOneSidedMaterialNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class UnlitMaterial : public virtual X3DOneSidedMaterialNode {
 public:
-  UnlitMaterial() = default;
+  UnlitMaterial() noexcept;
 
   ~UnlitMaterial();
 
-  static SFColor getDefaultEmissiveColor() { return SFColor{1, 1, 1}; }
+  static SFColor getDefaultEmissiveColor();
 
-  static SFNode getDefaultEmissiveTexture() { return nullptr; }
+  static SFNode getDefaultEmissiveTexture();
 
-  static SFNode getDefaultNormalTexture() { return nullptr; }
+  static SFNode getDefaultNormalTexture();
 
-  static SFFloat getDefaultTransparency() { return 0; }
+  static SFFloat getDefaultTransparency();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "material"; }
 
@@ -64,27 +53,16 @@ public:
    * Access: inputOutput.
    * @details how much glowing light is emitted from this object.
    */
-  void setEmissiveColor(const SFColor &value) {
+  void setEmissiveColor(const SFColor &value);
 
-    validateEmissiveColor(value);
-
-    _emissiveColor = value;
-  }
-
-  void setEmissiveColor(SFColor &&value) {
-
-    validateEmissiveColor(value);
-
-    _emissiveColor = std::move(value);
-  }
+  void setEmissiveColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setEmissiveColor() for range validation.
    */
-  void setEmissiveColorUnchecked(const SFColor &value) {
-    _emissiveColor = value;
-  }
+
+  void setEmissiveColorUnchecked(const SFColor &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -95,12 +73,9 @@ public:
   const SFNode &getEmissiveTexture() const { return _emissiveTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableEmissiveTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableEmissiveTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -108,12 +83,9 @@ public:
    * texture provides Physically Based Rendering (PBR) modulation for each
    * pixel.
    */
-  void setEmissiveTexture(const SFNode &value) { _emissiveTexture = value; }
+  void setEmissiveTexture(const SFNode &value);
 
-  void setEmissiveTexture(SFNode &&value) {
-
-    _emissiveTexture = std::move(value);
-  }
+  void setEmissiveTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -123,21 +95,18 @@ public:
   const SFNode &getNormalTexture() const { return _normalTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableNormalTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableNormalTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details When applying normalScale for this material node, the contained
    * texture modulates the texture across the surface.
    */
-  void setNormalTexture(const SFNode &value) { _normalTexture = value; }
+  void setNormalTexture(const SFNode &value);
 
-  void setNormalTexture(SFNode &&value) { _normalTexture = std::move(value); }
+  void setNormalTexture(SFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -149,18 +118,14 @@ public:
    * Access: inputOutput.
    * @details how "clear" an object is: 1.
    */
-  void setTransparency(const SFFloat &value) {
-
-    validateTransparency(value);
-
-    _transparency = value;
-  }
+  void setTransparency(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTransparency() for range validation.
    */
-  void setTransparencyUnchecked(const SFFloat &value) { _transparency = value; }
+
+  void setTransparencyUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -203,39 +168,17 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateEmissiveColor(const SFColor &value) {
+  static void validateEmissiveColor(const SFColor &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("emissiveColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("emissiveColor.r above maximum of 1");
+  static void validateTransparency(const SFFloat &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("emissiveColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("emissiveColor.g above maximum of 1");
+  SFColor _emissiveColor;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("emissiveColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("emissiveColor.b above maximum of 1");
-  }
+  SFNode _emissiveTexture;
 
-  static void validateTransparency(const SFFloat &value) {
+  SFNode _normalTexture;
 
-    if (value < 0.0f)
-      throw std::out_of_range("transparency below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("transparency above maximum of 1");
-  }
-
-  SFColor _emissiveColor{SFColor{1, 1, 1}};
-
-  SFNode _emissiveTexture{nullptr};
-
-  SFNode _normalTexture{nullptr};
-
-  SFFloat _transparency{0};
+  SFFloat _transparency;
 };
 
 } // namespace x3d::nodes

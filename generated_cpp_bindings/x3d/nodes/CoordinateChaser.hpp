@@ -1,27 +1,15 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DFollowerNode.hpp"
-
 #include "x3d/nodes/X3DChaserNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
-using x3d::core::SFVec3f;
 using x3d::core::X3DVersion;
 
 /**
@@ -33,19 +21,15 @@ using x3d::core::X3DVersion;
  */
 class CoordinateChaser : public virtual X3DChaserNode {
 public:
-  CoordinateChaser() = default;
+  CoordinateChaser();
 
-  ~CoordinateChaser() = default;
+  ~CoordinateChaser();
 
-  static MFVec3f getDefaultInitialDestination() {
-    return std::vector<SFVec3f>{SFVec3f{0, 0, 0}};
-  }
+  static MFVec3f getDefaultInitialDestination();
 
-  static MFVec3f getDefaultInitialValue() {
-    return std::vector<SFVec3f>{SFVec3f{0, 0, 0}};
-  }
+  static MFVec3f getDefaultInitialValue();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -58,24 +42,26 @@ public:
    * @details Initial destination value for this node.
    */
   const MFVec3f &getInitialDestination() const { return _initialDestination; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setInitialDestinationUnchecked(const MFVec3f &value) {
-    _initialDestination = value;
-  }
+
+  void setInitialDestinationUnchecked(const MFVec3f &value);
 
   /**
    * MFVec3f; access: initializeOnly. Borrows the stored value.
    * @details Initial starting value for this node.
    */
   const MFVec3f &getInitialValue() const { return _initialValue; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setInitialValueUnchecked(const MFVec3f &value) { _initialValue = value; }
+
+  void setInitialValueUnchecked(const MFVec3f &value);
 
   /**
    * MFVec3f; access: inputOnly.
@@ -83,18 +69,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_destinationHandler(); a no-op if none is set.
    */
-  void onSet_destination(const MFVec3f &value) {
-    if (_onSet_destinationHandler)
-      _onSet_destinationHandler(value);
-  }
+  void onSet_destination(const MFVec3f &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_destinationHandler(std::function<void(const MFVec3f &)> handler) {
-    _onSet_destinationHandler = std::move(handler);
-  }
+  setOnSet_destinationHandler(std::function<void(const MFVec3f &)> handler);
 
   /**
    * MFVec3f; access: inputOnly.
@@ -102,17 +83,12 @@ public:
    *          Dispatches to the handler registered via setOnSet_valueHandler();
    *          a no-op if none is set.
    */
-  void onSet_value(const MFVec3f &value) {
-    if (_onSet_valueHandler)
-      _onSet_valueHandler(value);
-  }
+  void onSet_value(const MFVec3f &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_valueHandler(std::function<void(const MFVec3f &)> handler) {
-    _onSet_valueHandler = std::move(handler);
-  }
+  void setOnSet_valueHandler(std::function<void(const MFVec3f &)> handler);
 
   /**
    * MFVec3f; access: outputOnly. Borrows the stored value.
@@ -126,7 +102,7 @@ public:
    * @details Computed output value that approaches within tolerance of
    * destination value, as determined by elapsed time, order and tau.
    */
-  void emitValue_changed(const MFVec3f &value) { _value_changed = value; }
+  void emitValue_changed(const MFVec3f &value);
 
   std::string nodeTypeName() const override;
 
@@ -150,21 +126,21 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFVec3f _initialDestination{std::vector<SFVec3f>{SFVec3f{0, 0, 0}}};
+  MFVec3f _initialDestination;
 
-  MFVec3f _initialValue{std::vector<SFVec3f>{SFVec3f{0, 0, 0}}};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const MFVec3f &)> _onSet_destinationHandler{};
+  MFVec3f _initialValue;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFVec3f &)> _onSet_valueHandler{};
+  std::function<void(const MFVec3f &)> _onSet_destinationHandler;
 
-  MFVec3f _value_changed{};
+  /**
+   * Empty callbacks leave input events unhandled.
+   */
+  std::function<void(const MFVec3f &)> _onSet_valueHandler;
+
+  MFVec3f _value_changed;
 };
 
 } // namespace x3d::nodes

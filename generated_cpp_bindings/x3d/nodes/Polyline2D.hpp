@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class Polyline2D : public virtual X3DGeometryNode {
 public:
-  Polyline2D() = default;
+  Polyline2D() noexcept;
 
-  ~Polyline2D() = default;
+  ~Polyline2D();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -44,11 +36,13 @@ public:
    * @details Coordinates of vertices connected into contiguous Polyline2D.
    */
   const MFVec2f &getLineSegments() const { return _lineSegments; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setLineSegmentsUnchecked(const MFVec2f &value) { _lineSegments = value; }
+
+  void setLineSegmentsUnchecked(const MFVec2f &value);
 
   std::string nodeTypeName() const override;
 
@@ -70,7 +64,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _lineSegments{};
+  MFVec2f _lineSegments;
 };
 
 } // namespace x3d::nodes

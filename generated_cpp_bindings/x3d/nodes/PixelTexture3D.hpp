@@ -1,22 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
-#include "x3d/nodes/X3DSingleTextureNode.hpp"
-
 #include "x3d/nodes/X3DTexture3DNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,15 +19,13 @@ using x3d::core::X3DVersion;
  */
 class PixelTexture3D : public virtual X3DTexture3DNode {
 public:
-  PixelTexture3D() = default;
+  PixelTexture3D();
 
-  ~PixelTexture3D() = default;
+  ~PixelTexture3D();
 
-  static MFInt32 getDefaultImage() { return std::vector<int>{0, 0, 0, 0}; }
+  static MFInt32 getDefaultImage();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DTexture3DNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -63,9 +47,9 @@ public:
    * to the image [0,4], width, height and depth of the texture, followed by
    * (width x height x depth) pixel values.
    */
-  void setImage(const MFInt32 &value) { _image = value; }
+  void setImage(const MFInt32 &value);
 
-  void setImage(MFInt32 &&value) { _image = std::move(value); }
+  void setImage(MFInt32 &&value);
 
   std::string nodeTypeName() const override;
 
@@ -87,7 +71,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFInt32 _image{std::vector<int>{0, 0, 0, 0}};
+  MFInt32 _image;
 };
 
 } // namespace x3d::nodes

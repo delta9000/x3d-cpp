@@ -1,12 +1,120 @@
 #include "x3d/nodes/ToneMappedVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ToneMappedVolumeStyle::ToneMappedVolumeStyle() noexcept
+    : _coolColor{getDefaultCoolColor()},
+      _surfaceNormals{getDefaultSurfaceNormals()},
+      _warmColor{getDefaultWarmColor()} {}
+
 ToneMappedVolumeStyle::~ToneMappedVolumeStyle() {
   releaseNodeRefs(_surfaceNormals);
+}
+
+std::string ToneMappedVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFColorRGBA ToneMappedVolumeStyle::getDefaultCoolColor() {
+  return SFColorRGBA{0, 0, 1, 0};
+}
+
+void ToneMappedVolumeStyle::validateCoolColor(const SFColorRGBA &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("coolColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("coolColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("coolColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("coolColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("coolColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("coolColor.b above maximum of 1");
+
+  if (value.a < 0.0f)
+    throw std::out_of_range("coolColor.a below minimum of 0");
+  if (value.a > 1.0f)
+    throw std::out_of_range("coolColor.a above maximum of 1");
+}
+
+void ToneMappedVolumeStyle::setCoolColor(const SFColorRGBA &value) {
+  validateCoolColor(value);
+  setCoolColorUnchecked(value);
+}
+
+void ToneMappedVolumeStyle::setCoolColorUnchecked(const SFColorRGBA &value) {
+  _coolColor = value;
+}
+
+void ToneMappedVolumeStyle::setCoolColor(SFColorRGBA &&value) {
+  validateCoolColor(value);
+  _coolColor = std::move(value);
+}
+
+SFNode ToneMappedVolumeStyle::getDefaultSurfaceNormals() { return nullptr; }
+
+const std::vector<std::string> &
+ToneMappedVolumeStyle::acceptableSurfaceNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void ToneMappedVolumeStyle::setSurfaceNormals(const SFNode &value) {
+  _surfaceNormals = value;
+}
+
+void ToneMappedVolumeStyle::setSurfaceNormals(SFNode &&value) {
+  _surfaceNormals = std::move(value);
+}
+
+SFColorRGBA ToneMappedVolumeStyle::getDefaultWarmColor() {
+  return SFColorRGBA{1, 1, 0, 0};
+}
+
+void ToneMappedVolumeStyle::validateWarmColor(const SFColorRGBA &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("warmColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("warmColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("warmColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("warmColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("warmColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("warmColor.b above maximum of 1");
+
+  if (value.a < 0.0f)
+    throw std::out_of_range("warmColor.a below minimum of 0");
+  if (value.a > 1.0f)
+    throw std::out_of_range("warmColor.a above maximum of 1");
+}
+
+void ToneMappedVolumeStyle::setWarmColor(const SFColorRGBA &value) {
+  validateWarmColor(value);
+  setWarmColorUnchecked(value);
+}
+
+void ToneMappedVolumeStyle::setWarmColorUnchecked(const SFColorRGBA &value) {
+  _warmColor = value;
+}
+
+void ToneMappedVolumeStyle::setWarmColor(SFColorRGBA &&value) {
+  validateWarmColor(value);
+  _warmColor = std::move(value);
 }
 
 std::string ToneMappedVolumeStyle::nodeTypeName() const {

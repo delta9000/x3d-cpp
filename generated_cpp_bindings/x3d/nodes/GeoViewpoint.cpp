@@ -1,11 +1,65 @@
 #include "x3d/nodes/GeoViewpoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoViewpoint::GeoViewpoint()
+    : _centerOfRotation{getDefaultCenterOfRotation()},
+      _fieldOfView{getDefaultFieldOfView()}, _geoOrigin{getDefaultGeoOrigin()},
+      _geoSystem{getDefaultGeoSystem()}, _position{getDefaultPosition()},
+      _speedFactor{getDefaultSpeedFactor()} {}
+
 GeoViewpoint::~GeoViewpoint() { releaseNodeRefs(_geoOrigin); }
+
+std::string GeoViewpoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3d GeoViewpoint::getDefaultCenterOfRotation() { return SFVec3d{0, 0, 0}; }
+
+SFFloat GeoViewpoint::getDefaultFieldOfView() { return 0.7854f; }
+
+void GeoViewpoint::validateFieldOfView(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
+  if (value >= 3.1416f)
+    throw std::out_of_range(
+        "fieldOfView not below exclusive maximum of 3.1416");
+}
+
+void GeoViewpoint::setFieldOfView(const SFFloat &value) {
+  validateFieldOfView(value);
+  setFieldOfViewUnchecked(value);
+}
+
+void GeoViewpoint::setFieldOfViewUnchecked(const SFFloat &value) {
+  _fieldOfView = value;
+}
+
+SFNode GeoViewpoint::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &GeoViewpoint::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoViewpoint::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoViewpoint::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoViewpoint::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+SFVec3d GeoViewpoint::getDefaultPosition() { return SFVec3d{0, 0, 100000}; }
+
+SFFloat GeoViewpoint::getDefaultSpeedFactor() { return 1.0f; }
 
 std::string GeoViewpoint::nodeTypeName() const { return "GeoViewpoint"; }
 

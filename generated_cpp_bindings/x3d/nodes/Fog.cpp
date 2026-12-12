@@ -1,9 +1,16 @@
 #include "x3d/nodes/Fog.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Fog::Fog() noexcept = default;
+
+Fog::~Fog() = default;
+
+std::string Fog::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string Fog::nodeTypeName() const { return "Fog"; }
 

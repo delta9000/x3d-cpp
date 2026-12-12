@@ -1,11 +1,59 @@
 #include "x3d/nodes/Contour2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Contour2D::Contour2D() noexcept : _children{} {}
+
 Contour2D::~Contour2D() { releaseNodeRefs(_children); }
+
+std::string Contour2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &Contour2D::acceptableAddChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"NurbsCurve2D",
+                                                 "ContourPolyline2D"};
+  return types;
+}
+
+void Contour2D::onAddChildren(const MFNode &value) {
+  if (_onAddChildrenHandler)
+    _onAddChildrenHandler(value);
+}
+
+void Contour2D::setOnAddChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddChildrenHandler = std::move(handler);
+}
+
+const std::vector<std::string> &Contour2D::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"NurbsCurve2D",
+                                                 "ContourPolyline2D"};
+  return types;
+}
+
+void Contour2D::setChildren(const MFNode &value) { _children = value; }
+
+void Contour2D::setChildren(MFNode &&value) { _children = std::move(value); }
+
+const std::vector<std::string> &Contour2D::acceptableRemoveChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"NurbsCurve2D",
+                                                 "ContourPolyline2D"};
+  return types;
+}
+
+void Contour2D::onRemoveChildren(const MFNode &value) {
+  if (_onRemoveChildrenHandler)
+    _onRemoveChildrenHandler(value);
+}
+
+void Contour2D::setOnRemoveChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveChildrenHandler = std::move(handler);
+}
 
 std::string Contour2D::nodeTypeName() const { return "Contour2D"; }
 

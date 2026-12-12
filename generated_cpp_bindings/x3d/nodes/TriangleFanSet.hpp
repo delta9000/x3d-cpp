@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DComposedGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,11 +22,11 @@ using x3d::core::X3DVersion;
  */
 class TriangleFanSet : public virtual X3DComposedGeometryNode {
 public:
-  TriangleFanSet() = default;
+  TriangleFanSet() noexcept;
 
-  ~TriangleFanSet() = default;
+  ~TriangleFanSet();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -53,25 +44,16 @@ public:
    * Access: inputOutput.
    * @details fanCount array provides number of vertices in each fan.
    */
-  void setFanCount(const MFInt32 &value) {
+  void setFanCount(const MFInt32 &value);
 
-    validateFanCount(value);
-
-    _fanCount = value;
-  }
-
-  void setFanCount(MFInt32 &&value) {
-
-    validateFanCount(value);
-
-    _fanCount = std::move(value);
-  }
+  void setFanCount(MFInt32 &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFanCount() for range validation.
    */
-  void setFanCountUnchecked(const MFInt32 &value) { _fanCount = value; }
+
+  void setFanCountUnchecked(const MFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -105,16 +87,9 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFanCount(const MFInt32 &value) {
+  static void validateFanCount(const MFInt32 &value);
 
-    for (const auto &v : value) {
-
-      if (v < 3)
-        throw std::out_of_range("fanCount below minimum of 3");
-    }
-  }
-
-  MFInt32 _fanCount{};
+  MFInt32 _fanCount;
 };
 
 } // namespace x3d::nodes

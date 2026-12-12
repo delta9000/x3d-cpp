@@ -1,9 +1,29 @@
 #include "x3d/nodes/LinePickSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+LinePickSensor::LinePickSensor()
+    : _pickedNormal{}, _pickedPoint{}, _pickedTextureCoordinate{} {}
+
+LinePickSensor::~LinePickSensor() = default;
+
+std::string LinePickSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void LinePickSensor::emitPickedNormal(const MFVec3f &value) {
+  _pickedNormal = value;
+}
+
+void LinePickSensor::emitPickedPoint(const MFVec3f &value) {
+  _pickedPoint = value;
+}
+
+void LinePickSensor::emitPickedTextureCoordinate(const MFVec3f &value) {
+  _pickedTextureCoordinate = value;
+}
 
 std::string LinePickSensor::nodeTypeName() const { return "LinePickSensor"; }
 

@@ -542,6 +542,17 @@ core::SFNode cloneWaveShaper(const X3DNode&, Remap&);
 core::SFNode cloneWindPhysicsModel(const X3DNode&, Remap&);
 core::SFNode cloneWorldInfo(const X3DNode&, Remap&);
 
+core::SFNode Remap::operator()(const core::SFNode& node) {
+    return node ? clone(node) : nullptr;
+}
+
+core::MFNode Remap::operator()(const core::MFNode& nodes) {
+    core::MFNode copies;
+    copies.reserve(nodes.size());
+    for (const auto& node : nodes) copies.push_back((*this)(node));
+    return copies;
+}
+
 core::SFNode tryClone(const X3DNode& source, Remap& remap) {
     using Clone = core::SFNode (*)(const X3DNode&, Remap&);
     static const std::unordered_map<std::string, Clone> clones = {

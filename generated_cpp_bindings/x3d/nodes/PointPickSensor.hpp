@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DPickSensorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class PointPickSensor : public virtual X3DPickSensorNode {
 public:
-  PointPickSensor() = default;
+  PointPickSensor();
 
-  ~PointPickSensor() = default;
+  ~PointPickSensor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -57,7 +45,7 @@ public:
    * pickingGeometry computed by the picking intersection computations, given in
    * the local coordinate system.
    */
-  void emitPickedPoint(const MFVec3f &value) { _pickedPoint = value; }
+  void emitPickedPoint(const MFVec3f &value);
 
   std::string nodeTypeName() const override;
 
@@ -79,7 +67,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3f _pickedPoint{};
+  MFVec3f _pickedPoint;
 };
 
 } // namespace x3d::nodes

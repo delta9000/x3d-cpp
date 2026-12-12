@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DParticleEmitterNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,17 +23,17 @@ using x3d::core::X3DVersion;
  */
 class ConeEmitter : public virtual X3DParticleEmitterNode {
 public:
-  ConeEmitter() = default;
+  ConeEmitter() noexcept;
 
-  ~ConeEmitter() = default;
+  ~ConeEmitter();
 
-  static SFFloat getDefaultAngle() { return 0.7854f; }
+  static SFFloat getDefaultAngle();
 
-  static SFVec3f getDefaultDirection() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultDirection();
 
-  static SFVec3f getDefaultPosition() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultPosition();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "emitter"; }
 
@@ -59,18 +53,14 @@ public:
    * @details Cone boundary for random distribution of particles about initial
    * direction.
    */
-  void setAngle(const SFFloat &value) {
-
-    validateAngle(value);
-
-    _angle = value;
-  }
+  void setAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAngle() for range validation.
    */
-  void setAngleUnchecked(const SFFloat &value) { _angle = value; }
+
+  void setAngleUnchecked(const SFFloat &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -82,25 +72,16 @@ public:
    * Access: inputOutput.
    * @details Initial direction from which particles emanate.
    */
-  void setDirection(const SFVec3f &value) {
+  void setDirection(const SFVec3f &value);
 
-    validateDirection(value);
-
-    _direction = value;
-  }
-
-  void setDirection(SFVec3f &&value) {
-
-    validateDirection(value);
-
-    _direction = std::move(value);
-  }
+  void setDirection(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDirection() for range validation.
    */
-  void setDirectionUnchecked(const SFVec3f &value) { _direction = value; }
+
+  void setDirectionUnchecked(const SFVec3f &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -157,37 +138,15 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAngle(const SFFloat &value) {
+  static void validateAngle(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("angle below minimum of 0");
-    if (value > 3.1416f)
-      throw std::out_of_range("angle above maximum of 3.1416");
-  }
+  static void validateDirection(const SFVec3f &value);
 
-  static void validateDirection(const SFVec3f &value) {
+  SFFloat _angle;
 
-    if (value.x < -1.0f)
-      throw std::out_of_range("direction.x below minimum of -1");
-    if (value.x > 1.0f)
-      throw std::out_of_range("direction.x above maximum of 1");
+  SFVec3f _direction;
 
-    if (value.y < -1.0f)
-      throw std::out_of_range("direction.y below minimum of -1");
-    if (value.y > 1.0f)
-      throw std::out_of_range("direction.y above maximum of 1");
-
-    if (value.z < -1.0f)
-      throw std::out_of_range("direction.z below minimum of -1");
-    if (value.z > 1.0f)
-      throw std::out_of_range("direction.z above maximum of 1");
-  }
-
-  SFFloat _angle{0.7854f};
-
-  SFVec3f _direction{SFVec3f{0, 1, 0}};
-
-  SFVec3f _position{SFVec3f{0, 0, 0}};
+  SFVec3f _position;
 };
 
 } // namespace x3d::nodes

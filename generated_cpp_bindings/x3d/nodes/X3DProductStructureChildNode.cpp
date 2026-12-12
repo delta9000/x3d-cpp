@@ -1,7 +1,23 @@
 #include "x3d/nodes/X3DProductStructureChildNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DProductStructureChildNode::X3DProductStructureChildNode() noexcept
+    : _name{} {}
+
+X3DProductStructureChildNode::~X3DProductStructureChildNode() = default;
+
+void X3DProductStructureChildNode::setName(const SFString &value) {
+  _name = value;
+}
+
+void X3DProductStructureChildNode::setName(SFString &&value) {
+  _name = std::move(value);
+}
 
 std::string X3DProductStructureChildNode::nodeTypeName() const {
   return "X3DProductStructureChildNode";

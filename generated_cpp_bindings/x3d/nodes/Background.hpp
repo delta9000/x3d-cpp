@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBindableNode.hpp"
-
 #include "x3d/nodes/X3DBackgroundNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,11 +20,11 @@ using x3d::core::X3DVersion;
  */
 class Background : public virtual X3DBackgroundNode {
 public:
-  Background() = default;
+  Background();
 
-  ~Background() = default;
+  ~Background();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -56,9 +44,9 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  void setBackUrl(const MFString &value) { _backUrl = value; }
+  void setBackUrl(const MFString &value);
 
-  void setBackUrl(MFString &&value) { _backUrl = std::move(value); }
+  void setBackUrl(MFString &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -72,9 +60,9 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  void setBottomUrl(const MFString &value) { _bottomUrl = value; }
+  void setBottomUrl(const MFString &value);
 
-  void setBottomUrl(MFString &&value) { _bottomUrl = std::move(value); }
+  void setBottomUrl(MFString &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -88,9 +76,9 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  void setFrontUrl(const MFString &value) { _frontUrl = value; }
+  void setFrontUrl(const MFString &value);
 
-  void setFrontUrl(MFString &&value) { _frontUrl = std::move(value); }
+  void setFrontUrl(MFString &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -104,9 +92,9 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  void setLeftUrl(const MFString &value) { _leftUrl = value; }
+  void setLeftUrl(const MFString &value);
 
-  void setLeftUrl(MFString &&value) { _leftUrl = std::move(value); }
+  void setLeftUrl(MFString &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -120,9 +108,9 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  void setRightUrl(const MFString &value) { _rightUrl = value; }
+  void setRightUrl(const MFString &value);
 
-  void setRightUrl(MFString &&value) { _rightUrl = std::move(value); }
+  void setRightUrl(MFString &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -136,9 +124,9 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  void setTopUrl(const MFString &value) { _topUrl = value; }
+  void setTopUrl(const MFString &value);
 
-  void setTopUrl(MFString &&value) { _topUrl = std::move(value); }
+  void setTopUrl(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -162,17 +150,17 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFString _backUrl{};
+  MFString _backUrl;
 
-  MFString _bottomUrl{};
+  MFString _bottomUrl;
 
-  MFString _frontUrl{};
+  MFString _frontUrl;
 
-  MFString _leftUrl{};
+  MFString _leftUrl;
 
-  MFString _rightUrl{};
+  MFString _rightUrl;
 
-  MFString _topUrl{};
+  MFString _topUrl;
 };
 
 } // namespace x3d::nodes

@@ -1,11 +1,82 @@
 #include "x3d/nodes/VolumeEmitter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+VolumeEmitter::VolumeEmitter()
+    : _coord{getDefaultCoord()}, _coordIndex{getDefaultCoordIndex()},
+      _direction{getDefaultDirection()}, _internal{getDefaultInternal()} {}
+
 VolumeEmitter::~VolumeEmitter() { releaseNodeRefs(_coord); }
+
+std::string VolumeEmitter::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode VolumeEmitter::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &VolumeEmitter::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void VolumeEmitter::setCoord(const SFNode &value) { _coord = value; }
+
+void VolumeEmitter::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+MFInt32 VolumeEmitter::getDefaultCoordIndex() { return std::vector<int>{-1}; }
+
+void VolumeEmitter::setCoordIndexUnchecked(const MFInt32 &value) {
+  _coordIndex = value;
+}
+
+SFVec3f VolumeEmitter::getDefaultDirection() { return SFVec3f{0, 1, 0}; }
+
+void VolumeEmitter::validateDirection(const SFVec3f &value) {
+  if (value.x < -1.0f)
+    throw std::out_of_range("direction.x below minimum of -1");
+  if (value.x > 1.0f)
+    throw std::out_of_range("direction.x above maximum of 1");
+
+  if (value.y < -1.0f)
+    throw std::out_of_range("direction.y below minimum of -1");
+  if (value.y > 1.0f)
+    throw std::out_of_range("direction.y above maximum of 1");
+
+  if (value.z < -1.0f)
+    throw std::out_of_range("direction.z below minimum of -1");
+  if (value.z > 1.0f)
+    throw std::out_of_range("direction.z above maximum of 1");
+}
+
+void VolumeEmitter::setDirection(const SFVec3f &value) {
+  validateDirection(value);
+  setDirectionUnchecked(value);
+}
+
+void VolumeEmitter::setDirectionUnchecked(const SFVec3f &value) {
+  _direction = value;
+}
+
+void VolumeEmitter::setDirection(SFVec3f &&value) {
+  validateDirection(value);
+  _direction = std::move(value);
+}
+
+SFBool VolumeEmitter::getDefaultInternal() { return true; }
+
+void VolumeEmitter::onSet_coordIndex(const MFInt32 &value) {
+  if (_onSet_coordIndexHandler)
+    _onSet_coordIndexHandler(value);
+}
+
+void VolumeEmitter::setOnSet_coordIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_coordIndexHandler = std::move(handler);
+}
 
 std::string VolumeEmitter::nodeTypeName() const { return "VolumeEmitter"; }
 

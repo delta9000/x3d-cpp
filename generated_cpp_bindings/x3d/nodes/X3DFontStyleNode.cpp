@@ -1,11 +1,52 @@
 #include "x3d/nodes/X3DFontStyleNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DFontStyleNode::X3DFontStyleNode() noexcept
+    : _class_{}, _id{}, _IS{getDefaultIS()}, _metadata{getDefaultMetadata()} {}
 
 X3DFontStyleNode::~X3DFontStyleNode() {
   releaseNodeRefs(_IS);
   releaseNodeRefs(_metadata);
+}
+
+void X3DFontStyleNode::setClass_(const SFString &value) { _class_ = value; }
+
+void X3DFontStyleNode::setClass_(SFString &&value) {
+  _class_ = std::move(value);
+}
+
+void X3DFontStyleNode::setId(const SFString &value) { _id = value; }
+
+void X3DFontStyleNode::setId(SFString &&value) { _id = std::move(value); }
+
+SFNode X3DFontStyleNode::getDefaultIS() { return nullptr; }
+
+const std::vector<std::string> &X3DFontStyleNode::acceptableISNodeTypes() {
+  static const std::vector<std::string> types = {"IS"};
+  return types;
+}
+
+void X3DFontStyleNode::setIS(const SFNode &value) { _IS = value; }
+
+void X3DFontStyleNode::setIS(SFNode &&value) { _IS = std::move(value); }
+
+SFNode X3DFontStyleNode::getDefaultMetadata() { return nullptr; }
+
+const std::vector<std::string> &
+X3DFontStyleNode::acceptableMetadataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMetadataObject"};
+  return types;
+}
+
+void X3DFontStyleNode::setMetadata(const SFNode &value) { _metadata = value; }
+
+void X3DFontStyleNode::setMetadata(SFNode &&value) {
+  _metadata = std::move(value);
 }
 
 std::string X3DFontStyleNode::nodeTypeName() const {

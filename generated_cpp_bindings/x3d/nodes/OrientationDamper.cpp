@@ -1,9 +1,48 @@
 #include "x3d/nodes/OrientationDamper.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+OrientationDamper::OrientationDamper() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()},
+      _value_changed{SFRotation{0, 0, 1, 0}} {}
+
+OrientationDamper::~OrientationDamper() = default;
+
+std::string OrientationDamper::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFRotation OrientationDamper::getDefaultInitialDestination() {
+  return SFRotation{0, 1, 0, 0};
+}
+
+SFRotation OrientationDamper::getDefaultInitialValue() {
+  return SFRotation{0, 1, 0, 0};
+}
+
+void OrientationDamper::onSet_destination(const SFRotation &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void OrientationDamper::setOnSet_destinationHandler(
+    std::function<void(const SFRotation &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void OrientationDamper::onSet_value(const SFRotation &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void OrientationDamper::setOnSet_valueHandler(
+    std::function<void(const SFRotation &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string OrientationDamper::nodeTypeName() const {
   return "OrientationDamper";

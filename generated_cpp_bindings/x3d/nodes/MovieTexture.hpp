@@ -1,32 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
-#include "x3d/nodes/X3DSingleTextureNode.hpp"
-
 #include "x3d/nodes/X3DTexture2DNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -50,21 +29,19 @@ class MovieTexture : public virtual X3DSoundSourceNode,
                      public virtual X3DTexture2DNode,
                      public virtual X3DUrlObject {
 public:
-  MovieTexture() = default;
+  MovieTexture() noexcept;
 
   ~MovieTexture();
 
-  static SFBool getDefaultLoop() { return false; }
+  static SFBool getDefaultLoop();
 
-  static SFFloat getDefaultPitch() { return 1.0f; }
+  static SFFloat getDefaultPitch();
 
-  static SFFloat getDefaultSpeed() { return 1.0f; }
+  static SFFloat getDefaultSpeed();
 
-  static SFNode getDefaultTextureProperties() { return nullptr; }
+  static SFNode getDefaultTextureProperties();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3dUrlObjectTexture";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -144,18 +121,14 @@ public:
    * Access: inputOutput.
    * @details Multiplier for the rate at which sampled sound is played.
    */
-  void setPitch(const SFFloat &value) {
-
-    validatePitch(value);
-
-    _pitch = value;
-  }
+  void setPitch(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPitch() for range validation.
    */
-  void setPitchUnchecked(const SFFloat &value) { _pitch = value; }
+
+  void setPitchUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -177,20 +150,16 @@ public:
   const SFNode &getTextureProperties() const { return _textureProperties; }
 
   /**
-   * @details Permitted X3D node types: TextureProperties
+   * @details Permitted X3D node types: "TextureProperties"
    */
-  static const std::vector<std::string> &
-  acceptableTexturePropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"TextureProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexturePropertiesNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTexturePropertiesUnchecked(const SFNode &value) {
-    _textureProperties = value;
-  }
+
+  void setTexturePropertiesUnchecked(const SFNode &value);
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -236,29 +205,25 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validatePitch(const SFFloat &value) {
+  static void validatePitch(const SFFloat &value);
 
-    if (value <= 0.0f)
-      throw std::out_of_range("pitch not above exclusive minimum of 0");
-  }
+  SFInt32 _colorDepth;
 
-  SFInt32 _colorDepth{};
+  SFTime _duration_changed;
 
-  SFTime _duration_changed{-1.0};
+  SFBool _hasSound;
 
-  SFBool _hasSound{};
+  SFInt32 _height;
 
-  SFInt32 _height{};
+  SFBool _loop;
 
-  SFBool _loop{false};
+  SFFloat _pitch;
 
-  SFFloat _pitch{1.0f};
+  SFFloat _speed;
 
-  SFFloat _speed{1.0f};
+  SFNode _textureProperties;
 
-  SFNode _textureProperties{nullptr};
-
-  SFInt32 _width{};
+  SFInt32 _width;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,29 @@
 #include "x3d/nodes/IndexedQuadSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IndexedQuadSet::IndexedQuadSet() noexcept : _index{} {}
+
+IndexedQuadSet::~IndexedQuadSet() = default;
+
+std::string IndexedQuadSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void IndexedQuadSet::setIndexUnchecked(const MFInt32 &value) { _index = value; }
+
+void IndexedQuadSet::onSet_index(const MFInt32 &value) {
+  if (_onSet_indexHandler)
+    _onSet_indexHandler(value);
+}
+
+void IndexedQuadSet::setOnSet_indexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_indexHandler = std::move(handler);
+}
 
 std::string IndexedQuadSet::nodeTypeName() const { return "IndexedQuadSet"; }
 

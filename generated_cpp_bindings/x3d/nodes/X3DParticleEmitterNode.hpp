@@ -1,14 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,19 +22,19 @@ using x3d::core::X3DVersion;
  */
 class X3DParticleEmitterNode : public virtual X3DNode {
 public:
-  X3DParticleEmitterNode() = default;
+  X3DParticleEmitterNode() noexcept;
 
-  virtual ~X3DParticleEmitterNode() = default;
+  virtual ~X3DParticleEmitterNode();
 
-  static SFFloat getDefaultMass() { return 0; }
+  static SFFloat getDefaultMass();
 
-  static SFBool getDefaultOn() { return true; }
+  static SFBool getDefaultOn();
 
-  static SFFloat getDefaultSpeed() { return 0; }
+  static SFFloat getDefaultSpeed();
 
-  static SFFloat getDefaultSurfaceArea() { return 0; }
+  static SFFloat getDefaultSurfaceArea();
 
-  static SFFloat getDefaultVariation() { return 0.25f; }
+  static SFFloat getDefaultVariation();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -58,18 +53,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setMass(const SFFloat &value) {
-
-    validateMass(value);
-
-    _mass = value;
-  }
+  void setMass(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMass() for range validation.
    */
-  void setMassUnchecked(const SFFloat &value) { _mass = value; }
+
+  void setMassUnchecked(const SFFloat &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -93,18 +84,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setSpeed(const SFFloat &value) {
-
-    validateSpeed(value);
-
-    _speed = value;
-  }
+  void setSpeed(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSpeed() for range validation.
    */
-  void setSpeedUnchecked(const SFFloat &value) { _speed = value; }
+
+  void setSpeedUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -116,18 +103,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setSurfaceArea(const SFFloat &value) {
-
-    validateSurfaceArea(value);
-
-    _surfaceArea = value;
-  }
+  void setSurfaceArea(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSurfaceArea() for range validation.
    */
-  void setSurfaceAreaUnchecked(const SFFloat &value) { _surfaceArea = value; }
+
+  void setSurfaceAreaUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -139,18 +122,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setVariation(const SFFloat &value) {
-
-    validateVariation(value);
-
-    _variation = value;
-  }
+  void setVariation(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setVariation() for range validation.
    */
-  void setVariationUnchecked(const SFFloat &value) { _variation = value; }
+
+  void setVariationUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -210,39 +189,23 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateMass(const SFFloat &value) {
+  static void validateMass(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("mass below minimum of 0");
-  }
+  static void validateSpeed(const SFFloat &value);
 
-  static void validateSpeed(const SFFloat &value) {
+  static void validateSurfaceArea(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("speed below minimum of 0");
-  }
+  static void validateVariation(const SFFloat &value);
 
-  static void validateSurfaceArea(const SFFloat &value) {
+  SFFloat _mass;
 
-    if (value < 0.0f)
-      throw std::out_of_range("surfaceArea below minimum of 0");
-  }
+  SFBool _on;
 
-  static void validateVariation(const SFFloat &value) {
+  SFFloat _speed;
 
-    if (value < 0.0f)
-      throw std::out_of_range("variation below minimum of 0");
-  }
+  SFFloat _surfaceArea;
 
-  SFFloat _mass{0};
-
-  SFBool _on{true};
-
-  SFFloat _speed{0};
-
-  SFFloat _surfaceArea{0};
-
-  SFFloat _variation{0.25f};
+  SFFloat _variation;
 };
 
 } // namespace x3d::nodes

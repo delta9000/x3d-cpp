@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,17 +22,15 @@ using x3d::core::X3DVersion;
  */
 class LOD : public virtual X3DGroupingNode {
 public:
-  LOD() = default;
+  LOD() noexcept;
 
-  ~LOD() = default;
+  ~LOD();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFBool getDefaultForceTransitions() { return false; }
+  static SFBool getDefaultForceTransitions();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesGroupLODShapeTransformSwitch";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -58,10 +44,12 @@ public:
    * coordinate system, used for LOD node distance calculations.
    */
   const SFVec3f &getCenter() const { return _center; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCenterUnchecked(const SFVec3f &value) { _center = value; }
 
   /**
@@ -70,10 +58,12 @@ public:
    * browser optimizations that might otherwise occur.
    */
   const SFBool &getForceTransitions() const { return _forceTransitions; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setForceTransitionsUnchecked(const SFBool &value) {
     _forceTransitions = value;
   }
@@ -97,11 +87,13 @@ public:
    * @details Specifies ideal distances at which to switch between levels.
    */
   const MFFloat &getRange() const { return _range; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setRangeUnchecked(const MFFloat &value) { _range = value; }
+
+  void setRangeUnchecked(const MFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -123,13 +115,13 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFVec3f _center;
 
-  SFBool _forceTransitions{false};
+  SFBool _forceTransitions;
 
-  SFInt32 _level_changed{};
+  SFInt32 _level_changed;
 
-  MFFloat _range{};
+  MFFloat _range;
 };
 
 } // namespace x3d::nodes

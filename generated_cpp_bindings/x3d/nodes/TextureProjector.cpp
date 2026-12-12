@@ -1,9 +1,36 @@
 #include "x3d/nodes/TextureProjector.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureProjector::TextureProjector() noexcept
+    : _fieldOfView{getDefaultFieldOfView()} {}
+
+TextureProjector::~TextureProjector() = default;
+
+std::string TextureProjector::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat TextureProjector::getDefaultFieldOfView() { return 0.7854f; }
+
+void TextureProjector::validateFieldOfView(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("fieldOfView below minimum of 0");
+  if (value > 3.1416f)
+    throw std::out_of_range("fieldOfView above maximum of 3.1416");
+}
+
+void TextureProjector::setFieldOfView(const SFFloat &value) {
+  validateFieldOfView(value);
+  setFieldOfViewUnchecked(value);
+}
+
+void TextureProjector::setFieldOfViewUnchecked(const SFFloat &value) {
+  _fieldOfView = value;
+}
 
 std::string TextureProjector::nodeTypeName() const {
   return "TextureProjector";

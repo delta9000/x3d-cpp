@@ -1,9 +1,26 @@
 #include "x3d/nodes/ScalarInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ScalarInterpolator::ScalarInterpolator() noexcept
+    : _keyValue{}, _value_changed{} {}
+
+ScalarInterpolator::~ScalarInterpolator() = default;
+
+std::string ScalarInterpolator::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void ScalarInterpolator::setKeyValue(const MFFloat &value) {
+  _keyValue = value;
+}
+
+void ScalarInterpolator::setKeyValue(MFFloat &&value) {
+  _keyValue = std::move(value);
+}
 
 std::string ScalarInterpolator::nodeTypeName() const {
   return "ScalarInterpolator";

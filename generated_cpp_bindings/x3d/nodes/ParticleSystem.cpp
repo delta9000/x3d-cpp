@@ -1,9 +1,23 @@
 #include "x3d/nodes/ParticleSystem.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ParticleSystem::ParticleSystem()
+    : _color{getDefaultColor()}, _colorKey{},
+      _createParticles{getDefaultCreateParticles()},
+      _emitter{getDefaultEmitter()}, _enabled{getDefaultEnabled()},
+      _geometry{getDefaultGeometry()}, _geometryType{getDefaultGeometryType()},
+      _isActive{}, _lifetimeVariation{getDefaultLifetimeVariation()},
+      _maxParticles{getDefaultMaxParticles()},
+      _particleLifetime{getDefaultParticleLifetime()},
+      _particleSize{getDefaultParticleSize()}, _physics{},
+      _texCoord{getDefaultTexCoord()}, _texCoordKey{} {}
 
 ParticleSystem::~ParticleSystem() {
   releaseNodeRefs(_color);
@@ -11,6 +25,156 @@ ParticleSystem::~ParticleSystem() {
   releaseNodeRefs(_geometry);
   releaseNodeRefs(_physics);
   releaseNodeRefs(_texCoord);
+}
+
+std::string ParticleSystem::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode ParticleSystem::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &ParticleSystem::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void ParticleSystem::setColorUnchecked(const SFNode &value) { _color = value; }
+
+void ParticleSystem::setColorKeyUnchecked(const MFFloat &value) {
+  _colorKey = value;
+}
+
+SFBool ParticleSystem::getDefaultCreateParticles() { return true; }
+
+SFNode ParticleSystem::getDefaultEmitter() { return nullptr; }
+
+const std::vector<std::string> &ParticleSystem::acceptableEmitterNodeTypes() {
+  static const std::vector<std::string> types = {"X3DParticleEmitterNode"};
+  return types;
+}
+
+void ParticleSystem::setEmitterUnchecked(const SFNode &value) {
+  _emitter = value;
+}
+
+SFBool ParticleSystem::getDefaultEnabled() { return true; }
+
+SFNode ParticleSystem::getDefaultGeometry() { return nullptr; }
+
+const std::vector<std::string> &ParticleSystem::acceptableGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGeometryNode"};
+  return types;
+}
+
+void ParticleSystem::setGeometry(const SFNode &value) { _geometry = value; }
+
+void ParticleSystem::setGeometry(SFNode &&value) {
+  _geometry = std::move(value);
+}
+
+SFString ParticleSystem::getDefaultGeometryType() { return "QUAD"; }
+
+void ParticleSystem::setGeometryTypeUnchecked(const SFString &value) {
+  _geometryType = value;
+}
+
+SFFloat ParticleSystem::getDefaultLifetimeVariation() { return 0.25f; }
+
+void ParticleSystem::validateLifetimeVariation(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("lifetimeVariation below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("lifetimeVariation above maximum of 1");
+}
+
+void ParticleSystem::setLifetimeVariation(const SFFloat &value) {
+  validateLifetimeVariation(value);
+  setLifetimeVariationUnchecked(value);
+}
+
+void ParticleSystem::setLifetimeVariationUnchecked(const SFFloat &value) {
+  _lifetimeVariation = value;
+}
+
+SFInt32 ParticleSystem::getDefaultMaxParticles() { return 200; }
+
+void ParticleSystem::validateMaxParticles(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("maxParticles below minimum of 0");
+}
+
+void ParticleSystem::setMaxParticles(const SFInt32 &value) {
+  validateMaxParticles(value);
+  setMaxParticlesUnchecked(value);
+}
+
+void ParticleSystem::setMaxParticlesUnchecked(const SFInt32 &value) {
+  _maxParticles = value;
+}
+
+SFFloat ParticleSystem::getDefaultParticleLifetime() { return 5; }
+
+void ParticleSystem::validateParticleLifetime(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("particleLifetime below minimum of 0");
+}
+
+void ParticleSystem::setParticleLifetime(const SFFloat &value) {
+  validateParticleLifetime(value);
+  setParticleLifetimeUnchecked(value);
+}
+
+void ParticleSystem::setParticleLifetimeUnchecked(const SFFloat &value) {
+  _particleLifetime = value;
+}
+
+SFVec2f ParticleSystem::getDefaultParticleSize() {
+  return SFVec2f{0.02f, 0.02f};
+}
+
+void ParticleSystem::validateParticleSize(const SFVec2f &value) {
+  if (value.x < 0.0f)
+    throw std::out_of_range("particleSize.x below minimum of 0");
+
+  if (value.y < 0.0f)
+    throw std::out_of_range("particleSize.y below minimum of 0");
+}
+
+void ParticleSystem::setParticleSize(const SFVec2f &value) {
+  validateParticleSize(value);
+  setParticleSizeUnchecked(value);
+}
+
+void ParticleSystem::setParticleSizeUnchecked(const SFVec2f &value) {
+  _particleSize = value;
+}
+
+void ParticleSystem::setParticleSize(SFVec2f &&value) {
+  validateParticleSize(value);
+  _particleSize = std::move(value);
+}
+
+const std::vector<std::string> &ParticleSystem::acceptablePhysicsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DParticlePhysicsModelNode"};
+  return types;
+}
+
+void ParticleSystem::setPhysicsUnchecked(const MFNode &value) {
+  _physics = value;
+}
+
+SFNode ParticleSystem::getDefaultTexCoord() { return nullptr; }
+
+const std::vector<std::string> &ParticleSystem::acceptableTexCoordNodeTypes() {
+  static const std::vector<std::string> types = {"TextureCoordinate",
+                                                 "TextureCoordinateGenerator"};
+  return types;
+}
+
+void ParticleSystem::setTexCoordUnchecked(const SFNode &value) {
+  _texCoord = value;
+}
+
+void ParticleSystem::setTexCoordKeyUnchecked(const MFFloat &value) {
+  _texCoordKey = value;
 }
 
 std::string ParticleSystem::nodeTypeName() const { return "ParticleSystem"; }

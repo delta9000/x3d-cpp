@@ -1,9 +1,40 @@
 #include "x3d/nodes/FogCoordinate.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+FogCoordinate::FogCoordinate() noexcept : _depth{} {}
+
+FogCoordinate::~FogCoordinate() = default;
+
+std::string FogCoordinate::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void FogCoordinate::validateDepth(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("depth below minimum of 0");
+    if (v > 1.0f)
+      throw std::out_of_range("depth above maximum of 1");
+  }
+}
+
+void FogCoordinate::setDepth(const MFFloat &value) {
+  validateDepth(value);
+  setDepthUnchecked(value);
+}
+
+void FogCoordinate::setDepthUnchecked(const MFFloat &value) { _depth = value; }
+
+void FogCoordinate::setDepth(MFFloat &&value) {
+  validateDepth(value);
+  _depth = std::move(value);
+}
 
 std::string FogCoordinate::nodeTypeName() const { return "FogCoordinate"; }
 

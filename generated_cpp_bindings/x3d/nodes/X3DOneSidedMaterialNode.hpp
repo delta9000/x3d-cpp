@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
 #include "x3d/nodes/X3DMaterialNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,11 +23,11 @@ using x3d::core::X3DVersion;
  */
 class X3DOneSidedMaterialNode : public virtual X3DMaterialNode {
 public:
-  X3DOneSidedMaterialNode() = default;
+  X3DOneSidedMaterialNode() noexcept;
 
-  virtual ~X3DOneSidedMaterialNode() = default;
+  virtual ~X3DOneSidedMaterialNode();
 
-  static SFFloat getDefaultNormalScale() { return 1; }
+  static SFFloat getDefaultNormalScale();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -57,15 +48,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setEmissiveTextureMapping(const SFString &value) {
+  void setEmissiveTextureMapping(const SFString &value);
 
-    _emissiveTextureMapping = value;
-  }
-
-  void setEmissiveTextureMapping(SFString &&value) {
-
-    _emissiveTextureMapping = std::move(value);
-  }
+  void setEmissiveTextureMapping(SFString &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -77,18 +62,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setNormalScale(const SFFloat &value) {
-
-    validateNormalScale(value);
-
-    _normalScale = value;
-  }
+  void setNormalScale(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setNormalScale() for range validation.
    */
-  void setNormalScaleUnchecked(const SFFloat &value) { _normalScale = value; }
+
+  void setNormalScaleUnchecked(const SFFloat &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -102,15 +83,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setNormalTextureMapping(const SFString &value) {
+  void setNormalTextureMapping(const SFString &value);
 
-    _normalTextureMapping = value;
-  }
-
-  void setNormalTextureMapping(SFString &&value) {
-
-    _normalTextureMapping = std::move(value);
-  }
+  void setNormalTextureMapping(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -144,17 +119,13 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateNormalScale(const SFFloat &value) {
+  static void validateNormalScale(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("normalScale below minimum of 0");
-  }
+  SFString _emissiveTextureMapping;
 
-  SFString _emissiveTextureMapping{};
+  SFFloat _normalScale;
 
-  SFFloat _normalScale{1};
-
-  SFString _normalTextureMapping{};
+  SFString _normalTextureMapping;
 };
 
 } // namespace x3d::nodes

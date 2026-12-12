@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,23 +24,21 @@ using x3d::core::X3DVersion;
  */
 class Analyser : public virtual X3DSoundProcessingNode {
 public:
-  Analyser() = default;
+  Analyser() noexcept;
 
   ~Analyser();
 
-  static SFInt32 getDefaultFftSize() { return 2048; }
+  static SFInt32 getDefaultFftSize();
 
-  static SFInt32 getDefaultFrequencyBinCount() { return 1024; }
+  static SFInt32 getDefaultFrequencyBinCount();
 
-  static SFFloat getDefaultMaxDecibels() { return -30; }
+  static SFFloat getDefaultMaxDecibels();
 
-  static SFFloat getDefaultMinDecibels() { return -100; }
+  static SFFloat getDefaultMinDecibels();
 
-  static SFFloat getDefaultSmoothingTimeConstant() { return 0.8f; }
+  static SFFloat getDefaultSmoothingTimeConstant();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -69,45 +54,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -121,18 +84,14 @@ public:
    * @details fftSize represents size of Fast Fourier Transform (FFT) used to
    * determine frequency domain.
    */
-  void setFftSize(const SFInt32 &value) {
-
-    validateFftSize(value);
-
-    _fftSize = value;
-  }
+  void setFftSize(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFftSize() for range validation.
    */
-  void setFftSizeUnchecked(const SFInt32 &value) { _fftSize = value; }
+
+  void setFftSizeUnchecked(const SFInt32 &value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -146,20 +105,14 @@ public:
    * @details frequencyBinCount is half of fftSize and generally equates to
    * number of data values available for the visualization.
    */
-  void setFrequencyBinCount(const SFInt32 &value) {
-
-    validateFrequencyBinCount(value);
-
-    _frequencyBinCount = value;
-  }
+  void setFrequencyBinCount(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrequencyBinCount() for range validation.
    */
-  void setFrequencyBinCountUnchecked(const SFInt32 &value) {
-    _frequencyBinCount = value;
-  }
+
+  void setFrequencyBinCountUnchecked(const SFInt32 &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -203,20 +156,14 @@ public:
    * @details smoothingTimeConstant represents averaging constant during last
    * analysis frame.
    */
-  void setSmoothingTimeConstant(const SFFloat &value) {
-
-    validateSmoothingTimeConstant(value);
-
-    _smoothingTimeConstant = value;
-  }
+  void setSmoothingTimeConstant(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSmoothingTimeConstant() for range validation.
    */
-  void setSmoothingTimeConstantUnchecked(const SFFloat &value) {
-    _smoothingTimeConstant = value;
-  }
+
+  void setSmoothingTimeConstantUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -267,35 +214,23 @@ protected:
       const std::string &defName, std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFftSize(const SFInt32 &value) {
+  static void validateFftSize(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("fftSize below minimum of 0");
-  }
+  static void validateFrequencyBinCount(const SFInt32 &value);
 
-  static void validateFrequencyBinCount(const SFInt32 &value) {
+  static void validateSmoothingTimeConstant(const SFFloat &value);
 
-    if (value < 0)
-      throw std::out_of_range("frequencyBinCount below minimum of 0");
-  }
+  MFNode _children;
 
-  static void validateSmoothingTimeConstant(const SFFloat &value) {
+  SFInt32 _fftSize;
 
-    if (value < 0.0f)
-      throw std::out_of_range("smoothingTimeConstant below minimum of 0");
-  }
+  SFInt32 _frequencyBinCount;
 
-  MFNode _children{};
+  SFFloat _maxDecibels;
 
-  SFInt32 _fftSize{2048};
+  SFFloat _minDecibels;
 
-  SFInt32 _frequencyBinCount{1024};
-
-  SFFloat _maxDecibels{-30};
-
-  SFFloat _minDecibels{-100};
-
-  SFFloat _smoothingTimeConstant{0.8f};
+  SFFloat _smoothingTimeConstant;
 };
 
 } // namespace x3d::nodes

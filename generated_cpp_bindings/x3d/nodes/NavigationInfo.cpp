@@ -1,9 +1,124 @@
 #include "x3d/nodes/NavigationInfo.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+NavigationInfo::NavigationInfo()
+    : _avatarSize{getDefaultAvatarSize()}, _headlight{getDefaultHeadlight()},
+      _speed{getDefaultSpeed()}, _transitionComplete{},
+      _transitionTime{getDefaultTransitionTime()},
+      _transitionType{getDefaultTransitionType()}, _type{getDefaultType()},
+      _visibilityLimit{getDefaultVisibilityLimit()} {}
+
+NavigationInfo::~NavigationInfo() = default;
+
+std::string NavigationInfo::getContainerFieldType() {
+  return "containerFieldChoicesNavigationInfo";
+}
+
+MFFloat NavigationInfo::getDefaultAvatarSize() {
+  return std::vector<float>{0.25f, 1.6f, 0.75f};
+}
+
+void NavigationInfo::validateAvatarSize(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("avatarSize below minimum of 0");
+  }
+}
+
+void NavigationInfo::setAvatarSize(const MFFloat &value) {
+  validateAvatarSize(value);
+  setAvatarSizeUnchecked(value);
+}
+
+void NavigationInfo::setAvatarSizeUnchecked(const MFFloat &value) {
+  _avatarSize = value;
+}
+
+void NavigationInfo::setAvatarSize(MFFloat &&value) {
+  validateAvatarSize(value);
+  _avatarSize = std::move(value);
+}
+
+SFBool NavigationInfo::getDefaultHeadlight() { return true; }
+
+SFFloat NavigationInfo::getDefaultSpeed() { return 1; }
+
+void NavigationInfo::validateSpeed(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("speed below minimum of 0");
+}
+
+void NavigationInfo::setSpeed(const SFFloat &value) {
+  validateSpeed(value);
+  setSpeedUnchecked(value);
+}
+
+void NavigationInfo::setSpeedUnchecked(const SFFloat &value) { _speed = value; }
+
+SFTime NavigationInfo::getDefaultTransitionTime() { return 1.0; }
+
+void NavigationInfo::validateTransitionTime(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("transitionTime below minimum of 0");
+}
+
+void NavigationInfo::setTransitionTime(const SFTime &value) {
+  validateTransitionTime(value);
+  setTransitionTimeUnchecked(value);
+}
+
+void NavigationInfo::setTransitionTimeUnchecked(const SFTime &value) {
+  _transitionTime = value;
+}
+
+void NavigationInfo::setTransitionTime(SFTime &&value) {
+  validateTransitionTime(value);
+  _transitionTime = std::move(value);
+}
+
+MFString NavigationInfo::getDefaultTransitionType() {
+  return std::vector<std::string>{"LINEAR"};
+}
+
+void NavigationInfo::setTransitionType(const MFString &value) {
+  _transitionType = value;
+}
+
+void NavigationInfo::setTransitionType(MFString &&value) {
+  _transitionType = std::move(value);
+}
+
+MFString NavigationInfo::getDefaultType() {
+  return std::vector<std::string>{"EXAMINE", "ANY"};
+}
+
+void NavigationInfo::setType(const MFString &value) { _type = value; }
+
+void NavigationInfo::setType(MFString &&value) { _type = std::move(value); }
+
+SFFloat NavigationInfo::getDefaultVisibilityLimit() { return 0; }
+
+void NavigationInfo::validateVisibilityLimit(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("visibilityLimit below minimum of 0");
+}
+
+void NavigationInfo::setVisibilityLimit(const SFFloat &value) {
+  validateVisibilityLimit(value);
+  setVisibilityLimitUnchecked(value);
+}
+
+void NavigationInfo::setVisibilityLimitUnchecked(const SFFloat &value) {
+  _visibilityLimit = value;
+}
 
 std::string NavigationInfo::nodeTypeName() const { return "NavigationInfo"; }
 

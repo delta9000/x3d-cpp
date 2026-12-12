@@ -1,22 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
-
 #include "x3d/nodes/X3DSensorNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,13 +22,13 @@ using x3d::core::X3DVersion;
  */
 class Collision : public virtual X3DGroupingNode, public virtual X3DSensorNode {
 public:
-  Collision() = default;
+  Collision() noexcept;
 
   ~Collision();
 
-  static SFNode getDefaultProxy() { return nullptr; }
+  static SFNode getDefaultProxy();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -69,17 +57,16 @@ public:
   const SFNode &getProxy() const { return _proxy; }
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableProxyNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableProxyNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setProxyUnchecked(const SFNode &value) { _proxy = value; }
+
+  void setProxyUnchecked(const SFNode &value);
 
   std::string nodeTypeName() const override;
 
@@ -101,9 +88,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFTime _collideTime{-1.0};
+  SFTime _collideTime;
 
-  SFNode _proxy{nullptr};
+  SFNode _proxy;
 };
 
 } // namespace x3d::nodes

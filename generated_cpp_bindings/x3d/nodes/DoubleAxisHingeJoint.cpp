@@ -1,9 +1,65 @@
 #include "x3d/nodes/DoubleAxisHingeJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+DoubleAxisHingeJoint::DoubleAxisHingeJoint()
+    : _anchorPoint{getDefaultAnchorPoint()}, _axis1{getDefaultAxis1()},
+      _axis2{getDefaultAxis2()}, _body1AnchorPoint{}, _body1Axis{},
+      _body2AnchorPoint{}, _body2Axis{},
+      _desiredAngularVelocity1{getDefaultDesiredAngularVelocity1()},
+      _desiredAngularVelocity2{getDefaultDesiredAngularVelocity2()},
+      _hinge1Angle{}, _hinge1AngleRate{}, _hinge2Angle{}, _hinge2AngleRate{},
+      _maxAngle1{getDefaultMaxAngle1()}, _maxTorque1{getDefaultMaxTorque1()},
+      _maxTorque2{getDefaultMaxTorque2()}, _minAngle1{getDefaultMinAngle1()},
+      _stop1Bounce{getDefaultStop1Bounce()},
+      _stop1ConstantForceMix{getDefaultStop1ConstantForceMix()},
+      _stop1ErrorCorrection{getDefaultStop1ErrorCorrection()},
+      _suspensionErrorCorrection{getDefaultSuspensionErrorCorrection()},
+      _suspensionForce{getDefaultSuspensionForce()} {}
+
+DoubleAxisHingeJoint::~DoubleAxisHingeJoint() = default;
+
+std::string DoubleAxisHingeJoint::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFVec3f DoubleAxisHingeJoint::getDefaultAnchorPoint() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFVec3f DoubleAxisHingeJoint::getDefaultAxis1() { return SFVec3f{1, 0, 0}; }
+
+SFVec3f DoubleAxisHingeJoint::getDefaultAxis2() { return SFVec3f{0, 1, 0}; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultDesiredAngularVelocity1() { return 0; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultDesiredAngularVelocity2() { return 0; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultMaxAngle1() { return 3.141592653f; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultMaxTorque1() { return 0; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultMaxTorque2() { return 0; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultMinAngle1() { return -3.141592653f; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultStop1Bounce() { return 0; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultStop1ConstantForceMix() {
+  return 0.001f;
+}
+
+SFFloat DoubleAxisHingeJoint::getDefaultStop1ErrorCorrection() { return 0.8f; }
+
+SFFloat DoubleAxisHingeJoint::getDefaultSuspensionErrorCorrection() {
+  return 0.8f;
+}
+
+SFFloat DoubleAxisHingeJoint::getDefaultSuspensionForce() { return 0; }
 
 std::string DoubleAxisHingeJoint::nodeTypeName() const {
   return "DoubleAxisHingeJoint";

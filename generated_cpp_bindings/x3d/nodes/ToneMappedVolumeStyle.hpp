@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
-
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,17 +23,17 @@ using x3d::core::X3DVersion;
 class ToneMappedVolumeStyle
     : public virtual X3DComposableVolumeRenderStyleNode {
 public:
-  ToneMappedVolumeStyle() = default;
+  ToneMappedVolumeStyle() noexcept;
 
   ~ToneMappedVolumeStyle();
 
-  static SFColorRGBA getDefaultCoolColor() { return SFColorRGBA{0, 0, 1, 0}; }
+  static SFColorRGBA getDefaultCoolColor();
 
-  static SFNode getDefaultSurfaceNormals() { return nullptr; }
+  static SFNode getDefaultSurfaceNormals();
 
-  static SFColorRGBA getDefaultWarmColor() { return SFColorRGBA{1, 1, 0, 0}; }
+  static SFColorRGBA getDefaultWarmColor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -62,25 +53,16 @@ public:
    * @details coolColor is used for surfaces facing away from the light
    * direction.
    */
-  void setCoolColor(const SFColorRGBA &value) {
+  void setCoolColor(const SFColorRGBA &value);
 
-    validateCoolColor(value);
-
-    _coolColor = value;
-  }
-
-  void setCoolColor(SFColorRGBA &&value) {
-
-    validateCoolColor(value);
-
-    _coolColor = std::move(value);
-  }
+  void setCoolColor(SFColorRGBA &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setCoolColor() for range validation.
    */
-  void setCoolColorUnchecked(const SFColorRGBA &value) { _coolColor = value; }
+
+  void setCoolColorUnchecked(const SFColorRGBA &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -90,21 +72,18 @@ public:
   const SFNode &getSurfaceNormals() const { return _surfaceNormals; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The surfaceNormals field contains a 3D texture with at least three
    * component values.
    */
-  void setSurfaceNormals(const SFNode &value) { _surfaceNormals = value; }
+  void setSurfaceNormals(const SFNode &value);
 
-  void setSurfaceNormals(SFNode &&value) { _surfaceNormals = std::move(value); }
+  void setSurfaceNormals(SFNode &&value);
 
   /**
    * SFColorRGBA; access: inputOutput. Borrows the stored value.
@@ -116,25 +95,16 @@ public:
    * Access: inputOutput.
    * @details warmColor is used for surfaces facing towards the light.
    */
-  void setWarmColor(const SFColorRGBA &value) {
+  void setWarmColor(const SFColorRGBA &value);
 
-    validateWarmColor(value);
-
-    _warmColor = value;
-  }
-
-  void setWarmColor(SFColorRGBA &&value) {
-
-    validateWarmColor(value);
-
-    _warmColor = std::move(value);
-  }
+  void setWarmColor(SFColorRGBA &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWarmColor() for range validation.
    */
-  void setWarmColorUnchecked(const SFColorRGBA &value) { _warmColor = value; }
+
+  void setWarmColorUnchecked(const SFColorRGBA &value);
 
   std::string nodeTypeName() const override;
 
@@ -177,57 +147,15 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateCoolColor(const SFColorRGBA &value) {
+  static void validateCoolColor(const SFColorRGBA &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("coolColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("coolColor.r above maximum of 1");
+  static void validateWarmColor(const SFColorRGBA &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("coolColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("coolColor.g above maximum of 1");
+  SFColorRGBA _coolColor;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("coolColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("coolColor.b above maximum of 1");
+  SFNode _surfaceNormals;
 
-    if (value.a < 0.0f)
-      throw std::out_of_range("coolColor.a below minimum of 0");
-    if (value.a > 1.0f)
-      throw std::out_of_range("coolColor.a above maximum of 1");
-  }
-
-  static void validateWarmColor(const SFColorRGBA &value) {
-
-    if (value.r < 0.0f)
-      throw std::out_of_range("warmColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("warmColor.r above maximum of 1");
-
-    if (value.g < 0.0f)
-      throw std::out_of_range("warmColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("warmColor.g above maximum of 1");
-
-    if (value.b < 0.0f)
-      throw std::out_of_range("warmColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("warmColor.b above maximum of 1");
-
-    if (value.a < 0.0f)
-      throw std::out_of_range("warmColor.a below minimum of 0");
-    if (value.a > 1.0f)
-      throw std::out_of_range("warmColor.a above maximum of 1");
-  }
-
-  SFColorRGBA _coolColor{SFColorRGBA{0, 0, 1, 0}};
-
-  SFNode _surfaceNormals{nullptr};
-
-  SFColorRGBA _warmColor{SFColorRGBA{1, 1, 0, 0}};
+  SFColorRGBA _warmColor;
 };
 
 } // namespace x3d::nodes

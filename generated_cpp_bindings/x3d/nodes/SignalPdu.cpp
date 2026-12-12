@@ -1,9 +1,132 @@
 #include "x3d/nodes/SignalPdu.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SignalPdu::SignalPdu()
+    : _address{getDefaultAddress()}, _applicationID{getDefaultApplicationID()},
+      _data{}, _dataLength{getDefaultDataLength()},
+      _encodingScheme{getDefaultEncodingScheme()},
+      _entityID{getDefaultEntityID()}, _geoCoords{getDefaultGeoCoords()},
+      _geoSystem{getDefaultGeoSystem()}, _isNetworkReader{}, _isNetworkWriter{},
+      _isRtpHeaderHeard{}, _isStandAlone{}, _multicastRelayHost{},
+      _multicastRelayPort{getDefaultMulticastRelayPort()},
+      _port{getDefaultPort()}, _radioID{getDefaultRadioID()},
+      _readInterval{getDefaultReadInterval()},
+      _rtpHeaderExpected{getDefaultRtpHeaderExpected()},
+      _sampleRate{getDefaultSampleRate()}, _samples{getDefaultSamples()},
+      _siteID{getDefaultSiteID()}, _tdlType{getDefaultTdlType()},
+      _timestamp{-1.0}, _whichGeometry{getDefaultWhichGeometry()},
+      _writeInterval{getDefaultWriteInterval()} {}
+
+SignalPdu::~SignalPdu() = default;
+
+std::string SignalPdu::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFString SignalPdu::getDefaultAddress() { return "localhost"; }
+
+void SignalPdu::setAddress(const SFString &value) { _address = value; }
+
+void SignalPdu::setAddress(SFString &&value) { _address = std::move(value); }
+
+SFInt32 SignalPdu::getDefaultApplicationID() { return 0; }
+
+void SignalPdu::setData(const MFInt32 &value) { _data = value; }
+
+void SignalPdu::setData(MFInt32 &&value) { _data = std::move(value); }
+
+SFInt32 SignalPdu::getDefaultDataLength() { return 0; }
+
+SFInt32 SignalPdu::getDefaultEncodingScheme() { return 0; }
+
+SFInt32 SignalPdu::getDefaultEntityID() { return 0; }
+
+SFVec3d SignalPdu::getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+
+MFString SignalPdu::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void SignalPdu::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+void SignalPdu::setMulticastRelayHost(const SFString &value) {
+  _multicastRelayHost = value;
+}
+
+void SignalPdu::setMulticastRelayHost(SFString &&value) {
+  _multicastRelayHost = std::move(value);
+}
+
+SFInt32 SignalPdu::getDefaultMulticastRelayPort() { return 0; }
+
+NetworkModeChoices SignalPdu::getDefaultNetworkMode() {
+  return NetworkModeChoices::STANDALONE;
+}
+
+SFInt32 SignalPdu::getDefaultPort() { return 0; }
+
+SFInt32 SignalPdu::getDefaultRadioID() { return 0; }
+
+SFTime SignalPdu::getDefaultReadInterval() { return 0.1; }
+
+void SignalPdu::validateReadInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("readInterval below minimum of 0");
+}
+
+void SignalPdu::setReadInterval(const SFTime &value) {
+  validateReadInterval(value);
+  setReadIntervalUnchecked(value);
+}
+
+void SignalPdu::setReadIntervalUnchecked(const SFTime &value) {
+  _readInterval = value;
+}
+
+void SignalPdu::setReadInterval(SFTime &&value) {
+  validateReadInterval(value);
+  _readInterval = std::move(value);
+}
+
+SFBool SignalPdu::getDefaultRtpHeaderExpected() { return false; }
+
+SFInt32 SignalPdu::getDefaultSampleRate() { return 0; }
+
+SFInt32 SignalPdu::getDefaultSamples() { return 0; }
+
+SFInt32 SignalPdu::getDefaultSiteID() { return 0; }
+
+SFInt32 SignalPdu::getDefaultTdlType() { return 0; }
+
+SFInt32 SignalPdu::getDefaultWhichGeometry() { return 1; }
+
+SFTime SignalPdu::getDefaultWriteInterval() { return 1.0; }
+
+void SignalPdu::validateWriteInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("writeInterval below minimum of 0");
+}
+
+void SignalPdu::setWriteInterval(const SFTime &value) {
+  validateWriteInterval(value);
+  setWriteIntervalUnchecked(value);
+}
+
+void SignalPdu::setWriteIntervalUnchecked(const SFTime &value) {
+  _writeInterval = value;
+}
+
+void SignalPdu::setWriteInterval(SFTime &&value) {
+  validateWriteInterval(value);
+  _writeInterval = std::move(value);
+}
 
 std::string SignalPdu::nodeTypeName() const { return "SignalPdu"; }
 

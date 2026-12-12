@@ -1,9 +1,27 @@
 #include "x3d/nodes/TimeTrigger.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TimeTrigger::TimeTrigger() noexcept : _triggerTime{-1.0} {}
+
+TimeTrigger::~TimeTrigger() = default;
+
+std::string TimeTrigger::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void TimeTrigger::onSet_boolean(const SFBool &value) {
+  if (_onSet_booleanHandler)
+    _onSet_booleanHandler(value);
+}
+
+void TimeTrigger::setOnSet_booleanHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onSet_booleanHandler = std::move(handler);
+}
 
 std::string TimeTrigger::nodeTypeName() const { return "TimeTrigger"; }
 

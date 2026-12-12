@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DComposedGeometryNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,11 +23,11 @@ using x3d::core::X3DVersion;
  */
 class IndexedTriangleFanSet : public virtual X3DComposedGeometryNode {
 public:
-  IndexedTriangleFanSet() = default;
+  IndexedTriangleFanSet() noexcept;
 
-  ~IndexedTriangleFanSet() = default;
+  ~IndexedTriangleFanSet();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -49,11 +41,13 @@ public:
    * each individual fan separated by -1 sentinel value.
    */
   const MFInt32 &getIndex() const { return _index; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setIndexUnchecked(const MFInt32 &value) { _index = value; }
+
+  void setIndexUnchecked(const MFInt32 &value);
 
   /**
    * MFInt32; access: inputOnly.
@@ -61,17 +55,12 @@ public:
    * each individual fan separated by -1 sentinel value. Dispatches to the
    * handler registered via setOnSet_indexHandler(); a no-op if none is set.
    */
-  void onSet_index(const MFInt32 &value) {
-    if (_onSet_indexHandler)
-      _onSet_indexHandler(value);
-  }
+  void onSet_index(const MFInt32 &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_indexHandler(std::function<void(const MFInt32 &)> handler) {
-    _onSet_indexHandler = std::move(handler);
-  }
+  void setOnSet_indexHandler(std::function<void(const MFInt32 &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -105,12 +94,12 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  MFInt32 _index{};
+  MFInt32 _index;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFInt32 &)> _onSet_indexHandler{};
+  std::function<void(const MFInt32 &)> _onSet_indexHandler;
 };
 
 } // namespace x3d::nodes

@@ -1,11 +1,39 @@
 #include "x3d/nodes/ShaderProgram.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ShaderProgram::ShaderProgram()
+    : _field{}, _sourceCode{}, _type{getDefaultType()} {}
+
 ShaderProgram::~ShaderProgram() { releaseNodeRefs(_field); }
+
+std::string ShaderProgram::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &ShaderProgram::acceptableFieldNodeTypes() {
+  static const std::vector<std::string> types = {"field"};
+  return types;
+}
+
+void ShaderProgram::setField(const MFNode &value) { _field = value; }
+
+void ShaderProgram::setField(MFNode &&value) { _field = std::move(value); }
+
+void ShaderProgram::setSourceCode(const SFString &value) {
+  _sourceCode = value;
+}
+
+void ShaderProgram::setSourceCode(SFString &&value) {
+  _sourceCode = std::move(value);
+}
+
+SFString ShaderProgram::getDefaultType() { return "VERTEX"; }
+
+void ShaderProgram::setTypeUnchecked(const SFString &value) { _type = value; }
 
 std::string ShaderProgram::nodeTypeName() const { return "ShaderProgram"; }
 

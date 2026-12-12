@@ -1,9 +1,30 @@
 #include "x3d/nodes/NormalInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+NormalInterpolator::NormalInterpolator() noexcept
+    : _keyValue{}, _value_changed{} {}
+
+NormalInterpolator::~NormalInterpolator() = default;
+
+std::string NormalInterpolator::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void NormalInterpolator::setKeyValue(const MFVec3f &value) {
+  _keyValue = value;
+}
+
+void NormalInterpolator::setKeyValue(MFVec3f &&value) {
+  _keyValue = std::move(value);
+}
+
+void NormalInterpolator::emitValue_changed(const MFVec3f &value) {
+  _value_changed = value;
+}
 
 std::string NormalInterpolator::nodeTypeName() const {
   return "NormalInterpolator";

@@ -1,9 +1,142 @@
 #include "x3d/nodes/TextureProperties.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureProperties::TextureProperties() noexcept
+    : _anisotropicDegree{getDefaultAnisotropicDegree()},
+      _borderColor{getDefaultBorderColor()},
+      _borderWidth{getDefaultBorderWidth()},
+      _generateMipMaps{getDefaultGenerateMipMaps()},
+      _texturePriority{getDefaultTexturePriority()} {}
+
+TextureProperties::~TextureProperties() = default;
+
+std::string TextureProperties::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat TextureProperties::getDefaultAnisotropicDegree() { return 1; }
+
+void TextureProperties::validateAnisotropicDegree(const SFFloat &value) {
+  if (value < 1.0f)
+    throw std::out_of_range("anisotropicDegree below minimum of 1");
+}
+
+void TextureProperties::setAnisotropicDegree(const SFFloat &value) {
+  validateAnisotropicDegree(value);
+  setAnisotropicDegreeUnchecked(value);
+}
+
+void TextureProperties::setAnisotropicDegreeUnchecked(const SFFloat &value) {
+  _anisotropicDegree = value;
+}
+
+SFColorRGBA TextureProperties::getDefaultBorderColor() {
+  return SFColorRGBA{0, 0, 0, 0};
+}
+
+void TextureProperties::validateBorderColor(const SFColorRGBA &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("borderColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("borderColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("borderColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("borderColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("borderColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("borderColor.b above maximum of 1");
+
+  if (value.a < 0.0f)
+    throw std::out_of_range("borderColor.a below minimum of 0");
+  if (value.a > 1.0f)
+    throw std::out_of_range("borderColor.a above maximum of 1");
+}
+
+void TextureProperties::setBorderColor(const SFColorRGBA &value) {
+  validateBorderColor(value);
+  setBorderColorUnchecked(value);
+}
+
+void TextureProperties::setBorderColorUnchecked(const SFColorRGBA &value) {
+  _borderColor = value;
+}
+
+void TextureProperties::setBorderColor(SFColorRGBA &&value) {
+  validateBorderColor(value);
+  _borderColor = std::move(value);
+}
+
+SFInt32 TextureProperties::getDefaultBorderWidth() { return 0; }
+
+void TextureProperties::validateBorderWidth(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("borderWidth below minimum of 0");
+}
+
+void TextureProperties::setBorderWidth(const SFInt32 &value) {
+  validateBorderWidth(value);
+  setBorderWidthUnchecked(value);
+}
+
+void TextureProperties::setBorderWidthUnchecked(const SFInt32 &value) {
+  _borderWidth = value;
+}
+
+TextureBoundaryModeChoices TextureProperties::getDefaultBoundaryModeR() {
+  return TextureBoundaryModeChoices::REPEAT;
+}
+
+TextureBoundaryModeChoices TextureProperties::getDefaultBoundaryModeS() {
+  return TextureBoundaryModeChoices::REPEAT;
+}
+
+TextureBoundaryModeChoices TextureProperties::getDefaultBoundaryModeT() {
+  return TextureBoundaryModeChoices::REPEAT;
+}
+
+SFBool TextureProperties::getDefaultGenerateMipMaps() { return false; }
+
+TextureMagnificationModeChoices
+TextureProperties::getDefaultMagnificationFilter() {
+  return TextureMagnificationModeChoices::FASTEST;
+}
+
+TextureMinificationModeChoices
+TextureProperties::getDefaultMinificationFilter() {
+  return TextureMinificationModeChoices::FASTEST;
+}
+
+TextureCompressionModeChoices
+TextureProperties::getDefaultTextureCompression() {
+  return TextureCompressionModeChoices::FASTEST;
+}
+
+SFFloat TextureProperties::getDefaultTexturePriority() { return 0; }
+
+void TextureProperties::validateTexturePriority(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("texturePriority below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("texturePriority above maximum of 1");
+}
+
+void TextureProperties::setTexturePriority(const SFFloat &value) {
+  validateTexturePriority(value);
+  setTexturePriorityUnchecked(value);
+}
+
+void TextureProperties::setTexturePriorityUnchecked(const SFFloat &value) {
+  _texturePriority = value;
+}
 
 std::string TextureProperties::nodeTypeName() const {
   return "TextureProperties";

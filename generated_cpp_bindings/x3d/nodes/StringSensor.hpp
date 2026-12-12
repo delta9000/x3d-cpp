@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DKeyDeviceSensorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class StringSensor : public virtual X3DKeyDeviceSensorNode {
 public:
-  StringSensor() = default;
+  StringSensor() noexcept;
 
-  ~StringSensor() = default;
+  ~StringSensor();
 
-  static SFBool getDefaultDeletionAllowed() { return true; }
+  static SFBool getDefaultDeletionAllowed();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -72,7 +60,7 @@ public:
    * @details Events generated as character-producing keys are pressed on
    * keyboard.
    */
-  void emitEnteredText(const SFString &value) { _enteredText = value; }
+  void emitEnteredText(const SFString &value);
 
   /**
    * SFString; access: outputOnly. Borrows the stored value.
@@ -88,7 +76,7 @@ public:
    * terminationText string when this condition occurs, enteredText is moved to
    * finalText and enteredText is set to empty string.
    */
-  void emitFinalText(const SFString &value) { _finalText = value; }
+  void emitFinalText(const SFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -110,11 +98,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _deletionAllowed{true};
+  SFBool _deletionAllowed;
 
-  SFString _enteredText{};
+  SFString _enteredText;
 
-  SFString _finalText{};
+  SFString _finalText;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,33 @@
 #include "x3d/nodes/SquadOrientationInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SquadOrientationInterpolator::SquadOrientationInterpolator() noexcept
+    : _keyValue{}, _normalizeVelocity{getDefaultNormalizeVelocity()},
+      _value_changed{SFRotation{0, 0, 1, 0}} {}
+
+SquadOrientationInterpolator::~SquadOrientationInterpolator() = default;
+
+std::string SquadOrientationInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void SquadOrientationInterpolator::setKeyValue(const MFRotation &value) {
+  _keyValue = value;
+}
+
+void SquadOrientationInterpolator::setKeyValue(MFRotation &&value) {
+  _keyValue = std::move(value);
+}
+
+SFBool SquadOrientationInterpolator::getDefaultNormalizeVelocity() {
+  return false;
+}
 
 std::string SquadOrientationInterpolator::nodeTypeName() const {
   return "SquadOrientationInterpolator";

@@ -1,13 +1,70 @@
 #include "x3d/nodes/LayoutLayer.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LayoutLayer::LayoutLayer() : _children{}, _layout{getDefaultLayout()} {}
+
 LayoutLayer::~LayoutLayer() {
   releaseNodeRefs(_children);
   releaseNodeRefs(_layout);
+}
+
+std::string LayoutLayer::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &LayoutLayer::acceptableAddChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void LayoutLayer::onAddChildren(const MFNode &value) {
+  if (_onAddChildrenHandler)
+    _onAddChildrenHandler(value);
+}
+
+void LayoutLayer::setOnAddChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddChildrenHandler = std::move(handler);
+}
+
+const std::vector<std::string> &LayoutLayer::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void LayoutLayer::setChildren(const MFNode &value) { _children = value; }
+
+void LayoutLayer::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFNode LayoutLayer::getDefaultLayout() { return nullptr; }
+
+const std::vector<std::string> &LayoutLayer::acceptableLayoutNodeTypes() {
+  static const std::vector<std::string> types = {"X3DLayoutNode"};
+  return types;
+}
+
+void LayoutLayer::setLayout(const SFNode &value) { _layout = value; }
+
+void LayoutLayer::setLayout(SFNode &&value) { _layout = std::move(value); }
+
+const std::vector<std::string> &
+LayoutLayer::acceptableRemoveChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void LayoutLayer::onRemoveChildren(const MFNode &value) {
+  if (_onRemoveChildrenHandler)
+    _onRemoveChildrenHandler(value);
+}
+
+void LayoutLayer::setOnRemoveChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveChildrenHandler = std::move(handler);
 }
 
 std::string LayoutLayer::nodeTypeName() const { return "LayoutLayer"; }

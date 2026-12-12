@@ -1,9 +1,37 @@
 #include "x3d/nodes/PeriodicWave.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PeriodicWave::PeriodicWave() noexcept : _optionsImag{}, _optionsReal{} {}
+
+PeriodicWave::~PeriodicWave() = default;
+
+std::string PeriodicWave::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void PeriodicWave::setOptionsImag(const MFFloat &value) {
+  _optionsImag = value;
+}
+
+void PeriodicWave::setOptionsImag(MFFloat &&value) {
+  _optionsImag = std::move(value);
+}
+
+void PeriodicWave::setOptionsReal(const MFFloat &value) {
+  _optionsReal = value;
+}
+
+void PeriodicWave::setOptionsReal(MFFloat &&value) {
+  _optionsReal = std::move(value);
+}
+
+PeriodicWaveTypeChoices PeriodicWave::getDefaultType() {
+  return PeriodicWaveTypeChoices::SQUARE;
+}
 
 std::string PeriodicWave::nodeTypeName() const { return "PeriodicWave"; }
 

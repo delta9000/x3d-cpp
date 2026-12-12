@@ -1,9 +1,105 @@
 #include "x3d/nodes/SpotLight.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SpotLight::SpotLight() noexcept
+    : _attenuation{getDefaultAttenuation()}, _beamWidth{getDefaultBeamWidth()},
+      _cutOffAngle{getDefaultCutOffAngle()}, _direction{getDefaultDirection()},
+      _global{getDefaultGlobal()}, _location{getDefaultLocation()},
+      _radius{getDefaultRadius()} {}
+
+SpotLight::~SpotLight() = default;
+
+std::string SpotLight::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f SpotLight::getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
+
+void SpotLight::validateAttenuation(const SFVec3f &value) {
+  if (value.x < 0.0f)
+    throw std::out_of_range("attenuation.x below minimum of 0");
+
+  if (value.y < 0.0f)
+    throw std::out_of_range("attenuation.y below minimum of 0");
+
+  if (value.z < 0.0f)
+    throw std::out_of_range("attenuation.z below minimum of 0");
+}
+
+void SpotLight::setAttenuation(const SFVec3f &value) {
+  validateAttenuation(value);
+  setAttenuationUnchecked(value);
+}
+
+void SpotLight::setAttenuationUnchecked(const SFVec3f &value) {
+  _attenuation = value;
+}
+
+void SpotLight::setAttenuation(SFVec3f &&value) {
+  validateAttenuation(value);
+  _attenuation = std::move(value);
+}
+
+SFFloat SpotLight::getDefaultBeamWidth() { return 0.589049f; }
+
+void SpotLight::validateBeamWidth(const SFFloat &value) {
+  if (value > 1.5707963267948966f)
+    throw std::out_of_range("beamWidth above maximum of 1.5707963267948966");
+  if (value <= 0.0f)
+    throw std::out_of_range("beamWidth not above exclusive minimum of 0");
+}
+
+void SpotLight::setBeamWidth(const SFFloat &value) {
+  validateBeamWidth(value);
+  setBeamWidthUnchecked(value);
+}
+
+void SpotLight::setBeamWidthUnchecked(const SFFloat &value) {
+  _beamWidth = value;
+}
+
+SFFloat SpotLight::getDefaultCutOffAngle() { return 1.570796f; }
+
+void SpotLight::validateCutOffAngle(const SFFloat &value) {
+  if (value > 1.5707963267948966f)
+    throw std::out_of_range("cutOffAngle above maximum of 1.5707963267948966");
+  if (value <= 0.0f)
+    throw std::out_of_range("cutOffAngle not above exclusive minimum of 0");
+}
+
+void SpotLight::setCutOffAngle(const SFFloat &value) {
+  validateCutOffAngle(value);
+  setCutOffAngleUnchecked(value);
+}
+
+void SpotLight::setCutOffAngleUnchecked(const SFFloat &value) {
+  _cutOffAngle = value;
+}
+
+SFVec3f SpotLight::getDefaultDirection() { return SFVec3f{0, 0, -1}; }
+
+SFBool SpotLight::getDefaultGlobal() { return true; }
+
+SFVec3f SpotLight::getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+
+SFFloat SpotLight::getDefaultRadius() { return 100; }
+
+void SpotLight::validateRadius(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("radius below minimum of 0");
+}
+
+void SpotLight::setRadius(const SFFloat &value) {
+  validateRadius(value);
+  setRadiusUnchecked(value);
+}
+
+void SpotLight::setRadiusUnchecked(const SFFloat &value) { _radius = value; }
 
 std::string SpotLight::nodeTypeName() const { return "SpotLight"; }
 

@@ -1,9 +1,347 @@
 #include "x3d/nodes/TwoSidedMaterial.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TwoSidedMaterial::TwoSidedMaterial() noexcept
+    : _ambientIntensity{getDefaultAmbientIntensity()},
+      _backAmbientIntensity{getDefaultBackAmbientIntensity()},
+      _backDiffuseColor{getDefaultBackDiffuseColor()},
+      _backEmissiveColor{getDefaultBackEmissiveColor()},
+      _backShininess{getDefaultBackShininess()},
+      _backSpecularColor{getDefaultBackSpecularColor()},
+      _backTransparency{getDefaultBackTransparency()},
+      _diffuseColor{getDefaultDiffuseColor()},
+      _emissiveColor{getDefaultEmissiveColor()},
+      _separateBackColor{getDefaultSeparateBackColor()},
+      _shininess{getDefaultShininess()},
+      _specularColor{getDefaultSpecularColor()},
+      _transparency{getDefaultTransparency()} {}
+
+TwoSidedMaterial::~TwoSidedMaterial() = default;
+
+std::string TwoSidedMaterial::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat TwoSidedMaterial::getDefaultAmbientIntensity() { return 0.2f; }
+
+void TwoSidedMaterial::validateAmbientIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("ambientIntensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("ambientIntensity above maximum of 1");
+}
+
+void TwoSidedMaterial::setAmbientIntensity(const SFFloat &value) {
+  validateAmbientIntensity(value);
+  setAmbientIntensityUnchecked(value);
+}
+
+void TwoSidedMaterial::setAmbientIntensityUnchecked(const SFFloat &value) {
+  _ambientIntensity = value;
+}
+
+SFFloat TwoSidedMaterial::getDefaultBackAmbientIntensity() { return 0.2f; }
+
+void TwoSidedMaterial::validateBackAmbientIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("backAmbientIntensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("backAmbientIntensity above maximum of 1");
+}
+
+void TwoSidedMaterial::setBackAmbientIntensity(const SFFloat &value) {
+  validateBackAmbientIntensity(value);
+  setBackAmbientIntensityUnchecked(value);
+}
+
+void TwoSidedMaterial::setBackAmbientIntensityUnchecked(const SFFloat &value) {
+  _backAmbientIntensity = value;
+}
+
+SFColor TwoSidedMaterial::getDefaultBackDiffuseColor() {
+  return SFColor{0.8f, 0.8f, 0.8f};
+}
+
+void TwoSidedMaterial::validateBackDiffuseColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("backDiffuseColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("backDiffuseColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("backDiffuseColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("backDiffuseColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("backDiffuseColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("backDiffuseColor.b above maximum of 1");
+}
+
+void TwoSidedMaterial::setBackDiffuseColor(const SFColor &value) {
+  validateBackDiffuseColor(value);
+  setBackDiffuseColorUnchecked(value);
+}
+
+void TwoSidedMaterial::setBackDiffuseColorUnchecked(const SFColor &value) {
+  _backDiffuseColor = value;
+}
+
+void TwoSidedMaterial::setBackDiffuseColor(SFColor &&value) {
+  validateBackDiffuseColor(value);
+  _backDiffuseColor = std::move(value);
+}
+
+SFColor TwoSidedMaterial::getDefaultBackEmissiveColor() {
+  return SFColor{0, 0, 0};
+}
+
+void TwoSidedMaterial::validateBackEmissiveColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("backEmissiveColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("backEmissiveColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("backEmissiveColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("backEmissiveColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("backEmissiveColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("backEmissiveColor.b above maximum of 1");
+}
+
+void TwoSidedMaterial::setBackEmissiveColor(const SFColor &value) {
+  validateBackEmissiveColor(value);
+  setBackEmissiveColorUnchecked(value);
+}
+
+void TwoSidedMaterial::setBackEmissiveColorUnchecked(const SFColor &value) {
+  _backEmissiveColor = value;
+}
+
+void TwoSidedMaterial::setBackEmissiveColor(SFColor &&value) {
+  validateBackEmissiveColor(value);
+  _backEmissiveColor = std::move(value);
+}
+
+SFFloat TwoSidedMaterial::getDefaultBackShininess() { return 0.2f; }
+
+void TwoSidedMaterial::validateBackShininess(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("backShininess below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("backShininess above maximum of 1");
+}
+
+void TwoSidedMaterial::setBackShininess(const SFFloat &value) {
+  validateBackShininess(value);
+  setBackShininessUnchecked(value);
+}
+
+void TwoSidedMaterial::setBackShininessUnchecked(const SFFloat &value) {
+  _backShininess = value;
+}
+
+SFColor TwoSidedMaterial::getDefaultBackSpecularColor() {
+  return SFColor{0, 0, 0};
+}
+
+void TwoSidedMaterial::validateBackSpecularColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("backSpecularColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("backSpecularColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("backSpecularColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("backSpecularColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("backSpecularColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("backSpecularColor.b above maximum of 1");
+}
+
+void TwoSidedMaterial::setBackSpecularColor(const SFColor &value) {
+  validateBackSpecularColor(value);
+  setBackSpecularColorUnchecked(value);
+}
+
+void TwoSidedMaterial::setBackSpecularColorUnchecked(const SFColor &value) {
+  _backSpecularColor = value;
+}
+
+void TwoSidedMaterial::setBackSpecularColor(SFColor &&value) {
+  validateBackSpecularColor(value);
+  _backSpecularColor = std::move(value);
+}
+
+SFFloat TwoSidedMaterial::getDefaultBackTransparency() { return 0; }
+
+void TwoSidedMaterial::validateBackTransparency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("backTransparency below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("backTransparency above maximum of 1");
+}
+
+void TwoSidedMaterial::setBackTransparency(const SFFloat &value) {
+  validateBackTransparency(value);
+  setBackTransparencyUnchecked(value);
+}
+
+void TwoSidedMaterial::setBackTransparencyUnchecked(const SFFloat &value) {
+  _backTransparency = value;
+}
+
+SFColor TwoSidedMaterial::getDefaultDiffuseColor() {
+  return SFColor{0.8f, 0.8f, 0.8f};
+}
+
+void TwoSidedMaterial::validateDiffuseColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("diffuseColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("diffuseColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("diffuseColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("diffuseColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("diffuseColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("diffuseColor.b above maximum of 1");
+}
+
+void TwoSidedMaterial::setDiffuseColor(const SFColor &value) {
+  validateDiffuseColor(value);
+  setDiffuseColorUnchecked(value);
+}
+
+void TwoSidedMaterial::setDiffuseColorUnchecked(const SFColor &value) {
+  _diffuseColor = value;
+}
+
+void TwoSidedMaterial::setDiffuseColor(SFColor &&value) {
+  validateDiffuseColor(value);
+  _diffuseColor = std::move(value);
+}
+
+SFColor TwoSidedMaterial::getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
+
+void TwoSidedMaterial::validateEmissiveColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("emissiveColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("emissiveColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("emissiveColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("emissiveColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("emissiveColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("emissiveColor.b above maximum of 1");
+}
+
+void TwoSidedMaterial::setEmissiveColor(const SFColor &value) {
+  validateEmissiveColor(value);
+  setEmissiveColorUnchecked(value);
+}
+
+void TwoSidedMaterial::setEmissiveColorUnchecked(const SFColor &value) {
+  _emissiveColor = value;
+}
+
+void TwoSidedMaterial::setEmissiveColor(SFColor &&value) {
+  validateEmissiveColor(value);
+  _emissiveColor = std::move(value);
+}
+
+SFBool TwoSidedMaterial::getDefaultSeparateBackColor() { return false; }
+
+SFFloat TwoSidedMaterial::getDefaultShininess() { return 0.2f; }
+
+void TwoSidedMaterial::validateShininess(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("shininess below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("shininess above maximum of 1");
+}
+
+void TwoSidedMaterial::setShininess(const SFFloat &value) {
+  validateShininess(value);
+  setShininessUnchecked(value);
+}
+
+void TwoSidedMaterial::setShininessUnchecked(const SFFloat &value) {
+  _shininess = value;
+}
+
+SFColor TwoSidedMaterial::getDefaultSpecularColor() { return SFColor{0, 0, 0}; }
+
+void TwoSidedMaterial::validateSpecularColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("specularColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("specularColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("specularColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("specularColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("specularColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("specularColor.b above maximum of 1");
+}
+
+void TwoSidedMaterial::setSpecularColor(const SFColor &value) {
+  validateSpecularColor(value);
+  setSpecularColorUnchecked(value);
+}
+
+void TwoSidedMaterial::setSpecularColorUnchecked(const SFColor &value) {
+  _specularColor = value;
+}
+
+void TwoSidedMaterial::setSpecularColor(SFColor &&value) {
+  validateSpecularColor(value);
+  _specularColor = std::move(value);
+}
+
+SFFloat TwoSidedMaterial::getDefaultTransparency() { return 0; }
+
+void TwoSidedMaterial::validateTransparency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("transparency below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("transparency above maximum of 1");
+}
+
+void TwoSidedMaterial::setTransparency(const SFFloat &value) {
+  validateTransparency(value);
+  setTransparencyUnchecked(value);
+}
+
+void TwoSidedMaterial::setTransparencyUnchecked(const SFFloat &value) {
+  _transparency = value;
+}
 
 std::string TwoSidedMaterial::nodeTypeName() const {
   return "TwoSidedMaterial";

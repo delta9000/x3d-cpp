@@ -1,12 +1,7 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::SFBool;
@@ -21,17 +16,17 @@ using x3d::core::SFVec3f;
  */
 class X3DBoundedObject {
 public:
-  X3DBoundedObject() = default;
+  X3DBoundedObject() noexcept;
 
-  virtual ~X3DBoundedObject() = default;
+  virtual ~X3DBoundedObject();
 
-  static SFVec3f getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultBboxCenter();
 
-  static SFBool getDefaultBboxDisplay() { return false; }
+  static SFBool getDefaultBboxDisplay();
 
-  static SFVec3f getDefaultBboxSize() { return SFVec3f{-1, -1, -1}; }
+  static SFVec3f getDefaultBboxSize();
 
-  static SFBool getDefaultVisible() { return true; }
+  static SFBool getDefaultVisible();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -45,10 +40,12 @@ public:
    * @details
    */
   const SFVec3f &getBboxCenter() const { return _bboxCenter; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBboxCenterUnchecked(const SFVec3f &value) { _bboxCenter = value; }
 
   /**
@@ -68,10 +65,12 @@ public:
    * @details
    */
   const SFVec3f &getBboxSize() const { return _bboxSize; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBboxSizeUnchecked(const SFVec3f &value) { _bboxSize = value; }
 
   /**
@@ -87,13 +86,13 @@ public:
   void setVisible(const SFBool &value) { _visible = value; }
 
 private:
-  SFVec3f _bboxCenter{SFVec3f{0, 0, 0}};
+  SFVec3f _bboxCenter;
 
-  SFBool _bboxDisplay{false};
+  SFBool _bboxDisplay;
 
-  SFVec3f _bboxSize{SFVec3f{-1, -1, -1}};
+  SFVec3f _bboxSize;
 
-  SFBool _visible{true};
+  SFBool _visible;
 };
 
 } // namespace x3d::nodes

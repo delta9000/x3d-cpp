@@ -1,22 +1,59 @@
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/Analyser.hpp"
-
 #include "x3d/nodes/Gain.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSoundProcessingNode::X3DSoundProcessingNode() noexcept
+    : _channelCount{}, _enabled{getDefaultEnabled()}, _gain{getDefaultGain()},
+      _tailTime{getDefaultTailTime()} {}
+
+X3DSoundProcessingNode::~X3DSoundProcessingNode() = default;
 
 bool X3DSoundProcessingNode::hasFixedZeroTailTime() const noexcept {
   return dynamic_cast<const Analyser *>(this) != nullptr ||
          dynamic_cast<const Gain *>(this) != nullptr;
 }
 
+ChannelCountModeChoices X3DSoundProcessingNode::getDefaultChannelCountMode() {
+  return ChannelCountModeChoices::MAX;
+}
+
+ChannelInterpretationChoices
+X3DSoundProcessingNode::getDefaultChannelInterpretation() {
+  return ChannelInterpretationChoices::SPEAKERS;
+}
+
+SFBool X3DSoundProcessingNode::getDefaultEnabled() { return true; }
+
+SFFloat X3DSoundProcessingNode::getDefaultGain() { return 1; }
+
+SFTime X3DSoundProcessingNode::getDefaultTailTime() { return 0; }
+
 void X3DSoundProcessingNode::validateTailTime(const SFTime &value) const {
   if (value != 0 && hasFixedZeroTailTime())
     throw std::out_of_range("tailTime must be zero");
   if (value < 0)
     throw std::out_of_range("tailTime below minimum of 0");
+}
+
+void X3DSoundProcessingNode::setTailTime(const SFTime &value) {
+  validateTailTime(value);
+  setTailTimeUnchecked(value);
+}
+
+void X3DSoundProcessingNode::setTailTimeUnchecked(const SFTime &value) {
+  _tailTime = value;
+}
+
+void X3DSoundProcessingNode::setTailTime(SFTime &&value) {
+  validateTailTime(value);
+  _tailTime = std::move(value);
 }
 
 std::string X3DSoundProcessingNode::nodeTypeName() const {

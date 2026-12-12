@@ -1,18 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,11 +30,11 @@ public:
 
   ~NurbsSet();
 
-  static SFFloat getDefaultTessellationScale() { return 1.0f; }
+  static SFFloat getDefaultTessellationScale();
 
   static SFBool getDefaultBboxDisplay() { return true; }
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -50,12 +43,9 @@ public:
   static int componentLevel() { return 2; }
 
   /**
-   * @details Permitted X3D node types: X3DParametricGeometryNode
+   * @details Permitted X3D node types: "X3DParametricGeometryNode"
    */
-  static const std::vector<std::string> &acceptableAddGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DParametricGeometryNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAddGeometryNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -63,17 +53,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnAddGeometryHandler(); a no-op if none is set.
    */
-  void onAddGeometry(const MFNode &value) {
-    if (_onAddGeometryHandler)
-      _onAddGeometryHandler(value);
-  }
+  void onAddGeometry(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnAddGeometryHandler(std::function<void(const MFNode &)> handler) {
-    _onAddGeometryHandler = std::move(handler);
-  }
+  void setOnAddGeometryHandler(std::function<void(const MFNode &)> handler);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -84,12 +69,9 @@ public:
   const MFNode &getGeometry() const { return _geometry; }
 
   /**
-   * @details Permitted X3D node types: X3DParametricGeometryNode
+   * @details Permitted X3D node types: "X3DParametricGeometryNode"
    */
-  static const std::vector<std::string> &acceptableGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DParametricGeometryNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeometryNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -97,17 +79,14 @@ public:
    * repeated as last point of last child, and the last point of a segment
    * repeated as first point of the consecutive one.
    */
-  void setGeometry(const MFNode &value) { _geometry = value; }
+  void setGeometry(const MFNode &value);
 
-  void setGeometry(MFNode &&value) { _geometry = std::move(value); }
+  void setGeometry(MFNode &&value);
 
   /**
-   * @details Permitted X3D node types: X3DParametricGeometryNode
+   * @details Permitted X3D node types: "X3DParametricGeometryNode"
    */
-  static const std::vector<std::string> &acceptableRemoveGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DParametricGeometryNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRemoveGeometryNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -115,17 +94,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnRemoveGeometryHandler(); a no-op if none is set.
    */
-  void onRemoveGeometry(const MFNode &value) {
-    if (_onRemoveGeometryHandler)
-      _onRemoveGeometryHandler(value);
-  }
+  void onRemoveGeometry(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnRemoveGeometryHandler(std::function<void(const MFNode &)> handler) {
-    _onRemoveGeometryHandler = std::move(handler);
-  }
+  void setOnRemoveGeometryHandler(std::function<void(const MFNode &)> handler);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -137,20 +111,14 @@ public:
    * Access: inputOutput.
    * @details scale for surface tessellation in children NurbsSurface nodes.
    */
-  void setTessellationScale(const SFFloat &value) {
-
-    validateTessellationScale(value);
-
-    _tessellationScale = value;
-  }
+  void setTessellationScale(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTessellationScale() for range validation.
    */
-  void setTessellationScaleUnchecked(const SFFloat &value) {
-    _tessellationScale = value;
-  }
+
+  void setTessellationScaleUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -184,24 +152,19 @@ protected:
                                            std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateTessellationScale(const SFFloat &value) {
-
-    if (value <= 0.0f)
-      throw std::out_of_range(
-          "tessellationScale not above exclusive minimum of 0");
-  }
+  static void validateTessellationScale(const SFFloat &value);
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onAddGeometryHandler{};
+  std::function<void(const MFNode &)> _onAddGeometryHandler;
 
   MFNode _geometry{};
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onRemoveGeometryHandler{};
+  std::function<void(const MFNode &)> _onRemoveGeometryHandler;
 
   SFFloat _tessellationScale{1.0f};
 };

@@ -6,6 +6,7 @@
 #ifndef X3D_RANGE_VALIDATE_HPP
 #define X3D_RANGE_VALIDATE_HPP
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/SpotLight.hpp"

@@ -2,6 +2,7 @@
 #ifndef X3D_TEST_SUPPORT_SCENE_TEST_HELPERS_HPP
 #define X3D_TEST_SUPPORT_SCENE_TEST_HELPERS_HPP
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <any>

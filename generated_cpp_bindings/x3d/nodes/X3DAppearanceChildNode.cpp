@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DAppearanceChildNode::X3DAppearanceChildNode() noexcept = default;
+
+X3DAppearanceChildNode::~X3DAppearanceChildNode() = default;
 
 std::string X3DAppearanceChildNode::nodeTypeName() const {
   return "X3DAppearanceChildNode";

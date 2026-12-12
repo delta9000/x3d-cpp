@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DParticleEmitterNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class SurfaceEmitter : public virtual X3DParticleEmitterNode {
 public:
-  SurfaceEmitter() = default;
+  SurfaceEmitter() noexcept;
 
   ~SurfaceEmitter();
 
-  static SFNode getDefaultSurface() { return nullptr; }
+  static SFNode getDefaultSurface();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "emitter"; }
 
@@ -48,17 +41,16 @@ public:
   const SFNode &getSurface() const { return _surface; }
 
   /**
-   * @details Permitted X3D node types: X3DGeometryNode
+   * @details Permitted X3D node types: "X3DGeometryNode"
    */
-  static const std::vector<std::string> &acceptableSurfaceNodeTypes() {
-    static const std::vector<std::string> types = {"X3DGeometryNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSurfaceNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setSurfaceUnchecked(const SFNode &value) { _surface = value; }
+
+  void setSurfaceUnchecked(const SFNode &value);
 
   std::string nodeTypeName() const override;
 
@@ -82,7 +74,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFNode _surface{nullptr};
+  SFNode _surface;
 };
 
 } // namespace x3d::nodes

@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
-#include "x3d/nodes/X3DPointingDeviceSensorNode.hpp"
-
 #include "x3d/nodes/X3DDragSensorNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,19 +22,19 @@ using x3d::core::X3DVersion;
  */
 class PlaneSensor : public virtual X3DDragSensorNode {
 public:
-  PlaneSensor() = default;
+  PlaneSensor() noexcept;
 
-  ~PlaneSensor() = default;
+  ~PlaneSensor();
 
-  static SFRotation getDefaultAxisRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultAxisRotation();
 
-  static SFVec2f getDefaultMaxPosition() { return SFVec2f{-1, -1}; }
+  static SFVec2f getDefaultMaxPosition();
 
-  static SFVec2f getDefaultMinPosition() { return SFVec2f{0, 0}; }
+  static SFVec2f getDefaultMinPosition();
 
-  static SFVec3f getDefaultOffset() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultOffset();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -157,15 +144,15 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFRotation _axisRotation{SFRotation{0, 0, 1, 0}};
+  SFRotation _axisRotation;
 
-  SFVec2f _maxPosition{SFVec2f{-1, -1}};
+  SFVec2f _maxPosition;
 
-  SFVec2f _minPosition{SFVec2f{0, 0}};
+  SFVec2f _minPosition;
 
-  SFVec3f _offset{SFVec3f{0, 0, 0}};
+  SFVec3f _offset;
 
-  SFVec3f _translation_changed{};
+  SFVec3f _translation_changed;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,37 @@
 #include "x3d/nodes/OrthoViewpoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+OrthoViewpoint::OrthoViewpoint()
+    : _centerOfRotation{getDefaultCenterOfRotation()},
+      _fieldOfView{getDefaultFieldOfView()}, _position{getDefaultPosition()} {}
+
+OrthoViewpoint::~OrthoViewpoint() = default;
+
+std::string OrthoViewpoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f OrthoViewpoint::getDefaultCenterOfRotation() {
+  return SFVec3f{0, 0, 0};
+}
+
+MFFloat OrthoViewpoint::getDefaultFieldOfView() {
+  return std::vector<float>{-1, -1, 1, 1};
+}
+
+void OrthoViewpoint::setFieldOfView(const MFFloat &value) {
+  _fieldOfView = value;
+}
+
+void OrthoViewpoint::setFieldOfView(MFFloat &&value) {
+  _fieldOfView = std::move(value);
+}
+
+SFVec3f OrthoViewpoint::getDefaultPosition() { return SFVec3f{0, 0, 10}; }
 
 std::string OrthoViewpoint::nodeTypeName() const { return "OrthoViewpoint"; }
 

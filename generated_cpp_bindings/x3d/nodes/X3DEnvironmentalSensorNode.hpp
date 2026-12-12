@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSensorNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class X3DEnvironmentalSensorNode : public virtual X3DSensorNode {
 public:
-  X3DEnvironmentalSensorNode() = default;
+  X3DEnvironmentalSensorNode() noexcept;
 
-  virtual ~X3DEnvironmentalSensorNode() = default;
+  virtual ~X3DEnvironmentalSensorNode();
 
-  static SFVec3f getDefaultSize() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultSize();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -53,25 +44,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setSize(const SFVec3f &value) {
+  void setSize(const SFVec3f &value);
 
-    validateSize(value);
-
-    _size = value;
-  }
-
-  void setSize(SFVec3f &&value) {
-
-    validateSize(value);
-
-    _size = std::move(value);
-  }
+  void setSize(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSize() for range validation.
    */
-  void setSizeUnchecked(const SFVec3f &value) { _size = value; }
+
+  void setSizeUnchecked(const SFVec3f &value);
 
   std::string nodeTypeName() const override;
 
@@ -104,19 +86,9 @@ protected:
                               std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateSize(const SFVec3f &value) {
+  static void validateSize(const SFVec3f &value);
 
-    if (value.x < 0.0f)
-      throw std::out_of_range("size.x below minimum of 0");
-
-    if (value.y < 0.0f)
-      throw std::out_of_range("size.y below minimum of 0");
-
-    if (value.z < 0.0f)
-      throw std::out_of_range("size.z below minimum of 0");
-  }
-
-  SFVec3f _size{SFVec3f{0, 0, 0}};
+  SFVec3f _size;
 };
 
 } // namespace x3d::nodes

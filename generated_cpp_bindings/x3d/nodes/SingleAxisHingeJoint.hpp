@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DRigidJointNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,23 +22,23 @@ using x3d::core::X3DVersion;
  */
 class SingleAxisHingeJoint : public virtual X3DRigidJointNode {
 public:
-  SingleAxisHingeJoint() = default;
+  SingleAxisHingeJoint();
 
-  ~SingleAxisHingeJoint() = default;
+  ~SingleAxisHingeJoint();
 
-  static SFVec3f getDefaultAnchorPoint() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultAnchorPoint();
 
-  static SFVec3f getDefaultAxis() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultAxis();
 
-  static SFFloat getDefaultMaxAngle() { return 3.141592653f; }
+  static SFFloat getDefaultMaxAngle();
 
-  static SFFloat getDefaultMinAngle() { return -3.141592653f; }
+  static SFFloat getDefaultMinAngle();
 
-  static SFFloat getDefaultStopBounce() { return 0; }
+  static SFFloat getDefaultStopBounce();
 
-  static SFFloat getDefaultStopErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStopErrorCorrection();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "joints"; }
 
@@ -184,7 +177,6 @@ public:
    * during time step once stop point is reached.
    */
   void setStopErrorCorrection(const SFFloat &value) {
-
     _stopErrorCorrection = value;
   }
 
@@ -208,25 +200,25 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _anchorPoint{SFVec3f{0, 0, 0}};
+  SFVec3f _anchorPoint;
 
-  SFFloat _angle{};
+  SFFloat _angle;
 
-  SFFloat _angleRate{};
+  SFFloat _angleRate;
 
-  SFVec3f _axis{SFVec3f{0, 1, 0}};
+  SFVec3f _axis;
 
-  SFVec3f _body1AnchorPoint{};
+  SFVec3f _body1AnchorPoint;
 
-  SFVec3f _body2AnchorPoint{};
+  SFVec3f _body2AnchorPoint;
 
-  SFFloat _maxAngle{3.141592653f};
+  SFFloat _maxAngle;
 
-  SFFloat _minAngle{-3.141592653f};
+  SFFloat _minAngle;
 
-  SFFloat _stopBounce{0};
+  SFFloat _stopBounce;
 
-  SFFloat _stopErrorCorrection{0.8f};
+  SFFloat _stopErrorCorrection;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,23 @@
 #include "x3d/nodes/Anchor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Anchor::Anchor() noexcept : _parameter{} {}
+
+Anchor::~Anchor() = default;
+
+std::string Anchor::getContainerFieldType() {
+  return "containerFieldChoicesX3DUrlObject";
+}
+
+void Anchor::setParameter(const MFString &value) { _parameter = value; }
+
+void Anchor::setParameter(MFString &&value) { _parameter = std::move(value); }
 
 std::string Anchor::nodeTypeName() const { return "Anchor"; }
 

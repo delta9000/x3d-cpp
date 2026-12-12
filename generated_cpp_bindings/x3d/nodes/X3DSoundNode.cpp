@@ -1,7 +1,25 @@
 #include "x3d/nodes/X3DSoundNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSoundNode::X3DSoundNode() noexcept
+    : _description{}, _enabled{getDefaultEnabled()} {}
+
+X3DSoundNode::~X3DSoundNode() = default;
+
+void X3DSoundNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DSoundNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFBool X3DSoundNode::getDefaultEnabled() { return true; }
 
 std::string X3DSoundNode::nodeTypeName() const { return "X3DSoundNode"; }
 

@@ -1,12 +1,63 @@
 #include "x3d/nodes/StreamAudioDestination.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+StreamAudioDestination::StreamAudioDestination() noexcept
+    : _children{}, _streamIdentifier{} {}
+
 StreamAudioDestination::~StreamAudioDestination() {
   releaseNodeRefs(_children);
+}
+
+std::string StreamAudioDestination::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &
+StreamAudioDestination::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void StreamAudioDestination::setChildren(const MFNode &value) {
+  _children = value;
+}
+
+void StreamAudioDestination::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+void StreamAudioDestination::setStreamIdentifier(const MFString &value) {
+  _streamIdentifier = value;
+}
+
+void StreamAudioDestination::setStreamIdentifier(MFString &&value) {
+  _streamIdentifier = std::move(value);
 }
 
 std::string StreamAudioDestination::nodeTypeName() const {

@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DTextureTransformNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTextureTransformNode::X3DTextureTransformNode() noexcept = default;
+
+X3DTextureTransformNode::~X3DTextureTransformNode() = default;
 
 std::string X3DTextureTransformNode::nodeTypeName() const {
   return "X3DTextureTransformNode";

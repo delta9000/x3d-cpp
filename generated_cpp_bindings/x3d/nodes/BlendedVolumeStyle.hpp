@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
-
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,27 +23,27 @@ using x3d::core::X3DVersion;
  */
 class BlendedVolumeStyle : public virtual X3DComposableVolumeRenderStyleNode {
 public:
-  BlendedVolumeStyle() = default;
+  BlendedVolumeStyle();
 
   ~BlendedVolumeStyle();
 
-  static SFNode getDefaultRenderStyle() { return nullptr; }
+  static SFNode getDefaultRenderStyle();
 
-  static SFNode getDefaultVoxels() { return nullptr; }
+  static SFNode getDefaultVoxels();
 
-  static SFFloat getDefaultWeightConstant1() { return 0.5f; }
+  static SFFloat getDefaultWeightConstant1();
 
-  static SFFloat getDefaultWeightConstant2() { return 0.5f; }
+  static SFFloat getDefaultWeightConstant2();
 
-  static SFString getDefaultWeightFunction1() { return "CONSTANT"; }
+  static SFString getDefaultWeightFunction1();
 
-  static SFString getDefaultWeightFunction2() { return "CONSTANT"; }
+  static SFString getDefaultWeightFunction2();
 
-  static SFNode getDefaultWeightTransferFunction1() { return nullptr; }
+  static SFNode getDefaultWeightTransferFunction1();
 
-  static SFNode getDefaultWeightTransferFunction2() { return nullptr; }
+  static SFNode getDefaultWeightTransferFunction2();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -69,13 +60,9 @@ public:
   const SFNode &getRenderStyle() const { return _renderStyle; }
 
   /**
-   * @details Permitted X3D node types: X3DComposableVolumeRenderStyleNode
+   * @details Permitted X3D node types: "X3DComposableVolumeRenderStyleNode"
    */
-  static const std::vector<std::string> &acceptableRenderStyleNodeTypes() {
-    static const std::vector<std::string> types = {
-        "X3DComposableVolumeRenderStyleNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRenderStyleNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -83,9 +70,9 @@ public:
    * that defines specific rendering technique for data in the voxels field, and
    * the result is blended with parent VolumeData or SegmentedVoliumeData node.
    */
-  void setRenderStyle(const SFNode &value) { _renderStyle = value; }
+  void setRenderStyle(const SFNode &value);
 
-  void setRenderStyle(SFNode &&value) { _renderStyle = std::move(value); }
+  void setRenderStyle(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -96,12 +83,9 @@ public:
   const SFNode &getVoxels() const { return _voxels; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableVoxelsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableVoxelsNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -109,9 +93,9 @@ public:
    * ImageTexture3D, PixelTexture3D) that provides second set of raw voxel
    * information utilized by corresponding rendering styles.
    */
-  void setVoxels(const SFNode &value) { _voxels = value; }
+  void setVoxels(const SFNode &value);
 
-  void setVoxels(SFNode &&value) { _voxels = std::move(value); }
+  void setVoxels(SFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -123,20 +107,14 @@ public:
    * Access: inputOutput.
    * @details weightConstant1 is used when weightFunction1=CONSTANT.
    */
-  void setWeightConstant1(const SFFloat &value) {
-
-    validateWeightConstant1(value);
-
-    _weightConstant1 = value;
-  }
+  void setWeightConstant1(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWeightConstant1() for range validation.
    */
-  void setWeightConstant1Unchecked(const SFFloat &value) {
-    _weightConstant1 = value;
-  }
+
+  void setWeightConstant1Unchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -148,20 +126,14 @@ public:
    * Access: inputOutput.
    * @details weightConstant2 is used when weightFunction2=CONSTANT.
    */
-  void setWeightConstant2(const SFFloat &value) {
-
-    validateWeightConstant2(value);
-
-    _weightConstant2 = value;
-  }
+  void setWeightConstant2(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWeightConstant2() for range validation.
    */
-  void setWeightConstant2Unchecked(const SFFloat &value) {
-    _weightConstant2 = value;
-  }
+
+  void setWeightConstant2Unchecked(const SFFloat &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -175,12 +147,9 @@ public:
    * @details specifies 2D textures used to determine weight values when weight
    * function is set to TABLE.
    */
-  void setWeightFunction1(const SFString &value) { _weightFunction1 = value; }
+  void setWeightFunction1(const SFString &value);
 
-  void setWeightFunction1(SFString &&value) {
-
-    _weightFunction1 = std::move(value);
-  }
+  void setWeightFunction1(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -194,12 +163,9 @@ public:
    * @details specifies 2D textures used to determine weight values when weight
    * function is set to TABLE.
    */
-  void setWeightFunction2(const SFString &value) { _weightFunction2 = value; }
+  void setWeightFunction2(const SFString &value);
 
-  void setWeightFunction2(SFString &&value) {
-
-    _weightFunction2 = std::move(value);
-  }
+  void setWeightFunction2(SFString &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -212,13 +178,10 @@ public:
   }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
   static const std::vector<std::string> &
-  acceptableWeightTransferFunction1NodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  acceptableWeightTransferFunction1NodeTypes();
 
   /**
    * Access: inputOutput.
@@ -226,15 +189,9 @@ public:
    * specify two-dimensional textures that are used to determine the weight
    * values when the weight function is set to "TABLE".
    */
-  void setWeightTransferFunction1(const SFNode &value) {
+  void setWeightTransferFunction1(const SFNode &value);
 
-    _weightTransferFunction1 = value;
-  }
-
-  void setWeightTransferFunction1(SFNode &&value) {
-
-    _weightTransferFunction1 = std::move(value);
-  }
+  void setWeightTransferFunction1(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -247,13 +204,10 @@ public:
   }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
   static const std::vector<std::string> &
-  acceptableWeightTransferFunction2NodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  acceptableWeightTransferFunction2NodeTypes();
 
   /**
    * Access: inputOutput.
@@ -261,15 +215,9 @@ public:
    * specify two-dimensional textures that are used to determine the weight
    * values when the weight function is set to "TABLE".
    */
-  void setWeightTransferFunction2(const SFNode &value) {
+  void setWeightTransferFunction2(const SFNode &value);
 
-    _weightTransferFunction2 = value;
-  }
-
-  void setWeightTransferFunction2(SFNode &&value) {
-
-    _weightTransferFunction2 = std::move(value);
-  }
+  void setWeightTransferFunction2(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -312,37 +260,25 @@ protected:
                                          std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateWeightConstant1(const SFFloat &value) {
+  static void validateWeightConstant1(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("weightConstant1 below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("weightConstant1 above maximum of 1");
-  }
+  static void validateWeightConstant2(const SFFloat &value);
 
-  static void validateWeightConstant2(const SFFloat &value) {
+  SFNode _renderStyle;
 
-    if (value < 0.0f)
-      throw std::out_of_range("weightConstant2 below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("weightConstant2 above maximum of 1");
-  }
+  SFNode _voxels;
 
-  SFNode _renderStyle{nullptr};
+  SFFloat _weightConstant1;
 
-  SFNode _voxels{nullptr};
+  SFFloat _weightConstant2;
 
-  SFFloat _weightConstant1{0.5f};
+  SFString _weightFunction1;
 
-  SFFloat _weightConstant2{0.5f};
+  SFString _weightFunction2;
 
-  SFString _weightFunction1{"CONSTANT"};
+  SFNode _weightTransferFunction1;
 
-  SFString _weightFunction2{"CONSTANT"};
-
-  SFNode _weightTransferFunction1{nullptr};
-
-  SFNode _weightTransferFunction2{nullptr};
+  SFNode _weightTransferFunction2;
 };
 
 } // namespace x3d::nodes

@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,15 +21,15 @@ using x3d::core::X3DVersion;
 class InlineGeometry : public virtual X3DGeometryNode,
                        public virtual X3DUrlObject {
 public:
-  InlineGeometry() = default;
+  InlineGeometry() noexcept;
 
-  ~InlineGeometry() = default;
+  ~InlineGeometry();
 
-  static SFBool getDefaultSmooth() { return true; }
+  static SFBool getDefaultSmooth();
 
-  static SFBool getDefaultSolid() { return false; }
+  static SFBool getDefaultSolid();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -98,9 +89,9 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFBool _smooth{true};
+  SFBool _smooth;
 
-  SFBool _solid{false};
+  SFBool _solid;
 };
 
 } // namespace x3d::nodes

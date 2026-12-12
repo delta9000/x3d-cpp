@@ -1,9 +1,23 @@
 #include "x3d/nodes/MetadataDouble.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MetadataDouble::MetadataDouble() noexcept : _value{} {}
+
+MetadataDouble::~MetadataDouble() = default;
+
+std::string MetadataDouble::getContainerFieldType() {
+  return "containerFieldChoicesMetadata";
+}
+
+void MetadataDouble::setValue(const MFDouble &value) { _value = value; }
+
+void MetadataDouble::setValue(MFDouble &&value) { _value = std::move(value); }
 
 std::string MetadataDouble::nodeTypeName() const { return "MetadataDouble"; }
 

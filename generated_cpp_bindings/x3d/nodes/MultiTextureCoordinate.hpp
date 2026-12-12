@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-
 #include "x3d/nodes/X3DTextureCoordinateNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class MultiTextureCoordinate : public virtual X3DTextureCoordinateNode {
 public:
-  MultiTextureCoordinate() = default;
+  MultiTextureCoordinate() noexcept;
 
   ~MultiTextureCoordinate();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texCoord"; }
 
@@ -52,13 +43,9 @@ public:
   const MFNode &getTexCoord() const { return _texCoord; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureCoordinateNode
+   * @details Permitted X3D node types: "X3DSingleTextureCoordinateNode"
    */
-  static const std::vector<std::string> &acceptableTexCoordNodeTypes() {
-    static const std::vector<std::string> types = {
-        "X3DSingleTextureCoordinateNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexCoordNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -67,9 +54,9 @@ public:
    * different texture channels, used for texture mapping onto corresponding
    * geometry.
    */
-  void setTexCoord(const MFNode &value) { _texCoord = value; }
+  void setTexCoord(const MFNode &value);
 
-  void setTexCoord(MFNode &&value) { _texCoord = std::move(value); }
+  void setTexCoord(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -91,7 +78,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _texCoord{};
+  MFNode _texCoord;
 };
 
 } // namespace x3d::nodes

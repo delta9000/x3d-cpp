@@ -1,12 +1,38 @@
 #include "x3d/nodes/OpacityMapVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+OpacityMapVolumeStyle::OpacityMapVolumeStyle() noexcept
+    : _transferFunction{getDefaultTransferFunction()} {}
+
 OpacityMapVolumeStyle::~OpacityMapVolumeStyle() {
   releaseNodeRefs(_transferFunction);
+}
+
+std::string OpacityMapVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode OpacityMapVolumeStyle::getDefaultTransferFunction() { return nullptr; }
+
+const std::vector<std::string> &
+OpacityMapVolumeStyle::acceptableTransferFunctionNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "X3DTexture3DNode"};
+  return types;
+}
+
+void OpacityMapVolumeStyle::setTransferFunction(const SFNode &value) {
+  _transferFunction = value;
+}
+
+void OpacityMapVolumeStyle::setTransferFunction(SFNode &&value) {
+  _transferFunction = std::move(value);
 }
 
 std::string OpacityMapVolumeStyle::nodeTypeName() const {

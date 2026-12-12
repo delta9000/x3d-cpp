@@ -1,9 +1,26 @@
 #include "x3d/nodes/TextureTransform.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureTransform::TextureTransform() noexcept
+    : _center{getDefaultCenter()}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()}, _translation{getDefaultTranslation()} {}
+
+TextureTransform::~TextureTransform() = default;
+
+std::string TextureTransform::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec2f TextureTransform::getDefaultCenter() { return SFVec2f{0, 0}; }
+
+SFFloat TextureTransform::getDefaultRotation() { return 0; }
+
+SFVec2f TextureTransform::getDefaultScale() { return SFVec2f{1, 1}; }
+
+SFVec2f TextureTransform::getDefaultTranslation() { return SFVec2f{0, 0}; }
 
 std::string TextureTransform::nodeTypeName() const {
   return "TextureTransform";

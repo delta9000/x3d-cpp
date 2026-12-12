@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DViewportNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DViewportNode::X3DViewportNode() noexcept = default;
+
+X3DViewportNode::~X3DViewportNode() = default;
 
 std::string X3DViewportNode::nodeTypeName() const { return "X3DViewportNode"; }
 

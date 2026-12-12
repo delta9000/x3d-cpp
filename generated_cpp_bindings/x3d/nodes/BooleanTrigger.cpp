@@ -1,9 +1,27 @@
 #include "x3d/nodes/BooleanTrigger.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BooleanTrigger::BooleanTrigger() noexcept : _triggerFalse{}, _triggerTrue{} {}
+
+BooleanTrigger::~BooleanTrigger() = default;
+
+std::string BooleanTrigger::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void BooleanTrigger::onSet_triggerTime(const SFTime &value) {
+  if (_onSet_triggerTimeHandler)
+    _onSet_triggerTimeHandler(value);
+}
+
+void BooleanTrigger::setOnSet_triggerTimeHandler(
+    std::function<void(const SFTime &)> handler) {
+  _onSet_triggerTimeHandler = std::move(handler);
+}
 
 std::string BooleanTrigger::nodeTypeName() const { return "BooleanTrigger"; }
 

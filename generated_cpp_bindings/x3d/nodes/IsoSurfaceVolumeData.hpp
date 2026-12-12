@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,19 +24,19 @@ using x3d::core::X3DVersion;
  */
 class IsoSurfaceVolumeData : public virtual X3DVolumeDataNode {
 public:
-  IsoSurfaceVolumeData() = default;
+  IsoSurfaceVolumeData() noexcept;
 
   ~IsoSurfaceVolumeData();
 
-  static SFFloat getDefaultContourStepSize() { return 0; }
+  static SFFloat getDefaultContourStepSize();
 
-  static SFNode getDefaultGradients() { return nullptr; }
+  static SFNode getDefaultGradients();
 
-  static SFFloat getDefaultSurfaceTolerance() { return 0; }
+  static SFFloat getDefaultSurfaceTolerance();
 
-  static SFNode getDefaultVoxels() { return nullptr; }
+  static SFNode getDefaultVoxels();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -79,12 +68,9 @@ public:
   const SFNode &getGradients() const { return _gradients; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableGradientsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGradientsNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -93,9 +79,9 @@ public:
    * direction information for determining surface boundaries, rather than
    * having it implicitly calculated by the implementation.
    */
-  void setGradients(const SFNode &value) { _gradients = value; }
+  void setGradients(const SFNode &value);
 
-  void setGradients(SFNode &&value) { _gradients = std::move(value); }
+  void setGradients(SFNode &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -106,12 +92,9 @@ public:
   const MFNode &getRenderStyle() const { return _renderStyle; }
 
   /**
-   * @details Permitted X3D node types: X3DVolumeRenderStyleNode
+   * @details Permitted X3D node types: "X3DVolumeRenderStyleNode"
    */
-  static const std::vector<std::string> &acceptableRenderStyleNodeTypes() {
-    static const std::vector<std::string> types = {"X3DVolumeRenderStyleNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRenderStyleNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -119,9 +102,9 @@ public:
    * each isosurface that define specific rendering technique for this
    * volumetric object.
    */
-  void setRenderStyle(const MFNode &value) { _renderStyle = value; }
+  void setRenderStyle(const MFNode &value);
 
-  void setRenderStyle(MFNode &&value) { _renderStyle = std::move(value); }
+  void setRenderStyle(MFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -135,20 +118,14 @@ public:
    * @details Threshold for gradient magnitude for voxel inolusion in
    * isosurface.
    */
-  void setSurfaceTolerance(const SFFloat &value) {
-
-    validateSurfaceTolerance(value);
-
-    _surfaceTolerance = value;
-  }
+  void setSurfaceTolerance(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSurfaceTolerance() for range validation.
    */
-  void setSurfaceToleranceUnchecked(const SFFloat &value) {
-    _surfaceTolerance = value;
-  }
+
+  void setSurfaceToleranceUnchecked(const SFFloat &value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -162,9 +139,9 @@ public:
    * @details If surfaceValues has one value defined, render corresponding
    * isosurface plus any isosurfaces based on contourStepSize.
    */
-  void setSurfaceValues(const MFFloat &value) { _surfaceValues = value; }
+  void setSurfaceValues(const MFFloat &value);
 
-  void setSurfaceValues(MFFloat &&value) { _surfaceValues = std::move(value); }
+  void setSurfaceValues(MFFloat &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -175,12 +152,9 @@ public:
   const SFNode &getVoxels() const { return _voxels; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableVoxelsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableVoxelsNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -188,9 +162,9 @@ public:
    * ImageTexture3D, PixelTexture3D) that provides raw voxel information
    * utilized by corresponding rendering styles.
    */
-  void setVoxels(const SFNode &value) { _voxels = value; }
+  void setVoxels(const SFNode &value);
 
-  void setVoxels(SFNode &&value) { _voxels = std::move(value); }
+  void setVoxels(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -224,23 +198,19 @@ protected:
                                           std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateSurfaceTolerance(const SFFloat &value) {
+  static void validateSurfaceTolerance(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("surfaceTolerance below minimum of 0");
-  }
+  SFFloat _contourStepSize;
 
-  SFFloat _contourStepSize{0};
+  SFNode _gradients;
 
-  SFNode _gradients{nullptr};
+  MFNode _renderStyle;
 
-  MFNode _renderStyle{};
+  SFFloat _surfaceTolerance;
 
-  SFFloat _surfaceTolerance{0};
+  MFFloat _surfaceValues;
 
-  MFFloat _surfaceValues{};
-
-  SFNode _voxels{nullptr};
+  SFNode _voxels;
 };
 
 } // namespace x3d::nodes

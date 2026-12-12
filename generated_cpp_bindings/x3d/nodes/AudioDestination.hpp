@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundDestinationNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,15 +22,13 @@ using x3d::core::X3DVersion;
  */
 class AudioDestination : public virtual X3DSoundDestinationNode {
 public:
-  AudioDestination() = default;
+  AudioDestination() noexcept;
 
   ~AudioDestination();
 
-  static SFInt32 getDefaultMaxChannelCount() { return 2; }
+  static SFInt32 getDefaultMaxChannelCount();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -57,45 +44,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -107,20 +72,14 @@ public:
    * Access: inputOutput.
    * @details [maxChannelCount.
    */
-  void setMaxChannelCount(const SFInt32 &value) {
-
-    validateMaxChannelCount(value);
-
-    _maxChannelCount = value;
-  }
+  void setMaxChannelCount(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMaxChannelCount() for range validation.
    */
-  void setMaxChannelCountUnchecked(const SFInt32 &value) {
-    _maxChannelCount = value;
-  }
+
+  void setMaxChannelCountUnchecked(const SFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -154,15 +113,11 @@ protected:
                                          std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateMaxChannelCount(const SFInt32 &value) {
+  static void validateMaxChannelCount(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("maxChannelCount below minimum of 0");
-  }
+  MFNode _children;
 
-  MFNode _children{};
-
-  SFInt32 _maxChannelCount{2};
+  SFInt32 _maxChannelCount;
 };
 
 } // namespace x3d::nodes

@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DParametricGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,31 +23,31 @@ using x3d::core::X3DVersion;
  */
 class X3DNurbsSurfaceGeometryNode : public virtual X3DParametricGeometryNode {
 public:
-  X3DNurbsSurfaceGeometryNode() = default;
+  X3DNurbsSurfaceGeometryNode() noexcept;
 
   virtual ~X3DNurbsSurfaceGeometryNode();
 
-  static SFNode getDefaultControlPoint() { return nullptr; }
+  static SFNode getDefaultControlPoint();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static SFNode getDefaultTexCoord() { return nullptr; }
+  static SFNode getDefaultTexCoord();
 
-  static SFBool getDefaultUClosed() { return false; }
+  static SFBool getDefaultUClosed();
 
-  static SFInt32 getDefaultUDimension() { return 0; }
+  static SFInt32 getDefaultUDimension();
 
-  static SFInt32 getDefaultUOrder() { return 3; }
+  static SFInt32 getDefaultUOrder();
 
-  static SFInt32 getDefaultUTessellation() { return 0; }
+  static SFInt32 getDefaultUTessellation();
 
-  static SFBool getDefaultVClosed() { return false; }
+  static SFBool getDefaultVClosed();
 
-  static SFInt32 getDefaultVDimension() { return 0; }
+  static SFInt32 getDefaultVDimension();
 
-  static SFInt32 getDefaultVOrder() { return 3; }
+  static SFInt32 getDefaultVOrder();
 
-  static SFInt32 getDefaultVTessellation() { return 0; }
+  static SFInt32 getDefaultVTessellation();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -72,31 +63,29 @@ public:
   const SFNode &getControlPoint() const { return _controlPoint; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &acceptableControlPointNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableControlPointNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setControlPoint(const SFNode &value) { _controlPoint = value; }
+  void setControlPoint(const SFNode &value);
 
-  void setControlPoint(SFNode &&value) { _controlPoint = std::move(value); }
+  void setControlPoint(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
    * @details
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -106,32 +95,30 @@ public:
   const SFNode &getTexCoord() const { return _texCoord; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureCoordinateNode,
-   * NurbsTextureCoordinate
+   * @details Permitted X3D node types: "X3DSingleTextureCoordinateNode",
+   * "NurbsTextureCoordinate"
    */
-  static const std::vector<std::string> &acceptableTexCoordNodeTypes() {
-    static const std::vector<std::string> types = {
-        "X3DSingleTextureCoordinateNode", "NurbsTextureCoordinate"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexCoordNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setTexCoord(const SFNode &value) { _texCoord = value; }
+  void setTexCoord(const SFNode &value);
 
-  void setTexCoord(SFNode &&value) { _texCoord = std::move(value); }
+  void setTexCoord(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
    * @details
    */
   const SFBool &getUClosed() const { return _uClosed; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUClosedUnchecked(const SFBool &value) { _uClosed = value; }
 
   /**
@@ -139,10 +126,12 @@ public:
    * @details
    */
   const SFInt32 &getUDimension() const { return _uDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUDimensionUnchecked(const SFInt32 &value) { _uDimension = value; }
 
   /**
@@ -150,21 +139,25 @@ public:
    * @details
    */
   const MFDouble &getUKnot() const { return _uKnot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setUKnotUnchecked(const MFDouble &value) { _uKnot = value; }
+
+  void setUKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details
    */
   const SFInt32 &getUOrder() const { return _uOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUOrderUnchecked(const SFInt32 &value) { _uOrder = value; }
 
   /**
@@ -184,10 +177,12 @@ public:
    * @details
    */
   const SFBool &getVClosed() const { return _vClosed; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVClosedUnchecked(const SFBool &value) { _vClosed = value; }
 
   /**
@@ -195,10 +190,12 @@ public:
    * @details
    */
   const SFInt32 &getVDimension() const { return _vDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVDimensionUnchecked(const SFInt32 &value) { _vDimension = value; }
 
   /**
@@ -206,21 +203,25 @@ public:
    * @details
    */
   const MFDouble &getVKnot() const { return _vKnot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setVKnotUnchecked(const MFDouble &value) { _vKnot = value; }
+
+  void setVKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details
    */
   const SFInt32 &getVOrder() const { return _vOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVOrderUnchecked(const SFInt32 &value) { _vOrder = value; }
 
   /**
@@ -245,25 +246,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setWeight(const MFDouble &value) {
+  void setWeight(const MFDouble &value);
 
-    validateWeight(value);
-
-    _weight = value;
-  }
-
-  void setWeight(MFDouble &&value) {
-
-    validateWeight(value);
-
-    _weight = std::move(value);
-  }
+  void setWeight(MFDouble &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWeight() for range validation.
    */
-  void setWeightUnchecked(const MFDouble &value) { _weight = value; }
+
+  void setWeightUnchecked(const MFDouble &value);
 
   std::string nodeTypeName() const override;
 
@@ -333,42 +325,35 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateWeight(const MFDouble &value) {
+  static void validateWeight(const MFDouble &value);
 
-    for (const auto &v : value) {
+  SFNode _controlPoint;
 
-      if (v <= 0)
-        throw std::out_of_range("weight not above exclusive minimum of 0");
-    }
-  }
+  SFBool _solid;
 
-  SFNode _controlPoint{nullptr};
+  SFNode _texCoord;
 
-  SFBool _solid{true};
+  SFBool _uClosed;
 
-  SFNode _texCoord{nullptr};
+  SFInt32 _uDimension;
 
-  SFBool _uClosed{false};
+  MFDouble _uKnot;
 
-  SFInt32 _uDimension{0};
+  SFInt32 _uOrder;
 
-  MFDouble _uKnot{};
+  SFInt32 _uTessellation;
 
-  SFInt32 _uOrder{3};
+  SFBool _vClosed;
 
-  SFInt32 _uTessellation{0};
+  SFInt32 _vDimension;
 
-  SFBool _vClosed{false};
+  MFDouble _vKnot;
 
-  SFInt32 _vDimension{0};
+  SFInt32 _vOrder;
 
-  MFDouble _vKnot{};
+  SFInt32 _vTessellation;
 
-  SFInt32 _vOrder{3};
-
-  SFInt32 _vTessellation{0};
-
-  MFDouble _weight{};
+  MFDouble _weight;
 };
 
 } // namespace x3d::nodes

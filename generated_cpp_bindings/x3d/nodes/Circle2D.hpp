@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,13 +21,13 @@ using x3d::core::X3DVersion;
  */
 class Circle2D : public virtual X3DGeometryNode {
 public:
-  Circle2D() = default;
+  Circle2D() noexcept;
 
-  ~Circle2D() = default;
+  ~Circle2D();
 
-  static SFFloat getDefaultRadius() { return 1; }
+  static SFFloat getDefaultRadius();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -47,10 +40,12 @@ public:
    * @details circle radius.
    */
   const SFFloat &getRadius() const { return _radius; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRadiusUnchecked(const SFFloat &value) { _radius = value; }
 
   std::string nodeTypeName() const override;
@@ -85,7 +80,7 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  SFFloat _radius{1};
+  SFFloat _radius;
 };
 
 } // namespace x3d::nodes

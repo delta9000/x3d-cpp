@@ -1,9 +1,23 @@
 #include "x3d/nodes/MetadataInteger.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MetadataInteger::MetadataInteger() noexcept : _value{} {}
+
+MetadataInteger::~MetadataInteger() = default;
+
+std::string MetadataInteger::getContainerFieldType() {
+  return "containerFieldChoicesMetadata";
+}
+
+void MetadataInteger::setValue(const MFInt32 &value) { _value = value; }
+
+void MetadataInteger::setValue(MFInt32 &&value) { _value = std::move(value); }
 
 std::string MetadataInteger::nodeTypeName() const { return "MetadataInteger"; }
 

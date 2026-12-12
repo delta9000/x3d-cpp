@@ -1,23 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <cstdint>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
+#include <cstdint>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,7 +24,7 @@ using x3d::core::X3DVersion;
  */
 class Convolver : public virtual X3DSoundProcessingNode {
 public:
-  Convolver() = default;
+  Convolver() noexcept;
 
   ~Convolver();
 
@@ -45,11 +32,9 @@ public:
   std::uint64_t bufferRevision() const noexcept { return _bufferRevision; }
   bool bufferNormalization() const noexcept { return _bufferNormalization; }
 
-  static SFBool getDefaultNormalize() { return false; }
+  static SFBool getDefaultNormalize();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -69,33 +54,16 @@ public:
    * @details buffer is a memory-resident audio asset that can contain one or
    * more channels.
    */
-  void setBuffer(const MFFloat &value) {
+  void setBuffer(const MFFloat &value);
 
-    validateBuffer(value);
-
-    _buffer = value;
-
-    recordBufferWrite();
-  }
-
-  void setBuffer(MFFloat &&value) {
-
-    validateBuffer(value);
-
-    _buffer = std::move(value);
-
-    recordBufferWrite();
-  }
+  void setBuffer(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBuffer() for range validation.
    */
-  void setBufferUnchecked(const MFFloat &value) {
-    _buffer = value;
 
-    recordBufferWrite();
-  }
+  void setBufferUnchecked(const MFFloat &value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -105,45 +73,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -193,29 +139,17 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  void recordBufferWrite() noexcept {
-    ++_bufferRevision;
-    _bufferNormalization = _normalize;
-  }
+  void recordBufferWrite() noexcept;
   std::uint64_t _bufferRevision{0};
   bool _bufferNormalization{false};
 
-  static void validateBuffer(const MFFloat &value) {
+  static void validateBuffer(const MFFloat &value);
 
-    for (const auto &v : value) {
+  MFFloat _buffer;
 
-      if (v < -1.0f)
-        throw std::out_of_range("buffer below minimum of -1");
-      if (v > 1.0f)
-        throw std::out_of_range("buffer above maximum of 1");
-    }
-  }
+  MFNode _children;
 
-  MFFloat _buffer{};
-
-  MFNode _children{};
-
-  SFBool _normalize{false};
+  SFBool _normalize;
 };
 
 } // namespace x3d::nodes

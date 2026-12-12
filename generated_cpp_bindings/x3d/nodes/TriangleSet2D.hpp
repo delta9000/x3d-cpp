@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class TriangleSet2D : public virtual X3DGeometryNode {
 public:
-  TriangleSet2D() = default;
+  TriangleSet2D() noexcept;
 
-  ~TriangleSet2D() = default;
+  ~TriangleSet2D();
 
-  static SFBool getDefaultSolid() { return false; }
+  static SFBool getDefaultSolid();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -49,10 +41,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -65,9 +59,9 @@ public:
    * Access: inputOutput.
    * @details 2D coordinates of TriangleSet2D vertices.
    */
-  void setVertices(const MFVec2f &value) { _vertices = value; }
+  void setVertices(const MFVec2f &value);
 
-  void setVertices(MFVec2f &&value) { _vertices = std::move(value); }
+  void setVertices(MFVec2f &&value);
 
   std::string nodeTypeName() const override;
 
@@ -89,9 +83,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _solid{false};
+  SFBool _solid;
 
-  MFVec2f _vertices{};
+  MFVec2f _vertices;
 };
 
 } // namespace x3d::nodes

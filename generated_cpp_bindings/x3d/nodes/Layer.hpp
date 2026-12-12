@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DPickableObject.hpp"
-
 #include "x3d/nodes/X3DLayerNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class Layer : public virtual X3DLayerNode {
 public:
-  Layer() = default;
+  Layer();
 
   ~Layer();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "layers"; }
 
@@ -42,12 +34,9 @@ public:
   static int componentLevel() { return 1; }
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableAddChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAddChildrenNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -55,17 +44,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnAddChildrenHandler(); a no-op if none is set.
    */
-  void onAddChildren(const MFNode &value) {
-    if (_onAddChildrenHandler)
-      _onAddChildrenHandler(value);
-  }
+  void onAddChildren(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnAddChildrenHandler(std::function<void(const MFNode &)> handler) {
-    _onAddChildrenHandler = std::move(handler);
-  }
+  void setOnAddChildrenHandler(std::function<void(const MFNode &)> handler);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -74,28 +58,22 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Nodes making up this layer.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableRemoveChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRemoveChildrenNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -103,17 +81,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnRemoveChildrenHandler(); a no-op if none is set.
    */
-  void onRemoveChildren(const MFNode &value) {
-    if (_onRemoveChildrenHandler)
-      _onRemoveChildrenHandler(value);
-  }
+  void onRemoveChildren(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnRemoveChildrenHandler(std::function<void(const MFNode &)> handler) {
-    _onRemoveChildrenHandler = std::move(handler);
-  }
+  void setOnRemoveChildrenHandler(std::function<void(const MFNode &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -138,14 +111,14 @@ private:
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onAddChildrenHandler{};
+  std::function<void(const MFNode &)> _onAddChildrenHandler;
 
-  MFNode _children{};
+  MFNode _children;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onRemoveChildrenHandler{};
+  std::function<void(const MFNode &)> _onRemoveChildrenHandler;
 };
 
 } // namespace x3d::nodes

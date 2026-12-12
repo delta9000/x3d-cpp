@@ -2,7 +2,7 @@
 title: "ADR-0035: Viewport.clipBoundary Uses glViewport (Remap) Semantics"
 summary: "The runtime defines clipBoundary as a sub-region the layer view is mapped (rescaled) into, with aspect ratio derived from the sub-region; it exposes a derived ViewportRegion{x,y,w,h,aspect} contract for renderers."
 tags: [adr, layering, viewport, renderer-contract, conformance]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../../conformance/findings.yaml
@@ -26,10 +26,9 @@ different aspect ratios and content scaling, so conforming implementations diver
 
 x3d-cpp is renderer-agnostic, so it cannot be "wrong" at the pixel level — but it must pin down which
 semantics the sub-region it exposes represents, so every integrating renderer frames identically.
-Today `Viewport::setClipBoundary` (`generated_cpp_bindings/x3d/nodes/Viewport.hpp:89`) only validates each
-component ∈ [0,1] and stores the 4-tuple (default `{0,1,0,1}`); there is no ordering check, no sub-rect
-computation, and no consumer of `clipBoundary` anywhere in `runtime/` (only whole-surface
-`ViewportSize` is exposed).
+In `generated_cpp_bindings/x3d/nodes/Viewport.cpp`, both overloads of
+`Viewport::setClipBoundary` call `validateClipBoundary` to check each component
+against [0,1] before storing the value. The default is `{0,1,0,1}`.
 
 ## Decision
 
@@ -54,7 +53,7 @@ own projection into its region).
 
 - All renderers integrating against the runtime frame Viewport content identically.
 - Matches the node name and the layer-as-independent-view intent; serves the CAD quadrant use case.
-- Adds the missing ordering guard (`Viewport.hpp:89` currently validates range but not order).
+- `ViewportFractions::empty()` treats reversed or equal edges as an empty region.
 
 **Trade-offs:**
 

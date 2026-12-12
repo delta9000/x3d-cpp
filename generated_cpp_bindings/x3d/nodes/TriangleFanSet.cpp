@@ -1,9 +1,40 @@
 #include "x3d/nodes/TriangleFanSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TriangleFanSet::TriangleFanSet() noexcept : _fanCount{} {}
+
+TriangleFanSet::~TriangleFanSet() = default;
+
+std::string TriangleFanSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void TriangleFanSet::validateFanCount(const MFInt32 &value) {
+  for (const auto &v : value) {
+
+    if (v < 3)
+      throw std::out_of_range("fanCount below minimum of 3");
+  }
+}
+
+void TriangleFanSet::setFanCount(const MFInt32 &value) {
+  validateFanCount(value);
+  setFanCountUnchecked(value);
+}
+
+void TriangleFanSet::setFanCountUnchecked(const MFInt32 &value) {
+  _fanCount = value;
+}
+
+void TriangleFanSet::setFanCount(MFInt32 &&value) {
+  validateFanCount(value);
+  _fanCount = std::move(value);
+}
 
 std::string TriangleFanSet::nodeTypeName() const { return "TriangleFanSet"; }
 

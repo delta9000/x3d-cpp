@@ -1,9 +1,81 @@
 #include "x3d/nodes/CylinderSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+CylinderSensor::CylinderSensor() noexcept
+    : _axisRotation{getDefaultAxisRotation()},
+      _diskAngle{getDefaultDiskAngle()}, _maxAngle{getDefaultMaxAngle()},
+      _minAngle{getDefaultMinAngle()}, _offset{getDefaultOffset()},
+      _rotation_changed{SFRotation{0, 0, 1, 0}} {}
+
+CylinderSensor::~CylinderSensor() = default;
+
+std::string CylinderSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFRotation CylinderSensor::getDefaultAxisRotation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFFloat CylinderSensor::getDefaultDiskAngle() { return 0.26179167f; }
+
+void CylinderSensor::validateDiskAngle(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("diskAngle below minimum of 0");
+  if (value > 1.5708f)
+    throw std::out_of_range("diskAngle above maximum of 1.5708");
+}
+
+void CylinderSensor::setDiskAngle(const SFFloat &value) {
+  validateDiskAngle(value);
+  setDiskAngleUnchecked(value);
+}
+
+void CylinderSensor::setDiskAngleUnchecked(const SFFloat &value) {
+  _diskAngle = value;
+}
+
+SFFloat CylinderSensor::getDefaultMaxAngle() { return -1; }
+
+void CylinderSensor::validateMaxAngle(const SFFloat &value) {
+  if (value <= -6.2832f)
+    throw std::out_of_range("maxAngle not above exclusive minimum of -6.2832");
+  if (value >= 6.2832f)
+    throw std::out_of_range("maxAngle not below exclusive maximum of 6.2832");
+}
+
+void CylinderSensor::setMaxAngle(const SFFloat &value) {
+  validateMaxAngle(value);
+  setMaxAngleUnchecked(value);
+}
+
+void CylinderSensor::setMaxAngleUnchecked(const SFFloat &value) {
+  _maxAngle = value;
+}
+
+SFFloat CylinderSensor::getDefaultMinAngle() { return 0; }
+
+void CylinderSensor::validateMinAngle(const SFFloat &value) {
+  if (value <= -6.2832f)
+    throw std::out_of_range("minAngle not above exclusive minimum of -6.2832");
+  if (value >= 6.2832f)
+    throw std::out_of_range("minAngle not below exclusive maximum of 6.2832");
+}
+
+void CylinderSensor::setMinAngle(const SFFloat &value) {
+  validateMinAngle(value);
+  setMinAngleUnchecked(value);
+}
+
+void CylinderSensor::setMinAngleUnchecked(const SFFloat &value) {
+  _minAngle = value;
+}
+
+SFFloat CylinderSensor::getDefaultOffset() { return 0; }
 
 std::string CylinderSensor::nodeTypeName() const { return "CylinderSensor"; }
 

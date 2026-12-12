@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInfoNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class WorldInfo : public virtual X3DInfoNode {
 public:
-  WorldInfo() = default;
+  WorldInfo() noexcept;
 
-  ~WorldInfo() = default;
+  ~WorldInfo();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,9 +43,9 @@ public:
    * Access: inputOutput.
    * @details Additional information about this model.
    */
-  void setInfo(const MFString &value) { _info = value; }
+  void setInfo(const MFString &value);
 
-  void setInfo(MFString &&value) { _info = std::move(value); }
+  void setInfo(MFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -67,9 +57,9 @@ public:
    * Access: inputOutput.
    * @details title of this world, placed in window title.
    */
-  void setTitle(const SFString &value) { _title = value; }
+  void setTitle(const SFString &value);
 
-  void setTitle(SFString &&value) { _title = std::move(value); }
+  void setTitle(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -91,9 +81,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFString _info{};
+  MFString _info;
 
-  SFString _title{};
+  SFString _title;
 };
 
 } // namespace x3d::nodes

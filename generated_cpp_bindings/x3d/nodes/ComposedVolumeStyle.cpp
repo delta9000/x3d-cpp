@@ -1,11 +1,34 @@
 #include "x3d/nodes/ComposedVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ComposedVolumeStyle::ComposedVolumeStyle() noexcept : _renderStyle{} {}
+
 ComposedVolumeStyle::~ComposedVolumeStyle() { releaseNodeRefs(_renderStyle); }
+
+std::string ComposedVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+const std::vector<std::string> &
+ComposedVolumeStyle::acceptableRenderStyleNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DComposableVolumeRenderStyleNode"};
+  return types;
+}
+
+void ComposedVolumeStyle::setRenderStyle(const MFNode &value) {
+  _renderStyle = value;
+}
+
+void ComposedVolumeStyle::setRenderStyle(MFNode &&value) {
+  _renderStyle = std::move(value);
+}
 
 std::string ComposedVolumeStyle::nodeTypeName() const {
   return "ComposedVolumeStyle";
