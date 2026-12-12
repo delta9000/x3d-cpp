@@ -175,6 +175,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_codecs_tests
         x3d_parse_tests
         x3d_extract_tests
+        ${X3D_EXTRACT_THEME_TESTS}
         ${X3D_EXTRACT_CAPACITY_TESTS}
         x3d_events_tests
         x3d_hanim_skin_tests
