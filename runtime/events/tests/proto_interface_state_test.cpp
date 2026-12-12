@@ -9,6 +9,7 @@
 
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <any>
 #include <stdexcept>
