@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - scene-suite.md
   - spec-models.md
@@ -83,9 +83,10 @@ run CTest with a 30-minute limit each:
 | a | `-L san-shard-a`: `x3d_scene_suite`, with one worker per runner CPU |
 | b | `-L behavior -LE san-shard-a`: the rest of the behavior label |
 
-Sanitized builds leave `x3d_spec_models`, `x3d_spec_models_selfcheck`,
-`x3d_scene_relations` and `x3d_cli_test` out of the behavior label and do not
-register `x3d_scene_suite_mutation`; the unsanitized gates run all five.
+Sanitized builds exclude all [spec model shards](#spec-models),
+`x3d_scene_relations` and `x3d_cli_test` from the `behavior` label.
+They also omit `x3d_scene_suite_mutation` from CTest. The unsanitized gates
+run all of these tests.
 
 ## Generated bindings
 
@@ -182,9 +183,10 @@ registrations; it does not prove that an optional target is configured locally.
 ## Spec models
 
 - `mise run models` builds `x3d_scene_run` and runs `scripts/spec_oracle.py`
-  `run` and `selfcheck` over the models in `tests/spec_models/`. CTest
-  registers them as `x3d_spec_models` and `x3d_spec_models_selfcheck` under the
-  `behavior` label.
+  `run` and `selfcheck` over the models in `tests/spec_models/`. CTest splits
+  the models across 11 `x3d_spec_models_run_N` shards and four
+  `x3d_spec_models_selfcheck_N` shards. In unsanitized builds, every shard
+  carries the `behavior` label.
 - The `ci` preset runner has no physics, so those runs skip the physics
   models. The Jolt CI job runs them with `--requires physics`, which fails if
   the runner lacks the backend.

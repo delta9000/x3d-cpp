@@ -2,7 +2,7 @@
 title: Spec models
 summary: Executable readings of node and rendering clauses under tests/spec_models, the generated cases they check the runtime and a renderer against, and what a run does and does not establish.
 tags: [reference, testing, conformance, spec-models]
-updated: 2026-12-08
+updated: 2026-12-12
 related:
   - scene-suite.md
   - gates.md
@@ -94,9 +94,12 @@ per-corner values a host receives for one geometry node.
 `--runner` and `--renderer` can be given together; each family of models runs
 when its program is given. `run` exits 1 when any case differs.
 
-`mise run models` builds the runner and runs `run` and `selfcheck`; CTest runs
-them as `x3d_spec_models` and `x3d_spec_models_selfcheck`. `mise run cpuraster`
-builds the CPU rasterizer and runs the pixel models as
+`mise run models` builds the runner and runs `run` and `selfcheck`. CTest
+assigns each behaviour and geometry model to one `x3d_spec_models_run_N`
+shard and one `x3d_spec_models_selfcheck_N` shard. Each shard runs all
+seeds for its models in one worker.
+
+`mise run cpuraster` builds the CPU rasterizer and runs the pixel models as
 `x3d_cpuraster_spec_pixels` and `x3d_cpuraster_spec_pixels_selfcheck`.
 `scripts/validate-examples.sh` runs both, and the pixel models against the GL
 renderer as `x3d_poc_spec_pixels_gl` and `x3d_poc_spec_texture_pixels_gl`.
