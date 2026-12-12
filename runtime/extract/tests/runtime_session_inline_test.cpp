@@ -1,4 +1,5 @@
 #include "RuntimeSession.hpp"
+#include "TransformSystem.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
 #include "AssetDocumentResolvers.hpp"

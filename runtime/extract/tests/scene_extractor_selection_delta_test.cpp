@@ -1,5 +1,6 @@
 #include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
+#include "TransformSystem.hpp"
 #include "ViewDependentSystem.hpp"
 #include "X3DParse.hpp"
 #include "X3DScene.hpp"

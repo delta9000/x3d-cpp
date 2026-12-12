@@ -29,7 +29,7 @@
 #include "Mat4.hpp"
 #include "GeoProjection.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 
 #include <cstdint>
 #include <string>
@@ -110,7 +110,5 @@ bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,
                               std::vector<SFVec3f> &points);
 
 } // namespace x3d::runtime::hanim
-
-#include "HAnimSkinImpl.hpp"
 
 #endif // X3D_RUNTIME_HANIM_SKIN_HPP
