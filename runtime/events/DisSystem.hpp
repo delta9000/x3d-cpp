@@ -32,6 +32,7 @@
 #ifndef X3D_RUNTIME_DIS_SYSTEM_HPP
 #define X3D_RUNTIME_DIS_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "DisMath.hpp"
 #include "NodeKind.hpp"
 #include "DisPdu.hpp"
@@ -57,7 +58,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace x3d::runtime {
@@ -143,7 +143,7 @@ public:
       e->setOnSet_articulationParameterValue6Handler(nullptr);
       e->setOnSet_articulationParameterValue7Handler(nullptr);
     }
-    nodes_.erase(it);
+    nodes_.erase(node);
   }
 
   void update(double now, X3DExecutionContext &ctx) override {
@@ -170,7 +170,7 @@ public:
     for (auto &[node, state] : born_) nodes_.try_emplace(node, std::move(state));
     born_.clear();
     for (X3DNode *node : dropped_)
-      if (auto it = nodes_.find(node); it != nodes_.end() && !it->second.attached) nodes_.erase(it);
+      if (auto it = nodes_.find(node); it != nodes_.end() && !it->second.attached) nodes_.erase(node);
     dropped_.clear();
     trimLogs();
   }
@@ -1019,7 +1019,7 @@ private:
   Options options_;
   Scene *scene_;
   std::map<dis::Endpoint, EndpointState> endpoints_;
-  std::unordered_map<X3DNode *, NodeState> nodes_;
+  OrderedNodeMap<X3DNode, NodeState> nodes_;
   std::vector<std::pair<X3DNode *, NodeState>> born_;
   std::vector<X3DNode *> dropped_;
   double lastNow_ = 0;

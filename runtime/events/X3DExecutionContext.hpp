@@ -19,6 +19,7 @@
 #include "LayoutFrames.hpp"
 #include "FieldValue.hpp"
 #include "NodeIdentity.hpp"
+#include "OrderedNodeMap.hpp"
 #include "PickSystem.hpp"
 #include "PointerState.hpp"
 #include "RecursionLimits.hpp"
@@ -242,7 +243,8 @@ public:
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,
-                           std::size_t depth = 0) const;
+                           std::size_t depth = 0,
+                           std::vector<const X3DNode *> *order = nullptr) const;
 
   /// Detach nodes from every index. `eraseAuthorFields` (the default) is for
   /// nodes that are going away and drops their ROUTEs. Without it the nodes
@@ -1063,7 +1065,7 @@ private:
   // node that leaves the scene can be told apart from one that was destroyed.
   void collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
                           std::unordered_set<const X3DNode *> &nodes, NodeRefs &refs,
-                          std::size_t depth = 0) const;
+                          std::vector<X3DNode *> &order, std::size_t depth = 0) const;
 
   // Drop the kept ROUTEs and the removed mark of removed nodes that have since
   // been destroyed, so neither grows with every removal and a node built at a
@@ -1072,6 +1074,7 @@ private:
   // removed_ membership; clears a stale entry left at a destroyed node's address.
   bool removedNode(const X3DNode *node);
 
+  std::vector<const X3DNode *> detachOrder(const std::unordered_set<const X3DNode *> &nodes) const;
   void attachNode(X3DNode *node);
 
   struct InitialTree;
@@ -1141,7 +1144,7 @@ private:
   // detach. Systems keep raw node pointers between those calls; this keeps
   // every such pointer valid whichever path dropped the scene's last owner.
   // Declared before systems_ so the nodes outlive the systems at teardown.
-  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> attachedOwners_;
+  OrderedNodeMap<const X3DNode, std::shared_ptr<X3DNode>> attachedOwners_;
   std::vector<std::shared_ptr<System>> systems_;
   std::vector<std::function<void()>> scriptShutdown_;
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;

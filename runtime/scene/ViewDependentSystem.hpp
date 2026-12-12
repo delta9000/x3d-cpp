@@ -6,6 +6,7 @@
 #ifndef X3D_RUNTIME_VIEW_DEPENDENT_SYSTEM_HPP
 #define X3D_RUNTIME_VIEW_DEPENDENT_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "FieldRead.hpp"
 #include "Billboard.hpp"
 #include "Vec3.hpp"
@@ -46,7 +47,7 @@ public:
     const std::string t = node ? node->nodeTypeName() : "";
     if (t == "LOD" || t == "GeoLOD") {
       const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
-      if (lodLevel_.emplace(node, -1).second && lod && lod->getForceTransitions())
+      if (lodLevel_.try_emplace(node, -1).second && lod && lod->getForceTransitions())
         ++forcedLodCount_;
     }
     else if (t == "ProximitySensor" || t == "GeoProximitySensor" ||
@@ -821,7 +822,7 @@ private:
   using Frustum = std::array<std::array<double, 4>, 6>;
   std::array<Frustum, kMaxViewVolumes> frusta_{};
   std::size_t frustumCount_ = 0;
-  std::unordered_map<X3DNode *, int> lodLevel_;      // last announced level
+  OrderedNodeMap<X3DNode, int> lodLevel_;      // last announced level
   std::size_t forcedLodCount_ = 0;
   // Deliver simultaneous updates in attachment order so unrelated nodes
   // cannot change the trace by changing a sensor's allocation address.

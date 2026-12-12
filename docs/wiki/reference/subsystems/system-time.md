@@ -50,7 +50,7 @@ sys->attach(timeSensorNode, ctx);
 
 ### Per-node state
 
-`X3DTimeDependentSystem` holds per-node lifecycle state in a private `std::unordered_map<X3DTimeDependentNode *, State>`. The `State` struct tracks:
+`X3DTimeDependentSystem` holds per-node lifecycle state in a private `OrderedNodeMap<X3DTimeDependentNode, State>` (`runtime/events/OrderedNodeMap.hpp`), which `update` visits in attachment order. The `State` struct tracks:
 
 | Field | Meaning |
 |---|---|

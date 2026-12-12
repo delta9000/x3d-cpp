@@ -197,8 +197,7 @@ public:
           if (auto live = it->second.lock()) scene.rootNodes.push_back(live);
       }
       scene.expandedInlineScenes = inlineScenes_;
-      buildIndex(scene);
-      for (const auto &entry : world_) dirty.markDirty(entry.first, DirtyWorldTransform);
+      buildInitialIndex(scene, nullptr, &dirty);
       return;
     }
     if (changed) ++revision_;
@@ -270,7 +269,8 @@ public:
 private:
   friend class X3DExecutionContext;
 
-  void buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree) {
+  void buildInitialIndex(const Scene &scene, const std::vector<SceneTreeEntry> *tree,
+                         DirtyTracker *rebuilt = nullptr) {
     inlineScenes_ = scene.expandedInlineScenes;
     world_.clear(); children_.clear(); walked_.clear();
     nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
@@ -284,7 +284,7 @@ private:
       for (const auto &root : scene.rootNodes)
         if (root) {
           roots_.push_back(root.get());
-          walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr);
+          walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr, 0, rebuilt);
         }
     }
     ++revision_;
@@ -392,12 +392,14 @@ private:
   // Descent stops at kMaxNestingDepth, like the extractor's walk, so a deep
   // graph (Inline chains, embedder-built scenes) cannot exhaust the stack.
   void walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
-            const X3DNode *parentTransform, std::size_t depth = 0) {
+            const X3DNode *parentTransform, std::size_t depth = 0,
+            DirtyTracker *rebuilt = nullptr) {
     const X3DNode *n = node.get();
     const bool first = lifetime_.insert_or_assign(n, node).second;
     const X3DNode *nextParent = parentTransform;
     if (isTransform(n)) {
       registerEdge(node, parentTransform);
+      if (first && rebuilt) rebuilt->markDirty(n, DirtyWorldTransform);
       nextParent = n;
     } else if (parentTransform) {
       // Non-Transform node inherits the nearest ancestor Transform; used by
@@ -415,7 +417,7 @@ private:
     // per-path itself, so the render path is unaffected.
     if (depth >= kMaxNestingDepth || !walked_.insert(n).second) return;
     forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c) {
-      walk(c, n, nextParent, depth + 1);
+      walk(c, n, nextParent, depth + 1, rebuilt);
     });
   }
 
@@ -508,26 +510,25 @@ private:
     auto live = lifetime_.at(g).lock();
     if (!live) return false; // removed earlier in the same batch of field writes
     std::unordered_set<const X3DNode *> now;
-    std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> owners;
-    forEachSpatialChild(*g, [&](const std::shared_ptr<X3DNode> &c) {
-      now.insert(c.get());
-      owners.emplace(c.get(), c);
-    });
     auto oldIt = directChildren_.find(g);
-    std::vector<const X3DNode *> removed, added;
+    std::vector<const X3DNode *> removed;
+    std::vector<SFNode> added;
+    forEachSpatialChild(*g, [&](const SFNode &c) {
+      if (now.insert(c.get()).second &&
+          (oldIt == directChildren_.end() || !oldIt->second.contains(c.get()) ||
+           lifetime_.at(c.get()).expired()))
+        added.push_back(c);
+    });
     if (oldIt != directChildren_.end())
       for (const X3DNode *c : oldIt->second)
         if (!now.count(c) || lifetime_.at(c).expired()) removed.push_back(c);
-    for (const X3DNode *c : now)
-      if (oldIt == directChildren_.end() || !oldIt->second.count(c) ||
-          lifetime_.at(c).expired()) added.push_back(c);
     if (removed.empty() && added.empty()) return false;
 
     const X3DNode *serving = servingTransformOf(g);
     for (const X3DNode *c : removed) dropEdge(g, c);
-    for (const X3DNode *c : added) {
-      walk(owners.at(c), g, serving);
-      dirty.markDirty(c, DirtyWorldTransform);
+    for (const auto &c : added) {
+      walk(c, g, serving);
+      dirty.markDirty(c.get(), DirtyWorldTransform);
     }
     directChildren_[g] = std::move(now);
     return true;
