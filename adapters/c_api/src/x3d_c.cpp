@@ -437,7 +437,7 @@ FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const 
 // anonymous handle that follows the node until it is detached.
 template <class Id>
 const x3d_node *handleFor(const x3d_session &session, Id id, const sdk::X3DNode *node) {
-  const std::string def = node->getDEF();
+  const std::string &def = node->getDEF();
   if (!def.empty() && session.runtime->scene().resolve(def).get() == node) {
     auto &handles = session.nodes[def];
     if (handles.empty() || handles.back()->id != id)
@@ -2108,7 +2108,7 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
         session->browserHandler = opts->browser_handler;
         session->browserUser = opts->browser_user;
         session->worldAssets = options.assetResolver;
-        options.scripts.browserHandler = [state = session.get()](runtime::BrowserRequest r) {
+        options.scripts.browserHandler = [state = session.get()](const runtime::BrowserRequest &r) {
           notifyBrowserRequest(*state, r);
         };
       }
