@@ -1,9 +1,52 @@
 #include "x3d/nodes/Color.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Color::Color() noexcept : _color{} {}
+
+Color::~Color() = default;
+
+std::string Color::getContainerFieldType() {
+  return "containerFieldChoicesColor";
+}
+
+void Color::validateColor(const MFColor &value) {
+  for (const auto &v : value) {
+
+    if (v.r < 0.0f)
+      throw std::out_of_range("color.r below minimum of 0");
+    if (v.r > 1.0f)
+      throw std::out_of_range("color.r above maximum of 1");
+
+    if (v.g < 0.0f)
+      throw std::out_of_range("color.g below minimum of 0");
+    if (v.g > 1.0f)
+      throw std::out_of_range("color.g above maximum of 1");
+
+    if (v.b < 0.0f)
+      throw std::out_of_range("color.b below minimum of 0");
+    if (v.b > 1.0f)
+      throw std::out_of_range("color.b above maximum of 1");
+  }
+}
+
+void Color::setColor(const MFColor &value) {
+  validateColor(value);
+  setColorUnchecked(value);
+}
+
+void Color::setColorUnchecked(const MFColor &value) { _color = value; }
+
+void Color::setColor(MFColor &&value) {
+  validateColor(value);
+  _color = std::move(value);
+}
 
 std::string Color::nodeTypeName() const { return "Color"; }
 

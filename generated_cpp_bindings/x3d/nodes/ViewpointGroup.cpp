@@ -1,11 +1,49 @@
 #include "x3d/nodes/ViewpointGroup.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ViewpointGroup::ViewpointGroup() noexcept
+    : _center{getDefaultCenter()}, _children{}, _description{},
+      _displayed{getDefaultDisplayed()},
+      _retainUserOffsets{getDefaultRetainUserOffsets()},
+      _size{getDefaultSize()} {}
+
 ViewpointGroup::~ViewpointGroup() { releaseNodeRefs(_children); }
+
+std::string ViewpointGroup::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f ViewpointGroup::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+const std::vector<std::string> &ViewpointGroup::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DViewpointNode",
+                                                 "ViewpointGroup"};
+  return types;
+}
+
+void ViewpointGroup::setChildren(const MFNode &value) { _children = value; }
+
+void ViewpointGroup::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+void ViewpointGroup::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void ViewpointGroup::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFBool ViewpointGroup::getDefaultDisplayed() { return true; }
+
+SFBool ViewpointGroup::getDefaultRetainUserOffsets() { return false; }
+
+SFVec3f ViewpointGroup::getDefaultSize() { return SFVec3f{0, 0, 0}; }
 
 std::string ViewpointGroup::nodeTypeName() const { return "ViewpointGroup"; }
 

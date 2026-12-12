@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-
 #include "x3d/nodes/X3DVertexAttributeNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,13 +22,13 @@ using x3d::core::X3DVersion;
  */
 class FloatVertexAttribute : public virtual X3DVertexAttributeNode {
 public:
-  FloatVertexAttribute() = default;
+  FloatVertexAttribute() noexcept;
 
-  ~FloatVertexAttribute() = default;
+  ~FloatVertexAttribute();
 
-  static SFInt32 getDefaultNumComponents() { return 4; }
+  static SFInt32 getDefaultNumComponents();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "attrib"; }
 
@@ -51,10 +42,12 @@ public:
    * should be grouped together per vertex.
    */
   const SFInt32 &getNumComponents() const { return _numComponents; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setNumComponentsUnchecked(const SFInt32 &value) {
     _numComponents = value;
   }
@@ -71,9 +64,9 @@ public:
    * @details value specifies an arbitrary collection of floating-point values
    * that will be passed to the shader as per-vertex information.
    */
-  void setValue(const MFFloat &value) { _value = value; }
+  void setValue(const MFFloat &value);
 
-  void setValue(MFFloat &&value) { _value = std::move(value); }
+  void setValue(MFFloat &&value);
 
   std::string nodeTypeName() const override;
 
@@ -107,9 +100,9 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  SFInt32 _numComponents{4};
+  SFInt32 _numComponents;
 
-  MFFloat _value{};
+  MFFloat _value;
 };
 
 } // namespace x3d::nodes

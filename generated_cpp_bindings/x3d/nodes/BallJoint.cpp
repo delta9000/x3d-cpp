@@ -1,9 +1,20 @@
 #include "x3d/nodes/BallJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BallJoint::BallJoint()
+    : _anchorPoint{getDefaultAnchorPoint()}, _body1AnchorPoint{},
+      _body2AnchorPoint{} {}
+
+BallJoint::~BallJoint() = default;
+
+std::string BallJoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f BallJoint::getDefaultAnchorPoint() { return SFVec3f{0, 0, 0}; }
 
 std::string BallJoint::nodeTypeName() const { return "BallJoint"; }
 

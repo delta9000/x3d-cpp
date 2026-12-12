@@ -1,13 +1,64 @@
 #include "x3d/nodes/ShadedVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ShadedVolumeStyle::ShadedVolumeStyle()
+    : _lighting{getDefaultLighting()}, _material{getDefaultMaterial()},
+      _phaseFunction{getDefaultPhaseFunction()}, _shadows{getDefaultShadows()},
+      _surfaceNormals{getDefaultSurfaceNormals()} {}
+
 ShadedVolumeStyle::~ShadedVolumeStyle() {
   releaseNodeRefs(_material);
   releaseNodeRefs(_surfaceNormals);
+}
+
+std::string ShadedVolumeStyle::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool ShadedVolumeStyle::getDefaultLighting() { return false; }
+
+SFNode ShadedVolumeStyle::getDefaultMaterial() { return nullptr; }
+
+const std::vector<std::string> &
+ShadedVolumeStyle::acceptableMaterialNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMaterialNode"};
+  return types;
+}
+
+void ShadedVolumeStyle::setMaterial(const SFNode &value) { _material = value; }
+
+void ShadedVolumeStyle::setMaterial(SFNode &&value) {
+  _material = std::move(value);
+}
+
+SFString ShadedVolumeStyle::getDefaultPhaseFunction() {
+  return "Henyey-Greenstein";
+}
+
+void ShadedVolumeStyle::setPhaseFunctionUnchecked(const SFString &value) {
+  _phaseFunction = value;
+}
+
+SFBool ShadedVolumeStyle::getDefaultShadows() { return false; }
+
+SFNode ShadedVolumeStyle::getDefaultSurfaceNormals() { return nullptr; }
+
+const std::vector<std::string> &
+ShadedVolumeStyle::acceptableSurfaceNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void ShadedVolumeStyle::setSurfaceNormals(const SFNode &value) {
+  _surfaceNormals = value;
+}
+
+void ShadedVolumeStyle::setSurfaceNormals(SFNode &&value) {
+  _surfaceNormals = std::move(value);
 }
 
 std::string ShadedVolumeStyle::nodeTypeName() const {

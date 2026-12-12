@@ -1,11 +1,56 @@
 #include "x3d/nodes/OscillatorSource.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+OscillatorSource::OscillatorSource() noexcept
+    : _detune{getDefaultDetune()}, _frequency{getDefaultFrequency()},
+      _periodicWave{getDefaultPeriodicWave()} {}
+
 OscillatorSource::~OscillatorSource() { releaseNodeRefs(_periodicWave); }
+
+std::string OscillatorSource::getContainerFieldType() {
+  return "containerFieldChoicesSoundSource";
+}
+
+SFFloat OscillatorSource::getDefaultDetune() { return 0; }
+
+SFFloat OscillatorSource::getDefaultFrequency() { return 440; }
+
+void OscillatorSource::validateFrequency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("frequency below minimum of 0");
+}
+
+void OscillatorSource::setFrequency(const SFFloat &value) {
+  validateFrequency(value);
+  setFrequencyUnchecked(value);
+}
+
+void OscillatorSource::setFrequencyUnchecked(const SFFloat &value) {
+  _frequency = value;
+}
+
+SFNode OscillatorSource::getDefaultPeriodicWave() { return nullptr; }
+
+const std::vector<std::string> &
+OscillatorSource::acceptablePeriodicWaveNodeTypes() {
+  static const std::vector<std::string> types = {"PeriodicWave"};
+  return types;
+}
+
+void OscillatorSource::setPeriodicWave(const SFNode &value) {
+  _periodicWave = value;
+}
+
+void OscillatorSource::setPeriodicWave(SFNode &&value) {
+  _periodicWave = std::move(value);
+}
 
 std::string OscillatorSource::nodeTypeName() const {
   return "OscillatorSource";

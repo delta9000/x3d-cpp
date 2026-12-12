@@ -1,22 +1,12 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
-#include "x3d/nodes/X3DNetworkSensorNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DNetworkSensorNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -44,89 +34,83 @@ using x3d::core::X3DVersion;
 class TransmitterPdu : public virtual X3DNetworkSensorNode,
                        public virtual X3DBoundedObject {
 public:
-  TransmitterPdu() = default;
+  TransmitterPdu();
 
-  ~TransmitterPdu() = default;
+  ~TransmitterPdu();
 
-  static SFString getDefaultAddress() { return "localhost"; }
+  static SFString getDefaultAddress();
 
-  static SFVec3f getDefaultAntennaLocation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultAntennaLocation();
 
-  static SFInt32 getDefaultAntennaPatternLength() { return 0; }
+  static SFInt32 getDefaultAntennaPatternLength();
 
-  static SFInt32 getDefaultAntennaPatternType() { return 0; }
+  static SFInt32 getDefaultAntennaPatternType();
 
-  static SFInt32 getDefaultApplicationID() { return 0; }
+  static SFInt32 getDefaultApplicationID();
 
-  static SFInt32 getDefaultCryptoKeyID() { return 0; }
+  static SFInt32 getDefaultCryptoKeyID();
 
-  static SFInt32 getDefaultCryptoSystem() { return 0; }
+  static SFInt32 getDefaultCryptoSystem();
 
-  static SFInt32 getDefaultEntityID() { return 0; }
+  static SFInt32 getDefaultEntityID();
 
-  static SFInt32 getDefaultFrequency() { return 0; }
+  static SFInt32 getDefaultFrequency();
 
-  static SFVec3d getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultGeoCoords();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static SFInt32 getDefaultInputSource() { return 0; }
+  static SFInt32 getDefaultInputSource();
 
-  static SFInt32 getDefaultLengthOfModulationParameters() { return 0; }
+  static SFInt32 getDefaultLengthOfModulationParameters();
 
-  static SFInt32 getDefaultModulationTypeDetail() { return 0; }
+  static SFInt32 getDefaultModulationTypeDetail();
 
-  static SFInt32 getDefaultModulationTypeMajor() { return 0; }
+  static SFInt32 getDefaultModulationTypeMajor();
 
-  static SFInt32 getDefaultModulationTypeSpreadSpectrum() { return 0; }
+  static SFInt32 getDefaultModulationTypeSpreadSpectrum();
 
-  static SFInt32 getDefaultModulationTypeSystem() { return 0; }
+  static SFInt32 getDefaultModulationTypeSystem();
 
-  static SFInt32 getDefaultMulticastRelayPort() { return 0; }
+  static SFInt32 getDefaultMulticastRelayPort();
 
-  static NetworkModeChoices getDefaultNetworkMode() {
-    return NetworkModeChoices::STANDALONE;
-  }
+  static NetworkModeChoices getDefaultNetworkMode();
 
-  static SFInt32 getDefaultPort() { return 0; }
+  static SFInt32 getDefaultPort();
 
-  static SFFloat getDefaultPower() { return 0.0f; }
+  static SFFloat getDefaultPower();
 
-  static SFInt32 getDefaultRadioEntityTypeCategory() { return 0; }
+  static SFInt32 getDefaultRadioEntityTypeCategory();
 
-  static SFInt32 getDefaultRadioEntityTypeCountry() { return 0; }
+  static SFInt32 getDefaultRadioEntityTypeCountry();
 
-  static SFInt32 getDefaultRadioEntityTypeDomain() { return 0; }
+  static SFInt32 getDefaultRadioEntityTypeDomain();
 
-  static SFInt32 getDefaultRadioEntityTypeKind() { return 0; }
+  static SFInt32 getDefaultRadioEntityTypeKind();
 
-  static SFInt32 getDefaultRadioEntityTypeNomenclature() { return 0; }
+  static SFInt32 getDefaultRadioEntityTypeNomenclature();
 
-  static SFInt32 getDefaultRadioEntityTypeNomenclatureVersion() { return 0; }
+  static SFInt32 getDefaultRadioEntityTypeNomenclatureVersion();
 
-  static SFInt32 getDefaultRadioID() { return 0; }
+  static SFInt32 getDefaultRadioID();
 
-  static SFTime getDefaultReadInterval() { return 0.1; }
+  static SFTime getDefaultReadInterval();
 
-  static SFVec3f getDefaultRelativeAntennaLocation() {
-    return SFVec3f{0, 0, 0};
-  }
+  static SFVec3f getDefaultRelativeAntennaLocation();
 
-  static SFBool getDefaultRtpHeaderExpected() { return false; }
+  static SFBool getDefaultRtpHeaderExpected();
 
-  static SFInt32 getDefaultSiteID() { return 0; }
+  static SFInt32 getDefaultSiteID();
 
-  static SFFloat getDefaultTransmitFrequencyBandwidth() { return 0; }
+  static SFFloat getDefaultTransmitFrequencyBandwidth();
 
-  static SFInt32 getDefaultTransmitState() { return 0; }
+  static SFInt32 getDefaultTransmitState();
 
-  static SFInt32 getDefaultWhichGeometry() { return 1; }
+  static SFInt32 getDefaultWhichGeometry();
 
-  static SFTime getDefaultWriteInterval() { return 1.0; }
+  static SFTime getDefaultWriteInterval();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -144,9 +128,9 @@ public:
    * Access: inputOutput.
    * @details Multicast network address, or else 'localhost'.
    */
-  void setAddress(const SFString &value) { _address = value; }
+  void setAddress(const SFString &value);
 
-  void setAddress(SFString &&value) { _address = std::move(value); }
+  void setAddress(SFString &&value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -161,7 +145,6 @@ public:
   void setAntennaLocation(const SFVec3f &value) { _antennaLocation = value; }
 
   void setAntennaLocation(SFVec3f &&value) {
-
     _antennaLocation = std::move(value);
   }
 
@@ -178,7 +161,6 @@ public:
    * @details .
    */
   void setAntennaPatternLength(const SFInt32 &value) {
-
     _antennaPatternLength = value;
   }
 
@@ -195,7 +177,6 @@ public:
    * spherical harmonic (deprecated), or optional higher value.
    */
   void setAntennaPatternType(const SFInt32 &value) {
-
     _antennaPatternType = value;
   }
 
@@ -261,18 +242,14 @@ public:
    * Access: inputOutput.
    * @details Transmission frequency in Hz.
    */
-  void setFrequency(const SFInt32 &value) {
-
-    validateFrequency(value);
-
-    _frequency = value;
-  }
+  void setFrequency(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrequency() for range validation.
    */
-  void setFrequencyUnchecked(const SFInt32 &value) { _frequency = value; }
+
+  void setFrequencyUnchecked(const SFInt32 &value);
 
   /**
    * SFVec3d; access: inputOutput. Borrows the stored value.
@@ -296,11 +273,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -381,7 +360,6 @@ public:
    * @details .
    */
   void setLengthOfModulationParameters(const SFInt32 &value) {
-
     _lengthOfModulationParameters = value;
   }
 
@@ -400,7 +378,6 @@ public:
    * the major modulation type.
    */
   void setModulationTypeDetail(const SFInt32 &value) {
-
     _modulationTypeDetail = value;
   }
 
@@ -417,7 +394,6 @@ public:
    * modulation type.
    */
   void setModulationTypeMajor(const SFInt32 &value) {
-
     _modulationTypeMajor = value;
   }
 
@@ -436,7 +412,6 @@ public:
    * spectrum techniques in use.
    */
   void setModulationTypeSpreadSpectrum(const SFInt32 &value) {
-
     _modulationTypeSpreadSpectrum = value;
   }
 
@@ -457,7 +432,6 @@ public:
    * system.
    */
   void setModulationTypeSystem(const SFInt32 &value) {
-
     _modulationTypeSystem = value;
   }
 
@@ -471,15 +445,9 @@ public:
    * Access: inputOutput.
    * @details Fallback server address if multicast not available locally.
    */
-  void setMulticastRelayHost(const SFString &value) {
+  void setMulticastRelayHost(const SFString &value);
 
-    _multicastRelayHost = value;
-  }
-
-  void setMulticastRelayHost(SFString &&value) {
-
-    _multicastRelayHost = std::move(value);
-  }
+  void setMulticastRelayHost(SFString &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -492,7 +460,6 @@ public:
    * @details Fallback server port if multicast not available locally.
    */
   void setMulticastRelayPort(const SFInt32 &value) {
-
     _multicastRelayPort = value;
   }
 
@@ -549,7 +516,6 @@ public:
    * @details Integer enumeration containing EntityType of transmitter radio.
    */
   void setRadioEntityTypeCategory(const SFInt32 &value) {
-
     _radioEntityTypeCategory = value;
   }
 
@@ -568,7 +534,6 @@ public:
    * entity or its design specification is attributed.
    */
   void setRadioEntityTypeCountry(const SFInt32 &value) {
-
     _radioEntityTypeCountry = value;
   }
 
@@ -587,7 +552,6 @@ public:
    * operates: LAND, AIR, SURFACE, SUBSURFACE, SPACE or OTHER.
    */
   void setRadioEntityTypeDomain(const SFInt32 &value) {
-
     _radioEntityTypeDomain = value;
   }
 
@@ -606,7 +570,6 @@ public:
    * EXPENDABLE, SENSOR_EMITTER or OTHER.
    */
   void setRadioEntityTypeKind(const SFInt32 &value) {
-
     _radioEntityTypeKind = value;
   }
 
@@ -625,7 +588,6 @@ public:
    * particular emitter.
    */
   void setRadioEntityTypeNomenclature(const SFInt32 &value) {
-
     _radioEntityTypeNomenclature = value;
   }
 
@@ -642,7 +604,6 @@ public:
    * @details Named equipment version number.
    */
   void setRadioEntityTypeNomenclatureVersion(const SFInt32 &value) {
-
     _radioEntityTypeNomenclatureVersion = value;
   }
 
@@ -668,25 +629,16 @@ public:
    * Access: inputOutput.
    * @details Seconds between read updates, 0 means no reading.
    */
-  void setReadInterval(const SFTime &value) {
+  void setReadInterval(const SFTime &value);
 
-    validateReadInterval(value);
-
-    _readInterval = value;
-  }
-
-  void setReadInterval(SFTime &&value) {
-
-    validateReadInterval(value);
-
-    _readInterval = std::move(value);
-  }
+  void setReadInterval(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setReadInterval() for range validation.
    */
-  void setReadIntervalUnchecked(const SFTime &value) { _readInterval = value; }
+
+  void setReadIntervalUnchecked(const SFTime &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -701,12 +653,10 @@ public:
    * @details Relative coordinates for antenna location.
    */
   void setRelativeAntennaLocation(const SFVec3f &value) {
-
     _relativeAntennaLocation = value;
   }
 
   void setRelativeAntennaLocation(SFVec3f &&value) {
-
     _relativeAntennaLocation = std::move(value);
   }
 
@@ -765,7 +715,6 @@ public:
    * deviation from the center frequency).
    */
   void setTransmitFrequencyBandwidth(const SFFloat &value) {
-
     _transmitFrequencyBandwidth = value;
   }
 
@@ -809,27 +758,16 @@ public:
    * Access: inputOutput.
    * @details Seconds between write updates, 0 means no writing (sending).
    */
-  void setWriteInterval(const SFTime &value) {
+  void setWriteInterval(const SFTime &value);
 
-    validateWriteInterval(value);
-
-    _writeInterval = value;
-  }
-
-  void setWriteInterval(SFTime &&value) {
-
-    validateWriteInterval(value);
-
-    _writeInterval = std::move(value);
-  }
+  void setWriteInterval(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWriteInterval() for range validation.
    */
-  void setWriteIntervalUnchecked(const SFTime &value) {
-    _writeInterval = value;
-  }
+
+  void setWriteIntervalUnchecked(const SFTime &value);
 
   std::string nodeTypeName() const override;
 
@@ -881,107 +819,95 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFrequency(const SFInt32 &value) {
+  static void validateFrequency(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("frequency below minimum of 0");
-  }
+  static void validateReadInterval(const SFTime &value);
 
-  static void validateReadInterval(const SFTime &value) {
+  static void validateWriteInterval(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("readInterval below minimum of 0");
-  }
+  SFString _address;
 
-  static void validateWriteInterval(const SFTime &value) {
+  SFVec3f _antennaLocation;
 
-    if (value < 0)
-      throw std::out_of_range("writeInterval below minimum of 0");
-  }
+  SFInt32 _antennaPatternLength;
 
-  SFString _address{"localhost"};
+  SFInt32 _antennaPatternType;
 
-  SFVec3f _antennaLocation{SFVec3f{0, 0, 0}};
+  SFInt32 _applicationID;
 
-  SFInt32 _antennaPatternLength{0};
+  SFInt32 _cryptoKeyID;
 
-  SFInt32 _antennaPatternType{0};
+  SFInt32 _cryptoSystem;
 
-  SFInt32 _applicationID{0};
+  SFInt32 _entityID;
 
-  SFInt32 _cryptoKeyID{0};
+  SFInt32 _frequency;
 
-  SFInt32 _cryptoSystem{0};
+  SFVec3d _geoCoords;
 
-  SFInt32 _entityID{0};
+  MFString _geoSystem;
 
-  SFInt32 _frequency{0};
+  SFInt32 _inputSource;
 
-  SFVec3d _geoCoords{SFVec3d{0, 0, 0}};
+  SFBool _isNetworkReader;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  SFBool _isNetworkWriter;
 
-  SFInt32 _inputSource{0};
+  SFBool _isRtpHeaderHeard;
 
-  SFBool _isNetworkReader{};
+  SFBool _isStandAlone;
 
-  SFBool _isNetworkWriter{};
+  SFInt32 _lengthOfModulationParameters;
 
-  SFBool _isRtpHeaderHeard{};
+  SFInt32 _modulationTypeDetail;
 
-  SFBool _isStandAlone{};
+  SFInt32 _modulationTypeMajor;
 
-  SFInt32 _lengthOfModulationParameters{0};
+  SFInt32 _modulationTypeSpreadSpectrum;
 
-  SFInt32 _modulationTypeDetail{0};
+  SFInt32 _modulationTypeSystem;
 
-  SFInt32 _modulationTypeMajor{0};
+  SFString _multicastRelayHost;
 
-  SFInt32 _modulationTypeSpreadSpectrum{0};
-
-  SFInt32 _modulationTypeSystem{0};
-
-  SFString _multicastRelayHost{};
-
-  SFInt32 _multicastRelayPort{0};
+  SFInt32 _multicastRelayPort;
 
   NetworkModeChoices _networkMode{NetworkModeChoices::STANDALONE};
 
-  SFInt32 _port{0};
+  SFInt32 _port;
 
-  SFFloat _power{0.0f};
+  SFFloat _power;
 
-  SFInt32 _radioEntityTypeCategory{0};
+  SFInt32 _radioEntityTypeCategory;
 
-  SFInt32 _radioEntityTypeCountry{0};
+  SFInt32 _radioEntityTypeCountry;
 
-  SFInt32 _radioEntityTypeDomain{0};
+  SFInt32 _radioEntityTypeDomain;
 
-  SFInt32 _radioEntityTypeKind{0};
+  SFInt32 _radioEntityTypeKind;
 
-  SFInt32 _radioEntityTypeNomenclature{0};
+  SFInt32 _radioEntityTypeNomenclature;
 
-  SFInt32 _radioEntityTypeNomenclatureVersion{0};
+  SFInt32 _radioEntityTypeNomenclatureVersion;
 
-  SFInt32 _radioID{0};
+  SFInt32 _radioID;
 
-  SFTime _readInterval{0.1};
+  SFTime _readInterval;
 
-  SFVec3f _relativeAntennaLocation{SFVec3f{0, 0, 0}};
+  SFVec3f _relativeAntennaLocation;
 
-  SFBool _rtpHeaderExpected{false};
+  SFBool _rtpHeaderExpected;
 
-  SFInt32 _siteID{0};
+  SFInt32 _siteID;
 
-  SFTime _timestamp{-1.0};
+  SFTime _timestamp;
 
-  SFFloat _transmitFrequencyBandwidth{0};
+  SFFloat _transmitFrequencyBandwidth;
 
-  SFInt32 _transmitState{0};
+  SFInt32 _transmitState;
 
-  SFInt32 _whichGeometry{1};
+  SFInt32 _whichGeometry;
 
-  SFTime _writeInterval{1.0};
+  SFTime _writeInterval;
 };
 
 } // namespace x3d::nodes

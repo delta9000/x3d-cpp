@@ -1,22 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::BiquadTypeFilterChoices;
@@ -36,23 +24,19 @@ using x3d::core::X3DVersion;
  */
 class BiquadFilter : public virtual X3DSoundProcessingNode {
 public:
-  BiquadFilter() = default;
+  BiquadFilter() noexcept;
 
   ~BiquadFilter();
 
-  static SFFloat getDefaultDetune() { return 0; }
+  static SFFloat getDefaultDetune();
 
-  static SFFloat getDefaultFrequency() { return 350; }
+  static SFFloat getDefaultFrequency();
 
-  static SFFloat getDefaultQualityFactor() { return 1; }
+  static SFFloat getDefaultQualityFactor();
 
-  static BiquadTypeFilterChoices getDefaultType() {
-    return BiquadTypeFilterChoices::LOWPASS;
-  }
+  static BiquadTypeFilterChoices getDefaultType();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -68,45 +52,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -132,18 +94,14 @@ public:
    * Access: inputOutput.
    * @details frequency at which the BiquadFilterNode operates, in Hz.
    */
-  void setFrequency(const SFFloat &value) {
-
-    validateFrequency(value);
-
-    _frequency = value;
-  }
+  void setFrequency(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrequency() for range validation.
    */
-  void setFrequencyUnchecked(const SFFloat &value) { _frequency = value; }
+
+  void setFrequencyUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -157,20 +115,14 @@ public:
    * @details qualityFactor is Quality Factor (Q) of the respective filter
    * algorithm.
    */
-  void setQualityFactor(const SFFloat &value) {
-
-    validateQualityFactor(value);
-
-    _qualityFactor = value;
-  }
+  void setQualityFactor(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setQualityFactor() for range validation.
    */
-  void setQualityFactorUnchecked(const SFFloat &value) {
-    _qualityFactor = value;
-  }
+
+  void setQualityFactorUnchecked(const SFFloat &value);
 
   /**
    * BiquadTypeFilterChoices; access: inputOutput. Borrows the stored value.
@@ -225,25 +177,17 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFrequency(const SFFloat &value) {
+  static void validateFrequency(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("frequency below minimum of 0");
-  }
+  static void validateQualityFactor(const SFFloat &value);
 
-  static void validateQualityFactor(const SFFloat &value) {
+  MFNode _children;
 
-    if (value < 0.0f)
-      throw std::out_of_range("qualityFactor below minimum of 0");
-  }
+  SFFloat _detune;
 
-  MFNode _children{};
+  SFFloat _frequency;
 
-  SFFloat _detune{0};
-
-  SFFloat _frequency{350};
-
-  SFFloat _qualityFactor{1};
+  SFFloat _qualityFactor;
 
   BiquadTypeFilterChoices _type{BiquadTypeFilterChoices::LOWPASS};
 };

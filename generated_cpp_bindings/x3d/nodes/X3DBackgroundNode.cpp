@@ -1,7 +1,156 @@
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DBackgroundNode::X3DBackgroundNode()
+    : _groundAngle{}, _groundColor{}, _skyAngle{},
+      _skyColor{getDefaultSkyColor()}, _transparency{getDefaultTransparency()} {
+}
+
+X3DBackgroundNode::~X3DBackgroundNode() = default;
+
+void X3DBackgroundNode::validateGroundAngle(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("groundAngle below minimum of 0");
+    if (v > 1.5708f)
+      throw std::out_of_range("groundAngle above maximum of 1.5708");
+  }
+}
+
+void X3DBackgroundNode::setGroundAngle(const MFFloat &value) {
+  validateGroundAngle(value);
+  setGroundAngleUnchecked(value);
+}
+
+void X3DBackgroundNode::setGroundAngleUnchecked(const MFFloat &value) {
+  _groundAngle = value;
+}
+
+void X3DBackgroundNode::setGroundAngle(MFFloat &&value) {
+  validateGroundAngle(value);
+  _groundAngle = std::move(value);
+}
+
+void X3DBackgroundNode::validateGroundColor(const MFColor &value) {
+  for (const auto &v : value) {
+
+    if (v.r < 0.0f)
+      throw std::out_of_range("groundColor.r below minimum of 0");
+    if (v.r > 1.0f)
+      throw std::out_of_range("groundColor.r above maximum of 1");
+
+    if (v.g < 0.0f)
+      throw std::out_of_range("groundColor.g below minimum of 0");
+    if (v.g > 1.0f)
+      throw std::out_of_range("groundColor.g above maximum of 1");
+
+    if (v.b < 0.0f)
+      throw std::out_of_range("groundColor.b below minimum of 0");
+    if (v.b > 1.0f)
+      throw std::out_of_range("groundColor.b above maximum of 1");
+  }
+}
+
+void X3DBackgroundNode::setGroundColor(const MFColor &value) {
+  validateGroundColor(value);
+  setGroundColorUnchecked(value);
+}
+
+void X3DBackgroundNode::setGroundColorUnchecked(const MFColor &value) {
+  _groundColor = value;
+}
+
+void X3DBackgroundNode::setGroundColor(MFColor &&value) {
+  validateGroundColor(value);
+  _groundColor = std::move(value);
+}
+
+void X3DBackgroundNode::validateSkyAngle(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("skyAngle below minimum of 0");
+    if (v > 3.1416f)
+      throw std::out_of_range("skyAngle above maximum of 3.1416");
+  }
+}
+
+void X3DBackgroundNode::setSkyAngle(const MFFloat &value) {
+  validateSkyAngle(value);
+  setSkyAngleUnchecked(value);
+}
+
+void X3DBackgroundNode::setSkyAngleUnchecked(const MFFloat &value) {
+  _skyAngle = value;
+}
+
+void X3DBackgroundNode::setSkyAngle(MFFloat &&value) {
+  validateSkyAngle(value);
+  _skyAngle = std::move(value);
+}
+
+MFColor X3DBackgroundNode::getDefaultSkyColor() {
+  return std::vector<SFColor>{SFColor{0, 0, 0}};
+}
+
+void X3DBackgroundNode::validateSkyColor(const MFColor &value) {
+  for (const auto &v : value) {
+
+    if (v.r < 0.0f)
+      throw std::out_of_range("skyColor.r below minimum of 0");
+    if (v.r > 1.0f)
+      throw std::out_of_range("skyColor.r above maximum of 1");
+
+    if (v.g < 0.0f)
+      throw std::out_of_range("skyColor.g below minimum of 0");
+    if (v.g > 1.0f)
+      throw std::out_of_range("skyColor.g above maximum of 1");
+
+    if (v.b < 0.0f)
+      throw std::out_of_range("skyColor.b below minimum of 0");
+    if (v.b > 1.0f)
+      throw std::out_of_range("skyColor.b above maximum of 1");
+  }
+}
+
+void X3DBackgroundNode::setSkyColor(const MFColor &value) {
+  validateSkyColor(value);
+  setSkyColorUnchecked(value);
+}
+
+void X3DBackgroundNode::setSkyColorUnchecked(const MFColor &value) {
+  _skyColor = value;
+}
+
+void X3DBackgroundNode::setSkyColor(MFColor &&value) {
+  validateSkyColor(value);
+  _skyColor = std::move(value);
+}
+
+SFFloat X3DBackgroundNode::getDefaultTransparency() { return 0; }
+
+void X3DBackgroundNode::validateTransparency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("transparency below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("transparency above maximum of 1");
+}
+
+void X3DBackgroundNode::setTransparency(const SFFloat &value) {
+  validateTransparency(value);
+  setTransparencyUnchecked(value);
+}
+
+void X3DBackgroundNode::setTransparencyUnchecked(const SFFloat &value) {
+  _transparency = value;
+}
 
 std::string X3DBackgroundNode::nodeTypeName() const {
   return "X3DBackgroundNode";

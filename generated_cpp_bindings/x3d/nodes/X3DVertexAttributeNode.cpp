@@ -1,7 +1,17 @@
 #include "x3d/nodes/X3DVertexAttributeNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DVertexAttributeNode::X3DVertexAttributeNode() noexcept : _name{} {}
+
+X3DVertexAttributeNode::~X3DVertexAttributeNode() = default;
+
+void X3DVertexAttributeNode::setNameUnchecked(const xs_nmtoken &value) {
+  _name = value;
+}
 
 std::string X3DVertexAttributeNode::nodeTypeName() const {
   return "X3DVertexAttributeNode";

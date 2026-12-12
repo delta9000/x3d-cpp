@@ -1,9 +1,21 @@
 #include "x3d/nodes/ProximitySensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ProximitySensor::ProximitySensor() noexcept
+    : _center{getDefaultCenter()}, _centerOfRotation_changed{},
+      _enterTime{-1.0}, _exitTime{-1.0},
+      _orientation_changed{SFRotation{0, 0, 1, 0}}, _position_changed{} {}
+
+ProximitySensor::~ProximitySensor() = default;
+
+std::string ProximitySensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f ProximitySensor::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 
 std::string ProximitySensor::nodeTypeName() const { return "ProximitySensor"; }
 

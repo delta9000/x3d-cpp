@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DFollowerNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,15 +24,15 @@ using x3d::core::X3DVersion;
  */
 class X3DDamperNode : public virtual X3DFollowerNode {
 public:
-  X3DDamperNode() = default;
+  X3DDamperNode() noexcept;
 
-  virtual ~X3DDamperNode() = default;
+  virtual ~X3DDamperNode();
 
-  static SFInt32 getDefaultOrder() { return 3; }
+  static SFInt32 getDefaultOrder();
 
-  static SFTime getDefaultTau() { return 0.3; }
+  static SFTime getDefaultTau();
 
-  static SFFloat getDefaultTolerance() { return -1; }
+  static SFFloat getDefaultTolerance();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -55,10 +46,12 @@ public:
    * @details
    */
   const SFInt32 &getOrder() const { return _order; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setOrderUnchecked(const SFInt32 &value) { _order = value; }
 
   /**
@@ -71,25 +64,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setTau(const SFTime &value) {
+  void setTau(const SFTime &value);
 
-    validateTau(value);
-
-    _tau = value;
-  }
-
-  void setTau(SFTime &&value) {
-
-    validateTau(value);
-
-    _tau = std::move(value);
-  }
+  void setTau(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTau() for range validation.
    */
-  void setTauUnchecked(const SFTime &value) { _tau = value; }
+
+  void setTauUnchecked(const SFTime &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -143,17 +127,13 @@ protected:
                              std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateTau(const SFTime &value) {
+  static void validateTau(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("tau below minimum of 0");
-  }
+  SFInt32 _order;
 
-  SFInt32 _order{3};
+  SFTime _tau;
 
-  SFTime _tau{0.3};
-
-  SFFloat _tolerance{-1};
+  SFFloat _tolerance;
 };
 
 } // namespace x3d::nodes

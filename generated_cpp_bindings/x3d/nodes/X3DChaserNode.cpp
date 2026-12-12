@@ -1,7 +1,15 @@
 #include "x3d/nodes/X3DChaserNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DChaserNode::X3DChaserNode() noexcept : _duration{getDefaultDuration()} {}
+
+X3DChaserNode::~X3DChaserNode() = default;
+
+SFTime X3DChaserNode::getDefaultDuration() { return 1; }
 
 std::string X3DChaserNode::nodeTypeName() const { return "X3DChaserNode"; }
 

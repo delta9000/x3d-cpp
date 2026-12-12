@@ -1,13 +1,71 @@
 #include "x3d/nodes/EnvironmentLight.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+EnvironmentLight::EnvironmentLight() noexcept
+    : _diffuseCoefficients{}, _diffuseTexture{getDefaultDiffuseTexture()},
+      _global{getDefaultGlobal()}, _origin{getDefaultOrigin()},
+      _rotation{getDefaultRotation()},
+      _specularTexture{getDefaultSpecularTexture()} {}
+
 EnvironmentLight::~EnvironmentLight() {
   releaseNodeRefs(_diffuseTexture);
   releaseNodeRefs(_specularTexture);
+}
+
+std::string EnvironmentLight::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void EnvironmentLight::setDiffuseCoefficients(const MFFloat &value) {
+  _diffuseCoefficients = value;
+}
+
+void EnvironmentLight::setDiffuseCoefficients(MFFloat &&value) {
+  _diffuseCoefficients = std::move(value);
+}
+
+SFNode EnvironmentLight::getDefaultDiffuseTexture() { return nullptr; }
+
+const std::vector<std::string> &
+EnvironmentLight::acceptableDiffuseTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DEnvironmentTextureNode"};
+  return types;
+}
+
+void EnvironmentLight::setDiffuseTexture(const SFNode &value) {
+  _diffuseTexture = value;
+}
+
+void EnvironmentLight::setDiffuseTexture(SFNode &&value) {
+  _diffuseTexture = std::move(value);
+}
+
+SFBool EnvironmentLight::getDefaultGlobal() { return true; }
+
+SFVec3f EnvironmentLight::getDefaultOrigin() { return SFVec3f{0, 0, 0}; }
+
+SFRotation EnvironmentLight::getDefaultRotation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFNode EnvironmentLight::getDefaultSpecularTexture() { return nullptr; }
+
+const std::vector<std::string> &
+EnvironmentLight::acceptableSpecularTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DEnvironmentTextureNode"};
+  return types;
+}
+
+void EnvironmentLight::setSpecularTexture(const SFNode &value) {
+  _specularTexture = value;
+}
+
+void EnvironmentLight::setSpecularTexture(SFNode &&value) {
+  _specularTexture = std::move(value);
 }
 
 std::string EnvironmentLight::nodeTypeName() const {

@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
-
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,13 +21,13 @@ using x3d::core::X3DVersion;
 class OpacityMapVolumeStyle
     : public virtual X3DComposableVolumeRenderStyleNode {
 public:
-  OpacityMapVolumeStyle() = default;
+  OpacityMapVolumeStyle() noexcept;
 
   ~OpacityMapVolumeStyle();
 
-  static SFNode getDefaultTransferFunction() { return nullptr; }
+  static SFNode getDefaultTransferFunction();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -53,13 +44,9 @@ public:
   const SFNode &getTransferFunction() const { return _transferFunction; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode, X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode", "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableTransferFunctionNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode",
-                                                   "X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTransferFunctionNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -67,12 +54,9 @@ public:
    * in either two or three dimensions that maps the voxel data values to a
    * specific colour output.
    */
-  void setTransferFunction(const SFNode &value) { _transferFunction = value; }
+  void setTransferFunction(const SFNode &value);
 
-  void setTransferFunction(SFNode &&value) {
-
-    _transferFunction = std::move(value);
-  }
+  void setTransferFunction(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -94,7 +78,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _transferFunction{nullptr};
+  SFNode _transferFunction;
 };
 
 } // namespace x3d::nodes

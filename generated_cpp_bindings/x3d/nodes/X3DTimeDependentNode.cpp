@@ -1,7 +1,33 @@
 #include "x3d/nodes/X3DTimeDependentNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTimeDependentNode::X3DTimeDependentNode() noexcept
+    : _description{}, _elapsedTime{-1.0}, _isActive{}, _isPaused{},
+      _pauseTime{getDefaultPauseTime()}, _resumeTime{getDefaultResumeTime()},
+      _startTime{getDefaultStartTime()}, _stopTime{getDefaultStopTime()} {}
+
+X3DTimeDependentNode::~X3DTimeDependentNode() = default;
+
+void X3DTimeDependentNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DTimeDependentNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFTime X3DTimeDependentNode::getDefaultPauseTime() { return 0; }
+
+SFTime X3DTimeDependentNode::getDefaultResumeTime() { return 0; }
+
+SFTime X3DTimeDependentNode::getDefaultStartTime() { return 0; }
+
+SFTime X3DTimeDependentNode::getDefaultStopTime() { return 0; }
 
 std::string X3DTimeDependentNode::nodeTypeName() const {
   return "X3DTimeDependentNode";

@@ -1,11 +1,119 @@
 #include "x3d/nodes/HAnimPose.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimPose::HAnimPose() noexcept
+    : _children{}, _description{}, _enabled{getDefaultEnabled()}, _isActive{},
+      _loa{getDefaultLoa()}, _name{},
+      _transitionDuration{getDefaultTransitionDuration()} {}
+
 HAnimPose::~HAnimPose() { releaseNodeRefs(_children); }
+
+std::string HAnimPose::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &HAnimPose::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimJoint"};
+  return types;
+}
+
+void HAnimPose::setChildren(const MFNode &value) { _children = value; }
+
+void HAnimPose::setChildren(MFNode &&value) { _children = std::move(value); }
+
+void HAnimPose::onCommencePose(const SFBool &value) {
+  if (_onCommencePoseHandler)
+    _onCommencePoseHandler(value);
+}
+
+void HAnimPose::setOnCommencePoseHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onCommencePoseHandler = std::move(handler);
+}
+
+void HAnimPose::setDescription(const SFString &value) { _description = value; }
+
+void HAnimPose::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFBool HAnimPose::getDefaultEnabled() { return true; }
+
+SFInt32 HAnimPose::getDefaultLoa() { return -1; }
+
+void HAnimPose::validateLoa(const SFInt32 &value) {
+  if (value < -1)
+    throw std::out_of_range("loa below minimum of -1");
+  if (value > 5)
+    throw std::out_of_range("loa above maximum of 5");
+}
+
+void HAnimPose::setLoa(const SFInt32 &value) {
+  validateLoa(value);
+  setLoaUnchecked(value);
+}
+
+void HAnimPose::setLoaUnchecked(const SFInt32 &value) { _loa = value; }
+
+void HAnimPose::setName(const SFString &value) { _name = value; }
+
+void HAnimPose::setName(SFString &&value) { _name = std::move(value); }
+
+void HAnimPose::onResetAllJoints(const SFBool &value) {
+  if (_onResetAllJointsHandler)
+    _onResetAllJointsHandler(value);
+}
+
+void HAnimPose::setOnResetAllJointsHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onResetAllJointsHandler = std::move(handler);
+}
+
+void HAnimPose::onSet_fraction(const SFFloat &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void HAnimPose::setOnSet_fractionHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
+
+void HAnimPose::onSet_startTime(const SFTime &value) {
+  if (_onSet_startTimeHandler)
+    _onSet_startTimeHandler(value);
+}
+
+void HAnimPose::setOnSet_startTimeHandler(
+    std::function<void(const SFTime &)> handler) {
+  _onSet_startTimeHandler = std::move(handler);
+}
+
+SFTime HAnimPose::getDefaultTransitionDuration() { return 0.0; }
+
+void HAnimPose::validateTransitionDuration(const SFTime &value) {
+  if (value < 0.0)
+    throw std::out_of_range("transitionDuration below minimum of 0.0");
+}
+
+void HAnimPose::setTransitionDuration(const SFTime &value) {
+  validateTransitionDuration(value);
+  setTransitionDurationUnchecked(value);
+}
+
+void HAnimPose::setTransitionDurationUnchecked(const SFTime &value) {
+  _transitionDuration = value;
+}
+
+void HAnimPose::setTransitionDuration(SFTime &&value) {
+  validateTransitionDuration(value);
+  _transitionDuration = std::move(value);
+}
 
 std::string HAnimPose::nodeTypeName() const { return "HAnimPose"; }
 

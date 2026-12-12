@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DLightNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,25 +23,25 @@ using x3d::core::X3DVersion;
  */
 class SpotLight : public virtual X3DLightNode {
 public:
-  SpotLight() = default;
+  SpotLight() noexcept;
 
-  ~SpotLight() = default;
+  ~SpotLight();
 
-  static SFVec3f getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultAttenuation();
 
-  static SFFloat getDefaultBeamWidth() { return 0.589049f; }
+  static SFFloat getDefaultBeamWidth();
 
-  static SFFloat getDefaultCutOffAngle() { return 1.570796f; }
+  static SFFloat getDefaultCutOffAngle();
 
-  static SFVec3f getDefaultDirection() { return SFVec3f{0, 0, -1}; }
+  static SFVec3f getDefaultDirection();
 
-  static SFBool getDefaultGlobal() { return true; }
+  static SFBool getDefaultGlobal();
 
-  static SFVec3f getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLocation();
 
-  static SFFloat getDefaultRadius() { return 100; }
+  static SFFloat getDefaultRadius();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -69,25 +61,16 @@ public:
    * @details Constant, linear-distance and squared-distance dropoff factors as
    * radial distance increases from the source.
    */
-  void setAttenuation(const SFVec3f &value) {
+  void setAttenuation(const SFVec3f &value);
 
-    validateAttenuation(value);
-
-    _attenuation = value;
-  }
-
-  void setAttenuation(SFVec3f &&value) {
-
-    validateAttenuation(value);
-
-    _attenuation = std::move(value);
-  }
+  void setAttenuation(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAttenuation() for range validation.
    */
-  void setAttenuationUnchecked(const SFVec3f &value) { _attenuation = value; }
+
+  void setAttenuationUnchecked(const SFVec3f &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -101,18 +84,14 @@ public:
    * @details Inner conical solid angle (in radians) where light source has
    * uniform full intensity.
    */
-  void setBeamWidth(const SFFloat &value) {
-
-    validateBeamWidth(value);
-
-    _beamWidth = value;
-  }
+  void setBeamWidth(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBeamWidth() for range validation.
    */
-  void setBeamWidthUnchecked(const SFFloat &value) { _beamWidth = value; }
+
+  void setBeamWidthUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -126,18 +105,14 @@ public:
    * @details Outer conical solid angle (in radians) where light source
    * intensity becomes zero.
    */
-  void setCutOffAngle(const SFFloat &value) {
-
-    validateCutOffAngle(value);
-
-    _cutOffAngle = value;
-  }
+  void setCutOffAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setCutOffAngle() for range validation.
    */
-  void setCutOffAngleUnchecked(const SFFloat &value) { _cutOffAngle = value; }
+
+  void setCutOffAngleUnchecked(const SFFloat &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -193,18 +168,14 @@ public:
    * @details Maximum effective distance of light relative to local light
    * position, affected by ancestor scaling.
    */
-  void setRadius(const SFFloat &value) {
-
-    validateRadius(value);
-
-    _radius = value;
-  }
+  void setRadius(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRadius() for range validation.
    */
-  void setRadiusUnchecked(const SFFloat &value) { _radius = value; }
+
+  void setRadiusUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -265,54 +236,27 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAttenuation(const SFVec3f &value) {
+  static void validateAttenuation(const SFVec3f &value);
 
-    if (value.x < 0.0f)
-      throw std::out_of_range("attenuation.x below minimum of 0");
+  static void validateBeamWidth(const SFFloat &value);
 
-    if (value.y < 0.0f)
-      throw std::out_of_range("attenuation.y below minimum of 0");
+  static void validateCutOffAngle(const SFFloat &value);
 
-    if (value.z < 0.0f)
-      throw std::out_of_range("attenuation.z below minimum of 0");
-  }
+  static void validateRadius(const SFFloat &value);
 
-  static void validateBeamWidth(const SFFloat &value) {
+  SFVec3f _attenuation;
 
-    if (value > 1.5707963267948966f)
-      throw std::out_of_range("beamWidth above maximum of 1.5707963267948966");
-    if (value <= 0.0f)
-      throw std::out_of_range("beamWidth not above exclusive minimum of 0");
-  }
+  SFFloat _beamWidth;
 
-  static void validateCutOffAngle(const SFFloat &value) {
+  SFFloat _cutOffAngle;
 
-    if (value > 1.5707963267948966f)
-      throw std::out_of_range(
-          "cutOffAngle above maximum of 1.5707963267948966");
-    if (value <= 0.0f)
-      throw std::out_of_range("cutOffAngle not above exclusive minimum of 0");
-  }
+  SFVec3f _direction;
 
-  static void validateRadius(const SFFloat &value) {
+  SFBool _global;
 
-    if (value < 0.0f)
-      throw std::out_of_range("radius below minimum of 0");
-  }
+  SFVec3f _location;
 
-  SFVec3f _attenuation{SFVec3f{1, 0, 0}};
-
-  SFFloat _beamWidth{0.589049f};
-
-  SFFloat _cutOffAngle{1.570796f};
-
-  SFVec3f _direction{SFVec3f{0, 0, -1}};
-
-  SFBool _global{true};
-
-  SFVec3f _location{SFVec3f{0, 0, 0}};
-
-  SFFloat _radius{100};
+  SFFloat _radius;
 };
 
 } // namespace x3d::nodes

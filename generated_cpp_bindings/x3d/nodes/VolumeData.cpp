@@ -1,14 +1,45 @@
 #include "x3d/nodes/VolumeData.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+VolumeData::VolumeData() noexcept
+    : _renderStyle{getDefaultRenderStyle()}, _voxels{getDefaultVoxels()} {}
 
 VolumeData::~VolumeData() {
   releaseNodeRefs(_renderStyle);
   releaseNodeRefs(_voxels);
 }
+
+std::string VolumeData::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode VolumeData::getDefaultRenderStyle() { return nullptr; }
+
+const std::vector<std::string> &VolumeData::acceptableRenderStyleNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVolumeRenderStyleNode"};
+  return types;
+}
+
+void VolumeData::setRenderStyle(const SFNode &value) { _renderStyle = value; }
+
+void VolumeData::setRenderStyle(SFNode &&value) {
+  _renderStyle = std::move(value);
+}
+
+SFNode VolumeData::getDefaultVoxels() { return nullptr; }
+
+const std::vector<std::string> &VolumeData::acceptableVoxelsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void VolumeData::setVoxels(const SFNode &value) { _voxels = value; }
+
+void VolumeData::setVoxels(SFNode &&value) { _voxels = std::move(value); }
 
 std::string VolumeData::nodeTypeName() const { return "VolumeData"; }
 

@@ -1,9 +1,18 @@
 #include "x3d/nodes/ImageTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ImageTexture::ImageTexture() noexcept : _colorDepth{}, _height{}, _width{} {}
+
+ImageTexture::~ImageTexture() = default;
+
+std::string ImageTexture::getContainerFieldType() {
+  return "containerFieldChoicesX3dUrlObjectTexture";
+}
 
 std::string ImageTexture::nodeTypeName() const { return "ImageTexture"; }
 

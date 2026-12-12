@@ -1,9 +1,24 @@
 #include "x3d/nodes/Disk2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Disk2D::Disk2D() noexcept
+    : _innerRadius{getDefaultInnerRadius()},
+      _outerRadius{getDefaultOuterRadius()}, _solid{getDefaultSolid()} {}
+
+Disk2D::~Disk2D() = default;
+
+std::string Disk2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat Disk2D::getDefaultInnerRadius() { return 0; }
+
+SFFloat Disk2D::getDefaultOuterRadius() { return 1; }
+
+SFBool Disk2D::getDefaultSolid() { return false; }
 
 std::string Disk2D::nodeTypeName() const { return "Disk2D"; }
 

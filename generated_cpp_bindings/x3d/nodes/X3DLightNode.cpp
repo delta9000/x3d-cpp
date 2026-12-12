@@ -1,7 +1,106 @@
 #include "x3d/nodes/X3DLightNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DLightNode::X3DLightNode() noexcept
+    : _ambientIntensity{getDefaultAmbientIntensity()},
+      _color{getDefaultColor()}, _intensity{getDefaultIntensity()},
+      _on{getDefaultOn()}, _shadowIntensity{getDefaultShadowIntensity()},
+      _shadows{getDefaultShadows()} {}
+
+X3DLightNode::~X3DLightNode() = default;
+
+SFFloat X3DLightNode::getDefaultAmbientIntensity() { return 0; }
+
+void X3DLightNode::validateAmbientIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("ambientIntensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("ambientIntensity above maximum of 1");
+}
+
+void X3DLightNode::setAmbientIntensity(const SFFloat &value) {
+  validateAmbientIntensity(value);
+  setAmbientIntensityUnchecked(value);
+}
+
+void X3DLightNode::setAmbientIntensityUnchecked(const SFFloat &value) {
+  _ambientIntensity = value;
+}
+
+SFColor X3DLightNode::getDefaultColor() { return SFColor{1, 1, 1}; }
+
+void X3DLightNode::validateColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("color.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("color.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("color.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("color.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("color.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("color.b above maximum of 1");
+}
+
+void X3DLightNode::setColor(const SFColor &value) {
+  validateColor(value);
+  setColorUnchecked(value);
+}
+
+void X3DLightNode::setColorUnchecked(const SFColor &value) { _color = value; }
+
+void X3DLightNode::setColor(SFColor &&value) {
+  validateColor(value);
+  _color = std::move(value);
+}
+
+SFFloat X3DLightNode::getDefaultIntensity() { return 1; }
+
+void X3DLightNode::validateIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("intensity below minimum of 0");
+}
+
+void X3DLightNode::setIntensity(const SFFloat &value) {
+  validateIntensity(value);
+  setIntensityUnchecked(value);
+}
+
+void X3DLightNode::setIntensityUnchecked(const SFFloat &value) {
+  _intensity = value;
+}
+
+SFBool X3DLightNode::getDefaultOn() { return true; }
+
+SFFloat X3DLightNode::getDefaultShadowIntensity() { return 1; }
+
+void X3DLightNode::validateShadowIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("shadowIntensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("shadowIntensity above maximum of 1");
+}
+
+void X3DLightNode::setShadowIntensity(const SFFloat &value) {
+  validateShadowIntensity(value);
+  setShadowIntensityUnchecked(value);
+}
+
+void X3DLightNode::setShadowIntensityUnchecked(const SFFloat &value) {
+  _shadowIntensity = value;
+}
+
+SFBool X3DLightNode::getDefaultShadows() { return false; }
 
 std::string X3DLightNode::nodeTypeName() const { return "X3DLightNode"; }
 

@@ -1,9 +1,68 @@
 #include "x3d/nodes/X3DGroupingNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DGroupingNode::X3DGroupingNode() noexcept
+    : _bboxCenter{getDefaultBboxCenter()},
+      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
+      _children{}, _visible{getDefaultVisible()} {}
+
 X3DGroupingNode::~X3DGroupingNode() { releaseNodeRefs(_children); }
+
+const std::vector<std::string> &
+X3DGroupingNode::acceptableAddChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void X3DGroupingNode::onAddChildren(const MFNode &value) {
+  if (_onAddChildrenHandler)
+    _onAddChildrenHandler(value);
+}
+
+void X3DGroupingNode::setOnAddChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddChildrenHandler = std::move(handler);
+}
+
+SFVec3f X3DGroupingNode::getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
+
+SFBool X3DGroupingNode::getDefaultBboxDisplay() { return false; }
+
+SFVec3f X3DGroupingNode::getDefaultBboxSize() { return SFVec3f{-1, -1, -1}; }
+
+const std::vector<std::string> &X3DGroupingNode::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void X3DGroupingNode::setChildren(const MFNode &value) { _children = value; }
+
+void X3DGroupingNode::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+const std::vector<std::string> &
+X3DGroupingNode::acceptableRemoveChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void X3DGroupingNode::onRemoveChildren(const MFNode &value) {
+  if (_onRemoveChildrenHandler)
+    _onRemoveChildrenHandler(value);
+}
+
+void X3DGroupingNode::setOnRemoveChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveChildrenHandler = std::move(handler);
+}
+
+SFBool X3DGroupingNode::getDefaultVisible() { return true; }
 
 std::string X3DGroupingNode::nodeTypeName() const { return "X3DGroupingNode"; }
 

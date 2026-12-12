@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-
-#include "x3d/nodes/X3DTextureCoordinateNode.hpp"
-
 #include "x3d/nodes/X3DSingleTextureCoordinateNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,13 +20,11 @@ using x3d::core::X3DVersion;
  */
 class TextureCoordinate : public virtual X3DSingleTextureCoordinateNode {
 public:
-  TextureCoordinate() = default;
+  TextureCoordinate() noexcept;
 
-  ~TextureCoordinate() = default;
+  ~TextureCoordinate();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesTextureCoordinate";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texCoord"; }
 
@@ -58,9 +44,9 @@ public:
    * @details pairs of 2D (s,t) texture coordinates, either in range [0,1] or
    * higher if repeating.
    */
-  void setPoint(const MFVec2f &value) { _point = value; }
+  void setPoint(const MFVec2f &value);
 
-  void setPoint(MFVec2f &&value) { _point = std::move(value); }
+  void setPoint(MFVec2f &&value);
 
   std::string nodeTypeName() const override;
 
@@ -82,7 +68,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _point{};
+  MFVec2f _point;
 };
 
 } // namespace x3d::nodes

@@ -1,7 +1,40 @@
 #include "x3d/nodes/X3DDamperNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DDamperNode::X3DDamperNode() noexcept
+    : _order{getDefaultOrder()}, _tau{getDefaultTau()},
+      _tolerance{getDefaultTolerance()} {}
+
+X3DDamperNode::~X3DDamperNode() = default;
+
+SFInt32 X3DDamperNode::getDefaultOrder() { return 3; }
+
+SFTime X3DDamperNode::getDefaultTau() { return 0.3; }
+
+void X3DDamperNode::validateTau(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("tau below minimum of 0");
+}
+
+void X3DDamperNode::setTau(const SFTime &value) {
+  validateTau(value);
+  setTauUnchecked(value);
+}
+
+void X3DDamperNode::setTauUnchecked(const SFTime &value) { _tau = value; }
+
+void X3DDamperNode::setTau(SFTime &&value) {
+  validateTau(value);
+  _tau = std::move(value);
+}
+
+SFFloat X3DDamperNode::getDefaultTolerance() { return -1; }
 
 std::string X3DDamperNode::nodeTypeName() const { return "X3DDamperNode"; }
 

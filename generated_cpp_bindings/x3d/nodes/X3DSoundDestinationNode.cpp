@@ -1,7 +1,34 @@
 #include "x3d/nodes/X3DSoundDestinationNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSoundDestinationNode::X3DSoundDestinationNode() noexcept
+    : _channelCount{}, _gain{getDefaultGain()}, _isActive{}, _mediaDeviceID{} {}
+
+X3DSoundDestinationNode::~X3DSoundDestinationNode() = default;
+
+ChannelCountModeChoices X3DSoundDestinationNode::getDefaultChannelCountMode() {
+  return ChannelCountModeChoices::MAX;
+}
+
+ChannelInterpretationChoices
+X3DSoundDestinationNode::getDefaultChannelInterpretation() {
+  return ChannelInterpretationChoices::SPEAKERS;
+}
+
+SFFloat X3DSoundDestinationNode::getDefaultGain() { return 1; }
+
+void X3DSoundDestinationNode::setMediaDeviceID(const SFString &value) {
+  _mediaDeviceID = value;
+}
+
+void X3DSoundDestinationNode::setMediaDeviceID(SFString &&value) {
+  _mediaDeviceID = std::move(value);
+}
 
 std::string X3DSoundDestinationNode::nodeTypeName() const {
   return "X3DSoundDestinationNode";

@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DComposedGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,11 +22,11 @@ using x3d::core::X3DVersion;
  */
 class TriangleStripSet : public virtual X3DComposedGeometryNode {
 public:
-  TriangleStripSet() = default;
+  TriangleStripSet() noexcept;
 
-  ~TriangleStripSet() = default;
+  ~TriangleStripSet();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -53,25 +44,16 @@ public:
    * Access: inputOutput.
    * @details stripCount array provides number of vertices in each strip.
    */
-  void setStripCount(const MFInt32 &value) {
+  void setStripCount(const MFInt32 &value);
 
-    validateStripCount(value);
-
-    _stripCount = value;
-  }
-
-  void setStripCount(MFInt32 &&value) {
-
-    validateStripCount(value);
-
-    _stripCount = std::move(value);
-  }
+  void setStripCount(MFInt32 &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStripCount() for range validation.
    */
-  void setStripCountUnchecked(const MFInt32 &value) { _stripCount = value; }
+
+  void setStripCountUnchecked(const MFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -105,16 +87,9 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateStripCount(const MFInt32 &value) {
+  static void validateStripCount(const MFInt32 &value);
 
-    for (const auto &v : value) {
-
-      if (v < 3)
-        throw std::out_of_range("stripCount below minimum of 3");
-    }
-  }
-
-  MFInt32 _stripCount{};
+  MFInt32 _stripCount;
 };
 
 } // namespace x3d::nodes

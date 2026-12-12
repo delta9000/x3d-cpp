@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,23 +27,19 @@ using x3d::core::X3DVersion;
  */
 class HAnimSegment : public virtual X3DGroupingNode {
 public:
-  HAnimSegment() = default;
+  HAnimSegment();
 
   ~HAnimSegment();
 
-  static SFVec3f getDefaultCenterOfMass() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenterOfMass();
 
-  static SFNode getDefaultCoord() { return nullptr; }
+  static SFNode getDefaultCoord();
 
-  static SFFloat getDefaultMass() { return 0; }
+  static SFFloat getDefaultMass();
 
-  static MFFloat getDefaultMomentsOfInertia() {
-    return std::vector<float>{0, 0, 0, 0, 0, 0, 0, 0, 0};
-  }
+  static MFFloat getDefaultMomentsOfInertia();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesHAnimSegment";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -84,13 +70,9 @@ public:
   const SFNode &getCoord() const { return _coord; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &acceptableCoordNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCoordNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -98,9 +80,9 @@ public:
    * deformable meshes and shall contain coordinates referenced from the
    * IndexedFaceSet for the parent HAnimSegment object.
    */
-  void setCoord(const SFNode &value) { _coord = value; }
+  void setCoord(const SFNode &value);
 
-  void setCoord(SFNode &&value) { _coord = std::move(value); }
+  void setCoord(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -114,9 +96,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -126,21 +108,18 @@ public:
   const MFNode &getDisplacers() const { return _displacers; }
 
   /**
-   * @details Permitted X3D node types: HAnimDisplacer
+   * @details Permitted X3D node types: "HAnimDisplacer"
    */
-  static const std::vector<std::string> &acceptableDisplacersNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimDisplacer"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDisplacersNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details the displacers field stores HAnimDisplacer objects for a
    * particular HAnimSegment object.
    */
-  void setDisplacers(const MFNode &value) { _displacers = value; }
+  void setDisplacers(const MFNode &value);
 
-  void setDisplacers(MFNode &&value) { _displacers = std::move(value); }
+  void setDisplacers(MFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -154,18 +133,14 @@ public:
    * @details Total mass of the segment, 0 if not available, defined in mass
    * base units (default is kilograms).
    */
-  void setMass(const SFFloat &value) {
-
-    validateMass(value);
-
-    _mass = value;
-  }
+  void setMass(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMass() for range validation.
    */
-  void setMassUnchecked(const SFFloat &value) { _mass = value; }
+
+  void setMassUnchecked(const SFFloat &value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -177,27 +152,16 @@ public:
    * Access: inputOutput.
    * @details 3x3 moments of inertia matrix.
    */
-  void setMomentsOfInertia(const MFFloat &value) {
+  void setMomentsOfInertia(const MFFloat &value);
 
-    validateMomentsOfInertia(value);
-
-    _momentsOfInertia = value;
-  }
-
-  void setMomentsOfInertia(MFFloat &&value) {
-
-    validateMomentsOfInertia(value);
-
-    _momentsOfInertia = std::move(value);
-  }
+  void setMomentsOfInertia(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMomentsOfInertia() for range validation.
    */
-  void setMomentsOfInertiaUnchecked(const MFFloat &value) {
-    _momentsOfInertia = value;
-  }
+
+  void setMomentsOfInertiaUnchecked(const MFFloat &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -211,9 +175,9 @@ public:
    * @details Unique name attribute must be defined so that HAnimSegment node
    * can be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -255,34 +219,23 @@ protected:
                                           std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateMass(const SFFloat &value) {
+  static void validateMass(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("mass below minimum of 0");
-  }
+  static void validateMomentsOfInertia(const MFFloat &value);
 
-  static void validateMomentsOfInertia(const MFFloat &value) {
+  SFVec3f _centerOfMass;
 
-    for (const auto &v : value) {
+  SFNode _coord;
 
-      if (v < 0.0f)
-        throw std::out_of_range("momentsOfInertia below minimum of 0");
-    }
-  }
+  SFString _description;
 
-  SFVec3f _centerOfMass{SFVec3f{0, 0, 0}};
+  MFNode _displacers;
 
-  SFNode _coord{nullptr};
+  SFFloat _mass;
 
-  SFString _description{};
+  MFFloat _momentsOfInertia;
 
-  MFNode _displacers{};
-
-  SFFloat _mass{0};
-
-  MFFloat _momentsOfInertia{std::vector<float>{0, 0, 0, 0, 0, 0, 0, 0, 0}};
-
-  SFString _name{};
+  SFString _name;
 };
 
 } // namespace x3d::nodes

@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DProductStructureChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DProductStructureChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,13 +22,13 @@ using x3d::core::X3DVersion;
 class CADFace : public virtual X3DProductStructureChildNode,
                 public virtual X3DBoundedObject {
 public:
-  CADFace() = default;
+  CADFace() noexcept;
 
   ~CADFace();
 
-  static SFNode getDefaultShape() { return nullptr; }
+  static SFNode getDefaultShape();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,20 +43,17 @@ public:
   const SFNode &getShape() const { return _shape; }
 
   /**
-   * @details Permitted X3D node types: Shape, LOD, Transform
+   * @details Permitted X3D node types: "Shape", "LOD", "Transform"
    */
-  static const std::vector<std::string> &acceptableShapeNodeTypes() {
-    static const std::vector<std::string> types = {"Shape", "LOD", "Transform"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableShapeNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Contained Shape for this CADPart.
    */
-  void setShape(const SFNode &value) { _shape = value; }
+  void setShape(const SFNode &value);
 
-  void setShape(SFNode &&value) { _shape = std::move(value); }
+  void setShape(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -88,7 +75,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _shape{nullptr};
+  SFNode _shape;
 };
 
 } // namespace x3d::nodes

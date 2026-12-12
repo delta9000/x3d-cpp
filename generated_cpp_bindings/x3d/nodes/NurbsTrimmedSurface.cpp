@@ -1,12 +1,66 @@
 #include "x3d/nodes/NurbsTrimmedSurface.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsTrimmedSurface::NurbsTrimmedSurface() noexcept : _trimmingContour{} {}
+
 NurbsTrimmedSurface::~NurbsTrimmedSurface() {
   releaseNodeRefs(_trimmingContour);
+}
+
+std::string NurbsTrimmedSurface::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+const std::vector<std::string> &
+NurbsTrimmedSurface::acceptableAddTrimmingContourNodeTypes() {
+  static const std::vector<std::string> types = {"Contour2D"};
+  return types;
+}
+
+void NurbsTrimmedSurface::onAddTrimmingContour(const MFNode &value) {
+  if (_onAddTrimmingContourHandler)
+    _onAddTrimmingContourHandler(value);
+}
+
+void NurbsTrimmedSurface::setOnAddTrimmingContourHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddTrimmingContourHandler = std::move(handler);
+}
+
+const std::vector<std::string> &
+NurbsTrimmedSurface::acceptableRemoveTrimmingContourNodeTypes() {
+  static const std::vector<std::string> types = {"Contour2D"};
+  return types;
+}
+
+void NurbsTrimmedSurface::onRemoveTrimmingContour(const MFNode &value) {
+  if (_onRemoveTrimmingContourHandler)
+    _onRemoveTrimmingContourHandler(value);
+}
+
+void NurbsTrimmedSurface::setOnRemoveTrimmingContourHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveTrimmingContourHandler = std::move(handler);
+}
+
+const std::vector<std::string> &
+NurbsTrimmedSurface::acceptableTrimmingContourNodeTypes() {
+  static const std::vector<std::string> types = {"Contour2D"};
+  return types;
+}
+
+void NurbsTrimmedSurface::setTrimmingContour(const MFNode &value) {
+  _trimmingContour = value;
+}
+
+void NurbsTrimmedSurface::setTrimmingContour(MFNode &&value) {
+  _trimmingContour = std::move(value);
 }
 
 std::string NurbsTrimmedSurface::nodeTypeName() const {

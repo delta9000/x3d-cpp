@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DInfoNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DInfoNode::X3DInfoNode() noexcept = default;
+
+X3DInfoNode::~X3DInfoNode() = default;
 
 std::string X3DInfoNode::nodeTypeName() const { return "X3DInfoNode"; }
 

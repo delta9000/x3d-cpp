@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DEnvironmentTextureNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DEnvironmentTextureNode::X3DEnvironmentTextureNode() noexcept = default;
+
+X3DEnvironmentTextureNode::~X3DEnvironmentTextureNode() = default;
 
 std::string X3DEnvironmentTextureNode::nodeTypeName() const {
   return "X3DEnvironmentTextureNode";

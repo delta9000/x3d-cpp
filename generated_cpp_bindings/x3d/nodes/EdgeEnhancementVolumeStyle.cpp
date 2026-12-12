@@ -1,12 +1,105 @@
 #include "x3d/nodes/EdgeEnhancementVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+EdgeEnhancementVolumeStyle::EdgeEnhancementVolumeStyle() noexcept
+    : _edgeColor{getDefaultEdgeColor()},
+      _gradientThreshold{getDefaultGradientThreshold()},
+      _surfaceNormals{getDefaultSurfaceNormals()} {}
+
 EdgeEnhancementVolumeStyle::~EdgeEnhancementVolumeStyle() {
   releaseNodeRefs(_surfaceNormals);
+}
+
+std::string EdgeEnhancementVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFColorRGBA EdgeEnhancementVolumeStyle::getDefaultEdgeColor() {
+  return SFColorRGBA{0, 0, 0, 1};
+}
+
+void EdgeEnhancementVolumeStyle::validateEdgeColor(const SFColorRGBA &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("edgeColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("edgeColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("edgeColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("edgeColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("edgeColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("edgeColor.b above maximum of 1");
+
+  if (value.a < 0.0f)
+    throw std::out_of_range("edgeColor.a below minimum of 0");
+  if (value.a > 1.0f)
+    throw std::out_of_range("edgeColor.a above maximum of 1");
+}
+
+void EdgeEnhancementVolumeStyle::setEdgeColor(const SFColorRGBA &value) {
+  validateEdgeColor(value);
+  setEdgeColorUnchecked(value);
+}
+
+void EdgeEnhancementVolumeStyle::setEdgeColorUnchecked(
+    const SFColorRGBA &value) {
+  _edgeColor = value;
+}
+
+void EdgeEnhancementVolumeStyle::setEdgeColor(SFColorRGBA &&value) {
+  validateEdgeColor(value);
+  _edgeColor = std::move(value);
+}
+
+SFFloat EdgeEnhancementVolumeStyle::getDefaultGradientThreshold() {
+  return 0.4f;
+}
+
+void EdgeEnhancementVolumeStyle::validateGradientThreshold(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("gradientThreshold below minimum of 0");
+  if (value > 3.1416f)
+    throw std::out_of_range("gradientThreshold above maximum of 3.1416");
+}
+
+void EdgeEnhancementVolumeStyle::setGradientThreshold(const SFFloat &value) {
+  validateGradientThreshold(value);
+  setGradientThresholdUnchecked(value);
+}
+
+void EdgeEnhancementVolumeStyle::setGradientThresholdUnchecked(
+    const SFFloat &value) {
+  _gradientThreshold = value;
+}
+
+SFNode EdgeEnhancementVolumeStyle::getDefaultSurfaceNormals() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+EdgeEnhancementVolumeStyle::acceptableSurfaceNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void EdgeEnhancementVolumeStyle::setSurfaceNormals(const SFNode &value) {
+  _surfaceNormals = value;
+}
+
+void EdgeEnhancementVolumeStyle::setSurfaceNormals(SFNode &&value) {
+  _surfaceNormals = std::move(value);
 }
 
 std::string EdgeEnhancementVolumeStyle::nodeTypeName() const {

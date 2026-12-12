@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
-
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,23 +23,19 @@ using x3d::core::X3DVersion;
  */
 class CartoonVolumeStyle : public virtual X3DComposableVolumeRenderStyleNode {
 public:
-  CartoonVolumeStyle() = default;
+  CartoonVolumeStyle() noexcept;
 
   ~CartoonVolumeStyle();
 
-  static SFInt32 getDefaultColorSteps() { return 4; }
+  static SFInt32 getDefaultColorSteps();
 
-  static SFColorRGBA getDefaultOrthogonalColor() {
-    return SFColorRGBA{1, 1, 1, 1};
-  }
+  static SFColorRGBA getDefaultOrthogonalColor();
 
-  static SFColorRGBA getDefaultParallelColor() {
-    return SFColorRGBA{0, 0, 0, 1};
-  }
+  static SFColorRGBA getDefaultParallelColor();
 
-  static SFNode getDefaultSurfaceNormals() { return nullptr; }
+  static SFNode getDefaultSurfaceNormals();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -68,18 +55,14 @@ public:
    * @details Number of distinct colors taken from interpolated colors and used
    * to render the object.
    */
-  void setColorSteps(const SFInt32 &value) {
-
-    validateColorSteps(value);
-
-    _colorSteps = value;
-  }
+  void setColorSteps(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setColorSteps() for range validation.
    */
-  void setColorStepsUnchecked(const SFInt32 &value) { _colorSteps = value; }
+
+  void setColorStepsUnchecked(const SFInt32 &value);
 
   /**
    * SFColorRGBA; access: inputOutput. Borrows the stored value.
@@ -93,27 +76,16 @@ public:
    * @details orthogonalColor is used for surface normals that are orthogonal
    * (perpendicular) to viewer's current location.
    */
-  void setOrthogonalColor(const SFColorRGBA &value) {
+  void setOrthogonalColor(const SFColorRGBA &value);
 
-    validateOrthogonalColor(value);
-
-    _orthogonalColor = value;
-  }
-
-  void setOrthogonalColor(SFColorRGBA &&value) {
-
-    validateOrthogonalColor(value);
-
-    _orthogonalColor = std::move(value);
-  }
+  void setOrthogonalColor(SFColorRGBA &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setOrthogonalColor() for range validation.
    */
-  void setOrthogonalColorUnchecked(const SFColorRGBA &value) {
-    _orthogonalColor = value;
-  }
+
+  void setOrthogonalColorUnchecked(const SFColorRGBA &value);
 
   /**
    * SFColorRGBA; access: inputOutput. Borrows the stored value.
@@ -127,27 +99,16 @@ public:
    * @details parallelColor is used for surface normals that are orthogonal to
    * viewer's current location.
    */
-  void setParallelColor(const SFColorRGBA &value) {
+  void setParallelColor(const SFColorRGBA &value);
 
-    validateParallelColor(value);
-
-    _parallelColor = value;
-  }
-
-  void setParallelColor(SFColorRGBA &&value) {
-
-    validateParallelColor(value);
-
-    _parallelColor = std::move(value);
-  }
+  void setParallelColor(SFColorRGBA &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setParallelColor() for range validation.
    */
-  void setParallelColorUnchecked(const SFColorRGBA &value) {
-    _parallelColor = value;
-  }
+
+  void setParallelColorUnchecked(const SFColorRGBA &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -157,21 +118,18 @@ public:
   const SFNode &getSurfaceNormals() const { return _surfaceNormals; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The surfaceNormals field contains a 3D texture with at least three
    * component values.
    */
-  void setSurfaceNormals(const SFNode &value) { _surfaceNormals = value; }
+  void setSurfaceNormals(const SFNode &value);
 
-  void setSurfaceNormals(SFNode &&value) { _surfaceNormals = std::move(value); }
+  void setSurfaceNormals(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -223,67 +181,19 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateColorSteps(const SFInt32 &value) {
+  static void validateColorSteps(const SFInt32 &value);
 
-    if (value < 1)
-      throw std::out_of_range("colorSteps below minimum of 1");
-    if (value > 64)
-      throw std::out_of_range("colorSteps above maximum of 64");
-  }
+  static void validateOrthogonalColor(const SFColorRGBA &value);
 
-  static void validateOrthogonalColor(const SFColorRGBA &value) {
+  static void validateParallelColor(const SFColorRGBA &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("orthogonalColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("orthogonalColor.r above maximum of 1");
+  SFInt32 _colorSteps;
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("orthogonalColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("orthogonalColor.g above maximum of 1");
+  SFColorRGBA _orthogonalColor;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("orthogonalColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("orthogonalColor.b above maximum of 1");
+  SFColorRGBA _parallelColor;
 
-    if (value.a < 0.0f)
-      throw std::out_of_range("orthogonalColor.a below minimum of 0");
-    if (value.a > 1.0f)
-      throw std::out_of_range("orthogonalColor.a above maximum of 1");
-  }
-
-  static void validateParallelColor(const SFColorRGBA &value) {
-
-    if (value.r < 0.0f)
-      throw std::out_of_range("parallelColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("parallelColor.r above maximum of 1");
-
-    if (value.g < 0.0f)
-      throw std::out_of_range("parallelColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("parallelColor.g above maximum of 1");
-
-    if (value.b < 0.0f)
-      throw std::out_of_range("parallelColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("parallelColor.b above maximum of 1");
-
-    if (value.a < 0.0f)
-      throw std::out_of_range("parallelColor.a below minimum of 0");
-    if (value.a > 1.0f)
-      throw std::out_of_range("parallelColor.a above maximum of 1");
-  }
-
-  SFInt32 _colorSteps{4};
-
-  SFColorRGBA _orthogonalColor{SFColorRGBA{1, 1, 1, 1}};
-
-  SFColorRGBA _parallelColor{SFColorRGBA{0, 0, 0, 1}};
-
-  SFNode _surfaceNormals{nullptr};
+  SFNode _surfaceNormals;
 };
 
 } // namespace x3d::nodes

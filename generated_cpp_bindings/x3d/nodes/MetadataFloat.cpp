@@ -1,9 +1,23 @@
 #include "x3d/nodes/MetadataFloat.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MetadataFloat::MetadataFloat() noexcept : _value{} {}
+
+MetadataFloat::~MetadataFloat() = default;
+
+std::string MetadataFloat::getContainerFieldType() {
+  return "containerFieldChoicesMetadata";
+}
+
+void MetadataFloat::setValue(const MFFloat &value) { _value = value; }
+
+void MetadataFloat::setValue(MFFloat &&value) { _value = std::move(value); }
 
 std::string MetadataFloat::nodeTypeName() const { return "MetadataFloat"; }
 

@@ -1,12 +1,50 @@
 #include "x3d/nodes/GeoPositionInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoPositionInterpolator::GeoPositionInterpolator()
+    : _geoOrigin{getDefaultGeoOrigin()}, _geoSystem{getDefaultGeoSystem()},
+      _geovalue_changed{}, _keyValue{}, _value_changed{} {}
+
 GeoPositionInterpolator::~GeoPositionInterpolator() {
   releaseNodeRefs(_geoOrigin);
+}
+
+std::string GeoPositionInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode GeoPositionInterpolator::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &
+GeoPositionInterpolator::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoPositionInterpolator::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoPositionInterpolator::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoPositionInterpolator::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+void GeoPositionInterpolator::setKeyValue(const MFVec3d &value) {
+  _keyValue = value;
+}
+
+void GeoPositionInterpolator::setKeyValue(MFVec3d &&value) {
+  _keyValue = std::move(value);
 }
 
 std::string GeoPositionInterpolator::nodeTypeName() const {

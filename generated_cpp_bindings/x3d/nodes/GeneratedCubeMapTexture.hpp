@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
 #include "x3d/nodes/X3DEnvironmentTextureNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,19 +24,17 @@ using x3d::core::X3DVersion;
  */
 class GeneratedCubeMapTexture : public virtual X3DEnvironmentTextureNode {
 public:
-  GeneratedCubeMapTexture() = default;
+  GeneratedCubeMapTexture() noexcept;
 
   ~GeneratedCubeMapTexture();
 
-  static SFInt32 getDefaultSize() { return 128; }
+  static SFInt32 getDefaultSize();
 
-  static SFNode getDefaultTextureProperties() { return nullptr; }
+  static SFNode getDefaultTextureProperties();
 
-  static GeneratedCubeMapTextureUpdateChoices getDefaultUpdate() {
-    return GeneratedCubeMapTextureUpdateChoices::NONE;
-  }
+  static GeneratedCubeMapTextureUpdateChoices getDefaultUpdate();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -60,10 +48,12 @@ public:
    * pixels per side.
    */
   const SFInt32 &getSize() const { return _size; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSizeUnchecked(const SFInt32 &value) { _size = value; }
 
   /**
@@ -74,20 +64,16 @@ public:
   const SFNode &getTextureProperties() const { return _textureProperties; }
 
   /**
-   * @details Permitted X3D node types: TextureProperties
+   * @details Permitted X3D node types: "TextureProperties"
    */
-  static const std::vector<std::string> &
-  acceptableTexturePropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"TextureProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexturePropertiesNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTexturePropertiesUnchecked(const SFNode &value) {
-    _textureProperties = value;
-  }
+
+  void setTexturePropertiesUnchecked(const SFNode &value);
 
   /**
    * GeneratedCubeMapTextureUpdateChoices; access: inputOutput. Borrows the
@@ -103,7 +89,6 @@ public:
    * @details update controls regeneration of the texture.
    */
   void setUpdate(const GeneratedCubeMapTextureUpdateChoices &value) {
-
     _update = value;
   }
 
@@ -138,9 +123,9 @@ protected:
                               std::vector<RangeDiagnostic> &out);
 
 private:
-  SFInt32 _size{128};
+  SFInt32 _size;
 
-  SFNode _textureProperties{nullptr};
+  SFNode _textureProperties;
 
   GeneratedCubeMapTextureUpdateChoices _update{
       GeneratedCubeMapTextureUpdateChoices::NONE};

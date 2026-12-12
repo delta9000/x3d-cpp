@@ -1,12 +1,6 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
-#include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
 
 namespace x3d::nodes {
 
@@ -21,9 +15,9 @@ namespace x3d::nodes {
  */
 class X3DStatement {
 public:
-  X3DStatement() = default;
+  X3DStatement() noexcept;
 
-  virtual ~X3DStatement() = default;
+  virtual ~X3DStatement();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }

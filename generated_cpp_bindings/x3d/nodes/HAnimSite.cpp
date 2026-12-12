@@ -1,14 +1,95 @@
 #include "x3d/nodes/HAnimSite.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+HAnimSite::HAnimSite() noexcept
+    : _center{getDefaultCenter()}, _coord{getDefaultCoord()}, _description{},
+      _displacers{}, _name{}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()},
+      _translation{getDefaultTranslation()} {}
 
 HAnimSite::~HAnimSite() {
   releaseNodeRefs(_coord);
   releaseNodeRefs(_displacers);
 }
+
+std::string HAnimSite::getContainerFieldType() {
+  return "containerFieldChoicesHAnimSite";
+}
+
+SFVec3f HAnimSite::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+SFNode HAnimSite::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &HAnimSite::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void HAnimSite::setCoord(const SFNode &value) { _coord = value; }
+
+void HAnimSite::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+void HAnimSite::setDescription(const SFString &value) { _description = value; }
+
+void HAnimSite::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+const std::vector<std::string> &HAnimSite::acceptableDisplacersNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimDisplacer"};
+  return types;
+}
+
+void HAnimSite::setDisplacers(const MFNode &value) { _displacers = value; }
+
+void HAnimSite::setDisplacers(MFNode &&value) {
+  _displacers = std::move(value);
+}
+
+void HAnimSite::setName(const SFString &value) { _name = value; }
+
+void HAnimSite::setName(SFString &&value) { _name = std::move(value); }
+
+SFRotation HAnimSite::getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+
+SFVec3f HAnimSite::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+void HAnimSite::validateScale(const SFVec3f &value) {
+  if (value.x <= 0.0f)
+    throw std::out_of_range("scale.x not above exclusive minimum of 0");
+
+  if (value.y <= 0.0f)
+    throw std::out_of_range("scale.y not above exclusive minimum of 0");
+
+  if (value.z <= 0.0f)
+    throw std::out_of_range("scale.z not above exclusive minimum of 0");
+}
+
+void HAnimSite::setScale(const SFVec3f &value) {
+  validateScale(value);
+  setScaleUnchecked(value);
+}
+
+void HAnimSite::setScaleUnchecked(const SFVec3f &value) { _scale = value; }
+
+void HAnimSite::setScale(SFVec3f &&value) {
+  validateScale(value);
+  _scale = std::move(value);
+}
+
+SFRotation HAnimSite::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f HAnimSite::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
 
 std::string HAnimSite::nodeTypeName() const { return "HAnimSite"; }
 

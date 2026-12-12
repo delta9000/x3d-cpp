@@ -1,9 +1,59 @@
 #include "x3d/nodes/CoordinateChaser.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+CoordinateChaser::CoordinateChaser()
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+CoordinateChaser::~CoordinateChaser() = default;
+
+std::string CoordinateChaser::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+MFVec3f CoordinateChaser::getDefaultInitialDestination() {
+  return std::vector<SFVec3f>{SFVec3f{0, 0, 0}};
+}
+
+void CoordinateChaser::setInitialDestinationUnchecked(const MFVec3f &value) {
+  _initialDestination = value;
+}
+
+MFVec3f CoordinateChaser::getDefaultInitialValue() {
+  return std::vector<SFVec3f>{SFVec3f{0, 0, 0}};
+}
+
+void CoordinateChaser::setInitialValueUnchecked(const MFVec3f &value) {
+  _initialValue = value;
+}
+
+void CoordinateChaser::onSet_destination(const MFVec3f &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void CoordinateChaser::setOnSet_destinationHandler(
+    std::function<void(const MFVec3f &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void CoordinateChaser::onSet_value(const MFVec3f &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void CoordinateChaser::setOnSet_valueHandler(
+    std::function<void(const MFVec3f &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
+
+void CoordinateChaser::emitValue_changed(const MFVec3f &value) {
+  _value_changed = value;
+}
 
 std::string CoordinateChaser::nodeTypeName() const {
   return "CoordinateChaser";

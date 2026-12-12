@@ -1,12 +1,35 @@
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MultiTextureCoordinate::MultiTextureCoordinate() noexcept : _texCoord{} {}
+
 MultiTextureCoordinate::~MultiTextureCoordinate() {
   releaseNodeRefs(_texCoord);
+}
+
+std::string MultiTextureCoordinate::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+const std::vector<std::string> &
+MultiTextureCoordinate::acceptableTexCoordNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSingleTextureCoordinateNode"};
+  return types;
+}
+
+void MultiTextureCoordinate::setTexCoord(const MFNode &value) {
+  _texCoord = value;
+}
+
+void MultiTextureCoordinate::setTexCoord(MFNode &&value) {
+  _texCoord = std::move(value);
 }
 
 std::string MultiTextureCoordinate::nodeTypeName() const {

@@ -1,7 +1,23 @@
 #include "x3d/nodes/X3DSingleTextureTransformNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSingleTextureTransformNode::X3DSingleTextureTransformNode() noexcept
+    : _mapping{} {}
+
+X3DSingleTextureTransformNode::~X3DSingleTextureTransformNode() = default;
+
+void X3DSingleTextureTransformNode::setMapping(const SFString &value) {
+  _mapping = value;
+}
+
+void X3DSingleTextureTransformNode::setMapping(SFString &&value) {
+  _mapping = std::move(value);
+}
 
 std::string X3DSingleTextureTransformNode::nodeTypeName() const {
   return "X3DSingleTextureTransformNode";

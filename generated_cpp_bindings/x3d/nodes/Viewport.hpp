@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
-#include "x3d/nodes/X3DGroupingNode.hpp"
-
 #include "x3d/nodes/X3DViewportNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,15 +20,13 @@ using x3d::core::X3DVersion;
  */
 class Viewport : public virtual X3DViewportNode {
 public:
-  Viewport() = default;
+  Viewport();
 
-  ~Viewport() = default;
+  ~Viewport();
 
-  static MFFloat getDefaultClipBoundary() {
-    return std::vector<float>{0, 1, 0, 1};
-  }
+  static MFFloat getDefaultClipBoundary();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "viewport"; }
 
@@ -61,25 +46,16 @@ public:
    * @details clipBoundary is specified in fractions of the normal render
    * surface in the sequence left/right/bottom/top.
    */
-  void setClipBoundary(const MFFloat &value) {
+  void setClipBoundary(const MFFloat &value);
 
-    validateClipBoundary(value);
-
-    _clipBoundary = value;
-  }
-
-  void setClipBoundary(MFFloat &&value) {
-
-    validateClipBoundary(value);
-
-    _clipBoundary = std::move(value);
-  }
+  void setClipBoundary(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setClipBoundary() for range validation.
    */
-  void setClipBoundaryUnchecked(const MFFloat &value) { _clipBoundary = value; }
+
+  void setClipBoundaryUnchecked(const MFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -113,18 +89,9 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateClipBoundary(const MFFloat &value) {
+  static void validateClipBoundary(const MFFloat &value);
 
-    for (const auto &v : value) {
-
-      if (v < 0.0f)
-        throw std::out_of_range("clipBoundary below minimum of 0");
-      if (v > 1.0f)
-        throw std::out_of_range("clipBoundary above maximum of 1");
-    }
-  }
-
-  MFFloat _clipBoundary{std::vector<float>{0, 1, 0, 1}};
+  MFFloat _clipBoundary;
 };
 
 } // namespace x3d::nodes

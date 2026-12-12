@@ -1,11 +1,32 @@
 #include "x3d/nodes/GeoMetadata.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoMetadata::GeoMetadata() noexcept : _data{}, _summary{} {}
+
 GeoMetadata::~GeoMetadata() { releaseNodeRefs(_data); }
+
+std::string GeoMetadata::getContainerFieldType() {
+  return "containerFieldChoicesX3DUrlObject";
+}
+
+const std::vector<std::string> &GeoMetadata::acceptableDataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNode"};
+  return types;
+}
+
+void GeoMetadata::setData(const MFNode &value) { _data = value; }
+
+void GeoMetadata::setData(MFNode &&value) { _data = std::move(value); }
+
+void GeoMetadata::setSummary(const MFString &value) { _summary = value; }
+
+void GeoMetadata::setSummary(MFString &&value) { _summary = std::move(value); }
 
 std::string GeoMetadata::nodeTypeName() const { return "GeoMetadata"; }
 

@@ -1,9 +1,28 @@
 #include "x3d/nodes/PositionInterpolator2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PositionInterpolator2D::PositionInterpolator2D() noexcept
+    : _keyValue{}, _value_changed{} {}
+
+PositionInterpolator2D::~PositionInterpolator2D() = default;
+
+std::string PositionInterpolator2D::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void PositionInterpolator2D::setKeyValue(const MFVec2f &value) {
+  _keyValue = value;
+}
+
+void PositionInterpolator2D::setKeyValue(MFVec2f &&value) {
+  _keyValue = std::move(value);
+}
 
 std::string PositionInterpolator2D::nodeTypeName() const {
   return "PositionInterpolator2D";

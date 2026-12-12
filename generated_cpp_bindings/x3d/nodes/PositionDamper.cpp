@@ -1,9 +1,45 @@
 #include "x3d/nodes/PositionDamper.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PositionDamper::PositionDamper() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+PositionDamper::~PositionDamper() = default;
+
+std::string PositionDamper::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f PositionDamper::getDefaultInitialDestination() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFVec3f PositionDamper::getDefaultInitialValue() { return SFVec3f{0, 0, 0}; }
+
+void PositionDamper::onSet_destination(const SFVec3f &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void PositionDamper::setOnSet_destinationHandler(
+    std::function<void(const SFVec3f &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void PositionDamper::onSet_value(const SFVec3f &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void PositionDamper::setOnSet_valueHandler(
+    std::function<void(const SFVec3f &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string PositionDamper::nodeTypeName() const { return "PositionDamper"; }
 

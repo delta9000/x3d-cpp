@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DRigidJointNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,39 +21,39 @@ using x3d::core::X3DVersion;
  */
 class DoubleAxisHingeJoint : public virtual X3DRigidJointNode {
 public:
-  DoubleAxisHingeJoint() = default;
+  DoubleAxisHingeJoint();
 
-  ~DoubleAxisHingeJoint() = default;
+  ~DoubleAxisHingeJoint();
 
-  static SFVec3f getDefaultAnchorPoint() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultAnchorPoint();
 
-  static SFVec3f getDefaultAxis1() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultAxis1();
 
-  static SFVec3f getDefaultAxis2() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultAxis2();
 
-  static SFFloat getDefaultDesiredAngularVelocity1() { return 0; }
+  static SFFloat getDefaultDesiredAngularVelocity1();
 
-  static SFFloat getDefaultDesiredAngularVelocity2() { return 0; }
+  static SFFloat getDefaultDesiredAngularVelocity2();
 
-  static SFFloat getDefaultMaxAngle1() { return 3.141592653f; }
+  static SFFloat getDefaultMaxAngle1();
 
-  static SFFloat getDefaultMaxTorque1() { return 0; }
+  static SFFloat getDefaultMaxTorque1();
 
-  static SFFloat getDefaultMaxTorque2() { return 0; }
+  static SFFloat getDefaultMaxTorque2();
 
-  static SFFloat getDefaultMinAngle1() { return -3.141592653f; }
+  static SFFloat getDefaultMinAngle1();
 
-  static SFFloat getDefaultStop1Bounce() { return 0; }
+  static SFFloat getDefaultStop1Bounce();
 
-  static SFFloat getDefaultStop1ConstantForceMix() { return 0.001f; }
+  static SFFloat getDefaultStop1ConstantForceMix();
 
-  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStop1ErrorCorrection();
 
-  static SFFloat getDefaultSuspensionErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultSuspensionErrorCorrection();
 
-  static SFFloat getDefaultSuspensionForce() { return 0; }
+  static SFFloat getDefaultSuspensionForce();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "joints"; }
 
@@ -181,7 +174,6 @@ public:
    * to body1.
    */
   void setDesiredAngularVelocity1(const SFFloat &value) {
-
     _desiredAngularVelocity1 = value;
   }
 
@@ -200,7 +192,6 @@ public:
    * to body2.
    */
   void setDesiredAngularVelocity2(const SFFloat &value) {
-
     _desiredAngularVelocity2 = value;
   }
 
@@ -333,7 +324,6 @@ public:
    * colliding surfaces appear to be somewhat soft.
    */
   void setStop1ConstantForceMix(const SFFloat &value) {
-
     _stop1ConstantForceMix = value;
   }
 
@@ -352,7 +342,6 @@ public:
    * during time step once stop point is reached.
    */
   void setStop1ErrorCorrection(const SFFloat &value) {
-
     _stop1ErrorCorrection = value;
   }
 
@@ -371,7 +360,6 @@ public:
    * resolves intersection errors due to floating-point inaccuracies.
    */
   void setSuspensionErrorCorrection(const SFFloat &value) {
-
     _suspensionErrorCorrection = value;
   }
 
@@ -409,49 +397,49 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _anchorPoint{SFVec3f{0, 0, 0}};
+  SFVec3f _anchorPoint;
 
-  SFVec3f _axis1{SFVec3f{1, 0, 0}};
+  SFVec3f _axis1;
 
-  SFVec3f _axis2{SFVec3f{0, 1, 0}};
+  SFVec3f _axis2;
 
-  SFVec3f _body1AnchorPoint{};
+  SFVec3f _body1AnchorPoint;
 
-  SFVec3f _body1Axis{};
+  SFVec3f _body1Axis;
 
-  SFVec3f _body2AnchorPoint{};
+  SFVec3f _body2AnchorPoint;
 
-  SFVec3f _body2Axis{};
+  SFVec3f _body2Axis;
 
-  SFFloat _desiredAngularVelocity1{0};
+  SFFloat _desiredAngularVelocity1;
 
-  SFFloat _desiredAngularVelocity2{0};
+  SFFloat _desiredAngularVelocity2;
 
-  SFFloat _hinge1Angle{};
+  SFFloat _hinge1Angle;
 
-  SFFloat _hinge1AngleRate{};
+  SFFloat _hinge1AngleRate;
 
-  SFFloat _hinge2Angle{};
+  SFFloat _hinge2Angle;
 
-  SFFloat _hinge2AngleRate{};
+  SFFloat _hinge2AngleRate;
 
-  SFFloat _maxAngle1{3.141592653f};
+  SFFloat _maxAngle1;
 
-  SFFloat _maxTorque1{0};
+  SFFloat _maxTorque1;
 
-  SFFloat _maxTorque2{0};
+  SFFloat _maxTorque2;
 
-  SFFloat _minAngle1{-3.141592653f};
+  SFFloat _minAngle1;
 
-  SFFloat _stop1Bounce{0};
+  SFFloat _stop1Bounce;
 
-  SFFloat _stop1ConstantForceMix{0.001f};
+  SFFloat _stop1ConstantForceMix;
 
-  SFFloat _stop1ErrorCorrection{0.8f};
+  SFFloat _stop1ErrorCorrection;
 
-  SFFloat _suspensionErrorCorrection{0.8f};
+  SFFloat _suspensionErrorCorrection;
 
-  SFFloat _suspensionForce{0};
+  SFFloat _suspensionForce;
 };
 
 } // namespace x3d::nodes

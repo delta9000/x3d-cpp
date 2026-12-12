@@ -1,9 +1,37 @@
 #include "x3d/nodes/SingleAxisHingeJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SingleAxisHingeJoint::SingleAxisHingeJoint()
+    : _anchorPoint{getDefaultAnchorPoint()}, _angle{}, _angleRate{},
+      _axis{getDefaultAxis()}, _body1AnchorPoint{}, _body2AnchorPoint{},
+      _maxAngle{getDefaultMaxAngle()}, _minAngle{getDefaultMinAngle()},
+      _stopBounce{getDefaultStopBounce()},
+      _stopErrorCorrection{getDefaultStopErrorCorrection()} {}
+
+SingleAxisHingeJoint::~SingleAxisHingeJoint() = default;
+
+std::string SingleAxisHingeJoint::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFVec3f SingleAxisHingeJoint::getDefaultAnchorPoint() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFVec3f SingleAxisHingeJoint::getDefaultAxis() { return SFVec3f{0, 1, 0}; }
+
+SFFloat SingleAxisHingeJoint::getDefaultMaxAngle() { return 3.141592653f; }
+
+SFFloat SingleAxisHingeJoint::getDefaultMinAngle() { return -3.141592653f; }
+
+SFFloat SingleAxisHingeJoint::getDefaultStopBounce() { return 0; }
+
+SFFloat SingleAxisHingeJoint::getDefaultStopErrorCorrection() { return 0.8f; }
 
 std::string SingleAxisHingeJoint::nodeTypeName() const {
   return "SingleAxisHingeJoint";

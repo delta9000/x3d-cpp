@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-
 #include "x3d/nodes/X3DCoordinateNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,13 +19,11 @@ using x3d::core::X3DVersion;
  */
 class Coordinate : public virtual X3DCoordinateNode {
 public:
-  Coordinate() = default;
+  Coordinate() noexcept;
 
-  ~Coordinate() = default;
+  ~Coordinate();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DCoordinateNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "coord"; }
 
@@ -53,9 +41,9 @@ public:
    * Access: inputOutput.
    * @details point contains a set of 3D coordinate (triplet) point values.
    */
-  void setPoint(const MFVec3f &value) { _point = value; }
+  void setPoint(const MFVec3f &value);
 
-  void setPoint(MFVec3f &&value) { _point = std::move(value); }
+  void setPoint(MFVec3f &&value);
 
   std::string nodeTypeName() const override;
 
@@ -77,7 +65,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3f _point{};
+  MFVec3f _point;
 };
 
 } // namespace x3d::nodes

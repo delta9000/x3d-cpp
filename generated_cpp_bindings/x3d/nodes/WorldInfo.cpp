@@ -1,9 +1,25 @@
 #include "x3d/nodes/WorldInfo.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+WorldInfo::WorldInfo() noexcept : _info{}, _title{} {}
+
+WorldInfo::~WorldInfo() = default;
+
+std::string WorldInfo::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void WorldInfo::setInfo(const MFString &value) { _info = value; }
+
+void WorldInfo::setInfo(MFString &&value) { _info = std::move(value); }
+
+void WorldInfo::setTitle(const SFString &value) { _title = value; }
+
+void WorldInfo::setTitle(SFString &&value) { _title = std::move(value); }
 
 std::string WorldInfo::nodeTypeName() const { return "WorldInfo"; }
 

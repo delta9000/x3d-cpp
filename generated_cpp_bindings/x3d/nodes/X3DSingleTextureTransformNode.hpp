@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
 #include "x3d/nodes/X3DTextureTransformNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,9 +19,9 @@ using x3d::core::X3DVersion;
  */
 class X3DSingleTextureTransformNode : public virtual X3DTextureTransformNode {
 public:
-  X3DSingleTextureTransformNode() = default;
+  X3DSingleTextureTransformNode() noexcept;
 
-  virtual ~X3DSingleTextureTransformNode() = default;
+  virtual ~X3DSingleTextureTransformNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -50,9 +40,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setMapping(const SFString &value) { _mapping = value; }
+  void setMapping(const SFString &value);
 
-  void setMapping(SFString &&value) { _mapping = std::move(value); }
+  void setMapping(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -74,7 +64,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _mapping{};
+  SFString _mapping;
 };
 
 } // namespace x3d::nodes

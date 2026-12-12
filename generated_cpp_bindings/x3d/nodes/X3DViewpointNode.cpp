@@ -1,9 +1,58 @@
 #include "x3d/nodes/X3DViewpointNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DViewpointNode::X3DViewpointNode() noexcept
+    : _description{}, _farDistance{getDefaultFarDistance()},
+      _jump{getDefaultJump()}, _navigationInfo{getDefaultNavigationInfo()},
+      _nearDistance{getDefaultNearDistance()},
+      _orientation{getDefaultOrientation()},
+      _retainUserOffsets{getDefaultRetainUserOffsets()},
+      _viewAll{getDefaultViewAll()} {}
+
 X3DViewpointNode::~X3DViewpointNode() { releaseNodeRefs(_navigationInfo); }
+
+void X3DViewpointNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DViewpointNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFFloat X3DViewpointNode::getDefaultFarDistance() { return -1; }
+
+SFBool X3DViewpointNode::getDefaultJump() { return true; }
+
+SFNode X3DViewpointNode::getDefaultNavigationInfo() { return nullptr; }
+
+const std::vector<std::string> &
+X3DViewpointNode::acceptableNavigationInfoNodeTypes() {
+  static const std::vector<std::string> types = {"NavigationInfo"};
+  return types;
+}
+
+void X3DViewpointNode::setNavigationInfo(const SFNode &value) {
+  _navigationInfo = value;
+}
+
+void X3DViewpointNode::setNavigationInfo(SFNode &&value) {
+  _navigationInfo = std::move(value);
+}
+
+SFFloat X3DViewpointNode::getDefaultNearDistance() { return -1; }
+
+SFRotation X3DViewpointNode::getDefaultOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFBool X3DViewpointNode::getDefaultRetainUserOffsets() { return false; }
+
+SFBool X3DViewpointNode::getDefaultViewAll() { return false; }
 
 std::string X3DViewpointNode::nodeTypeName() const {
   return "X3DViewpointNode";

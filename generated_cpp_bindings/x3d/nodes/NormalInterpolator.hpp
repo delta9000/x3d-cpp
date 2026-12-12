@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class NormalInterpolator : public virtual X3DInterpolatorNode {
 public:
-  NormalInterpolator() = default;
+  NormalInterpolator() noexcept;
 
-  ~NormalInterpolator() = default;
+  ~NormalInterpolator();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,9 +43,9 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  void setKeyValue(const MFVec3f &value) { _keyValue = value; }
+  void setKeyValue(const MFVec3f &value);
 
-  void setKeyValue(MFVec3f &&value) { _keyValue = std::move(value); }
+  void setKeyValue(MFVec3f &&value);
 
   /**
    * MFVec3f; access: outputOnly. Borrows the stored value.
@@ -69,7 +59,7 @@ public:
    * @details Linearly interpolated output value determined by current key time
    * and corresponding keyValue pair.
    */
-  void emitValue_changed(const MFVec3f &value) { _value_changed = value; }
+  void emitValue_changed(const MFVec3f &value);
 
   std::string nodeTypeName() const override;
 
@@ -91,9 +81,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3f _keyValue{};
+  MFVec3f _keyValue;
 
-  MFVec3f _value_changed{};
+  MFVec3f _value_changed;
 };
 
 } // namespace x3d::nodes

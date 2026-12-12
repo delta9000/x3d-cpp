@@ -1,15 +1,53 @@
+{% set _node_members = fields | selectattr('has_member') | selectattr('runtime_field_type', 'in', ['SFNode', 'MFNode']) | list -%}
 #include "x3d/nodes/{{ class_name }}.hpp"
-{% if not is_abstract %}
+
+{% if emit_reflection or _node_members or fields | selectattr('has_range_diagnostics') | list -%}
+#include "x3d/core/X3DReflection.hpp"
+{% endif -%}
+{% if not is_abstract -%}
 #include "x3d/nodes/X3DNodeFactory.hpp"
-{% endif %}
-{% if class_name == "X3DSoundProcessingNode" %}
-{% for processor in fixed_zero_tail_nodes %}
+{% endif -%}
+{% if container_field and container_field.enumerations -%}
+#include <algorithm>
+{% endif -%}
+{% if fields | selectattr('has_constraints') | list -%}
+#include <stdexcept>
+{% endif -%}
+{% if source_move -%}
+#include <utility>
+{% endif -%}
+{% if class_name == "X3DSoundProcessingNode" -%}
+{% for processor in fixed_zero_tail_nodes -%}
 #include "x3d/nodes/{{ processor }}.hpp"
-{% endfor %}
-{% endif %}
+{% endfor -%}
+{% endif -%}
 {% if is_root %}
 
 namespace x3d::core {
+std::string X3DVersion::str() const {
+    return std::to_string(major) + "." + std::to_string(minor);
+}
+
+std::string RangeDiagnostic::message() const {
+    std::string who = defName.empty() ? nodeType : (nodeType + " DEF " + defName);
+    return who + "." + fieldName + ": " + detail;
+}
+
+std::vector<std::string> parseEnumTokens(const std::string& s) {
+    std::vector<std::string> out;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && (s[i] == ' ' || s[i] == '\t' ||
+               s[i] == '\n' || s[i] == '\r' || s[i] == ',')) ++i;
+        std::size_t j = i;
+        while (j < s.size() && s[j] != ' ' && s[j] != '\t' &&
+               s[j] != '\n' && s[j] != '\r' && s[j] != ',') ++j;
+        if (j > i) out.push_back(s.substr(i, j - i));
+        i = j;
+    }
+    return out;
+}
+
 namespace {
 // The outermost releaseNodeRefs call owns the queue; nested calls (from the
 // destructors it runs) append to it, so destruction depth stays at one level.
@@ -60,8 +98,19 @@ void releaseNodeRefs(MFNode& nodes) noexcept {
 {% endif %}
 
 namespace x3d::nodes {
+{% if fields or emit_reflection -%}
 using namespace x3d::core;
-{% set _node_members = fields | selectattr('has_member') | selectattr('runtime_field_type', 'in', ['SFNode', 'MFNode']) | list %}
+{% endif %}
+{% if not default_overrides %}
+{% set members = fields | selectattr('has_member') | rejectattr('runtime_field_type', 'equalto', 'SFEnum') | list %}
+{{ class_name }}::{{ class_name }}(){{ " noexcept" if nothrow else "" }}{% if members %}
+    : {% for field in members -%}
+        {{ field.cpp_ident }}{ {% if field.has_default %}getDefault{{ field.name_pascal }}(){% else %}{{ field.type_default_expr or "" }}{% endif %} }{{ ", " if not loop.last else "" }}
+      {%- endfor %} {}
+{% else %} = default;
+{% endif %}
+{% endif %}
+
 {% if _node_members %}
 
 {{ class_name }}::~{{ class_name }}() {
@@ -69,21 +118,96 @@ using namespace x3d::core;
     releaseNodeRefs({{ field.cpp_ident }});
     {%- endfor %}
 }
+{% else %}
+{{ class_name }}::~{{ class_name }}() = default;
+{% endif %}
+{% if container_field %}
+std::string {{ class_name }}::getContainerFieldType() {
+    return "{{ container_field.type | cpp_str }}";
+}
+{% if container_field.enumerations %}
+bool {{ class_name }}::isValidContainerField(const std::string& value) {
+    static const std::vector<std::string> valid_values = {
+        {% for enum in container_field.enumerations %}"{{ enum | cpp_str }}"{{ ", " if not loop.last else "" }}{% endfor %}
+    };
+    return std::find(valid_values.begin(), valid_values.end(), value) != valid_values.end();
+}
+{% endif %}
+{% endif %}
+{% if class_name == "Convolver" %}
+void Convolver::recordBufferWrite() noexcept {
+    ++_bufferRevision;
+    _bufferNormalization = _normalize;
+}
 {% endif %}
 {% if class_name == "X3DSoundProcessingNode" %}
 bool {{ class_name }}::hasFixedZeroTailTime() const noexcept {
     return {% for processor in fixed_zero_tail_nodes %}dynamic_cast<const {{ processor }}*>(this) != nullptr{% if not loop.last %} || {% endif %}{% else %}false{% endfor %};
 }
 
-{% for field in fields if field.x3d_name == "tailTime" and field.is_settable and field.has_constraints %}
-void {{ class_name }}::{{ field.validator_name }}(const {{ field.cpp_type }}& value) const {
+{% endif %}
+{% for field in fields %}
+{% if field.has_default and not field.is_event %}
+{{ field.cpp_type }} {{ class_name }}::getDefault{{ field.name_pascal }}() {
+    return {{ field.default_init_expr }};
+}
+{% endif %}
+{% if field.has_acceptable_node_types %}
+const std::vector<std::string>& {{ class_name }}::acceptable{{ field.name_pascal }}NodeTypes() {
+    static const std::vector<std::string> types = {
+        {% for t in field.acceptable_node_types %}"{{ t | cpp_str }}"{{ ", " if not loop.last else "" }}{% endfor %}
+    };
+    return types;
+}
+{% endif %}
+{% if field.is_event %}
+void {{ class_name }}::{{ field.handler_name }}(const {{ field.cpp_type }}& value) {
+    if ({{ field.handler_member }}) {{ field.handler_member }}(value);
+}
+
+void {{ class_name }}::{{ field.handler_setter_name }}(std::function<void(const {{ field.cpp_type }}&)> handler) {
+    {{ field.handler_member }} = std::move(handler);
+}
+{% elif field.x3d_name in out_of_line_writes %}
+{% if field.has_constraints %}
+{% set tail_time = class_name == "X3DSoundProcessingNode" and field.x3d_name == "tailTime" %}
+void {{ class_name }}::{{ field.validator_name }}(const {{ field.cpp_type }}& value){{ " const" if tail_time else "" }} {
+    {%- if tail_time %}
     if (value != 0 && hasFixedZeroTailTime())
         throw std::out_of_range("tailTime must be zero");
+    {%- endif %}
     {{ field.constraint_checks | indent(4) }}
 }
 
-{% endfor %}
+void {{ class_name }}::{{ field.setter_name }}(const {{ field.cpp_type }}& value) {
+    {{ field.validator_name }}(value);
+    {{ field.setter_unchecked_name }}(value);
+}
 {% endif %}
+{% set writer = field.emitter_name if field.is_readonly else field.reader_setter_call %}
+void {{ class_name }}::{{ writer }}(const {{ field.cpp_type }}& value) {
+    {{ field.cpp_ident }} = value;
+    {%- if class_name == "HAnimMotion" and field.x3d_name == "frameCount" %}
+    if (!_hasExplicitEndFrame) _endFrame = value > 0 ? value - 1 : 0;
+    {%- elif class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
+    _hasExplicit{{ field.name_pascal }} = true;
+    {%- elif class_name == "Convolver" and field.x3d_name == "buffer" %}
+    recordBufferWrite();
+    {%- endif %}
+}
+{% if field.needs_move_overload %}
+void {{ class_name }}::{{ field.setter_name }}({{ field.cpp_type }}&& value) {
+    {%- if field.has_constraints %}
+    {{ field.validator_name }}(value);
+    {%- endif %}
+    {{ field.cpp_ident }} = std::move(value);
+    {%- if class_name == "Convolver" and field.x3d_name == "buffer" %}
+    recordBufferWrite();
+    {%- endif %}
+}
+{% endif %}
+{% endif %}
+{% endfor %}
 {% if emit_reflection %}
 std::string {{ class_name }}::nodeTypeName() const {
     return "{{ class_name }}";

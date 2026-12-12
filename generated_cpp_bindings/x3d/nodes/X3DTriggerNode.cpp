@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DTriggerNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTriggerNode::X3DTriggerNode() noexcept = default;
+
+X3DTriggerNode::~X3DTriggerNode() = default;
 
 std::string X3DTriggerNode::nodeTypeName() const { return "X3DTriggerNode"; }
 

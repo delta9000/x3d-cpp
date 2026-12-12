@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,21 +26,21 @@ using x3d::core::X3DVersion;
  */
 class NurbsSurfaceInterpolator : public virtual X3DChildNode {
 public:
-  NurbsSurfaceInterpolator() = default;
+  NurbsSurfaceInterpolator() noexcept;
 
   ~NurbsSurfaceInterpolator();
 
-  static SFNode getDefaultControlPoint() { return nullptr; }
+  static SFNode getDefaultControlPoint();
 
-  static SFInt32 getDefaultUDimension() { return 0; }
+  static SFInt32 getDefaultUDimension();
 
-  static SFInt32 getDefaultUOrder() { return 3; }
+  static SFInt32 getDefaultUOrder();
 
-  static SFInt32 getDefaultVDimension() { return 0; }
+  static SFInt32 getDefaultVDimension();
 
-  static SFInt32 getDefaultVOrder() { return 3; }
+  static SFInt32 getDefaultVOrder();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -62,22 +56,18 @@ public:
   const SFNode &getControlPoint() const { return _controlPoint; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &acceptableControlPointNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableControlPointNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained Coordinate or CoordinateDouble node that
    * can specify control points for NURBS geometry definitions.
    */
-  void setControlPoint(const SFNode &value) { _controlPoint = value; }
+  void setControlPoint(const SFNode &value);
 
-  void setControlPoint(SFNode &&value) { _controlPoint = std::move(value); }
+  void setControlPoint(SFNode &&value);
 
   /**
    * SFVec3f; access: outputOnly. Borrows the stored value.
@@ -114,27 +104,24 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_fractionHandler(); a no-op if none is set.
    */
-  void onSet_fraction(const SFVec2f &value) {
-    if (_onSet_fractionHandler)
-      _onSet_fractionHandler(value);
-  }
+  void onSet_fraction(const SFVec2f &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_fractionHandler(std::function<void(const SFVec2f &)> handler) {
-    _onSet_fractionHandler = std::move(handler);
-  }
+  void setOnSet_fractionHandler(std::function<void(const SFVec2f &)> handler);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Number of control points in u dimension.
    */
   const SFInt32 &getUDimension() const { return _uDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUDimensionUnchecked(const SFInt32 &value) { _uDimension = value; }
 
   /**
@@ -143,21 +130,25 @@ public:
    * curve.
    */
   const MFDouble &getUKnot() const { return _uKnot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setUKnotUnchecked(const MFDouble &value) { _uKnot = value; }
+
+  void setUKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Define order of surface by polynomials of degree = order-1.
    */
   const SFInt32 &getUOrder() const { return _uOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUOrderUnchecked(const SFInt32 &value) { _uOrder = value; }
 
   /**
@@ -165,10 +156,12 @@ public:
    * @details Number of control points in v dimension.
    */
   const SFInt32 &getVDimension() const { return _vDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVDimensionUnchecked(const SFInt32 &value) { _vDimension = value; }
 
   /**
@@ -177,21 +170,25 @@ public:
    * curve.
    */
   const MFDouble &getVKnot() const { return _vKnot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setVKnotUnchecked(const MFDouble &value) { _vKnot = value; }
+
+  void setVKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Define order of surface by polynomials of degree = order-1.
    */
   const SFInt32 &getVOrder() const { return _vOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVOrderUnchecked(const SFInt32 &value) { _vOrder = value; }
 
   /**
@@ -206,9 +203,9 @@ public:
    * @details Output values for linear interpolation, each corresponding to
    * knots.
    */
-  void setWeight(const MFDouble &value) { _weight = value; }
+  void setWeight(const MFDouble &value);
 
-  void setWeight(MFDouble &&value) { _weight = std::move(value); }
+  void setWeight(MFDouble &&value);
 
   std::string nodeTypeName() const override;
 
@@ -269,30 +266,30 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  SFNode _controlPoint{nullptr};
+  SFNode _controlPoint;
 
-  SFVec3f _normal_changed{};
+  SFVec3f _normal_changed;
 
-  SFVec3f _position_changed{};
+  SFVec3f _position_changed;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFVec2f &)> _onSet_fractionHandler{};
+  std::function<void(const SFVec2f &)> _onSet_fractionHandler;
 
-  SFInt32 _uDimension{0};
+  SFInt32 _uDimension;
 
-  MFDouble _uKnot{};
+  MFDouble _uKnot;
 
-  SFInt32 _uOrder{3};
+  SFInt32 _uOrder;
 
-  SFInt32 _vDimension{0};
+  SFInt32 _vDimension;
 
-  MFDouble _vKnot{};
+  MFDouble _vKnot;
 
-  SFInt32 _vOrder{3};
+  SFInt32 _vOrder;
 
-  MFDouble _weight{};
+  MFDouble _weight;
 };
 
 } // namespace x3d::nodes

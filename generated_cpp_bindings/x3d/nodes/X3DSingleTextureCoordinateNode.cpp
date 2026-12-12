@@ -1,7 +1,23 @@
 #include "x3d/nodes/X3DSingleTextureCoordinateNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSingleTextureCoordinateNode::X3DSingleTextureCoordinateNode() noexcept
+    : _mapping{} {}
+
+X3DSingleTextureCoordinateNode::~X3DSingleTextureCoordinateNode() = default;
+
+void X3DSingleTextureCoordinateNode::setMapping(const SFString &value) {
+  _mapping = value;
+}
+
+void X3DSingleTextureCoordinateNode::setMapping(SFString &&value) {
+  _mapping = std::move(value);
+}
 
 std::string X3DSingleTextureCoordinateNode::nodeTypeName() const {
   return "X3DSingleTextureCoordinateNode";

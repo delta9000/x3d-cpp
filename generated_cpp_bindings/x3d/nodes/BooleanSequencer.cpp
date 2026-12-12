@@ -1,9 +1,23 @@
 #include "x3d/nodes/BooleanSequencer.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BooleanSequencer::BooleanSequencer() noexcept : _keyValue{}, _value_changed{} {}
+
+BooleanSequencer::~BooleanSequencer() = default;
+
+std::string BooleanSequencer::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void BooleanSequencer::setKeyValue(const MFBool &value) { _keyValue = value; }
+
+void BooleanSequencer::setKeyValue(MFBool &&value) {
+  _keyValue = std::move(value);
+}
 
 std::string BooleanSequencer::nodeTypeName() const {
   return "BooleanSequencer";

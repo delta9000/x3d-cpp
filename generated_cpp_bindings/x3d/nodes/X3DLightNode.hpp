@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,21 +24,21 @@ using x3d::core::X3DVersion;
  */
 class X3DLightNode : public virtual X3DChildNode {
 public:
-  X3DLightNode() = default;
+  X3DLightNode() noexcept;
 
-  virtual ~X3DLightNode() = default;
+  virtual ~X3DLightNode();
 
-  static SFFloat getDefaultAmbientIntensity() { return 0; }
+  static SFFloat getDefaultAmbientIntensity();
 
-  static SFColor getDefaultColor() { return SFColor{1, 1, 1}; }
+  static SFColor getDefaultColor();
 
-  static SFFloat getDefaultIntensity() { return 1; }
+  static SFFloat getDefaultIntensity();
 
-  static SFBool getDefaultOn() { return true; }
+  static SFBool getDefaultOn();
 
-  static SFFloat getDefaultShadowIntensity() { return 1; }
+  static SFFloat getDefaultShadowIntensity();
 
-  static SFBool getDefaultShadows() { return false; }
+  static SFBool getDefaultShadows();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -64,20 +57,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setAmbientIntensity(const SFFloat &value) {
-
-    validateAmbientIntensity(value);
-
-    _ambientIntensity = value;
-  }
+  void setAmbientIntensity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAmbientIntensity() for range validation.
    */
-  void setAmbientIntensityUnchecked(const SFFloat &value) {
-    _ambientIntensity = value;
-  }
+
+  void setAmbientIntensityUnchecked(const SFFloat &value);
 
   /**
    * SFColor; access: inputOutput. Borrows the stored value.
@@ -89,25 +76,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setColor(const SFColor &value) {
+  void setColor(const SFColor &value);
 
-    validateColor(value);
-
-    _color = value;
-  }
-
-  void setColor(SFColor &&value) {
-
-    validateColor(value);
-
-    _color = std::move(value);
-  }
+  void setColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setColor() for range validation.
    */
-  void setColorUnchecked(const SFColor &value) { _color = value; }
+
+  void setColorUnchecked(const SFColor &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -119,18 +97,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setIntensity(const SFFloat &value) {
-
-    validateIntensity(value);
-
-    _intensity = value;
-  }
+  void setIntensity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setIntensity() for range validation.
    */
-  void setIntensityUnchecked(const SFFloat &value) { _intensity = value; }
+
+  void setIntensityUnchecked(const SFFloat &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -154,20 +128,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setShadowIntensity(const SFFloat &value) {
-
-    validateShadowIntensity(value);
-
-    _shadowIntensity = value;
-  }
+  void setShadowIntensity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setShadowIntensity() for range validation.
    */
-  void setShadowIntensityUnchecked(const SFFloat &value) {
-    _shadowIntensity = value;
-  }
+
+  void setShadowIntensityUnchecked(const SFFloat &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -240,57 +208,25 @@ protected:
                                          std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAmbientIntensity(const SFFloat &value) {
+  static void validateAmbientIntensity(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("ambientIntensity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("ambientIntensity above maximum of 1");
-  }
+  static void validateColor(const SFColor &value);
 
-  static void validateColor(const SFColor &value) {
+  static void validateIntensity(const SFFloat &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("color.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("color.r above maximum of 1");
+  static void validateShadowIntensity(const SFFloat &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("color.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("color.g above maximum of 1");
+  SFFloat _ambientIntensity;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("color.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("color.b above maximum of 1");
-  }
+  SFColor _color;
 
-  static void validateIntensity(const SFFloat &value) {
+  SFFloat _intensity;
 
-    if (value < 0.0f)
-      throw std::out_of_range("intensity below minimum of 0");
-  }
+  SFBool _on;
 
-  static void validateShadowIntensity(const SFFloat &value) {
+  SFFloat _shadowIntensity;
 
-    if (value < 0.0f)
-      throw std::out_of_range("shadowIntensity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("shadowIntensity above maximum of 1");
-  }
-
-  SFFloat _ambientIntensity{0};
-
-  SFColor _color{SFColor{1, 1, 1}};
-
-  SFFloat _intensity{1};
-
-  SFBool _on{true};
-
-  SFFloat _shadowIntensity{1};
-
-  SFBool _shadows{false};
+  SFBool _shadows;
 };
 
 } // namespace x3d::nodes

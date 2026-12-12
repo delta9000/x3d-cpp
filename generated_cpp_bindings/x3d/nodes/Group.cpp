@@ -1,9 +1,18 @@
 #include "x3d/nodes/Group.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Group::Group() noexcept = default;
+
+Group::~Group() = default;
+
+std::string Group::getContainerFieldType() {
+  return "containerFieldChoicesGroupLODShapeTransformSwitch";
+}
 
 std::string Group::nodeTypeName() const { return "Group"; }
 

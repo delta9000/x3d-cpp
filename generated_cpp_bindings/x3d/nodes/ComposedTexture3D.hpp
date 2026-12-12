@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
-#include "x3d/nodes/X3DSingleTextureNode.hpp"
-
 #include "x3d/nodes/X3DTexture3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +20,11 @@ using x3d::core::X3DVersion;
  */
 class ComposedTexture3D : public virtual X3DTexture3DNode {
 public:
-  ComposedTexture3D() = default;
+  ComposedTexture3D() noexcept;
 
   ~ComposedTexture3D();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DTexture3DNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -54,20 +39,17 @@ public:
   const MFNode &getTexture() const { return _texture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details collection of 2D texture sources.
    */
-  void setTexture(const MFNode &value) { _texture = value; }
+  void setTexture(const MFNode &value);
 
-  void setTexture(MFNode &&value) { _texture = std::move(value); }
+  void setTexture(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -89,7 +71,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _texture{};
+  MFNode _texture;
 };
 
 } // namespace x3d::nodes

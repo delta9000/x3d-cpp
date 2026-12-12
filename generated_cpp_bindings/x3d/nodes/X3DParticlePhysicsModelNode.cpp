@@ -1,7 +1,16 @@
 #include "x3d/nodes/X3DParticlePhysicsModelNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DParticlePhysicsModelNode::X3DParticlePhysicsModelNode() noexcept
+    : _enabled{getDefaultEnabled()} {}
+
+X3DParticlePhysicsModelNode::~X3DParticlePhysicsModelNode() = default;
+
+SFBool X3DParticlePhysicsModelNode::getDefaultEnabled() { return true; }
 
 std::string X3DParticlePhysicsModelNode::nodeTypeName() const {
   return "X3DParticlePhysicsModelNode";

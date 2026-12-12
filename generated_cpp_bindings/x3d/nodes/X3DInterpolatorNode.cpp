@@ -1,7 +1,28 @@
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DInterpolatorNode::X3DInterpolatorNode() noexcept : _key{} {}
+
+X3DInterpolatorNode::~X3DInterpolatorNode() = default;
+
+void X3DInterpolatorNode::setKey(const MFFloat &value) { _key = value; }
+
+void X3DInterpolatorNode::setKey(MFFloat &&value) { _key = std::move(value); }
+
+void X3DInterpolatorNode::onSet_fraction(const SFFloat &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void X3DInterpolatorNode::setOnSet_fractionHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
 
 std::string X3DInterpolatorNode::nodeTypeName() const {
   return "X3DInterpolatorNode";

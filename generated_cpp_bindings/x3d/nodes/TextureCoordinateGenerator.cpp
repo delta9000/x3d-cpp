@@ -1,9 +1,33 @@
 #include "x3d/nodes/TextureCoordinateGenerator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureCoordinateGenerator::TextureCoordinateGenerator() noexcept
+    : _parameter{} {}
+
+TextureCoordinateGenerator::~TextureCoordinateGenerator() = default;
+
+std::string TextureCoordinateGenerator::getContainerFieldType() {
+  return "containerFieldChoicesTextureCoordinate";
+}
+
+TextureCoordinateGeneratorModeChoices
+TextureCoordinateGenerator::getDefaultMode() {
+  return TextureCoordinateGeneratorModeChoices::SPHERE;
+}
+
+void TextureCoordinateGenerator::setParameter(const MFFloat &value) {
+  _parameter = value;
+}
+
+void TextureCoordinateGenerator::setParameter(MFFloat &&value) {
+  _parameter = std::move(value);
+}
 
 std::string TextureCoordinateGenerator::nodeTypeName() const {
   return "TextureCoordinateGenerator";

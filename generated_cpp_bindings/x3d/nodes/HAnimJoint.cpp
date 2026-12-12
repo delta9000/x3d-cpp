@@ -1,11 +1,157 @@
 #include "x3d/nodes/HAnimJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimJoint::HAnimJoint()
+    : _center{getDefaultCenter()}, _description{}, _displacers{},
+      _limitOrientation{getDefaultLimitOrientation()},
+      _llimit{getDefaultLlimit()}, _name{}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()}, _skinCoordIndex{},
+      _skinCoordWeight{}, _stiffness{getDefaultStiffness()},
+      _translation{getDefaultTranslation()}, _ulimit{getDefaultUlimit()} {}
+
 HAnimJoint::~HAnimJoint() { releaseNodeRefs(_displacers); }
+
+std::string HAnimJoint::getContainerFieldType() {
+  return "containerFieldChoicesHAnimJoint";
+}
+
+SFVec3f HAnimJoint::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+void HAnimJoint::setDescription(const SFString &value) { _description = value; }
+
+void HAnimJoint::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+const std::vector<std::string> &HAnimJoint::acceptableDisplacersNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimDisplacer"};
+  return types;
+}
+
+void HAnimJoint::setDisplacers(const MFNode &value) { _displacers = value; }
+
+void HAnimJoint::setDisplacers(MFNode &&value) {
+  _displacers = std::move(value);
+}
+
+SFRotation HAnimJoint::getDefaultLimitOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+MFFloat HAnimJoint::getDefaultLlimit() { return std::vector<float>{0, 0, 0}; }
+
+void HAnimJoint::setLlimit(const MFFloat &value) { _llimit = value; }
+
+void HAnimJoint::setLlimit(MFFloat &&value) { _llimit = std::move(value); }
+
+void HAnimJoint::setName(const SFString &value) { _name = value; }
+
+void HAnimJoint::setName(SFString &&value) { _name = std::move(value); }
+
+SFRotation HAnimJoint::getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+
+SFVec3f HAnimJoint::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+void HAnimJoint::validateScale(const SFVec3f &value) {
+  if (value.x <= 0.0f)
+    throw std::out_of_range("scale.x not above exclusive minimum of 0");
+
+  if (value.y <= 0.0f)
+    throw std::out_of_range("scale.y not above exclusive minimum of 0");
+
+  if (value.z <= 0.0f)
+    throw std::out_of_range("scale.z not above exclusive minimum of 0");
+}
+
+void HAnimJoint::setScale(const SFVec3f &value) {
+  validateScale(value);
+  setScaleUnchecked(value);
+}
+
+void HAnimJoint::setScaleUnchecked(const SFVec3f &value) { _scale = value; }
+
+void HAnimJoint::setScale(SFVec3f &&value) {
+  validateScale(value);
+  _scale = std::move(value);
+}
+
+SFRotation HAnimJoint::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+void HAnimJoint::validateSkinCoordIndex(const MFInt32 &value) {
+  for (const auto &v : value) {
+
+    if (v < 0)
+      throw std::out_of_range("skinCoordIndex below minimum of 0");
+  }
+}
+
+void HAnimJoint::setSkinCoordIndex(const MFInt32 &value) {
+  validateSkinCoordIndex(value);
+  setSkinCoordIndexUnchecked(value);
+}
+
+void HAnimJoint::setSkinCoordIndexUnchecked(const MFInt32 &value) {
+  _skinCoordIndex = value;
+}
+
+void HAnimJoint::setSkinCoordIndex(MFInt32 &&value) {
+  validateSkinCoordIndex(value);
+  _skinCoordIndex = std::move(value);
+}
+
+void HAnimJoint::setSkinCoordWeight(const MFFloat &value) {
+  _skinCoordWeight = value;
+}
+
+void HAnimJoint::setSkinCoordWeight(MFFloat &&value) {
+  _skinCoordWeight = std::move(value);
+}
+
+MFFloat HAnimJoint::getDefaultStiffness() {
+  return std::vector<float>{0, 0, 0};
+}
+
+void HAnimJoint::validateStiffness(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("stiffness below minimum of 0");
+    if (v > 1.0f)
+      throw std::out_of_range("stiffness above maximum of 1");
+  }
+}
+
+void HAnimJoint::setStiffness(const MFFloat &value) {
+  validateStiffness(value);
+  setStiffnessUnchecked(value);
+}
+
+void HAnimJoint::setStiffnessUnchecked(const MFFloat &value) {
+  _stiffness = value;
+}
+
+void HAnimJoint::setStiffness(MFFloat &&value) {
+  validateStiffness(value);
+  _stiffness = std::move(value);
+}
+
+SFVec3f HAnimJoint::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+
+MFFloat HAnimJoint::getDefaultUlimit() { return std::vector<float>{0, 0, 0}; }
+
+void HAnimJoint::setUlimit(const MFFloat &value) { _ulimit = value; }
+
+void HAnimJoint::setUlimit(MFFloat &&value) { _ulimit = std::move(value); }
 
 std::string HAnimJoint::nodeTypeName() const { return "HAnimJoint"; }
 

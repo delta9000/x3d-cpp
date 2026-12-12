@@ -1,7 +1,45 @@
 #include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DEnvironmentalSensorNode::X3DEnvironmentalSensorNode() noexcept
+    : _size{getDefaultSize()} {}
+
+X3DEnvironmentalSensorNode::~X3DEnvironmentalSensorNode() = default;
+
+SFVec3f X3DEnvironmentalSensorNode::getDefaultSize() {
+  return SFVec3f{0, 0, 0};
+}
+
+void X3DEnvironmentalSensorNode::validateSize(const SFVec3f &value) {
+  if (value.x < 0.0f)
+    throw std::out_of_range("size.x below minimum of 0");
+
+  if (value.y < 0.0f)
+    throw std::out_of_range("size.y below minimum of 0");
+
+  if (value.z < 0.0f)
+    throw std::out_of_range("size.z below minimum of 0");
+}
+
+void X3DEnvironmentalSensorNode::setSize(const SFVec3f &value) {
+  validateSize(value);
+  setSizeUnchecked(value);
+}
+
+void X3DEnvironmentalSensorNode::setSizeUnchecked(const SFVec3f &value) {
+  _size = value;
+}
+
+void X3DEnvironmentalSensorNode::setSize(SFVec3f &&value) {
+  validateSize(value);
+  _size = std::move(value);
+}
 
 std::string X3DEnvironmentalSensorNode::nodeTypeName() const {
   return "X3DEnvironmentalSensorNode";

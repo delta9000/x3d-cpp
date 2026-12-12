@@ -1,12 +1,38 @@
 #pragma once
 
-#include <vector>
+#include <compare>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::core {
+
+using nodes::X3DNode;
+
+// Node declarations need only references to the reflection records.
+struct FieldInfo;
+class NodeVisitor;
+struct RangeDiagnostic;
+using FieldTable = std::vector<FieldInfo>;
+
+/**
+ * @brief An X3D specification version, e.g. {4, 1}.
+ * @details The bindings are generated from the newest UOM, so they hold
+ *          every node and field of every version up to it. Each node
+ *          type and field carries the earliest version that defines it
+ *          (X3DNode::introducedIn(), FieldInfo::since) so readers and
+ *          validators can tell when a document needs a newer version
+ *          than it declares (ADR-0077).
+ */
+struct X3DVersion {
+    int major = 3;
+    int minor = 0;
+    friend constexpr auto operator<=>(const X3DVersion&,
+                                      const X3DVersion&) = default;
+    std::string str() const;
+};
 
 // Special structs. Equality is exact member-wise comparison (C++20
 // defaulted operator==, which also synthesizes !=). Vocabulary, not

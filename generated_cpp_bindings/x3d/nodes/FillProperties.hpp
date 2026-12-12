@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class FillProperties : public virtual X3DAppearanceChildNode {
 public:
-  FillProperties() = default;
+  FillProperties() noexcept;
 
-  ~FillProperties() = default;
+  ~FillProperties();
 
-  static SFBool getDefaultFilled() { return true; }
+  static SFBool getDefaultFilled();
 
-  static SFColor getDefaultHatchColor() { return SFColor{1, 1, 1}; }
+  static SFColor getDefaultHatchColor();
 
-  static SFBool getDefaultHatched() { return true; }
+  static SFBool getDefaultHatched();
 
-  static SFInt32 getDefaultHatchStyle() { return 1; }
+  static SFInt32 getDefaultHatchStyle();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "fillProperties"; }
 
@@ -72,25 +65,16 @@ public:
    * Access: inputOutput.
    * @details Color of the hatch pattern.
    */
-  void setHatchColor(const SFColor &value) {
+  void setHatchColor(const SFColor &value);
 
-    validateHatchColor(value);
-
-    _hatchColor = value;
-  }
-
-  void setHatchColor(SFColor &&value) {
-
-    validateHatchColor(value);
-
-    _hatchColor = std::move(value);
-  }
+  void setHatchColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setHatchColor() for range validation.
    */
-  void setHatchColorUnchecked(const SFColor &value) { _hatchColor = value; }
+
+  void setHatchColorUnchecked(const SFColor &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -116,18 +100,14 @@ public:
    * @details hatchStyle selects a hatch pattern from ISO/IEC 9973 International
    * Register of Graphical Items.
    */
-  void setHatchStyle(const SFInt32 &value) {
-
-    validateHatchStyle(value);
-
-    _hatchStyle = value;
-  }
+  void setHatchStyle(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setHatchStyle() for range validation.
    */
-  void setHatchStyleUnchecked(const SFInt32 &value) { _hatchStyle = value; }
+
+  void setHatchStyleUnchecked(const SFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -170,37 +150,17 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateHatchColor(const SFColor &value) {
+  static void validateHatchColor(const SFColor &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("hatchColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("hatchColor.r above maximum of 1");
+  static void validateHatchStyle(const SFInt32 &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("hatchColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("hatchColor.g above maximum of 1");
+  SFBool _filled;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("hatchColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("hatchColor.b above maximum of 1");
-  }
+  SFColor _hatchColor;
 
-  static void validateHatchStyle(const SFInt32 &value) {
+  SFBool _hatched;
 
-    if (value < 0)
-      throw std::out_of_range("hatchStyle below minimum of 0");
-  }
-
-  SFBool _filled{true};
-
-  SFColor _hatchColor{SFColor{1, 1, 1}};
-
-  SFBool _hatched{true};
-
-  SFInt32 _hatchStyle{1};
+  SFInt32 _hatchStyle;
 };
 
 } // namespace x3d::nodes

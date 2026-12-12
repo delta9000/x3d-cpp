@@ -1,9 +1,79 @@
 #include "x3d/nodes/IndexedFaceSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IndexedFaceSet::IndexedFaceSet() noexcept
+    : _colorIndex{}, _convex{getDefaultConvex()}, _coordIndex{},
+      _creaseAngle{getDefaultCreaseAngle()}, _normalIndex{}, _texCoordIndex{} {}
+
+IndexedFaceSet::~IndexedFaceSet() = default;
+
+std::string IndexedFaceSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void IndexedFaceSet::setColorIndexUnchecked(const MFInt32 &value) {
+  _colorIndex = value;
+}
+
+SFBool IndexedFaceSet::getDefaultConvex() { return true; }
+
+void IndexedFaceSet::setCoordIndexUnchecked(const MFInt32 &value) {
+  _coordIndex = value;
+}
+
+SFFloat IndexedFaceSet::getDefaultCreaseAngle() { return 0; }
+
+void IndexedFaceSet::setNormalIndexUnchecked(const MFInt32 &value) {
+  _normalIndex = value;
+}
+
+void IndexedFaceSet::onSet_colorIndex(const MFInt32 &value) {
+  if (_onSet_colorIndexHandler)
+    _onSet_colorIndexHandler(value);
+}
+
+void IndexedFaceSet::setOnSet_colorIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_colorIndexHandler = std::move(handler);
+}
+
+void IndexedFaceSet::onSet_coordIndex(const MFInt32 &value) {
+  if (_onSet_coordIndexHandler)
+    _onSet_coordIndexHandler(value);
+}
+
+void IndexedFaceSet::setOnSet_coordIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_coordIndexHandler = std::move(handler);
+}
+
+void IndexedFaceSet::onSet_normalIndex(const MFInt32 &value) {
+  if (_onSet_normalIndexHandler)
+    _onSet_normalIndexHandler(value);
+}
+
+void IndexedFaceSet::setOnSet_normalIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_normalIndexHandler = std::move(handler);
+}
+
+void IndexedFaceSet::onSet_texCoordIndex(const MFInt32 &value) {
+  if (_onSet_texCoordIndexHandler)
+    _onSet_texCoordIndexHandler(value);
+}
+
+void IndexedFaceSet::setOnSet_texCoordIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_texCoordIndexHandler = std::move(handler);
+}
+
+void IndexedFaceSet::setTexCoordIndexUnchecked(const MFInt32 &value) {
+  _texCoordIndex = value;
+}
 
 std::string IndexedFaceSet::nodeTypeName() const { return "IndexedFaceSet"; }
 

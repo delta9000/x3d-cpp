@@ -1,24 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::ChannelCountModeChoices;
@@ -43,37 +30,31 @@ using x3d::core::X3DVersion;
 class BufferAudioSource : public virtual X3DSoundSourceNode,
                           public virtual X3DUrlObject {
 public:
-  BufferAudioSource() = default;
+  BufferAudioSource() noexcept;
 
-  ~BufferAudioSource() = default;
+  ~BufferAudioSource();
 
-  static SFTime getDefaultBufferDuration() { return 0; }
+  static SFTime getDefaultBufferDuration();
 
-  static ChannelCountModeChoices getDefaultChannelCountMode() {
-    return ChannelCountModeChoices::MAX;
-  }
+  static ChannelCountModeChoices getDefaultChannelCountMode();
 
-  static ChannelInterpretationChoices getDefaultChannelInterpretation() {
-    return ChannelInterpretationChoices::SPEAKERS;
-  }
+  static ChannelInterpretationChoices getDefaultChannelInterpretation();
 
-  static SFFloat getDefaultDetune() { return 0; }
+  static SFFloat getDefaultDetune();
 
-  static SFBool getDefaultLoop() { return false; }
+  static SFBool getDefaultLoop();
 
-  static SFFloat getDefaultLoopEnd() { return 0; }
+  static SFFloat getDefaultLoopEnd();
 
-  static SFFloat getDefaultLoopStart() { return 0; }
+  static SFFloat getDefaultLoopStart();
 
-  static SFInt32 getDefaultNumberOfChannels() { return 0; }
+  static SFInt32 getDefaultNumberOfChannels();
 
-  static SFFloat getDefaultPlaybackRate() { return 1; }
+  static SFFloat getDefaultPlaybackRate();
 
-  static SFFloat getDefaultSampleRate() { return 0; }
+  static SFFloat getDefaultSampleRate();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesSoundSource";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -93,25 +74,16 @@ public:
    * @details buffer is a memory-resident audio asset that can contain one or
    * more channels.
    */
-  void setBuffer(const MFFloat &value) {
+  void setBuffer(const MFFloat &value);
 
-    validateBuffer(value);
-
-    _buffer = value;
-  }
-
-  void setBuffer(MFFloat &&value) {
-
-    validateBuffer(value);
-
-    _buffer = std::move(value);
-  }
+  void setBuffer(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBuffer() for range validation.
    */
-  void setBufferUnchecked(const MFFloat &value) { _buffer = value; }
+
+  void setBufferUnchecked(const MFFloat &value);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -123,27 +95,16 @@ public:
    * Access: inputOutput.
    * @details bufferDuration is duration in seconds to use from buffer field.
    */
-  void setBufferDuration(const SFTime &value) {
+  void setBufferDuration(const SFTime &value);
 
-    validateBufferDuration(value);
-
-    _bufferDuration = value;
-  }
-
-  void setBufferDuration(SFTime &&value) {
-
-    validateBufferDuration(value);
-
-    _bufferDuration = std::move(value);
-  }
+  void setBufferDuration(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBufferDuration() for range validation.
    */
-  void setBufferDurationUnchecked(const SFTime &value) {
-    _bufferDuration = value;
-  }
+
+  void setBufferDurationUnchecked(const SFTime &value);
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -198,7 +159,6 @@ public:
    * when up-mixing and down-mixing connections to any inputs.
    */
   void setChannelCountMode(const ChannelCountModeChoices &value) {
-
     _channelCountMode = value;
   }
 
@@ -218,7 +178,6 @@ public:
    * treated when up-mixing and down-mixing connections to any inputs.
    */
   void setChannelInterpretation(const ChannelInterpretationChoices &value) {
-
     _channelInterpretation = value;
   }
 
@@ -274,18 +233,14 @@ public:
    * @details loopEnd field is optional playhead position where looping ends if
    * loop=true.
    */
-  void setLoopEnd(const SFFloat &value) {
-
-    validateLoopEnd(value);
-
-    _loopEnd = value;
-  }
+  void setLoopEnd(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLoopEnd() for range validation.
    */
-  void setLoopEndUnchecked(const SFFloat &value) { _loopEnd = value; }
+
+  void setLoopEndUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -299,18 +254,14 @@ public:
    * @details loopStart field is optional playhead position where looping begins
    * if loop=true.
    */
-  void setLoopStart(const SFFloat &value) {
-
-    validateLoopStart(value);
-
-    _loopStart = value;
-  }
+  void setLoopStart(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLoopStart() for range validation.
    */
-  void setLoopStartUnchecked(const SFFloat &value) { _loopStart = value; }
+
+  void setLoopStartUnchecked(const SFFloat &value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -324,20 +275,14 @@ public:
    * @details numberOfChannels is number of audio channels found in this buffer
    * source.
    */
-  void setNumberOfChannels(const SFInt32 &value) {
-
-    validateNumberOfChannels(value);
-
-    _numberOfChannels = value;
-  }
+  void setNumberOfChannels(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setNumberOfChannels() for range validation.
    */
-  void setNumberOfChannelsUnchecked(const SFInt32 &value) {
-    _numberOfChannels = value;
-  }
+
+  void setNumberOfChannelsUnchecked(const SFInt32 &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -365,18 +310,14 @@ public:
    * Access: inputOutput.
    * @details sampleRate field is sample-frames per second.
    */
-  void setSampleRate(const SFFloat &value) {
-
-    validateSampleRate(value);
-
-    _sampleRate = value;
-  }
+  void setSampleRate(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSampleRate() for range validation.
    */
-  void setSampleRateUnchecked(const SFFloat &value) { _sampleRate = value; }
+
+  void setSampleRateUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -455,77 +396,48 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateBuffer(const MFFloat &value) {
+  static void validateBuffer(const MFFloat &value);
 
-    for (const auto &v : value) {
+  static void validateBufferDuration(const SFTime &value);
 
-      if (v < -1.0f)
-        throw std::out_of_range("buffer below minimum of -1");
-      if (v > 1.0f)
-        throw std::out_of_range("buffer above maximum of 1");
-    }
-  }
+  static void validateLoopEnd(const SFFloat &value);
 
-  static void validateBufferDuration(const SFTime &value) {
+  static void validateLoopStart(const SFFloat &value);
 
-    if (value < 0)
-      throw std::out_of_range("bufferDuration below minimum of 0");
-  }
+  static void validateNumberOfChannels(const SFInt32 &value);
 
-  static void validateLoopEnd(const SFFloat &value) {
+  static void validateSampleRate(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("loopEnd below minimum of 0");
-  }
+  MFFloat _buffer;
 
-  static void validateLoopStart(const SFFloat &value) {
+  SFTime _bufferDuration;
 
-    if (value < 0.0f)
-      throw std::out_of_range("loopStart below minimum of 0");
-  }
+  SFInt32 _bufferlength;
 
-  static void validateNumberOfChannels(const SFInt32 &value) {
+  SFInt32 _bufferLength;
 
-    if (value < 0)
-      throw std::out_of_range("numberOfChannels below minimum of 0");
-  }
-
-  static void validateSampleRate(const SFFloat &value) {
-
-    if (value < 0.0f)
-      throw std::out_of_range("sampleRate below minimum of 0");
-  }
-
-  MFFloat _buffer{};
-
-  SFTime _bufferDuration{0};
-
-  SFInt32 _bufferlength{};
-
-  SFInt32 _bufferLength{};
-
-  SFInt32 _channelCount{};
+  SFInt32 _channelCount;
 
   ChannelCountModeChoices _channelCountMode{ChannelCountModeChoices::MAX};
 
   ChannelInterpretationChoices _channelInterpretation{
       ChannelInterpretationChoices::SPEAKERS};
 
-  SFFloat _detune{0};
+  SFFloat _detune;
 
-  SFInt32 _length{};
+  SFInt32 _length;
 
-  SFBool _loop{false};
+  SFBool _loop;
 
-  SFFloat _loopEnd{0};
+  SFFloat _loopEnd;
 
-  SFFloat _loopStart{0};
+  SFFloat _loopStart;
 
-  SFInt32 _numberOfChannels{0};
+  SFInt32 _numberOfChannels;
 
-  SFFloat _playbackRate{1};
+  SFFloat _playbackRate;
 
-  SFFloat _sampleRate{0};
+  SFFloat _sampleRate;
 };
 
 } // namespace x3d::nodes

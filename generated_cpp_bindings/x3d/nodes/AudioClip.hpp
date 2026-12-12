@@ -1,24 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -38,17 +24,15 @@ using x3d::core::X3DVersion;
 class AudioClip : public virtual X3DSoundSourceNode,
                   public virtual X3DUrlObject {
 public:
-  AudioClip() = default;
+  AudioClip() noexcept;
 
-  ~AudioClip() = default;
+  ~AudioClip();
 
-  static SFBool getDefaultLoop() { return false; }
+  static SFBool getDefaultLoop();
 
-  static SFFloat getDefaultPitch() { return 1.0f; }
+  static SFFloat getDefaultPitch();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioClip";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "source"; }
 
@@ -92,18 +76,14 @@ public:
    * Access: inputOutput.
    * @details Multiplier for the rate at which sampled sound is played.
    */
-  void setPitch(const SFFloat &value) {
-
-    validatePitch(value);
-
-    _pitch = value;
-  }
+  void setPitch(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPitch() for range validation.
    */
-  void setPitchUnchecked(const SFFloat &value) { _pitch = value; }
+
+  void setPitchUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -137,17 +117,13 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validatePitch(const SFFloat &value) {
+  static void validatePitch(const SFFloat &value);
 
-    if (value <= 0.0f)
-      throw std::out_of_range("pitch not above exclusive minimum of 0");
-  }
+  SFTime _duration_changed;
 
-  SFTime _duration_changed{-1.0};
+  SFBool _loop;
 
-  SFBool _loop{false};
-
-  SFFloat _pitch{1.0f};
+  SFFloat _pitch;
 };
 
 } // namespace x3d::nodes

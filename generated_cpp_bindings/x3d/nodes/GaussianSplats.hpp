@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::ColorSpaceChoices;
@@ -35,19 +27,17 @@ using x3d::core::X3DVersion;
 class GaussianSplats : public virtual X3DChildNode,
                        public virtual X3DBoundedObject {
 public:
-  GaussianSplats() = default;
+  GaussianSplats() noexcept;
 
-  ~GaussianSplats() = default;
+  ~GaussianSplats();
 
-  static SFBool getDefaultCastShadow() { return false; }
+  static SFBool getDefaultCastShadow();
 
-  static ColorSpaceChoices getDefaultColorSpace() {
-    return ColorSpaceChoices::SRGB_REC709_DISPLAY;
-  }
+  static ColorSpaceChoices getDefaultColorSpace();
 
-  static SFBool getDefaultPointerEvents() { return false; }
+  static SFBool getDefaultPointerEvents();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -97,9 +87,9 @@ public:
    * @details The opacities field defines the opacity of each individual
    * Gaussian splat.
    */
-  void setOpacities(const MFFloat &value) { _opacities = value; }
+  void setOpacities(const MFFloat &value);
 
-  void setOpacities(MFFloat &&value) { _opacities = std::move(value); }
+  void setOpacities(MFFloat &&value);
 
   /**
    * MFQuaternion; access: inputOutput. Borrows the stored value.
@@ -113,12 +103,9 @@ public:
    * @details The orientations field values correspond to the orientation of
    * those axes in local space.
    */
-  void setOrientations(const MFQuaternion &value) { _orientations = value; }
+  void setOrientations(const MFQuaternion &value);
 
-  void setOrientations(MFQuaternion &&value) {
-
-    _orientations = std::move(value);
-  }
+  void setOrientations(MFQuaternion &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -146,9 +133,9 @@ public:
    * @details The mean vector for the Gaussian splat is provided by the
    * positions of the mesh primitive.
    */
-  void setPositions(const MFVec3f &value) { _positions = value; }
+  void setPositions(const MFVec3f &value);
 
-  void setPositions(MFVec3f &&value) { _positions = std::move(value); }
+  void setPositions(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -162,9 +149,9 @@ public:
    * @details The values in the scales field correspond to the spread of the
    * Gaussian along its local principal axes.
    */
-  void setScales(const MFVec3f &value) { _scales = value; }
+  void setScales(const MFVec3f &value);
 
-  void setScales(MFVec3f &&value) { _scales = std::move(value); }
+  void setScales(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -178,15 +165,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree0Coef0(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree0Coef0(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree0Coef0 = value;
-  }
-
-  void setSphericalHarmonicsDegree0Coef0(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree0Coef0 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree0Coef0(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -200,15 +181,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree1Coef0(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree1Coef0(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree1Coef0 = value;
-  }
-
-  void setSphericalHarmonicsDegree1Coef0(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree1Coef0 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree1Coef0(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -222,15 +197,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree1Coef1(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree1Coef1(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree1Coef1 = value;
-  }
-
-  void setSphericalHarmonicsDegree1Coef1(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree1Coef1 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree1Coef1(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -244,15 +213,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree1Coef2(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree1Coef2(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree1Coef2 = value;
-  }
-
-  void setSphericalHarmonicsDegree1Coef2(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree1Coef2 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree1Coef2(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -266,15 +229,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree2Coef0(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree2Coef0(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree2Coef0 = value;
-  }
-
-  void setSphericalHarmonicsDegree2Coef0(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree2Coef0 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree2Coef0(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -288,15 +245,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree2Coef1(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree2Coef1(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree2Coef1 = value;
-  }
-
-  void setSphericalHarmonicsDegree2Coef1(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree2Coef1 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree2Coef1(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -310,15 +261,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree2Coef2(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree2Coef2(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree2Coef2 = value;
-  }
-
-  void setSphericalHarmonicsDegree2Coef2(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree2Coef2 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree2Coef2(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -332,15 +277,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree2Coef3(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree2Coef3(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree2Coef3 = value;
-  }
-
-  void setSphericalHarmonicsDegree2Coef3(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree2Coef3 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree2Coef3(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -354,15 +293,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree2Coef4(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree2Coef4(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree2Coef4 = value;
-  }
-
-  void setSphericalHarmonicsDegree2Coef4(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree2Coef4 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree2Coef4(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -376,15 +309,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef0(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef0(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef0 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef0(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef0 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef0(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -398,15 +325,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef1(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef1(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef1 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef1(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef1 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef1(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -420,15 +341,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef2(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef2(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef2 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef2(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef2 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef2(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -442,15 +357,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef3(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef3(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef3 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef3(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef3 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef3(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -464,15 +373,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef4(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef4(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef4 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef4(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef4 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef4(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -486,15 +389,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef5(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef5(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef5 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef5(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef5 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef5(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -508,15 +405,9 @@ public:
    * Access: inputOutput.
    * @details spherical harmonics data.
    */
-  void setSphericalHarmonicsDegree3Coef6(const MFVec3f &value) {
+  void setSphericalHarmonicsDegree3Coef6(const MFVec3f &value);
 
-    _sphericalHarmonicsDegree3Coef6 = value;
-  }
-
-  void setSphericalHarmonicsDegree3Coef6(MFVec3f &&value) {
-
-    _sphericalHarmonicsDegree3Coef6 = std::move(value);
-  }
+  void setSphericalHarmonicsDegree3Coef6(MFVec3f &&value);
 
   std::string nodeTypeName() const override;
 
@@ -538,51 +429,51 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _castShadow{false};
+  SFBool _castShadow;
 
   ColorSpaceChoices _colorSpace{ColorSpaceChoices::SRGB_REC709_DISPLAY};
 
-  MFFloat _opacities{};
+  MFFloat _opacities;
 
-  MFQuaternion _orientations{};
+  MFQuaternion _orientations;
 
-  SFBool _pointerEvents{false};
+  SFBool _pointerEvents;
 
-  MFVec3f _positions{};
+  MFVec3f _positions;
 
-  MFVec3f _scales{};
+  MFVec3f _scales;
 
-  MFVec3f _sphericalHarmonicsDegree0Coef0{};
+  MFVec3f _sphericalHarmonicsDegree0Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree1Coef0{};
+  MFVec3f _sphericalHarmonicsDegree1Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree1Coef1{};
+  MFVec3f _sphericalHarmonicsDegree1Coef1;
 
-  MFVec3f _sphericalHarmonicsDegree1Coef2{};
+  MFVec3f _sphericalHarmonicsDegree1Coef2;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef0{};
+  MFVec3f _sphericalHarmonicsDegree2Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef1{};
+  MFVec3f _sphericalHarmonicsDegree2Coef1;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef2{};
+  MFVec3f _sphericalHarmonicsDegree2Coef2;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef3{};
+  MFVec3f _sphericalHarmonicsDegree2Coef3;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef4{};
+  MFVec3f _sphericalHarmonicsDegree2Coef4;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef0{};
+  MFVec3f _sphericalHarmonicsDegree3Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef1{};
+  MFVec3f _sphericalHarmonicsDegree3Coef1;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef2{};
+  MFVec3f _sphericalHarmonicsDegree3Coef2;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef3{};
+  MFVec3f _sphericalHarmonicsDegree3Coef3;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef4{};
+  MFVec3f _sphericalHarmonicsDegree3Coef4;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef5{};
+  MFVec3f _sphericalHarmonicsDegree3Coef5;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef6{};
+  MFVec3f _sphericalHarmonicsDegree3Coef6;
 };
 
 } // namespace x3d::nodes

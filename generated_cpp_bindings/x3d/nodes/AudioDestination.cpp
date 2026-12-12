@@ -1,11 +1,69 @@
 #include "x3d/nodes/AudioDestination.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+AudioDestination::AudioDestination() noexcept
+    : _children{}, _maxChannelCount{getDefaultMaxChannelCount()} {}
+
 AudioDestination::~AudioDestination() { releaseNodeRefs(_children); }
+
+std::string AudioDestination::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &
+AudioDestination::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void AudioDestination::setChildren(const MFNode &value) { _children = value; }
+
+void AudioDestination::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+SFInt32 AudioDestination::getDefaultMaxChannelCount() { return 2; }
+
+void AudioDestination::validateMaxChannelCount(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("maxChannelCount below minimum of 0");
+}
+
+void AudioDestination::setMaxChannelCount(const SFInt32 &value) {
+  validateMaxChannelCount(value);
+  setMaxChannelCountUnchecked(value);
+}
+
+void AudioDestination::setMaxChannelCountUnchecked(const SFInt32 &value) {
+  _maxChannelCount = value;
+}
 
 std::string AudioDestination::nodeTypeName() const {
   return "AudioDestination";

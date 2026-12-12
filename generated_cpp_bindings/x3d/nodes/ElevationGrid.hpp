@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,37 +27,37 @@ using x3d::core::X3DVersion;
  */
 class ElevationGrid : public virtual X3DGeometryNode {
 public:
-  ElevationGrid() = default;
+  ElevationGrid() noexcept;
 
   ~ElevationGrid();
 
-  static SFBool getDefaultCcw() { return true; }
+  static SFBool getDefaultCcw();
 
-  static SFNode getDefaultColor() { return nullptr; }
+  static SFNode getDefaultColor();
 
-  static SFBool getDefaultColorPerVertex() { return true; }
+  static SFBool getDefaultColorPerVertex();
 
-  static SFFloat getDefaultCreaseAngle() { return 0; }
+  static SFFloat getDefaultCreaseAngle();
 
-  static SFNode getDefaultFogCoord() { return nullptr; }
+  static SFNode getDefaultFogCoord();
 
-  static SFNode getDefaultNormal() { return nullptr; }
+  static SFNode getDefaultNormal();
 
-  static SFBool getDefaultNormalPerVertex() { return true; }
+  static SFBool getDefaultNormalPerVertex();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static SFNode getDefaultTexCoord() { return nullptr; }
+  static SFNode getDefaultTexCoord();
 
-  static SFInt32 getDefaultXDimension() { return 0; }
+  static SFInt32 getDefaultXDimension();
 
-  static SFFloat getDefaultXSpacing() { return 1.0f; }
+  static SFFloat getDefaultXSpacing();
 
-  static SFInt32 getDefaultZDimension() { return 0; }
+  static SFInt32 getDefaultZDimension();
 
-  static SFFloat getDefaultZSpacing() { return 1.0f; }
+  static SFFloat getDefaultZSpacing();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -79,21 +73,18 @@ public:
   const MFNode &getAttrib() const { return _attrib; }
 
   /**
-   * @details Permitted X3D node types: X3DVertexAttributeNode
+   * @details Permitted X3D node types: "X3DVertexAttributeNode"
    */
-  static const std::vector<std::string> &acceptableAttribNodeTypes() {
-    static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAttribNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained FloatVertexAttribute node that can
    * specify list of per-vertex attribute information for programmable shaders.
    */
-  void setAttrib(const MFNode &value) { _attrib = value; }
+  void setAttrib(const MFNode &value);
 
-  void setAttrib(MFNode &&value) { _attrib = std::move(value); }
+  void setAttrib(MFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -102,10 +93,12 @@ public:
    * normals according to Right-Hand Rule (RHR).
    */
   const SFBool &getCcw() const { return _ccw; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCcwUnchecked(const SFBool &value) { _ccw = value; }
 
   /**
@@ -117,12 +110,9 @@ public:
   const SFNode &getColor() const { return _color; }
 
   /**
-   * @details Permitted X3D node types: X3DColorNode
+   * @details Permitted X3D node types: "X3DColorNode"
    */
-  static const std::vector<std::string> &acceptableColorNodeTypes() {
-    static const std::vector<std::string> types = {"X3DColorNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableColorNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -130,9 +120,9 @@ public:
    * color values applied to corresponding vertices according to colorPerVertex
    * field.
    */
-  void setColor(const SFNode &value) { _color = value; }
+  void setColor(const SFNode &value);
 
-  void setColor(SFNode &&value) { _color = std::move(value); }
+  void setColor(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -140,10 +130,12 @@ public:
    * (true) or per quadrilateral (false).
    */
   const SFBool &getColorPerVertex() const { return _colorPerVertex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setColorPerVertexUnchecked(const SFBool &value) {
     _colorPerVertex = value;
   }
@@ -154,10 +146,12 @@ public:
    * adjacent polygons are drawn with sharp edges or smooth shading.
    */
   const SFFloat &getCreaseAngle() const { return _creaseAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCreaseAngleUnchecked(const SFFloat &value) { _creaseAngle = value; }
 
   /**
@@ -168,21 +162,18 @@ public:
   const SFNode &getFogCoord() const { return _fogCoord; }
 
   /**
-   * @details Permitted X3D node types: FogCoordinate
+   * @details Permitted X3D node types: "FogCoordinate"
    */
-  static const std::vector<std::string> &acceptableFogCoordNodeTypes() {
-    static const std::vector<std::string> types = {"FogCoordinate"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFogCoordNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained FogCoordinate node that can specify
    * depth parameters for fog in corresponding geometry.
    */
-  void setFogCoord(const SFNode &value) { _fogCoord = value; }
+  void setFogCoord(const SFNode &value);
 
-  void setFogCoord(SFNode &&value) { _fogCoord = std::move(value); }
+  void setFogCoord(SFNode &&value);
 
   /**
    * MFFloat; access: initializeOnly. Borrows the stored value.
@@ -190,11 +181,13 @@ public:
    * with xDimension rows and zDimension columns.
    */
   const MFFloat &getHeight() const { return _height; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setHeightUnchecked(const MFFloat &value) { _height = value; }
+
+  void setHeightUnchecked(const MFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -205,12 +198,9 @@ public:
   const SFNode &getNormal() const { return _normal; }
 
   /**
-   * @details Permitted X3D node types: X3DNormalNode
+   * @details Permitted X3D node types: "X3DNormalNode"
    */
-  static const std::vector<std::string> &acceptableNormalNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNormalNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableNormalNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -218,9 +208,9 @@ public:
    * perpendicular vectors for corresponding vertices to support rendering
    * computations, applied according to the normalPerVertex field.
    */
-  void setNormal(const SFNode &value) { _normal = value; }
+  void setNormal(const SFNode &value);
 
-  void setNormal(SFNode &&value) { _normal = std::move(value); }
+  void setNormal(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -228,10 +218,12 @@ public:
    * (true) or per quadrilateral (false).
    */
   const SFBool &getNormalPerVertex() const { return _normalPerVertex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setNormalPerVertexUnchecked(const SFBool &value) {
     _normalPerVertex = value;
   }
@@ -242,17 +234,12 @@ public:
    * with xDimension rows and zDimension columns. Dispatches to the handler
    * registered via setOnSet_heightHandler(); a no-op if none is set.
    */
-  void onSet_height(const MFFloat &value) {
-    if (_onSet_heightHandler)
-      _onSet_heightHandler(value);
-  }
+  void onSet_height(const MFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_heightHandler(std::function<void(const MFFloat &)> handler) {
-    _onSet_heightHandler = std::move(handler);
-  }
+  void setOnSet_heightHandler(std::function<void(const MFFloat &)> handler);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -261,10 +248,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -276,13 +265,9 @@ public:
   const SFNode &getTexCoord() const { return _texCoord; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureCoordinateNode
+   * @details Permitted X3D node types: "X3DSingleTextureCoordinateNode"
    */
-  static const std::vector<std::string> &acceptableTexCoordNodeTypes() {
-    static const std::vector<std::string> types = {
-        "X3DSingleTextureCoordinateNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexCoordNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -290,19 +275,21 @@ public:
    * TextureCoordinateGenerator or MultiTextureCoordinate node that can specify
    * coordinates for texture mapping onto corresponding geometry.
    */
-  void setTexCoord(const SFNode &value) { _texCoord = value; }
+  void setTexCoord(const SFNode &value);
 
-  void setTexCoord(SFNode &&value) { _texCoord = std::move(value); }
+  void setTexCoord(SFNode &&value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Number of elements in the height array along X direction.
    */
   const SFInt32 &getXDimension() const { return _xDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setXDimensionUnchecked(const SFInt32 &value) { _xDimension = value; }
 
   /**
@@ -310,10 +297,12 @@ public:
    * @details Meters distance between grid-array vertices along X direction.
    */
   const SFFloat &getXSpacing() const { return _xSpacing; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setXSpacingUnchecked(const SFFloat &value) { _xSpacing = value; }
 
   /**
@@ -321,10 +310,12 @@ public:
    * @details Number of elements in the height array along Z direction.
    */
   const SFInt32 &getZDimension() const { return _zDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setZDimensionUnchecked(const SFInt32 &value) { _zDimension = value; }
 
   /**
@@ -332,10 +323,12 @@ public:
    * @details Meters distance between grid-array vertices along Z direction.
    */
   const SFFloat &getZSpacing() const { return _zSpacing; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setZSpacingUnchecked(const SFFloat &value) { _zSpacing = value; }
 
   std::string nodeTypeName() const override;
@@ -406,40 +399,40 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  MFNode _attrib{};
+  MFNode _attrib;
 
-  SFBool _ccw{true};
+  SFBool _ccw;
 
-  SFNode _color{nullptr};
+  SFNode _color;
 
-  SFBool _colorPerVertex{true};
+  SFBool _colorPerVertex;
 
-  SFFloat _creaseAngle{0};
+  SFFloat _creaseAngle;
 
-  SFNode _fogCoord{nullptr};
+  SFNode _fogCoord;
 
-  MFFloat _height{};
+  MFFloat _height;
 
-  SFNode _normal{nullptr};
+  SFNode _normal;
 
-  SFBool _normalPerVertex{true};
+  SFBool _normalPerVertex;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFFloat &)> _onSet_heightHandler{};
+  std::function<void(const MFFloat &)> _onSet_heightHandler;
 
-  SFBool _solid{true};
+  SFBool _solid;
 
-  SFNode _texCoord{nullptr};
+  SFNode _texCoord;
 
-  SFInt32 _xDimension{0};
+  SFInt32 _xDimension;
 
-  SFFloat _xSpacing{1.0f};
+  SFFloat _xSpacing;
 
-  SFInt32 _zDimension{0};
+  SFInt32 _zDimension;
 
-  SFFloat _zSpacing{1.0f};
+  SFFloat _zSpacing;
 };
 
 } // namespace x3d::nodes

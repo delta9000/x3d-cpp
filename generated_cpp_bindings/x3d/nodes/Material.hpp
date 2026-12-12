@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DMaterialNode.hpp"
-
 #include "x3d/nodes/X3DOneSidedMaterialNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,39 +24,39 @@ using x3d::core::X3DVersion;
  */
 class Material : public virtual X3DOneSidedMaterialNode {
 public:
-  Material() = default;
+  Material() noexcept;
 
   ~Material();
 
-  static SFFloat getDefaultAmbientIntensity() { return 0.2f; }
+  static SFFloat getDefaultAmbientIntensity();
 
-  static SFNode getDefaultAmbientTexture() { return nullptr; }
+  static SFNode getDefaultAmbientTexture();
 
-  static SFColor getDefaultDiffuseColor() { return SFColor{0.8f, 0.8f, 0.8f}; }
+  static SFColor getDefaultDiffuseColor();
 
-  static SFNode getDefaultDiffuseTexture() { return nullptr; }
+  static SFNode getDefaultDiffuseTexture();
 
-  static SFColor getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
+  static SFColor getDefaultEmissiveColor();
 
-  static SFNode getDefaultEmissiveTexture() { return nullptr; }
+  static SFNode getDefaultEmissiveTexture();
 
-  static SFNode getDefaultNormalTexture() { return nullptr; }
+  static SFNode getDefaultNormalTexture();
 
-  static SFFloat getDefaultOcclusionStrength() { return 1; }
+  static SFFloat getDefaultOcclusionStrength();
 
-  static SFNode getDefaultOcclusionTexture() { return nullptr; }
+  static SFNode getDefaultOcclusionTexture();
 
-  static SFFloat getDefaultShininess() { return 0.2f; }
+  static SFFloat getDefaultShininess();
 
-  static SFNode getDefaultShininessTexture() { return nullptr; }
+  static SFNode getDefaultShininessTexture();
 
-  static SFColor getDefaultSpecularColor() { return SFColor{0, 0, 0}; }
+  static SFColor getDefaultSpecularColor();
 
-  static SFNode getDefaultSpecularTexture() { return nullptr; }
+  static SFNode getDefaultSpecularTexture();
 
-  static SFFloat getDefaultTransparency() { return 0; }
+  static SFFloat getDefaultTransparency();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "material"; }
 
@@ -87,20 +76,14 @@ public:
    * @details how much ambient omnidirectional light is reflected from all light
    * sources.
    */
-  void setAmbientIntensity(const SFFloat &value) {
-
-    validateAmbientIntensity(value);
-
-    _ambientIntensity = value;
-  }
+  void setAmbientIntensity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAmbientIntensity() for range validation.
    */
-  void setAmbientIntensityUnchecked(const SFFloat &value) {
-    _ambientIntensity = value;
-  }
+
+  void setAmbientIntensityUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -111,12 +94,9 @@ public:
   const SFNode &getAmbientTexture() const { return _ambientTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableAmbientTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAmbientTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -124,9 +104,9 @@ public:
    * contained texture provides Physically Based Rendering (PBR) modulation for
    * each pixel.
    */
-  void setAmbientTexture(const SFNode &value) { _ambientTexture = value; }
+  void setAmbientTexture(const SFNode &value);
 
-  void setAmbientTexture(SFNode &&value) { _ambientTexture = std::move(value); }
+  void setAmbientTexture(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -144,15 +124,9 @@ public:
    * transformations are used to compute texture effects from corresponding
    * geometry on a given material.
    */
-  void setAmbientTextureMapping(const SFString &value) {
+  void setAmbientTextureMapping(const SFString &value);
 
-    _ambientTextureMapping = value;
-  }
-
-  void setAmbientTextureMapping(SFString &&value) {
-
-    _ambientTextureMapping = std::move(value);
-  }
+  void setAmbientTextureMapping(SFString &&value);
 
   /**
    * SFColor; access: inputOutput. Borrows the stored value.
@@ -166,25 +140,16 @@ public:
    * @details how much direct, angle-dependent light is reflected from all light
    * sources.
    */
-  void setDiffuseColor(const SFColor &value) {
+  void setDiffuseColor(const SFColor &value);
 
-    validateDiffuseColor(value);
-
-    _diffuseColor = value;
-  }
-
-  void setDiffuseColor(SFColor &&value) {
-
-    validateDiffuseColor(value);
-
-    _diffuseColor = std::move(value);
-  }
+  void setDiffuseColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDiffuseColor() for range validation.
    */
-  void setDiffuseColorUnchecked(const SFColor &value) { _diffuseColor = value; }
+
+  void setDiffuseColorUnchecked(const SFColor &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -195,12 +160,9 @@ public:
   const SFNode &getDiffuseTexture() const { return _diffuseTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableDiffuseTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDiffuseTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -208,9 +170,9 @@ public:
    * texture provides Physically Based Rendering (PBR) modulation for each
    * pixel.
    */
-  void setDiffuseTexture(const SFNode &value) { _diffuseTexture = value; }
+  void setDiffuseTexture(const SFNode &value);
 
-  void setDiffuseTexture(SFNode &&value) { _diffuseTexture = std::move(value); }
+  void setDiffuseTexture(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -228,15 +190,9 @@ public:
    * transformations are used to compute texture effects from corresponding
    * geometry on a given material.
    */
-  void setDiffuseTextureMapping(const SFString &value) {
+  void setDiffuseTextureMapping(const SFString &value);
 
-    _diffuseTextureMapping = value;
-  }
-
-  void setDiffuseTextureMapping(SFString &&value) {
-
-    _diffuseTextureMapping = std::move(value);
-  }
+  void setDiffuseTextureMapping(SFString &&value);
 
   /**
    * SFColor; access: inputOutput. Borrows the stored value.
@@ -248,27 +204,16 @@ public:
    * Access: inputOutput.
    * @details how much glowing light is emitted from this object.
    */
-  void setEmissiveColor(const SFColor &value) {
+  void setEmissiveColor(const SFColor &value);
 
-    validateEmissiveColor(value);
-
-    _emissiveColor = value;
-  }
-
-  void setEmissiveColor(SFColor &&value) {
-
-    validateEmissiveColor(value);
-
-    _emissiveColor = std::move(value);
-  }
+  void setEmissiveColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setEmissiveColor() for range validation.
    */
-  void setEmissiveColorUnchecked(const SFColor &value) {
-    _emissiveColor = value;
-  }
+
+  void setEmissiveColorUnchecked(const SFColor &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -279,12 +224,9 @@ public:
   const SFNode &getEmissiveTexture() const { return _emissiveTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableEmissiveTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableEmissiveTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -292,12 +234,9 @@ public:
    * texture provides Physically Based Rendering (PBR) modulation for each
    * pixel.
    */
-  void setEmissiveTexture(const SFNode &value) { _emissiveTexture = value; }
+  void setEmissiveTexture(const SFNode &value);
 
-  void setEmissiveTexture(SFNode &&value) {
-
-    _emissiveTexture = std::move(value);
-  }
+  void setEmissiveTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -307,21 +246,18 @@ public:
   const SFNode &getNormalTexture() const { return _normalTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableNormalTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableNormalTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details When applying normalScale for this material node, the contained
    * texture modulates the texture across the surface.
    */
-  void setNormalTexture(const SFNode &value) { _normalTexture = value; }
+  void setNormalTexture(const SFNode &value);
 
-  void setNormalTexture(SFNode &&value) { _normalTexture = std::move(value); }
+  void setNormalTexture(SFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -335,20 +271,14 @@ public:
    * @details occlusionStrength indicates areas of indirect lighting, typically
    * called ambient occlusion.
    */
-  void setOcclusionStrength(const SFFloat &value) {
-
-    validateOcclusionStrength(value);
-
-    _occlusionStrength = value;
-  }
+  void setOcclusionStrength(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setOcclusionStrength() for range validation.
    */
-  void setOcclusionStrengthUnchecked(const SFFloat &value) {
-    _occlusionStrength = value;
-  }
+
+  void setOcclusionStrengthUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -359,12 +289,9 @@ public:
   const SFNode &getOcclusionTexture() const { return _occlusionTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableOcclusionTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableOcclusionTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -372,12 +299,9 @@ public:
    * contained texture provides Physically Based Rendering (PBR) modulation for
    * each pixel.
    */
-  void setOcclusionTexture(const SFNode &value) { _occlusionTexture = value; }
+  void setOcclusionTexture(const SFNode &value);
 
-  void setOcclusionTexture(SFNode &&value) {
-
-    _occlusionTexture = std::move(value);
-  }
+  void setOcclusionTexture(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -395,15 +319,9 @@ public:
    * transformations are used to compute texture effects from corresponding
    * geometry on a given material.
    */
-  void setOcclusionTextureMapping(const SFString &value) {
+  void setOcclusionTextureMapping(const SFString &value);
 
-    _occlusionTextureMapping = value;
-  }
-
-  void setOcclusionTextureMapping(SFString &&value) {
-
-    _occlusionTextureMapping = std::move(value);
-  }
+  void setOcclusionTextureMapping(SFString &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -417,18 +335,14 @@ public:
    * @details Lower shininess values provide soft specular glows, while higher
    * values result in sharper, smaller highlights.
    */
-  void setShininess(const SFFloat &value) {
-
-    validateShininess(value);
-
-    _shininess = value;
-  }
+  void setShininess(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setShininess() for range validation.
    */
-  void setShininessUnchecked(const SFFloat &value) { _shininess = value; }
+
+  void setShininessUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -439,12 +353,9 @@ public:
   const SFNode &getShininessTexture() const { return _shininessTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableShininessTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableShininessTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -452,12 +363,9 @@ public:
    * texture provides Physically Based Rendering (PBR) modulation for each
    * pixel.
    */
-  void setShininessTexture(const SFNode &value) { _shininessTexture = value; }
+  void setShininessTexture(const SFNode &value);
 
-  void setShininessTexture(SFNode &&value) {
-
-    _shininessTexture = std::move(value);
-  }
+  void setShininessTexture(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -475,15 +383,9 @@ public:
    * transformations are used to compute texture effects from corresponding
    * geometry on a given material.
    */
-  void setShininessTextureMapping(const SFString &value) {
+  void setShininessTextureMapping(const SFString &value);
 
-    _shininessTextureMapping = value;
-  }
-
-  void setShininessTextureMapping(SFString &&value) {
-
-    _shininessTextureMapping = std::move(value);
-  }
+  void setShininessTextureMapping(SFString &&value);
 
   /**
    * SFColor; access: inputOutput. Borrows the stored value.
@@ -497,27 +399,16 @@ public:
    * @details specular highlights are brightness reflections (example: shiny
    * spots on an apple).
    */
-  void setSpecularColor(const SFColor &value) {
+  void setSpecularColor(const SFColor &value);
 
-    validateSpecularColor(value);
-
-    _specularColor = value;
-  }
-
-  void setSpecularColor(SFColor &&value) {
-
-    validateSpecularColor(value);
-
-    _specularColor = std::move(value);
-  }
+  void setSpecularColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSpecularColor() for range validation.
    */
-  void setSpecularColorUnchecked(const SFColor &value) {
-    _specularColor = value;
-  }
+
+  void setSpecularColorUnchecked(const SFColor &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -528,12 +419,9 @@ public:
   const SFNode &getSpecularTexture() const { return _specularTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureNode
+   * @details Permitted X3D node types: "X3DSingleTextureNode"
    */
-  static const std::vector<std::string> &acceptableSpecularTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DSingleTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSpecularTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -541,12 +429,9 @@ public:
    * texture provides Physically Based Rendering (PBR) modulation for each
    * pixel.
    */
-  void setSpecularTexture(const SFNode &value) { _specularTexture = value; }
+  void setSpecularTexture(const SFNode &value);
 
-  void setSpecularTexture(SFNode &&value) {
-
-    _specularTexture = std::move(value);
-  }
+  void setSpecularTexture(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -564,15 +449,9 @@ public:
    * transformations are used to compute texture effects from corresponding
    * geometry on a given material.
    */
-  void setSpecularTextureMapping(const SFString &value) {
+  void setSpecularTextureMapping(const SFString &value);
 
-    _specularTextureMapping = value;
-  }
-
-  void setSpecularTextureMapping(SFString &&value) {
-
-    _specularTextureMapping = std::move(value);
-  }
+  void setSpecularTextureMapping(SFString &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -584,18 +463,14 @@ public:
    * Access: inputOutput.
    * @details how "clear" an object is: 1.
    */
-  void setTransparency(const SFFloat &value) {
-
-    validateTransparency(value);
-
-    _transparency = value;
-  }
+  void setTransparency(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTransparency() for range validation.
    */
-  void setTransparencyUnchecked(const SFFloat &value) { _transparency = value; }
+
+  void setTransparencyUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -683,129 +558,57 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAmbientIntensity(const SFFloat &value) {
+  static void validateAmbientIntensity(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("ambientIntensity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("ambientIntensity above maximum of 1");
-  }
+  static void validateDiffuseColor(const SFColor &value);
 
-  static void validateDiffuseColor(const SFColor &value) {
+  static void validateEmissiveColor(const SFColor &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("diffuseColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("diffuseColor.r above maximum of 1");
+  static void validateOcclusionStrength(const SFFloat &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("diffuseColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("diffuseColor.g above maximum of 1");
+  static void validateShininess(const SFFloat &value);
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("diffuseColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("diffuseColor.b above maximum of 1");
-  }
+  static void validateSpecularColor(const SFColor &value);
 
-  static void validateEmissiveColor(const SFColor &value) {
+  static void validateTransparency(const SFFloat &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("emissiveColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("emissiveColor.r above maximum of 1");
+  SFFloat _ambientIntensity;
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("emissiveColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("emissiveColor.g above maximum of 1");
+  SFNode _ambientTexture;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("emissiveColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("emissiveColor.b above maximum of 1");
-  }
+  SFString _ambientTextureMapping;
 
-  static void validateOcclusionStrength(const SFFloat &value) {
+  SFColor _diffuseColor;
 
-    if (value < 0.0f)
-      throw std::out_of_range("occlusionStrength below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("occlusionStrength above maximum of 1");
-  }
+  SFNode _diffuseTexture;
 
-  static void validateShininess(const SFFloat &value) {
+  SFString _diffuseTextureMapping;
 
-    if (value < 0.0f)
-      throw std::out_of_range("shininess below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("shininess above maximum of 1");
-  }
+  SFColor _emissiveColor;
 
-  static void validateSpecularColor(const SFColor &value) {
+  SFNode _emissiveTexture;
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("specularColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("specularColor.r above maximum of 1");
+  SFNode _normalTexture;
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("specularColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("specularColor.g above maximum of 1");
+  SFFloat _occlusionStrength;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("specularColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("specularColor.b above maximum of 1");
-  }
+  SFNode _occlusionTexture;
 
-  static void validateTransparency(const SFFloat &value) {
+  SFString _occlusionTextureMapping;
 
-    if (value < 0.0f)
-      throw std::out_of_range("transparency below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("transparency above maximum of 1");
-  }
+  SFFloat _shininess;
 
-  SFFloat _ambientIntensity{0.2f};
+  SFNode _shininessTexture;
 
-  SFNode _ambientTexture{nullptr};
+  SFString _shininessTextureMapping;
 
-  SFString _ambientTextureMapping{};
+  SFColor _specularColor;
 
-  SFColor _diffuseColor{SFColor{0.8f, 0.8f, 0.8f}};
+  SFNode _specularTexture;
 
-  SFNode _diffuseTexture{nullptr};
+  SFString _specularTextureMapping;
 
-  SFString _diffuseTextureMapping{};
-
-  SFColor _emissiveColor{SFColor{0, 0, 0}};
-
-  SFNode _emissiveTexture{nullptr};
-
-  SFNode _normalTexture{nullptr};
-
-  SFFloat _occlusionStrength{1};
-
-  SFNode _occlusionTexture{nullptr};
-
-  SFString _occlusionTextureMapping{};
-
-  SFFloat _shininess{0.2f};
-
-  SFNode _shininessTexture{nullptr};
-
-  SFString _shininessTextureMapping{};
-
-  SFColor _specularColor{SFColor{0, 0, 0}};
-
-  SFNode _specularTexture{nullptr};
-
-  SFString _specularTextureMapping{};
-
-  SFFloat _transparency{0};
+  SFFloat _transparency;
 };
 
 } // namespace x3d::nodes

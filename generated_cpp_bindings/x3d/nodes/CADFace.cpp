@@ -1,11 +1,28 @@
 #include "x3d/nodes/CADFace.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CADFace::CADFace() noexcept : _shape{getDefaultShape()} {}
+
 CADFace::~CADFace() { releaseNodeRefs(_shape); }
+
+std::string CADFace::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode CADFace::getDefaultShape() { return nullptr; }
+
+const std::vector<std::string> &CADFace::acceptableShapeNodeTypes() {
+  static const std::vector<std::string> types = {"Shape", "LOD", "Transform"};
+  return types;
+}
+
+void CADFace::setShape(const SFNode &value) { _shape = value; }
+
+void CADFace::setShape(SFNode &&value) { _shape = std::move(value); }
 
 std::string CADFace::nodeTypeName() const { return "CADFace"; }
 

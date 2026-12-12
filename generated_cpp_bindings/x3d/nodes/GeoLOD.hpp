@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -36,21 +28,19 @@ using x3d::core::X3DVersion;
  */
 class GeoLOD : public virtual X3DChildNode, public virtual X3DBoundedObject {
 public:
-  GeoLOD() = default;
+  GeoLOD();
 
   ~GeoLOD();
 
-  static SFVec3d getDefaultCenter() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultCenter();
 
-  static SFNode getDefaultGeoOrigin() { return nullptr; }
+  static SFNode getDefaultGeoOrigin();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static SFFloat getDefaultRange() { return 10; }
+  static SFFloat getDefaultRange();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -64,10 +54,12 @@ public:
    * loading/unloading.
    */
   const SFVec3d &getCenter() const { return _center; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCenterUnchecked(const SFVec3d &value) { _center = value; }
 
   /**
@@ -75,44 +67,52 @@ public:
    * @details quadtree geometry loaded when viewer is within range.
    */
   const MFString &getChild1Url() const { return _child1Url; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setChild1UrlUnchecked(const MFString &value) { _child1Url = value; }
+
+  void setChild1UrlUnchecked(const MFString &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
   const MFString &getChild2Url() const { return _child2Url; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setChild2UrlUnchecked(const MFString &value) { _child2Url = value; }
+
+  void setChild2UrlUnchecked(const MFString &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
   const MFString &getChild3Url() const { return _child3Url; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setChild3UrlUnchecked(const MFString &value) { _child3Url = value; }
+
+  void setChild3UrlUnchecked(const MFString &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
   const MFString &getChild4Url() const { return _child4Url; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setChild4UrlUnchecked(const MFString &value) { _child4Url = value; }
+
+  void setChild4UrlUnchecked(const MFString &value);
 
   /**
    * MFNode; access: outputOnly. Borrows the stored value.
@@ -126,15 +126,12 @@ public:
    * @details The outputOnly children field exposes a portion of the scene graph
    * for the currently loaded set of nodes.
    */
-  void emitChildren(const MFNode &value) { _children = value; }
+  void emitChildren(const MFNode &value);
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * SFNode; access: initializeOnly. Borrows the stored value.
@@ -144,17 +141,16 @@ public:
   const SFNode &getGeoOrigin() const { return _geoOrigin; }
 
   /**
-   * @details Permitted X3D node types: GeoOrigin
+   * @details Permitted X3D node types: "GeoOrigin"
    */
-  static const std::vector<std::string> &acceptableGeoOriginNodeTypes() {
-    static const std::vector<std::string> types = {"GeoOrigin"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeoOriginNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoOriginUnchecked(const SFNode &value) { _geoOrigin = value; }
+
+  void setGeoOriginUnchecked(const SFNode &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
@@ -162,11 +158,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -192,10 +190,12 @@ public:
    * loading/unloading.
    */
   const SFFloat &getRange() const { return _range; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRangeUnchecked(const SFFloat &value) { _range = value; }
 
   /**
@@ -205,28 +205,29 @@ public:
   const MFNode &getRootNode() const { return _rootNode; }
 
   /**
-   * @details Permitted X3D node types: X3DChildNode
+   * @details Permitted X3D node types: "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableRootNodeNodeTypes() {
-    static const std::vector<std::string> types = {"X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRootNodeNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setRootNodeUnchecked(const MFNode &value) { _rootNode = value; }
+
+  void setRootNodeUnchecked(const MFNode &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details url for scene providing geometry for the root tile.
    */
   const MFString &getRootUrl() const { return _rootUrl; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setRootUrlUnchecked(const MFString &value) { _rootUrl = value; }
+
+  void setRootUrlUnchecked(const MFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -260,29 +261,29 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  SFVec3d _center{SFVec3d{0, 0, 0}};
+  SFVec3d _center;
 
-  MFString _child1Url{};
+  MFString _child1Url;
 
-  MFString _child2Url{};
+  MFString _child2Url;
 
-  MFString _child3Url{};
+  MFString _child3Url;
 
-  MFString _child4Url{};
+  MFString _child4Url;
 
-  MFNode _children{};
+  MFNode _children;
 
-  SFNode _geoOrigin{nullptr};
+  SFNode _geoOrigin;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  MFString _geoSystem;
 
-  SFInt32 _level_changed{};
+  SFInt32 _level_changed;
 
-  SFFloat _range{10};
+  SFFloat _range;
 
-  MFNode _rootNode{};
+  MFNode _rootNode;
 
-  MFString _rootUrl{};
+  MFString _rootUrl;
 };
 
 } // namespace x3d::nodes

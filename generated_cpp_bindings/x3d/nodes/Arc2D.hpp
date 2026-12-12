@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,17 +22,17 @@ using x3d::core::X3DVersion;
  */
 class Arc2D : public virtual X3DGeometryNode {
 public:
-  Arc2D() = default;
+  Arc2D() noexcept;
 
-  ~Arc2D() = default;
+  ~Arc2D();
 
-  static SFFloat getDefaultEndAngle() { return 1.570796f; }
+  static SFFloat getDefaultEndAngle();
 
-  static SFFloat getDefaultRadius() { return 1; }
+  static SFFloat getDefaultRadius();
 
-  static SFFloat getDefaultStartAngle() { return 0; }
+  static SFFloat getDefaultStartAngle();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -53,10 +46,12 @@ public:
    * radians.
    */
   const SFFloat &getEndAngle() const { return _endAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setEndAngleUnchecked(const SFFloat &value) { _endAngle = value; }
 
   /**
@@ -64,10 +59,12 @@ public:
    * @details circle radius, of which the arc is a portion.
    */
   const SFFloat &getRadius() const { return _radius; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRadiusUnchecked(const SFFloat &value) { _radius = value; }
 
   /**
@@ -76,10 +73,12 @@ public:
    * radians.
    */
   const SFFloat &getStartAngle() const { return _startAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setStartAngleUnchecked(const SFFloat &value) { _startAngle = value; }
 
   std::string nodeTypeName() const override;
@@ -132,11 +131,11 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
-  SFFloat _endAngle{1.570796f};
+  SFFloat _endAngle;
 
-  SFFloat _radius{1};
+  SFFloat _radius;
 
-  SFFloat _startAngle{0};
+  SFFloat _startAngle;
 };
 
 } // namespace x3d::nodes

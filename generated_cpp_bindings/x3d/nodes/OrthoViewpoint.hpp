@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBindableNode.hpp"
-
 #include "x3d/nodes/X3DViewpointNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,19 +21,17 @@ using x3d::core::X3DVersion;
  */
 class OrthoViewpoint : public virtual X3DViewpointNode {
 public:
-  OrthoViewpoint() = default;
+  OrthoViewpoint();
 
-  ~OrthoViewpoint() = default;
+  ~OrthoViewpoint();
 
-  static SFVec3f getDefaultCenterOfRotation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenterOfRotation();
 
-  static MFFloat getDefaultFieldOfView() {
-    return std::vector<float>{-1, -1, 1, 1};
-  }
+  static MFFloat getDefaultFieldOfView();
 
-  static SFVec3f getDefaultPosition() { return SFVec3f{0, 0, 10}; }
+  static SFVec3f getDefaultPosition();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -67,7 +54,6 @@ public:
   void setCenterOfRotation(const SFVec3f &value) { _centerOfRotation = value; }
 
   void setCenterOfRotation(SFVec3f &&value) {
-
     _centerOfRotation = std::move(value);
   }
 
@@ -83,9 +69,9 @@ public:
    * @details Minimum and maximum extents of view in units of local coordinate
    * system.
    */
-  void setFieldOfView(const MFFloat &value) { _fieldOfView = value; }
+  void setFieldOfView(const MFFloat &value);
 
-  void setFieldOfView(MFFloat &&value) { _fieldOfView = std::move(value); }
+  void setFieldOfView(MFFloat &&value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -121,11 +107,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _centerOfRotation{SFVec3f{0, 0, 0}};
+  SFVec3f _centerOfRotation;
 
-  MFFloat _fieldOfView{std::vector<float>{-1, -1, 1, 1}};
+  MFFloat _fieldOfView;
 
-  SFVec3f _position{SFVec3f{0, 0, 10}};
+  SFVec3f _position;
 };
 
 } // namespace x3d::nodes

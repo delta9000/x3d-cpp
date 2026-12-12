@@ -1,16 +1,7 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
-#include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DNurbsControlCurveNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -26,11 +17,11 @@ using x3d::core::X3DVersion;
  */
 class ContourPolyline2D : public virtual X3DNurbsControlCurveNode {
 public:
-  ContourPolyline2D() = default;
+  ContourPolyline2D() noexcept;
 
-  ~ContourPolyline2D() = default;
+  ~ContourPolyline2D();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 

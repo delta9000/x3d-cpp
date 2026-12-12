@@ -1,9 +1,23 @@
 #include "x3d/nodes/TextureTransformMatrix3D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureTransformMatrix3D::TextureTransformMatrix3D() noexcept
+    : _matrix{getDefaultMatrix()} {}
+
+TextureTransformMatrix3D::~TextureTransformMatrix3D() = default;
+
+std::string TextureTransformMatrix3D::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFMatrix4f TextureTransformMatrix3D::getDefaultMatrix() {
+  return SFMatrix4f{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+}
 
 std::string TextureTransformMatrix3D::nodeTypeName() const {
   return "TextureTransformMatrix3D";

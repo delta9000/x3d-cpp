@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
 #include "x3d/nodes/X3DSingleTextureNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,15 +20,15 @@ using x3d::core::X3DVersion;
  */
 class X3DTexture2DNode : public virtual X3DSingleTextureNode {
 public:
-  X3DTexture2DNode() = default;
+  X3DTexture2DNode() noexcept;
 
   virtual ~X3DTexture2DNode();
 
-  static SFBool getDefaultRepeatS() { return true; }
+  static SFBool getDefaultRepeatS();
 
-  static SFBool getDefaultRepeatT() { return true; }
+  static SFBool getDefaultRepeatT();
 
-  static SFNode getDefaultTextureProperties() { return nullptr; }
+  static SFNode getDefaultTextureProperties();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -53,10 +42,12 @@ public:
    * @details
    */
   const SFBool &getRepeatS() const { return _repeatS; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRepeatSUnchecked(const SFBool &value) { _repeatS = value; }
 
   /**
@@ -64,10 +55,12 @@ public:
    * @details
    */
   const SFBool &getRepeatT() const { return _repeatT; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRepeatTUnchecked(const SFBool &value) { _repeatT = value; }
 
   /**
@@ -77,20 +70,16 @@ public:
   const SFNode &getTextureProperties() const { return _textureProperties; }
 
   /**
-   * @details Permitted X3D node types: TextureProperties
+   * @details Permitted X3D node types: "TextureProperties"
    */
-  static const std::vector<std::string> &
-  acceptableTexturePropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"TextureProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexturePropertiesNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTexturePropertiesUnchecked(const SFNode &value) {
-    _textureProperties = value;
-  }
+
+  void setTexturePropertiesUnchecked(const SFNode &value);
 
   std::string nodeTypeName() const override;
 
@@ -112,11 +101,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _repeatS{true};
+  SFBool _repeatS;
 
-  SFBool _repeatT{true};
+  SFBool _repeatT;
 
-  SFNode _textureProperties{nullptr};
+  SFNode _textureProperties;
 };
 
 } // namespace x3d::nodes

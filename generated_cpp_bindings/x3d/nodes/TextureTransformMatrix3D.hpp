@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureTransformNode.hpp"
-
 #include "x3d/nodes/X3DSingleTextureTransformNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,15 +20,13 @@ using x3d::core::X3DVersion;
  */
 class TextureTransformMatrix3D : public virtual X3DSingleTextureTransformNode {
 public:
-  TextureTransformMatrix3D() = default;
+  TextureTransformMatrix3D() noexcept;
 
-  ~TextureTransformMatrix3D() = default;
+  ~TextureTransformMatrix3D();
 
-  static SFMatrix4f getDefaultMatrix() {
-    return SFMatrix4f{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
-  }
+  static SFMatrix4f getDefaultMatrix();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "textureTransform"; }
 
@@ -83,8 +70,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFMatrix4f _matrix{
-      SFMatrix4f{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}}};
+  SFMatrix4f _matrix;
 };
 
 } // namespace x3d::nodes

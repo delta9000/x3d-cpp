@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBindableNode.hpp"
-
 #include "x3d/nodes/X3DViewpointNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,17 +23,17 @@ using x3d::core::X3DVersion;
  */
 class Viewpoint : public virtual X3DViewpointNode {
 public:
-  Viewpoint() = default;
+  Viewpoint() noexcept;
 
-  ~Viewpoint() = default;
+  ~Viewpoint();
 
-  static SFVec3f getDefaultCenterOfRotation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenterOfRotation();
 
-  static SFFloat getDefaultFieldOfView() { return 0.7854f; }
+  static SFFloat getDefaultFieldOfView();
 
-  static SFVec3f getDefaultPosition() { return SFVec3f{0, 0, 10}; }
+  static SFVec3f getDefaultPosition();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -66,7 +56,6 @@ public:
   void setCenterOfRotation(const SFVec3f &value) { _centerOfRotation = value; }
 
   void setCenterOfRotation(SFVec3f &&value) {
-
     _centerOfRotation = std::move(value);
   }
 
@@ -82,18 +71,14 @@ public:
    * @details Preferred minimum viewing angle from this viewpoint in radians,
    * providing minimum height or minimum width (whichever is smaller).
    */
-  void setFieldOfView(const SFFloat &value) {
-
-    validateFieldOfView(value);
-
-    _fieldOfView = value;
-  }
+  void setFieldOfView(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFieldOfView() for range validation.
    */
-  void setFieldOfViewUnchecked(const SFFloat &value) { _fieldOfView = value; }
+
+  void setFieldOfViewUnchecked(const SFFloat &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -141,20 +126,13 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFieldOfView(const SFFloat &value) {
+  static void validateFieldOfView(const SFFloat &value);
 
-    if (value <= 0.0f)
-      throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
-    if (value >= 3.1416f)
-      throw std::out_of_range(
-          "fieldOfView not below exclusive maximum of 3.1416");
-  }
+  SFVec3f _centerOfRotation;
 
-  SFVec3f _centerOfRotation{SFVec3f{0, 0, 0}};
+  SFFloat _fieldOfView;
 
-  SFFloat _fieldOfView{0.7854f};
-
-  SFVec3f _position{SFVec3f{0, 0, 10}};
+  SFVec3f _position;
 };
 
 } // namespace x3d::nodes

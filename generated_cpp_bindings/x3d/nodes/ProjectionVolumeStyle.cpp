@@ -1,9 +1,43 @@
 #include "x3d/nodes/ProjectionVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ProjectionVolumeStyle::ProjectionVolumeStyle() noexcept
+    : _intensityThreshold{getDefaultIntensityThreshold()} {}
+
+ProjectionVolumeStyle::~ProjectionVolumeStyle() = default;
+
+std::string ProjectionVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFFloat ProjectionVolumeStyle::getDefaultIntensityThreshold() { return 0; }
+
+void ProjectionVolumeStyle::validateIntensityThreshold(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("intensityThreshold below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("intensityThreshold above maximum of 1");
+}
+
+void ProjectionVolumeStyle::setIntensityThreshold(const SFFloat &value) {
+  validateIntensityThreshold(value);
+  setIntensityThresholdUnchecked(value);
+}
+
+void ProjectionVolumeStyle::setIntensityThresholdUnchecked(
+    const SFFloat &value) {
+  _intensityThreshold = value;
+}
+
+ProjectionVolumeStyleTypeChoices ProjectionVolumeStyle::getDefaultType() {
+  return ProjectionVolumeStyleTypeChoices::MAX;
+}
 
 std::string ProjectionVolumeStyle::nodeTypeName() const {
   return "ProjectionVolumeStyle";

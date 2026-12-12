@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DPrototypeInstance.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include "x3d/nodes/X3DPrototypeInstance.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,11 +24,11 @@ using x3d::core::X3DVersion;
 class ProtoInstance : public virtual X3DPrototypeInstance,
                       public virtual X3DChildNode {
 public:
-  ProtoInstance() = default;
+  ProtoInstance() noexcept;
 
   ~ProtoInstance();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -52,21 +44,18 @@ public:
   const MFNode &getFieldValue() const { return _fieldValue; }
 
   /**
-   * @details Permitted X3D node types: fieldValue
+   * @details Permitted X3D node types: "fieldValue"
    */
-  static const std::vector<std::string> &acceptableFieldValueNodeTypes() {
-    static const std::vector<std::string> types = {"fieldValue"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFieldValueNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Include fieldValue statements if this ProtoInstance overrides
    * default values in any of the original field declarations.
    */
-  void setFieldValue(const MFNode &value) { _fieldValue = value; }
+  void setFieldValue(const MFNode &value);
 
-  void setFieldValue(MFNode &&value) { _fieldValue = std::move(value); }
+  void setFieldValue(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -78,9 +67,9 @@ public:
    * Access: inputOutput.
    * @details name of the prototype node being instanced.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -102,9 +91,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _fieldValue{};
+  MFNode _fieldValue;
 
-  SFString _name{};
+  SFString _name;
 };
 
 } // namespace x3d::nodes

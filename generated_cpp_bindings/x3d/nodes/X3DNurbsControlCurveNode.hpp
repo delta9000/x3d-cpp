@@ -1,14 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -25,9 +19,9 @@ using x3d::core::X3DVersion;
  */
 class X3DNurbsControlCurveNode : public virtual X3DNode {
 public:
-  X3DNurbsControlCurveNode() = default;
+  X3DNurbsControlCurveNode() noexcept;
 
-  virtual ~X3DNurbsControlCurveNode() = default;
+  virtual ~X3DNurbsControlCurveNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -46,9 +40,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setControlPoint(const MFVec2d &value) { _controlPoint = value; }
+  void setControlPoint(const MFVec2d &value);
 
-  void setControlPoint(MFVec2d &&value) { _controlPoint = std::move(value); }
+  void setControlPoint(MFVec2d &&value);
 
   std::string nodeTypeName() const override;
 
@@ -70,7 +64,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2d _controlPoint{};
+  MFVec2d _controlPoint;
 };
 
 } // namespace x3d::nodes

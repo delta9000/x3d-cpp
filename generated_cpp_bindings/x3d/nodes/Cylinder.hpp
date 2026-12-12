@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,23 +21,23 @@ using x3d::core::X3DVersion;
  */
 class Cylinder : public virtual X3DGeometryNode {
 public:
-  Cylinder() = default;
+  Cylinder() noexcept;
 
-  ~Cylinder() = default;
+  ~Cylinder();
 
-  static SFBool getDefaultBottom() { return true; }
+  static SFBool getDefaultBottom();
 
-  static SFFloat getDefaultHeight() { return 2; }
+  static SFFloat getDefaultHeight();
 
-  static SFFloat getDefaultRadius() { return 1; }
+  static SFFloat getDefaultRadius();
 
-  static SFBool getDefaultSide() { return true; }
+  static SFBool getDefaultSide();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static SFBool getDefaultTop() { return true; }
+  static SFBool getDefaultTop();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -69,10 +62,12 @@ public:
    * @details Size in meters.
    */
   const SFFloat &getHeight() const { return _height; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setHeightUnchecked(const SFFloat &value) { _height = value; }
 
   /**
@@ -80,10 +75,12 @@ public:
    * @details Size in meters.
    */
   const SFFloat &getRadius() const { return _radius; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRadiusUnchecked(const SFFloat &value) { _radius = value; }
 
   /**
@@ -105,10 +102,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -164,17 +163,17 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  SFBool _bottom{true};
+  SFBool _bottom;
 
-  SFFloat _height{2};
+  SFFloat _height;
 
-  SFFloat _radius{1};
+  SFFloat _radius;
 
-  SFBool _side{true};
+  SFBool _side;
 
-  SFBool _solid{true};
+  SFBool _solid;
 
-  SFBool _top{true};
+  SFBool _top;
 };
 
 } // namespace x3d::nodes

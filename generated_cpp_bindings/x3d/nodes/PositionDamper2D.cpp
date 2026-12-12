@@ -1,9 +1,45 @@
 #include "x3d/nodes/PositionDamper2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PositionDamper2D::PositionDamper2D() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+PositionDamper2D::~PositionDamper2D() = default;
+
+std::string PositionDamper2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec2f PositionDamper2D::getDefaultInitialDestination() {
+  return SFVec2f{0, 0};
+}
+
+SFVec2f PositionDamper2D::getDefaultInitialValue() { return SFVec2f{0, 0}; }
+
+void PositionDamper2D::onSet_destination(const SFVec2f &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void PositionDamper2D::setOnSet_destinationHandler(
+    std::function<void(const SFVec2f &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void PositionDamper2D::onSet_value(const SFVec2f &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void PositionDamper2D::setOnSet_valueHandler(
+    std::function<void(const SFVec2f &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string PositionDamper2D::nodeTypeName() const {
   return "PositionDamper2D";

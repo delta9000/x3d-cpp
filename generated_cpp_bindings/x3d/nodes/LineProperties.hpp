@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,17 +23,17 @@ using x3d::core::X3DVersion;
  */
 class LineProperties : public virtual X3DAppearanceChildNode {
 public:
-  LineProperties() = default;
+  LineProperties() noexcept;
 
-  ~LineProperties() = default;
+  ~LineProperties();
 
-  static SFBool getDefaultApplied() { return true; }
+  static SFBool getDefaultApplied();
 
-  static SFInt32 getDefaultLinetype() { return 1; }
+  static SFInt32 getDefaultLinetype();
 
-  static SFFloat getDefaultLinewidthScaleFactor() { return 0; }
+  static SFFloat getDefaultLinewidthScaleFactor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "lineProperties"; }
 
@@ -72,18 +65,14 @@ public:
    * @details linetype selects a line pattern, with solid default if defined
    * value isn't supported.
    */
-  void setLinetype(const SFInt32 &value) {
-
-    validateLinetype(value);
-
-    _linetype = value;
-  }
+  void setLinetype(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLinetype() for range validation.
    */
-  void setLinetypeUnchecked(const SFInt32 &value) { _linetype = value; }
+
+  void setLinetypeUnchecked(const SFInt32 &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -102,7 +91,6 @@ public:
    * width.
    */
   void setLinewidthScaleFactor(const SFFloat &value) {
-
     _linewidthScaleFactor = value;
   }
 
@@ -138,17 +126,13 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateLinetype(const SFInt32 &value) {
+  static void validateLinetype(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("linetype below minimum of 0");
-  }
+  SFBool _applied;
 
-  SFBool _applied{true};
+  SFInt32 _linetype;
 
-  SFInt32 _linetype{1};
-
-  SFFloat _linewidthScaleFactor{0};
+  SFFloat _linewidthScaleFactor;
 };
 
 } // namespace x3d::nodes

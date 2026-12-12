@@ -1,9 +1,40 @@
 #include "x3d/nodes/TriangleStripSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TriangleStripSet::TriangleStripSet() noexcept : _stripCount{} {}
+
+TriangleStripSet::~TriangleStripSet() = default;
+
+std::string TriangleStripSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void TriangleStripSet::validateStripCount(const MFInt32 &value) {
+  for (const auto &v : value) {
+
+    if (v < 3)
+      throw std::out_of_range("stripCount below minimum of 3");
+  }
+}
+
+void TriangleStripSet::setStripCount(const MFInt32 &value) {
+  validateStripCount(value);
+  setStripCountUnchecked(value);
+}
+
+void TriangleStripSet::setStripCountUnchecked(const MFInt32 &value) {
+  _stripCount = value;
+}
+
+void TriangleStripSet::setStripCount(MFInt32 &&value) {
+  validateStripCount(value);
+  _stripCount = std::move(value);
+}
 
 std::string TriangleStripSet::nodeTypeName() const {
   return "TriangleStripSet";

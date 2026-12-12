@@ -1,7 +1,16 @@
 #include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DVolumeRenderStyleNode::X3DVolumeRenderStyleNode() noexcept
+    : _enabled{getDefaultEnabled()} {}
+
+X3DVolumeRenderStyleNode::~X3DVolumeRenderStyleNode() = default;
+
+SFBool X3DVolumeRenderStyleNode::getDefaultEnabled() { return true; }
 
 std::string X3DVolumeRenderStyleNode::nodeTypeName() const {
   return "X3DVolumeRenderStyleNode";

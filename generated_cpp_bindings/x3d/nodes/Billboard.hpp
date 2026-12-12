@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,13 +19,13 @@ using x3d::core::X3DVersion;
  */
 class Billboard : public virtual X3DGroupingNode {
 public:
-  Billboard() = default;
+  Billboard() noexcept;
 
-  ~Billboard() = default;
+  ~Billboard();
 
-  static SFVec3f getDefaultAxisOfRotation() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultAxisOfRotation();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -57,7 +46,6 @@ public:
   void setAxisOfRotation(const SFVec3f &value) { _axisOfRotation = value; }
 
   void setAxisOfRotation(SFVec3f &&value) {
-
     _axisOfRotation = std::move(value);
   }
 
@@ -81,7 +69,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _axisOfRotation{SFVec3f{0, 1, 0}};
+  SFVec3f _axisOfRotation;
 };
 
 } // namespace x3d::nodes

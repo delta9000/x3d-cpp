@@ -1,9 +1,19 @@
 #include "x3d/nodes/ImageTexture3D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ImageTexture3D::ImageTexture3D() noexcept
+    : _colorDepth{}, _depth{}, _height{}, _width{} {}
+
+ImageTexture3D::~ImageTexture3D() = default;
+
+std::string ImageTexture3D::getContainerFieldType() {
+  return "containerFieldChoicesX3DTexture3DNode";
+}
 
 std::string ImageTexture3D::nodeTypeName() const { return "ImageTexture3D"; }
 

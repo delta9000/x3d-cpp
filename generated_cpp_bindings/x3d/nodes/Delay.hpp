@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,17 +22,15 @@ using x3d::core::X3DVersion;
  */
 class Delay : public virtual X3DSoundProcessingNode {
 public:
-  Delay() = default;
+  Delay() noexcept;
 
   ~Delay();
 
-  static SFTime getDefaultDelayTime() { return 0; }
+  static SFTime getDefaultDelayTime();
 
-  static SFTime getDefaultMaxDelayTime() { return 1; }
+  static SFTime getDefaultMaxDelayTime();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -61,45 +46,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -111,25 +74,16 @@ public:
    * Access: inputOutput.
    * @details delayTime is duration of delay applied (in seconds).
    */
-  void setDelayTime(const SFTime &value) {
+  void setDelayTime(const SFTime &value);
 
-    validateDelayTime(value);
-
-    _delayTime = value;
-  }
-
-  void setDelayTime(SFTime &&value) {
-
-    validateDelayTime(value);
-
-    _delayTime = std::move(value);
-  }
+  void setDelayTime(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDelayTime() for range validation.
    */
-  void setDelayTimeUnchecked(const SFTime &value) { _delayTime = value; }
+
+  void setDelayTimeUnchecked(const SFTime &value);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -143,25 +97,16 @@ public:
    * @details maxDelayTime is duration of maximum amount of delay (in seconds)
    * that can be applied.
    */
-  void setMaxDelayTime(const SFTime &value) {
+  void setMaxDelayTime(const SFTime &value);
 
-    validateMaxDelayTime(value);
-
-    _maxDelayTime = value;
-  }
-
-  void setMaxDelayTime(SFTime &&value) {
-
-    validateMaxDelayTime(value);
-
-    _maxDelayTime = std::move(value);
-  }
+  void setMaxDelayTime(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMaxDelayTime() for range validation.
    */
-  void setMaxDelayTimeUnchecked(const SFTime &value) { _maxDelayTime = value; }
+
+  void setMaxDelayTimeUnchecked(const SFTime &value);
 
   std::string nodeTypeName() const override;
 
@@ -204,23 +149,15 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDelayTime(const SFTime &value) {
+  static void validateDelayTime(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("delayTime below minimum of 0");
-  }
+  static void validateMaxDelayTime(const SFTime &value);
 
-  static void validateMaxDelayTime(const SFTime &value) {
+  MFNode _children;
 
-    if (value < 0)
-      throw std::out_of_range("maxDelayTime below minimum of 0");
-  }
+  SFTime _delayTime;
 
-  MFNode _children{};
-
-  SFTime _delayTime{0};
-
-  SFTime _maxDelayTime{1};
+  SFTime _maxDelayTime;
 };
 
 } // namespace x3d::nodes

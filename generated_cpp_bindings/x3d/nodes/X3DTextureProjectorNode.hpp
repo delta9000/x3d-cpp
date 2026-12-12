@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DLightNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,23 +26,23 @@ using x3d::core::X3DVersion;
  */
 class X3DTextureProjectorNode : public virtual X3DLightNode {
 public:
-  X3DTextureProjectorNode() = default;
+  X3DTextureProjectorNode() noexcept;
 
   virtual ~X3DTextureProjectorNode();
 
-  static SFVec3f getDefaultDirection() { return SFVec3f{0, 0, 1}; }
+  static SFVec3f getDefaultDirection();
 
-  static SFFloat getDefaultFarDistance() { return -1; }
+  static SFFloat getDefaultFarDistance();
 
-  static SFBool getDefaultGlobal() { return true; }
+  static SFBool getDefaultGlobal();
 
-  static SFVec3f getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLocation();
 
-  static SFFloat getDefaultNearDistance() { return -1; }
+  static SFFloat getDefaultNearDistance();
 
-  static SFNode getDefaultTexture() { return nullptr; }
+  static SFNode getDefaultTexture();
 
-  static SFVec3f getDefaultUpVector() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultUpVector();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -81,9 +73,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -109,18 +101,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setFarDistance(const SFFloat &value) {
-
-    validateFarDistance(value);
-
-    _farDistance = value;
-  }
+  void setFarDistance(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFarDistance() for range validation.
    */
-  void setFarDistanceUnchecked(const SFFloat &value) { _farDistance = value; }
+
+  void setFarDistanceUnchecked(const SFFloat &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -158,18 +146,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setNearDistance(const SFFloat &value) {
-
-    validateNearDistance(value);
-
-    _nearDistance = value;
-  }
+  void setNearDistance(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setNearDistance() for range validation.
    */
-  void setNearDistanceUnchecked(const SFFloat &value) { _nearDistance = value; }
+
+  void setNearDistanceUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -178,20 +162,17 @@ public:
   const SFNode &getTexture() const { return _texture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setTexture(const SFNode &value) { _texture = value; }
+  void setTexture(const SFNode &value);
 
-  void setTexture(SFNode &&value) { _texture = std::move(value); }
+  void setTexture(SFNode &&value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -248,35 +229,27 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFarDistance(const SFFloat &value) {
+  static void validateFarDistance(const SFFloat &value);
 
-    if (value < -1.0f)
-      throw std::out_of_range("farDistance below minimum of -1");
-  }
+  static void validateNearDistance(const SFFloat &value);
 
-  static void validateNearDistance(const SFFloat &value) {
+  SFFloat _aspectRatio;
 
-    if (value < -1.0f)
-      throw std::out_of_range("nearDistance below minimum of -1");
-  }
+  SFString _description;
 
-  SFFloat _aspectRatio{};
+  SFVec3f _direction;
 
-  SFString _description{};
+  SFFloat _farDistance;
 
-  SFVec3f _direction{SFVec3f{0, 0, 1}};
+  SFBool _global;
 
-  SFFloat _farDistance{-1};
+  SFVec3f _location;
 
-  SFBool _global{true};
+  SFFloat _nearDistance;
 
-  SFVec3f _location{SFVec3f{0, 0, 0}};
+  SFNode _texture;
 
-  SFFloat _nearDistance{-1};
-
-  SFNode _texture{nullptr};
-
-  SFVec3f _upVector{SFVec3f{0, 1, 0}};
+  SFVec3f _upVector;
 };
 
 } // namespace x3d::nodes

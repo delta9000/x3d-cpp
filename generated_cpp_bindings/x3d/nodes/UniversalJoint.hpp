@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DRigidJointNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,25 +23,25 @@ using x3d::core::X3DVersion;
  */
 class UniversalJoint : public virtual X3DRigidJointNode {
 public:
-  UniversalJoint() = default;
+  UniversalJoint();
 
-  ~UniversalJoint() = default;
+  ~UniversalJoint();
 
-  static SFVec3f getDefaultAnchorPoint() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultAnchorPoint();
 
-  static SFVec3f getDefaultAxis1() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultAxis1();
 
-  static SFVec3f getDefaultAxis2() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultAxis2();
 
-  static SFFloat getDefaultStop1Bounce() { return 0; }
+  static SFFloat getDefaultStop1Bounce();
 
-  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStop1ErrorCorrection();
 
-  static SFFloat getDefaultStop2Bounce() { return 0; }
+  static SFFloat getDefaultStop2Bounce();
 
-  static SFFloat getDefaultStop2ErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStop2ErrorCorrection();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "joints"; }
 
@@ -165,18 +159,14 @@ public:
    * @details stop1Bounce is velocity factor for bounce back once stop point is
    * reached.
    */
-  void setStop1Bounce(const SFFloat &value) {
-
-    validateStop1Bounce(value);
-
-    _stop1Bounce = value;
-  }
+  void setStop1Bounce(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStop1Bounce() for range validation.
    */
-  void setStop1BounceUnchecked(const SFFloat &value) { _stop1Bounce = value; }
+
+  void setStop1BounceUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -192,20 +182,14 @@ public:
    * @details stop1ErrorCorrection is fraction of error correction performed
    * during time step once stop point is reached.
    */
-  void setStop1ErrorCorrection(const SFFloat &value) {
-
-    validateStop1ErrorCorrection(value);
-
-    _stop1ErrorCorrection = value;
-  }
+  void setStop1ErrorCorrection(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStop1ErrorCorrection() for range validation.
    */
-  void setStop1ErrorCorrectionUnchecked(const SFFloat &value) {
-    _stop1ErrorCorrection = value;
-  }
+
+  void setStop1ErrorCorrectionUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -219,18 +203,14 @@ public:
    * @details stop2Bounce is velocity factor for bounce back once stop point is
    * reached.
    */
-  void setStop2Bounce(const SFFloat &value) {
-
-    validateStop2Bounce(value);
-
-    _stop2Bounce = value;
-  }
+  void setStop2Bounce(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStop2Bounce() for range validation.
    */
-  void setStop2BounceUnchecked(const SFFloat &value) { _stop2Bounce = value; }
+
+  void setStop2BounceUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -246,20 +226,14 @@ public:
    * @details stop2ErrorCorrection is fraction of error correction performed
    * during time step once stop point is reached.
    */
-  void setStop2ErrorCorrection(const SFFloat &value) {
-
-    validateStop2ErrorCorrection(value);
-
-    _stop2ErrorCorrection = value;
-  }
+  void setStop2ErrorCorrection(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStop2ErrorCorrection() for range validation.
    */
-  void setStop2ErrorCorrectionUnchecked(const SFFloat &value) {
-    _stop2ErrorCorrection = value;
-  }
+
+  void setStop2ErrorCorrectionUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -318,59 +292,35 @@ protected:
       const std::string &defName, std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateStop1Bounce(const SFFloat &value) {
+  static void validateStop1Bounce(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("stop1Bounce below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("stop1Bounce above maximum of 1");
-  }
+  static void validateStop1ErrorCorrection(const SFFloat &value);
 
-  static void validateStop1ErrorCorrection(const SFFloat &value) {
+  static void validateStop2Bounce(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("stop1ErrorCorrection below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("stop1ErrorCorrection above maximum of 1");
-  }
+  static void validateStop2ErrorCorrection(const SFFloat &value);
 
-  static void validateStop2Bounce(const SFFloat &value) {
+  SFVec3f _anchorPoint;
 
-    if (value < 0.0f)
-      throw std::out_of_range("stop2Bounce below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("stop2Bounce above maximum of 1");
-  }
+  SFVec3f _axis1;
 
-  static void validateStop2ErrorCorrection(const SFFloat &value) {
+  SFVec3f _axis2;
 
-    if (value < 0.0f)
-      throw std::out_of_range("stop2ErrorCorrection below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("stop2ErrorCorrection above maximum of 1");
-  }
+  SFVec3f _body1AnchorPoint;
 
-  SFVec3f _anchorPoint{SFVec3f{0, 0, 0}};
+  SFVec3f _body1Axis;
 
-  SFVec3f _axis1{SFVec3f{1, 0, 0}};
+  SFVec3f _body2AnchorPoint;
 
-  SFVec3f _axis2{SFVec3f{0, 1, 0}};
+  SFVec3f _body2Axis;
 
-  SFVec3f _body1AnchorPoint{};
+  SFFloat _stop1Bounce;
 
-  SFVec3f _body1Axis{};
+  SFFloat _stop1ErrorCorrection;
 
-  SFVec3f _body2AnchorPoint{};
+  SFFloat _stop2Bounce;
 
-  SFVec3f _body2Axis{};
-
-  SFFloat _stop1Bounce{0};
-
-  SFFloat _stop1ErrorCorrection{0.8f};
-
-  SFFloat _stop2Bounce{0};
-
-  SFFloat _stop2ErrorCorrection{0.8f};
+  SFFloat _stop2ErrorCorrection;
 };
 
 } // namespace x3d::nodes

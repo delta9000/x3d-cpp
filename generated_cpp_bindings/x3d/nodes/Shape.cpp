@@ -1,9 +1,18 @@
 #include "x3d/nodes/Shape.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Shape::Shape() noexcept = default;
+
+Shape::~Shape() = default;
+
+std::string Shape::getContainerFieldType() {
+  return "containerFieldChoicesGroupLODShapeTransformSwitch";
+}
 
 std::string Shape::nodeTypeName() const { return "Shape"; }
 

@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,47 +29,45 @@ using x3d::core::X3DVersion;
  */
 class GeoElevationGrid : public virtual X3DGeometryNode {
 public:
-  GeoElevationGrid() = default;
+  GeoElevationGrid();
 
   ~GeoElevationGrid();
 
-  static SFBool getDefaultCcw() { return true; }
+  static SFBool getDefaultCcw();
 
-  static SFNode getDefaultColor() { return nullptr; }
+  static SFNode getDefaultColor();
 
-  static SFBool getDefaultColorPerVertex() { return true; }
+  static SFBool getDefaultColorPerVertex();
 
-  static SFDouble getDefaultCreaseAngle() { return 0; }
+  static SFDouble getDefaultCreaseAngle();
 
-  static SFVec3d getDefaultGeoGridOrigin() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultGeoGridOrigin();
 
-  static SFNode getDefaultGeoOrigin() { return nullptr; }
+  static SFNode getDefaultGeoOrigin();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static MFDouble getDefaultHeight() { return std::vector<double>{0, 0}; }
+  static MFDouble getDefaultHeight();
 
-  static SFNode getDefaultNormal() { return nullptr; }
+  static SFNode getDefaultNormal();
 
-  static SFBool getDefaultNormalPerVertex() { return true; }
+  static SFBool getDefaultNormalPerVertex();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static SFNode getDefaultTexCoord() { return nullptr; }
+  static SFNode getDefaultTexCoord();
 
-  static SFInt32 getDefaultXDimension() { return 0; }
+  static SFInt32 getDefaultXDimension();
 
-  static SFDouble getDefaultXSpacing() { return 1.0; }
+  static SFDouble getDefaultXSpacing();
 
-  static SFFloat getDefaultYScale() { return 1; }
+  static SFFloat getDefaultYScale();
 
-  static SFInt32 getDefaultZDimension() { return 0; }
+  static SFInt32 getDefaultZDimension();
 
-  static SFDouble getDefaultZSpacing() { return 1.0; }
+  static SFDouble getDefaultZSpacing();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -90,10 +82,12 @@ public:
    * normals according to Right-Hand Rule (RHR).
    */
   const SFBool &getCcw() const { return _ccw; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCcwUnchecked(const SFBool &value) { _ccw = value; }
 
   /**
@@ -105,12 +99,9 @@ public:
   const SFNode &getColor() const { return _color; }
 
   /**
-   * @details Permitted X3D node types: X3DColorNode
+   * @details Permitted X3D node types: "X3DColorNode"
    */
-  static const std::vector<std::string> &acceptableColorNodeTypes() {
-    static const std::vector<std::string> types = {"X3DColorNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableColorNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -118,9 +109,9 @@ public:
    * color values applied to corresponding vertices according to colorPerVertex
    * field.
    */
-  void setColor(const SFNode &value) { _color = value; }
+  void setColor(const SFNode &value);
 
-  void setColor(SFNode &&value) { _color = std::move(value); }
+  void setColor(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -128,10 +119,12 @@ public:
    * (true) or per quadrilateral (false).
    */
   const SFBool &getColorPerVertex() const { return _colorPerVertex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setColorPerVertexUnchecked(const SFBool &value) {
     _colorPerVertex = value;
   }
@@ -142,10 +135,12 @@ public:
    * adjacent polygons are drawn with sharp edges or smooth shading.
    */
   const SFDouble &getCreaseAngle() const { return _creaseAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCreaseAngleUnchecked(const SFDouble &value) { _creaseAngle = value; }
 
   /**
@@ -154,10 +149,12 @@ public:
    * dataset.
    */
   const SFVec3d &getGeoGridOrigin() const { return _geoGridOrigin; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setGeoGridOriginUnchecked(const SFVec3d &value) {
     _geoGridOrigin = value;
   }
@@ -170,17 +167,16 @@ public:
   const SFNode &getGeoOrigin() const { return _geoOrigin; }
 
   /**
-   * @details Permitted X3D node types: GeoOrigin
+   * @details Permitted X3D node types: "GeoOrigin"
    */
-  static const std::vector<std::string> &acceptableGeoOriginNodeTypes() {
-    static const std::vector<std::string> types = {"GeoOrigin"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeoOriginNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoOriginUnchecked(const SFNode &value) { _geoOrigin = value; }
+
+  void setGeoOriginUnchecked(const SFNode &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
@@ -188,11 +184,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * MFDouble; access: initializeOnly. Borrows the stored value.
@@ -200,11 +198,13 @@ public:
    * values for elevation above ellipsoid.
    */
   const MFDouble &getHeight() const { return _height; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setHeightUnchecked(const MFDouble &value) { _height = value; }
+
+  void setHeightUnchecked(const MFDouble &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -215,12 +215,9 @@ public:
   const SFNode &getNormal() const { return _normal; }
 
   /**
-   * @details Permitted X3D node types: X3DNormalNode
+   * @details Permitted X3D node types: "X3DNormalNode"
    */
-  static const std::vector<std::string> &acceptableNormalNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNormalNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableNormalNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -228,9 +225,9 @@ public:
    * perpendicular vectors for corresponding vertices to support rendering
    * computations, applied according to the normalPerVertex field.
    */
-  void setNormal(const SFNode &value) { _normal = value; }
+  void setNormal(const SFNode &value);
 
-  void setNormal(SFNode &&value) { _normal = std::move(value); }
+  void setNormal(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -238,10 +235,12 @@ public:
    * (true) or per quadrilateral (false).
    */
   const SFBool &getNormalPerVertex() const { return _normalPerVertex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setNormalPerVertexUnchecked(const SFBool &value) {
     _normalPerVertex = value;
   }
@@ -252,17 +251,12 @@ public:
    * values for elevation above ellipsoid. Dispatches to the handler registered
    * via setOnSet_heightHandler(); a no-op if none is set.
    */
-  void onSet_height(const MFDouble &value) {
-    if (_onSet_heightHandler)
-      _onSet_heightHandler(value);
-  }
+  void onSet_height(const MFDouble &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_heightHandler(std::function<void(const MFDouble &)> handler) {
-    _onSet_heightHandler = std::move(handler);
-  }
+  void setOnSet_heightHandler(std::function<void(const MFDouble &)> handler);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -271,10 +265,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -286,13 +282,9 @@ public:
   const SFNode &getTexCoord() const { return _texCoord; }
 
   /**
-   * @details Permitted X3D node types: X3DSingleTextureCoordinateNode
+   * @details Permitted X3D node types: "X3DSingleTextureCoordinateNode"
    */
-  static const std::vector<std::string> &acceptableTexCoordNodeTypes() {
-    static const std::vector<std::string> types = {
-        "X3DSingleTextureCoordinateNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexCoordNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -300,9 +292,9 @@ public:
    * TextureCoordinateGenerator or MultiTextureCoordinate node that can specify
    * coordinates for texture mapping onto corresponding geometry.
    */
-  void setTexCoord(const SFNode &value) { _texCoord = value; }
+  void setTexCoord(const SFNode &value);
 
-  void setTexCoord(SFNode &&value) { _texCoord = std::move(value); }
+  void setTexCoord(SFNode &&value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -310,10 +302,12 @@ public:
    * direction.
    */
   const SFInt32 &getXDimension() const { return _xDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setXDimensionUnchecked(const SFInt32 &value) { _xDimension = value; }
 
   /**
@@ -321,10 +315,12 @@ public:
    * @details Distance between grid-array vertices along east-west X direction.
    */
   const SFDouble &getXSpacing() const { return _xSpacing; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setXSpacingUnchecked(const SFDouble &value) { _xSpacing = value; }
 
   /**
@@ -339,18 +335,14 @@ public:
    * @details Vertical exaggeration of displayed data produced from the height
    * array.
    */
-  void setYScale(const SFFloat &value) {
-
-    validateYScale(value);
-
-    _yScale = value;
-  }
+  void setYScale(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setYScale() for range validation.
    */
-  void setYScaleUnchecked(const SFFloat &value) { _yScale = value; }
+
+  void setYScaleUnchecked(const SFFloat &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -358,10 +350,12 @@ public:
    * direction.
    */
   const SFInt32 &getZDimension() const { return _zDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setZDimensionUnchecked(const SFInt32 &value) { _zDimension = value; }
 
   /**
@@ -370,10 +364,12 @@ public:
    * direction.
    */
   const SFDouble &getZSpacing() const { return _zSpacing; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setZSpacingUnchecked(const SFDouble &value) { _zSpacing = value; }
 
   std::string nodeTypeName() const override;
@@ -453,50 +449,46 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateYScale(const SFFloat &value) {
+  static void validateYScale(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("yScale below minimum of 0");
-  }
+  SFBool _ccw;
 
-  SFBool _ccw{true};
+  SFNode _color;
 
-  SFNode _color{nullptr};
+  SFBool _colorPerVertex;
 
-  SFBool _colorPerVertex{true};
+  SFDouble _creaseAngle;
 
-  SFDouble _creaseAngle{0};
+  SFVec3d _geoGridOrigin;
 
-  SFVec3d _geoGridOrigin{SFVec3d{0, 0, 0}};
+  SFNode _geoOrigin;
 
-  SFNode _geoOrigin{nullptr};
+  MFString _geoSystem;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  MFDouble _height;
 
-  MFDouble _height{std::vector<double>{0, 0}};
+  SFNode _normal;
 
-  SFNode _normal{nullptr};
-
-  SFBool _normalPerVertex{true};
+  SFBool _normalPerVertex;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFDouble &)> _onSet_heightHandler{};
+  std::function<void(const MFDouble &)> _onSet_heightHandler;
 
-  SFBool _solid{true};
+  SFBool _solid;
 
-  SFNode _texCoord{nullptr};
+  SFNode _texCoord;
 
-  SFInt32 _xDimension{0};
+  SFInt32 _xDimension;
 
-  SFDouble _xSpacing{1.0};
+  SFDouble _xSpacing;
 
-  SFFloat _yScale{1};
+  SFFloat _yScale;
 
-  SFInt32 _zDimension{0};
+  SFInt32 _zDimension;
 
-  SFDouble _zSpacing{1.0};
+  SFDouble _zSpacing;
 };
 
 } // namespace x3d::nodes

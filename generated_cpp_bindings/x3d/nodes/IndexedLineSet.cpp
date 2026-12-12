@@ -1,9 +1,17 @@
 #include "x3d/nodes/IndexedLineSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IndexedLineSet::IndexedLineSet() noexcept
+    : _attrib{}, _color{getDefaultColor()}, _colorIndex{},
+      _colorPerVertex{getDefaultColorPerVertex()}, _coord{getDefaultCoord()},
+      _coordIndex{}, _fogCoord{getDefaultFogCoord()},
+      _normal{getDefaultNormal()} {}
 
 IndexedLineSet::~IndexedLineSet() {
   releaseNodeRefs(_attrib);
@@ -11,6 +19,93 @@ IndexedLineSet::~IndexedLineSet() {
   releaseNodeRefs(_coord);
   releaseNodeRefs(_fogCoord);
   releaseNodeRefs(_normal);
+}
+
+std::string IndexedLineSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &IndexedLineSet::acceptableAttribNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
+  return types;
+}
+
+void IndexedLineSet::setAttrib(const MFNode &value) { _attrib = value; }
+
+void IndexedLineSet::setAttrib(MFNode &&value) { _attrib = std::move(value); }
+
+SFNode IndexedLineSet::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &IndexedLineSet::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void IndexedLineSet::setColor(const SFNode &value) { _color = value; }
+
+void IndexedLineSet::setColor(SFNode &&value) { _color = std::move(value); }
+
+void IndexedLineSet::setColorIndexUnchecked(const MFInt32 &value) {
+  _colorIndex = value;
+}
+
+SFBool IndexedLineSet::getDefaultColorPerVertex() { return true; }
+
+SFNode IndexedLineSet::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &IndexedLineSet::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void IndexedLineSet::setCoord(const SFNode &value) { _coord = value; }
+
+void IndexedLineSet::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+void IndexedLineSet::setCoordIndexUnchecked(const MFInt32 &value) {
+  _coordIndex = value;
+}
+
+SFNode IndexedLineSet::getDefaultFogCoord() { return nullptr; }
+
+const std::vector<std::string> &IndexedLineSet::acceptableFogCoordNodeTypes() {
+  static const std::vector<std::string> types = {"FogCoordinate"};
+  return types;
+}
+
+void IndexedLineSet::setFogCoord(const SFNode &value) { _fogCoord = value; }
+
+void IndexedLineSet::setFogCoord(SFNode &&value) {
+  _fogCoord = std::move(value);
+}
+
+SFNode IndexedLineSet::getDefaultNormal() { return nullptr; }
+
+const std::vector<std::string> &IndexedLineSet::acceptableNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void IndexedLineSet::setNormal(const SFNode &value) { _normal = value; }
+
+void IndexedLineSet::setNormal(SFNode &&value) { _normal = std::move(value); }
+
+void IndexedLineSet::onSet_colorIndex(const MFInt32 &value) {
+  if (_onSet_colorIndexHandler)
+    _onSet_colorIndexHandler(value);
+}
+
+void IndexedLineSet::setOnSet_colorIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_colorIndexHandler = std::move(handler);
+}
+
+void IndexedLineSet::onSet_coordIndex(const MFInt32 &value) {
+  if (_onSet_coordIndexHandler)
+    _onSet_coordIndexHandler(value);
+}
+
+void IndexedLineSet::setOnSet_coordIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_coordIndexHandler = std::move(handler);
 }
 
 std::string IndexedLineSet::nodeTypeName() const { return "IndexedLineSet"; }

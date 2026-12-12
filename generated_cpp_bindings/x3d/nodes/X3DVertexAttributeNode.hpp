@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,9 +19,9 @@ using x3d::core::xs_nmtoken;
  */
 class X3DVertexAttributeNode : public virtual X3DGeometricPropertyNode {
 public:
-  X3DVertexAttributeNode() = default;
+  X3DVertexAttributeNode() noexcept;
 
-  virtual ~X3DVertexAttributeNode() = default;
+  virtual ~X3DVertexAttributeNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -43,11 +35,13 @@ public:
    * @details
    */
   const xs_nmtoken &getName() const { return _name; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setNameUnchecked(const xs_nmtoken &value) { _name = value; }
+
+  void setNameUnchecked(const xs_nmtoken &value);
 
   std::string nodeTypeName() const override;
 
@@ -69,7 +63,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  xs_nmtoken _name{};
+  xs_nmtoken _name;
 };
 
 } // namespace x3d::nodes

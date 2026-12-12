@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DPickableObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,19 +23,17 @@ using x3d::core::X3DVersion;
  */
 class X3DLayerNode : public virtual X3DNode, public virtual X3DPickableObject {
 public:
-  X3DLayerNode() = default;
+  X3DLayerNode();
 
   virtual ~X3DLayerNode();
 
-  static MFString getDefaultObjectType() {
-    return std::vector<std::string>{"ALL"};
-  }
+  static MFString getDefaultObjectType();
 
-  static SFBool getDefaultPickable() { return true; }
+  static SFBool getDefaultPickable();
 
-  static SFNode getDefaultViewport() { return nullptr; }
+  static SFNode getDefaultViewport();
 
-  static SFBool getDefaultVisible() { return true; }
+  static SFBool getDefaultVisible();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -60,9 +52,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setObjectType(const MFString &value) { _objectType = value; }
+  void setObjectType(const MFString &value);
 
-  void setObjectType(MFString &&value) { _objectType = std::move(value); }
+  void setObjectType(MFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -83,20 +75,17 @@ public:
   const SFNode &getViewport() const { return _viewport; }
 
   /**
-   * @details Permitted X3D node types: X3DViewportNode
+   * @details Permitted X3D node types: "X3DViewportNode"
    */
-  static const std::vector<std::string> &acceptableViewportNodeTypes() {
-    static const std::vector<std::string> types = {"X3DViewportNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableViewportNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setViewport(const SFNode &value) { _viewport = value; }
+  void setViewport(const SFNode &value);
 
-  void setViewport(SFNode &&value) { _viewport = std::move(value); }
+  void setViewport(SFNode &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -130,13 +119,13 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFString _objectType{std::vector<std::string>{"ALL"}};
+  MFString _objectType;
 
-  SFBool _pickable{true};
+  SFBool _pickable;
 
-  SFNode _viewport{nullptr};
+  SFNode _viewport;
 
-  SFBool _visible{true};
+  SFBool _visible;
 };
 
 } // namespace x3d::nodes

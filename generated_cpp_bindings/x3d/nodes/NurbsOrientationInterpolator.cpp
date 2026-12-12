@@ -1,12 +1,85 @@
 #include "x3d/nodes/NurbsOrientationInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsOrientationInterpolator::NurbsOrientationInterpolator() noexcept
+    : _controlPoint{getDefaultControlPoint()}, _knot{},
+      _order{getDefaultOrder()}, _value_changed{SFRotation{0, 0, 1, 0}},
+      _weight{} {}
+
 NurbsOrientationInterpolator::~NurbsOrientationInterpolator() {
   releaseNodeRefs(_controlPoint);
+}
+
+std::string NurbsOrientationInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode NurbsOrientationInterpolator::getDefaultControlPoint() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+NurbsOrientationInterpolator::acceptableControlPointNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void NurbsOrientationInterpolator::setControlPoint(const SFNode &value) {
+  _controlPoint = value;
+}
+
+void NurbsOrientationInterpolator::setControlPoint(SFNode &&value) {
+  _controlPoint = std::move(value);
+}
+
+void NurbsOrientationInterpolator::setKnot(const MFDouble &value) {
+  _knot = value;
+}
+
+void NurbsOrientationInterpolator::setKnot(MFDouble &&value) {
+  _knot = std::move(value);
+}
+
+SFInt32 NurbsOrientationInterpolator::getDefaultOrder() { return 3; }
+
+void NurbsOrientationInterpolator::validateOrder(const SFInt32 &value) {
+  if (value < 2)
+    throw std::out_of_range("order below minimum of 2");
+}
+
+void NurbsOrientationInterpolator::setOrder(const SFInt32 &value) {
+  validateOrder(value);
+  setOrderUnchecked(value);
+}
+
+void NurbsOrientationInterpolator::setOrderUnchecked(const SFInt32 &value) {
+  _order = value;
+}
+
+void NurbsOrientationInterpolator::onSet_fraction(const SFFloat &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void NurbsOrientationInterpolator::setOnSet_fractionHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
+
+void NurbsOrientationInterpolator::setWeight(const MFDouble &value) {
+  _weight = value;
+}
+
+void NurbsOrientationInterpolator::setWeight(MFDouble &&value) {
+  _weight = std::move(value);
 }
 
 std::string NurbsOrientationInterpolator::nodeTypeName() const {

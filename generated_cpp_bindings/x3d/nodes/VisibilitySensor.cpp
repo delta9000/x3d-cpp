@@ -1,9 +1,19 @@
 #include "x3d/nodes/VisibilitySensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+VisibilitySensor::VisibilitySensor() noexcept
+    : _center{getDefaultCenter()}, _enterTime{-1.0}, _exitTime{-1.0} {}
+
+VisibilitySensor::~VisibilitySensor() = default;
+
+std::string VisibilitySensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f VisibilitySensor::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 
 std::string VisibilitySensor::nodeTypeName() const {
   return "VisibilitySensor";

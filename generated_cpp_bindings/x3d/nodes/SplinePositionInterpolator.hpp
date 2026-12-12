@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +22,15 @@ using x3d::core::X3DVersion;
  */
 class SplinePositionInterpolator : public virtual X3DInterpolatorNode {
 public:
-  SplinePositionInterpolator() = default;
+  SplinePositionInterpolator() noexcept;
 
-  ~SplinePositionInterpolator() = default;
+  ~SplinePositionInterpolator();
 
-  static SFBool getDefaultClosed() { return false; }
+  static SFBool getDefaultClosed();
 
-  static SFBool getDefaultNormalizeVelocity() { return false; }
+  static SFBool getDefaultNormalizeVelocity();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -72,9 +62,9 @@ public:
    * @details Output values for nonlinear interpolation, each corresponding to
    * an input-fraction value in the key array.
    */
-  void setKeyValue(const MFVec3f &value) { _keyValue = value; }
+  void setKeyValue(const MFVec3f &value);
 
-  void setKeyValue(MFVec3f &&value) { _keyValue = std::move(value); }
+  void setKeyValue(MFVec3f &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -88,9 +78,9 @@ public:
    * @details Output values for nonlinear interpolation, each corresponding to
    * an input-fraction value in the key array.
    */
-  void setKeyVelocity(const MFVec3f &value) { _keyVelocity = value; }
+  void setKeyVelocity(const MFVec3f &value);
 
-  void setKeyVelocity(MFVec3f &&value) { _keyVelocity = std::move(value); }
+  void setKeyVelocity(MFVec3f &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -144,15 +134,15 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _closed{false};
+  SFBool _closed;
 
-  MFVec3f _keyValue{};
+  MFVec3f _keyValue;
 
-  MFVec3f _keyVelocity{};
+  MFVec3f _keyVelocity;
 
-  SFBool _normalizeVelocity{false};
+  SFBool _normalizeVelocity;
 
-  SFVec3f _value_changed{};
+  SFVec3f _value_changed;
 };
 
 } // namespace x3d::nodes

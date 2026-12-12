@@ -1,9 +1,20 @@
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ComposedCubeMapTexture::ComposedCubeMapTexture() noexcept
+    : _backTexture{getDefaultBackTexture()},
+      _bottomTexture{getDefaultBottomTexture()},
+      _frontTexture{getDefaultFrontTexture()},
+      _leftTexture{getDefaultLeftTexture()},
+      _rightTexture{getDefaultRightTexture()},
+      _textureProperties{getDefaultTextureProperties()},
+      _topTexture{getDefaultTopTexture()} {}
 
 ComposedCubeMapTexture::~ComposedCubeMapTexture() {
   releaseNodeRefs(_backTexture);
@@ -13,6 +24,119 @@ ComposedCubeMapTexture::~ComposedCubeMapTexture() {
   releaseNodeRefs(_rightTexture);
   releaseNodeRefs(_textureProperties);
   releaseNodeRefs(_topTexture);
+}
+
+std::string ComposedCubeMapTexture::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode ComposedCubeMapTexture::getDefaultBackTexture() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableBackTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setBackTexture(const SFNode &value) {
+  _backTexture = value;
+}
+
+void ComposedCubeMapTexture::setBackTexture(SFNode &&value) {
+  _backTexture = std::move(value);
+}
+
+SFNode ComposedCubeMapTexture::getDefaultBottomTexture() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableBottomTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setBottomTexture(const SFNode &value) {
+  _bottomTexture = value;
+}
+
+void ComposedCubeMapTexture::setBottomTexture(SFNode &&value) {
+  _bottomTexture = std::move(value);
+}
+
+SFNode ComposedCubeMapTexture::getDefaultFrontTexture() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableFrontTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setFrontTexture(const SFNode &value) {
+  _frontTexture = value;
+}
+
+void ComposedCubeMapTexture::setFrontTexture(SFNode &&value) {
+  _frontTexture = std::move(value);
+}
+
+SFNode ComposedCubeMapTexture::getDefaultLeftTexture() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableLeftTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setLeftTexture(const SFNode &value) {
+  _leftTexture = value;
+}
+
+void ComposedCubeMapTexture::setLeftTexture(SFNode &&value) {
+  _leftTexture = std::move(value);
+}
+
+SFNode ComposedCubeMapTexture::getDefaultRightTexture() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableRightTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setRightTexture(const SFNode &value) {
+  _rightTexture = value;
+}
+
+void ComposedCubeMapTexture::setRightTexture(SFNode &&value) {
+  _rightTexture = std::move(value);
+}
+
+SFNode ComposedCubeMapTexture::getDefaultTextureProperties() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableTexturePropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"TextureProperties"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setTexturePropertiesUnchecked(
+    const SFNode &value) {
+  _textureProperties = value;
+}
+
+SFNode ComposedCubeMapTexture::getDefaultTopTexture() { return nullptr; }
+
+const std::vector<std::string> &
+ComposedCubeMapTexture::acceptableTopTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void ComposedCubeMapTexture::setTopTexture(const SFNode &value) {
+  _topTexture = value;
+}
+
+void ComposedCubeMapTexture::setTopTexture(SFNode &&value) {
+  _topTexture = std::move(value);
 }
 
 std::string ComposedCubeMapTexture::nodeTypeName() const {

@@ -2,7 +2,7 @@
 title: Jinja2 emit templates
 summary: "Jinja2 templates that produce per-node C++ class headers, implementations, and test scaffolding from precomputed FieldDescriptor objects."
 tags: [subsystem, templates, jinja2, codegen]
-updated: 2026-06-20
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -31,8 +31,8 @@ This boundary is the design invariant: when a C++ API changes (e.g., adding a mo
 
 | File / directory | Role |
 |---|---|
-| `src/x3d_cpp_gen/templates/class_template.hpp.jinja` | Per-node `<Node>.hpp`: class declaration with typed accessors (getters, setters, event handlers, emitters), static default/containerField/component helpers, acceptable-node-type vectors, reflection virtual declarations (`nodeTypeName`, `defaultContainerField`, `fields()`, `accept`, `validateRanges`), and range-checker statics. |
-| `src/x3d_cpp_gen/templates/class_template.cpp.jinja` | Per-node `<Node>.cpp`: reflection virtual implementations — `nodeTypeName`, `defaultContainerField`, `fields()` (function-local static `FieldTable` built with type-erased get/set/enum thunks), `accept`, `validateRanges`, and `checkRanges<Name>` static definitions. |
+| `src/x3d_cpp_gen/templates/class_template.hpp.jinja` | Emits the class in `<Node>.hpp` with inline getters, simple assignments and small constant helpers. Declares range validators, accessors for permitted node types, event handlers and reflection methods. |
+| `src/x3d_cpp_gen/templates/class_template.cpp.jinja` | Emits the definitions of `validate<Name>(value)` and `acceptable<Name>NodeTypes()` in `<Node>.cpp`. Each list of permitted node types is a function-local static vector. The template also emits field defaults, event dispatch, the `fields()` table and its thunks, `accept()`, `validateRanges()` and `checkRanges<Name>`. |
 | `src/x3d_cpp_gen/templates/test_template.cpp.jinja` | Single aggregate test file covering all concrete nodes: default-constructs each node, asserts every getter-with-default matches the static `getDefault<Name>()` using the generated equality operators, and runs a set of well-known explicit literal pins (e.g. `Box.size == {2,2,2}`). |
 | `src/x3d_cpp_gen/backends/cpp_header.py` | `CppHeaderBackend`: loads both class templates into a Jinja2 `Environment`, runs the per-node render loop, calls clang-format in place. Resolves the packaged templates directory as `TEMPLATES_DIR` relative to the package file, never the CWD. |
 | `src/x3d_cpp_gen/generator.py` | `generate_test_file()`: loads the test template into a separate `Environment`, builds per-node context from concrete nodes only, renders `test.cpp`. |
@@ -87,9 +87,9 @@ classes in `x3d::nodes`. They receive a per-node render context assembled in
 | `reflection_fields` | `List[FieldDescriptor]` | full field set (own + inherited, phantom fields dropped) — drives `FieldTable` |
 | `is_root` | `bool` | `node.name == "X3DNode"` — controls `virtual` vs `override` on reflection declarations |
 | `emit_reflection` | `bool` | true if node transitively inherits from `X3DNode` (mixin object-types get false) |
-| `virtual_bases` | `List[str]` | all direct bases emitted as `public virtual` |
-| `dependencies` | `List[str]` | transitive include list for `#include "Dep.hpp"` |
-| `is_abstract` | `bool` | abstract nodes get `virtual ~Cls() = default` |
+| `virtual_bases` | `List[str]` | Direct bases used for header includes and `public virtual` inheritance |
+| `out_of_line_writes` | `set[str]` | Fields whose write methods are defined in `<Node>.cpp`, including setters that call a validator |
+| `is_abstract` | `bool` | Abstract nodes declare a virtual destructor in the header. The source defines the destructor for each node. |
 | `class_description` | `str` | Doxygen `@brief` |
 | `specification_url` | `str` | Doxygen `@details` |
 | `container_field` | object or None | static `getContainerFieldType` / `getDefaultContainerField` / `isValidContainerField` |

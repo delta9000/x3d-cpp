@@ -1,9 +1,40 @@
 #include "x3d/nodes/EaseInEaseOut.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+EaseInEaseOut::EaseInEaseOut() noexcept
+    : _easeInEaseOut{}, _key{}, _modifiedFraction_changed{} {}
+
+EaseInEaseOut::~EaseInEaseOut() = default;
+
+std::string EaseInEaseOut::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void EaseInEaseOut::setEaseInEaseOut(const MFVec2f &value) {
+  _easeInEaseOut = value;
+}
+
+void EaseInEaseOut::setEaseInEaseOut(MFVec2f &&value) {
+  _easeInEaseOut = std::move(value);
+}
+
+void EaseInEaseOut::setKey(const MFFloat &value) { _key = value; }
+
+void EaseInEaseOut::setKey(MFFloat &&value) { _key = std::move(value); }
+
+void EaseInEaseOut::onSet_fraction(const SFFloat &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void EaseInEaseOut::setOnSet_fractionHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
 
 std::string EaseInEaseOut::nodeTypeName() const { return "EaseInEaseOut"; }
 

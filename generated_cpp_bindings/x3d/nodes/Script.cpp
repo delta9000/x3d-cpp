@@ -1,11 +1,38 @@
 #include "x3d/nodes/Script.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Script::Script() noexcept
+    : _directOutput{getDefaultDirectOutput()}, _field{},
+      _mustEvaluate{getDefaultMustEvaluate()}, _sourceCode{} {}
+
 Script::~Script() { releaseNodeRefs(_field); }
+
+std::string Script::getContainerFieldType() {
+  return "containerFieldChoicesX3DUrlObject";
+}
+
+SFBool Script::getDefaultDirectOutput() { return false; }
+
+const std::vector<std::string> &Script::acceptableFieldNodeTypes() {
+  static const std::vector<std::string> types = {"field"};
+  return types;
+}
+
+void Script::setField(const MFNode &value) { _field = value; }
+
+void Script::setField(MFNode &&value) { _field = std::move(value); }
+
+SFBool Script::getDefaultMustEvaluate() { return false; }
+
+void Script::setSourceCode(const SFString &value) { _sourceCode = value; }
+
+void Script::setSourceCode(SFString &&value) { _sourceCode = std::move(value); }
 
 std::string Script::nodeTypeName() const { return "Script"; }
 

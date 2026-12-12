@@ -1,22 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +19,11 @@ using x3d::core::X3DVersion;
  */
 class MicrophoneSource : public virtual X3DSoundSourceNode {
 public:
-  MicrophoneSource() = default;
+  MicrophoneSource() noexcept;
 
-  ~MicrophoneSource() = default;
+  ~MicrophoneSource();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesSoundSource";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -61,9 +45,9 @@ public:
    * device that corresponds to deviceId functionality defined in W3C Web Audio
    * API.
    */
-  void setMediaDeviceID(const SFString &value) { _mediaDeviceID = value; }
+  void setMediaDeviceID(const SFString &value);
 
-  void setMediaDeviceID(SFString &&value) { _mediaDeviceID = std::move(value); }
+  void setMediaDeviceID(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -85,7 +69,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _mediaDeviceID{};
+  SFString _mediaDeviceID;
 };
 
 } // namespace x3d::nodes

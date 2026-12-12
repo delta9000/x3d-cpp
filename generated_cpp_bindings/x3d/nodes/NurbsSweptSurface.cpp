@@ -1,13 +1,58 @@
 #include "x3d/nodes/NurbsSweptSurface.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSweptSurface::NurbsSweptSurface() noexcept
+    : _ccw{getDefaultCcw()}, _crossSectionCurve{getDefaultCrossSectionCurve()},
+      _solid{getDefaultSolid()}, _trajectoryCurve{getDefaultTrajectoryCurve()} {
+}
+
 NurbsSweptSurface::~NurbsSweptSurface() {
   releaseNodeRefs(_crossSectionCurve);
   releaseNodeRefs(_trajectoryCurve);
+}
+
+std::string NurbsSweptSurface::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool NurbsSweptSurface::getDefaultCcw() { return true; }
+
+SFNode NurbsSweptSurface::getDefaultCrossSectionCurve() { return nullptr; }
+
+const std::vector<std::string> &
+NurbsSweptSurface::acceptableCrossSectionCurveNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNurbsControlCurveNode"};
+  return types;
+}
+
+void NurbsSweptSurface::setCrossSectionCurve(const SFNode &value) {
+  _crossSectionCurve = value;
+}
+
+void NurbsSweptSurface::setCrossSectionCurve(SFNode &&value) {
+  _crossSectionCurve = std::move(value);
+}
+
+SFBool NurbsSweptSurface::getDefaultSolid() { return true; }
+
+SFNode NurbsSweptSurface::getDefaultTrajectoryCurve() { return nullptr; }
+
+const std::vector<std::string> &
+NurbsSweptSurface::acceptableTrajectoryCurveNodeTypes() {
+  static const std::vector<std::string> types = {"NurbsCurve"};
+  return types;
+}
+
+void NurbsSweptSurface::setTrajectoryCurve(const SFNode &value) {
+  _trajectoryCurve = value;
+}
+
+void NurbsSweptSurface::setTrajectoryCurve(SFNode &&value) {
+  _trajectoryCurve = std::move(value);
 }
 
 std::string NurbsSweptSurface::nodeTypeName() const {

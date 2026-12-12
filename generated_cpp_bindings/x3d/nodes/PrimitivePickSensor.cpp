@@ -1,9 +1,18 @@
 #include "x3d/nodes/PrimitivePickSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PrimitivePickSensor::PrimitivePickSensor() = default;
+
+PrimitivePickSensor::~PrimitivePickSensor() = default;
+
+std::string PrimitivePickSensor::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
 
 std::string PrimitivePickSensor::nodeTypeName() const {
   return "PrimitivePickSensor";

@@ -1,14 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -26,17 +21,15 @@ using x3d::core::X3DVersion;
  */
 class X3DRigidJointNode : public virtual X3DNode {
 public:
-  X3DRigidJointNode() = default;
+  X3DRigidJointNode();
 
   virtual ~X3DRigidJointNode();
 
-  static SFNode getDefaultBody1() { return nullptr; }
+  static SFNode getDefaultBody1();
 
-  static SFNode getDefaultBody2() { return nullptr; }
+  static SFNode getDefaultBody2();
 
-  static MFString getDefaultForceOutput() {
-    return std::vector<std::string>{"NONE"};
-  }
+  static MFString getDefaultForceOutput();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -52,20 +45,17 @@ public:
   const SFNode &getBody1() const { return _body1; }
 
   /**
-   * @details Permitted X3D node types: RigidBody
+   * @details Permitted X3D node types: "RigidBody"
    */
-  static const std::vector<std::string> &acceptableBody1NodeTypes() {
-    static const std::vector<std::string> types = {"RigidBody"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableBody1NodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setBody1(const SFNode &value) { _body1 = value; }
+  void setBody1(const SFNode &value);
 
-  void setBody1(SFNode &&value) { _body1 = std::move(value); }
+  void setBody1(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -74,20 +64,17 @@ public:
   const SFNode &getBody2() const { return _body2; }
 
   /**
-   * @details Permitted X3D node types: RigidBody
+   * @details Permitted X3D node types: "RigidBody"
    */
-  static const std::vector<std::string> &acceptableBody2NodeTypes() {
-    static const std::vector<std::string> types = {"RigidBody"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableBody2NodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setBody2(const SFNode &value) { _body2 = value; }
+  void setBody2(const SFNode &value);
 
-  void setBody2(SFNode &&value) { _body2 = std::move(value); }
+  void setBody2(SFNode &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -99,9 +86,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setForceOutput(const MFString &value) { _forceOutput = value; }
+  void setForceOutput(const MFString &value);
 
-  void setForceOutput(MFString &&value) { _forceOutput = std::move(value); }
+  void setForceOutput(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -123,11 +110,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _body1{nullptr};
+  SFNode _body1;
 
-  SFNode _body2{nullptr};
+  SFNode _body2;
 
-  MFString _forceOutput{std::vector<std::string>{"NONE"}};
+  MFString _forceOutput;
 };
 
 } // namespace x3d::nodes

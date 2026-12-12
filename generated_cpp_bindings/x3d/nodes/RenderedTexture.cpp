@@ -1,11 +1,76 @@
 #include "x3d/nodes/RenderedTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+RenderedTexture::RenderedTexture()
+    : _children{}, _colorDepth{getDefaultColorDepth()},
+      _depthMap{getDefaultDepthMap()}, _dimensions{getDefaultDimensions()},
+      _enabled{getDefaultEnabled()}, _height{getDefaultHeight()}, _isActive{},
+      _maxNumberFrames{getDefaultMaxNumberFrames()},
+      _replaceImage{getDefaultReplaceImage()},
+      _singleFrame{getDefaultSingleFrame()}, _update{getDefaultUpdate()},
+      _updateInterval{getDefaultUpdateInterval()}, _width{getDefaultWidth()} {}
+
 RenderedTexture::~RenderedTexture() { releaseNodeRefs(_children); }
+
+std::string RenderedTexture::getContainerFieldType() {
+  return "containerFieldChoicesX3DTexture2DNode";
+}
+
+const std::vector<std::string> &RenderedTexture::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DBackgroundNode", "X3DFogObject", "X3DViewpointNode", "X3DChildNode"};
+  return types;
+}
+
+void RenderedTexture::setChildren(const MFNode &value) { _children = value; }
+
+void RenderedTexture::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+SFInt32 RenderedTexture::getDefaultColorDepth() { return 4; }
+
+SFBool RenderedTexture::getDefaultDepthMap() { return false; }
+
+MFInt32 RenderedTexture::getDefaultDimensions() {
+  return std::vector<int>{128, 128, 4};
+}
+
+void RenderedTexture::setDimensions(const MFInt32 &value) {
+  _dimensions = value;
+}
+
+void RenderedTexture::setDimensions(MFInt32 &&value) {
+  _dimensions = std::move(value);
+}
+
+SFBool RenderedTexture::getDefaultEnabled() { return true; }
+
+SFInt32 RenderedTexture::getDefaultHeight() { return 128; }
+
+SFInt32 RenderedTexture::getDefaultMaxNumberFrames() { return 1000; }
+
+SFBool RenderedTexture::getDefaultReplaceImage() { return true; }
+
+SFBool RenderedTexture::getDefaultSingleFrame() { return true; }
+
+SFString RenderedTexture::getDefaultUpdate() { return "NONE"; }
+
+void RenderedTexture::setUpdate(const SFString &value) { _update = value; }
+
+void RenderedTexture::setUpdate(SFString &&value) {
+  _update = std::move(value);
+}
+
+SFTime RenderedTexture::getDefaultUpdateInterval() { return 0.1; }
+
+SFInt32 RenderedTexture::getDefaultWidth() { return 128; }
 
 std::string RenderedTexture::nodeTypeName() const { return "RenderedTexture"; }
 

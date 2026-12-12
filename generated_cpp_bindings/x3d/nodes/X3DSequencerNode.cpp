@@ -1,7 +1,48 @@
 #include "x3d/nodes/X3DSequencerNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSequencerNode::X3DSequencerNode() noexcept : _key{} {}
+
+X3DSequencerNode::~X3DSequencerNode() = default;
+
+void X3DSequencerNode::setKey(const MFFloat &value) { _key = value; }
+
+void X3DSequencerNode::setKey(MFFloat &&value) { _key = std::move(value); }
+
+void X3DSequencerNode::onNext(const SFBool &value) {
+  if (_onNextHandler)
+    _onNextHandler(value);
+}
+
+void X3DSequencerNode::setOnNextHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onNextHandler = std::move(handler);
+}
+
+void X3DSequencerNode::onPrevious(const SFBool &value) {
+  if (_onPreviousHandler)
+    _onPreviousHandler(value);
+}
+
+void X3DSequencerNode::setOnPreviousHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onPreviousHandler = std::move(handler);
+}
+
+void X3DSequencerNode::onSet_fraction(const SFFloat &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void X3DSequencerNode::setOnSet_fractionHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
 
 std::string X3DSequencerNode::nodeTypeName() const {
   return "X3DSequencerNode";

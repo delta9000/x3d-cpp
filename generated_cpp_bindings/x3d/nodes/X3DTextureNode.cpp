@@ -1,7 +1,22 @@
 #include "x3d/nodes/X3DTextureNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTextureNode::X3DTextureNode() noexcept : _description{} {}
+
+X3DTextureNode::~X3DTextureNode() = default;
+
+void X3DTextureNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DTextureNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
 
 std::string X3DTextureNode::nodeTypeName() const { return "X3DTextureNode"; }
 

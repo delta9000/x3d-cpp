@@ -1,11 +1,106 @@
 #include "x3d/nodes/X3DNurbsSurfaceGeometryNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNurbsSurfaceGeometryNode::X3DNurbsSurfaceGeometryNode() noexcept
+    : _controlPoint{getDefaultControlPoint()}, _solid{getDefaultSolid()},
+      _texCoord{getDefaultTexCoord()}, _uClosed{getDefaultUClosed()},
+      _uDimension{getDefaultUDimension()}, _uKnot{},
+      _uOrder{getDefaultUOrder()}, _uTessellation{getDefaultUTessellation()},
+      _vClosed{getDefaultVClosed()}, _vDimension{getDefaultVDimension()},
+      _vKnot{}, _vOrder{getDefaultVOrder()},
+      _vTessellation{getDefaultVTessellation()}, _weight{} {}
 
 X3DNurbsSurfaceGeometryNode::~X3DNurbsSurfaceGeometryNode() {
   releaseNodeRefs(_controlPoint);
   releaseNodeRefs(_texCoord);
+}
+
+SFNode X3DNurbsSurfaceGeometryNode::getDefaultControlPoint() { return nullptr; }
+
+const std::vector<std::string> &
+X3DNurbsSurfaceGeometryNode::acceptableControlPointNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void X3DNurbsSurfaceGeometryNode::setControlPoint(const SFNode &value) {
+  _controlPoint = value;
+}
+
+void X3DNurbsSurfaceGeometryNode::setControlPoint(SFNode &&value) {
+  _controlPoint = std::move(value);
+}
+
+SFBool X3DNurbsSurfaceGeometryNode::getDefaultSolid() { return true; }
+
+SFNode X3DNurbsSurfaceGeometryNode::getDefaultTexCoord() { return nullptr; }
+
+const std::vector<std::string> &
+X3DNurbsSurfaceGeometryNode::acceptableTexCoordNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSingleTextureCoordinateNode", "NurbsTextureCoordinate"};
+  return types;
+}
+
+void X3DNurbsSurfaceGeometryNode::setTexCoord(const SFNode &value) {
+  _texCoord = value;
+}
+
+void X3DNurbsSurfaceGeometryNode::setTexCoord(SFNode &&value) {
+  _texCoord = std::move(value);
+}
+
+SFBool X3DNurbsSurfaceGeometryNode::getDefaultUClosed() { return false; }
+
+SFInt32 X3DNurbsSurfaceGeometryNode::getDefaultUDimension() { return 0; }
+
+void X3DNurbsSurfaceGeometryNode::setUKnotUnchecked(const MFDouble &value) {
+  _uKnot = value;
+}
+
+SFInt32 X3DNurbsSurfaceGeometryNode::getDefaultUOrder() { return 3; }
+
+SFInt32 X3DNurbsSurfaceGeometryNode::getDefaultUTessellation() { return 0; }
+
+SFBool X3DNurbsSurfaceGeometryNode::getDefaultVClosed() { return false; }
+
+SFInt32 X3DNurbsSurfaceGeometryNode::getDefaultVDimension() { return 0; }
+
+void X3DNurbsSurfaceGeometryNode::setVKnotUnchecked(const MFDouble &value) {
+  _vKnot = value;
+}
+
+SFInt32 X3DNurbsSurfaceGeometryNode::getDefaultVOrder() { return 3; }
+
+SFInt32 X3DNurbsSurfaceGeometryNode::getDefaultVTessellation() { return 0; }
+
+void X3DNurbsSurfaceGeometryNode::validateWeight(const MFDouble &value) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      throw std::out_of_range("weight not above exclusive minimum of 0");
+  }
+}
+
+void X3DNurbsSurfaceGeometryNode::setWeight(const MFDouble &value) {
+  validateWeight(value);
+  setWeightUnchecked(value);
+}
+
+void X3DNurbsSurfaceGeometryNode::setWeightUnchecked(const MFDouble &value) {
+  _weight = value;
+}
+
+void X3DNurbsSurfaceGeometryNode::setWeight(MFDouble &&value) {
+  validateWeight(value);
+  _weight = std::move(value);
 }
 
 std::string X3DNurbsSurfaceGeometryNode::nodeTypeName() const {

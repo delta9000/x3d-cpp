@@ -1,9 +1,20 @@
 #include "x3d/nodes/Box.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Box::Box() noexcept : _size{getDefaultSize()}, _solid{getDefaultSolid()} {}
+
+Box::~Box() = default;
+
+std::string Box::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f Box::getDefaultSize() { return SFVec3f{2, 2, 2}; }
+
+SFBool Box::getDefaultSolid() { return true; }
 
 std::string Box::nodeTypeName() const { return "Box"; }
 

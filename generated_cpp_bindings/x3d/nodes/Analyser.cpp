@@ -1,11 +1,104 @@
 #include "x3d/nodes/Analyser.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Analyser::Analyser() noexcept
+    : _children{}, _fftSize{getDefaultFftSize()},
+      _frequencyBinCount{getDefaultFrequencyBinCount()},
+      _maxDecibels{getDefaultMaxDecibels()},
+      _minDecibels{getDefaultMinDecibels()},
+      _smoothingTimeConstant{getDefaultSmoothingTimeConstant()} {}
+
 Analyser::~Analyser() { releaseNodeRefs(_children); }
+
+std::string Analyser::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &Analyser::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void Analyser::setChildren(const MFNode &value) { _children = value; }
+
+void Analyser::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFInt32 Analyser::getDefaultFftSize() { return 2048; }
+
+void Analyser::validateFftSize(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("fftSize below minimum of 0");
+}
+
+void Analyser::setFftSize(const SFInt32 &value) {
+  validateFftSize(value);
+  setFftSizeUnchecked(value);
+}
+
+void Analyser::setFftSizeUnchecked(const SFInt32 &value) { _fftSize = value; }
+
+SFInt32 Analyser::getDefaultFrequencyBinCount() { return 1024; }
+
+void Analyser::validateFrequencyBinCount(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("frequencyBinCount below minimum of 0");
+}
+
+void Analyser::setFrequencyBinCount(const SFInt32 &value) {
+  validateFrequencyBinCount(value);
+  setFrequencyBinCountUnchecked(value);
+}
+
+void Analyser::setFrequencyBinCountUnchecked(const SFInt32 &value) {
+  _frequencyBinCount = value;
+}
+
+SFFloat Analyser::getDefaultMaxDecibels() { return -30; }
+
+SFFloat Analyser::getDefaultMinDecibels() { return -100; }
+
+SFFloat Analyser::getDefaultSmoothingTimeConstant() { return 0.8f; }
+
+void Analyser::validateSmoothingTimeConstant(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("smoothingTimeConstant below minimum of 0");
+}
+
+void Analyser::setSmoothingTimeConstant(const SFFloat &value) {
+  validateSmoothingTimeConstant(value);
+  setSmoothingTimeConstantUnchecked(value);
+}
+
+void Analyser::setSmoothingTimeConstantUnchecked(const SFFloat &value) {
+  _smoothingTimeConstant = value;
+}
 
 std::string Analyser::nodeTypeName() const { return "Analyser"; }
 

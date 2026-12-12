@@ -1,9 +1,33 @@
 #include "x3d/nodes/SliderJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SliderJoint::SliderJoint()
+    : _axis{getDefaultAxis()}, _maxSeparation{getDefaultMaxSeparation()},
+      _minSeparation{getDefaultMinSeparation()}, _separation{},
+      _separationRate{}, _sliderForce{getDefaultSliderForce()},
+      _stopBounce{getDefaultStopBounce()},
+      _stopErrorCorrection{getDefaultStopErrorCorrection()} {}
+
+SliderJoint::~SliderJoint() = default;
+
+std::string SliderJoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f SliderJoint::getDefaultAxis() { return SFVec3f{0, 1, 0}; }
+
+SFFloat SliderJoint::getDefaultMaxSeparation() { return 1; }
+
+SFFloat SliderJoint::getDefaultMinSeparation() { return 0; }
+
+SFFloat SliderJoint::getDefaultSliderForce() { return 0; }
+
+SFFloat SliderJoint::getDefaultStopBounce() { return 0; }
+
+SFFloat SliderJoint::getDefaultStopErrorCorrection() { return 1; }
 
 std::string SliderJoint::nodeTypeName() const { return "SliderJoint"; }
 

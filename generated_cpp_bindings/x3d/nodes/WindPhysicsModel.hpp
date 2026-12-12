@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DParticlePhysicsModelNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,19 +22,19 @@ using x3d::core::X3DVersion;
  */
 class WindPhysicsModel : public virtual X3DParticlePhysicsModelNode {
 public:
-  WindPhysicsModel() = default;
+  WindPhysicsModel() noexcept;
 
-  ~WindPhysicsModel() = default;
+  ~WindPhysicsModel();
 
-  static SFVec3f getDefaultDirection() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultDirection();
 
-  static SFFloat getDefaultGustiness() { return 0.1f; }
+  static SFFloat getDefaultGustiness();
 
-  static SFFloat getDefaultSpeed() { return 0.1f; }
+  static SFFloat getDefaultSpeed();
 
-  static SFFloat getDefaultTurbulence() { return 0; }
+  static SFFloat getDefaultTurbulence();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "physics"; }
 
@@ -76,18 +70,14 @@ public:
    * @details gustiness specifies how much wind speed varies from the average
    * speed.
    */
-  void setGustiness(const SFFloat &value) {
-
-    validateGustiness(value);
-
-    _gustiness = value;
-  }
+  void setGustiness(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setGustiness() for range validation.
    */
-  void setGustinessUnchecked(const SFFloat &value) { _gustiness = value; }
+
+  void setGustinessUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -101,18 +91,14 @@ public:
    * @details Initial linear speed (default is m/s) imparted to all particles
    * along their direction of movement.
    */
-  void setSpeed(const SFFloat &value) {
-
-    validateSpeed(value);
-
-    _speed = value;
-  }
+  void setSpeed(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSpeed() for range validation.
    */
-  void setSpeedUnchecked(const SFFloat &value) { _speed = value; }
+
+  void setSpeedUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -128,18 +114,14 @@ public:
    * with the direction, and how much variation is applied in directions other
    * than the wind direction.
    */
-  void setTurbulence(const SFFloat &value) {
-
-    validateTurbulence(value);
-
-    _turbulence = value;
-  }
+  void setTurbulence(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTurbulence() for range validation.
    */
-  void setTurbulenceUnchecked(const SFFloat &value) { _turbulence = value; }
+
+  void setTurbulenceUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -191,33 +173,19 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateGustiness(const SFFloat &value) {
+  static void validateGustiness(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("gustiness below minimum of 0");
-  }
+  static void validateSpeed(const SFFloat &value);
 
-  static void validateSpeed(const SFFloat &value) {
+  static void validateTurbulence(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("speed below minimum of 0");
-  }
+  SFVec3f _direction;
 
-  static void validateTurbulence(const SFFloat &value) {
+  SFFloat _gustiness;
 
-    if (value < 0.0f)
-      throw std::out_of_range("turbulence below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("turbulence above maximum of 1");
-  }
+  SFFloat _speed;
 
-  SFVec3f _direction{SFVec3f{1, 0, 0}};
-
-  SFFloat _gustiness{0.1f};
-
-  SFFloat _speed{0.1f};
-
-  SFFloat _turbulence{0};
+  SFFloat _turbulence;
 };
 
 } // namespace x3d::nodes

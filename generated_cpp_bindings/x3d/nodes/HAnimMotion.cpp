@@ -1,9 +1,181 @@
 #include "x3d/nodes/HAnimMotion.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+HAnimMotion::HAnimMotion() noexcept
+    : _channels{}, _channelsEnabled{}, _cycleTime{-1.0}, _description{},
+      _elapsedTime{-1.0}, _enabled{getDefaultEnabled()},
+      _endFrame{getDefaultEndFrame()}, _frameCount{},
+      _frameDuration{getDefaultFrameDuration()},
+      _frameIncrement{getDefaultFrameIncrement()},
+      _frameIndex{getDefaultFrameIndex()}, _joints{}, _loa{getDefaultLoa()},
+      _loop{getDefaultLoop()}, _name{}, _startFrame{getDefaultStartFrame()},
+      _values{} {}
+
+HAnimMotion::~HAnimMotion() = default;
+
+std::string HAnimMotion::getContainerFieldType() {
+  return "containerFieldChoicesHAnimMotion";
+}
+
+void HAnimMotion::setChannels(const SFString &value) { _channels = value; }
+
+void HAnimMotion::setChannels(SFString &&value) {
+  _channels = std::move(value);
+}
+
+void HAnimMotion::setChannelsEnabled(const MFBool &value) {
+  _channelsEnabled = value;
+}
+
+void HAnimMotion::setChannelsEnabled(MFBool &&value) {
+  _channelsEnabled = std::move(value);
+}
+
+void HAnimMotion::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void HAnimMotion::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFBool HAnimMotion::getDefaultEnabled() { return true; }
+
+SFInt32 HAnimMotion::getDefaultEndFrame() { return 0; }
+
+void HAnimMotion::validateEndFrame(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("endFrame below minimum of 0");
+}
+
+void HAnimMotion::setEndFrame(const SFInt32 &value) {
+  validateEndFrame(value);
+  setEndFrameUnchecked(value);
+}
+
+void HAnimMotion::setEndFrameUnchecked(const SFInt32 &value) {
+  _endFrame = value;
+  _hasExplicitEndFrame = true;
+}
+
+void HAnimMotion::emitFrameCount(const SFInt32 &value) {
+  _frameCount = value;
+  if (!_hasExplicitEndFrame)
+    _endFrame = value > 0 ? value - 1 : 0;
+}
+
+SFTime HAnimMotion::getDefaultFrameDuration() { return 0.1; }
+
+void HAnimMotion::validateFrameDuration(const SFTime &value) {
+  if (value <= 0)
+    throw std::out_of_range("frameDuration not above exclusive minimum of 0");
+}
+
+void HAnimMotion::setFrameDuration(const SFTime &value) {
+  validateFrameDuration(value);
+  setFrameDurationUnchecked(value);
+}
+
+void HAnimMotion::setFrameDurationUnchecked(const SFTime &value) {
+  _frameDuration = value;
+}
+
+void HAnimMotion::setFrameDuration(SFTime &&value) {
+  validateFrameDuration(value);
+  _frameDuration = std::move(value);
+}
+
+SFInt32 HAnimMotion::getDefaultFrameIncrement() { return 1; }
+
+SFInt32 HAnimMotion::getDefaultFrameIndex() { return 0; }
+
+void HAnimMotion::validateFrameIndex(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("frameIndex below minimum of 0");
+}
+
+void HAnimMotion::setFrameIndex(const SFInt32 &value) {
+  validateFrameIndex(value);
+  setFrameIndexUnchecked(value);
+}
+
+void HAnimMotion::setFrameIndexUnchecked(const SFInt32 &value) {
+  _frameIndex = value;
+  _hasExplicitFrameIndex = true;
+}
+
+void HAnimMotion::setJoints(const SFString &value) { _joints = value; }
+
+void HAnimMotion::setJoints(SFString &&value) { _joints = std::move(value); }
+
+SFInt32 HAnimMotion::getDefaultLoa() { return -1; }
+
+void HAnimMotion::validateLoa(const SFInt32 &value) {
+  if (value < -1)
+    throw std::out_of_range("loa below minimum of -1");
+  if (value > 5)
+    throw std::out_of_range("loa above maximum of 5");
+}
+
+void HAnimMotion::setLoa(const SFInt32 &value) {
+  validateLoa(value);
+  setLoaUnchecked(value);
+}
+
+void HAnimMotion::setLoaUnchecked(const SFInt32 &value) { _loa = value; }
+
+SFBool HAnimMotion::getDefaultLoop() { return false; }
+
+void HAnimMotion::setName(const SFString &value) { _name = value; }
+
+void HAnimMotion::setName(SFString &&value) { _name = std::move(value); }
+
+void HAnimMotion::onNext(const SFBool &value) {
+  if (_onNextHandler)
+    _onNextHandler(value);
+}
+
+void HAnimMotion::setOnNextHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onNextHandler = std::move(handler);
+}
+
+void HAnimMotion::onPrevious(const SFBool &value) {
+  if (_onPreviousHandler)
+    _onPreviousHandler(value);
+}
+
+void HAnimMotion::setOnPreviousHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onPreviousHandler = std::move(handler);
+}
+
+SFInt32 HAnimMotion::getDefaultStartFrame() { return 0; }
+
+void HAnimMotion::validateStartFrame(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("startFrame below minimum of 0");
+}
+
+void HAnimMotion::setStartFrame(const SFInt32 &value) {
+  validateStartFrame(value);
+  setStartFrameUnchecked(value);
+}
+
+void HAnimMotion::setStartFrameUnchecked(const SFInt32 &value) {
+  _startFrame = value;
+}
+
+void HAnimMotion::setValues(const MFFloat &value) { _values = value; }
+
+void HAnimMotion::setValues(MFFloat &&value) { _values = std::move(value); }
 
 std::string HAnimMotion::nodeTypeName() const { return "HAnimMotion"; }
 

@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,23 +24,21 @@ using x3d::core::X3DVersion;
  */
 class DynamicsCompressor : public virtual X3DSoundProcessingNode {
 public:
-  DynamicsCompressor() = default;
+  DynamicsCompressor() noexcept;
 
   ~DynamicsCompressor();
 
-  static SFTime getDefaultAttack() { return 0.003; }
+  static SFTime getDefaultAttack();
 
-  static SFFloat getDefaultKnee() { return 30; }
+  static SFFloat getDefaultKnee();
 
-  static SFFloat getDefaultRatio() { return 12; }
+  static SFFloat getDefaultRatio();
 
-  static SFTime getDefaultRelease() { return 0.25; }
+  static SFTime getDefaultRelease();
 
-  static SFFloat getDefaultThreshold() { return -24; }
+  static SFFloat getDefaultThreshold();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -73,25 +58,16 @@ public:
    * @details The attack field is the duration of time (in seconds) to reduce
    * the gain by 10dB.
    */
-  void setAttack(const SFTime &value) {
+  void setAttack(const SFTime &value);
 
-    validateAttack(value);
-
-    _attack = value;
-  }
-
-  void setAttack(SFTime &&value) {
-
-    validateAttack(value);
-
-    _attack = std::move(value);
-  }
+  void setAttack(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAttack() for range validation.
    */
-  void setAttackUnchecked(const SFTime &value) { _attack = value; }
+
+  void setAttackUnchecked(const SFTime &value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -101,45 +77,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -153,18 +107,14 @@ public:
    * @details knee field contains a decibel value representing range above
    * threshold where the curve smoothly transitions to compressed portion.
    */
-  void setKnee(const SFFloat &value) {
-
-    validateKnee(value);
-
-    _knee = value;
-  }
+  void setKnee(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setKnee() for range validation.
    */
-  void setKneeUnchecked(const SFFloat &value) { _knee = value; }
+
+  void setKneeUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -178,18 +128,14 @@ public:
    * @details ratio field represents amount of input change, in dB, needed for 1
    * dB change in output.
    */
-  void setRatio(const SFFloat &value) {
-
-    validateRatio(value);
-
-    _ratio = value;
-  }
+  void setRatio(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRatio() for range validation.
    */
-  void setRatioUnchecked(const SFFloat &value) { _ratio = value; }
+
+  void setRatioUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -217,25 +163,16 @@ public:
    * @details release field represents amount of time (in seconds) to increase
    * gain by 10dB.
    */
-  void setRelease(const SFTime &value) {
+  void setRelease(const SFTime &value);
 
-    validateRelease(value);
-
-    _release = value;
-  }
-
-  void setRelease(SFTime &&value) {
-
-    validateRelease(value);
-
-    _release = std::move(value);
-  }
+  void setRelease(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRelease() for range validation.
    */
-  void setReleaseUnchecked(const SFTime &value) { _release = value; }
+
+  void setReleaseUnchecked(const SFTime &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -249,18 +186,14 @@ public:
    * @details threshold field represents decibel value above which compression
    * starts taking effect.
    */
-  void setThreshold(const SFFloat &value) {
-
-    validateThreshold(value);
-
-    _threshold = value;
-  }
+  void setThreshold(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setThreshold() for range validation.
    */
-  void setThresholdUnchecked(const SFFloat &value) { _threshold = value; }
+
+  void setThresholdUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -329,53 +262,29 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAttack(const SFTime &value) {
+  static void validateAttack(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("attack below minimum of 0");
-  }
+  static void validateKnee(const SFFloat &value);
 
-  static void validateKnee(const SFFloat &value) {
+  static void validateRatio(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("knee below minimum of 0");
-  }
+  static void validateRelease(const SFTime &value);
 
-  static void validateRatio(const SFFloat &value) {
+  static void validateThreshold(const SFFloat &value);
 
-    if (value < 1.0f)
-      throw std::out_of_range("ratio below minimum of 1");
-    if (value > 20.0f)
-      throw std::out_of_range("ratio above maximum of 20");
-  }
+  SFTime _attack;
 
-  static void validateRelease(const SFTime &value) {
+  MFNode _children;
 
-    if (value < 0)
-      throw std::out_of_range("release below minimum of 0");
-  }
+  SFFloat _knee;
 
-  static void validateThreshold(const SFFloat &value) {
+  SFFloat _ratio;
 
-    if (value < -100.0f)
-      throw std::out_of_range("threshold below minimum of -100");
-    if (value > 0.0f)
-      throw std::out_of_range("threshold above maximum of 0");
-  }
+  SFFloat _reduction;
 
-  SFTime _attack{0.003};
+  SFTime _release;
 
-  MFNode _children{};
-
-  SFFloat _knee{30};
-
-  SFFloat _ratio{12};
-
-  SFFloat _reduction{};
-
-  SFTime _release{0.25};
-
-  SFFloat _threshold{-24};
+  SFFloat _threshold;
 };
 
 } // namespace x3d::nodes

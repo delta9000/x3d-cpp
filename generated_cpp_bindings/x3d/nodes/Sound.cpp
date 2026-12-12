@@ -1,14 +1,142 @@
 #include "x3d/nodes/Sound.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Sound::Sound() noexcept
+    : _children{}, _direction{getDefaultDirection()},
+      _intensity{getDefaultIntensity()}, _location{getDefaultLocation()},
+      _maxBack{getDefaultMaxBack()}, _maxFront{getDefaultMaxFront()},
+      _minBack{getDefaultMinBack()}, _minFront{getDefaultMinFront()},
+      _priority{getDefaultPriority()}, _source{getDefaultSource()},
+      _spatialize{getDefaultSpatialize()} {}
 
 Sound::~Sound() {
   releaseNodeRefs(_children);
   releaseNodeRefs(_source);
 }
+
+std::string Sound::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &Sound::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSoundChannelNode", "X3DSoundProcessingNode", "X3DSoundSourceNode"};
+  return types;
+}
+
+void Sound::setChildren(const MFNode &value) { _children = value; }
+
+void Sound::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFVec3f Sound::getDefaultDirection() { return SFVec3f{0, 0, 1}; }
+
+SFFloat Sound::getDefaultIntensity() { return 1; }
+
+void Sound::validateIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("intensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("intensity above maximum of 1");
+}
+
+void Sound::setIntensity(const SFFloat &value) {
+  validateIntensity(value);
+  setIntensityUnchecked(value);
+}
+
+void Sound::setIntensityUnchecked(const SFFloat &value) { _intensity = value; }
+
+SFVec3f Sound::getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+
+SFFloat Sound::getDefaultMaxBack() { return 10; }
+
+void Sound::validateMaxBack(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("maxBack below minimum of 0");
+}
+
+void Sound::setMaxBack(const SFFloat &value) {
+  validateMaxBack(value);
+  setMaxBackUnchecked(value);
+}
+
+void Sound::setMaxBackUnchecked(const SFFloat &value) { _maxBack = value; }
+
+SFFloat Sound::getDefaultMaxFront() { return 10; }
+
+void Sound::validateMaxFront(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("maxFront below minimum of 0");
+}
+
+void Sound::setMaxFront(const SFFloat &value) {
+  validateMaxFront(value);
+  setMaxFrontUnchecked(value);
+}
+
+void Sound::setMaxFrontUnchecked(const SFFloat &value) { _maxFront = value; }
+
+SFFloat Sound::getDefaultMinBack() { return 1; }
+
+void Sound::validateMinBack(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("minBack below minimum of 0");
+}
+
+void Sound::setMinBack(const SFFloat &value) {
+  validateMinBack(value);
+  setMinBackUnchecked(value);
+}
+
+void Sound::setMinBackUnchecked(const SFFloat &value) { _minBack = value; }
+
+SFFloat Sound::getDefaultMinFront() { return 1; }
+
+void Sound::validateMinFront(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("minFront below minimum of 0");
+}
+
+void Sound::setMinFront(const SFFloat &value) {
+  validateMinFront(value);
+  setMinFrontUnchecked(value);
+}
+
+void Sound::setMinFrontUnchecked(const SFFloat &value) { _minFront = value; }
+
+SFFloat Sound::getDefaultPriority() { return 0; }
+
+void Sound::validatePriority(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("priority below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("priority above maximum of 1");
+}
+
+void Sound::setPriority(const SFFloat &value) {
+  validatePriority(value);
+  setPriorityUnchecked(value);
+}
+
+void Sound::setPriorityUnchecked(const SFFloat &value) { _priority = value; }
+
+SFNode Sound::getDefaultSource() { return nullptr; }
+
+const std::vector<std::string> &Sound::acceptableSourceNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSoundSourceNode"};
+  return types;
+}
+
+void Sound::setSource(const SFNode &value) { _source = value; }
+
+void Sound::setSource(SFNode &&value) { _source = std::move(value); }
+
+SFBool Sound::getDefaultSpatialize() { return true; }
 
 std::string Sound::nodeTypeName() const { return "Sound"; }
 

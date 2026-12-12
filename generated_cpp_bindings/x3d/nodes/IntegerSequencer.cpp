@@ -1,9 +1,23 @@
 #include "x3d/nodes/IntegerSequencer.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IntegerSequencer::IntegerSequencer() noexcept : _keyValue{}, _value_changed{} {}
+
+IntegerSequencer::~IntegerSequencer() = default;
+
+std::string IntegerSequencer::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void IntegerSequencer::setKeyValue(const MFInt32 &value) { _keyValue = value; }
+
+void IntegerSequencer::setKeyValue(MFInt32 &&value) {
+  _keyValue = std::move(value);
+}
 
 std::string IntegerSequencer::nodeTypeName() const {
   return "IntegerSequencer";

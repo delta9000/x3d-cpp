@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundChannelNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,15 +22,13 @@ using x3d::core::X3DVersion;
  */
 class ChannelSelector : public virtual X3DSoundChannelNode {
 public:
-  ChannelSelector() = default;
+  ChannelSelector() noexcept;
 
   ~ChannelSelector();
 
-  static SFInt32 getDefaultChannelSelection() { return 0; }
+  static SFInt32 getDefaultChannelSelection();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesAudioGraph";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -61,20 +48,14 @@ public:
    * @details channelSelection is single channel of interest from those provided
    * by input nodes.
    */
-  void setChannelSelection(const SFInt32 &value) {
-
-    validateChannelSelection(value);
-
-    _channelSelection = value;
-  }
+  void setChannelSelection(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setChannelSelection() for range validation.
    */
-  void setChannelSelectionUnchecked(const SFInt32 &value) {
-    _channelSelection = value;
-  }
+
+  void setChannelSelectionUnchecked(const SFInt32 &value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -84,45 +65,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -156,15 +115,11 @@ protected:
                                           std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateChannelSelection(const SFInt32 &value) {
+  static void validateChannelSelection(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("channelSelection below minimum of 0");
-  }
+  SFInt32 _channelSelection;
 
-  SFInt32 _channelSelection{0};
-
-  MFNode _children{};
+  MFNode _children;
 };
 
 } // namespace x3d::nodes
