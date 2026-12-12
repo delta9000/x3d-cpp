@@ -9,7 +9,10 @@
 #include "TextSystem.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace x3d::runtime {
 namespace {
@@ -154,6 +157,129 @@ extract::RenderDelta RuntimeSession::delta() {
   auto out = extractor_.delta();
   reportTextureLoads();
   return out;
+}
+
+namespace {
+
+// Recover positions from the actual picked edges, never from the first
+// occurrence of the leaf. Index each parent once even for a wide set of hits.
+using ChildSlots = std::unordered_map<const X3DNode *, PickPathStep>;
+
+void indexPickSlots(ChildSlots &slots, const Scene &scene, const X3DNode *parent) {
+  auto remaining = slots.size();
+  const auto record = [&](const X3DNode *node, std::string_view field, std::size_t index) {
+    auto it = slots.find(node);
+    if (it == slots.end() || it->second.node) return;
+    it->second = {node, field, index};
+    --remaining;
+  };
+  const auto indexList = [&](std::string_view field, const MFNode &nodes) {
+    for (std::size_t i = 0; remaining && i < nodes.size(); ++i)
+      record(nodes[i].get(), field, i);
+  };
+  if (!parent) return indexList({}, scene.rootNodes);
+  if (const auto *roots = inlineRoots(scene.expandedInlineScenes, *parent))
+    indexList({}, *roots);
+  for (const auto &field : parent->fields()) {
+    if (!remaining) break;
+    if (field.access == core::AccessType::OutputOnly) continue;
+    if (field.type == X3DFieldType::SFNode) {
+      const FieldRef<SFNode> child(*parent, field);
+      if (child) record(child->get(), field.x3dName, 0);
+    } else if (field.type == X3DFieldType::MFNode) {
+      const FieldRef<MFNode> children(*parent, field);
+      if (children) indexList(field.x3dName, *children);
+    }
+  }
+}
+
+} // namespace
+
+PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity) const {
+  PickHits result;
+  const auto &pointer = ctx_.pointerState();
+  if (!ray && !pointer.present) return result;
+
+  // Keep a bounded heap of borrowed placements. Even a sizing call tests
+  // every candidate, but only returned hits need paths and feed lookups.
+  struct Match {
+    PickResult hit;
+    const extract::PathKey *path;
+    std::size_t order;
+  };
+  const auto nearer = [](const Match &a, const Match &b) {
+    return a.hit.distance != b.hit.distance ? a.hit.distance < b.hit.distance : a.order < b.order;
+  };
+  std::vector<Match> matches;
+  const auto frames = ctx_.frameSource();
+  const auto collect = [&](const Ray &bearing, PickLayer layer, float limit) {
+    if (!(limit > 0)) return;
+    const auto eye = layer.restrict ? ctx_.cameraWorldPosition(layer.layer) : ctx_.cameraWorldPosition();
+    const auto up = layer.restrict ? ctx_.cameraWorldUp(layer.layer) : ctx_.cameraWorldUp();
+    result.budgetExceeded |= ctx_.pick_.visitHits(bearing, ctx_.bounds_, eye, up,
+        kMaxGraphWalkVisits, &ctx_.transforms_, layer, &frames,
+        [&](PickResult hit, const extract::PathKey &path, std::size_t order) {
+          if (!std::isfinite(hit.distance) || hit.distance > limit) return limit;
+          ++result.total;
+          if (!capacity) return limit;
+          Match match{std::move(hit), &path, order};
+          if (matches.size() == capacity) {
+            if (!nearer(match, matches.front())) return limit;
+            std::pop_heap(matches.begin(), matches.end(), nearer);
+            matches.pop_back();
+          }
+          matches.push_back(std::move(match));
+          std::push_heap(matches.begin(), matches.end(), nearer);
+          return limit;
+        });
+  };
+  if (ray || pointer.layerRays.empty()) {
+    collect(ray ? *ray : pointer.ray, {}, std::numeric_limits<float>::infinity());
+  } else {
+    for (auto it = pointer.layerRays.rbegin(); it != pointer.layerRays.rend(); ++it) {
+      collect(it->ray, {true, it->layer}, it->pickDistance);
+      if (result.total) break;
+    }
+  }
+
+  std::sort_heap(matches.begin(), matches.end(), nearer);
+  // Only retain slots for returned paths, even with millions of siblings.
+  std::unordered_map<const X3DNode *, ChildSlots> slots;
+  for (const auto &match : matches) {
+    const X3DNode *parent = nullptr;
+    for (const auto *node : *match.path) {
+      slots[parent].try_emplace(node);
+      parent = node;
+    }
+  }
+  for (auto &[parent, children] : slots) indexPickSlots(children, scene(), parent);
+
+  result.hits.reserve(matches.size());
+  for (auto &match : matches) {
+    auto &hit = result.hits.emplace_back();
+    static_cast<PickResult &>(hit) = std::move(match.hit);
+    hit.path = *match.path;
+    hit.budgetExceeded = result.budgetExceeded;
+    const auto item = extractor_.findPath(hit.path, extract::PathKeyHash{}(hit.path));
+    if (item != extractor_.index_.end() && extractor_.liveIds_.contains(item->second))
+      hit.itemId = item->second;
+
+    const Scene *scope = &scene();
+    const X3DNode *parent = nullptr;
+    hit.steps.reserve(hit.path.size());
+    for (const auto *node : hit.path) {
+      auto &step = hit.steps.emplace_back(slots.at(parent).at(node));
+      const auto proto = scope->expandedSources.find(const_cast<X3DNode *>(node));
+      if (proto != scope->expandedSources.end()) step.protoInstance = &proto->second;
+      if (const auto mount = scene().expandedInlineScenes.find(node);
+          mount != scene().expandedInlineScenes.end() && mount->second) {
+        step.inlineScene = mount->second.get();
+        scope = step.inlineScene;
+      }
+      parent = node;
+    }
+  }
+  return result;
 }
 
 std::span<const InlineWarning> RuntimeSession::newInlineWarnings(std::size_t &cursor) const {
