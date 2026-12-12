@@ -30,7 +30,11 @@ The implementation is split at the engine boundary.
 | `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
-| `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
+| `runtime/physics/jolt/JoltBackendDetail.hpp` | Private backend and per-world state |
+| `runtime/physics/jolt/JoltWorld.cpp` | Jolt lifetime, collision layers, solver settings and stepping |
+| `runtime/physics/jolt/JoltBodies.cpp` | Bodies, shapes, mass properties and motion |
+| `runtime/physics/jolt/JoltJoints.cpp` | Joint constraints, motors, springs and stops |
+| `runtime/physics/jolt/JoltContacts.cpp` | Contact response, collection and reporting |
 | `runtime/physics/jolt/HookeConstraint.cpp` | Universal and DoubleAxisHinge axis row and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |

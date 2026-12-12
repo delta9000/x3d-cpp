@@ -194,7 +194,7 @@ The result `ShaderBindingPlan::entries` is a classified, ordered list parallel t
 
 ## PoC consumer dispatch (Phase 5)
 
-The PoC consumer in `examples/poc_renderer/frame_loop.cpp` demonstrates the four-program dispatch. Its `makeGlShaderValidator` in `examples/poc_renderer/shaders.cpp` compiles and links each candidate in the GL context, so a program that fails to compile is skipped for the next shader or the material (`examples/poc_renderer/tests/author_shader_gl_test.py`):
+The PoC consumer in `examples/poc_renderer/draw_items.cpp` demonstrates the four-program dispatch. Its `makeGlShaderValidator` in `examples/poc_renderer/shaders.cpp` compiles and links each candidate in the GL context, so a program that fails to compile is skipped for the next shader or the material (`examples/poc_renderer/tests/author_shader_gl_test.py`):
 
 | Condition | Program | Shader files |
 |---|---|---|

@@ -280,7 +280,7 @@ class Prediction:
 class Send:
     """An input before a tick: an event posted to a field, or, with type ACT, a
     raw runner action such as "pointer 0 0 10 0 0 -1" or "key-char a down"
-    (tools/scene_run.cpp). An action's text may name the instance as {name}."""
+    (tools/scene_run_single.cpp). An action's text may name the instance as {name}."""
 
     tick: int
     field: str

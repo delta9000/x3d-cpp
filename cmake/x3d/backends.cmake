@@ -95,7 +95,10 @@ if(X3D_CPP_BUILD_PHYSICS)
     x3d_dependency_scope_end()
 
     add_library(x3d_physics_jolt STATIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltWorld.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBodies.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltJoints.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltContacts.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/HookeConstraint.cpp")
     # HookeConstraint derives from Jolt classes, and Jolt builds without RTTI:
     # with it, the derived class would need base typeinfo Jolt never emits.
@@ -112,7 +115,7 @@ if(X3D_CPP_BUILD_PHYSICS)
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/physics/jolt>")
     target_compile_definitions(x3d_physics_jolt PUBLIC X3D_HAVE_PHYSICS=1)
     # x3d_cpp::physics_jolt installs with the static Jolt archive it links
-    # (Jolt's own headers stay private to JoltBackend.cpp), JoltBackend.hpp
+    # (Jolt's own headers stay private to the backend), JoltBackend.hpp
     # and the x3d/physics.hpp facade. install.cmake keeps physics/jolt out of
     # the generic runtime install.
     install(TARGETS x3d_physics_jolt Jolt
@@ -124,7 +127,7 @@ if(X3D_CPP_BUILD_PHYSICS)
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/physics/jolt")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/physics.hpp"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/x3d")
-    # Jolt headers are warning-noisy; silence them on this TU only.
+    # Jolt headers are warning-noisy; silence them on this target only.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_physics_jolt PRIVATE -w)
     endif()

@@ -8,7 +8,7 @@
 //   camera-space light whenever headlight=TRUE (default), independent of the
 //   scene's lights.
 //
-// texture slots (units match the PoC bind order in frame_loop.cpp):
+// texture slots (units match the PoC bind order in draw_items.cpp):
 //   Unit 0 — diffuse / base-color (uTexture / uHasTexture)
 //   Unit 1 — normal map (uNormalTex / uHasNormalTex)      — tangent-space RGB
 //   Unit 2 — emissive texture (uEmissiveTex / uHasEmissiveTex)
