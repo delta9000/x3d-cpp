@@ -1,0 +1,456 @@
+#include "detail/MeshBuilderDetail.hpp"
+#include "GeometryBounds.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <numeric>
+#include <span>
+#include <unordered_map>
+
+namespace x3d::runtime::extract::mesh_detail {
+
+SFColorRGBA promote(const SFColor &c) {
+  return SFColorRGBA{c.r, c.g, c.b, 1.0f};
+}
+
+SFVec3d triangleAreaVector(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
+  const SFVec3d u{double(b.x) - a.x, double(b.y) - a.y, double(b.z) - a.z};
+  const SFVec3d v{double(c.x) - a.x, double(c.y) - a.y, double(c.z) - a.z};
+  return {u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+}
+
+SFVec3f unitNormal(const SFVec3d &n) {
+  // Axis-aligned faces have just one nonzero component. Keep the signs of
+  // the two zero components, as division by a positive length would.
+  const auto sign = [](double v) { return float(std::copysign(1.0, v)); };
+  if (n.x == 0 && n.y == 0 && std::isfinite(n.z)) {
+    if (n.z == 0) return {};
+    return {float(n.x), float(n.y), sign(n.z)};
+  }
+  if (n.x == 0 && n.z == 0 && std::isfinite(n.y))
+    return {float(n.x), sign(n.y), float(n.z)};
+  if (n.y == 0 && n.z == 0 && std::isfinite(n.x))
+    return {sign(n.x), float(n.y), float(n.z)};
+  const double len = std::hypot(n.x, n.y, n.z);
+  if (len == 0)
+    return {};
+  return {float(n.x / len), float(n.y / len), float(n.z / len)};
+}
+
+SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
+  return unitNormal(triangleAreaVector(a, b, c));
+}
+
+// All corners at one coordinate use the same ordered list of incident
+// triangles. Keep small lists together so the sums can advance independently
+// without reassociating any one corner's additions.
+static void smoothCorners(std::vector<SFVec3f> &normals, std::span<const SFVec3f> flat,
+                          std::span<const std::uint32_t> corners, float threshold) {
+  const auto store = [&](std::uint32_t c, SFVec3f sum) {
+    const float len = vec3::length(sum);
+    normals[c] = len > 1e-12f ? SFVec3f{sum.x / len, sum.y / len, sum.z / len} : flat[c / 3];
+  };
+  constexpr std::size_t width = 8;
+  // Nonfinite inputs need the literal test: zero times NaN is still NaN.
+  const auto finite = [&](std::uint32_t c) {
+    const auto &normal = flat[c / 3];
+    return std::isfinite(normal.x) && std::isfinite(normal.y) && std::isfinite(normal.z);
+  };
+  if (corners.size() > width || !std::all_of(corners.begin(), corners.end(), finite)) {
+    for (auto c : corners) {
+      SFVec3f sum{};
+      for (auto other : corners)
+        if (vec3::dot(flat[c / 3], flat[other / 3]) >= threshold)
+          sum = vec3::add(sum, flat[other / 3]);
+      store(c, sum);
+    }
+    return;
+  }
+  std::array<float, width> x{}, y{}, z{}, sx{}, sy{}, sz{};
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    const auto &normal = flat[corners[i] / 3];
+    x[i] = normal.x;
+    y[i] = normal.y;
+    z[i] = normal.z;
+  }
+  for (std::size_t j = 0; j < corners.size(); ++j) {
+    for (std::size_t i = 0; i < width; ++i) {
+      const int include = x[i] * x[j] + y[i] * y[j] + z[i] * z[j] >= threshold;
+      sx[i] += include * x[j];
+      sy[i] += include * y[j];
+      sz[i] += include * z[j];
+    }
+  }
+  for (std::size_t i = 0; i < corners.size(); ++i)
+    store(corners[i], {sx[i], sy[i], sz[i]});
+}
+
+void creaseSmoothNormals(MeshData &m,
+                         const std::vector<std::uint32_t> &sourceId,
+                         float creaseAngle,
+                         const std::vector<std::uint32_t> *triangleFace) {
+  const std::size_t n = m.normals.size();
+  if (n == 0 || sourceId.size() != n || n % 3 != 0)
+    return;
+  const std::size_t triCount = n / 3;
+  if (triangleFace && triangleFace->size() != triCount)
+    triangleFace = nullptr;
+
+  // Per-triangle flat face normal == the (shared) normal of its first corner.
+  // Capture before we mutate, so accumulation reads the pristine flat normals.
+  std::vector<SFVec3f> faceN(triCount);
+  for (std::size_t t = 0; t < triCount; ++t)
+    faceN[t] = m.normals[t * 3];
+
+  const float threshold =
+      std::cos(std::clamp(creaseAngle, 0.0f, 3.14159265358979323846f)) - 1e-6f;
+
+  // A compact range of incidents per source vertex avoids a hash lookup
+  // and separate allocation per vertex.
+  // Keep the hash buckets for sparse indices, where a large unused coordinate
+  // prefix would otherwise dominate the allocation.
+  const auto maxId = *std::max_element(sourceId.begin(), sourceId.end());
+  std::vector<std::size_t> offsets;
+  std::vector<std::uint32_t> triangles;
+  std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> sparse;
+  if (maxId < n && maxId < std::numeric_limits<std::size_t>::max() - 1) {
+    offsets.resize(static_cast<std::size_t>(maxId) + 2);
+    for (auto id : sourceId)
+      ++offsets[id];
+    std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
+    triangles.resize(n);
+    // Filling backwards turns bucket ends into starts and preserves order.
+    if (!triangleFace && maxId < n / 2 && n <= UINT32_MAX) {
+      // With one triangle per face we need no polygon filter. Keep the
+      // corner ordinal so each vertex can write its own results in place.
+      for (std::size_t c = n; c-- > 0;)
+        triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c);
+      for (std::size_t id = 0; id + 1 < offsets.size(); ++id)
+        smoothCorners(m.normals, faceN,
+                      std::span(triangles).subspan(offsets[id], offsets[id + 1] - offsets[id]),
+                      threshold);
+      return;
+    }
+    for (std::size_t c = n; c-- > 0;)
+      triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c / 3);
+  } else {
+    sparse.reserve(triCount * 2);
+    for (std::size_t c = 0; c < n; ++c)
+      sparse[sourceId[c]].push_back(static_cast<std::uint32_t>(c / 3));
+  }
+  if (triangleFace) {
+    std::vector<std::uint32_t> counted;
+    // Select the first nonzero triangle normal per polygon at this vertex.
+    // Selection is independent of which corner's crease test uses the list.
+    const auto keepFaces = [&](std::span<const std::uint32_t> incident,
+                               std::uint32_t *dest) {
+      counted.clear();
+      for (auto tri : incident) {
+        const auto &normal = faceN[tri];
+        if (normal.x == 0.0f && normal.y == 0.0f && normal.z == 0.0f)
+          continue;
+        const auto face = (*triangleFace)[tri];
+        if (std::find(counted.begin(), counted.end(), face) != counted.end())
+          continue;
+        counted.push_back(face);
+        *dest++ = tri;
+      }
+      return counted.size();
+    };
+    if (!offsets.empty()) {
+      std::size_t write = 0;
+      for (std::size_t id = 0; id + 1 < offsets.size(); ++id) {
+        const std::size_t start = offsets[id];
+        offsets[id] = write;
+        write += keepFaces(std::span(triangles).subspan(start, offsets[id + 1] - start),
+                           triangles.data() + write);
+      }
+      offsets.back() = write;
+    } else {
+      for (auto &[id, incident] : sparse)
+        incident.resize(keepFaces(incident, incident.data()));
+    }
+  }
+
+  std::vector<SFVec3f> out(n);
+  for (std::size_t c = 0; c < n; ++c) {
+    const std::size_t tri = c / 3;
+    const SFVec3f &fn = faceN[tri];
+    SFVec3f acc{0.0f, 0.0f, 0.0f};
+    const std::size_t id = sourceId[c];
+    const auto tris = offsets.empty()
+                          ? std::span<const std::uint32_t>(sparse.at(sourceId[c]))
+                          : std::span<const std::uint32_t>(triangles.data() + offsets[id],
+                                                           offsets[id + 1] - offsets[id]);
+    for (std::uint32_t ot : tris) {
+      const SFVec3f &on = faceN[ot];
+      // Include incident normals within the corner's crease angle.
+      const float d = fn.x * on.x + fn.y * on.y + fn.z * on.z;
+      if (d >= threshold) {
+        acc.x += on.x;
+        acc.y += on.y;
+        acc.z += on.z;
+      }
+    }
+    const float len = std::sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+    out[c] = (len > 1e-12f)
+                 ? SFVec3f{acc.x / len, acc.y / len, acc.z / len}
+                 : fn; // keep the flat normal if nothing accumulated.
+  }
+  m.normals.swap(out);
+}
+
+void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> points) {
+  if (m.positions.empty())
+    return;
+
+  SFVec3f lo = m.positions[0], hi = m.positions[0];
+  const auto include = [&](const SFVec3f &p) {
+    lo.x = std::min(lo.x, p.x);
+    hi.x = std::max(hi.x, p.x);
+    lo.y = std::min(lo.y, p.y);
+    hi.y = std::max(hi.y, p.y);
+    lo.z = std::min(lo.z, p.z);
+    hi.z = std::max(hi.z, p.z);
+  };
+  if (!points.empty()) {
+    // Only emitted coordinates contribute. Keep first-use order for ties
+    // (including signed zeros), and stop once all points have been used.
+    std::vector<bool> seen(points.size());
+    std::size_t remaining = points.size();
+    for (auto index : m.sourceCoordIndex) {
+      if (seen[index]) continue;
+      seen[index] = true;
+      include(points[index]);
+      if (--remaining == 0) break;
+    }
+  } else {
+    for (const auto &p : m.positions) include(p);
+  }
+  const float size[3] = {hi.x - lo.x, hi.y - lo.y, hi.z - lo.z};
+  const float mn[3] = {lo.x, lo.y, lo.z};
+
+  // Sdim = largest dimension, Tdim = second-largest. Tie-break preferring
+  // X(0) then Y(1) then Z(2): a strict '>' comparison walking 0,1,2 keeps the
+  // earlier axis on a tie.
+  int sDim = 0;
+  for (int a = 1; a < 3; ++a)
+    if (size[a] > size[sDim])
+      sDim = a;
+  int tDim = -1;
+  for (int a = 0; a < 3; ++a) {
+    if (a == sDim)
+      continue;
+    if (tDim < 0 || size[a] > size[tDim])
+      tDim = a;
+  }
+
+  const float sSize = size[sDim];
+  const float invS = (sSize > 0.0f) ? 1.0f / sSize : 0.0f;
+
+  m.texcoords.clear();
+  m.texcoords.reserve(m.positions.size());
+  // The primary coordinates are also UV set zero. Write both streams
+  // while the projected value is in hand.
+  auto &first = m.texcoordSets.emplace_back();
+  first.reserve(m.positions.size());
+  // Select the two components once for the whole stream.
+  constexpr float SFVec3f::*axis[] = {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
+  const auto s = axis[sDim], t = axis[tDim];
+  const auto project = [&](const SFVec3f &p) {
+    return SFVec2f{(p.*s - mn[sDim]) * invS, (p.*t - mn[tDim]) * invS};
+  };
+  const auto append = [&](SFVec2f uv) {
+    m.texcoords.push_back(uv);
+    first.push_back(uv);
+  };
+  if (!points.empty()) {
+    std::vector<SFVec2f> projected;
+    projected.reserve(points.size());
+    for (const auto &p : points) projected.push_back(project(p));
+    for (auto index : m.sourceCoordIndex) append(projected[index]);
+  } else {
+    for (const auto &p : m.positions) append(project(p));
+  }
+}
+
+void generateDefaultTexCoords(MeshData &m) {
+  generateDefaultTexCoords(m, {});
+}
+
+// §18.4.4: MultiTextureCoordinate.texCoord holds single texture coordinate
+// nodes. A nested MultiTextureCoordinate (possibly a DEF/USE cycle) is not one,
+// so it is skipped rather than recursed into.
+static bool isMultiTexCoord(const X3DNode *n) {
+  return n && n->nodeTypeName() == "MultiTextureCoordinate";
+}
+
+std::vector<SFVec2f> texturePoints2D(const X3DNode &tc) {
+  using namespace ::x3d::runtime::geombounds;
+  const std::string type = tc.nodeTypeName();
+  if (type == "MultiTextureCoordinate") {
+    const auto children = getField<MFNode>(tc, "texCoord", {});
+    for (const auto &child : children) {
+      if (!child || isMultiTexCoord(child.get()))
+        continue;
+      auto points = texturePoints2D(*child);
+      if (!points.empty())
+        return points;
+    }
+    return {};
+  }
+  if (type == "TextureCoordinate3D") {
+    std::vector<SFVec2f> out;
+    auto points = getField<std::vector<SFVec3f>>(tc, "point", {});
+    out.reserve(points.size());
+    for (const auto &p : points)
+      out.push_back(SFVec2f{p.x, p.y});
+    return out;
+  }
+  if (type == "TextureCoordinate4D") {
+    std::vector<SFVec2f> out;
+    auto points = getField<std::vector<SFVec4f>>(tc, "point", {});
+    out.reserve(points.size());
+    for (const auto &p : points) {
+      const float invW = (p.w != 0.0f) ? (1.0f / p.w) : 1.0f;
+      out.push_back(SFVec2f{p.x * invW, p.y * invW});
+    }
+    return out;
+  }
+  return getField<std::vector<SFVec2f>>(tc, "point", {});
+}
+
+// The 3D points of a TextureCoordinate3D / TextureCoordinate4D (divided by w),
+// or of the MultiTextureCoordinate child texturePoints2D would pick; empty for
+// 2D texture coordinates.
+std::vector<SFVec3f> texturePoints3D(const X3DNode &tc) {
+  using namespace ::x3d::runtime::geombounds;
+  const std::string type = tc.nodeTypeName();
+  if (type == "MultiTextureCoordinate") {
+    for (const auto &child : getField<MFNode>(tc, "texCoord", {})) {
+      if (!child || isMultiTexCoord(child.get()) || texturePoints2D(*child).empty()) continue;
+      return texturePoints3D(*child);
+    }
+    return {};
+  }
+  if (type == "TextureCoordinate3D")
+    return getField<std::vector<SFVec3f>>(tc, "point", {});
+  if (type == "TextureCoordinate4D") {
+    std::vector<SFVec3f> out;
+    for (const auto &p : getField<std::vector<SFVec4f>>(tc, "point", {})) {
+      const float invW = (p.w != 0.0f) ? (1.0f / p.w) : 1.0f;
+      out.push_back(SFVec3f{p.x * invW, p.y * invW, p.z * invW});
+    }
+    return out;
+  }
+  return {};
+}
+
+std::vector<std::vector<SFVec2f>> texturePointSets2D(const X3DNode &tc) {
+  using namespace ::x3d::runtime::geombounds;
+  if (tc.nodeTypeName() != "MultiTextureCoordinate")
+    return {texturePoints2D(tc)};
+  std::vector<std::vector<SFVec2f>> out;
+  const auto children = getField<MFNode>(tc, "texCoord", {});
+  out.reserve(children.size());
+  for (const auto &child : children)
+    out.push_back(child && !isMultiTexCoord(child.get()) ? texturePoints2D(*child)
+                                                         : std::vector<SFVec2f>{});
+  return out;
+}
+
+AttrResolvers buildAttrs(const X3DNode &geom) {
+  using namespace ::x3d::runtime::geombounds;
+  AttrResolvers a;
+
+  if (auto nrm = getNode(geom, "normal")) {
+    a.normals = getField<std::vector<SFVec3f>>(*nrm, "vector", {});
+    a.hasNormal = !a.normals.empty();
+  }
+  if (auto tan = getNode(geom, "tangent")) {
+    a.tangents = getField<std::vector<SFVec4f>>(*tan, "vector", {});
+    a.hasTangent = !a.tangents.empty();
+  }
+
+  // Color OR ColorRGBA via the single "color" slot; ColorRGBA carried as-is,
+  // SFColor promoted to alpha=1.
+  if (auto col = getNode(geom, "color")) {
+    const std::string ct = col->nodeTypeName();
+    if (ct == "ColorRGBA") {
+      a.colors = getField<std::vector<SFColorRGBA>>(*col, "color", {});
+    } else { // "Color" (or any color-bearing node) -> promote MFColor.
+      auto rgb = getField<std::vector<SFColor>>(*col, "color", {});
+      a.colors.reserve(rgb.size());
+      for (const auto &c : rgb)
+        a.colors.push_back(promote(c));
+    }
+    a.hasColor = !a.colors.empty();
+  }
+
+  if (auto tc = getNode(geom, "texCoord")) {
+    a.texcoordSets = texturePointSets2D(*tc);
+    for (const auto &set : a.texcoordSets) {
+      if (!set.empty()) {
+        a.texcoords = set;
+        break;
+      }
+    }
+    a.hasTexCoord = !a.texcoords.empty();
+    a.texcoords3 = texturePoints3D(*tc);
+    if (a.texcoordSets.size() > 1) {
+      for (const auto &child : getField<MFNode>(*tc, "texCoord", {}))
+        a.texcoordSets3.push_back(
+            child && !isMultiTexCoord(child.get()) ? texturePoints3D(*child)
+                                                  : std::vector<SFVec3f>{});
+      if (std::all_of(a.texcoordSets3.begin(), a.texcoordSets3.end(),
+                      [](const auto &set) { return set.empty(); }))
+        a.texcoordSets3.clear();
+    }
+  }
+
+  // §31.4.2 attrib values are per coordinate vertex; coordIndex therefore
+  // selects the same source value for every expanded corner.
+  for (const auto &node : getField<MFNode>(geom, "attrib", {})) {
+    if (!node) continue;
+    const std::string type = node->nodeTypeName();
+    MeshData::VertexAttribute attr;
+    attr.name = getField<SFString>(*node, "name", {});
+    std::vector<float> values;
+    if (type == "FloatVertexAttribute") {
+      const int components = getField<SFInt32>(*node, "numComponents", 4);
+      if (components < 1 || components > 4) continue;
+      attr.components = static_cast<std::uint32_t>(components);
+      values = getField<std::vector<float>>(*node, "value", {});
+    } else if (type == "Matrix3VertexAttribute") {
+      attr.components = 9;
+      for (const auto &m : getField<MFMatrix3f>(*node, "value", {}))
+        for (const auto &row : m.matrix) values.insert(values.end(), row, row + 3);
+    } else if (type == "Matrix4VertexAttribute") {
+      attr.components = 16;
+      for (const auto &m : getField<MFMatrix4f>(*node, "value", {}))
+        for (const auto &row : m.matrix) values.insert(values.end(), row, row + 4);
+    } else continue;
+    a.vertexAttributes.push_back(std::move(attr));
+    a.vertexAttributeValues.push_back(std::move(values));
+  }
+
+  a.normalIndex = getField<std::vector<int>>(geom, "normalIndex", {});
+  a.colorIndex = getField<std::vector<int>>(geom, "colorIndex", {});
+  a.texCoordIndex = getField<std::vector<int>>(geom, "texCoordIndex", {});
+
+  a.normalPerVertex = getField<SFBool>(geom, "normalPerVertex", true);
+  a.colorPerVertex = getField<SFBool>(geom, "colorPerVertex", true);
+  return a;
+}
+
+// Both lattice emitters expand each triangle into three parallel corners.
+void reserveLatticeCorners(MeshData &m, std::size_t count) {
+  m.positions.reserve(m.positions.size() + count);
+  m.normals.reserve(m.normals.size() + count);
+  m.indices.reserve(m.indices.size() + count);
+  m.latticeIndex.reserve(m.latticeIndex.size() + count);
+}
+
+} // namespace x3d::runtime::extract::mesh_detail
