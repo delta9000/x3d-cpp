@@ -81,6 +81,14 @@ own node fields.
 - During a parse each Inline and InlineGeometry load attempt counts against
   `ParseLimits::maxInlineLoads`, and the default resolver reads each file
   once per top-level parse ([Parsing](parse-readers.md)).
+- Within one `expandInlines` pass (an eager load, or one tick's deferred
+  mounts) the default resolver parses each file once and returns an
+  independent clone for every further request (`InlineLoadBatch`,
+  `cloneInlineScene`). Every request still reaches the resolver, and each
+  clone charges the input bytes and nodes a fresh parse would. A document
+  with PROTOs, Inlines, Scripts, shaders, H-Anim nodes, author fields or
+  read-time events is parsed for every use. An XML recovery warning on
+  stderr appears once per pass.
 - Runtime asset-loader cycle rejection becomes an Inline `Cycle` warning
   containing the normalized rejected URL and Inline DEF.
 - Candidate fallback still applies.

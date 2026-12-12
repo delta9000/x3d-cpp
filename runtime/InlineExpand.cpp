@@ -2,11 +2,14 @@
 // Parse-time Inline expansion.
 
 #include "InlineExpand.hpp"
+#include "X3DProtoClone.hpp"
 #include "ResourceBudget.hpp"
 #include "SceneNames.hpp"
 #include "validate/ProfileFit.hpp"
 
+#include <algorithm>
 #include <optional>
+#include <typeinfo>
 #include <utility>
 
 namespace x3d::runtime::inline_detail {
@@ -237,6 +240,128 @@ void wireProtoImports(Scene &scene) {
 
 } // namespace x3d::runtime::inline_detail
 namespace x3d::runtime {
+
+namespace {
+
+thread_local InlineLoadBatch *activeBatch = nullptr;
+
+// Node types whose read result lives partly outside node fields, or whose
+// content depends on where the document is loaded.
+bool clonesFaithfully(const X3DNode &node) {
+  const std::string type = node.nodeTypeName();
+  return type != "Inline" && type != "InlineGeometry" && type != "Script" && type != "ShaderPart" && type != "ShaderProgram" &&
+         type != "GeoLOD" && !type.starts_with("HAnim") &&
+         typeid(node) != typeid(ProtoInstanceTemplate);
+}
+
+// Visit what deepClone visits; false when a node needs a fresh load.
+bool checkCloneable(const Scene &scene, const SFNode &node,
+                    std::unordered_set<const X3DNode *> &seen, std::size_t depth) {
+  if (!node || !seen.insert(node.get()).second) return true;
+  if (depth >= kMaxNestingDepth || !clonesFaithfully(*node)) return false;
+  if (typeid(*node) == typeid(UnknownNode)) {
+    for (const auto &child : static_cast<const UnknownNode &>(*node).children)
+      if (!checkCloneable(scene, child.node, seen, depth + 1)) return false;
+    return true;
+  }
+  for (const FieldInfo &f : node->fields()) {
+    // A reader that set an event field ran its handler; a copy cannot.
+    if (!f.get || !f.set) {
+      if (scene.authoredScalarFields.contains(node, f.x3dName)) return false;
+      continue;
+    }
+    if (f.type == X3DFieldType::SFNode) {
+      FieldRef<SFNode> child(*node, f);
+      if (child && !checkCloneable(scene, *child, seen, depth + 1)) return false;
+    } else if (f.type == X3DFieldType::MFNode) {
+      FieldRef<MFNode> kids(*node, f);
+      if (kids)
+        for (const auto &kid : *kids)
+          if (!checkCloneable(scene, kid, seen, depth + 1)) return false;
+    }
+  }
+  return true;
+}
+
+} // namespace
+
+InlineLoadBatch *InlineLoadBatch::active() { return activeBatch; }
+
+InlineLoadBatchScope::InlineLoadBatchScope() {
+  if (activeBatch) return;
+  owned_ = std::make_unique<InlineLoadBatch>();
+  activeBatch = owned_.get();
+}
+
+InlineLoadBatchScope::~InlineLoadBatchScope() {
+  if (owned_) activeBatch = nullptr;
+}
+
+bool canCloneInlineScene(const Scene &source) {
+  if (source.authorFields->entryCount() != 0 || !source.protoDeclarations.empty() ||
+      !source.externProtoDeclarations.empty() || !source.protoInstances.empty() ||
+      !source.resolvedProtoRoutes.empty() || !source.deferredProtoRoutes.empty() ||
+      !source.protoPeerNodes.empty() || !source.protoPeerPlacements.empty() ||
+      !source.expandedInlines.empty() || !source.pendingInlines.empty() ||
+      !source.pendingInlineFallbacks.empty() || !source.pendingExternProtos.empty() ||
+      !source.pendingExternInstances.empty() || source.pendingProtoResolver ||
+      !source.resolvedInlineRoutes.empty() || !source.expandedInlineScenes.empty() ||
+      !source.protoRedirects.empty() || !source.expandedSources.empty() ||
+      !source.opaqueChildren.empty() || !source.deferredInlineResolvers.empty() ||
+      !source.unitFieldSources.empty() || !source.protoInitialValueProfiles.empty() ||
+      *source.hasNormalizedUnitValues)
+    return false;
+  std::unordered_set<const X3DNode *> seen;
+  for (const auto &root : source.rootNodes)
+    if (!checkCloneable(source, root, seen, 0)) return false;
+  for (const auto &[name, node] : source.defs)
+    if (node && !seen.contains(node.get())) return false;
+  for (const auto &route : source.routes)
+    if (route.binding != Route::Binding::DefNames) return false;
+  for (const auto &[weak, url] : source.nodeBaseUrls) {
+    const auto node = weak.lock();
+    if (node && !seen.contains(node.get())) return false;
+  }
+  for (const auto &[node, fields] : source.childFieldOrder)
+    if (!seen.contains(node)) return false;
+  return true;
+}
+
+std::shared_ptr<Scene> cloneInlineScene(const Scene &source, std::size_t *nodes) {
+  auto copy = std::make_shared<Scene>();
+  std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> clones;
+  const auto cloneOf = [&](const X3DNode *node) -> std::shared_ptr<X3DNode> {
+    const auto it = clones.find(node);
+    return it == clones.end() ? nullptr : it->second;
+  };
+  copy->rootNodes.reserve(source.rootNodes.size());
+  for (const auto &root : source.rootNodes) copy->rootNodes.push_back(deepClone(root, clones));
+  for (const auto &[name, node] : source.defs) copy->defs.emplace(name, cloneOf(node.get()));
+  copy->routes = source.routes;
+  for (auto &route : copy->routes) {
+    if (const auto from = route.from.lock()) route.from = cloneOf(from.get());
+    if (const auto to = route.to.lock()) route.to = cloneOf(to.get());
+  }
+  copy->pendingInlineWarnings = source.pendingInlineWarnings;
+  copy->externalProtoDefinitionDepthIssues = source.externalProtoDefinitionDepthIssues;
+  for (const auto &[node, fields] : source.childFieldOrder)
+    copy->childFieldOrder.emplace(cloneOf(node).get(), fields);
+  copy->imports = source.imports;
+  copy->exports = source.exports;
+  copy->sourceProfile = source.sourceProfile;
+  copy->sourceVersion = source.sourceVersion;
+  copy->sourceComponents = source.sourceComponents;
+  copy->sourceUnits = source.sourceUnits;
+  source.authoredScalarFields.copyClonesTo(clones, copy->authoredScalarFields);
+  source.normalizedUnitFields.copyClonesTo(clones, copy->normalizedUnitFields);
+  for (const auto &[weak, url] : source.nodeBaseUrls)
+    if (const auto node = weak.lock()) copy->nodeBaseUrls.emplace(cloneOf(node.get()), url);
+  if (nodes) // deepClone charges every node except opaque unknown ones
+    *nodes = static_cast<std::size_t>(std::count_if(clones.begin(), clones.end(), [](const auto &entry) {
+      return typeid(*entry.first) != typeid(UnknownNode);
+    }));
+  return copy;
+}
 void expandInlines(Scene &scene, const InlineResolver &resolver,
                    const std::string &baseUrl,
                    std::vector<InlineWarning> &warnings,
@@ -245,6 +370,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
                    const std::function<bool(const X3DNode *)> &select,
                    const extract::ResourceDiagnostic *requestOrigin) {
   using namespace inline_detail;
+  // Inlines in this pass that name one document may share its parse.
+  InlineLoadBatchScope batch;
 
   struct InlineSite { SFNode node; std::vector<Scene *> scopes; };
   std::vector<InlineSite> inlines;
