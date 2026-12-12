@@ -2,7 +2,7 @@
 title: "ADR-0020: Sound via an Engine-Agnostic AudioBackend Seam with a Dependency-Free Default Backend"
 summary: "§16 audio is a core engine-agnostic AudioBackend seam + a dependency-free BuiltinDspBackend that ships in the default build — unlike physics, no flag-gate is needed. A later change added equal-power spatial DSP and SoundSystem SpatialSound/Listener wiring."
 tags: [adr, sound, seam, audio]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/sound.md
@@ -28,7 +28,7 @@ The full-featured production backend (LabSound — full C++ Web Audio: convolver
 
 ## Decision
 
-§16 audio is implemented as a **core engine-agnostic seam** (`runtime/sound/AudioBackend.hpp` — pure-virtual, opaque `NodeHandle`, only `SF*` scalars and bounded enums) plus a **core `SoundSystem`** that reads the §16 `children` graph and drives the seam, plus a **dependency-free default backend** (`runtime/sound/dsp/BuiltinDspBackend`) that lives in `CORE` with **no CMake flag** (unlike Jolt). The key distinction from ADR-0019: the built-in DSP always builds — it is pure math (`<cmath>` only) and requires no `FetchContent`, no external library, and no `-m`-flag arch constraints. LabSound (the production follow-on) will be flag-gated when added, exactly as Jolt is. The `BuiltinDspBackend` is pImpl so its DSP internals (phase accumulators, biquad state, RBJ coefficients) never leak into headers.
+§16 audio is implemented as a **core engine-agnostic seam** (`runtime/sound/AudioBackend.hpp` — pure-virtual, opaque `NodeHandle`, only `SF*` scalars and bounded enums) plus a **core `SoundSystem`** that reads the §16 `children` graph and drives the seam, plus a **dependency-free default backend** (`runtime/sound/dsp/BuiltinDspBackend*.cpp`) that lives in `CORE` with **no CMake flag** (unlike Jolt). The key distinction from ADR-0019: the built-in DSP always builds — it is pure math (`<cmath>` only) and requires no `FetchContent`, no external library, and no `-m`-flag arch constraints. LabSound (the production follow-on) will be flag-gated when added, exactly as Jolt is. The `BuiltinDspBackend` is pImpl so its DSP internals (phase accumulators, biquad state, RBJ coefficients) stay out of public headers.
 
 ## Consequences
 
@@ -38,12 +38,12 @@ The full-featured production backend (LabSound — full C++ Web Audio: convolver
 - The default build (`mise run build`, `ctest --preset dev`) is completely unaffected — no new dependency, no new flag, no fetch. The built-in DSP always tests.
 - Headless, deterministic, hardware-free audio testing: the `BuiltinDspBackend` renders byte-reproducible sample buffers, so the DSP tier asserts real correctness (440 Hz RMS ≈ 0.354; Goertzel@440 Hz >> @5 kHz; lowpass attenuation; param-animation monotonic RMS ramp) without any audio device.
 - Param animation is free: it rides the existing event cascade inbound (an author routes a `ScalarInterpolator` into `Gain.gain`; the cascade writes the field; `SoundSystem::update` reads it each tick via `setParam`) — no new mechanism.
-- The seam is purity-checked: `AudioBackend.hpp` and `SoundSystem.hpp` are grepped for DSP leakage (oscillator math / biquad / coefficients / phase / filter state) — there must be none; all DSP lives only in `BuiltinDspBackend.cpp`.
+- The seam is purity-checked: `AudioBackend.hpp` and `SoundSystem.hpp` are grepped for DSP leakage (oscillator math / biquad / coefficients / phase / filter state) and the built-in backend keeps its DSP in `runtime/sound/dsp/`.
 
 **Trade-offs / costs:**
 
 - The built-in DSP is band-unlimited (naive waveforms, no PolyBLEP anti-aliasing). It is adequate for the v1 validation asserts (tone presence, filtering, gain). Anti-aliasing is a clean later refinement that does not change the seam.
-- `Lowshelf`/`Highshelf`/`Peaking` filter types fall back to pass-through in v1 (they need a dB-gain param the current `NodeParams` does not carry). These are named extension points — adding the param and completing those formulas changes only `BuiltinDspBackend.cpp` and `NodeParams`.
+- `Lowshelf`/`Highshelf`/`Peaking` filter types fall back to pass-through in v1 (they need a dB-gain param the current `NodeParams` does not carry). The biquad formulas live in `BuiltinDspBackendProcessing.cpp`.
 - Spatialization (`SpatialSound`/`ListenerPointSource`) **shipped later**: `NodeKind::Panner`, positional `NodeParams` fields (source/listener positions + orientation vectors + distance model fields), `renderStereo`, and `DistanceModel` are part of the seam. `BuiltinDspBackend` implements equal-power pan (`gL=cos θ`, `gR=sin θ`) and three distance models (Linear/Inverse/Exponential) entirely backend-side from POSITIONS — no precomputed gain crosses the seam. `SoundSystem` resolves `SpatialSound`+`ListenerPointSource` pose into a `Panner` node (SDK-side plumbing: Rodrigues' rotation to derive `listenerForward`/`listenerUp`; no spatial computation). The miniaudio backend's `ma_spatializer` path shipped in ADR-0026 (Task 4); HRTF, Doppler, and the §16 Sound ellipsoid remain future work.
 - File/asset audio sources (`AudioClip`/`BufferAudioSource`/`StreamAudioSource`/`MicrophoneSource`) need an audio-decode asset seam (analogous to `AssetResolver`) — deferred. They are skipped by `SoundSystem::buildChild` today (the unknown-kind path).
 - v1 is mono. Channel mixing (`channelCount`/`channelCountMode`/`channelInterpretation`) is deferred.

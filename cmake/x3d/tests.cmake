@@ -587,21 +587,21 @@ if(X3D_CPP_BUILD_TESTS)
 
     # §16 sound graph wiring and DSP samples run without an external backend.
     add_executable(x3d_sound_system
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_system_test.cpp")
     target_link_libraries(x3d_sound_system PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_system COMMAND x3d_sound_system)
 
     # Delay (§16.4.6): the ring-buffer delay node on the built-in backend.
     add_executable(x3d_sound_delay
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_delay_test.cpp")
     target_link_libraries(x3d_sound_delay PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_delay COMMAND x3d_sound_delay)
 
     # WaveShaper (§16.4.21): the transfer-curve node on the built-in backend.
     add_executable(x3d_sound_waveshaper
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_waveshaper_test.cpp")
     target_link_libraries(x3d_sound_waveshaper PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_waveshaper COMMAND x3d_sound_waveshaper)
@@ -609,7 +609,7 @@ if(X3D_CPP_BUILD_TESTS)
     # Immersive Sound (ADR-0050): Sound ellipsoid + AudioClip Buffer on the
     # built-in backend, the WAV decoder, and a Sound{AudioClip} scene.
     add_executable(x3d_sound_immersive
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_immersive_test.cpp")
     target_link_libraries(x3d_sound_immersive PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     target_include_directories(x3d_sound_immersive PRIVATE
@@ -619,7 +619,7 @@ if(X3D_CPP_BUILD_TESTS)
     # §16.2.2 voice selection: priority, startTime and listener level rank
     # Sound and SpatialSound voices; setMaxVoices silences the rest.
     add_executable(x3d_sound_priority
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_priority_test.cpp")
     target_link_libraries(x3d_sound_priority PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_priority COMMAND x3d_sound_priority)
@@ -627,7 +627,7 @@ if(X3D_CPP_BUILD_TESTS)
     # §16.3 enabled on Sound, SpatialSound, channel nodes and PeriodicWave;
     # §18.4.2 MovieTexture gain and pitch on its sound track.
     add_executable(x3d_sound_enabled
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_enabled_test.cpp")
     target_link_libraries(x3d_sound_enabled PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_enabled COMMAND x3d_sound_enabled)
@@ -635,20 +635,20 @@ if(X3D_CPP_BUILD_TESTS)
     # §16.4.9 DynamicsCompressor: SoundSystem graph wiring (recording
     # tier) + feed-forward compressor DSP on the built-in backend (DSP tier).
     add_executable(x3d_sound_dynamics
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_dynamics_compressor_test.cpp")
     target_link_libraries(x3d_sound_dynamics PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_dynamics COMMAND x3d_sound_dynamics)
     # PeriodicWave custom oscillator waveform (§16.4.18) — backend
     # synthesis, SoundSystem registration, and the 4.0 parse-path evidence.
     add_executable(x3d_sound_periodicwave
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_periodicwave_test.cpp")
     target_link_libraries(x3d_sound_periodicwave PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_periodicwave COMMAND x3d_sound_periodicwave)
 
     add_executable(x3d_sound_breadth
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        ${_x3d_builtin_dsp_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_breadth_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_depth_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_streams_test.cpp")
