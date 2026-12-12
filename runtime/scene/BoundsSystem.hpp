@@ -226,7 +226,8 @@ private:
     auto before = std::move(local_);
     rebuild(ts);
     bool changed = before.size() != local_.size();
-    for (const auto &[n, entry] : local_) {
+    for (const auto *n : postorder_) {
+      const auto &entry = local_.at(n);
       auto it = before.find(n);
       if (it == before.end() || !equalish(it->second.box, entry.box)) {
         dirty.markDirty(n, DirtyBounds);

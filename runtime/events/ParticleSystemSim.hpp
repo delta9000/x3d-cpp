@@ -19,6 +19,7 @@
 #ifndef X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 #define X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "Aabb.hpp"
 #include "Interpolation.hpp"
 #include "MeshBuilder.hpp"
@@ -70,7 +71,7 @@ public:
     if (auto *ps = dynamic_cast<x3d::nodes::ParticleSystem *>(node); ps && !states_.contains(ps)) {
       State state;
       state.rng.seed(seed_ + order_++);
-      states_.emplace(ps, std::move(state));
+      states_.try_emplace(ps, std::move(state));
       if (!meshListener_) {
         meshListener_ = ctx.addFieldWriteListener(
             [invalidate = ctx.guardCallback(*this, [this] { invalidateMeshes(); })](
@@ -698,7 +699,7 @@ private:
   std::uint32_t seed_;
   std::uint32_t order_ = 0;
   const geo::GeoProjection *projection_ = nullptr;
-  std::unordered_map<x3d::nodes::ParticleSystem *, State> states_;
+  OrderedNodeMap<x3d::nodes::ParticleSystem, State> states_;
   X3DExecutionContext::ListenerId meshListener_ = 0;
   struct CachedMesh {
     std::weak_ptr<const X3DNode> owner;

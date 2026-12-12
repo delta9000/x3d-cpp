@@ -26,12 +26,12 @@
 #ifndef X3D_RUNTIME_URL_REFRESH_SYSTEM_HPP
 #define X3D_RUNTIME_URL_REFRESH_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "CoreTypes.hpp"
 #include "X3DSystem.hpp"
 
 #include <cstdint>
 #include <string>
-#include <unordered_map>
 
 namespace x3d::runtime {
 
@@ -120,7 +120,7 @@ private:
     bool texturePending = false;
     std::uint64_t generation = 0;
   };
-  std::unordered_map<const X3DNode *, Entry> nodes_;
+  OrderedNodeMap<const X3DNode, Entry> nodes_;
   std::uint64_t revision_ = 0;
   bool textureDecodeFeedback_ = false;
 };

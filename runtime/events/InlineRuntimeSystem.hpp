@@ -1,6 +1,7 @@
 #ifndef X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 #define X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 
+#include "OrderedNodeMap.hpp"
 #include "InlineExpand.hpp"
 #include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
@@ -27,6 +28,18 @@
 
 namespace x3d::runtime {
 
+namespace detail {
+// Substitution leaves the original InlineGeometry outside the live graph.
+// Visit each original at the position of its mounted geometry.
+inline void forEachInlineGeometry(const Scene &scene, const auto &visit) {
+  if (scene.expandedInlines.empty()) return;
+  forEachNode(scene, [&](X3DNode *geometry) {
+    if (auto it = scene.expandedInlines.find(geometry); it != scene.expandedInlines.end())
+      visit(geometry, it->second);
+  });
+}
+} // namespace detail
+
 // §9.4.2: load=`FALSE` removes the content; a changed URL replaces it. The
 // same holds for an X3D 4.1 InlineGeometry, whose loaded geometry node stands
 // in its Shape's geometry slot while loaded. A §9.3.2 autoRefresh
@@ -35,15 +48,18 @@ class InlineRuntimeSystem : public System {
 public:
   InlineRuntimeSystem(Scene &scene, InlineResolver resolver, std::string baseUrl)
       : scene_(scene), resolver_(std::move(resolver)), baseUrl_(std::move(baseUrl)) {
-    for (const auto &[node, child] : scene_.expandedInlineScenes)
-      if (!inline_detail::isInlineGeometry(node.get()))
-        loaded_[node.get()] = {node, {}, {}, inline_detail::readUrl(*node), 0, true, 0};
-    for (const auto &[geometry, original] : scene_.expandedInlines) {
+    if (!scene_.expandedInlineScenes.empty())
+      detail::forEachNode(scene_, [&](X3DNode *node) {
+        auto it = scene_.expandedInlineScenes.find(node);
+        if (it != scene_.expandedInlineScenes.end() && !inline_detail::isInlineGeometry(node))
+          loaded_[node] = {it->first, {}, {}, inline_detail::readUrl(*node), 0, true, 0};
+      });
+    detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
       auto [node, parents] = geometryPlacement(geometry);
       if (node && original)
         loaded_[original.get()] = {original, node, std::move(parents),
                                    inline_detail::readUrl(*original), 0, smoothOf(*original), 0};
-    }
+    });
   }
 
   ~InlineRuntimeSystem() override { retireCallbacksBeforeDestruction(); }
@@ -128,7 +144,7 @@ public:
     lastPoll_ = ctx.tickGeneration();
     std::unordered_set<const X3DNode *> due;
     for (X3DNode *n : inlines_) {
-      if (loaded_.count(n)) continue;
+      if (loaded_.contains(n)) continue;
       if (!inline_detail::readLoad(*n)) {
         attempted_.erase(n);
         scene_.pendingInlines.erase(n);
@@ -182,8 +198,8 @@ public:
       }
       entry.parents.push_back(geometryParent);
     }
-    for (const auto &[geometry, original] : scene_.expandedInlines) {
-      if (!original || seen_.count(original.get())) continue;
+    detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
+      if (!original || seen_.count(original.get())) return;
       auto [node, parents] = geometryPlacement(geometry);
       if (node) {
         loaded_[original.get()] = {original, node, std::move(parents),
@@ -191,7 +207,7 @@ public:
                                    smoothOf(*original), urlWrites(original.get())};
         attach(original.get(), ctx);
       }
-    }
+    });
     for (std::size_t i = oldPeers; i < scene_.protoPeerNodes.size(); ++i)
       ctx.attachNewSubtree(scene_.protoPeerNodes[i].get());
     for (std::size_t i = oldRoutes; i < scene_.resolvedInlineRoutes.size(); ++i) {
@@ -553,7 +569,7 @@ private:
         for (auto &root : *roots)
           if (root.get() == old.geometry.get()) root = old.original;
     }
-    loaded_.erase(it);
+    loaded_.erase(inlineNode);
     attempted_.erase(inlineNode);
     scene_.resolveRoutes();
     ctx.refreshSceneTopology(scene_);
@@ -569,8 +585,8 @@ private:
   std::unordered_map<X3DNode *, MFString> attempted_;
   std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
-  std::unordered_map<X3DNode *, Loaded> loaded_;
-  std::unordered_map<X3DNode *, GeoLodState> geoLods_;
+  OrderedNodeMap<X3DNode, Loaded> loaded_;
+  OrderedNodeMap<X3DNode, GeoLodState> geoLods_;
 };
 
 } // namespace x3d::runtime

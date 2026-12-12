@@ -87,6 +87,7 @@ struct X3DExecutionContext::InitialTree {
   bool spatialForest = true;
   bool reusable = false;
   std::vector<SceneTreeEntry> placements;
+  std::vector<X3DNode *> order;
   std::optional<Scene> bindingRoots;
 };
 
@@ -214,8 +215,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
   std::vector<X3DNode *> ordered;
   if (placements && tree.reusable && scene.expandedSources.empty() &&
       scene.expandedInlines.empty() && protoPeerPlacements_.empty()) {
-    ordered.reserve(placements->size());
-    for (const auto &entry : *placements) ordered.push_back(entry.node.get());
+    ordered = std::move(tree.order);
     if (std::none_of(scene.rootNodes.begin(), scene.rootNodes.end(),
                      [](const auto &root) { return layering::isLayerSet(root.get()); })) {
       layers_.buildLayerZero(ordered);
@@ -398,8 +398,11 @@ void X3DExecutionContext::attachResolvedExterns(
   const auto previousNodes = sceneNodes_;
   detachNodes(retired);
   refreshSceneTopology(scene);
-  for (const auto *node : sceneNodes_)
-    if (!previousNodes.contains(node)) attachNode(const_cast<X3DNode *>(node));
+  std::vector<X3DNode *> added;
+  for (const auto &[node, owner] : attachedOwners_)
+    if (!previousNodes.contains(node) && sceneNodes_.contains(node))
+      added.push_back(const_cast<X3DNode *>(node));
+  for (auto *node : added) attachNode(node);
   for (const auto &[from, to] : routes) addRoute(from, to);
   for (const auto &route : newBodyRoutes) {
     addRoute({route.from.get(), route.fromField}, {route.to.get(), route.toField});
@@ -430,29 +433,32 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
 
 void X3DExecutionContext::attachNewSubtree(X3DNode *root) {
   std::unordered_set<const X3DNode *> seen;
-  collectSubtreeNodes(root, seen);
-  for (const auto *n : seen) freezeStaticChildren(n, cascade_.frozen_);
-  for (const auto *n : seen) attachNode(const_cast<X3DNode *>(n));
+  std::vector<const X3DNode *> order;
+  collectSubtreeNodes(root, seen, 0, &order);
+  for (const auto *n : order) freezeStaticChildren(n, cascade_.frozen_);
+  for (const auto *n : order) attachNode(const_cast<X3DNode *>(n));
 }
 
 void X3DExecutionContext::collectSubtreeNodes(const X3DNode *root,
                                               std::unordered_set<const X3DNode *> &nodes,
-                                              std::size_t depth) const {
+                                              std::size_t depth,
+                                              std::vector<const X3DNode *> *order) const {
   if (!root || depth >= kMaxNestingDepth || !nodes.insert(root).second) return;
+  if (order) order->push_back(root);
   forEachSceneChild(inlineScenes(), *root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-    collectSubtreeNodes(child.get(), nodes, depth + 1);
+    collectSubtreeNodes(child.get(), nodes, depth + 1, order);
   });
   for (const auto &field : authorFields_->authorFields(*root)) {
     if (!field.get) continue;
     if (field.type == X3DFieldType::SFNode) {
       const auto value = field.get(*root);
       if (const auto *child = std::any_cast<SFNode>(&value))
-        collectSubtreeNodes(child->get(), nodes, depth + 1);
+        collectSubtreeNodes(child->get(), nodes, depth + 1, order);
     } else if (field.type == X3DFieldType::MFNode) {
       const auto value = field.get(*root);
       if (const auto *children = std::any_cast<MFNode>(&value))
         for (const auto &child : *children)
-          collectSubtreeNodes(child.get(), nodes, depth + 1);
+          collectSubtreeNodes(child.get(), nodes, depth + 1, order);
     }
   }
 }
@@ -470,6 +476,22 @@ void X3DExecutionContext::retireResourceNodes(const std::unordered_set<const X3D
   for (const auto &[node, _] : departing) immediate.erase(node);
   retiringBindingSources_.merge(departing);
   detachNodes(immediate);
+}
+
+// A batch can deliver beforeDetach events and run Script shutdown handlers.
+// Snapshot the order before callbacks can change the live set.
+std::vector<const X3DNode *> X3DExecutionContext::detachOrder(
+    const std::unordered_set<const X3DNode *> &nodes) const {
+  if (nodes.size() <= 1) return {nodes.begin(), nodes.end()};
+  std::vector<const X3DNode *> order;
+  order.reserve(nodes.size());
+  for (const auto &[node, owner] : attachedOwners_)
+    if (nodes.contains(node)) order.push_back(node);
+  // Direct callers can also remove nodes never enrolled by the context.
+  if (order.size() != nodes.size())
+    for (const auto *node : nodes)
+      if (!attachedOwners_.contains(node)) order.push_back(node);
+  return order;
 }
 
 void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> &nodes,
@@ -506,11 +528,11 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
   // Released only after every node in `nodes` is detached: dropping one owner
   // can destroy others in the set (its descendants).
   std::vector<std::shared_ptr<X3DNode>> released;
-  for (const X3DNode *n : nodes) {
+  for (const X3DNode *n : detachOrder(nodes)) {
     auto *node = const_cast<X3DNode *>(n);
     if (const auto owned = attachedOwners_.find(n); owned != attachedOwners_.end()) {
       released.push_back(std::move(owned->second));
-      attachedOwners_.erase(owned);
+      attachedOwners_.erase(n);
     }
     for (const auto &s : systems_) s->detach(node, *this);
     if (!detachListeners_->empty()) {
@@ -875,6 +897,22 @@ void X3DExecutionContext::indexProtoInterfaces(const Scene &scene) {
   index(scene);
   for (const auto &[_, child] : scene.expandedInlineScenes)
     if (child) index(*child);
+
+  // Different PROTO instances can observe one physical output. Keep the
+  // declaration order within an instance and order the instances by attachment.
+  std::unordered_map<const X3DNode *, std::size_t> positions;
+  for (auto &[source, outputs] : protoOutputsBySource_) {
+    if (outputs.size() < 2) continue;
+    if (positions.empty())
+      for (const auto &[node, owner] : attachedOwners_) positions.emplace(node, positions.size());
+    const auto position = [&](const FieldAddress &address) {
+      auto it = positions.find(address.node);
+      return it == positions.end() ? positions.size() : it->second;
+    };
+    std::stable_sort(outputs.begin(), outputs.end(), [&](const auto &a, const auto &b) {
+      return position(a) < position(b);
+    });
+  }
 }
 
 std::any X3DExecutionContext::readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const {
@@ -2060,33 +2098,36 @@ std::optional<Mat4> X3DExecutionContext::rigidViewerPose(const Mat4 &pose) {
 
 void X3DExecutionContext::retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes) {
   std::unordered_set<const X3DNode *> retained;
+  std::vector<X3DNode *> order;
   for (const auto &node : nodes) {
     if (!node) continue;
     retainedNodes_.push_back(node);
-    collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+    collectSubtreeRefs(node, sceneNodes_, nodeRefs_, order);
     collectSubtreeNodes(node.get(), retained);
   }
+  for (auto *node : order) attachedOwners_.try_emplace(node, sceneNodeRef(node));
   for (const auto *node : retained) freezeStaticChildren(node, cascade_.frozen_);
 }
 
 void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
                                              std::unordered_set<const X3DNode *> &nodes, NodeRefs &refs,
-                                             std::size_t depth) const {
+                                             std::vector<X3DNode *> &order, std::size_t depth) const {
   if (!root || depth >= kMaxNestingDepth || !nodes.insert(root.get()).second) return;
   refs[root.get()] = root;
+  order.push_back(root.get());
   forEachSceneChild(inlineScenes(), *root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-    collectSubtreeRefs(child, nodes, refs, depth + 1);
+    collectSubtreeRefs(child, nodes, refs, order, depth + 1);
   });
   for (const auto &field : authorFields_->authorFields(*root)) {
     if (!field.get) continue;
     if (field.type == X3DFieldType::SFNode) {
       const auto value = field.get(*root);
       if (const auto *child = std::any_cast<SFNode>(&value))
-        collectSubtreeRefs(*child, nodes, refs, depth + 1);
+        collectSubtreeRefs(*child, nodes, refs, order, depth + 1);
     } else if (field.type == X3DFieldType::MFNode) {
       const auto value = field.get(*root);
       if (const auto *children = std::any_cast<MFNode>(&value))
-        for (const auto &child : *children) collectSubtreeRefs(child, nodes, refs, depth + 1);
+        for (const auto &child : *children) collectSubtreeRefs(child, nodes, refs, order, depth + 1);
     }
   }
 }
@@ -2144,7 +2185,8 @@ void X3DExecutionContext::purgeParkedRoutes() {
 }
 
 void X3DExecutionContext::attachNode(X3DNode *node) {
-  if (auto owner = sceneNodeRef(node)) attachedOwners_.insert_or_assign(node, std::move(owner));
+  auto entry = attachedOwners_.try_emplace(node).first;
+  if (auto owner = sceneNodeRef(node)) entry->second = std::move(owner);
   clearDeadLoose(node);
   cascade_.loose_.erase(node); // now tracked as a scene node
   if (auto parked = parkedRoutes_.find(node); parked != parkedRoutes_.end()) {
@@ -2294,6 +2336,7 @@ bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &nod
     tree.spatialForest = false;
     return nodeRefs_.contains(node.get());
   }
+  tree.order.push_back(node.get());
   if (tree.spatialForest) tree.placements.push_back({node, parent});
   bool acyclic = true;
   visitUnitlessFields(scene, node, [&](const FieldInfo &field, const SFNode &child) {
@@ -2341,6 +2384,8 @@ void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
 void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTree) {
   inlineScenes_ = scene.expandedInlineScenes;
   bool captured = false;
+  std::vector<X3DNode *> refreshed;
+  auto &order = initialTree ? initialTree->order : refreshed;
   if (initialTree) {
     // Inline and PROTO sources can use different units. Dynamic fields can
     // contain live nodes outside the edges inspected by the cycle breaker.
@@ -2349,6 +2394,7 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
       const auto roots = scene.rootNodes.size() + scene.protoPeerNodes.size();
       sceneNodes_.reserve(roots);
       nodeRefs_.reserve(roots);
+      order.reserve(roots);
       initialTree->spatialForest = scene.protoPeerNodes.empty();
       if (initialTree->spatialForest) initialTree->placements.reserve(roots);
       const auto capture = [&](const SFNode &root) {
@@ -2371,18 +2417,19 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
   if (!captured) {
     sceneNodes_.clear();
     nodeRefs_.clear();
+    order.clear();
     for (const auto &root : sceneRoots_)
-      if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+      if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_, order);
   }
-  for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+  for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_, order);
   if (attachedOwners_.empty()) attachedOwners_.reserve(nodeRefs_.size());
   indexStaticInstancePeers(scene);
   if (initialTree && !initialTree->placements.empty() && retainedNodes_.empty()) {
     if (scene.expandedInlines.empty()) initialTree->bindingRoots.emplace();
     attachTreeOwners(*initialTree);
   } else {
-    for (const auto &[node, ref] : nodeRefs_)
-      if (auto owner = ref.lock()) attachedOwners_.try_emplace(node, std::move(owner));
+    for (auto *node : order)
+      if (auto owner = sceneNodeRef(node)) attachedOwners_.try_emplace(node, std::move(owner));
     rebuildStaticMembership(sceneNodes_);
   }
   std::unordered_set<const X3DNode *> unattached;
@@ -2427,9 +2474,11 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   purgeParkedRoutes();
   std::unordered_set<const X3DNode *> reachable;
   NodeRefs refs;
+  std::vector<X3DNode *> order;
+  order.reserve(sceneNodes_.size());
   for (const auto &root : sceneRoots_)
-    if (const auto node = root.lock()) collectSubtreeRefs(node, reachable, refs);
-  for (const auto &node : retainedNodes_) collectSubtreeRefs(node, reachable, refs);
+    if (const auto node = root.lock()) collectSubtreeRefs(node, reachable, refs, order);
+  for (const auto &node : retainedNodes_) collectSubtreeRefs(node, reachable, refs, order);
   std::unordered_set<const X3DNode *> removed;
   for (const auto *node : sceneNodes_)
     if (!reachable.count(node)) {
@@ -2444,12 +2493,12 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   if (!removed.empty()) {
     pick_.invalidateMeshes();
     bindings_.removeNodes(removed, [](const auto *) { return true; });
-    for (const X3DNode *n : removed)
+    for (const X3DNode *n : detachOrder(removed))
       for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);
     cascade_.process(/*freshTimestamp=*/!ticking_);
   }
   const auto previous = std::move(sceneNodes_);
-  sceneNodes_ = reachable;
+  sceneNodes_ = std::move(reachable);
   rebuildStaticMembership(sceneNodes_);
   if (ticking_ || cascade_.processDepth_ != 0) {
     // §4.4.3: a removed node lives until the detach that follows the drain,
@@ -2462,9 +2511,8 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   } else {
     detachNodes(removed, false);
   }
-  for (const auto *node : reachable)
-    if (!previous.count(node) && sceneNodes_.count(node))
-      attachNode(const_cast<X3DNode *>(node));
+  for (auto *node : order)
+    if (!previous.contains(node) && sceneNodes_.contains(node)) attachNode(node);
 }
 
 void X3DExecutionContext::flushDetachedNodes() {
