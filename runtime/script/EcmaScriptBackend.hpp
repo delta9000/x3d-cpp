@@ -4,7 +4,6 @@
 #define X3D_RUNTIME_ECMASCRIPT_BACKEND_HPP
 
 #include "ScriptEngine.hpp"
-#include "SaiContext.hpp"
 
 #include <any>
 #include <memory>

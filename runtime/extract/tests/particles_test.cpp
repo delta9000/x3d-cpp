@@ -1,6 +1,7 @@
 // §40 ParticleSystems: emission, emitters, physics models, ramps, the
 // renderer-facing frame and mesh, extraction and picking.
-#include "x3d/sdk.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "Particles.hpp"
 #include "ParticleSystemSim.hpp"
 #include "doctest/doctest.h"

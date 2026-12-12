@@ -2,29 +2,17 @@
 #ifndef X3D_RUNTIME_PROTO_EXPAND_HPP
 #define X3D_RUNTIME_PROTO_EXPAND_HPP
 
-#include "FieldRead.hpp"
-#include "FieldValueIO.hpp"
-#include "FieldTypeMatch.hpp"
-#include "DynamicField.hpp"
-#include "RecursionLimits.hpp"
-#include "X3DProtoClone.hpp"
-#include "X3DProtoFieldOrder.hpp"
+#include "CoreTypes.hpp"
+#include "X3DProto.hpp"
 #include "X3DScene.hpp"
 #include "parse/X3DProtoResolver.hpp"
-#include "x3d/nodes/X3DNodeFactory.hpp"
 
-#include <algorithm>
-#include <any>
 #include <functional>
 #include <map>
 #include <memory>
-#include <new>
 #include <optional>
 #include <set>
 #include <string>
-#include <typeinfo>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime {

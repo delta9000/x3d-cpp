@@ -16,7 +16,7 @@
 #include "x3d/nodes/ShaderProgram.hpp"
 #include "x3d/nodes/X3DProgrammableShaderObject.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 #include "XmlLite.hpp"
 #include "parse/NodeBuilder.hpp"
 

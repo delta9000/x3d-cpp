@@ -5,7 +5,7 @@
 
 // Core parse/write surface (reachable via x3d_cpp include path)
 #include "X3DParse.hpp"           // x3d::codec::parseDocument, Encoding
-#include "X3DCodecs.hpp"          // x3d::codec::XmlWriter
+#include "XmlWriter.hpp"
 
 #include <cstdio>
 #include <memory>

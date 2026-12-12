@@ -1,7 +1,8 @@
 // volume_render_test.cpp — X3D §41 volume rendering: volume data nodes are
 // box placements carrying a VolumeDesc (data, textures, style tree), and the
 // reference evaluator (VolumeTrace.hpp) follows the §41 style equations.
-#include "x3d/sdk.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "Volume.hpp"
 #include "VolumeTrace.hpp"
 #include "doctest/doctest.h"

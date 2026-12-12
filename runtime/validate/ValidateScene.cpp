@@ -1,6 +1,7 @@
 #include "ValidateInternal.hpp"
 #include "AppearanceFieldTypes.hpp"
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "FieldValueIO.hpp"
 #include "GeoMetadataSummary.hpp"
 #include "HAnimFieldConstraints.hpp"

@@ -6,7 +6,7 @@
 
 #include "AuthoredNames.hpp"
 #include "X3DReader.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 
 #include <memory>
 #include <string>

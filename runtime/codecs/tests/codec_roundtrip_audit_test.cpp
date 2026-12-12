@@ -20,8 +20,7 @@
 #include "VrmlWriter.hpp"
 #include "XmlReader.hpp"
 #include "XmlWriter.hpp"
-#include "X3DParse.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 
 #include "x3d/nodes/Script.hpp"
 

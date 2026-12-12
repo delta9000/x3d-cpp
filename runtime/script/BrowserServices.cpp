@@ -1,5 +1,6 @@
 #include "BrowserServices.hpp"
 
+#include "SaiContext.hpp"
 #include "SceneInfo.hpp"
 #include "SceneNames.hpp"
 #include "X3DDocument.hpp"

@@ -2,12 +2,27 @@
 // PROTO instance expansion.
 
 #include "X3DProtoExpand.hpp"
+#include "DynamicField.hpp"
+#include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
+#include "FieldValueIO.hpp"
 #include "ProtoNameMaps.hpp"
+#include "RecursionLimits.hpp"
+#include "ResourceBudget.hpp"
+#include "X3DProtoClone.hpp"
+#include "X3DProtoFieldOrder.hpp"
 #include "parse/AssetDocumentResolvers.hpp"
 #include "validate/ProfileFit.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
+#include <algorithm>
+#include <any>
+#include <new>
 #include <span>
+#include <typeinfo>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace x3d::runtime::proto_detail {
 

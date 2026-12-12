@@ -10,20 +10,23 @@
 #include "GeometryBounds.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/Collision.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include "x3d/nodes/X3DVolumeDataNode.hpp"
 #include "X3DScene.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <functional>
 #include <limits>
 #include <map>
 #include <memory>
 #include <span>
-#include <string>
 #include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>

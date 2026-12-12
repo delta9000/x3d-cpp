@@ -13,7 +13,7 @@
 #define X3D_PARSE_X3D_READER_HPP
 
 #include "Encoding.hpp"
-#include "X3DRuntime.hpp" // x3d::runtime::X3DDocument
+#include "X3DDocument.hpp" // x3d::runtime::X3DDocument
 
 #include <string>
 

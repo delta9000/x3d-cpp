@@ -4,10 +4,10 @@
 
 #include "X3DProto.hpp"   // ProtoDeclaration
 
-#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace x3d::codec {

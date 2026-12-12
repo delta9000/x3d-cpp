@@ -1,4 +1,5 @@
 #include "FieldValueIO.hpp"
+#include "FieldValue.hpp"
 #include "ResourceBudget.hpp"
 #include "WriterOptions.hpp"
 
@@ -18,6 +19,142 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
+namespace x3d::runtime {
+
+namespace field_value_detail {
+template <class T> inline constexpr std::size_t scalars = 0;
+#define X3D_FV_SCALARS(T, N) template <> inline constexpr std::size_t scalars<core::T> = N;
+X3D_FV_SCALARS(SFVec2f, 2) X3D_FV_SCALARS(SFVec3f, 3) X3D_FV_SCALARS(SFVec4f, 4)
+X3D_FV_SCALARS(SFColor, 3) X3D_FV_SCALARS(SFColorRGBA, 4) X3D_FV_SCALARS(SFRotation, 4)
+X3D_FV_SCALARS(SFMatrix3f, 9) X3D_FV_SCALARS(SFMatrix4f, 16)
+X3D_FV_SCALARS(SFVec2d, 2) X3D_FV_SCALARS(SFVec3d, 3) X3D_FV_SCALARS(SFVec4d, 4)
+X3D_FV_SCALARS(SFQuaternion, 4) X3D_FV_SCALARS(SFMatrix3d, 9) X3D_FV_SCALARS(SFMatrix4d, 16)
+#undef X3D_FV_SCALARS
+template <> inline constexpr std::size_t scalars<float> = 1;
+template <> inline constexpr std::size_t scalars<double> = 1;
+
+template <class S> struct ScalarOf { using type = void; };
+#define X3D_FV_SCALAR_OF(T, S) template <> struct ScalarOf<core::T> { using type = S; };
+X3D_FV_SCALAR_OF(SFVec2f, float) X3D_FV_SCALAR_OF(SFVec3f, float) X3D_FV_SCALAR_OF(SFVec4f, float)
+X3D_FV_SCALAR_OF(SFColor, float) X3D_FV_SCALAR_OF(SFColorRGBA, float)
+X3D_FV_SCALAR_OF(SFRotation, float) X3D_FV_SCALAR_OF(SFMatrix3f, float)
+X3D_FV_SCALAR_OF(SFMatrix4f, float) X3D_FV_SCALAR_OF(SFVec2d, double)
+X3D_FV_SCALAR_OF(SFVec3d, double) X3D_FV_SCALAR_OF(SFVec4d, double)
+X3D_FV_SCALAR_OF(SFQuaternion, double) X3D_FV_SCALAR_OF(SFMatrix3d, double)
+X3D_FV_SCALAR_OF(SFMatrix4d, double)
+#undef X3D_FV_SCALAR_OF
+template <> struct ScalarOf<float> { using type = float; };
+template <> struct ScalarOf<double> { using type = double; };
+
+template <class S, class V> std::span<const S> flat(const V &v) {
+  using T = std::decay_t<V>;
+  if constexpr (std::is_same_v<typename ScalarOf<T>::type, S>) {
+    return {reinterpret_cast<const S *>(&v), scalars<T>};
+  } else if constexpr (requires { typename T::value_type; } && !std::is_same_v<T, std::string> &&
+                       !std::is_same_v<T, std::vector<bool>>) {
+    using E = typename T::value_type;
+    if constexpr (std::is_same_v<typename ScalarOf<E>::type, S>)
+      return {reinterpret_cast<const S *>(v.data()), v.size() * scalars<E>};
+    else
+      return {};
+  } else {
+    return {};
+  }
+}
+
+inline std::vector<std::string> splitTokens(const std::string &s) {
+  std::vector<std::string> out;
+  std::string cur;
+  for (char c : s) {
+    if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',') {
+      if (!cur.empty()) out.push_back(std::move(cur)), cur.clear();
+    } else {
+      cur += c;
+    }
+  }
+  if (!cur.empty()) out.push_back(std::move(cur));
+  return out;
+}
+} // namespace field_value_detail
+
+std::span<const float> FieldValue::floats() const {
+  return std::visit([](const auto &v) { return field_value_detail::flat<float>(v); }, storage_);
+}
+
+std::span<const double> FieldValue::doubles() const {
+  return std::visit([](const auto &v) { return field_value_detail::flat<double>(v); }, storage_);
+}
+
+std::any FieldValue::toAny() const {
+  if (type_ == core::X3DFieldType::MFEnum) {
+    std::string joined;
+    for (const auto &t : std::get<std::vector<std::string>>(storage_)) {
+      if (!joined.empty()) joined += ' ';
+      joined += t;
+    }
+    return joined;
+  }
+  return std::visit([](const auto &v) { return std::any(v); }, storage_);
+}
+
+std::optional<FieldValue> FieldValue::fromAny(core::X3DFieldType type, const std::any &v) {
+  FieldValue out(type);
+  if (type == core::X3DFieldType::MFEnum) {
+    if (const auto *s = std::any_cast<std::string>(&v)) {
+      out.storage_ = field_value_detail::splitTokens(*s);
+      return out;
+    }
+  }
+  const bool ok = std::visit(
+      [&](auto &slot) {
+        using T = std::decay_t<decltype(slot)>;
+        if (const auto *p = std::any_cast<T>(&v)) {
+          slot = *p;
+          return true;
+        }
+        return false;
+      },
+      out.storage_);
+  if (!ok) return std::nullopt;
+  return out;
+}
+
+std::optional<FieldValue> readFieldValue(const nodes::X3DNode &node,
+                                                const core::FieldInfo &field) {
+  if (field.isEnum()) {
+    if (!field.getEnumString) return std::nullopt;
+    return FieldValue::fromAny(field.type, std::any(field.getEnumString(node)));
+  }
+  if (!field.get) return std::nullopt;
+  const std::any v = field.get(node);
+  // An initializeOnly or inputOutput author field declared without a value
+  // stores nothing and holds its type's default. An outputOnly field that has
+  // never been sent has no value.
+  if (!v.has_value()) {
+    if (field.access == core::AccessType::InputOutput ||
+        field.access == core::AccessType::InitializeOnly)
+      return FieldValue(field.type);
+    return std::nullopt;
+  }
+  return FieldValue::fromAny(field.type, v);
+}
+
+bool sameFieldValue(core::X3DFieldType type, const std::any &a, const std::any &b) {
+  const auto fa = FieldValue::fromAny(type, a);
+  const auto fb = FieldValue::fromAny(type, b);
+  if (!fa || !fb) return false;
+  if (*fa == *fb) return true;
+  auto sameSpan = [](auto x, auto y) {
+    if (x.empty() || x.size() != y.size()) return false;
+    for (std::size_t i = 0; i < x.size(); ++i)
+      if (!(x[i] == y[i]) && !(x[i] != x[i] && y[i] != y[i])) return false;
+    return true;
+  };
+  return sameSpan(fa->floats(), fb->floats()) || sameSpan(fa->doubles(), fb->doubles());
+}
+
+} // namespace x3d::runtime
 
 namespace x3d::codec {
 

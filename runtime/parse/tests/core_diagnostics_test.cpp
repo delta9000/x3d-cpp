@@ -1,11 +1,12 @@
 #include "doctest/doctest.h"
 // Core diagnostics and scene loading behavior.
 
-#include "X3DCodecs.hpp"
+#include "JsonWriter.hpp"
+#include "XmlWriter.hpp"
 #include "JsonLite.hpp"
 #include "NodeBuilder.hpp"
 #include "X3DParse.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "SceneExtractor.hpp"
