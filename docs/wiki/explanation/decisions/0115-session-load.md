@@ -152,7 +152,7 @@ Inspect the arriving graph, including inactive choices, for state that
 could affect other placements. If the old and new scopes permit the edit,
 resume the selection walk at the parent's current world matrix. Charge
 the new visits against the remaining snapshot budget. A failed check
-takes the bounded replacement walk. The [extraction reference](../../reference/subsystems/extract.md#structural-deltas)
+takes the bounded replacement walk. The [extraction reference](../../reference/subsystems/extract-deltas.md#scoped-structural-deltas)
 lists the conditions.
 
 Index interned paths by their Inline, Switch and LOD ancestors. Compare

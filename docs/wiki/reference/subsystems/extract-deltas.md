@@ -1,8 +1,8 @@
 ---
 title: Extraction delta contracts
-summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural and scoped replacement, visibility hints and geometry liveness."
+summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-10
+updated: 2026-12-12
 related:
   - extract.md
   - ../native-host-contract.md
@@ -21,7 +21,7 @@ Selection deltas are decided in
 - A scalar appearance-subtree edit refreshes each affected placement once per
   tick, even when several of its source nodes are dirty.
 - It retains the reverse dependency index: only SFNode/MFNode replacements can
-  change those edges, and those already use a structural baseline.
+  change those edges, and those take a [structural delta](#structural-deltas).
 - This avoids rescanning a shared material's N-element placement vector once
   for each of N placements.
 - The performance regression uses a counted, non-rendered metadata child to
@@ -94,15 +94,50 @@ Selection deltas are decided in
   absent.
 - Regression: `runtime/extract/tests/scene_extractor_view_delta_test.cpp`.
 
-## Structural delta replacement contract
+## Structural deltas
 
-- Any `DirtyChildren` (SFNode/MFNode writes, `visible` changes, and
-  `LayerSet.order` edits), a scalar `HAnimHumanoid` configuration edit, or a
-  scene topology revision replaces the extraction baseline once.
-- Switch/LOD selection uses `DirtyActiveChild` and the retained-path walk
-  described under [View-dependent placements](#view-dependent-placements);
-  structural edits in the same tick take precedence: `removed` contains every
-  previously live ID and `added` contains the complete current snapshot.
+A structural tick is one with `DirtyChildren` (SFNode/MFNode writes, Inline
+loads and unloads, `visible` changes, `LayerSet.order` edits), a scalar
+`HAnimHumanoid` configuration edit, or a scene topology revision. The
+extractor first tries a scoped walk for a single eligible edit
+(`SceneExtractor::Impl::refreshStructureScoped`); otherwise it takes one
+replacement snapshot.
+
+### Scoped structural deltas
+
+Apply `removed` before `added`. A URL swap can reuse a departing item's
+dense ID. Surviving placements retain their IDs, mesh references and
+geometry versions unless their own inputs change. Independent scalar
+updates still appear in their usual buckets.
+
+| Edit | Scoped result |
+|---|---|
+| Inline mount | Add the visible placements in the arriving document. |
+| Inline unload | Remove the site's live placements and forget its inactive choices. |
+| Inline URL change | Remove the old placements and add the replacement. A pending load can deliver the additions on a later tick. |
+| `Group.addChildren` or `Transform.addChildren` | Add placements from the appended children. Existing siblings stay live. |
+| Switch or LOD selection | Remove the outgoing choice and add the incoming choice per placement. Unedited dormant meshes keep their content identities. |
+
+The extractor takes a replacement snapshot for an Inline or child edit
+under any of the following conditions.
+
+| Condition | Cases |
+|---|---|
+| Missing proof of a single edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, a batch of sites, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
+| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, an append that reuses a previously walked node, or an unloaded node still reachable elsewhere. |
+| Additional document scopes | PROTO peers or expanded sources, dynamic fields, substituted InlineGeometry or a nested Inline in the arriving or departing branch. |
+| Scene-wide or ordered state | Lights, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
+| Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
+| Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |
+
+Switch/LOD selection on its own uses `DirtyActiveChild` and the retained-path
+walk under [View-dependent placements](#view-dependent-placements). Design:
+[ADR-0115](../../explanation/decisions/0115-session-load.md#scoped-structural-deltas).
+
+### Replacement deltas
+
+- `removed` contains every previously live ID and `added` contains the
+  complete current snapshot.
 - Apply removals before additions; dense IDs can occur in both.
 - Release their live content-cache entries before accepting new records;
   actual GPU destruction remains fence-controlled by the consumer.
@@ -114,8 +149,8 @@ Selection deltas are decided in
   against the previous delta, as on an incremental tick.
 - The full walk uses the existing traversal budget and may report a partial
   view through `budgetExceeded()` and `RenderDelta::truncated`.
-- It intentionally costs O(visited scene paths) plus mesh/material extraction,
-  including unchanged placements, on structural ticks.
+- It costs O(visited scene paths) plus mesh/material extraction, including
+  unchanged placements.
 - Scalar geometry/material/TRS ticks retain the incremental and shared-mesh
   paths except for humanoid configuration and the descriptor dependencies
   described below.
@@ -263,8 +298,8 @@ view-dependent extraction contract; hint checks use current Billboard frames.
   removed items; consumers maintain the live set from `added` and `removed`.
 - Empty/nonempty transitions are content changes, so they do not reset the
   baseline.
-- The structural replacement contract above still applies when node-valued
-  fields change.
+- The [structural delta rules](#structural-deltas) still apply when
+  node-valued fields change.
 - These statements concern native AoS geometry; packed resolver retry/liveness
   is a separate seam.
 

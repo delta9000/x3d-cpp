@@ -92,13 +92,15 @@ API clip conventions.
 
 | Edit | Extraction path |
 |---|---|
-| Structural SFNode/MFNode edit, `visible` change | Replacement snapshot |
-| Scoped descriptor or visibility-hint change | Can require a replacement snapshot |
+| Single eligible Inline load, unload or URL change, or one appended child | Scoped delta: only that site's placements are removed or added; other IDs and meshes stay live |
+| Any other structural SFNode/MFNode edit, `visible` change | Replacement delta |
+| Scoped descriptor or visibility-hint change | Can require a replacement delta |
 | Ordinary scalar geometry, material or TRS edit | Incremental channels where possible |
-| Node-reference edit in the same tick as a selection change | Replacement snapshot |
+| Node-reference edit in the same tick as a selection change | Replacement delta |
 
-Don't assume subtree-cost updates. The dependency and replacement rules are in
-[Extraction pipeline](subsystems/extract.md).
+Don't assume subtree-cost updates. Which Inline and append edits stay scoped,
+and what a replacement resets, is in
+[structural deltas](subsystems/extract-deltas.md#structural-deltas).
 
 ### Switch and LOD selection changes
 

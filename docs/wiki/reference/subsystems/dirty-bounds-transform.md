@@ -91,7 +91,7 @@ Key properties:
 - Incremental propagation — `TransformSystem::propagate` visits two kinds of change.
     - For a `DirtyLocalTransform` it finds the minimal set of subtree roots (dirtied, no dirtied ancestor) and re-accumulates world matrices down from each.
     - For a `DirtyChildren` (any `SFNode`/`MFNode` field, including `Shape.geometry`, or `visible` changing active traversal) it re-walks only that node's changed direct children: new children (and their whole subtrees, across every DEF/USE edge) are indexed and their worlds computed, removed children are dropped when no other parent still reaches them, and unchanged children are left untouched — `reindexChildren` (`runtime/scene/TransformSystem.hpp`).
-    - The render-item extractor separately takes one replacement snapshot for structural dirtiness (see [Extraction delta contracts](extract-deltas.md#structural-delta-replacement-contract)).
+    - The render-item extractor separately takes a scoped walk or one replacement snapshot for structural dirtiness (see [structural deltas](extract-deltas.md#structural-deltas)).
     - Removing an edge to a still-shared subtree triggers one transform-index rebuild from live roots, so non-Transform descendants and flattened Transform edges also get current ancestor frames.
     - Switch/LOD selection changes are marked `DirtyActiveChild`, which leaves the transform and bounds indexes in place.
     - The transform index caches unchanged descendant local matrices, so moving an ancestor recomposes only authored local changes; the cache refreshes on `DirtyLocalTransform` or `DirtyField`, and a GeoLocation/GeoTransform `geoSystem` write is classified `DirtyLocalTransform` so the geo frame is recomposed in the same tick.
