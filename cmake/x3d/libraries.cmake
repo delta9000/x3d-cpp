@@ -65,6 +65,8 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Vrml97Writer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DynamicField.cpp"
+    # Shader sources and imported buffers share the data URL decoder.
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderDataUrl.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ProfileFit.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
@@ -113,7 +115,10 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/NurbsEval.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RenderItem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderExtract.cpp"
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DEventCascade.cpp"
