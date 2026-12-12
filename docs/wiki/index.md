@@ -82,8 +82,8 @@ Using the SDK:
 | [Seam matrix](reference/seam-matrix.md) | Interfaces, implementations and contract tests |
 | [API stability](reference/api-stability.md) | What 0.x releases promise |
 | [Script ECMAScript API](reference/script-api.md) | What code in a Script node can call |
-| [Node reference](reference/nodes/index.md) | Every X3D node's fields, defaults, findings and scene coverage |
-| [Errata and deviations](reference/errata.md) | UOM corrections and where the runtime departs from the standard |
+| [Node reference](reference/nodes/index.md) | Every X3D node's fields, defaults, findings and scene coverage. Rendered by the wiki build (`mise run docs`), not stored in the repository |
+| [Errata and deviations](reference/errata.md) | UOM corrections and where the runtime departs from the standard. Rendered by the wiki build, not stored in the repository |
 | [X3DRC 0.1 wire protocol](reference/x3drc.md) | Controlling a running scene from another process |
 | [x3drc-serve](reference/x3drc-serve.md) | The standalone X3DRC server's options, limits and exit codes |
 | [X3DRC Python client and MCP adapter](reference/x3drc-python.md) | The `x3drc` package API and the agent tools |
@@ -106,9 +106,12 @@ Working on x3d-cpp:
 | [Documentation conventions](reference/doc-conventions.md) | Where pages go and how they are written |
 
 The [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml)
-owns conformance status; the generated [node reference](reference/nodes/index.md)
+owns conformance status; the [node reference](reference/nodes/index.md)
 shows it per component, node and field, and the [errata page](reference/errata.md)
-lists UOM corrections and deliberate deviations.
+lists UOM corrections and deliberate deviations. The wiki build renders both
+from the register and the UOM (`mise run docs` serves them locally;
+`uv run python scripts/conformance_view.py generate` writes them into the
+checkout), so a copy of the repository viewed on GitHub has no such pages.
 
 ## Explanation
 

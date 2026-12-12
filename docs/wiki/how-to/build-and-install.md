@@ -2,7 +2,7 @@
 title: Build and install the SDK
 summary: Build x3d-cpp from a checkout, install it to a prefix and link it from another CMake project.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-10
+updated: 2026-12-12
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
@@ -10,7 +10,8 @@ related:
 
 # Build and install the SDK
 
-You need a C++20 compiler, CMake 3.21 or later, and Ninja.
+You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja and `git`
+([prerequisites](../reference/build-and-tasks.md#prerequisites)).
 
 ## Build and install
 
@@ -68,8 +69,8 @@ Target compatibility is described in [API stability](../reference/api-stability.
 
 ## Turn on optional backends
 
-Choose the CMake options for the backends you need from
-[Build and mise tasks](../reference/build-and-tasks.md). Configure each backend
+Choose the CMake options for the backends you need from the
+[option table](../reference/build-and-tasks.md#cmake-options). Configure each backend
 combination in its own build directory and install it to a separate prefix.
 
 See [Supply resources through the seams](supply-resources.md) for wiring
@@ -77,8 +78,12 @@ backends into a host.
 
 ### Build with the full preset
 
-Install the libcurl development package (`libcurl4-openssl-dev` on Debian and
-Ubuntu). CMake downloads the remaining external dependencies at configure time.
+The [full preset](../reference/build-and-tasks.md#build-presets) adds every
+optional runtime backend that needs no system package except libcurl, and the
+3D Tiles sample fixtures. Install the libcurl development package
+(`libcurl4-openssl-dev` on Debian and Ubuntu). CMake downloads the remaining
+dependencies (QuickJS, KTX2, DIS, Draco, Jolt and the Cesium samples) at
+configure time.
 
 ```sh
 cmake --preset full
