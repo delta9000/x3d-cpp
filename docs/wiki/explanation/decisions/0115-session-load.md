@@ -41,6 +41,19 @@ Keep the original edges with weak ownership until the first structural
 diff needs mutable adjacency tables. Take a fresh census and read live
 fields for each full snapshot.
 
+A tree can include a single level of mounted Inline scenes when every
+source uses implicit units. Visit each child document after the Inline's
+reflected fields and record its unit marks in that document. Check that
+the walk reached every mount. The bindable list follows this order, but
+only the containing world supplies initial stack entries.
+
+After a batch of deferred loads, capture the current tree again for
+membership, transforms, bounds and layer zero. Keep the live stacks and
+install the new routes and handlers. Standard systems apply their
+attachment type filters to arriving nodes as well. Each bounds entry
+holds its own parent and child edges, including every distinct parent
+of a shared node.
+
 Freeze primitive mesh bytes during extraction. When another geometry node
 matches the same primitive inputs, give its placements a shared slot for
 their own copy. Fill that slot on the first item read. Keep the internal
@@ -62,6 +75,12 @@ Ordinary animation uses the initial matrices and boxes immediately. The
 first structural diff on a tree pays for expanding its original edges,
 including edges to nodes that have since expired. Shared graphs retain the
 general index builders.
+
+Resolution still runs for each Inline. Equal URLs can yield different
+documents, and each instance has its own field values, names and routes.
+Nested mounts, substituted geometry and explicit unit conversions retain
+the general source walk. A RenderedTexture requires the field-aware
+binding walk to identify its private scene.
 
 Reading every item pays for the distinct mesh allocations and any remaining
 crease passes. Peak memory can rise after the snapshot returns. An item

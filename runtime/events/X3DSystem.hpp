@@ -16,6 +16,8 @@
 
 #include "CallbackLifetime.hpp"
 
+#include <cstdint>
+
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
@@ -51,6 +53,10 @@ protected:
 
 private:
   friend class X3DExecutionContext;
+  friend void setAttachmentKinds(System &, std::uint64_t);
+  // The bridge supplies the same candidate mask for later mounts as for
+  // initial attachment. Unfiltered systems (including host systems) see all nodes.
+  std::uint64_t attachmentKinds_ = 0;
   CallbackLifetime callbacks_;
 
 public:

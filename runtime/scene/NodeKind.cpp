@@ -52,12 +52,14 @@
 #include "x3d/nodes/ShaderPart.hpp"
 #include "x3d/nodes/ShaderProgram.hpp"
 #include "x3d/nodes/SignalPdu.hpp"
+#include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/StreamAudioSource.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/TimeTrigger.hpp"
 #include "x3d/nodes/TouchSensor.hpp"
 #include "x3d/nodes/TransmitterPdu.hpp"
+#include "x3d/nodes/X3DBindableNode.hpp"
 #include "x3d/nodes/X3DFollowerNode.hpp"
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
 #include "x3d/nodes/X3DKeyDeviceSensorNode.hpp"
@@ -174,6 +176,8 @@ std::uint64_t classify(const X3DNode &n) {
   if (dynamic_cast<const x3d::nodes::X3DUrlObject *>(&n)) k |= kKindUrlObject;
   if (dynamic_cast<const x3d::nodes::HAnimMotion *>(&n)) k |= kKindHAnimMotion;
   if (dynamic_cast<const x3d::nodes::HAnimHumanoid *>(&n)) k |= kKindHAnimHumanoid;
+  if (dynamic_cast<const x3d::nodes::X3DBindableNode *>(&n)) k |= kKindBindable;
+  if (dynamic_cast<const x3d::nodes::StaticGroup *>(&n)) k |= kKindStaticGroup;
   return k;
 }
 

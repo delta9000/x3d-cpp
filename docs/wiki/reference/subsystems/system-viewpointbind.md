@@ -201,6 +201,11 @@ void attachViewpointBind(X3DExecutionContext &ctx);
   `(node, true/false)` on every bound/unbound transition; `BindingSystem` wires
   this to post `isBound` and `bindTime` events back through the cascade.
 
+- On a verified tree the execution context can supply bindables in preorder.
+  The field-aware walk handles RenderedTexture exclusions and initial
+  viewpoint fragments. Inline bindables can receive events, but the
+  containing scene chooses the initial stacks from its own nodes.
+
 - Default bind at load time — `BindingSystem::bindDefaults()` writes
   `isBound` and `bindTime` directly via reflection (bypassing the event cascade)
   because at load time no cascade is active. This is the §23.3.1 "during loading"
