@@ -511,12 +511,17 @@ jobs:
         run: |
           npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
           npx playwright install --with-deps chromium
-      - name: Build the wasm viewer and run the WebGPU pixel models
+      - name: Build the wasm viewer
         run: |
           source ~/emsdk/emsdk_env.sh
           uv sync
           mise run web
-          mise run web-webgpu
+      - name: Validate WebGPU shaders with naga
+        run: |
+          cargo install naga-cli --version 31.0.1 --locked
+          mise run web-wgsl
+      - name: Run the WebGPU pixel models
+        run: mise run web-webgpu
 
   # Exploratory macOS/MSVC smoke on the schedules and on dispatch; failures do
   # not fail the run.
