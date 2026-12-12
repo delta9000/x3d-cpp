@@ -34,7 +34,8 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-three.js` | three.js renderer and input mapping (pointer, touch, wheel, keyboard) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
-| `web/x3d-webgpu.js` | WebGPU renderer: `X3DWebGPUView` and `renderToPixels` |
+| `web/x3d-webgpu.js` | WebGPU entry point exporting `requestDevice`, `X3DWebGPUView`, `renderToPixels`, `WGSL` and `BG_WGSL` |
+| `web/webgpu/` | Renderer modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, WGSL and frame drawing |
 | `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
 | `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, wheel and key input |
