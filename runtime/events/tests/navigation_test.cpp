@@ -19,6 +19,7 @@
 //   (5) Switching NavigationInfo.type switches behavior (`NONE` -> `EXAMINE`).
 
 #include "NavigationSystem.hpp"
+#include "TransformSystem.hpp"
 #include "X3DDocument.hpp" // inline Scene::addRootNode
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp" // createX3DNode

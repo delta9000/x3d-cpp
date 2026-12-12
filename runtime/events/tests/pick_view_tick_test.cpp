@@ -1,4 +1,5 @@
 // pick_view_tick_test.cpp — pick + viewMatrix via the context.
+#include "PickSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"

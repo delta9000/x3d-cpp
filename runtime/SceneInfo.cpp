@@ -1,4 +1,5 @@
 #include "SceneInfo.hpp"
+#include "X3DExecutionContext.hpp"
 
 #include <algorithm>
 #include <cctype>
