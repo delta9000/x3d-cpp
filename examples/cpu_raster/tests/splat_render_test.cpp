@@ -1,5 +1,5 @@
 // splat_render_test.cpp — X3D 4.1 GaussianSplats drawn by the CPU reference
-// host with the KHR_gaussian_splatting ellipse kernel.
+// host with the Mip-Splatting filters (ADR-0115).
 //
 // The camera is at z = 10 looking down -Z (fieldOfView pi/4, 128 x 128), so
 // one unit at the origin spans about 15.5 pixels. Each case checks a pixel
@@ -45,7 +45,7 @@ static std::string splat(const std::string &position, const std::string &scale,
          color + "' " + extra + "/>";
 }
 
-static Framebuffer draw(const std::string &body) {
+static Framebuffer draw(const std::string &body, int samples = 1) {
   auto s = rt::RuntimeSession::create(x3d::codec::parseDocument(
       "<X3D profile='Full' version='4.1'><Scene><Viewpoint position='0 0 10'/>"
       "<NavigationInfo headlight='false'/>" +
@@ -53,56 +53,64 @@ static Framebuffer draw(const std::string &body) {
   s->fullSnapshot();
   RenderOptions opt;
   opt.width = opt.height = 128;
+  opt.samples = samples;
   return renderScene(s->context(), s->extractor(), opt);
 }
 
-static bool near(const g::vec3 &c, const g::vec3 &want, float tolerance = 0.02f) {
-  const g::vec3 d = c - want;
-  if (g::dot(d, d) < tolerance) return true;
-  std::fprintf(stderr, "  got %.2f %.2f %.2f\n", c.x, c.y, c.z);
+static bool rgb(const g::vec3 &c, int r, int green, int b) {
+  if (c.x == r / 255.0f && c.y == green / 255.0f && c.z == b / 255.0f) return true;
+  std::fprintf(stderr, "  got %.0f %.0f %.0f\n", c.x * 255, c.y * 255, c.z * 255);
   return false;
 }
 
 int main() {
-  const g::vec3 clear{0.10f, 0.12f, 0.18f}, red{1, 0, 0}, green{0, 1, 0};
   const std::string redDc = dc(1, 0, 0), greenDc = dc(0, 1, 0);
 
   {
-    const Framebuffer fb = draw(splat("0 0 0", "0.3 0.3 0.3", redDc));
-    CHECK(near(fb.colorAt(64, 64).xyz(), red));
-    CHECK(near(fb.colorAt(64 + 20, 64).xyz(), clear)); // 0.3 units ~ 4.6 px sigma
+    const auto body = splat("0 0 0", "0.3 0.3 0.3", redDc);
+    const Framebuffer fb = draw(body);
+    CHECK(rgb(fb.colorAt(64, 64).xyz(), 197, 8, 12));
+    CHECK(rgb(fb.colorAt(64 + 14, 64).xyz(), 29, 31, 45)); // inside the broadened footprint
+    CHECK(rgb(fb.colorAt(64 + 20, 64).xyz(), 26, 31, 46));
+    CHECK(draw(body, 4).resolved() == fb.resolved());
   }
   {
     const Framebuffer fb = draw(splat("0 0 0", "1 0.1 0.1", redDc));
-    CHECK(fb.colorAt(64 + 10, 64).x > 0.6f);
-    CHECK(near(fb.colorAt(64, 64 + 10).xyz(), clear));
+    CHECK(rgb(fb.colorAt(64 + 10, 64).xyz(), 164, 12, 18));
+    CHECK(rgb(fb.colorAt(64, 64 + 10).xyz(), 26, 31, 46));
     const Framebuffer turned =
         draw(splat("0 0 0", "1 0.1 0.1", redDc, "", "0 0 0.7071068 0.7071068"));
-    CHECK(turned.colorAt(64, 64 + 10).x > 0.6f);
-    CHECK(near(turned.colorAt(64 + 10, 64).xyz(), clear));
+    CHECK(rgb(turned.colorAt(64, 64 + 10).xyz(), 164, 12, 18));
+    CHECK(rgb(turned.colorAt(64 + 10, 64).xyz(), 26, 31, 46));
   }
   {
     // Two splats in one node and in two nodes, either order: green is nearer.
     const std::string both = "<GaussianSplats positions='0 0 1 0 0 0' scales='0.3 0.3 0.3 0.3 0.3 0.3'"
                              " orientations='0 0 0 1 0 0 0 1' opacities='1 1'"
                              " sphericalHarmonicsDegree0Coef0='" + greenDc + " " + redDc + "'/>";
-    CHECK(near(draw(both).colorAt(64, 64).xyz(), green));
-    CHECK(near(draw(splat("0 0 1", "0.3 0.3 0.3", greenDc) + splat("0 0 0", "0.3 0.3 0.3", redDc))
-                   .colorAt(64, 64).xyz(), green));
-    CHECK(near(draw(splat("0 0 0", "0.3 0.3 0.3", redDc) + splat("0 0 1", "0.3 0.3 0.3", greenDc))
-                   .colorAt(64, 64).xyz(), green));
+    const auto green = splat("0 0 1", "0.3 0.3 0.3", greenDc);
+    const auto red = splat("0 0 0", "0.3 0.3 0.3", redDc);
+    CHECK(rgb(draw(both).colorAt(64, 64).xyz(), 49, 193, 3));
+    CHECK(rgb(draw(green + red).colorAt(64, 64).xyz(), 49, 193, 3));
+    CHECK(rgb(draw(red + green).colorAt(64, 64).xyz(), 49, 193, 3));
   }
   {
-    const Framebuffer fb = draw(splat("0 0 0", "0.3 0.3 0.3", redDc) +
-                                "<Transform translation='0 0 2'><Shape><Appearance>"
-                                "<UnlitMaterial emissiveColor='0 0 1'/></Appearance>"
-                                "<Box size='1 1 1'/></Shape></Transform>");
-    CHECK(near(fb.colorAt(64, 64).xyz(), g::vec3{0, 0, 1}));
+    const auto body = splat("0 0 0", "0.3 0.3 0.3", redDc) +
+                      "<Transform translation='0 0 2'><Shape><Appearance>"
+                      "<UnlitMaterial emissiveColor='0 0 1'/></Appearance>"
+                      "<Box size='1 1 1'/></Shape></Transform>";
+    CHECK(rgb(draw(body).colorAt(64, 64).xyz(), 0, 0, 255));
+    const auto msaa = draw(body, 4);
+    // Only sample 2 is behind the box. The others share one centre evaluation.
+    for (int k = 0; k < 4; ++k) {
+      const auto c = msaa.sampleColor(74, 64, k).xyz();
+      CHECK(k == 2 ? rgb(c, 0, 0, 255) : rgb(c, 47, 28, 42));
+    }
   }
   {
     const Framebuffer fb =
         draw(splat("0 0 0", "0.3 0.3 0.3", dc(0.5f, 0.5f, 0.5f), "colorSpace='LIN_REC709_DISPLAY'"));
-    CHECK(near(fb.colorAt(64, 64).xyz(), g::vec3{0.735f, 0.735f, 0.735f}));
+    CHECK(rgb(fb.colorAt(64, 64).xyz(), 147, 148, 152));
   }
 
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

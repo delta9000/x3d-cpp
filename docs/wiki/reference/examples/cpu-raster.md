@@ -2,13 +2,14 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - index.md
   - ../subsystems/layering.md
   - ../spec-models.md
   - ../../explanation/decisions/0027-reference-lighting-evaluator.md
   - ../../explanation/decisions/0113-reference-shadow-maps.md
+  - ../../explanation/decisions/0115-mip-splatting.md
 ---
 
 # Headless CPU rasterizer
@@ -40,7 +41,8 @@ it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 
 | Checked per pixel | Not checked against an equation |
 |---|---|
-| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | PhysicalMaterial, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, splats, particles, text, layers |
+| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | PhysicalMaterial, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, particles, text, layers |
+| `GaussianSplats` checks the two filtered variances and opacity gains for rotated ellipses in perspective and orthographic views ([ADR-0115](../../explanation/decisions/0115-mip-splatting.md)) | Higher spherical harmonics and multi-splat compositing |
 | `ShadowedFace` checks a clear and a blocked path for directional, point and spot lights, full and partial `shadowIntensity`, `castShadow`, scope, BLEND, MASK and a receiver outside the shadow frustum (§12.3.5, §12.4.2, §17.2.1.2, §17.2.2.8, §17.3.1) | Shadow edges, bias and cube-face ties follow [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) |
 | A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | ImageTexture decoding, mipmap filters, anisotropy, MultiTexture, texture mappings, coordinate generators, normal textures, 3D and cube map textures |
 | Layout rectangles: `LayoutLayer` and nested `LayoutGroup` placement, alignment, offsets, `FRACTION`/`PIXEL`/`WORLD` units, `scaleMode` (`NONE`/`FRACTION`/`PIXEL`/`STRETCH`), `ScreenGroup`, `LayoutLayer` clipping and `LayerSet.order` (§35.4.2, §36.4.1–§36.4.3, §36.4.5) | `ScreenFontStyle`, `LayoutGroup.viewport`, `ImageTexture`, `Text` |
@@ -75,7 +77,7 @@ sees the point directly below the light and receives (1, 0.5, 0.25).
 | Two-sided materials | `Appearance.backMaterial`: back-facing fragments use the back material when present and model-compatible |
 | Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, and a back-to-front transparency pass. Triangle coverage is tested as a GPU tests it: on vertex positions snapped to 1/16 pixel, in integer arithmetic, with the top-left rule deciding a sample on an edge, so triangles that share an edge cover each sample once. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
 | Antialiasing | `--samples 4` is 4x multisampling at the standard positions (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875) from the pixel's top-left corner. Triangles test coverage and depth per sample and are shaded once per pixel at its centre; blending is per sample. Lines, points, splats, backgrounds and volumes cover every sample of a pixel they draw, and a volume ray ends at sample 0's depth. The image is the rounded mean of the samples. `RenderedTexture` and generated cube maps draw at 1 sample. The default is 1 sample, which the pixel models use |
-| GaussianSplats | X3D 4.1 splats drawn after transparent items in each layer's viewport from the SDK's sorted screen-space splats (`projectSplats`): ellipse kernel cut at 3 sigma, depth-tested without depth writes, `LIN_REC709_DISPLAY` colours encoded to sRGB per splat (`SplatRender.hpp`; see [Gaussian splats](../subsystems/extract-splats.md)) |
+| GaussianSplats | `SplatRender.hpp` projects the [splat attributes](../subsystems/extract-splats.md) with local 3D smoothing and a 0.3 px² Mip filter. Both filters compensate opacity. Splats draw back to front after transparent items in each layer, cut at 3 sigma and depth-tested without depth writes. `LIN_REC709_DISPLAY` colours are encoded to sRGB per splat. The pixel-centre evaluation is shared by all MSAA samples. |
 | Particle systems (§40) | Each ParticleSystem expanded every frame by `SceneExtractor::particleMesh` with the camera's right and up axes (SPRITE faces the viewer); blended particle systems sort by their local origin (see [Particle systems](../subsystems/particles.md)) |
 | Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel through the SDK's reference evaluator (`traceVolume`), each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
 | `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
@@ -223,7 +225,7 @@ cpuraster/BuiltinFont.hpp     glyph atlas + FontMetrics so Text renders as lette
 cpuraster/font8x8.hpp         vendored public-domain 8x8 font (CC0/Public Domain)
 cpuraster/ProceduralTexture.hpp generated test textures + PPM IO + TextureResolver
 cpuraster/SceneRender.hpp     extractor items -> framebuffer (framing/lights/text)
-cpuraster/SplatRender.hpp     GaussianSplats from projectSplats -> framebuffer
+cpuraster/SplatRender.hpp     GaussianSplats smoothing, projection, sorting and blending
 cpuraster/VolumeRender.hpp    §41 volumes: traceVolume per pixel -> framebuffer
 main.cpp                      CLI driver
 assets/raster_smoke.x3d       all-three-models smoke scene

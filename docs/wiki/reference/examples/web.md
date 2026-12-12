@@ -2,12 +2,13 @@
 title: Browser viewer and WebGPU renderer
 summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the three.js viewer, the WebGPU renderer and how the pixel models check it.
 tags: [reference, examples, rendering, wasm, c-api]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - index.md
   - cpu-raster.md
   - ../spec-models.md
   - ../../explanation/decisions/0111-page-engine-scripts.md
+  - ../../explanation/decisions/0115-mip-splatting.md
 ---
 
 # Browser viewer and WebGPU renderer
@@ -174,9 +175,16 @@ written without a transfer function and clamped at 1.
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
 | Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort); VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style (ray marched per pixel to the drawn depth) | Volume transfer functions from urls; more than 16 textures, 16 styles, 64 style operations or 9 lights per volume |
 
-GaussianSplats share one draw order per layer or capture target. The renderer
-uploads centres, covariances and spherical harmonics in mesh order and reuses
-them as the camera moves. A WGSL radix sort orders indices by decreasing
+GaussianSplats use [Mip-Splatting](../../explanation/decisions/0115-mip-splatting.md).
+The renderer estimates the capture pitch from each splat's smallest local
+spread. It uploads smoothed world covariances, compensated opacities, centres
+and spherical harmonics in mesh order and reuses them as the camera moves.
+The vertex shader projects each ellipse, adds 0.3 px² per axis and scales
+opacity by the ratio of projected areas before and after filtering. At both
+sample counts the fragment shader evaluates the ellipse at the pixel centre.
+
+Splats share one draw order per layer or capture target.
+A WGSL radix sort orders indices by decreasing
 squared distance from the eye. Its key is the full binary32 distance from
 `SplatProjection.hpp`. Eight four-bit passes use workgroup scans and require
 no subgroups. For equal keys, the renderer reproduces the partition order of
@@ -228,6 +236,10 @@ had 0 differing cases at 20 seeds on 2026-12-10.
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
 | Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
+
+The `GaussianSplats` pixel model runs separately with
+`uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --models GaussianSplats`.
+It checks the filtered footprint and opacity at several viewing distances.
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for
