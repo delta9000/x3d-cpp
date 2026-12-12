@@ -329,10 +329,12 @@ since the previous update.
 | `runtime/sound/dsp/BuiltinDspBackendAnalysis.cpp` | FFT, analyser snapshots and meter readback. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to planar PCM. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
-| `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
+| `x3d_sound_system` | Graph construction, parameters, spatial rendering, and PCM playback. |
+| `x3d_sound_immersive_*` | WAV decoding, AudioClip, BufferAudioSource, MovieTexture audio, and classic Sound. |
 | `x3d_sound_priority` | Voice ranking and `setMaxVoices`. |
 | `x3d_sound_enabled` | `enabled` on Sound, SpatialSound, channel nodes and PeriodicWave; MovieTexture `gain` and `pitch`. |
-| `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. Its `sound_depth_test.cpp` covers HRTF, `tailTime`, 32-channel buses, live rewiring, and oversampling. |
+| `x3d_sound_breadth_*` | Analyser windows, processor timing and metering, impulse responses, channel routing, SpatialSound, listener capture, live input, and stream output. |
+| `x3d_sound_breadth` | HRTF, `tailTime`, 32-channel buses, live rewiring, and oversampling. |
 
 The scene runner can install the WAV decoder and offline DSP backend.
 Audio feed assertions check the first destination's stereo RMS. SoundSystem
