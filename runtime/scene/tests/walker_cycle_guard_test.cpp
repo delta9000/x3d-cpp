@@ -1,5 +1,6 @@
 // Extraction and picking must reject containment cycles even when called
 // without buildSceneGraph() sanitizing the scene first.
+#include "CycleBreaker.hpp"
 #include "PickSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "TransformSystem.hpp"

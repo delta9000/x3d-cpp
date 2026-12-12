@@ -6,7 +6,8 @@
 #define X3D_RUNTIME_SCENE_INFO_HPP
 
 #include "X3DDocument.hpp"
-#include "X3DExecutionContext.hpp"
+#include "X3DFieldAddress.hpp"
+#include "X3DSystem.hpp"
 
 #include <string>
 #include <utility>

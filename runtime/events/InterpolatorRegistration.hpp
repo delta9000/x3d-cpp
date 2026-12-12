@@ -11,7 +11,6 @@
 #include "GeoPositionInterpolatorSystem.hpp"
 #include "NurbsInterpolatorSystem.hpp"
 #include "SplineInterpolatorSystem.hpp"
-#include "X3DExecutionContext.hpp"
 
 #include "x3d/nodes/ColorInterpolator.hpp"
 #include "x3d/nodes/CoordinateInterpolator.hpp"

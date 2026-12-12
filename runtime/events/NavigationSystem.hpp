@@ -32,6 +32,7 @@
 #include "Interpolation.hpp" // Quat, quatFromRotation, rotationFromQuat, slerp
 #include "Mat4.hpp"          // rotationFromMatrix
 #include "NavigationMode.hpp"
+#include "PickSystem.hpp"
 #include "PointerState.hpp"
 #include "Ray.hpp"
 #include "ViewpointOffset.hpp"

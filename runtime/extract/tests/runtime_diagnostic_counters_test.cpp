@@ -1,3 +1,5 @@
+#include "PickSystem.hpp"
+#include "TransformSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "doctest/doctest.h"

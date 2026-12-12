@@ -3,6 +3,7 @@
 #include "X3DParse.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "FieldValueIO.hpp"
+#include "UnitConversion.hpp"
 #include "Validate.hpp"
 #include "XmlWriter.hpp"
 #include "../../physics/PhysicsSystem.hpp"
