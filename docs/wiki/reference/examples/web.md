@@ -224,6 +224,8 @@ server keeps them for later scenes. `server.mjs` serves
 `X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
+After `mise run web`, `mise run web-wgsl` captures the WGSL modules submitted to `createShaderModule` in headless Chromium at 1 and 4 samples and validates each distinct source with `naga-cli` 31.0.1.
+
 `mise run web-webgpu` runs the pixel models the renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). On
 2026-12-11, at 8 seeds × 25 cases each, every model below had 0 differing
 cases. LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also

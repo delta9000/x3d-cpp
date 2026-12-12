@@ -2156,7 +2156,7 @@ fn finishTies(@builtin(global_invocation_id) gid : vec3u) {
 `;
 
 function splatSortPipelines(device) {
-  const module = device.createShaderModule({ code: SPLAT_SORT_WGSL });
+  const module = device.createShaderModule({ label: 'splat-sort', code: SPLAT_SORT_WGSL });
   const group = device.createBindGroupLayout({ entries:
     ['uniform', 'uniform', 'read-only-storage', 'storage', 'storage', 'storage', 'storage', 'storage', 'storage'].map((type, binding) =>
       ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset: binding === 0 } })) });
@@ -2331,14 +2331,14 @@ export class X3DWebGPUView {
         ...Array.from({ length: SLOTS }, (_, i) => ({ binding: i + 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } }))] });
       const primLayout = device.createBindGroupLayout({ entries: [0, 1, 2].map(binding => ({ binding,
         visibility: GPUShaderStage.VERTEX | (binding === 0 ? GPUShaderStage.FRAGMENT : 0), buffer: { type: 'read-only-storage' } })) });
-      shared = { module: device.createShaderModule({ code: WGSL }), frameLayout, itemLayout, texLayout, primLayout,
+      shared = { module: device.createShaderModule({ label: 'surface', code: WGSL }), frameLayout, itemLayout, texLayout, primLayout,
         primPipelineLayout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout, primLayout] }),
         layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, itemLayout, texLayout] }), pipelines: new Map() };
-      const bgModule = device.createShaderModule({ code: BG_WGSL });
+      const bgModule = device.createShaderModule({ label: 'background', code: BG_WGSL });
       shared.bgLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float' } }] });
       shared.bgPipelines = new Map();
-      const clearModule = device.createShaderModule({ code: CLEAR_WGSL });
+      const clearModule = device.createShaderModule({ label: 'clear', code: CLEAR_WGSL });
       shared.clearPipelines = new Map();
       shared.clearPipeline = (fmt, n) => {
         let p = shared.clearPipelines.get(`${fmt}:${n}`);
@@ -2360,7 +2360,7 @@ export class X3DWebGPUView {
           depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } }));
         return p;
       };
-      const splatModule = device.createShaderModule({ code: SPLAT_WGSL });
+      const splatModule = device.createShaderModule({ label: 'splat', code: SPLAT_WGSL });
       shared.splatLayout = device.createBindGroupLayout({ entries: [0, 1, 2, 3, 4].map(binding =>
         ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
       shared.splatPipelines = new Map();
@@ -2376,8 +2376,8 @@ export class X3DWebGPUView {
         return p;
       };
       // Volumes read the depth buffer; with MSAA they read sample 0 of the multisampled depth.
-      const volModule = { 1: device.createShaderModule({ code: VOL_WGSL }),
-        4: device.createShaderModule({ code: VOL_WGSL.replace('texture_depth_2d', 'texture_depth_multisampled_2d') }) };
+      const volModule = { 1: device.createShaderModule({ label: 'volume', code: VOL_WGSL }),
+        4: device.createShaderModule({ label: 'volume-msaa', code: VOL_WGSL.replace('texture_depth_2d', 'texture_depth_multisampled_2d') }) };
       const volLayout = multisampled => device.createBindGroupLayout({ entries: [
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '3d' } },
@@ -3242,7 +3242,7 @@ export class X3DWebGPUView {
   _projectIrradiance(encoder, image) {
     const d = this.device;
     if (!this.shared.irradiance) {
-      const module = d.createShaderModule({ code: IRRADIANCE_WGSL });
+      const module = d.createShaderModule({ label: 'irradiance', code: IRRADIANCE_WGSL });
       const pipeline = entryPoint => d.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });
       this.shared.irradiance = { project: pipeline('project'), convolve: pipeline('convolve') };
     }
@@ -3863,7 +3863,7 @@ export class X3DWebGPUView {
   _storeCapture(encoder, image, face, color, depth, camera, channels, used) {
     const d = this.device;
     if (!this.shared.capturePipelines) {
-      const module = d.createShaderModule({ code: CAPTURE_WGSL });
+      const module = d.createShaderModule({ label: 'capture', code: CAPTURE_WGSL });
       const pipeline = entryPoint => d.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vs' },
         fragment: { module, entryPoint, targets: [{ format: 'rgba8unorm' }] } });
       this.shared.capturePipelines = { store: pipeline('store'), mip: pipeline('mip') };
@@ -4128,7 +4128,7 @@ function resolveBytes(view, encoder, source, target) {
   const pipelines = view.shared.byteResolves ??= new Map();
   let pipeline = pipelines.get(view.format);
   if (!pipeline) {
-    const module = d.createShaderModule({ code: `
+    const module = d.createShaderModule({ label: 'resolve', code: `
       @group(0) @binding(0) var samples : texture_multisampled_2d<f32>;
       @vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
         return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);

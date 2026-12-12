@@ -200,6 +200,10 @@ cat adapters/x3drc/ecmascript/ecmascript_host.js examples/web/web/x3d-script-wor
 python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
 """
 
+[tasks.web-wgsl]
+description = "Validate the WebGPU renderer's WGSL with naga. Needs `mise run web`, Node with playwright and naga-cli 31.0.1."
+run = "node scripts/check_wgsl.mjs"
+
 [tasks.web-webgpu]
 shell = "bash -c"
 description = "Check the WebGPU renderer against the pixel models in headless Chromium (SwiftShader). Needs `mise run web` and Node with playwright. Not part of ci."
