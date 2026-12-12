@@ -1,6 +1,6 @@
 #include "detail/MeshBuilderDetail.hpp"
 #include "ConstrainedTriangulation.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "NurbsEval.hpp"
 #include "x3d/nodes/ContourPolyline2D.hpp"
 

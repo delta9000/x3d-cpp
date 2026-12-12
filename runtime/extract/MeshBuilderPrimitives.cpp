@@ -1,5 +1,5 @@
 #include "detail/MeshBuilderDetail.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 
 #include <algorithm>
 #include <cmath>

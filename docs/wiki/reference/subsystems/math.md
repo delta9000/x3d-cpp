@@ -102,8 +102,8 @@ acceptance.
 
 ### Seam points
 
-- TransformSystem — `runtime/scene/TransformSystem.hpp` calls `transformMatrix` for every dirty `Transform` node and accumulates world-space `Mat4` down the scene graph.
-- BoundsSystem — `runtime/scene/BoundsSystem.hpp` and `runtime/scene/GeometryBounds.hpp` use `Aabb::expand`, `Aabb::unionWith`, and `Aabb::transformed` to propagate and merge bounding volumes up the hierarchy.
+- TransformSystem — `runtime/scene/TransformSystem.cpp` calls `transformMatrix` for every dirty `Transform` node and accumulates world-space `Mat4` down the scene graph.
+- BoundsSystem — `runtime/scene/BoundsSystem.cpp` and `runtime/scene/GeometryBounds.cpp` use `Aabb::expand`, `Aabb::unionWith`, and `Aabb::transformed` to propagate and merge bounding volumes up the hierarchy.
 - PickSystem — `runtime/scene/PickSystem.cpp` builds a `Ray` from the pointer state and calls `rayAabb` (broad phase) then `rayTriangle`/`rayTriangleBary`/`raySphere`/etc. (narrow phase) to resolve pick hits for pointing-device sensors.
 - Drag sensors — `runtime/events/drag/PlaneDrag.hpp`, `SphereDrag.hpp`, `CylinderDrag.hpp` each import the intersection primitives they need (`raySphere`, `rayCylinder`, `Mat4::inverse`) to compute drag deltas in sensor-local space.
 - In `runtime/extract/`, `RenderPlacement.hpp` defines `RenderItem::worldTransform` and `RenderItem.hpp` defines `CameraDesc::viewMatrix`. Both are `Mat4` values. `PackedMesh.hpp` stores mesh bounds as an `Aabb`.

@@ -1,5 +1,5 @@
 #include "detail/MeshBuilderDetail.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
 
 #include <algorithm>

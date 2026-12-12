@@ -2,7 +2,7 @@
 title: Scene graph
 summary: Runtime core scene graph — DEF/USE sharing, document/scene model, and the structural systems that traverse it (transform, bounds, binding, pick, dirty-tracking, cycle safety, view-dependent).
 tags: [subsystem, scene-graph, runtime, def-use]
-updated: 2026-09-29
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - dirty-bounds-transform.md
@@ -43,9 +43,10 @@ peer.
 | `runtime/X3DDocument.hpp` | `x3d::runtime::X3DDocument` — top-level `<X3D>` object: `version`, `profile` (`Profile` enum), `head` (`Head`), `scene` (`Scene`), `rangeWarnings`, `protoWarnings`, `inlineWarnings`. Also defines `Scene::addRootNode()` (needs complete `X3DNode`). |
 | `runtime/X3DRuntime.hpp` | Umbrella include: pulls in `X3DDocument`, `X3DHeader`, `X3DImportExport`, `X3DProto`, `X3DRangeValidate`, `X3DRoute`, `X3DScene` in one include. |
 | `runtime/scene/DirtyTracker.hpp` | `DirtyTracker` — per-node dirty-category bitset + changed-node list. Categories: `DirtyLocalTransform`, `DirtyWorldTransform`, `DirtyChildren`, `DirtyField`, `DirtyBounds`. Side table; nothing stored on the node. |
-| `runtime/scene/TransformSystem.hpp` | `TransformSystem` — transform-hierarchy index + world-transform side table + incremental propagation. Covers `Transform`, `HAnimHumanoid`, `HAnimJoint`, `CADPart`. Public: `buildIndex(Scene)` (descends at most `kMaxNestingDepth` levels, like the extractor), `worldTransform(node)` (Transform only), `worldTransformAny(node)` (any node — walks UP via parent index to the nearest ancestor Transform, computed live), `worldTransformUnder(parent, node)` (one parent edge; a DEF/USE node has a world per parent), `propagate(DirtyTracker)` (local transforms + `DirtyChildren` structural re-index), `revision()` (monotonic cache key), `localMatrix(node)` (static), `isTransform(node)` (static). |
-| `runtime/scene/BoundsSystem.hpp` | `BoundsSystem` — local-frame AABB per node + bottom-up propagation. `buildBounds(Scene, TransformSystem)` (indexes at most `kMaxNestingDepth` levels), `localBounds(node)`, `worldBounds(node, TransformSystem)`, `propagate(DirtyTracker, TransformSystem)`. Uses `GeometryBounds.hpp` for leaf geometry. |
-| `runtime/scene/GeometryBounds.hpp` | `localGeometryBounds(X3DNode*)` — type-dispatched local AABB for geometry nodes (Box, Sphere, Cone, Cylinder, mesh via `coord`/`controlPoint`, ElevationGrid, Extrusion, Text). Also the reflection helpers `geombounds::getField`, `getNode`, `hasField` used across the scene layer. |
+| `runtime/scene/TransformSystem.hpp`, `runtime/scene/TransformSystem.cpp` | `buildIndex` uses `isTransform` and `localMatrix` to index transform-bearing nodes, including `Transform`, `HAnimHumanoid`, `HAnimJoint` and `CADPart`. `worldTransform` returns the cached first-path matrix. `worldTransformAny` reads the live path and `worldTransformUnder` resolves one parent edge. `propagate` updates dirty subtrees and reindexes changed children. `revision` provides a monotonic cache key. |
+| `runtime/scene/BoundsSystem.hpp`, `runtime/scene/BoundsSystem.cpp` | `buildBounds` and `propagate` maintain local AABBs from the leaves up. The bounds and transform indexes both limit descent to `kMaxNestingDepth`. `localBounds` reads the cached box and `worldBounds` applies the world transform. |
+| `runtime/scene/GeometryBounds.hpp`, `runtime/scene/GeometryBounds.cpp` | `localGeometryBounds` computes a geometry node's local AABB with the scene's projection. The mesh and bounds paths share arc and text layout calculations. |
+| `runtime/scene/GeometryFields.hpp` | `geombounds::readField` and `getField` read reflected fields. `GeometryBounds.cpp` implements the shared node and numeric readers. |
 | `runtime/scene/CycleBreaker.hpp` | `breakContainmentCycles(Scene&)` — DFS (iterative, so graph depth does not grow the native stack) severs SFNode/MFNode back-edges; returns the count of severed edges (0 on valid content). Called once in `buildSceneGraph`. |
 | `runtime/scene/BindingStack.hpp` | `BindingStack` — one category's bind/unbind stack following ISO/IEC 19775-1 §7.2.2. Methods: `bind`, `unbind`, `pushDefault`, `top`. Decoupled from context via an `Emit` callback. |
 | `runtime/scene/BindingSystem.hpp` | `BindingSystem` — enrols bindable nodes from a `Scene`, wires each node's `set_bind` handler to drive its stack, and default-binds the first of each category. Each enrollment pass visits shared nodes once in depth-first order. Uses a `Poster` + `Clock` callback to avoid an include cycle with `X3DExecutionContext`. |
@@ -127,7 +128,7 @@ int severed = x3d::runtime::breakContainmentCycles(scene);
 
 - Reflection traversal — every walker in this layer traverses the graph through `n->fields()` and casts `SFNode` / `MFNode` fields, Generated fields are traversed directly; author fields require explicit store-aware traversal and are not implicitly added to `fields`.
 
-- `CycleBreaker` → `BoundsSystem` — `BoundsSystem` adds a secondary defense-in-depth cycle guard (`computing_` set) for containment cycles that reach bounds computation, but `breakContainmentCycles` is the primary fix applied once at `buildSceneGraph`.
+- `buildSceneGraph` calls `breakContainmentCycles` before indexing. `BoundsSystem::buildLocal` also detects back-edges by checking for `kInProgress` in the postorder table.
 
 ## Related
 

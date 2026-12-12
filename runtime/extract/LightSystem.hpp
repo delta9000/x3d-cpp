@@ -6,7 +6,7 @@
 
 #include "FieldRead.hpp"
 #include "Billboard.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
 #include "Vec3.hpp"

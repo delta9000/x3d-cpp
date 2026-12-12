@@ -3,6 +3,7 @@
 #include "ConvexOverlap.hpp"
 #include "FieldRead.hpp"
 #include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "Intersect.hpp"
 #include "MeshBuilder.hpp"
 #include "NodeKind.hpp"

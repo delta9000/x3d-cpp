@@ -1,4 +1,6 @@
+#include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "MeshBuilder.hpp"
 #include "PickSystem.hpp"
 #include "SceneExtractor.hpp"

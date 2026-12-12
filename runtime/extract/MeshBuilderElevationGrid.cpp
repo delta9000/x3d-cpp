@@ -1,5 +1,6 @@
 #include "detail/MeshBuilderDetail.hpp"
-#include "GeometryBounds.hpp"
+#include "GeoNodes.hpp"
+#include "GeometryFields.hpp"
 
 #include <algorithm>
 #include <array>

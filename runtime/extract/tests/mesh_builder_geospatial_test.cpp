@@ -1,6 +1,7 @@
 #include "GeoFrame.hpp"
 #include "MeshBuilder.hpp"
 #include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "GeoNodes.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "doctest/doctest.h"

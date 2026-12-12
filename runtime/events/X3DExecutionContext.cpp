@@ -4,7 +4,7 @@
 #include "CycleBreaker.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "UnitConversion.hpp"

@@ -2,7 +2,7 @@
 #include "detail/MeshBuilderDetail.hpp"
 #include "HAnimSkin.hpp"
 #include "FieldRead.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "TextExtract.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"

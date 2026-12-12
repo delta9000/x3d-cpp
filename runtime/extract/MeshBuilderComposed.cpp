@@ -1,7 +1,7 @@
 // Expand indexed faces, triangle sets and quad sets into per-corner mesh streams.
 #include "detail/MeshBuilderDetail.hpp"
 #include "FieldRead.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 
 #include <algorithm>
 #include <array>
