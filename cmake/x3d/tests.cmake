@@ -202,10 +202,6 @@ if(X3D_CPP_BUILD_TESTS)
                 PARENT_SCOPE)
         endfunction()
 
-        foreach(_hdr IN LISTS X3D_CPP_HEADERS)
-            _x3d_add_header_isolation_source(
-                generated "${X3D_CPP_HEADER_DIR}" "${_hdr}")
-        endforeach()
         foreach(_hdr IN LISTS X3D_CPP_RUNTIME_HEADERS)
             _x3d_add_header_isolation_source(
                 runtime "${X3D_CPP_RUNTIME_DIR}" "${_hdr}")
@@ -238,11 +234,22 @@ if(X3D_CPP_BUILD_TESTS)
             _x3d_add_header_isolation_source(
                 validate "${X3D_CPP_VALIDATE_DIR}" "${_hdr}")
         endforeach()
+        # Leave the short PCH-backed jobs for Ninja to fill spare slots as
+        # the slower runtime header compilations finish.
+        foreach(_hdr IN LISTS X3D_CPP_HEADERS)
+            _x3d_add_header_isolation_source(
+                generated "${X3D_CPP_HEADER_DIR}" "${_hdr}")
+        endforeach()
 
         add_library(x3d_header_isolation OBJECT EXCLUDE_FROM_ALL
             ${X3D_CPP_HEADER_ISOLATION_SOURCES})
         target_link_libraries(x3d_header_isolation PRIVATE x3d_cpp::headers)
         set_target_properties(x3d_header_isolation PROPERTIES UNITY_BUILD OFF)
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            # These include-only TUs finish after template instantiation.
+            # Trade some peak memory for fewer GCC garbage collections.
+            target_compile_options(x3d_header_isolation PRIVATE --param=ggc-min-expand=300)
+        endif()
         if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_SUPPRESS_REGENERATION
            AND NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
             set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${X3D_CPP_HEADERS})
