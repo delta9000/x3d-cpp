@@ -62,6 +62,10 @@ def contract_headers() -> list[tuple[str, Path, Path]]:
             else search_root.glob("*.hpp")
         )
         headers.extend((group, include_root, path) for path in sorted(candidates))
+    events = REPO_ROOT / "runtime" / "events"
+    headers.append(
+        ("events", events, events / "execution_context" / "X3DExecutionContextDetail.hpp")
+    )
     return headers
 
 

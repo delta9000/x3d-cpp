@@ -218,6 +218,9 @@ if(X3D_CPP_BUILD_TESTS)
             _x3d_add_header_isolation_source(
                 events "${X3D_CPP_EVENT_DIR}" "${_hdr}")
         endforeach()
+        _x3d_add_header_isolation_source(
+            events "${X3D_CPP_EVENT_DIR}"
+            "${X3D_CPP_EVENT_DIR}/execution_context/X3DExecutionContextDetail.hpp")
         foreach(_hdr IN LISTS X3D_CPP_PARSE_HEADERS)
             _x3d_add_header_isolation_source(
                 parse "${X3D_CPP_PARSE_DIR}" "${_hdr}")

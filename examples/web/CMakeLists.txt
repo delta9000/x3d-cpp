@@ -28,11 +28,12 @@ add_subdirectory(${X3D_CPP_SOURCE_DIR} x3d EXCLUDE_FROM_ALL)
 # The web targets compile the built-in DSP backend and its node files directly.
 get_directory_property(_dsp_nodes DIRECTORY "${X3D_CPP_SOURCE_DIR}" DEFINITION _x3d_builtin_dsp_nodes)
 set(CAPI ${X3D_CPP_SOURCE_DIR}/adapters/c_api)
+include("${CAPI}/src/sources.cmake")
 set(X3DRC ${X3D_CPP_SOURCE_DIR}/adapters/x3drc)
 file(READ ${X3D_WEB_GEN_DIR}/x3d_c.exports EXPORTS)
 string(STRIP "${EXPORTS}" EXPORTS)
 foreach(_viewer IN ITEMS x3d_viewer x3d_viewer_pagejs)
-  add_executable(${_viewer} ${CAPI}/src/x3d_c.cpp ${CAPI}/src/field_value.cpp
+  add_executable(${_viewer} ${_x3d_c_sources}
                  ${X3D_CPP_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp
                  ${_dsp_nodes} ${X3D_WEB_GEN_DIR}/layout_check.c)
   target_include_directories(${_viewer} PRIVATE ${CAPI}/include ${CAPI}/src ${X3D_CPP_SOURCE_DIR}/include)

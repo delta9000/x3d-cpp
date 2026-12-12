@@ -1,0 +1,17 @@
+set(_x3d_c_sources
+    "${CMAKE_CURRENT_LIST_DIR}/audio.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/document_edit.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/documents.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/environment.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/field_value.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/items.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/materials.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/navigation.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/nodes.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/physics.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/picking.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/script_host.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/session.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/shaders.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/tiles.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/volumes.cpp")

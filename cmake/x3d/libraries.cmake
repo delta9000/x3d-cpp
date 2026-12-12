@@ -74,7 +74,24 @@ target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes x3d_cpp_au
 target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
-# The standalone web adapter includes the graph implementation directly.
+set(_x3d_scene_extractor_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorDelta.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorQueries.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorScopedUpdates.cpp")
+
+set(_x3d_mesh_builder_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderAttributes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderComposed.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderElevationGrid.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderExtrusion.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderGeometry2D.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderLinesAndPoints.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderNurbs.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderPrimitives.cpp")
+
+# Built-in DSP backend sources, shared with the C ABI and web targets.
 set(_x3d_builtin_dsp_nodes
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackendAnalysis.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackendProcessing.cpp"
@@ -93,11 +110,18 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/JsonReader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/Vrml97Reader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+    ${_x3d_mesh_builder_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+    ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextCascade.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextFieldWrites.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextInline.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextNodes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextRoutes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextSpatial.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickSystem.cpp"
@@ -126,7 +150,14 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterAnimation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterBinary.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterExtras.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterMaterials.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterMeshes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterScene.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterSkins.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
 target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
@@ -141,9 +172,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
    AND NOT MSVC)
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+        ${_x3d_mesh_builder_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+        ${_x3d_scene_extractor_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"

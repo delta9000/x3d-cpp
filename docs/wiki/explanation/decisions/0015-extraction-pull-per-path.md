@@ -89,7 +89,7 @@ We decided that:
 - [Extract subsystem](../../reference/subsystems/extract.md) — extraction interface, placement records and mesh descriptors
 - [Dirty bounds and transform](../../reference/subsystems/dirty-bounds-transform.md) — `runtime/scene/DirtyTracker.hpp`, `TransformSystem.hpp`, `BoundsSystem.hpp`; the dirty-set machinery whose one-tick clear is the structural precondition for the pull contract
 - Design spec: [`docs/superpowers/specs/2026-06-14-m25-extraction-poc-renderer-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-14-m25-extraction-poc-renderer-design.md) — the authoritative M2.5 design; the "Decisions resolved" section names each sub-decision and cites the code-verified constraints
-- `runtime/extract/SceneExtractor.hpp` declares `fullSnapshot()` and `delta()`. `runtime/extract/SceneExtractor.cpp` implements both using the private state in `runtime/extract/SceneExtractorDetail.hpp`.
+- `runtime/extract/SceneExtractor.hpp` declares `fullSnapshot()` and `delta()`. `runtime/extract/SceneExtractor.cpp` implements both using the private state in `runtime/extract/scene_extractor/SceneExtractorDetail.hpp`.
 - `runtime/extract/RenderPlacement.hpp` defines one `RenderItem` per placement.
 - `runtime/events/X3DExecutionContext.hpp` — `tick()` at line 206 where `dirty_.clear()` establishes the one-tick dirty window; `dirtyTracker()` accessor; `classifyDirty` binding at line 86
 - `runtime/scene/TransformSystem.hpp` — `world_` (the first-path-only table); lines 101–108 comment documents the documented approximation and defers to the extractor for per-path correctness

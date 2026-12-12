@@ -1,5 +1,5 @@
-set(_sources src/x3d_c.cpp src/field_value.cpp
-    ${_x3d_builtin_dsp_sources})
+include(src/sources.cmake)
+set(_sources ${_x3d_c_sources} ${_x3d_builtin_dsp_sources})
 
 # Reuse the same position-independent objects for both artifacts when the
 # compiler uses the same export annotation for archives and shared libraries.

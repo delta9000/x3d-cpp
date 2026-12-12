@@ -1,0 +1,225 @@
+#include "c_api_internal.hpp"
+
+#include "FieldRead.hpp"
+#include "SceneInfo.hpp"
+
+using namespace x3d::c_api;
+using x3d::core::AccessType;
+using x3d::core::FieldInfo;
+
+namespace x3d::c_api {
+
+// Live while the node is in the scene and its DEF still names it.
+std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle) {
+  // An anonymous handle (no DEF name) follows its node until it is detached.
+  const auto &context = session.runtime->context();
+  auto node = handle.def.empty() ? context.lockById(handle.id) : session.runtime->scene().resolve(handle.def);
+  if (node && !context.isStaticDescendant(node.get()) && session.runtime->nodeById(handle.id) == node.get())
+    return node;
+  return {};
+}
+
+std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_node *pointer) {
+  const auto &handle = required(pointer);
+  require(handle.session == &session, X3D_ERR_ARGUMENT, "node belongs to another session");
+  auto node = resolve(session, handle);
+  require(bool(node), X3D_ERR_DETACHED, "DEF binding has been detached");
+  return node;
+}
+
+// A stable handle for `node`: its DEF binding when it has one, else an
+// anonymous handle that follows the node until it is detached.
+template <class Id>
+const x3d_node *handleFor(const x3d_session &session, Id id, const sdk::X3DNode *node) {
+  const std::string &def = node->getDEF();
+  if (!def.empty() && session.runtime->scene().resolve(def).get() == node) {
+    auto &handles = session.nodes[def];
+    if (handles.empty() || handles.back()->id != id)
+      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def, id}));
+    return handles.back().get();
+  }
+  auto &slot = session.anonymous[id];
+  if (!slot) slot = std::make_unique<x3d_node>(x3d_node{&session, std::string{}, id});
+  return slot.get();
+}
+
+const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node) {
+  return handleFor(session, session.runtime->idOf(node), node.get());
+}
+
+// A node the extractor reports by address (one it found in the scene).
+const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node) {
+  return handleFor(session, session.runtime->idOf(node), node);
+}
+
+x3d_access accessOf(AccessType access) {
+  switch (access) {
+  case AccessType::InitializeOnly: return X3D_ACCESS_INITIALIZE_ONLY;
+  case AccessType::InputOnly: return X3D_ACCESS_INPUT_ONLY;
+  case AccessType::OutputOnly: return X3D_ACCESS_OUTPUT_ONLY;
+  case AccessType::InputOutput: return X3D_ACCESS_INPUT_OUTPUT;
+  }
+  return X3D_ACCESS_INPUT_OUTPUT;
+}
+
+} // namespace x3d::c_api
+
+namespace {
+
+FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
+  require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
+  auto &context = session.runtime->context();
+  if (auto iface = context.protoFieldInfo(node, name)) return std::move(*iface);
+  if (auto field = runtime::findEffectiveField(node, context.authorFields(), name)) return std::move(*field);
+  throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
+}
+
+x3d_field_desc describe(const x3d_session &session, const FieldInfo &field) {
+  session.fieldName = field.x3dName;
+  return {session.fieldName.c_str(), x3d::c_api::typeTag(field), accessOf(field.access)};
+}
+
+x3d_status queueInput(x3d_session *pointer, const x3d_node *handle, const char *name,
+                      const x3d_value *value, bool event) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    auto field = findField(session, *node, name);
+    require(field.isWritable() &&
+                (field.access == AccessType::InputOutput ||
+                 (event && field.access == AccessType::InputOnly)),
+            X3D_ERR_NOT_WRITABLE, "field does not accept this kind of host input");
+    auto input = x3d::c_api::copyInput(field, required(value));
+    session.pending.push_back({handle, std::move(field.x3dName), std::move(input)});
+  });
+}
+
+} // namespace
+
+extern "C" {
+
+x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name, const x3d_node **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
+    auto node = session.runtime->scene().resolve(def_name);
+    require(node && !session.runtime->context().isStaticDescendant(node.get()),
+            X3D_ERR_NOT_FOUND, "unknown DEF name");
+    const auto id = session.runtime->idOf(node);
+    auto &handles = session.nodes[def_name];
+    if (handles.empty() || handles.back()->id != id)
+      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def_name, id}));
+    result = handles.back().get();
+  });
+}
+
+x3d_status x3d_session_get_field(const x3d_session *pointer, const x3d_node *handle,
+                                 const char *field, x3d_field_value **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    result = new x3d_field_value(x3d::c_api::readValue(findField(session, *node, field), *node));
+  });
+}
+
+x3d_status x3d_field_value_view(const x3d_field_value *value, x3d_value *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = required(value).view();
+  });
+}
+
+void x3d_field_value_free(x3d_field_value *value) { delete value; }
+
+x3d_status x3d_session_set_field(x3d_session *session, const x3d_node *node,
+                                 const char *field, const x3d_value *value) {
+  return queueInput(session, node, field, value, false);
+}
+
+x3d_status x3d_session_post_event(x3d_session *session, const x3d_node *node,
+                                  const char *field, const x3d_value *value) {
+  return queueInput(session, node, field, value, true);
+}
+
+x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *handle,
+                                          const char *field, x3d_field_listener callback,
+                                          void *user, x3d_listener_id *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    require(callback, X3D_ERR_ARGUMENT, "listener callback is null");
+    const auto node = checkedNode(session, handle);
+    auto info = findField(session, *node, field);
+    require(info.access == AccessType::InputOutput || info.access == AccessType::OutputOnly,
+            X3D_ERR_NOT_READABLE, "listeners require inputOutput or outputOnly fields");
+    x3d::c_api::checkReadable(info);
+    // Follow the generation-checked handle so a pending EXTERNPROTO can
+    // acquire a body without losing its listener. Report the observed name
+    // even when the runtime delivers the event through an IS body field.
+    result = session.runtime->context().observe(
+        node.get(), info.x3dName,
+        [state = &session, handle, callback, user,
+         name = info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
+          if (!state->busy || !resolve(*state, *handle)) return;
+          const auto value = e.fieldValue();
+          if (!value) return;
+          const auto payload = x3d::c_api::wireValue(*value);
+          const auto view = payload.view();
+          callback(user, handle, name.c_str(), &view);
+        });
+    session.listeners.insert(result);
+  });
+}
+
+x3d_status x3d_session_remove_field_listener(x3d_session *pointer, x3d_listener_id id) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    require(session.listeners.erase(id) != 0, X3D_ERR_NOT_FOUND, "unknown listener ID");
+    session.runtime->context().removeListener(id); // already gone if its node was detached
+  });
+}
+
+x3d_status x3d_session_node_type(const x3d_session *pointer, const x3d_node *handle, x3d_string *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    session.nodeType = std::string(node->nodeTypeName());
+    result = {session.nodeType.data(), session.nodeType.size()};
+  });
+}
+
+x3d_status x3d_session_field_count(const x3d_session *pointer, const x3d_node *handle, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    result = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node).size();
+  });
+}
+
+x3d_status x3d_session_field_desc(const x3d_session *pointer, const x3d_node *handle, size_t index,
+                                  x3d_field_desc *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    const auto fields = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node);
+    require(index < fields.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
+    result = describe(session, fields[index]);
+  });
+}
+
+x3d_status x3d_session_find_field(const x3d_session *pointer, const x3d_node *handle, const char *field,
+                                  x3d_field_desc *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    result = describe(session, findField(session, *node, field));
+  });
+}
+
+} // extern "C"

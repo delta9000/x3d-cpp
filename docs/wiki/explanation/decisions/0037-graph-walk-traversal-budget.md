@@ -99,7 +99,7 @@ read paths; a throw would surprise an embedder mid-frame).
 - [Scene Graph subsystem](../../reference/subsystems/scene-graph.md)
 - Primary implementation: `runtime/RecursionLimits.hpp` (`WalkBudget`,
   `kMaxGraphWalkVisits`), `runtime/extract/SceneExtractor.cpp` (`SceneExtractor::Impl::walk`),
-  `runtime/extract/SceneExtractorDetail.hpp` (`walkBudget_`),
+  `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` (`walkBudget_`),
   `runtime/extract/LightSystem.hpp`, `runtime/scene/PickSystem.cpp`
 - Design spec: [`docs/superpowers/specs/2026-06-26-graph-walk-traversal-budget-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-26-graph-walk-traversal-budget-design.md)
 - Regression test: `runtime/scene/tests/walker_budget_test.cpp`

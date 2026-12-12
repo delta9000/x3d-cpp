@@ -59,8 +59,11 @@ replacement delta resets are in
 | File | Role |
 |---|---|
 | `runtime/extract/SceneExtractor.hpp` | Extractor interface for snapshots, deltas and scene queries |
-| `runtime/extract/SceneExtractor.cpp` | Visibility-aware traversal, path interning, reverse indices and incremental updates |
-| `runtime/extract/SceneExtractorDetail.hpp` | Private walk state, dependency tables and mesh caches |
+| `runtime/extract/SceneExtractor.cpp` | Snapshot traversal, path interning, reverse indices and mesh publication |
+| `runtime/extract/SceneExtractorDelta.cpp` | Dirty field classification and incremental render item updates |
+| `runtime/extract/SceneExtractorScopedUpdates.cpp` | Selection changes and scoped updates to Inline subtrees |
+| `runtime/extract/SceneExtractorQueries.cpp` | Scene queries for cameras, lights, fog, backgrounds and rendered textures |
+| `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` | Private walk state, dependency tables and mesh caches |
 | `runtime/extract/RenderPlacement.hpp` | The per-path `RenderItem` and scope queries for lights and projectors |
 | `runtime/extract/MeshBuilder.hpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
