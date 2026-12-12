@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - extract.md
   - extract-topology.md
@@ -46,6 +46,19 @@ Geometry types handled:
 - Geometry2D (§14): the eight XY-plane primitives — `Arc2D`/`Circle2D`/`Polyline2D` → `Lines`, `Polypoint2D` → `Points` (unlit, `solid=false`), and `ArcClose2D` (PIE/CHORD)/`Disk2D` (fan + annulus; `innerRadius==outerRadius` → a circle line)/`Rectangle2D`/`TriangleSet2D` → `Triangles` with +Z normals and per-node `solid`. Circular primitives use one chord per `2π/64` rad (64 chords per full circle); a sweep a whole number of steps long, within float noise, takes exactly that many chords. An Arc2D or ArcClose2D with equal `startAngle` and `endAngle`, or angles 2π or more apart (within 1e-5 rad), is a full circle (§14.3.1, §14.3.2), as is one whose angle difference is nonfinite. A TriangleSet2D triangle listed clockwise is wound counter-clockwise, so every 2D face fronts +Z (§14.2.1). Texture coordinates map the geometry's XY bounding box to `[0,1]²`; for ArcClose2D that is the exact shape's box (`geom2DExpandArc`), not the chords
 - NURBS curves and patch, trimmed, swept, and swung surfaces (see [NURBS](#nurbs))
 - Text: delegated to `buildTextMesh` (see [Text extraction](extract-text.md)); sets `MeshData.isGlyphMesh = true`
+
+## Triangle and quad sets
+
+The builder reads stored float coordinates and indices directly. Projection,
+conversion from double precision and H-Anim displacement use a private copy
+of the points. For triangle and quad sets, the builder reserves space for
+the expanded corners when their count is known and fits the vertex budget.
+An out-of-range index disables this reservation. The builder still emits
+each valid triangle, including a valid half of a partially invalid indexed quad.
+
+Indexed fans and strips use the original index stream. A negative index
+starts a new run. A skipped triangle still advances the strip winding, and
+each nonempty run consumes one per-face normal when those are authored.
 
 ## Triangular IndexedFaceSets
 
