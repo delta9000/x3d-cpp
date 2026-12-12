@@ -12,9 +12,13 @@
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "TransformSystem.hpp"
+#include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/Collision.hpp"
+#include "x3d/nodes/Cone.hpp"
+#include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
+#include "x3d/nodes/Sphere.hpp"
 #include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -29,12 +33,12 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <memory_resource>
 #include <span>
 #include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <variant>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -152,32 +156,37 @@ public:
 private:
   friend class X3DExecutionContext;
 
-  // Most indexed nodes have one parent, and many have one child. Keep that
-  // edge in the bounds entry and allocate a vector only for a longer list.
+  // A typical Shape has an appearance and a geometry. Keep both edges
+  // inline and move the whole list to a vector on the third edge.
   class Edges {
     using Node = const X3DNode *;
     using View = std::span<const Node>;
-    std::variant<Node, std::vector<Node>> nodes_;
+    Node first_[2]{};
+    std::vector<Node> many_;
+
     View view() const {
-      if (const auto *one = std::get_if<Node>(&nodes_)) return {one, *one ? 1u : 0u};
-      return std::get<std::vector<Node>>(nodes_);
+      if (!many_.empty()) return many_;
+      return {first_, first_[1] ? 2u : first_[0] ? 1u : 0u};
     }
 
   public:
+    Edges() = default;
+    explicit Edges(Node first) : first_{first} {}
     void append(Node next) {
-      if (auto *one = std::get_if<Node>(&nodes_)) {
-        if (*one) nodes_ = std::vector<Node>{*one, next};
-        else *one = next;
-      } else {
-        std::get<std::vector<Node>>(nodes_).push_back(next);
+      if (!many_.empty()) many_.push_back(next);
+      else if (!first_[0]) first_[0] = next;
+      else if (!first_[1]) first_[1] = next;
+      else {
+        many_ = {first_[0], first_[1], next};
+        first_[0] = first_[1] = nullptr;
       }
     }
     void remove(const std::unordered_set<const X3DNode *> &nodes) {
-      if (auto *one = std::get_if<Node>(&nodes_)) {
-        if (nodes.contains(*one)) *one = nullptr;
+      if (!many_.empty()) {
+        std::erase_if(many_, [&](Node n) { return nodes.contains(n); });
       } else {
-        std::erase_if(std::get<std::vector<Node>>(nodes_),
-                      [&](Node n) { return nodes.contains(n); });
+        if (nodes.contains(first_[1])) first_[1] = nullptr;
+        if (nodes.contains(first_[0])) first_[0] = std::exchange(first_[1], nullptr);
       }
     }
     View::iterator begin() const { return view().begin(); }
@@ -191,6 +200,12 @@ private:
     bool particles;
     bool baseChildrenOnly;
     bool collision;
+    const FieldInfo *bboxSize = nullptr;
+  };
+
+  struct NodeTraits {
+    BoundsKind bounds;
+    std::uint64_t flags;
   };
 
   // A late forest sorts just before its Inline, after the Inline's reflected
@@ -200,6 +215,10 @@ private:
   static constexpr Order kUnvisited{kLast, kLast};
   static constexpr Order kInProgress{kLast, 0};
   struct Entry {
+    Entry() = default;
+    explicit Entry(const SceneTreeEntry &placement)
+        : lifetime(placement.node), indexed(true), parents(placement.parent) {}
+
     std::weak_ptr<X3DNode> lifetime;
     Order order = kUnvisited;
     BoundsKind kind{};
@@ -224,14 +243,40 @@ private:
     if (tree) {
       clearIndex();
       local_.reserve(tree->size());
-      postorder_.reserve(tree->size());
-      indexTree(*tree);
-      computeRoots(ts);
+      std::size_t nextOrder = 0;
+      std::span<const SceneTreeEntry> remaining(*tree);
+      while (!remaining.empty()) buildSubtree(remaining, ts, false, nextOrder);
     } else {
       rebuild(ts);
     }
     postorder_.clear();
     ++revision_;
+  }
+
+  // The membership walk already verified a depth-bounded forest. Each
+  // subtree occupies a contiguous slice of the captured preorder.
+  // Pass field dependencies down and finish boxes in original child order.
+  void buildSubtree(std::span<const SceneTreeEntry> &remaining, const TransformSystem &ts,
+                    bool fieldsReadAbove, std::size_t &nextOrder) {
+    const auto &placement = remaining.front();
+    remaining = remaining.subspan(1);
+    const auto *n = placement.node.get();
+    Entry &entry = local_.try_emplace(n, placement).first->second;
+    classify(*n, entry);
+    entry.fieldsReadAbove = fieldsReadAbove;
+    const bool readChildren = fieldsReadAbove || entry.kind.geometry || entry.geoFrame;
+    while (!remaining.empty() && remaining.front().parent == n) {
+      entry.children.append(remaining.front().node.get());
+      buildSubtree(remaining, ts, readChildren, nextOrder);
+    }
+    entry.order = {nextOrder++, kLast};
+    entry.baseLeaf = entry.kind.baseChildrenOnly && entry.children.size() == 0;
+    // A fresh leaf with no override or particle source has only its own extent.
+    if (entry.baseLeaf && !entry.kind.author && !entry.kind.particles) {
+      if (entry.kind.geometry) entry.box = entry.geometry = geometryBounds(*n, ts);
+      return;
+    }
+    refresh(n, entry, ts, true);
   }
 
   void indexTree(std::span<const SceneTreeEntry> tree) {
@@ -395,25 +440,33 @@ private:
       const auto *slot = fieldPtr<SFNode>(n, f);
       return slot == &n.getIS() || slot == &n.getMetadata();
     };
-    return {findField(n, "bboxSize") != nullptr,
+    const auto *bboxSize = findField(n, "bboxSize");
+    return {bboxSize != nullptr,
             dynamic_cast<const x3d::nodes::X3DGeometryNode *>(&n) ||
                 dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n) ||
                 dynamic_cast<const x3d::nodes::GaussianSplats *>(&n) ||
                 findField(n, "coord") ||
                 (controlPoint && controlPoint->type == X3DFieldType::SFNode),
-            particles, std::all_of(n.fields().begin(), n.fields().end(), baseField), collision};
+            particles, std::all_of(n.fields().begin(), n.fields().end(), baseField),
+            collision, bboxSize};
   }
 
-  BoundsKind boundsKind(const X3DNode &n) {
+  void classify(const X3DNode &n, Entry &entry) {
     const auto *type = &typeid(n);
-    if (auto it = boundsKinds_.find(type); it != boundsKinds_.end())
-      return it->second;
-    return boundsKinds_.emplace(type, classifyBounds(n)).first->second;
+    auto it = boundsKinds_.find(type);
+    if (it == boundsKinds_.end())
+      it = boundsKinds_.emplace(type, NodeTraits{classifyBounds(n), nodeKind(&n)}).first;
+    const auto &[bounds, flags] = it->second;
+    entry.kind = bounds;
+    entry.transform = flags & kKindTransform;
+    entry.geoFrame = flags & (kKindGeoLocation | kKindGeoTransform | kKindEspduTransform);
   }
 
   // Author bbox override iff every component of bboxSize >= 0.
-  bool authorBounds(const X3DNode *n, Aabb &out) const {
-    SFVec3f sz = geombounds::getField<SFVec3f>(*n, "bboxSize", {-1,-1,-1});
+  bool authorBounds(const X3DNode *n, const BoundsKind &kind, Aabb &out) const {
+    // Generated field tables are static. Only borrow the current value.
+    const auto *size = kind.bboxSize ? fieldPtr<SFVec3f>(*n, *kind.bboxSize) : nullptr;
+    const SFVec3f sz = size ? *size : geombounds::getField<SFVec3f>(*n, "bboxSize", {-1,-1,-1});
     if (sz.x < 0 || sz.y < 0 || sz.z < 0) return false;
     SFVec3f c = geombounds::getField<SFVec3f>(*n, "bboxCenter", {0,0,0});
     out = Aabb::fromCenterSize(c, sz);
@@ -431,46 +484,74 @@ private:
     entry.order = mountOrder == kLast ? Order{postorder_.size(), kLast}
                                       : Order{mountOrder, postorder_.size()};
     postorder_.push_back(n);
-    entry.kind = boundsKind(*n);
+    classify(*n, entry);
     entry.baseLeaf = entry.kind.baseChildrenOnly && entry.children.size() == 0;
-    const auto kind = nodeKind(n);
-    entry.transform = kind & kKindTransform;
-    entry.geoFrame = kind & (kKindGeoLocation | kKindGeoTransform | kKindEspduTransform);
     refresh(n, entry, ts, true);
   }
 
+  // Exact generated primitives expose the same scalars as their field views.
+  // An extension can override those views even when it keeps the type name.
+  Aabb geometryBounds(const X3DNode &n, const TransformSystem &ts) const {
+    using x3d::core::nodeCast;
+    const auto &type = typeid(n);
+    if (type == typeid(x3d::nodes::Box))
+      return Aabb::fromCenterSize({}, nodeCast<const x3d::nodes::Box>(n).getSize());
+    if (type == typeid(x3d::nodes::Sphere)) {
+      const float d = 2 * nodeCast<const x3d::nodes::Sphere>(n).getRadius();
+      return Aabb::fromCenterSize({}, {d, d, d});
+    }
+    if (type == typeid(x3d::nodes::Cone)) {
+      const auto &cone = nodeCast<const x3d::nodes::Cone>(n);
+      const float d = 2 * cone.getBottomRadius();
+      return Aabb::fromCenterSize({}, {d, cone.getHeight(), d});
+    }
+    if (type == typeid(x3d::nodes::Cylinder)) {
+      const auto &cylinder = nodeCast<const x3d::nodes::Cylinder>(n);
+      const float d = 2 * cylinder.getRadius();
+      return Aabb::fromCenterSize({}, {d, cylinder.getHeight(), d});
+    }
+    return localGeometryBounds(&n, ts.geoProjection(), fontMetrics_, fontShaper_);
+  }
+
   void refresh(const X3DNode *n, Entry &entry, const TransformSystem &ts, bool fieldsChanged) {
-    if (entry.kind.author && authorBounds(n, entry.box)) return;
+    if (entry.kind.author && authorBounds(n, entry.kind, entry.box)) return;
     if (entry.kind.particles) {
       entry.box = particleSource_ ? particleSource_(n) : Aabb{};
       return;
     }
     if (entry.kind.geometry && fieldsChanged)
-      entry.geometry = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_);
+      entry.geometry = geometryBounds(*n, ts);
 
-    Aabb childUnion;
-    if (entry.children.size() != 0) {
-      const X3DNode *proxyOnly = nullptr;
-      if (entry.kind.collision) {
-        const auto *collision = dynamic_cast<const x3d::nodes::Collision *>(n);
-        const auto &children = collision->getChildren();
-        const auto &proxy = collision->getProxy();
-        // §23.4.2: the box encloses the children. A separately placed USE
-        // of the proxy is also a child and contributes to the box.
-        if (proxy && std::find(children.begin(), children.end(), proxy) == children.end())
-          proxyOnly = proxy.get();
-      }
-      for (const X3DNode *c : entry.children) {
-        const Entry &child = local_.at(c);
-        // A DFS back edge contributed an empty box during the initial build.
-        if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
-        Aabb cb = child.box;
-        if (child.transform) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
-        childUnion.unionWith(cb);
-      }
+    if (entry.children.size() == 0) {
+      entry.box = entry.geometry;
+      return;
     }
-    entry.box = entry.geometry;
-    entry.box.unionWith(childUnion);
+    Aabb childUnion;
+    const X3DNode *proxyOnly = nullptr;
+    if (entry.kind.collision) {
+      const auto *collision = dynamic_cast<const x3d::nodes::Collision *>(n);
+      const auto &children = collision->getChildren();
+      const auto &proxy = collision->getProxy();
+      // §23.4.2: the box encloses the children. A separately placed USE
+      // of the proxy is also a child and contributes to the box.
+      if (proxy && std::find(children.begin(), children.end(), proxy) == children.end())
+        proxyOnly = proxy.get();
+    }
+    for (const X3DNode *c : entry.children) {
+      const Entry &child = local_.at(c);
+      // A DFS back edge contributed an empty box during the initial build.
+      if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
+      Aabb cb = child.box;
+      if (child.transform) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
+      childUnion.unionWith(cb);
+    }
+    // The union already contains the finite extrema in child order.
+    if (entry.geometry.empty) {
+      entry.box = childUnion;
+    } else {
+      entry.box = entry.geometry;
+      entry.box.unionWith(childUnion);
+    }
   }
 
   static bool identical(const Aabb &a, const Aabb &b) {
@@ -488,10 +569,12 @@ private:
 
   std::vector<std::weak_ptr<X3DNode>> roots_;
   Scene::InlineScenes inlineScenes_;
-  std::unordered_map<const X3DNode *, Entry> local_;
+  // Pool table nodes per index so retired Inline entries can be reused.
+  std::pmr::unsynchronized_pool_resource entries_;
+  std::pmr::unordered_map<const X3DNode *, Entry> local_{&entries_};
   std::vector<const X3DNode *> postorder_;
   bool hasCycle_ = false;
-  std::unordered_map<const std::type_info *, BoundsKind> boundsKinds_;
+  std::unordered_map<const std::type_info *, NodeTraits> boundsKinds_;
   extract::FontMetrics fontMetrics_{};
   extract::FontShaper fontShaper_{};
   ParticleSource particleSource_;            // empty => heuristic Text bounds
