@@ -52,6 +52,12 @@ output guarantee. See the [findings register](https://github.com/delta9000/x3d-c
 
 Each time-dependent system queues simultaneous outputs in attachment order, with parsed nodes in document order, Inline content in mount order and later attachments last.
 
+For a batch of [Inline mounts](inline-expand.md#expansion-mechanics), all
+arriving nodes have membership and spatial indexes before system attachment
+begins. Each node visits eligible systems in registration order. A reload
+appends new handlers after surviving handlers. A departing bound node keeps
+its outgoing ROUTEs until its unbind events drain.
+
 The FIFO carries `SFTime`, `SFFloat`, `SFVec3f` and `SFRotation` inline for
 these generated fields. Each row describes individual deliveries in the
 same cascade.

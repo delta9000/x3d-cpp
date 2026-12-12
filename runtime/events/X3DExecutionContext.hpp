@@ -1074,13 +1074,31 @@ private:
   // removed_ membership; clears a stale entry left at a destroyed node's address.
   bool removedNode(const X3DNode *node);
 
-  std::vector<const X3DNode *> detachOrder(const std::unordered_set<const X3DNode *> &nodes) const;
+  void retireResourceNodes(const std::unordered_set<const X3DNode *> &nodes,
+                           const X3DNode *mount);
+  void detachNodes(const std::unordered_set<const X3DNode *> &nodes, bool eraseAuthorFields,
+                   const X3DNode *mount);
+  std::vector<const X3DNode *> detachOrder(const std::unordered_set<const X3DNode *> &nodes,
+                                          const X3DNode *mount = nullptr) const;
   void attachNode(X3DNode *node);
+  using AttachmentLists = std::unordered_map<std::uint64_t, std::vector<System *>>;
+  void attachOwnedNode(X3DNode *node, AttachmentLists *lists = nullptr);
 
   struct InitialTree;
   friend class RuntimeSession;
   friend class InlineRuntimeSystem;
-  void refreshInlineMounts(Scene &scene);
+  struct InlineMount {
+    X3DNode *geometryParent;
+    SFNode node;
+    std::size_t end = 0;
+  };
+  bool canEditInlineTree(const Scene &scene) const;
+  std::optional<std::size_t> inlineDepth(const X3DNode *mount) const;
+  std::vector<X3DNode *> refreshInlineMounts(Scene &scene, std::vector<InlineMount> &mounts);
+  bool appendInlineTrees(Scene &scene, std::vector<InlineMount> &mounts, InitialTree &tree);
+  void removeInlineTree(Scene &scene, const SFNode &mount,
+                        const std::unordered_set<const X3DNode *> &nodes);
+  void finishInlineEdit(const Scene &scene);
   std::vector<X3DNode *> indexSceneTree(Scene &scene, InitialTree &tree);
   std::vector<X3DNode *> initializeSceneGraph(Scene &scene, std::string_view worldUrl,
                                              bool forSession);
@@ -1088,7 +1106,7 @@ private:
   void attachTreeOwners(InitialTree &tree);
   static void normalizeBridgeUnits(Scene &scene);
   bool captureUnitlessSubtree(Scene &scene, const SFNode &node, const X3DNode *parent,
-                              std::size_t depth, InitialTree &tree);
+                              std::size_t depth, InitialTree &tree, const X3DNode *mount = nullptr);
   void captureSceneNodes(Scene &scene, InitialTree *initialTree = nullptr);
   void indexStaticInstancePeers(const Scene &scene);
   ProtoPeersByPrimary orderedProtoPeers() const;
