@@ -2,12 +2,13 @@
 title: Browser viewer and WebGPU renderer
 summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the three.js viewer, the WebGPU renderer and how the pixel models check it.
 tags: [reference, examples, rendering, wasm, c-api]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - index.md
   - cpu-raster.md
   - ../spec-models.md
   - ../../explanation/decisions/0111-page-engine-scripts.md
+  - ../../explanation/decisions/0116-mip-splatting.md
 ---
 
 # Browser viewer and WebGPU renderer
@@ -177,6 +178,32 @@ written without a transfer function and clamped at 1.
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
 | Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort); VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style (ray marched per pixel to the drawn depth) | Volume transfer functions from urls; more than 16 textures, 16 styles, 64 style operations or 9 lights per volume |
 
+GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md).
+The renderer estimates the capture pitch from each splat's smallest local
+spread. It uploads smoothed world covariances, compensated opacities, centres
+and spherical harmonics in mesh order and reuses them as the camera moves.
+The vertex shader projects each ellipse, adds 0.3 px² per axis and scales
+opacity by the ratio of projected areas before and after filtering. At both
+sample counts the fragment shader evaluates the ellipse at the pixel centre.
+
+Splats share one draw order per layer or capture target.
+A WGSL radix sort orders indices by decreasing
+squared distance from the eye. Its key is the full binary32 distance from
+`SplatProjection.hpp`. Eight four-bit passes use workgroup scans and require
+no subgroups. For equal keys, the renderer reproduces the partition order of
+the CPU reference build's libstdc++ `std::sort`, including culled entries.
+Other C++ standard libraries can order ties differently.
+
+The order stays valid until the eye position, splat data or placements
+change. A device without the required compute limits uses a CPU index sort
+automatically. The view option `splatSort: 'cpu'` selects that path explicitly.
+Each attribute buffer must fit the device's `maxStorageBufferBindingSize`.
+`requestDevice()` requests the adapter's buffer limits.
+
+With 4× MSAA, opaque triangles in a layer with splats use the per-sample
+depth path. They interpolate depth in the CPU rasterizer's range of −1 to 1
+before conversion to WebGPU depth for comparison with a splat's centre.
+
 Volumes sample a 3D atlas through the GPU's trilinear filter, with coordinates
 clamped to the outer texel centres so the result matches `sampleVolume`'s edge
 clamping. Composed and blended styles are flattened on the host into a list of
@@ -200,6 +227,8 @@ server keeps them for later scenes. `server.mjs` serves
 `X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
+After `mise run web`, `mise run web-wgsl` captures the WGSL modules submitted to `createShaderModule` in headless Chromium at 1 and 4 samples and validates each distinct source with `naga-cli` 31.0.1.
+
 `mise run web-webgpu` runs the pixel models the renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). On
 2026-12-11, at 8 seeds × 25 cases each, every model below had 0 differing
 cases. LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also
@@ -212,6 +241,7 @@ had 0 differing cases at 20 seeds on 2026-12-10.
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
 | Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
+| Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for
@@ -221,8 +251,9 @@ SwiftShader; no hardware adapter has been checked.
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
 96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. For particle
 scenes it uses frame zero of `x3d_cpu_raster --animate`, which runs the particle
-simulator. On 2026-12-11, 486 of 523 scenes were byte-identical at 1 sample
-and 485 at 4 samples. Including differences of up to two colour steps, the
-counts were 502 and 499. At both settings, two scenes exceeded that tolerance
+simulator. On 2026-12-11, 486 of 523 scenes were byte-identical at each
+sample count, including all five GaussianSplats scenes. The number of scenes
+within two colour steps was 502 at 1 sample and 500 at 4 samples.
+At both settings, two scenes exceeded that tolerance
 on at least 1 % of pixels. They draw coplanar surfaces in
 `NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`.

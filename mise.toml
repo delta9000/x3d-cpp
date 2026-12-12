@@ -212,13 +212,17 @@ emcmake cmake -S examples/web -B build-web/compile/wasm -G Ninja -DX3D_WEB_GEN_D
 cmake --build build-web/compile/wasm --target x3d_viewer x3d_viewer_pagejs
 """
 
+[tasks.web-wgsl]
+description = "Validate the WebGPU renderer's WGSL with naga. Needs `mise run web`, Node with playwright and naga-cli 31.0.1."
+run = "node scripts/check_wgsl.mjs"
+
 [tasks.web-webgpu]
 shell = "bash -c"
 description = "Check the WebGPU renderer against the pixel models in headless Chromium (SwiftShader). Needs `mise run web` and Node with playwright. Not part of ci."
 run = """
 set -euo pipefail
 uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds "${X3D_WEBGPU_SEEDS:-8}" \
-  --models LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals
+  --models LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals,GaussianSplats
 """
 
 [tasks.web-scripts]
