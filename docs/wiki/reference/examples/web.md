@@ -86,7 +86,11 @@ world running. The status chip counts errors and warnings, the report lists
 them and the margin marks the line a parse error names. A console shows
 `scriptLog()`: what Scripts print and the errors they raise. The page runs
 `x3d_viewer` (Scripts on QuickJS), so it needs no cross-origin isolation, and
-draws with `WebGPUCanvas`, or `X3DThreeView` where the browser has no WebGPU.
+draws with `WebGPUCanvas`. It switches to `X3DThreeView` when the browser has no
+WebGPU, when WebGPU fails to start, or when the WebGPU device is lost later; the
+header badge names the renderer drawing now and its tooltip gives the reason for a
+switch. `WebGPUCanvas.dispose()` stops a canvas view, and `X3DThreeView` adopts a
+running session without restarting its clock.
 
 | Query | Opens |
 |---|---|
