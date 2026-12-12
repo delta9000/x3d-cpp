@@ -1,6 +1,6 @@
 import { C } from '../x3d_c.js';
 import { SHADOW_SIDE, MAX_SHADOW_FACES, LIGHT_BYTES, MAX_PROJECTORS, EYE_TO_WORLD_OFF,
-  FRAME_BYTES, ITEM_BYTES, STRIDE } from './layout.js';
+  FRAME_BYTES, STRIDE } from './layout.js';
 import { invert, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32 } from './math.js';
 
 export const shadowEnabled = l => l.shadows && l.shadow_intensity > 0;
@@ -145,15 +145,22 @@ export const lightingMethods = {
   // Store each placement's full list: a light that cannot fit in the
   // depth array still contributes, even after eight point lights.
   _writeLightIndices(items) {
-    const indices = [];
+    let count = 0;
     for (const it of items) {
       if (it.splats || it.volume) continue;
-      it.lightStart = indices.length;
-      indices.push(it.lights.length);
-      for (const i of it.lights) indices.push(i);
+      it.lightStart = count;
+      count += 1 + it.lights.length;
     }
-    this.lightIndices = this._pooled(this.lightPool, 0, Math.max(4, 4 * indices.length), GPUBufferUsage.STORAGE);
-    if (indices.length) this.device.queue.writeBuffer(this.lightIndices, 0, new Uint32Array(indices));
+    this.lightIndices = this._pooled(this.lightPool, 0, Math.max(4, 4 * count), GPUBufferUsage.STORAGE);
+    if (!count) return;
+    const { u } = this._stage(this.lightIndices, count * 4);
+    for (const it of items) {
+      if (it.splats || it.volume) continue;
+      let offset = it.lightStart;
+      u[offset++] = it.lights.length;
+      for (const i of it.lights) u[offset++] = i;
+    }
+    this._uploadChanged(this.lightIndices);
   },
 
   // SceneRender §42.3.1 tests the layer's indexed triangles, including blended
@@ -199,14 +206,17 @@ export const lightingMethods = {
       }
     }
     const buffer = this._pooled(this.lightPool, used.lights++, size, GPUBufferUsage.STORAGE);
+    // This slot may have held light records. Don't retain a second copy of the triangle mesh.
+    this.staging.delete(buffer);
     this.device.queue.writeBuffer(buffer, 0, data);
     return { mask, inverseScale, binding: { buffer, size } };
   },
 
   _lighting(draws, layer, view, cameraToWorld, used) {
     const lights = this.lights, faces = [];
-    const data = new ArrayBuffer((lights.length + 1) * LIGHT_BYTES);
-    const f = new Float32Array(data), u = new Uint32Array(data);
+    const size = (lights.length + 1) * LIGHT_BYTES;
+    const buffer = this._pooled(this.lightPool, used.lights++, size, GPUBufferUsage.STORAGE);
+    const { f, u } = this._stage(buffer, size);
     const put = (slot, kind, dir, pos, color, ambient, radius, beam, cutoff, atten) => {
       const o = slot * (LIGHT_BYTES / 4);
       f.set(dir, o); f[o + 3] = kind; f.set(pos, o + 4); f[o + 7] = radius;
@@ -234,8 +244,7 @@ export const lightingMethods = {
         faces.push({ view, proj, casters, eyeToClip: mul32(proj, mul32(view, cameraToWorld)) });
     });
     put(lights.length, 0, [0, 0, -1], [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, 0, 0, [1, 0, 0]);   // §23.4.4 headlight
-    const buffer = this._pooled(this.lightPool, used.lights++, data.byteLength, GPUBufferUsage.STORAGE);
-    this.device.queue.writeBuffer(buffer, 0, data);
+    this._uploadChanged(buffer);
     if (faces.length > (this.shadowDepth?.depthOrArrayLayers || 0)) {
       if (this.shadowDepth) this.frameResources.push(this.shadowDepth);
       this.shadowDepth = this.device.createTexture({ size: [SHADOW_SIDE, SHADOW_SIDE, faces.length],
@@ -254,11 +263,11 @@ export const lightingMethods = {
     });
     for (const [layer, face] of lighting.faces.entries()) {
       const target = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
-      const f = new Float32Array(FRAME_BYTES / 4);
+      const { f } = this._stage(target);
       f.set(face.view); f.set(face.proj, 16);
       const inverse = invert(face.view);
       for (let c = 0; c < 3; c++) f.set(inverse.subarray(4 * c, 4 * c + 3), EYE_TO_WORLD_OFF / 4 + 4 * c);
-      this.device.queue.writeBuffer(target, 0, f);
+      this._uploadChanged(target);
       const pass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
         view: lighting.depth.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1 }),
         depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' } });
@@ -270,7 +279,7 @@ export const lightingMethods = {
           pass.setPipeline(this._pipeline(g.topology, false, g.ccw, false, false, 'depth32float', 1, false, false));
           pass.setBindGroup(2, texGroup);
         } else pass.setPipeline(depthOnly);
-        pass.setBindGroup(1, this.itemGroup, [slot * ITEM_BYTES]);
+        pass.setBindGroup(1, this.itemGroup, this.itemOffsets, slot, 1);
         pass.setVertexBuffer(0, g.vb);
         pass.setIndexBuffer(g.ib, 'uint32'); pass.drawIndexed(g.count);
       }

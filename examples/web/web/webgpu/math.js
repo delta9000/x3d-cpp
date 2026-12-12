@@ -3,8 +3,7 @@ const mul = (a, b) => { const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
   return o; };
-function invert(m) {
-  const a = Array.from(m), inv = new Float32Array(16);
+function invert(a, inv = new Float32Array(16)) {
   inv[0] = a[5]*a[10]*a[15]-a[5]*a[11]*a[14]-a[9]*a[6]*a[15]+a[9]*a[7]*a[14]+a[13]*a[6]*a[11]-a[13]*a[7]*a[10];
   inv[4] = -a[4]*a[10]*a[15]+a[4]*a[11]*a[14]+a[8]*a[6]*a[15]-a[8]*a[7]*a[14]-a[12]*a[6]*a[11]+a[12]*a[7]*a[10];
   inv[8] = a[4]*a[9]*a[15]-a[4]*a[11]*a[13]-a[8]*a[5]*a[15]+a[8]*a[7]*a[13]+a[12]*a[5]*a[11]-a[12]*a[7]*a[9];
@@ -25,8 +24,10 @@ function invert(m) {
   for (let i = 0; i < 16; i++) inv[i] /= det || 1;
   return inv;
 }
-const transpose = m => { const o = new Float32Array(16);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = m[r * 4 + c]; return o; };
+function transpose(m, out = new Float32Array(16), offset = 0) {
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) out[offset + c * 4 + r] = m[r * 4 + c];
+  return out;
+}
 const xformPoint = (m, p) => [0, 1, 2].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
 const xformDir = (m, d) => [0, 1, 2].map(r => m[r] * d[0] + m[4 + r] * d[1] + m[8 + r] * d[2]);
 
