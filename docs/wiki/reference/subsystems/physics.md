@@ -25,9 +25,10 @@ The implementation is split at the engine boundary.
 | Source | Role |
 |---|---|
 | `runtime/physics/PhysicsBackend.hpp` | World, body, shape, constraint, and solver contracts |
+| `runtime/physics/PhysicsBackend.cpp` | Shape factories and default backend operations |
 | `runtime/physics/PhysicsSystem.hpp`, `runtime/physics/PhysicsSystem.cpp` | Node enrollment, parameter mapping, stepping, pose events, body state, auto-disable, `attachPhysics` |
 | `runtime/physics/BodyShape.cpp` | Collision shape of a RigidBody from its collidables; massDensityModel shape and inertia |
-| `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
+| `runtime/physics/JointDriver.hpp`, `runtime/physics/JointDriver.cpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
 | `runtime/physics/jolt/JoltBackendDetail.hpp` | Private backend and per-world state |
