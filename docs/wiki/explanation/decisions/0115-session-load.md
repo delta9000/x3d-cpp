@@ -82,6 +82,14 @@ Nested mounts, substituted geometry and explicit unit conversions retain
 the general source walk. A RenderedTexture requires the field-aware
 binding walk to identify its private scene.
 
+The default local-file resolver keeps a parsed child document for the rest
+of one `expandInlines` pass and answers each later request for the same
+confined path with a deep clone. Each mount still gets its own nodes, DEF
+table, ROUTEs, provenance and authored-field marks, and the resolver is
+still called for every Inline. The cache ends with the pass, so a later
+tick or session reads the file again. Documents whose read result lives
+partly outside node fields are parsed for every use.
+
 Reading every item pays for the distinct mesh allocations and any remaining
 crease passes. Peak memory can rise after the snapshot returns. An item
 read can allocate and propagate `std::bad_alloc`. It requires no live field
