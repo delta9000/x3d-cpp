@@ -65,7 +65,7 @@ replacement delta resets are in
 | `runtime/extract/SceneExtractorQueries.cpp` | Scene queries for cameras, lights, fog, backgrounds and rendered textures |
 | `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` | Private walk state, dependency tables and mesh caches |
 | `runtime/extract/RenderPlacement.hpp` | The per-path `RenderItem` and scope queries for lights and projectors |
-| `runtime/extract/MeshBuilder.hpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
+| `runtime/extract/MeshBuilder.cpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
 | `runtime/extract/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |

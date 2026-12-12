@@ -31,7 +31,7 @@ The generator reads the X3D Unified Object Model (UOM) XML and emits a C++ bindi
 
 ## Decision
 
-Generated C++ binding files (`generated_cpp_bindings/*.hpp` and `generated_cpp_bindings/*.cpp`) are committed to git as golden files. The codegen pipeline must be deterministic: no `set`-driven include ordering, all sorted iterators (`sorted(nodes)`, `sorted(enum_defs)`) wherever output order is derived from a collection. Drift is an intentional signal, not noise.
+Generated C++ binding files (`generated_cpp_bindings/**/*.hpp` and `generated_cpp_bindings/**/*.cpp`) are committed to git as golden files. The codegen pipeline must be deterministic: no `set`-driven include ordering, all sorted iterators (`sorted(nodes)`, `sorted(enum_defs)`) wherever output order is derived from a collection. Drift is an intentional signal, not noise.
 
 Two complementary gates enforce this:
 

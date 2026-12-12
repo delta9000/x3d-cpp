@@ -61,8 +61,8 @@ Example: `Anchor : public virtual X3DGroupingNode, public virtual X3DUrlObject` 
 **Trade-offs / costs:**
 
 - C++ virtual inheritance has a small runtime cost (each virtual base has a vptr slot and uses pointer adjustment on static_cast). For a retained-mode scene graph where node construction is infrequent and field access is not on the per-frame hot path, this cost is negligible — but it is nonzero.
-- The `_reaches_root` graph walk and `_ancestors` resolver add a modest layer of complexity to the backend. The `inherited_from` qualifier logic (choosing which ancestor to qualify a reflected field by) is not trivial to read or audit. Comments in `cpp_header.py` lines 46–65 and 119–141 document the invariant.
-- Phantom fields (9 fields in the 4.0 UOM that the UOM marks `inheritedFrom` a class that never declares them) must be detected and dropped from the reflection table — a special case exposed by the disambiguition walk. Documented in `src/x3d_cpp_gen/backends/cpp_header.py` lines 131–140.
+- The `_reaches_root` graph walk and `_ancestors` resolver add a modest layer of complexity to the backend. The `inherited_from` qualifier logic (choosing which ancestor to qualify a reflected field by) is not trivial to read or audit. The docstring of `build_reflection_descriptors()` in `src/x3d_cpp_gen/emit/descriptors.py` documents the invariant.
+- Phantom fields (9 fields in the 4.0 UOM that the UOM marks `inheritedFrom` a class that never declares them) must be detected and dropped from the reflection table — a special case exposed by the disambiguition walk. Documented in `build_reflection_descriptors()` in `src/x3d_cpp_gen/emit/descriptors.py`.
 
 ## Related
 
@@ -70,9 +70,9 @@ Example: `Anchor : public virtual X3DGroupingNode, public virtual X3DUrlObject` 
 - [Generated Bindings](../../reference/subsystems/generated-bindings.md)
 - Decisions memory: `~/.claude/projects/.../memory/x3d-cpp-gen-decisions.md` — the original binding decision ("AbstractObjectType mixins → inherit `public virtual`, keep their real fields")
 - Phase 4 commit `ca69e35` — "Fix the LayoutGroup -Winaccessible-base diamond: emit all bases as `public virtual`"
-- `src/x3d_cpp_gen/backends/cpp_header.py` — `_reaches_root`, `_ancestors`, `emit_reflection` logic (lines 46–65, 119–165)
-- `src/x3d_cpp_gen/parser.py` — `parse_node(is_mixin=True)` for `<AbstractObjectTypes>`, `build_dependency_graph` (lines 121–146, 208–223)
-- `src/x3d_cpp_gen/templates/class_template.hpp.jinja` line 24 — the `public virtual` emission loop
+- `src/x3d_cpp_gen/backends/cpp_header.py` — `_reaches_root`, `_ancestors`, `emit_reflection` logic
+- `src/x3d_cpp_gen/parser.py` — `parse_node(is_mixin=True)` for `<AbstractObjectTypes>`, `build_dependency_graph`
+- `src/x3d_cpp_gen/templates/class_template.hpp.jinja` — the `public virtual` emission loop
 - `generated_cpp_bindings/x3d/nodes/X3DBoundedObject.hpp` — example mixin with real spec fields (`bboxCenter`, `bboxSize`, `visible`)
 - `generated_cpp_bindings/x3d/nodes/X3DUrlObject.hpp` — example mixin with constrained fields (`autoRefresh`, `autoRefreshTimeLimit`)
 - `generated_cpp_bindings/x3d/nodes/LayoutGroup.hpp` — the canonical diamond case (`X3DNode` reached via two paths)

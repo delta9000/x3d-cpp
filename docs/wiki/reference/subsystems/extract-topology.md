@@ -25,7 +25,7 @@ The enum was factored into its own header (Phase 1 / B4) so both the AoS path (`
 | `runtime/extract/Topology.hpp` | Defines `enum class Topology { Triangles, Lines, Points }` in `x3d::runtime::extract`. The entire subsystem is this one 8-line header. |
 | `runtime/extract/RenderItem.hpp` | Includes `Topology.hpp`; `MeshData::topology` carries the classification for AoS geometry. |
 | `runtime/extract/PackedMesh.hpp` | Includes `Topology.hpp`; `PackedMesh::topology` carries the classification for binary-slab geometry. |
-| `runtime/extract/MeshBuilder.hpp` | Sets `topology` to `Lines` or `Points` in the B4 line/point branches (`IndexedLineSet`, `LineSet`, `PointSet`); leaves the default `Triangles` for all composed/parametric geometry. |
+| `runtime/extract/MeshBuilderLinesAndPoints.cpp` | Sets `topology` to `Lines` or `Points` in the B4 line/point branches (`IndexedLineSet`, `LineSet`, `PointSet`). |
 | `runtime/extract/TextExtract.hpp` | Explicitly sets `mesh.topology = Topology::Triangles` to make the glyph-quad path unambiguous. |
 | `runtime/extract/tests/mesh_builder_topology_test.cpp` | Primary acceptance suite for the B4 topology extension. |
 | `runtime/extract/tests/mesh_builder_default_texcoords_test.cpp` | Confirms lines/points carry no implicit UV and that topology propagates through the texcoord path. |
@@ -62,7 +62,7 @@ Both fields default to `Triangles`, so code written before B4 is unaffected.
 
 ### Seam points
 
-- MeshBuilder → MeshData — `buildLocalMesh()` in `runtime/extract/MeshBuilder.hpp` is the only producer for the AoS path. It sets `mesh.topology = Topology::Lines` in the `IndexedLineSet` and `LineSet` branches, and `mesh.topology = Topology::Points` in the `PointSet` branch. All other branches (T1/T2 composed sets, T4 analytic primitives, Text glyph quads) leave the default `Triangles`.
+- MeshBuilder → MeshData — `mesh_detail::buildMesh()` in `runtime/extract/MeshBuilder.cpp` builds the AoS mesh. Its line and point builder in `runtime/extract/MeshBuilderLinesAndPoints.cpp` sets `mesh.topology = Topology::Lines` in the `IndexedLineSet` and `LineSet` branches, and `mesh.topology = Topology::Points` in the `PointSet` branch. All other branches (T1/T2 composed sets, T4 analytic primitives, Text glyph quads) leave the default `Triangles`.
 - An embedder supplying a `PackedMesh` fills `PackedMesh::topology`.
   `PackedMeshView::triangleCount()` uses this value, and consumers read it at
   draw time. [External geometry contract](extract-geometry.md#external-geometry)

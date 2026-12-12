@@ -438,7 +438,7 @@ everywhere, alpha when any A is below 255).
 - `TextureResolver` seam — the consumer supplies a `TextureResolver` (for example the [stb, Wuffs or KTX2 decoder](system-texture-decode.md)) and calls `resolveTextureRefs()` after `materialOf()`; the SDK provides the stub `makeNullTextureResolver()` (always-failed, white-fallback rendering).
 - `AssetResolver` seam — one callback for both render-time URL bytes and parse-time Inline/EXTERNPROTO bytes. `AssetKind` lets one resolver branch by intent and pick the appropriate async/sync policy.
 - `geombounds` reflection helpers — all field reads in `MaterialSystem`, `TextureExtract`, and `LightSystem` go through `geombounds::getField` / `geombounds::getNode` / `geombounds::hasField` so no generated node type is directly named; the subsystem stays valid across regeneration.
-- `runtime/extract/SceneExtractor.cpp` builds materials with `materialOf()`, enriches and resolves their texture references, and bakes texture coordinates for each distinct mesh variant. It calls `LightSystem::collect()` on snapshots with lights and when a delta requires a light refresh.
+- `runtime/extract/SceneExtractor.cpp` builds materials with `materialOf()`, enriches and resolves their texture references, and bakes texture coordinates for each distinct mesh variant. It calls `LightSystem::collect()` on snapshots with lights. `runtime/extract/SceneExtractorDelta.cpp` and `runtime/extract/SceneExtractorScopedUpdates.cpp` call it when a delta requires a light refresh.
 - `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` defines the extractor's texture and mesh caches. `runtime/extract/RenderPlacement.hpp` declares `lightApplies()`, `environmentLightApplies()` and `projectorApplies()` for testing placement scope.
 
 ## Related

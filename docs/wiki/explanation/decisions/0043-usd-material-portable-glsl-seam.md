@@ -43,7 +43,7 @@ distinct ceilings, and naming them is the substance of this decision.
    graphs — is to *flatten MaterialX down to UsdPreviewSurface, else skip*.
 
 2. **IR ceiling — our own consumer was the tighter bottleneck.** The material loop
-   in `usd_source.cpp` read only diffuse/emissive/specular/opacity/roughness/metallic
+   in `runtime/import/usd/UsdSource.cpp` read only diffuse/emissive/specular/opacity/roughness/metallic
    and dropped fields tydra already populates (`ior`, `clearcoat`,
    `clearcoatRoughness`, `opacityThreshold`, `useSpecularWorkflow`, the specular
    texture, `opacityMode`).
@@ -53,7 +53,7 @@ distinct ceilings, and naming them is the substance of this decision.
    (Trowbridge-Reitz) `D` + Schlick-GGX Smith `G` + Schlick `F`, `α = roughness²`,
    `F0 = mix(((1-ior)/(1+ior))², baseColor, metallic)` — which is near-identical to
    glTF 2.0 Appendix B. The repo already shades this in two places: the CPU
-   rasterizer's `MaterialShader` (fixed-function) and `poc_renderer/pbr.frag`
+   rasterizer's `MaterialShader` (fixed-function) and `examples/poc_renderer/shaders/pbr.frag`
    (desktop GL). The CPU rasterizer also ships a GLSL *interpreter*
    (`GlslInterpreter.hpp`, the `--frag` path), so generated GLSL is executable, not
    just emittable.
@@ -75,7 +75,7 @@ a swap-test — see the seam-status matrix):
    flatten-or-skip; we do not vendor a MaterialX code generator.
 
 2. **A single portable reference shader is the frozen contract.**
-   `examples/cpu_raster/shaders/usd_preview_surface.frag` implements the Storm/glTF
+   `runtime/import/shaders/usd_preview_surface.frag` implements the Storm/glTF
    reference BRDF and is written to run **byte-identically** in *both* backends: the
    CPU rasterizer's GLSL interpreter and desktop OpenGL (`poc_renderer`). It uses
    only the shared varying/uniform contract and the interpreter's builtin subset —

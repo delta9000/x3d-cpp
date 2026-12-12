@@ -13,7 +13,7 @@ related:
 
 # Geometry extraction
 
-`runtime/extract/MeshBuilder.hpp` turns one geometry node into local-frame
+`runtime/extract/MeshBuilder.cpp` turns one geometry node into local-frame
 `MeshData`. The extractor that calls it is in [Extraction pipeline](extract.md);
 topology rules are in [Topology classification](extract-topology.md).
 
