@@ -6,6 +6,7 @@
 
 #include <stdexcept>
 #include <string_view>
+#include <variant>
 
 namespace x3d::nodes { class MetadataSet; }
 
@@ -37,13 +38,26 @@ Matrix translation(const SFVec3d &t);
 SFVec3d point(const Matrix &m, const SFVec3d &v);
 inline constexpr Matrix yToZ{1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1};
 
-struct Bound {
+struct Box {
   SFVec3d center{};
-  SFVec3d half{}; // axis-aligned enclosure for degenerate or sheared boxes
   std::array<SFVec3d,3> axes{}; // world-space half axes
   std::array<double,3> lengths{};
-  bool orthogonal = false;
-  double radius = -1; // nonnegative for a sphere
+  bool orthogonal = true;
+};
+
+struct Ellipsoid {
+  SFVec3d center{};
+  std::array<SFVec3d,3> directions{};
+  std::array<double,3> radii{};
+};
+
+struct Region {
+  std::array<double,6> limits; // west, south, east, north, minimum and maximum height
+  runtime::geo::OriginFrame origin;
+};
+
+struct Bound {
+  std::variant<Box,Ellipsoid,Region> shape;
   double distance(const SFVec3d &eye) const;
   bool visible(const runtime::Mat4 &clip) const;
 };
