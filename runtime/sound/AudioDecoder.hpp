@@ -1,9 +1,8 @@
 // AudioDecoder.hpp — the audio decode seam (ADR-0050).
 // An AudioClip's or MovieTexture's bytes (fetched through the AssetResolver seam) become planar PCM
 // here, app-side, before crossing the AudioBackend seam once as a Buffer node.
-// IO-free: the SDK ships only the null default; a concrete decoder (e.g. the
-// reference WAV reader in runtime/io/wav, or a full codec library) is injected
-// from the application layer, like the texture and movie decoders.
+// The application injects a decoder, such as the reference WAV reader in
+// runtime/io/wav, as it does for texture and movie decoding.
 #ifndef X3D_RUNTIME_AUDIO_DECODER_HPP
 #define X3D_RUNTIME_AUDIO_DECODER_HPP
 
@@ -30,11 +29,6 @@ struct DecodedAudio {
 };
 
 using AudioDecoder = std::function<DecodedAudio(const std::vector<std::uint8_t> &bytes)>;
-
-/// The IO-free default: decodes nothing (every AudioClip stays silent).
-inline AudioDecoder makeNullAudioDecoder() {
-  return [](const std::vector<std::uint8_t> &) { return DecodedAudio{}; };
-}
 
 } // namespace x3d::runtime
 

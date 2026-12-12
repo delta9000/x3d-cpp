@@ -157,28 +157,6 @@ inline std::array<float, 9> makeTextureTransform3x3(
     };
 }
 
-// texelCoordRepeated / texelCoordClamped — §18.2.3 legacy wrap modes.
-//
-// These implement the X3D normative texel-location formulas that a consumer
-// applies when repeatS/repeatT is known (or resolved from SamplerParams) and
-// the renderer wants to compute the texel address in a software path or shader
-// preamble. GPU-side consumers will typically translate repeatS/T to GL
-// wrap states instead, but the formulas are surfaced here for correctness tests
-// and CPU-side bakes.
-//
-// N = texture dimension (width or height) in texels.
-/// §18.2.3 — repeatS/T TRUE: fractional part → [0, N)
-inline float texelCoordRepeated(float C, int N) noexcept {
-    return (C - std::floor(C)) * static_cast<float>(N);
-}
-
-/// §18.2.3 — repeatS/T FALSE (clamp): hard clamp to [0, N]
-inline float texelCoordClamped(float C, int N) noexcept {
-    if (C > 1.0f) return static_cast<float>(N);
-    if (C < 0.0f) return 0.0f;
-    return C * static_cast<float>(N);
-}
-
 // BoundaryMode / MagFilter / MinFilter / SamplerParams — §18.4.9
 //
 // Extended SamplerParams covers both legacy repeatS/T and full TextureProperties

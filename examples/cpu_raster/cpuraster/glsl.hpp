@@ -25,9 +25,7 @@ inline float clampf(float x, float lo, float hi) {
 }
 inline float mixf(float a, float b, float t) { return a + (b - a) * t; }
 
-// vec2 / vec3 / vec4 — POD-ish value types with GLSL component access (.x/.y/.z
-// /.w and .r/.g/.b/.a aliases via accessor methods) and the arithmetic GLSL
-// uses. Kept deliberately small: only what the shaders + interpreter need.
+// vec2 / vec3 / vec4 — value types with GLSL component access and arithmetic.
 struct vec2 {
   float x = 0.0f, y = 0.0f;
   vec2() = default;
@@ -36,8 +34,6 @@ struct vec2 {
   vec2(const SFVec2f &v) : x(v.x), y(v.y) {}
   float &operator[](int i) { return i == 0 ? x : y; }
   float operator[](int i) const { return i == 0 ? x : y; }
-  float r() const { return x; }
-  float g() const { return y; }
 };
 
 struct vec3 {
@@ -50,12 +46,7 @@ struct vec3 {
   vec3(const SFColor &c) : x(c.r), y(c.g), z(c.b) {}
   float &operator[](int i) { return i == 0 ? x : (i == 1 ? y : z); }
   float operator[](int i) const { return i == 0 ? x : (i == 1 ? y : z); }
-  vec2 xy() const { return {x, y}; }
-  float r() const { return x; }
-  float g() const { return y; }
-  float b() const { return z; }
   SFVec3f toSF() const { return {x, y, z}; }
-  SFColor toColor() const { return {x, y, z}; }
 };
 
 struct vec4 {
@@ -74,12 +65,6 @@ struct vec4 {
     return i == 0 ? x : (i == 1 ? y : (i == 2 ? z : w));
   }
   vec3 xyz() const { return {x, y, z}; }
-  vec2 xy() const { return {x, y}; }
-  float r() const { return x; }
-  float g() const { return y; }
-  float b() const { return z; }
-  float a() const { return w; }
-  SFColorRGBA toRGBA() const { return {x, y, z, w}; }
 };
 
 // vec2 arithmetic
@@ -153,17 +138,11 @@ inline vec3 mix(vec3 a, vec3 b, vec3 t) {
   return {mixf(a.x, b.x, t.x), mixf(a.y, b.y, t.y), mixf(a.z, b.z, t.z)};
 }
 
-// max/min (scalar + vector-vs-scalar, the common GLSL forms).
 inline float maxf(float a, float b) { return a > b ? a : b; }
-inline vec3 maxv(vec3 v, float s) { return {maxf(v.x, s), maxf(v.y, s), maxf(v.z, s)}; }
 
-// pow (component-wise vec3 — used by linearToSRGB).
-inline float pow_(float x, float y) { return std::pow(x, y); }
+// Component-wise power with a shared exponent.
 inline vec3 pow_(vec3 v, float y) {
   return {std::pow(v.x, y), std::pow(v.y, y), std::pow(v.z, y)};
-}
-inline vec3 pow_(vec3 v, vec3 y) {
-  return {std::pow(v.x, y.x), std::pow(v.y, y.y), std::pow(v.z, y.z)};
 }
 
 inline vec3 absv(vec3 v) { return {std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)}; }
@@ -178,7 +157,6 @@ struct mat3 {
     r.m[0] = r.m[4] = r.m[8] = 1.0f;
     return r;
   }
-  vec3 col(int c) const { return {m[c * 3 + 0], m[c * 3 + 1], m[c * 3 + 2]}; }
 };
 
 inline vec3 operator*(const mat3 &M, vec3 v) {

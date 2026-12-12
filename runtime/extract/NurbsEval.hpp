@@ -383,8 +383,6 @@ inline std::vector<SFVec3f> tessellateCurve(const CurveDef& in, int segments) {
   return out;
 }
 
-// Evaluate a curve at its normalized parameter (0..1). Returns false for an
-// unusable definition; callers can then suppress the corresponding event.
 namespace detail {
 // `at` maps the prepared curve's domain [knot[order-1], knot[n]] to the
 // parameter to evaluate.
@@ -402,13 +400,6 @@ bool evalCurveWith(const CurveDef& in, double t, SFVec3f& point, At at) {
   return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
 }
 } // namespace detail
-
-// The curve at `fraction` of its valid domain (tessellation sampling).
-inline bool evalCurve(const CurveDef& in, double fraction, SFVec3f& point) {
-  return detail::evalCurveWith(in, fraction, point, [](double lo, double hi, double f) {
-    return std::lerp(lo, hi, std::clamp(f, 0.0, 1.0));
-  });
-}
 
 // The curve at knot parameter `u`, clamped to the valid domain. §27.4.7: an
 // interpolator's set_fraction is this parameter; the knot vector plays the
@@ -465,18 +456,6 @@ inline bool evalCurveTangentAt(const CurveDef &in, double u, SFVec3f &tangent) {
     value /= largest;
   const long double length = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
   tangent = {float(t[0] / length), float(t[1] / length), float(t[2] / length)};
-  return true;
-}
-
-// The valid parameter domain [knot[order-1], knot[n]] after knot defaulting,
-// or false when the curve cannot be evaluated.
-inline bool curveDomain(const CurveDef& in, double& lo, double& hi) {
-  if (in.order < 2 || in.cp.size() < std::size_t(in.order)) return false;
-  const auto c = detail::prepareCurve(in);
-  const int n = static_cast<int>(c.cp.size());
-  if (!detail::validKnotDomain(c.knot, n, c.order)) return false;
-  lo = c.knot[c.order - 1];
-  hi = c.knot[n];
   return true;
 }
 
