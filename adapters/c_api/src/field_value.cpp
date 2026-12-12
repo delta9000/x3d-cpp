@@ -1,5 +1,6 @@
 #include "field_value.hpp"
 
+#include "FieldValue.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 

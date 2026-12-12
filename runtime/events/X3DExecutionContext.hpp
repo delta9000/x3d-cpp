@@ -6,7 +6,7 @@
 #include "CoreTypes.hpp"
 #include "DynamicField.hpp"
 #include "DirtyTracker.hpp"
-#include "FieldValue.hpp"
+#include "FieldValueFwd.hpp"
 #include "FontMetrics.hpp"
 #include "HeadPose.hpp"
 #include "KeyState.hpp"

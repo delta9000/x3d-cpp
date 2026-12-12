@@ -1,6 +1,7 @@
 #include "field_value.hpp"
 
 #include "FieldRead.hpp"
+#include "FieldValue.hpp"
 #include "PathConfine.hpp"
 #include "Texture3D.hpp"
 #include "GeometryBounds.hpp"

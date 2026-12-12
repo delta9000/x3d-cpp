@@ -19,6 +19,7 @@
 
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
+#include "FieldValue.hpp"
 #include "FieldValueIO.hpp"
 #include "HAnimFieldConstraints.hpp"
 #include "HAnimJointPlacement.hpp"
