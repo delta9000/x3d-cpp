@@ -20,16 +20,16 @@
 #include "VrmlWriter.hpp"
 #include "XmlReader.hpp"
 #include "XmlWriter.hpp"
-#include "X3DParse.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 
 #include "x3d/nodes/Script.hpp"
 
 #include "doctest/doctest.h"
 
+#include <any>
+#include <cstddef>
 #include <fstream>
 #include <memory>
-#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_set>

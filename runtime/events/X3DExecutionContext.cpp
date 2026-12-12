@@ -13,11 +13,13 @@
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/X3DTexture2DNode.hpp"
 #include "x3d/nodes/X3DTextureProjectorNode.hpp"
+#include "X3DEventCascade.hpp"
 #include "X3DScene.hpp"
 #include "X3DProtoExpand.hpp"
 
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
+#include "FieldValueIO.hpp"
 #include "HAnimFieldConstraints.hpp"
 #include "HAnimJointPlacement.hpp"
 #include "HAnimMotionLayout.hpp"
@@ -74,6 +76,32 @@
 #include <variant>
 
 namespace x3d::runtime {
+
+bool EventCascade::normalizeEnumList(const X3DNode &node, const FieldInfo &field, std::any &value) {
+  const auto *list = std::any_cast<MFString>(&value);
+  if (!list || field.type != X3DFieldType::MFEnum) return true;
+  auto wire = x3d::codec::enumInputTokens(x3d::codec::formatValue(X3DFieldType::MFString, value),
+                                        node.nodeTypeName(), field.x3dName);
+  // The token setter accepts several separators, but one X3D MFString
+  // element must stay one token. Only codec field defaults may replace an
+  // empty element, such as FontStyle.justify's two default axes.
+  if (!std::ranges::equal(*list, parseEnumTokens(wire), [](const auto &item, const auto &token) {
+        return item.empty() || item == token;
+      }))
+    return false;
+  value = std::move(wire);
+  return true;
+}
+
+const std::string &EventCascade::normalizedEnumInput(const X3DNode &node, const FieldInfo &field,
+                                                    const std::string &tokens,
+                                                    std::string &normalized) {
+  if (field.x3dName != "justify" || tokens.find("\"\"") == std::string::npos)
+    return tokens;
+  normalized = x3d::codec::enumInputTokens(tokens, node.nodeTypeName(), field.x3dName);
+  return normalized;
+}
+
 namespace {
 
 // Copy-on-write: a dispatch in progress holds a snapshot (a second

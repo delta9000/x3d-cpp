@@ -6,8 +6,11 @@
 // does, so no writer can emit an invalid X3D header. A normal >=3.0 document
 // (including a future version) is emitted verbatim.
 #include "VersionHeader.hpp"
-#include "X3DCodecs.hpp"
-#include "X3DRuntime.hpp"
+#include "CanonicalXmlWriter.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
+#include "XmlWriter.hpp"
+#include "X3DDocument.hpp"
 
 #include <string>
 

@@ -8,6 +8,7 @@
 #include "Inflate.hpp"
 #include "JsonReader.hpp"
 #include "PathConfine.hpp"
+#include "ResourceBudget.hpp"
 #include "Vrml97Reader.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DRangeValidate.hpp"

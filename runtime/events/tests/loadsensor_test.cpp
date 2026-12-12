@@ -28,6 +28,7 @@
 
 using namespace x3d::core;
 using namespace x3d::runtime;
+using x3d::nodes::X3DNodeFactory;
 
 namespace {
 

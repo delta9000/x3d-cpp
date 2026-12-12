@@ -1,12 +1,16 @@
 // §40 ParticleSystems: emission, emitters, physics models, ramps, the
 // renderer-facing frame and mesh, extraction and picking.
-#include "x3d/sdk.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "Particles.hpp"
-#include "ParticleSystemSim.hpp"
+#include "x3d/nodes/ParticleSystem.hpp"
 #include "doctest/doctest.h"
 #include "x3d/nodes/LinePickSensor.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <memory>
 #include <string>
 
 using namespace x3d::runtime;

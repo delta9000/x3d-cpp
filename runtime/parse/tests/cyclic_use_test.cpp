@@ -4,14 +4,13 @@
 // itself: a shared_ptr cycle that leaked whenever the document was not handed to
 // an execution context (whose buildSceneGraph runs breakContainmentCycles).
 // Found by the libFuzzer parseDocument gate.
-#include "X3DCodecs.hpp"
 #include "X3DParse.hpp"
 #include "DynamicField.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Script.hpp"
-#include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <string>
 

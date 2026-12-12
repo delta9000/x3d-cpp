@@ -16,16 +16,20 @@
 #include "x3d/nodes/ShaderProgram.hpp"
 #include "x3d/nodes/X3DProgrammableShaderObject.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 #include "XmlLite.hpp"
+#include "parse/AuthoredNames.hpp"
 #include "parse/NodeBuilder.hpp"
 
 #include <algorithm>
+#include <any>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <typeinfo>
+#include <utility>
+#include <vector>
 #include "CoreTypes.hpp"
 
 namespace x3d::codec {

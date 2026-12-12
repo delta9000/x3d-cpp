@@ -20,9 +20,10 @@
 #ifndef X3D_CLI_STL_WRITE_HPP
 #define X3D_CLI_STL_WRITE_HPP
 
-#include "x3d/sdk.hpp"
+#include "x3d/core/X3Dtypes.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
