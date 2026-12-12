@@ -9,7 +9,7 @@ Unified Object Model. Behavioral conformance is tracked in the
 The [documentation](https://delta9000.github.io/x3d-cpp/) is one tree of
 tutorials, how-to guides, reference and explanation, published from
 [`docs/wiki/`](docs/wiki/index.md) on every push to `main`. Start with the
-[first-scene tutorial](docs/wiki/tutorials/first-scene.md), or serve the tree
+[first-scene tutorial](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/), or serve the tree
 locally with `mise run docs`.
 
 ## Gallery — real X3D, rendered headless
@@ -44,7 +44,7 @@ declared version is reported. See the
 
 ## Quick start
 
-Requires a C++20 compiler, CMake 3.21+, and Ninja.
+Requires a C++20 compiler, a C compiler, CMake 3.21+, Ninja, and Git.
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -85,16 +85,16 @@ auto changes = session->delta();          // apply only what changed
 
 | You want to | Read |
 |---|---|
-| Build a first host step by step | [Load, run and extract your first scene](docs/wiki/tutorials/first-scene.md) |
-| Try the tool without code | [Tour the x3d command line](docs/wiki/tutorials/cli-tour.md) |
-| Build, install and link | [Build and install the SDK](docs/wiki/how-to/build-and-install.md) |
-| Integrate with a renderer and event loop | [Integrate a native host](docs/wiki/how-to/integrate-a-native-host.md) |
-| Build scenes in code | [Build a scene in code](docs/wiki/how-to/build-a-scene-in-code.md) |
-| See what is covered | [SDK capabilities](docs/wiki/reference/capabilities.md) |
-| Render headless, convert assets, run the examples | [Examples](docs/wiki/reference/examples/index.md) |
-| Embed the runtime in a C program | [Use x3d-cpp from C](docs/wiki/how-to/use-x3d-cpp-from-c.md) |
-| Control a running scene from another process | [Watch and change a running scene](docs/wiki/tutorials/x3drc-first-session.md) |
-| Regenerate the bindings | [Generator](docs/wiki/reference/subsystems/generator.md) and [Regenerate the golden bindings](docs/wiki/how-to/regenerate-goldens.md) |
+| Build a first host step by step | [Load, run and extract your first scene](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) |
+| Try the tool without code | [Tour the x3d command line](https://delta9000.github.io/x3d-cpp/tutorials/cli-tour/) |
+| Build, install and link | [Build and install the SDK](https://delta9000.github.io/x3d-cpp/how-to/build-and-install/) |
+| Integrate with a renderer and event loop | [Integrate a native host](https://delta9000.github.io/x3d-cpp/how-to/integrate-a-native-host/) |
+| Build scenes in code | [Build a scene in code](https://delta9000.github.io/x3d-cpp/how-to/build-a-scene-in-code/) |
+| See what is covered | [SDK capabilities](https://delta9000.github.io/x3d-cpp/reference/capabilities/) |
+| Render headless, convert assets, run the examples | [Examples](https://delta9000.github.io/x3d-cpp/reference/examples/) |
+| Embed the runtime in a C program | [Use x3d-cpp from C](https://delta9000.github.io/x3d-cpp/how-to/use-x3d-cpp-from-c/) |
+| Control a running scene from another process | [Watch and change a running scene](https://delta9000.github.io/x3d-cpp/tutorials/x3drc-first-session/) |
+| Regenerate the bindings | [Generator](https://delta9000.github.io/x3d-cpp/reference/subsystems/generator/) and [Regenerate the golden bindings](https://delta9000.github.io/x3d-cpp/how-to/regenerate-goldens/) |
 | Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## License
