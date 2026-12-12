@@ -2,7 +2,7 @@
 title: "ADR-0070: Deferred Inline loader ancestry"
 summary: Asset-loaded Inline nodes retain their confined loader and active source URLs across runtime ticks.
 tags: [adr, inline, assets, runtime]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../reference/subsystems/parse-readers.md
 ---
@@ -11,7 +11,8 @@ related:
 
 ## Status
 
-Accepted. Implemented; the deferred-Inline cycle cases are in `runtime_session_test.cpp`.
+Accepted and implemented. `runtime/extract/tests/runtime_session_inline_test.cpp`
+covers deferred Inline cycles within one document and between two documents.
 
 ## Problem
 

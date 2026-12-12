@@ -48,7 +48,10 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/nurbs.py` | Clause 27 interpolator models, with the knot and basis arithmetic they share |
 | `tests/spec_models/geometry.py` | Mesh predictions, the mesh comparison and its self-check |
 | `tests/spec_models/rendering.py` | Clause 11 triangle, line and point set models |
-| `tests/spec_models/geometry3d.py` | The clause 13 models (IndexedFaceSet, ElevationGrid, Extrusion, Box, Cone, Cylinder, Sphere), with the solids, spines and SCP arithmetic they use |
+| `tests/spec_models/geometry3d_indexed_faces.py` | IndexedFaceSet meshes, with indexed faces and per-corner attributes, §13.3.6 |
+| `tests/spec_models/geometry3d_elevation_grid.py` | ElevationGrid meshes, with regular grids and generated normals, §13.3.4 |
+| `tests/spec_models/geometry3d_extrusion.py` | Extrusion meshes, with spines and cross-section plane arithmetic, §13.3.5 |
+| `tests/spec_models/geometry3d_primitives.py` | Box, Cone, Cylinder and Sphere meshes, §13.3.1 to §13.3.3 and §13.3.7 |
 | `tests/spec_models/geometry2d.py` | The clause 14 models |
 | `tests/spec_models/nurbs_surfaces.py` | Curve, patch, trim, sweep and swing meshes in clause 27 |
 | `tests/spec_models/cad.py` | The clause 32 quad set models |
@@ -656,8 +659,8 @@ is `x3d_poc_spec_volume_pixels_gl`.
 | `nurbs.py` | NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator | §27.2.3, §27.3.2, §27.4.5, §27.4.7, §27.4.9 |
 | `rendering.py` | TriangleSet, IndexedTriangleSet, TriangleFanSet, TriangleStripSet, IndexedTriangleFanSet, IndexedTriangleStripSet | §11.2.3, §11.3.2, §11.4.7 to §11.4.9, §11.4.13 to §11.4.15, §13.3.6 |
 | `rendering.py` | IndexedLineSet, LineSet, PointSet | §11.2.2.5, §11.4.6, §11.4.10, §11.4.12 |
-| `geometry3d.py` | IndexedFaceSet, on prisms, pyramids, folded strips and height grids under random affine maps, with convex and concave faces | §11.2.3, §11.3.2, §13.3.6 |
-| `geometry3d.py` | ElevationGrid, flat and uneven, from 0 to 5 vertices a side | §11.2.3, §13.3.4 |
+| `geometry3d_indexed_faces.py` | IndexedFaceSet, on prisms, pyramids, folded strips and height grids under random affine maps, with convex and concave faces | §11.2.3, §11.3.2, §13.3.6 |
+| `geometry3d_elevation_grid.py` | ElevationGrid, flat and uneven, from 0 to 5 vertices a side | §11.2.3, §13.3.4 |
 | `binding.py` | Viewpoint, OrthoViewpoint, GeoViewpoint and a viewpoint's `navigationInfo`; NavigationInfo; Background and TextureBackground; Fog: `set_bind`, `isBound`, `bindTime`. LayerBinding: two Layers of a LayerSet, each with two viewpoints and a Fog | §7.2.2, §23.3.1, §24.2.1, §35.2.3 |
 | `cascade.py` | EventCascade: random ROUTE networks, loops and repeated routes among BooleanFilter, BooleanToggle, BooleanTrigger, IntegerTrigger and TimeTrigger nodes; every order a cascade allows | §4.4.8.2 to §4.4.8.5 |
 | `scripting.py` | ScriptEvents: an ECMAScript Script's initialize(), prepareEvents(), input functions, eventsProcessed() and directOutput set and read on an IntegerTrigger | §29.2.3 to §29.2.6, §29.2.9 |
@@ -670,9 +673,9 @@ is `x3d_poc_spec_volume_pixels_gl`.
 | `grouping.py` | SwitchChoice: which of three children a Switch traverses, seen through a TouchSensor on each child's box as the pointer visits one box at a time, as `whichChoice` changes between choices, -1 and values past the last child; a BooleanToggle under one child shows events still flow. BillboardFacing: where a Billboard about the Y axis, the X axis, a tilted axis or 0 0 0 turns a box beside its origin, found by pointing from the viewer at it and at its unturned place, before and after binding a second viewpoint elsewhere | §4.4.2.2, §10.4.3, §20.4.4, §23.4.1 |
 | `physics.py` | RigidBody (one body in its own collection: gravity, forces, torques, damping, fixed and enabled at run time, velocity and pose writes) | §37.2.2.1, §37.4.10, §37.4.11 |
 | `physics.py` | BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint, between a fixed body 1 and a free body 2 with no gravity; hinge and slider stops, motors, `forceOutput` | §37.2.4, §37.2.5.1, §37.3.3, §37.4.1, §37.4.6 to §37.4.9, §37.4.12 to §37.4.14 |
-| `geometry3d.py` | Box, of random size | §13.3.1 |
-| `geometry3d.py` | Cone, Cylinder and Sphere, of random sizes, with each part on or off | §13.3.2, §13.3.3, §13.3.7 |
-| `geometry3d.py` | Extrusion: open, closed and concave crossSections in both directions; straight, bent, closed and doubled spines; one, per-point or surplus scale and orientation values; caps, ccw, convex, creaseAngle | §11.2.3, §13.3.5 |
+| `geometry3d_primitives.py` | Box, of random size | §13.3.1 |
+| `geometry3d_primitives.py` | Cone, Cylinder and Sphere, of random sizes, with each part on or off | §13.3.2, §13.3.3, §13.3.7 |
+| `geometry3d_extrusion.py` | Extrusion: open, closed and concave crossSections in both directions; straight, bent, closed and doubled spines; one, per-point or surplus scale and orientation values; caps, ccw, convex, creaseAngle | §11.2.3, §13.3.5 |
 | `geometry2d.py` | Arc2D, Circle2D, Disk2D, ArcClose2D (PIE and CHORD), on radii from 0.5 to 3 and angles on a pi/8 grid in [-2pi, 2pi], equal or 2pi or more apart included | §14.2.1, §14.3.1 to §14.3.4 |
 | `geometry2d.py` | Polyline2D, Polypoint2D, Rectangle2D, TriangleSet2D, with clockwise and degenerate triangles and surplus vertices | §14.2.1, §14.3.5 to §14.3.8 |
 | `cad.py` | QuadSet, IndexedQuadSet, on boxes, prism bands, folded strips and concave darts turned by axis permutations, with quads drawn twice or collapsed and short remainders | §11.2.3, §32.4.5, §32.4.6 |

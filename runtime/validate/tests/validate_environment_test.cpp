@@ -1,0 +1,461 @@
+#include "validate_test_detail.hpp"
+#include "doctest/doctest.h"
+
+#include <algorithm>
+#include <any>
+#include <array>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+
+using namespace validate_test_detail;
+
+TEST_SUITE_BEGIN("validate_environment");
+
+TEST_CASE("X3D 4.0 Fog and LocalFog expose the shared defaults and range diagnostics") {
+  const auto parsed = parse(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Fog DEF='Global'/><LocalFog DEF='Local'/>
+  </Scene></X3D>)");
+  REQUIRE(sdk::validate(parsed).valid());
+  for (const auto name : {"Global", "Local"}) {
+    CAPTURE(name);
+    const auto node = parsed.scene.resolve(name);
+    REQUIRE(node);
+    const auto color = sdk::findField(*node, "color");
+    const auto range = sdk::findField(*node, "visibilityRange");
+    REQUIRE(color);
+    REQUIRE(range);
+    CHECK(std::any_cast<x3d::core::SFColor>(color->get(*node)) == x3d::core::SFColor{1, 1, 1});
+    CHECK(std::any_cast<float>(range->get(*node)) == 0);
+    CHECK(x3d::runtime::enumToken(*node, "fogType", "missing") == "LINEAR");
+  }
+  for (const auto &doc : {
+      parse(R"(<X3D profile='Full' version='4.0'><Scene>
+        <Fog color='1.1 0 0' visibilityRange='-1'/>
+        <LocalFog color='0 -0.1 0' visibilityRange='-1'/>
+      </Scene></X3D>)"),
+      sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+                         "Fog { color 1.1 0 0 visibilityRange -1 } "
+                         "LocalFog { color 0 -0.1 0 visibilityRange -1 }",
+                         sdk::Encoding::ClassicVRML),
+      sdk::parseDocument(R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"Fog":{"@color":[1.1,0,0],"@visibilityRange":-1}},
+        {"LocalFog":{"@color":[0,-0.1,0],"@visibilityRange":-1}}
+      ]}}})", sdk::Encoding::JSON)
+  }) {
+    CHECK(only(doc, Category::Range).size() == 4);
+  }
+}
+
+TEST_CASE("validate checks X3D 4.0 light bounds and unused SpotLight bodies") {
+  const auto authored = [](const std::string &body) {
+    return only(sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body +
+                                  "</Scene></X3D>"), Category::Range);
+  };
+  for (const std::string node : {"PointLight", "SpotLight"}) {
+    CAPTURE(node);
+    CHECK(authored("<" + node + " radius='0' attenuation='0 0 0'/>").empty());
+    CHECK(authored("<" + node + " radius='-1'/>").size() == 1);
+    for (const std::string coefficients : {"-1 0 0", "0 -1 0", "0 0 -1"}) {
+      CAPTURE(coefficients);
+      CHECK(authored("<" + node + " attenuation='" + coefficients + "'/>").size() == 1);
+    }
+  }
+  CHECK(authored("<DirectionalLight intensity='3' ambientIntensity='1' color='0 1 0'/>").empty());
+  CHECK(authored("<DirectionalLight intensity='-0.5' ambientIntensity='1.1' color='1.1 0 0'/>").size() == 3);
+  const auto declaration = [&](const std::string &beam, const std::string &cutoff) {
+    return authored("<ProtoDeclare name='UnusedSpot'><ProtoBody><SpotLight beamWidth='" +
+                    beam + "' cutOffAngle='" + cutoff + "'/></ProtoBody></ProtoDeclare>");
+  };
+  CHECK(declaration("1.57079632679", "1.57079632679").empty());
+  CHECK(declaration("0", "0.5").size() == 1);
+  CHECK(declaration("0.5", "1.6").size() == 1);
+  const auto angleDefault = [](const char *cutoff) {
+    return sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><head>"
+        "<unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+        "</head><Scene><ProtoDeclare name='Lamp'><ProtoInterface>"
+        "<field name='aperture' type='SFFloat' accessType='inputOutput' value='" +
+        std::string(cutoff) + "'/></ProtoInterface><ProtoBody><SpotLight beamWidth='45'>"
+        "<IS><connect nodeField='cutOffAngle' protoField='aperture'/></IS>"
+        "</SpotLight></ProtoBody></ProtoDeclare></Scene></X3D>");
+  };
+  CHECK(only(angleDefault("90"), Category::Range).empty());
+  const auto badDefault = only(angleDefault("91"), Category::Range);
+  REQUIRE(badDefault.size() == 1);
+  CHECK(badDefault.front().message.find("cutOffAngle") != std::string::npos);
+
+}
+
+TEST_CASE("validate checks expanded SpotLight literals and IS values in their source angle units") {
+  const auto withSpot = [](std::string_view beam, std::string_view defaultCutoff,
+                           std::string_view cutoffOverride) {
+    const auto overrideElement = cutoffOverride.empty() ? std::string{} :
+        "<fieldValue name='aperture' value='" + std::string(cutoffOverride) + "'/>";
+    return sdk::parseDocument(
+        "<X3D profile='Immersive' version='4.0'><head>"
+        "<unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+        "</head><Scene><ProtoDeclare name='Lamp'><ProtoInterface>"
+        "<field name='aperture' type='SFFloat' accessType='inputOutput' value='" +
+        std::string(defaultCutoff) + "'/></ProtoInterface><ProtoBody><SpotLight beamWidth='" +
+        std::string(beam) + "'><IS><connect nodeField='cutOffAngle' protoField='aperture'/>"
+        "</IS></SpotLight></ProtoBody></ProtoDeclare><ProtoInstance name='Lamp' DEF='Light'>" +
+        overrideElement + "</ProtoInstance></Scene></X3D>");
+  };
+
+  CHECK(only(withSpot("45", "90", ""), Category::Range).empty());
+  CHECK(only(withSpot("90", "30", "90"), Category::Range).empty());
+  for (const auto &unboundPair : {
+           std::array<const char *, 4>{"91", "90", "", "beamWidth"},
+           {"45", "0", "", "cutOffAngle"}, {"45", "90", "91", "cutOffAngle"}}) {
+    // Not a structured binding: CAPTURE and lambdas capture these (clang 14).
+    const auto &beam = std::get<0>(unboundPair);
+    const auto &defaultCutoff = std::get<1>(unboundPair);
+    const auto &cutoffOverride = std::get<2>(unboundPair);
+    const auto &expected = std::get<3>(unboundPair);
+    CAPTURE(beam);
+    CAPTURE(defaultCutoff);
+    CAPTURE(cutoffOverride);
+    auto doc = withSpot(beam, defaultCutoff, cutoffOverride);
+    REQUIRE(doc.scene.resolve("Light"));
+    const auto raw = only(doc, Category::Range);
+    REQUIRE(raw.size() == 1);
+    CHECK(raw.front().message.find(expected) != std::string::npos);
+
+    auto session = sdk::RuntimeSession::create(std::move(doc));
+    const auto normalized = only(session->document(), Category::Range);
+    REQUIRE(normalized.size() == 1);
+    CHECK(normalized.front().message == raw.front().message);
+  }
+
+  // The same concrete SpotLight receives a literal from the degree-based
+  // library and an IS override from the radian-based caller.
+  const auto library = withSpot("90", "90", "");
+  REQUIRE(library.scene.protoDeclarations.size() == 1);
+  const auto resolve = [&](const auto &, const auto &) {
+    return library.scene.protoDeclarations.front();
+  };
+  constexpr std::string_view caller =
+      "<X3D profile='Immersive' version='4.0'><Scene>"
+      "<ExternProtoDeclare name='Lamp' url='&quot;lamp.x3d#Lamp&quot;'>"
+      "<field name='aperture' type='SFFloat' accessType='inputOutput'/>"
+      "</ExternProtoDeclare><ProtoInstance name='Lamp' DEF='Light'>";
+  const auto external = [&](std::string_view cutoff) {
+    return sdk::parseDocument(std::string(caller) + "<fieldValue name='aperture' value='" +
+        std::string(cutoff) + "'/></ProtoInstance></Scene></X3D>", sdk::Encoding::XML, "", resolve);
+  };
+  const auto supported = external("1.5707963267948966");
+  REQUIRE(supported.scene.resolve("Light"));
+  CHECK(only(supported, Category::Range).empty());
+  const auto tooWide = only(external("1.6"), Category::Range);
+  REQUIRE(tooWide.size() == 1);
+  CHECK(tooWide.front().message.find("cutOffAngle") != std::string::npos);
+}
+
+TEST_CASE("validate rejects non-positive SpotLight beamWidth delivered through a PROTO IS connection") {
+  const auto instance = [](std::string_view defaultBeam, std::string_view override) {
+    const auto overrideElement = override.empty() ? std::string{} :
+        "<fieldValue name='beam' value='" + std::string(override) + "'/>";
+    return sdk::parseDocument(
+        "<X3D profile='Immersive' version='4.0'><Scene>"
+        "<ProtoDeclare name='Lamp'><ProtoInterface>"
+        "<field name='beam' type='SFFloat' accessType='inputOutput' value='" +
+        std::string(defaultBeam) + "'/></ProtoInterface><ProtoBody>"
+        "<SpotLight beamWidth='0.5'><IS><connect nodeField='beamWidth' protoField='beam'/>"
+        "</IS></SpotLight></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance name='Lamp' DEF='Light'>" + overrideElement +
+        "</ProtoInstance></Scene></X3D>");
+  };
+
+  CHECK(only(instance("0.5", ""), Category::Range).empty());
+  CHECK(only(instance("0.5", "0.5"), Category::Range).empty());
+  for (const std::string override : {"0", "-1"}) {
+    CAPTURE(override);
+    const auto diags = only(instance("0.5", override), Category::Range);
+    REQUIRE(diags.size() == 1);
+    CHECK(diags.front().message.find("beamWidth") != std::string::npos);
+  }
+}
+
+TEST_CASE("validate checks TransformSensor target interfaces across the encodings") {
+  for (const auto &doc : {
+           parse(R"(<X3D version="4.0" profile="Full"><Scene>
+             <TransformSensor><Group containerField="targetObject"/></TransformSensor>
+             <TransformSensor><Shape containerField="targetObject"><Box/></Shape></TransformSensor>
+             <TransformSensor><WorldInfo containerField="targetObject"/></TransformSensor>
+           </Scene></X3D>)"),
+           sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\n"
+                              "TransformSensor { targetObject Group {} }\n"
+                              "TransformSensor { targetObject Shape { geometry Box {} } }\n"
+                              "TransformSensor { targetObject WorldInfo {} }\n",
+                              sdk::Encoding::ClassicVRML),
+           sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full","Scene":{"-children":[
+             {"TransformSensor":{"-targetObject":{"Group":{}}}},
+             {"TransformSensor":{"-targetObject":{"Shape":{"-geometry":{"Box":{}}}}}},
+             {"TransformSensor":{"-targetObject":{"WorldInfo":{}}}}
+           ]}}})", sdk::Encoding::JSON),
+       }) {
+    auto diagnostics = only(doc, Category::Value);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().severity == Severity::Error);
+    CHECK(diagnostics.front().message.find("TransformSensor.targetObject requires X3DGroupingNode or X3DShapeNode") !=
+          std::string::npos);
+  }
+}
+
+TEST_CASE("validate diagnoses unordered authored viewpoint clipping distances") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint nearDistance="12" farDistance="12"/>
+    <OrthoViewpoint nearDistance="20" farDistance="10"/>
+    <GeoViewpoint nearDistance="100" farDistance="50"/>
+    <Viewpoint nearDistance="30">
+      <NavigationInfo containerField="navigationInfo" visibilityLimit="20"/>
+    </Viewpoint>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 4);
+  CHECK(std::ranges::any_of(diagnostics, [](const auto &diagnostic) {
+    return diagnostic.message.find("NavigationInfo.visibilityLimit") != std::string::npos;
+  }));
+  for (const std::string name : {"Viewpoint", "OrthoViewpoint", "GeoViewpoint"})
+    CHECK(std::ranges::any_of(diagnostics, [&](const auto &diagnostic) {
+      return diagnostic.message.starts_with(name + ".nearDistance");
+    }));
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint nearDistance="12" farDistance="13"/>
+    <OrthoViewpoint nearDistance="-1" farDistance="10"/>
+    <GeoViewpoint nearDistance="100"/>
+    <Viewpoint nearDistance="30">
+      <NavigationInfo containerField="navigationInfo" visibilityLimit="0"/>
+    </Viewpoint>
+    <Viewpoint nearDistance="30" farDistance="40">
+      <NavigationInfo containerField="navigationInfo" visibilityLimit="20"/>
+    </Viewpoint>
+  </Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate checks open perspective field of view bounds at zero and pi") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint fieldOfView="0"/>
+    <Viewpoint fieldOfView="3.141592653589793"/>
+    <GeoViewpoint fieldOfView="3.141595"/>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  for (const auto &diagnostic : diagnostics)
+    CHECK(diagnostic.message.find(".fieldOfView") != std::string::npos);
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint fieldOfView="1e-7"/>
+    <GeoViewpoint fieldOfView="3.1415925"/>
+  </Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate compares authored perspective fields in the declared angle unit") {
+  const auto checkAngle = [](const sdk::X3DDocument &doc) {
+    const auto diagnostics = only(doc, Category::Range);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().message.starts_with("Viewpoint.fieldOfView"));
+  };
+  checkAngle(parse(R"(<X3D version="4.0" profile="Full"><head>
+    <unit category="angle" name="degree" conversionFactor="0.017453292519943295"/>
+  </head><Scene><Viewpoint fieldOfView="90"/><GeoViewpoint fieldOfView="179"/>
+  <Viewpoint fieldOfView="180"/></Scene></X3D>)"));
+  checkAngle(sdk::parseDocument(
+      "#X3D V4.0 utf8\nPROFILE Full\nUNIT angle degree 0.017453292519943295\n"
+      "Viewpoint { fieldOfView 90 }\nGeoViewpoint { fieldOfView 179 }\n"
+      "Viewpoint { fieldOfView 180 }\n", sdk::Encoding::ClassicVRML));
+  checkAngle(sdk::parseDocument(R"({"X3D":{"@version":"4.0","@profile":"Full",
+    "head":{"unit":[{"@category":"angle","@name":"degree","@conversionFactor":0.017453292519943295}]},
+    "Scene":{"-children":[{"Viewpoint":{"@fieldOfView":90}},{"GeoViewpoint":{"@fieldOfView":179}},
+                          {"Viewpoint":{"@fieldOfView":180}}]}}})", sdk::Encoding::JSON));
+
+  const auto defaults = parse(R"(<X3D version="4.0" profile="Full"><head>
+    <unit category="angle" name="turn" conversionFactor="6.283185307179586"/>
+  </head><Scene><Viewpoint/><GeoViewpoint/></Scene></X3D>)");
+  CHECK(only(defaults, Category::Range).empty());
+}
+
+TEST_CASE("validate permits only the viewpoint clip sentinel or positive finite distances") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <Viewpoint nearDistance="-0.5"/>
+    <OrthoViewpoint farDistance="0"/>
+    <GeoViewpoint farDistance="-2"/>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  CHECK(diagnostics[0].message.starts_with("Viewpoint.nearDistance"));
+  CHECK(diagnostics[1].message.starts_with("OrthoViewpoint.farDistance"));
+  CHECK(diagnostics[2].message.starts_with("GeoViewpoint.farDistance"));
+}
+
+TEST_CASE("validate checks nonnegative NavigationInfo speed, avatar size and visibility limit") {
+  const auto invalid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <NavigationInfo speed="-0.1" avatarSize="0.25 -0.1 0.75" visibilityLimit="-0.1"/>
+  </Scene></X3D>)");
+  const auto diagnostics = only(invalid, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  for (const std::string name : {"NavigationInfo.speed", "NavigationInfo.avatarSize",
+                                 "NavigationInfo.visibilityLimit"})
+    CHECK(std::any_of(diagnostics.begin(), diagnostics.end(), [&](const auto &diagnostic) {
+      return diagnostic.message.starts_with(name);
+    }));
+
+  const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene>
+    <NavigationInfo speed="0" avatarSize="0 0 0" visibilityLimit="0"/>
+    <NavigationInfo speed="1e30" avatarSize="" visibilityLimit="1e30"/>
+  </Scene></X3D>)");
+  CHECK(only(valid, Category::Range).empty());
+}
+
+TEST_CASE("validate reports negative size components for all environmental sensors") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<ProximitySensor size="-1 2 3"/><TransformSensor size="1 -2 3"/>)"
+                         R"(<VisibilitySensor size="1 2 -3"/><VisibilitySensor size="0 1 1"/>)"
+                         R"(</Scene></X3D>)");
+  const auto diagnostics = only(doc, Category::Range);
+  REQUIRE(diagnostics.size() == 3);
+  CHECK(diagnostics[0].message.starts_with("ProximitySensor.size"));
+  CHECK(diagnostics[1].message.starts_with("TransformSensor.size"));
+  CHECK(diagnostics[2].message.starts_with("VisibilitySensor.size"));
+}
+
+TEST_CASE("validate checks authored grouping children and bounding box dimensions") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
+                         R"(<Group bboxSize="-1 2 3"><Shape DEF="Shared"/><Shape USE="Shared"/>)"
+                         R"(<Appearance containerField="children"/></Group>)"
+                         R"(<Transform bboxSize="0 0 0"><Shape USE="Shared"/></Transform>)"
+                         R"(<StaticGroup bboxSize="-1 -1 -1"><Shape/></StaticGroup>)"
+                         R"(</Scene></X3D>)");
+  const auto childDiags = only(doc, Category::Value);
+  REQUIRE(childDiags.size() == 2);
+  CHECK(childDiags[0].message == "Group.children repeats the same node");
+  CHECK(childDiags[1].message == "Group.children requires X3DChildNode, got Appearance");
+  const auto boundsDiags = only(doc, Category::Range);
+  REQUIRE(boundsDiags.size() == 1);
+  CHECK(boundsDiags[0].message == "Group.bboxSize requires nonnegative dimensions or -1 -1 -1");
+}
+
+TEST_CASE("validate checks Anchor parameters and LoadSensor target types") {
+  const auto doc = parse(
+      R"(<X3D version="4.0" profile="Full"><Scene>)"
+      R"(<Anchor parameter='"target=frame" "label=A B" "missing" "=emptyKey" "bad key=value"'/>)"
+      R"(<LoadSensor><Group containerField="children"/><ImageTexture containerField="children"/></LoadSensor>)"
+      R"(</Scene></X3D>)");
+  const auto diags = only(doc, Category::Value);
+  REQUIRE(diags.size() == 4);
+  for (int i = 0; i < 3; ++i)
+    CHECK(diags[i].message == "Anchor.parameter requires keyword=value pairs");
+  CHECK(diags.back().message == "LoadSensor.children requires X3DUrlObject, got Group");
+}
+
+TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles") {
+  const auto document = [](std::string_view profile, std::string_view nodes,
+                           std::string_view version = "4.0") {
+    return sdk::parseDocument("<X3D version='" + std::string(version) + "' profile='" +
+        std::string(profile) + "'><Scene>" + std::string(nodes) + "</Scene></X3D>");
+  };
+  std::string seven;
+  for (unsigned i = 0; i < 7; ++i) seven += "<DirectionalLight/>";
+  const std::string eight = seven + "<DirectionalLight/>";
+  const std::string nine = eight + "<DirectionalLight/>";
+  for (const auto profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive",
+                             "Full", "CADInterchange", "MedicalInterchange"}) {
+    CAPTURE(profile);
+    CHECK(sdk::validate(document(profile, eight + "<DirectionalLight on='false'/>")).valid());
+    const auto over = only(document(profile, "<Group>" + nine + "</Group>"), Category::Range);
+    REQUIRE(over.size() == 1);
+    CHECK(over.front().severity == Severity::Error);
+    CHECK(over.front().message == std::string(profile) +
+          " allows at most eight simultaneous authored lights per presentation layer");
+  }
+  CHECK(only(document("Interchange", nine, "4.1"), Category::Range).empty());
+  CHECK(only(document("Core", nine), Category::Range).empty());
+  sdk::ValidateOptions options;
+  options.profile = false;
+  CHECK(sdk::validate(document("Interchange", nine), options).valid());
+
+  const auto checkFull = [&](std::string_view nodes, bool tooMany) {
+    const auto issues = only(document("Full", nodes), Category::Range);
+    REQUIRE(issues.size() == (tooMany ? 1 : 0));
+    if (tooMany) CHECK(issues.front().message.find("simultaneous authored lights") != std::string::npos);
+  };
+  checkFull(eight + "<Switch whichChoice='1'><DirectionalLight/><Group/></Switch>", false);
+  checkFull(eight + "<Switch whichChoice='0'><DirectionalLight/><Group/></Switch>", true);
+  checkFull("<LOD range='5'><Group>" + eight + "</Group><Group>" + nine + "</Group></LOD>", false);
+  checkFull("<LOD range='5'><Group>" + nine + "</Group><Group>" + nine + "</Group></LOD>", true);
+
+  // Sibling USE sites share one placement, while separate parents place a
+  // shared light again. Both grouping scopes are active in the same layer.
+  checkFull("<Group><DirectionalLight DEF='Reusable'/><DirectionalLight USE='Reusable'/>" +
+      seven + "</Group>", false);
+  checkFull("<Group><DirectionalLight DEF='Reusable'/>" +
+      seven + "</Group>"
+      "<Group><DirectionalLight USE='Reusable'/></Group>", true);
+  checkFull(eight + "<LayerSet order='0 1 1'><Layer>" + eight + "</Layer></LayerSet>", false);
+  checkFull(eight + "<LayerSet order='0'><Layer>" + nine + "</Layer></LayerSet>", false);
+  checkFull(eight + "<LayerSet order='0 1'><Layer>" + nine + "</Layer></LayerSet>", true);
+  checkFull("<ProtoDeclare name='Lamps'><ProtoBody><Group/>" + nine +
+      "</ProtoBody></ProtoDeclare><ProtoInstance name='Lamps'/>", true);
+
+  std::string mixed = "<PointLight/><SpotLight/>";
+  for (unsigned i = 0; i < 6; ++i) mixed += "<DirectionalLight/>";
+  CHECK(sdk::validate(document("Interactive", mixed)).valid());
+  CHECK(only(document("Interactive", mixed + "<SpotLight/>"), Category::Range).size() == 1);
+
+  const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
+    auto child = document("Interchange", urls.front() == "eight.x3d" ? eight : nine);
+    return std::make_shared<x3d::runtime::Scene>(std::move(child.scene));
+  };
+  const auto withInline = [&](const char *url) {
+    return sdk::parseDocument("<X3D version='4.0' profile='Full'><Scene>" + eight +
+        "<Inline url='&quot;" + url + "&quot;'/></Scene></X3D>", sdk::Encoding::XML, "", {}, resolver);
+  };
+  const auto valid = withInline("eight.x3d");
+  REQUIRE(valid.scene.expandedInlineScenes.size() == 1);
+  CHECK(only(valid, Category::Range).empty());
+  const auto over = only(withInline("nine.x3d"), Category::Range);
+  REQUIRE(over.size() == 1);
+  CHECK(over.front().message.starts_with("Interchange allows"));
+}
+
+TEST_CASE("validate checks background gradient cardinality") {
+  const auto valid = parse(R"(<X3D version='4.0'><Scene><Background/>)"
+                           R"(<TextureBackground skyAngle='1' skyColor='0 0 0 1 1 1')"
+                           R"( groundAngle='1' groundColor='0 0 0 1 1 1'/></Scene></X3D>)");
+  CHECK(only(valid, Category::Value).empty());
+
+  const auto invalid = parse(R"(<X3D version='4.0'><Scene><Background skyAngle='1'/>)"
+                             R"(<TextureBackground groundAngle='1' groundColor='0 0 0'/>)"
+                             R"(</Scene></X3D>)");
+  const auto issues = only(invalid, Category::Value);
+  REQUIRE(issues.size() == 2);
+  CHECK(issues[0].message == "Background.skyColor requires one more value than skyAngle");
+  CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
+}
+
+TEST_CASE("validate checks authored LOD transition ranges") {
+  const auto doc = parse(
+      R"(<X3D version='4.0' profile='Full'><Scene><LOD/><LOD><Group/><Group/></LOD>)"
+      R"(<LOD range='1 2'><Group/><Group/><Group/></LOD>)"
+      R"(<LOD range='0'><Group/><Group/></LOD>)"
+      R"(<LOD range='1 1'><Group/><Group/><Group/></LOD>)"
+      R"(<LOD range='4 2'><Group/><Group/><Group/></LOD>)"
+      R"(<LOD range='1'><Group/></LOD></Scene></X3D>)");
+  const auto ranges = only(doc, Category::Range);
+  REQUIRE(ranges.size() == 3);
+  for (const auto &issue : ranges) {
+    CHECK(issue.severity == Severity::Error);
+    CHECK(issue.message == "LOD.range must be positive and strictly increasing");
+  }
+  const auto values = only(doc, Category::Value);
+  REQUIRE(values.size() == 1);
+  CHECK(values.front().severity == Severity::Error);
+  CHECK(values.front().message == "LOD.children requires one more node than LOD.range values");
+}
+
+TEST_SUITE_END();

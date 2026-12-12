@@ -2,7 +2,7 @@
 title: "ADR-0026: Second AudioBackend (miniaudio) + Headless Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — applied to the AudioBackend seam by adding a miniaudio backend alongside BuiltinDsp and a CI-gated headless swap-test asserting synthesis-chain agreement (RMS ±2%, Goertzel ±5%) and spatial structural invariants (ear-sign, symmetry, monotonic distance falloff over three distance models). Scope is honest — synthesis is a tight numeric proof; the spatial path is a real-but-coarse structural proof given two different panning laws (equal-power vs. amplitude+1/d). HRTF, Doppler, and the §16 Sound ellipsoid remain deferred (SND-3 partial).
 tags: [adr, seam, genericity, audio, audiobackend, miniaudio, swap-test, ci-gate, thesis]
-updated: 2026-06-24
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -19,7 +19,7 @@ Status: superseded by ADR-0026 amendment
 ## Status
 
 Accepted (2026-06-24). Implemented on `feat/audio-seam-proof`: Backend A
-(BuiltinDspBackend, `runtime/sound/dsp/BuiltinDspBackend.{hpp,cpp}`, always-built,
+(BuiltinDspBackend, `runtime/sound/dsp/BuiltinDspBackend*.cpp`, always-built,
 dependency-free) and Backend B (MiniaudioBackend, `runtime/sound/miniaudio/MiniaudioBackend.{hpp,cpp}`,
 `-DX3D_CPP_BUILD_MINIAUDIO=ON`, vendored single-header, Unlicense OR MIT-0) agree on the
 synthesis chain within calibrated tolerance and on structural spatial invariants under the
@@ -149,7 +149,7 @@ restated for this seam).
 
 Concretely, for the `AudioBackend` seam:
 
-- **Backend A — BuiltinDspBackend** (`runtime/sound/dsp/BuiltinDspBackend.{hpp,cpp}`):
+- **Backend A — BuiltinDspBackend** (`runtime/sound/dsp/BuiltinDspBackend*.cpp`):
   the originally shipped backend — always-built, dependency-free, RBJ-Cookbook synthesis,
   equal-power spatial path. No flag required.
 - **Backend B — MiniaudioBackend** (`runtime/sound/miniaudio/MiniaudioBackend.{hpp,cpp}`):

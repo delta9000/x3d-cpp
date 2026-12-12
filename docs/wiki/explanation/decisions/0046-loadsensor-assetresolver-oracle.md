@@ -2,7 +2,7 @@
 title: "ADR-0046: LoadSensor as a System over the AssetResolver Seam"
 summary: LoadSensor becomes a live X3DNetworkSensorNode via a time-driven LoadSensorSystem — the first SDK-side caller of the AssetResolver seam (ADR-0023). Per-sensor state lives in the system (never on the node); load truth comes from an injected resolver plus a parse-time pre-seed of already-expanded Inlines. A Ready-only system-wide URL memo, a ≤1-resolver-call-per-child-per-tick bound made idempotent against the cascade settle loop, an IO-free null default resolver (the app injects the SEC-3-confined local-file backend), and rulings R3–R7 for the spec-silent edges. Closes NSN-1..7 and NSN-9.
 tags: [adr, loadsensor, networking, asset-resolver, events, conformance]
-updated: 2026-07-17
+updated: 2026-12-12
 related:
   - ../../reference/subsystems/system-loadsensor.md
   - ../../reference/subsystems/system-asset-io.md
@@ -141,9 +141,9 @@ default deviation is recorded as a deferred finding (`NSN-11`), not left silent.
   all-candidates-failed, timeout vs. `timeOut=0`, the NSN-7 url/load/membership
   resets, USE dedup, the R3/R6 vacuous cases, the embedded-scheme and Anchor
   `#Name` short-circuits, the policy hook, and a ROUTE `loadTime` end-to-end;
-  `runtime/io/tests/file_resolver_test.cpp` pins the confined default resolver;
-  `runtime/extract/tests/runtime_session_test.cpp` pins the `SessionOptions`
-  pass-through.
+  `runtime/io/tests/file_resolver_test.cpp` pins the confined default resolver.
+  `runtime/extract/tests/runtime_session_inline_test.cpp` checks that
+  `LoadSensor` uses the resolver supplied through `SessionOptions.assetResolver`.
 - **Deferred (recorded, not silent).** Runtime re-expansion of an already-expanded
   Inline whose `url` changes at runtime (no runtime Inline expansion exists;
   pre-seeded children stay terminal-Ready), spec-literal Anchor cases (b)/(c) as

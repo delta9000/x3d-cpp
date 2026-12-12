@@ -34,7 +34,7 @@ twin of, and natural successor to, the `AssetResolver` seam ([ADR-0023](0023-ass
 AssetResolver fetches the bytes (`url → bytes`); TextureResolver decodes them (`bytes → pixels`).
 Together they are the complete texture pipeline.
 
-Today the only concrete decode is the PoC's stb_image call in `examples/poc_renderer/main.cpp`;
+Today the only concrete decode is the PoC's stb_image call in `examples/poc_renderer/textures.cpp`;
 the only seam in production code is the `std::function` type itself plus `makeNullTextureResolver()`
 (the always-`Failed` stub). One implementation is not a proof. The way to find out whether the
 interface is generic is to make a **second, independent** decoder satisfy the same contract and
