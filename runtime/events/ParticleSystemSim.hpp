@@ -29,6 +29,7 @@
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/BoundedPhysicsModel.hpp"
+#include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/Color.hpp"
 #include "x3d/nodes/ColorRGBA.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
@@ -253,11 +254,21 @@ private:
     SFVec3f edge2;
   };
 
+  struct Boundary {
+    const std::vector<CollisionTriangle> &triangles;
+    SFVec3f interior{0, 0, 0};
+
+    bool inside(const SFVec3f &p) const {
+      return std::fabs(p.x) < interior.x && std::fabs(p.y) < interior.y &&
+             std::fabs(p.z) < interior.z;
+    }
+  };
+
   struct ParticleMesh {
     extract::MeshData mesh;
     std::optional<std::vector<CollisionTriangle>> triangles;
 
-    const std::vector<CollisionTriangle> &collisionTriangles() {
+    Boundary boundary(const X3DNode *geometry = nullptr) {
       if (!triangles) {
         std::vector<CollisionTriangle> built;
         built.reserve(mesh.indices.size() / 3);
@@ -269,7 +280,17 @@ private:
         }
         triangles.emplace(std::move(built));
       }
-      return *triangles;
+      Boundary result{*triangles};
+      if (dynamic_cast<const x3d::nodes::Box *>(geometry)) {
+        // Every corner of the cached Box gives its half extents. Leave a
+        // margin for rounding in the plane test and fall back for scales
+        // where the triple products in segmentHit could overflow.
+        const auto &c = mesh.positions.front();
+        const SFVec3f half{std::fabs(c.x), std::fabs(c.y), std::fabs(c.z)};
+        if (half.x < 1e12f && half.y < 1e12f && half.z < 1e12f)
+          result.interior = vec3::scale(half, 1.0f - 16 * std::numeric_limits<float>::epsilon());
+      }
+      return result;
     }
   };
 
@@ -472,9 +493,10 @@ private:
 
   // Reflect a particle's step off a surface: the same angle to the normal,
   // the remaining travel continuing from the impact (§40.4.1).
-  static void bounce(const std::vector<CollisionTriangle> &triangles, Particle &p, SFVec3f start) {
+  static void bounce(const Boundary &boundary, Particle &p, SFVec3f start) {
+    if (boundary.inside(start) && boundary.inside(p.position)) return;
     for (int k = 0; k < 4; ++k) {
-      const auto hit = segmentHit(triangles, start, p.position);
+      const auto hit = segmentHit(boundary.triangles, start, p.position);
       if (!hit) return;
       const SFVec3f travel = vec3::sub(p.position, start);
       const SFVec3f impact = vec3::add(start, vec3::scale(travel, hit->t));
@@ -490,7 +512,7 @@ private:
 
   void integrate(const x3d::nodes::ParticleSystem &ps, State &s, float h,
                  const std::vector<Wind> &winds,
-                 const std::vector<const std::vector<CollisionTriangle> *> &bounds) const {
+                 const std::vector<Boundary> &bounds) const {
     SFVec3f force{0, 0, 0};
     for (const auto &model : ps.getPhysics())
       if (auto *f = dynamic_cast<const x3d::nodes::ForcePhysicsModel *>(model.get()); f && f->getEnabled())
@@ -518,7 +540,7 @@ private:
       }
       const SFVec3f start = p.position;
       p.position = vec3::add(p.position, vec3::scale(p.velocity, elapsed));
-      for (const auto *b : bounds) bounce(*b, p, start);
+      for (const auto &b : bounds) bounce(b, p, start);
       p.age += elapsed;
     }
   }
@@ -569,7 +591,7 @@ private:
 
     // Physics, in sub-steps of at most 1/60 s.
     std::vector<Wind> winds;
-    std::vector<const std::vector<CollisionTriangle> *> bounds;
+    std::vector<Boundary> bounds;
     for (const auto &model : ps.getPhysics()) {
       if (auto *w = dynamic_cast<const x3d::nodes::WindPhysicsModel *>(model.get()); w && w->getEnabled()) {
         Wind gust;
@@ -585,11 +607,11 @@ private:
       } else if (auto *b = dynamic_cast<const x3d::nodes::BoundedPhysicsModel *>(model.get());
                  b && b->getEnabled()) {
         if (auto *mesh = cachedMesh(b->getGeometry()); mesh && mesh->mesh.topology == extract::Topology::Triangles)
-          bounds.push_back(&mesh->collisionTriangles());
+          bounds.push_back(mesh->boundary(b->getGeometry().get()));
       }
     }
     if (auto *v = dynamic_cast<const x3d::nodes::VolumeEmitter *>(emitter))
-      if (auto *mesh = emitterMesh(*v, true)) bounds.push_back(&mesh->collisionTriangles());
+      if (auto *mesh = emitterMesh(*v, true)) bounds.push_back(mesh->boundary());
     if (dt > 0.0) {
       const int steps = static_cast<int>(std::clamp(std::ceil(dt * 60.0), 1.0, 600.0));
       const auto h = static_cast<float>(dt / steps);
@@ -620,9 +642,11 @@ private:
   // the last key; texture coordinates step from key to key.
   static void rebuildFrame(const x3d::nodes::ParticleSystem &ps, State &s) {
     extract::ParticleFrame &f = s.frame;
-    f = {};
+    const std::size_t count = s.particles.size();
+    if (!count) f = {};
     s.pickMesh.reset();
     f.type = extract::particleGeometryOf(ps.getGeometryType());
+    if (!count) return;
     const MFFloat &colorKey = ps.getColorKey();
     std::vector<SFColorRGBA> ramp;
     if (auto *c = dynamic_cast<const x3d::nodes::Color *>(ps.getColor().get()))
@@ -631,7 +655,7 @@ private:
       ramp = ca->getColor();
     const std::size_t colorKeys = std::min(colorKey.size(), ramp.size());
     std::vector<ColorSegment> colorSegments;
-    if (!s.particles.empty() && colorKeys > 1) {
+    if (colorKeys > 1) {
       colorSegments.reserve(colorKeys - 1);
       Hsv previous = rgbToHsv({ramp[0].r, ramp[0].g, ramp[0].b});
       for (std::size_t i = 1; i < colorKeys; ++i) {
@@ -655,19 +679,34 @@ private:
     if (auto *tc = dynamic_cast<const x3d::nodes::TextureCoordinate *>(ps.getTexCoord().get()))
       texPoints = tc->getPoint();
     const std::size_t texKeys = perKey ? std::min(texKey.size(), texPoints.size() / perKey) : 0;
-    for (const Particle &p : s.particles) {
-      f.positions.push_back(p.position);
-      f.velocities.push_back(p.velocity);
-      f.sizes.push_back(p.size);
-      f.ages.push_back(p.age);
-      f.lifetimes.push_back(p.lifetime);
-      if (colorKeys > 0) f.colors.push_back(rampColor(colorKey, ramp, colorSegments, colorKeys, p.age));
+    f.positions.resize(count);
+    f.velocities.resize(count);
+    f.sizes.resize(count);
+    f.ages.resize(count);
+    f.lifetimes.resize(count);
+    f.colors.resize(colorKeys ? count : 0);
+    f.texCoords.resize(texKeys ? count : 0);
+    for (std::size_t i = 0; i < count; ++i) {
+      const Particle &p = s.particles[i];
+      f.positions[i] = p.position;
+      f.velocities[i] = p.velocity;
+      f.sizes[i] = p.size;
+      f.ages[i] = p.age;
+      f.lifetimes[i] = p.lifetime;
+      // Particles born in a burst share an age. Both ramps depend only on
+      // that age and this frame's keys and values.
+      if (i && p.age == f.ages[i - 1]) {
+        if (colorKeys) f.colors[i] = f.colors[i - 1];
+        if (texKeys) f.texCoords[i] = f.texCoords[i - 1];
+        continue;
+      }
+      if (colorKeys > 0) f.colors[i] = rampColor(colorKey, ramp, colorSegments, colorKeys, p.age);
       if (texKeys > 0) {
         std::size_t key = 0;
         while (key + 1 < texKeys && texKey[key + 1] <= p.age) ++key;
         std::array<SFVec2f, 4> corners{};
         for (std::size_t k = 0; k < perKey; ++k) corners[k] = texPoints[key * perKey + k];
-        f.texCoords.push_back(corners);
+        f.texCoords[i] = corners;
       }
     }
   }
