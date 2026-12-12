@@ -109,9 +109,11 @@ The [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conf
 owns conformance status; the [node reference](reference/nodes/index.md)
 shows it per component, node and field, and the [errata page](reference/errata.md)
 lists UOM corrections and deliberate deviations. The wiki build renders both
-from the register and the UOM (`mise run docs` serves them locally;
+from the register and the UOM: they are on the
+[published wiki](https://delta9000.github.io/x3d-cpp/reference/nodes/), not in
+the repository. `mise run docs` serves them locally, and
 `uv run python scripts/conformance_view.py generate` writes them into the
-checkout), so a copy of the repository viewed on GitHub has no such pages.
+checkout.
 
 ## Explanation
 

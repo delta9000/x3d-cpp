@@ -1,6 +1,7 @@
 site_name: x3d-cpp documentation
 site_description: Tutorials, how-to guides, reference and explanation for the x3d-cpp runtime SDK.
 site_author: Ben Sandbrook
+site_url: https://delta9000.github.io/x3d-cpp/
 repo_url: https://github.com/delta9000/x3d-cpp
 docs_dir: docs/wiki
 

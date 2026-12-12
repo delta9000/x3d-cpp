@@ -6,8 +6,9 @@ an application renderer. The node bindings are generated from the X3D 4.1
 Unified Object Model. Behavioral conformance is tracked in the
 [findings register](docs/conformance/findings.yaml).
 
-The [documentation](docs/wiki/index.md) is one tree of tutorials, how-to
-guides, reference and explanation. Start with the
+The [documentation](https://delta9000.github.io/x3d-cpp/) is one tree of
+tutorials, how-to guides, reference and explanation, published from
+[`docs/wiki/`](docs/wiki/index.md) on every push to `main`. Start with the
 [first-scene tutorial](docs/wiki/tutorials/first-scene.md), or serve the tree
 locally with `mise run docs`.
 

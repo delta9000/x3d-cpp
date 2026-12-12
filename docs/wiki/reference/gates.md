@@ -151,6 +151,11 @@ The GitHub checks job runs this build. The local `ci` aggregate includes the
 CTest documentation check below; run `mise run docs-build` separately for wiki
 changes.
 
+The `Pages` workflow (`.github/workflows/pages.yml`) repeats the strict build on
+every push to `main` and on dispatch, and deploys the site, including the
+generated node reference and errata pages, to
+[GitHub Pages](https://delta9000.github.io/x3d-cpp/).
+
 `mise run doc-ctest-gate` (`scripts/doc_ctest_gate.py`) checks that documented `ctest -R x3d_*`
 patterns match a CTest registration in the CMake sources. It includes gated
 registrations; it does not prove that an optional target is configured locally.
