@@ -28,7 +28,7 @@ pinned them by projecting the model Z axis onto the SCP. §13.3.5.4.3 of 4.0 alr
 for a wholly collinear spine every SCP is the rotation taking +Y to the first segment
 `spine[k] - spine[0]` (`k` the first point not coincident with `spine[0]`), or 180 degrees about Z
 when that segment points along -Y. The two rules agree when the spine lies in the XY plane and
-differ otherwise; the Extrusion spec model (`tests/spec_models/geometry3d.py`, rule
+differ otherwise; the Extrusion spec model (`tests/spec_models/geometry3d_extrusion.py`, rule
 `spine-collinear`) found the difference on spines along Z.
 
 ## Decision
