@@ -62,9 +62,9 @@ It prints one JSON object.
 | Key | Contents |
 |---|---|
 | `load` | Parse, session create, first snapshot and first tick (with its delta) milliseconds; item count; `rss_parse_mb` and `rss_loaded_mb`, the process's peak resident set (`getrusage` high-water mark) after parse and after the first snapshot, not its current size |
-| `pose_push_us` | One `setViewerWorldPose` call, microseconds |
+| `pose_push_us` | The frame's batch of pose pushes divided by the number of poses, microseconds. Each pose includes generating the synthetic head pose and, with the wand on, its `setPointer` ray; the batch also includes `setPointerPresent` and `setPointerButton` |
 | `tick_ms`, `delta_ms` | Per-frame `tick` and `delta`, milliseconds |
-| `tracker_to_feed_ms` | The frame's whole batch of pose pushes (`--tracker-hz` / `--hz` synthetic head poses, each with a wand ray) plus tick and delta. It bounds the SDK's part of tracker-to-photon latency from above; the last pose alone costs `pose_push_us` |
+| `tracker_to_feed_ms` | Synthetic input-batch + tick + delta CPU wall time: the frame's batch of pose pushes (`--tracker-hz` / `--hz` synthetic head poses, each with a wand ray), then `tick` and `delta`. It measures the SDK's CPU cost per frame inside this benchmark loop, not the tracking-to-display latency of an application |
 | `host_pick_ms` | Wand pick plus pointing-sensor dispatch |
 | `phases_ms` | `TickTimings` phases per frame |
 | `delta_totals` | Added, removed and updated placements over the run |
@@ -78,7 +78,13 @@ same delta: the SDK cost per frame does not grow with the number of views.
 
 The runtime performance work is measured on five generated scenes.
 `scripts/gen_bench_scenes.py` writes them deterministically: the same
-arguments give byte-identical files.
+arguments give byte-identical files. The scenes reconstruct the workloads
+described in earlier performance work; they are not byte-identical copies of
+the original fixtures, so timings from before the generator existed are not
+directly comparable. They give reproducible baselines from the revision that
+added them onward: compare revisions on the same generated files. The suite
+measures loading and steady ticking only; it does not reproduce the late
+Inline mount or structural-edit experiments.
 
 | Scene | Shape | Bench options |
 |---|---|---|
