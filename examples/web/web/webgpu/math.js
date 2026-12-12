@@ -61,5 +61,8 @@ function rowDot3(m, r, v, i = 0) {
   const xy = f32(f32(m[r] * v[i]) + f32(m[4 + r] * v[i + 1]));
   return f32(xy + f32(m[8 + r] * v[i + 2]));
 }
+function pointCoord32(m, r, v, i = 0) {
+  return f32(rowDot3(m, r, v, i) + m[12 + r]);
+}
 
-export { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3 };
+export { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32 };

@@ -19,7 +19,8 @@ export function sharedPipelines(device) {
       { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'unfilterable-float', viewDimension: '2d-array' } },
       { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
       { binding: 7, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
-      { binding: 8, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
+      { binding: 8, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+      { binding: 9, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
     const itemLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: ITEM_BYTES } }] });
     const texLayout = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
@@ -106,7 +107,8 @@ export const pipelineMethods = {
       { binding: 5, resource: (this.specularAtlas || this.white).createView({ dimension: '2d-array' }) },
       { binding: 6, resource: (lighting?.depth || this.emptyDepth).createView({ dimension: '2d-array' }) },
       { binding: 7, resource: { buffer: lighting?.buffer || this.emptyEnvironment } },
-      { binding: 8, resource: { buffer: this.lightIndices || this.emptyEnvironment } }] });
+      { binding: 8, resource: { buffer: this.lightIndices || this.emptyEnvironment } },
+      { binding: 9, resource: lighting?.occluders?.binding || { buffer: this.emptyEnvironment } }] });
   },
 
   _ensureItemBuffer(n) {
