@@ -65,7 +65,7 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 |---|---|
 | `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
 | `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `clipRegion()`, `intersect()`, `LayerDesc`, `cameraRay()` |
-| `runtime/extract/SceneExtractor.hpp` | Declares `layers()`, `camera(layer)`, `background(layer)` and `fog(layer)` |
+| `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractorQueries.cpp` | `layers()`, `camera(layer)`, `background(layer)` and `fog(layer)` |
 | `runtime/extract/SceneExtractor.cpp` | Resolves lights and view-dependent selections for each layer |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::layer`, `RenderItem::viewport` and `RenderItem::clip` |
 | `runtime/scene/BindingSystem.hpp` | Binding stacks keyed by (layer, category) |

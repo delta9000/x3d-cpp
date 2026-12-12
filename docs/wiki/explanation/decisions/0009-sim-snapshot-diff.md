@@ -23,7 +23,7 @@ Accepted — 2026-06-20
 
 **Option B — snapshot-diff.** Before and after each tick, walk every node's readable non-node fields (via the `X3DNode::fields()` reflection thunk), format their values, and diff the two snapshots to produce `(node, field, newValue)` deltas.
 
-The cascade observer slot is not free. `X3DExecutionContext::buildSceneGraph()` binds it unconditionally:
+The cascade observer slot is not free. [`X3DExecutionContext::buildSceneGraph()`](https://github.com/delta9000/x3d-cpp/blob/766e2ae4/runtime/events/X3DExecutionContext.hpp#L72-L88) bound it unconditionally:
 
 ```cpp
 cascade_.setFieldObserver(
@@ -67,6 +67,6 @@ The tracer implementation lives in `tools/x3d-cli/sim_tracer.hpp`, namespace `x3
 - Design spec: [`docs/superpowers/specs/2026-06-20-x3d-sim-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-20-x3d-sim-design.md) — the authoritative `sim` design; Unit 3 "Field-change tracer" names the snapshot-diff fallback and its rationale explicitly
 - `tools/x3d-cli/sim_tracer.hpp` — the tracer implementation; the file-top comment block restates this ADR's reasoning inline
 - `tools/x3d-cli/sim_runtime.hpp` — `attachFullRuntime()` + the physics-attach hook; the "wire full runtime" helper that `sim` calls before the tick loop
-- `runtime/events/X3DExecutionContext.hpp` — `buildSceneGraph()` lines binding `cascade_.setFieldObserver` to `classifyDirty`; `writeField` and `classifyDirty` documentation
+- `runtime/events/X3DExecutionContextFieldWrites.cpp` — `installFieldWriteObserver()` binds the observer to `onFieldWritten()`, which calls `classifyDirty()`. This file also implements `writeField()`.
 - `runtime/events/X3DEventCascade.hpp` — `setFieldObserver(std::function<void(const FieldAddress&)>)` declaration; the single `observer_` slot
 - `runtime/scene/DirtyTracker.hpp`, `TransformSystem.hpp`, `BoundsSystem.hpp` — the dirty-tracking machinery that depends on the observer staying bound
