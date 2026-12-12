@@ -24,7 +24,7 @@ The product thesis is that x3d-cpp is **unopinionated and pluggable**: every pla
 renderer/engine plugs in is an abstract **seam**, and the runtime core stays spec-correct and
 backend-free. The `AssetResolver` seam is the **bytes path**: how a CONSUMER turns a URL surfaced
 verbatim in `TextureRef` into the raw bytes it then decodes. Today the only concrete backend is
-the PoC's `makeLocalFileResolver` (`examples/poc_renderer/main.cpp:394`); the only embedder-callback
+the PoC's `makeLocalFileResolver` (`examples/poc_renderer/textures.cpp`); the only embedder-callback
 seam in production code is the `std::function<AssetResult(url, AssetKind)>` type itself in
 `runtime/extract/AssetResolver.hpp`.
 
