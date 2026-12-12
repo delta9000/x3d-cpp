@@ -1,5 +1,7 @@
 #include "x3d/nodes/NurbsTrimmedSurface.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -656,6 +658,55 @@ void NurbsTrimmedSurface::validateRanges(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createNurbsTrimmedSurface() {
   return std::make_shared<NurbsTrimmedSurface>();
+}
+
+static void cloneFields(const NurbsTrimmedSurface &src,
+                        NurbsTrimmedSurface &dst, Remap &remap) {
+  dst.X3DNurbsSurfaceGeometryNode::setControlPoint(
+      remap(src.X3DNurbsSurfaceGeometryNode::getControlPoint()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DNurbsSurfaceGeometryNode::setSolidUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getSolid());
+  dst.X3DNurbsSurfaceGeometryNode::setTexCoord(
+      remap(src.X3DNurbsSurfaceGeometryNode::getTexCoord()));
+  dst.setTrimmingContour(remap(src.getTrimmingContour()));
+  dst.X3DNurbsSurfaceGeometryNode::setUClosedUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getUClosed());
+  dst.X3DNurbsSurfaceGeometryNode::setUDimensionUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getUDimension());
+  dst.X3DNurbsSurfaceGeometryNode::setUKnotUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getUKnot());
+  dst.X3DNurbsSurfaceGeometryNode::setUOrderUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getUOrder());
+  dst.X3DNurbsSurfaceGeometryNode::setUTessellation(
+      src.X3DNurbsSurfaceGeometryNode::getUTessellation());
+  dst.X3DNurbsSurfaceGeometryNode::setVClosedUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getVClosed());
+  dst.X3DNurbsSurfaceGeometryNode::setVDimensionUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getVDimension());
+  dst.X3DNurbsSurfaceGeometryNode::setVKnotUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getVKnot());
+  dst.X3DNurbsSurfaceGeometryNode::setVOrderUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getVOrder());
+  dst.X3DNurbsSurfaceGeometryNode::setVTessellation(
+      src.X3DNurbsSurfaceGeometryNode::getVTessellation());
+  dst.X3DNurbsSurfaceGeometryNode::setWeightUnchecked(
+      src.X3DNurbsSurfaceGeometryNode::getWeight());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneNurbsTrimmedSurface(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(NurbsTrimmedSurface))
+    return nullptr;
+  auto dst = std::make_shared<NurbsTrimmedSurface>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const NurbsTrimmedSurface>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/BiquadFilter.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -720,6 +722,58 @@ void BiquadFilter::checkRangesQualityFactor(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createBiquadFilter() {
   return std::make_shared<BiquadFilter>();
+}
+
+static void cloneFields(const BiquadFilter &src, BiquadFilter &dst,
+                        Remap &remap) {
+  dst.X3DSoundProcessingNode::emitChannelCount(
+      src.X3DSoundProcessingNode::getChannelCount());
+  dst.X3DSoundProcessingNode::setChannelCountMode(
+      src.X3DSoundProcessingNode::getChannelCountMode());
+  dst.X3DSoundProcessingNode::setChannelInterpretation(
+      src.X3DSoundProcessingNode::getChannelInterpretation());
+  dst.setChildren(remap(src.getChildren()));
+  dst.X3DTimeDependentNode::setDescription(
+      src.X3DTimeDependentNode::getDescription());
+  dst.setDetune(src.getDetune());
+  dst.X3DTimeDependentNode::emitElapsedTime(
+      src.X3DTimeDependentNode::getElapsedTime());
+  dst.X3DSoundProcessingNode::setEnabled(
+      src.X3DSoundProcessingNode::getEnabled());
+  dst.setFrequencyUnchecked(src.getFrequency());
+  dst.X3DSoundProcessingNode::setGain(src.X3DSoundProcessingNode::getGain());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DTimeDependentNode::emitIsActive(
+      src.X3DTimeDependentNode::getIsActive());
+  dst.X3DTimeDependentNode::emitIsPaused(
+      src.X3DTimeDependentNode::getIsPaused());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTimeDependentNode::setPauseTime(
+      src.X3DTimeDependentNode::getPauseTime());
+  dst.setQualityFactorUnchecked(src.getQualityFactor());
+  dst.X3DTimeDependentNode::setResumeTime(
+      src.X3DTimeDependentNode::getResumeTime());
+  dst.X3DTimeDependentNode::setStartTime(
+      src.X3DTimeDependentNode::getStartTime());
+  dst.X3DTimeDependentNode::setStopTime(
+      src.X3DTimeDependentNode::getStopTime());
+  dst.X3DSoundProcessingNode::setTailTimeUnchecked(
+      src.X3DSoundProcessingNode::getTailTime());
+  dst.setType(src.getType());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneBiquadFilter(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(BiquadFilter))
+    return nullptr;
+  auto dst = std::make_shared<BiquadFilter>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const BiquadFilter>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

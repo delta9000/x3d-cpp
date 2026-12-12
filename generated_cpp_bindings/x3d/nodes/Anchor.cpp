@@ -1,5 +1,7 @@
 #include "x3d/nodes/Anchor.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -487,6 +489,38 @@ void Anchor::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createAnchor() { return std::make_shared<Anchor>(); }
+
+static void cloneFields(const Anchor &src, Anchor &dst, Remap &remap) {
+  dst.X3DUrlObject::setAutoRefreshUnchecked(src.X3DUrlObject::getAutoRefresh());
+  dst.X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
+      src.X3DUrlObject::getAutoRefreshTimeLimit());
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.X3DUrlObject::setDescription(src.X3DUrlObject::getDescription());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setParameter(src.getParameter());
+  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneAnchor(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Anchor))
+    return nullptr;
+  auto dst = std::make_shared<Anchor>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Anchor>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

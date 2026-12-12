@@ -90,6 +90,14 @@ still called for every Inline. The cache ends with the pass, so a later
 tick or session reads the file again. Documents whose read result lives
 partly outside node fields are parsed for every use.
 
+Inline and PROTO expansion use typed copies generated from the same UOM
+descriptors as reflection. Each concrete class copies its stored fields in
+reflection order without boxing them. The runtime registers the destination
+before following node references, so every USE in the copy reaches the same
+destination. Dispatch checks the exact C++ type because a subclass can
+inherit a built-in name and supply a different field table. Extensions and
+opaque nodes retain the generic copy path.
+
 Reading every item pays for the distinct mesh allocations and any remaining
 crease passes. Peak memory can rise after the snapshot returns. An item
 read can allocate and propagate `std::bad_alloc`. It requires no live field

@@ -1,5 +1,7 @@
 #include "x3d/nodes/UnlitMaterial.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -419,6 +421,36 @@ void UnlitMaterial::checkRangesTransparency(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createUnlitMaterial() {
   return std::make_shared<UnlitMaterial>();
+}
+
+static void cloneFields(const UnlitMaterial &src, UnlitMaterial &dst,
+                        Remap &remap) {
+  dst.setEmissiveColorUnchecked(src.getEmissiveColor());
+  dst.setEmissiveTexture(remap(src.getEmissiveTexture()));
+  dst.X3DOneSidedMaterialNode::setEmissiveTextureMapping(
+      src.X3DOneSidedMaterialNode::getEmissiveTextureMapping());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DOneSidedMaterialNode::setNormalScaleUnchecked(
+      src.X3DOneSidedMaterialNode::getNormalScale());
+  dst.setNormalTexture(remap(src.getNormalTexture()));
+  dst.X3DOneSidedMaterialNode::setNormalTextureMapping(
+      src.X3DOneSidedMaterialNode::getNormalTextureMapping());
+  dst.setTransparencyUnchecked(src.getTransparency());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneUnlitMaterial(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(UnlitMaterial))
+    return nullptr;
+  auto dst = std::make_shared<UnlitMaterial>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const UnlitMaterial>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

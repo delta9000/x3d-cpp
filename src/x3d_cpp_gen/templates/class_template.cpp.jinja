@@ -1,4 +1,7 @@
 #include "x3d/nodes/{{ class_name }}.hpp"
+{% if not is_abstract %}
+#include "x3d/nodes/X3DNodeFactory.hpp"
+{% endif %}
 {% if class_name == "X3DSoundProcessingNode" %}
 {% for processor in fixed_zero_tail_nodes %}
 #include "x3d/nodes/{{ processor }}.hpp"
@@ -220,6 +223,30 @@ void {{ class_name }}::{{ field.range_checker_name }}(const {{ field.cpp_type }}
 namespace factory_detail {
 std::shared_ptr<X3DNode> create{{ class_name }}() {
     return std::make_shared<{{ class_name }}>();
+}
+
+{# Use the reflection table's order, inherited qualifiers and data writers. -#}
+static void cloneFields(const {{ class_name }}& src, {{ class_name }}& dst, Remap& remap) {
+    {%- for field in reflection_fields if field.is_readable %}
+    {%- set write = field.emitter_call if field.is_readonly else field.reader_setter_call %}
+    {%- set read = "src." ~ field.getter_call ~ "()" %}
+    {%- if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
+    if (src.hasExplicit{{ field.name_pascal }}())
+    {%- endif %}
+    {%- if field.runtime_field_type in ["SFNode", "MFNode"] %}
+    dst.{{ write }}(remap({{ read }}));
+    {%- else %}
+    dst.{{ write }}({{ read }});
+    {%- endif %}
+    {%- endfor %}
+}
+
+SFNode clone{{ class_name }}(const X3DNode& src, Remap& remap) {
+    if (typeid(src) != typeid({{ class_name }})) return nullptr;
+    auto dst = std::make_shared<{{ class_name }}>();
+    remap.bind(src, dst);
+    cloneFields(nodeCast<const {{ class_name }}>(src), *dst, remap);
+    return dst;
 }
 } // namespace factory_detail
 

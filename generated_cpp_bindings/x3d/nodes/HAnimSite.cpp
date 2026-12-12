@@ -1,5 +1,7 @@
 #include "x3d/nodes/HAnimSite.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -568,6 +570,40 @@ void HAnimSite::checkRangesScale(const SFVec3f &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createHAnimSite() {
   return std::make_shared<HAnimSite>();
+}
+
+static void cloneFields(const HAnimSite &src, HAnimSite &dst, Remap &remap) {
+  dst.X3DGroupingNode::setBboxCenterUnchecked(
+      src.X3DGroupingNode::getBboxCenter());
+  dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
+  dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
+  dst.setCenter(src.getCenter());
+  dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
+  dst.setCoord(remap(src.getCoord()));
+  dst.setDescription(src.getDescription());
+  dst.setDisplacers(remap(src.getDisplacers()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setName(src.getName());
+  dst.setRotation(src.getRotation());
+  dst.setScaleUnchecked(src.getScale());
+  dst.setScaleOrientation(src.getScaleOrientation());
+  dst.setTranslation(src.getTranslation());
+  dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneHAnimSite(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(HAnimSite))
+    return nullptr;
+  auto dst = std::make_shared<HAnimSite>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const HAnimSite>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

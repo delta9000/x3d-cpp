@@ -1,5 +1,7 @@
 #include "x3d/nodes/ShaderProgram.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -394,6 +396,35 @@ void ShaderProgram::validateRanges(std::vector<RangeDiagnostic> &out) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createShaderProgram() {
   return std::make_shared<ShaderProgram>();
+}
+
+static void cloneFields(const ShaderProgram &src, ShaderProgram &dst,
+                        Remap &remap) {
+  dst.X3DUrlObject::setAutoRefreshUnchecked(src.X3DUrlObject::getAutoRefresh());
+  dst.X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
+      src.X3DUrlObject::getAutoRefreshTimeLimit());
+  dst.X3DUrlObject::setDescription(src.X3DUrlObject::getDescription());
+  dst.setField(remap(src.getField()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setSourceCode(src.getSourceCode());
+  dst.setTypeUnchecked(src.getType());
+  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneShaderProgram(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ShaderProgram))
+    return nullptr;
+  auto dst = std::make_shared<ShaderProgram>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ShaderProgram>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

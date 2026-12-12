@@ -89,6 +89,10 @@ own node fields.
   with PROTOs, Inlines, Scripts, shaders, H-Anim nodes, author fields or
   read-time events is parsed for every use. An XML recovery warning on
   stderr appears once per pass.
+- `cloneInlineScene` uses the [PROTO node copier](proto-expand.md#node-copies)
+  with one clone map across all child roots. Generated nodes copy their
+  fields directly. The same map remaps DEFs, ROUTE endpoints, authored
+  field marks, child order and base URLs to the new nodes.
 - Runtime asset-loader cycle rejection becomes an Inline `Cycle` warning
   containing the normalized rejected URL and Inline DEF.
 - Candidate fallback still applies.

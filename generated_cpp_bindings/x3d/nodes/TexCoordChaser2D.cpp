@@ -1,5 +1,7 @@
 #include "x3d/nodes/TexCoordChaser2D.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -362,6 +364,31 @@ void TexCoordChaser2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createTexCoordChaser2D() {
   return std::make_shared<TexCoordChaser2D>();
+}
+
+static void cloneFields(const TexCoordChaser2D &src, TexCoordChaser2D &dst,
+                        Remap &remap) {
+  dst.X3DChaserNode::setDurationUnchecked(src.X3DChaserNode::getDuration());
+  dst.setInitialDestinationUnchecked(src.getInitialDestination());
+  dst.setInitialValueUnchecked(src.getInitialValue());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DFollowerNode::emitIsActive(src.X3DFollowerNode::getIsActive());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitValue_changed(src.getValue_changed());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneTexCoordChaser2D(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(TexCoordChaser2D))
+    return nullptr;
+  auto dst = std::make_shared<TexCoordChaser2D>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const TexCoordChaser2D>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

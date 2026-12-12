@@ -1,5 +1,7 @@
 #include "x3d/nodes/Appearance.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -474,6 +476,36 @@ void Appearance::checkRangesAlphaCutoff(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createAppearance() {
   return std::make_shared<Appearance>();
+}
+
+static void cloneFields(const Appearance &src, Appearance &dst, Remap &remap) {
+  dst.setAcousticProperties(remap(src.getAcousticProperties()));
+  dst.setAlphaCutoffUnchecked(src.getAlphaCutoff());
+  dst.setAlphaMode(src.getAlphaMode());
+  dst.setBackMaterial(remap(src.getBackMaterial()));
+  dst.setFillProperties(remap(src.getFillProperties()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLineProperties(remap(src.getLineProperties()));
+  dst.setMaterial(remap(src.getMaterial()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setPointProperties(remap(src.getPointProperties()));
+  dst.setShaders(remap(src.getShaders()));
+  dst.setTexture(remap(src.getTexture()));
+  dst.setTextureTransform(remap(src.getTextureTransform()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneAppearance(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Appearance))
+    return nullptr;
+  auto dst = std::make_shared<Appearance>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Appearance>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

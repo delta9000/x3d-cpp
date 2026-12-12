@@ -1,5 +1,7 @@
 #include "x3d/nodes/DoubleAxisHingeJoint.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -814,6 +816,52 @@ void DoubleAxisHingeJoint::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createDoubleAxisHingeJoint() {
   return std::make_shared<DoubleAxisHingeJoint>();
+}
+
+static void cloneFields(const DoubleAxisHingeJoint &src,
+                        DoubleAxisHingeJoint &dst, Remap &remap) {
+  dst.setAnchorPoint(src.getAnchorPoint());
+  dst.setAxis1(src.getAxis1());
+  dst.setAxis2(src.getAxis2());
+  dst.X3DRigidJointNode::setBody1(remap(src.X3DRigidJointNode::getBody1()));
+  dst.emitBody1AnchorPoint(src.getBody1AnchorPoint());
+  dst.emitBody1Axis(src.getBody1Axis());
+  dst.X3DRigidJointNode::setBody2(remap(src.X3DRigidJointNode::getBody2()));
+  dst.emitBody2AnchorPoint(src.getBody2AnchorPoint());
+  dst.emitBody2Axis(src.getBody2Axis());
+  dst.setDesiredAngularVelocity1(src.getDesiredAngularVelocity1());
+  dst.setDesiredAngularVelocity2(src.getDesiredAngularVelocity2());
+  dst.X3DRigidJointNode::setForceOutput(
+      src.X3DRigidJointNode::getForceOutput());
+  dst.emitHinge1Angle(src.getHinge1Angle());
+  dst.emitHinge1AngleRate(src.getHinge1AngleRate());
+  dst.emitHinge2Angle(src.getHinge2Angle());
+  dst.emitHinge2AngleRate(src.getHinge2AngleRate());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setMaxAngle1(src.getMaxAngle1());
+  dst.setMaxTorque1(src.getMaxTorque1());
+  dst.setMaxTorque2(src.getMaxTorque2());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMinAngle1(src.getMinAngle1());
+  dst.setStop1Bounce(src.getStop1Bounce());
+  dst.setStop1ConstantForceMix(src.getStop1ConstantForceMix());
+  dst.setStop1ErrorCorrection(src.getStop1ErrorCorrection());
+  dst.setSuspensionErrorCorrection(src.getSuspensionErrorCorrection());
+  dst.setSuspensionForce(src.getSuspensionForce());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneDoubleAxisHingeJoint(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(DoubleAxisHingeJoint))
+    return nullptr;
+  auto dst = std::make_shared<DoubleAxisHingeJoint>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const DoubleAxisHingeJoint>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

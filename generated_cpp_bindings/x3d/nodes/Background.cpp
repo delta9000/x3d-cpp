@@ -1,5 +1,7 @@
 #include "x3d/nodes/Background.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -527,6 +529,43 @@ void Background::validateRanges(std::vector<RangeDiagnostic> &out) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createBackground() {
   return std::make_shared<Background>();
+}
+
+static void cloneFields(const Background &src, Background &dst, Remap &remap) {
+  dst.setBackUrl(src.getBackUrl());
+  dst.X3DBindableNode::emitBindTime(src.X3DBindableNode::getBindTime());
+  dst.setBottomUrl(src.getBottomUrl());
+  dst.setFrontUrl(src.getFrontUrl());
+  dst.X3DBackgroundNode::setGroundAngleUnchecked(
+      src.X3DBackgroundNode::getGroundAngle());
+  dst.X3DBackgroundNode::setGroundColorUnchecked(
+      src.X3DBackgroundNode::getGroundColor());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DBindableNode::emitIsBound(src.X3DBindableNode::getIsBound());
+  dst.setLeftUrl(src.getLeftUrl());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRightUrl(src.getRightUrl());
+  dst.X3DBackgroundNode::setSkyAngleUnchecked(
+      src.X3DBackgroundNode::getSkyAngle());
+  dst.X3DBackgroundNode::setSkyColorUnchecked(
+      src.X3DBackgroundNode::getSkyColor());
+  dst.setTopUrl(src.getTopUrl());
+  dst.X3DBackgroundNode::setTransparencyUnchecked(
+      src.X3DBackgroundNode::getTransparency());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneBackground(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Background))
+    return nullptr;
+  auto dst = std::make_shared<Background>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Background>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

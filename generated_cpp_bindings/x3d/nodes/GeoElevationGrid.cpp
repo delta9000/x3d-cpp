@@ -1,5 +1,7 @@
 #include "x3d/nodes/GeoElevationGrid.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -681,6 +683,43 @@ void GeoElevationGrid::checkRangesZSpacing(const SFDouble &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createGeoElevationGrid() {
   return std::make_shared<GeoElevationGrid>();
+}
+
+static void cloneFields(const GeoElevationGrid &src, GeoElevationGrid &dst,
+                        Remap &remap) {
+  dst.setCcwUnchecked(src.getCcw());
+  dst.setColor(remap(src.getColor()));
+  dst.setColorPerVertexUnchecked(src.getColorPerVertex());
+  dst.setCreaseAngleUnchecked(src.getCreaseAngle());
+  dst.setGeoGridOriginUnchecked(src.getGeoGridOrigin());
+  dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
+  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.setHeightUnchecked(src.getHeight());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setNormal(remap(src.getNormal()));
+  dst.setNormalPerVertexUnchecked(src.getNormalPerVertex());
+  dst.setSolidUnchecked(src.getSolid());
+  dst.setTexCoord(remap(src.getTexCoord()));
+  dst.setXDimensionUnchecked(src.getXDimension());
+  dst.setXSpacingUnchecked(src.getXSpacing());
+  dst.setYScaleUnchecked(src.getYScale());
+  dst.setZDimensionUnchecked(src.getZDimension());
+  dst.setZSpacingUnchecked(src.getZSpacing());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneGeoElevationGrid(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(GeoElevationGrid))
+    return nullptr;
+  auto dst = std::make_shared<GeoElevationGrid>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const GeoElevationGrid>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

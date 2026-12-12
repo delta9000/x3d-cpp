@@ -1,5 +1,7 @@
 #include "x3d/nodes/UniversalJoint.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -581,6 +583,41 @@ void UniversalJoint::checkRangesStop2ErrorCorrection(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createUniversalJoint() {
   return std::make_shared<UniversalJoint>();
+}
+
+static void cloneFields(const UniversalJoint &src, UniversalJoint &dst,
+                        Remap &remap) {
+  dst.setAnchorPoint(src.getAnchorPoint());
+  dst.setAxis1(src.getAxis1());
+  dst.setAxis2(src.getAxis2());
+  dst.X3DRigidJointNode::setBody1(remap(src.X3DRigidJointNode::getBody1()));
+  dst.emitBody1AnchorPoint(src.getBody1AnchorPoint());
+  dst.emitBody1Axis(src.getBody1Axis());
+  dst.X3DRigidJointNode::setBody2(remap(src.X3DRigidJointNode::getBody2()));
+  dst.emitBody2AnchorPoint(src.getBody2AnchorPoint());
+  dst.emitBody2Axis(src.getBody2Axis());
+  dst.X3DRigidJointNode::setForceOutput(
+      src.X3DRigidJointNode::getForceOutput());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setStop1BounceUnchecked(src.getStop1Bounce());
+  dst.setStop1ErrorCorrectionUnchecked(src.getStop1ErrorCorrection());
+  dst.setStop2BounceUnchecked(src.getStop2Bounce());
+  dst.setStop2ErrorCorrectionUnchecked(src.getStop2ErrorCorrection());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneUniversalJoint(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(UniversalJoint))
+    return nullptr;
+  auto dst = std::make_shared<UniversalJoint>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const UniversalJoint>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

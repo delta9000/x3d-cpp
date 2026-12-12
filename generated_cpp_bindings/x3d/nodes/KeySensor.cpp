@@ -1,5 +1,7 @@
 #include "x3d/nodes/KeySensor.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -409,6 +411,35 @@ void KeySensor::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createKeySensor() {
   return std::make_shared<KeySensor>();
+}
+
+static void cloneFields(const KeySensor &src, KeySensor &dst, Remap &remap) {
+  dst.emitActionKeyPress(src.getActionKeyPress());
+  dst.emitActionKeyRelease(src.getActionKeyRelease());
+  dst.emitAltKey(src.getAltKey());
+  dst.emitControlKey(src.getControlKey());
+  dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
+  dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
+  dst.emitKeyPress(src.getKeyPress());
+  dst.emitKeyRelease(src.getKeyRelease());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitShiftKey(src.getShiftKey());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneKeySensor(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(KeySensor))
+    return nullptr;
+  auto dst = std::make_shared<KeySensor>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const KeySensor>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

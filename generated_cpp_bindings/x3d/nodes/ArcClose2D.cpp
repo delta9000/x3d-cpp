@@ -1,5 +1,7 @@
 #include "x3d/nodes/ArcClose2D.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -352,6 +354,30 @@ void ArcClose2D::checkRangesStartAngle(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createArcClose2D() {
   return std::make_shared<ArcClose2D>();
+}
+
+static void cloneFields(const ArcClose2D &src, ArcClose2D &dst, Remap &remap) {
+  dst.setClosureTypeUnchecked(src.getClosureType());
+  dst.setEndAngleUnchecked(src.getEndAngle());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRadiusUnchecked(src.getRadius());
+  dst.setSolidUnchecked(src.getSolid());
+  dst.setStartAngleUnchecked(src.getStartAngle());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneArcClose2D(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ArcClose2D))
+    return nullptr;
+  auto dst = std::make_shared<ArcClose2D>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ArcClose2D>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

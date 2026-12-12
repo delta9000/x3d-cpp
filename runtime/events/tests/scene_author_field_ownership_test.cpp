@@ -1,5 +1,6 @@
 #include "doctest/doctest.h"
 #include "DynamicField.hpp"
+#include "FieldValueIO.hpp"
 #include "InlineExpand.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "X3DExecutionContext.hpp"
@@ -7,6 +8,8 @@
 #include "X3DProtoExpand.hpp"
 #include "XmlReader.hpp"
 #include "ext/ExtResolver.hpp"
+#include "x3d/nodes/Group.hpp"
+#include <algorithm>
 #include <any>
 #include <memory>
 #include <new>
@@ -121,9 +124,99 @@ TEST_CASE("author owners: conflicting imports reject before changing destination
   CHECK(std::any_cast<float>(a.getValue(*script, "amount")) == 1.f);
 }
 
+namespace {
+void populateCloneField(X3DNode &node, const FieldInfo &field, int index) {
+  if (field.isNode()) {
+    auto child = x3d::nodes::createX3DNode("Group");
+    child->setDEF(field.x3dName);
+    if (field.type == X3DFieldType::SFNode) field.set(node, child);
+    else field.set(node, MFNode{child, nullptr, child});
+  } else if (field.isEnum()) {
+    const auto initial = field.getEnumString(node);
+    const auto token = std::find_if(field.enumTokens.begin(), field.enumTokens.end(),
+                                    [&](const char *value) { return initial != value; });
+    REQUIRE(token != field.enumTokens.end());
+    field.setEnumString(node, *token);
+  } else if (field.type == X3DFieldType::SFBool) {
+    field.set(node, !std::any_cast<bool>(field.get(node)));
+  } else if (field.type == X3DFieldType::MFBool) {
+    field.set(node, MFBool{false, true, false});
+  } else if (field.type == X3DFieldType::SFImage || field.type == X3DFieldType::MFImage) {
+    field.set(node, x3d::codec::parseValue(field.type, "1 1 3 0x123456"));
+  } else {
+    // Enough components for a full matrix. Out-of-range values exercise
+    // the same unchecked writes as a lenient reader.
+    const auto sample = std::to_string(10001 + index) + " 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16";
+    field.set(node, x3d::codec::parseValue(field.type, sample));
+  }
+}
+} // namespace
+
+TEST_CASE("typed clone matches reflection for every stored field of every concrete node") {
+  for (const auto &entry : x3d::nodes::X3DNodeFactory::registry()) {
+    INFO(entry.first);
+    auto src = entry.second();
+    auto expected = entry.second();
+    int index = 0;
+    std::size_t children = 0;
+    for (const auto &field : src->fields()) {
+      INFO(field.x3dName);
+      if (!field.get) {
+        CHECK(field.access == AccessType::InputOnly);
+        continue;
+      }
+      REQUIRE(field.set);
+      populateCloneField(*src, field, index++);
+      if (field.isNode()) ++children;
+      REQUIRE(readFieldValue(*src, field) != readFieldValue(*expected, field));
+    }
+
+    // Use the same child identities for both copies so even SFNode and
+    // MFNode compare exactly, including USEs and null slots.
+    clone_detail::CloneMap clones;
+    const CloneContext context;
+    clone_detail::NodeRemap remap(clones, context);
+    auto actual = x3d::nodes::factory_detail::tryClone(*src, remap);
+    REQUIRE(actual);
+    REQUIRE(typeid(*actual) == typeid(*src));
+    REQUIRE(clones.at(src.get()) == actual);
+    REQUIRE(clones.size() == children + 1);
+    clone_detail::copyReflectedFields(*src, *expected, remap);
+    for (const auto &field : src->fields()) {
+      INFO(field.x3dName);
+      if (!field.get) continue;
+      const auto value = readFieldValue(*expected, field);
+      REQUIRE(value.has_value());
+      CHECK(readFieldValue(*actual, field) == value);
+    }
+    for (const auto &[original, copy] : clones) {
+      REQUIRE(copy);
+      CHECK(copy.get() != original);
+      CHECK(copy->getDEF() == original->getDEF());
+    }
+  }
+}
+
+TEST_CASE("clone uses the reflected schema of a subclass with a built-in type name") {
+  struct Extension : x3d::nodes::Group {
+    const FieldTable &fields() const override {
+      static const FieldTable empty;
+      return empty;
+    }
+  };
+  auto source = std::make_shared<Extension>();
+  source->setDEF("extension");
+  source->setChildren(MFNode{x3d::nodes::createX3DNode("Shape")});
+  auto copy = std::dynamic_pointer_cast<x3d::nodes::Group>(deepClone(source));
+  REQUIRE(copy);
+  CHECK(copy->getDEF() == "extension");
+  CHECK(copy->getChildren().empty());
+}
+
 TEST_CASE("author owners: explicit clone keeps node-valued defaults inside clone graph") {
   auto script = std::make_shared<x3d::nodes::Script>();
   auto child = x3d::nodes::X3DNodeFactory::create("Group");
+  script->setMetadata(child);
   DynamicFieldStore source, destination;
   source.addAuthorField(script, {"one", X3DFieldType::SFNode, AccessType::InitializeOnly, SFNode{child}});
   source.addAuthorField(script, {"many", X3DFieldType::MFNode, AccessType::InputOutput, MFNode{child, child}});
@@ -131,6 +224,10 @@ TEST_CASE("author owners: explicit clone keeps node-valued defaults inside clone
   const auto one = std::any_cast<SFNode>(destination.getValue(*copy, "one"));
   const auto many = std::any_cast<MFNode>(destination.getValue(*copy, "many"));
   REQUIRE(one); REQUIRE(many.size() == 2);
+  // Script reflects X3DScriptNode's metadata slot, which hides X3DNode's.
+  auto scriptCopy = std::dynamic_pointer_cast<x3d::nodes::Script>(copy);
+  REQUIRE(scriptCopy);
+  CHECK(scriptCopy->getMetadata() == one);
   CHECK(one != child); CHECK(many[0] == one); CHECK(many[1] == one);
   source.clear();
   CHECK(destination.hasAuthorFields(*copy));

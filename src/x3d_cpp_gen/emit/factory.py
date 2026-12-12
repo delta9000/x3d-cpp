@@ -23,6 +23,7 @@ def gen_node_factory_header(nodes: Dict[str, X3DNode]) -> str:
     lines.append("// Auto-generated: maps an X3D node-type name to a fresh node instance.")
     lines.append("#pragma once")
     lines.append("")
+    lines.append('#include "x3d/core/X3Dtypes.hpp"')
     lines.append("#include <functional>")
     lines.append("#include <memory>")
     lines.append("#include <string>")
@@ -49,6 +50,29 @@ def gen_node_factory_header(nodes: Dict[str, X3DNode]) -> str:
     lines.append("/// Convenience free function mirroring X3DNodeFactory::create.")
     lines.append("std::shared_ptr<X3DNode> createX3DNode(const std::string& typeName);")
     lines.append("")
+    lines.append("""namespace factory_detail {
+// The runtime owns the graph walk. Bind each new node before copying its edges.
+struct Remap {
+    virtual void bind(const X3DNode& source, const core::SFNode& copy) = 0;
+    virtual core::SFNode clone(const core::SFNode& node) = 0;
+
+    core::SFNode operator()(const core::SFNode& node) {
+        return node ? clone(node) : nullptr;
+    }
+    core::MFNode operator()(const core::MFNode& nodes) {
+        core::MFNode copies;
+        copies.reserve(nodes.size());
+        for (const auto& node : nodes) copies.push_back((*this)(node));
+        return copies;
+    }
+protected:
+    ~Remap() = default;
+};
+
+// Null for types outside the generated set, including extension subclasses.
+core::SFNode tryClone(const X3DNode& source, Remap& remap);
+} // namespace factory_detail
+""")
     lines.append("} // namespace x3d::nodes")
     lines.append("")
     return "\n".join(lines)
@@ -63,12 +87,26 @@ def gen_node_factory_source(nodes: Dict[str, X3DNode]) -> str:
     lines.append("// X3DNodeFactory.cpp")
     lines.append("// Auto-generated: the registry definition (compiled once into the node lib).")
     lines.append('#include "x3d/nodes/X3DNodeFactory.hpp"')
+    lines.append('#include "x3d/nodes/X3DNode.hpp"')
     lines.append("")
     lines.append("namespace x3d::nodes {")
     lines.append("")
     lines.append("namespace factory_detail {")
     for name in concrete:
         lines.append(f"std::shared_ptr<X3DNode> create{name}();")
+    lines.append("")
+    for name in concrete:
+        lines.append(f"core::SFNode clone{name}(const X3DNode&, Remap&);")
+    lines.append("")
+    lines.append("core::SFNode tryClone(const X3DNode& source, Remap& remap) {")
+    lines.append("    using Clone = core::SFNode (*)(const X3DNode&, Remap&);")
+    lines.append("    static const std::unordered_map<std::string, Clone> clones = {")
+    for name in concrete:
+        lines.append(f'        {{"{name}", &clone{name}}},')
+    lines.append("    };")
+    lines.append("    auto it = clones.find(source.nodeTypeName());")
+    lines.append("    return it == clones.end() ? nullptr : it->second(source, remap);")
+    lines.append("}")
     lines.append("} // namespace factory_detail")
     lines.append("")
     lines.append("const std::unordered_map<std::string, X3DNodeFactory::Creator>&")

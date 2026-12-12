@@ -1,5 +1,7 @@
 #include "x3d/nodes/DISEntityManager.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -366,6 +368,33 @@ void DISEntityManager::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createDISEntityManager() {
   return std::make_shared<DISEntityManager>();
+}
+
+static void cloneFields(const DISEntityManager &src, DISEntityManager &dst,
+                        Remap &remap) {
+  dst.emitAddedEntities(remap(src.getAddedEntities()));
+  dst.setAddress(src.getAddress());
+  dst.setApplicationID(src.getApplicationID());
+  dst.setChildren(remap(src.getChildren()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setPort(src.getPort());
+  dst.emitRemovedEntities(remap(src.getRemovedEntities()));
+  dst.setSiteID(src.getSiteID());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneDISEntityManager(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(DISEntityManager))
+    return nullptr;
+  auto dst = std::make_shared<DISEntityManager>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const DISEntityManager>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

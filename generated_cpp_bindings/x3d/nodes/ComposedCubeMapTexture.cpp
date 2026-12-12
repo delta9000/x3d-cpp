@@ -1,5 +1,7 @@
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -416,6 +418,34 @@ void ComposedCubeMapTexture::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createComposedCubeMapTexture() {
   return std::make_shared<ComposedCubeMapTexture>();
+}
+
+static void cloneFields(const ComposedCubeMapTexture &src,
+                        ComposedCubeMapTexture &dst, Remap &remap) {
+  dst.setBackTexture(remap(src.getBackTexture()));
+  dst.setBottomTexture(remap(src.getBottomTexture()));
+  dst.X3DTextureNode::setDescription(src.X3DTextureNode::getDescription());
+  dst.setFrontTexture(remap(src.getFrontTexture()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLeftTexture(remap(src.getLeftTexture()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRightTexture(remap(src.getRightTexture()));
+  dst.setTexturePropertiesUnchecked(remap(src.getTextureProperties()));
+  dst.setTopTexture(remap(src.getTopTexture()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneComposedCubeMapTexture(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(ComposedCubeMapTexture))
+    return nullptr;
+  auto dst = std::make_shared<ComposedCubeMapTexture>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const ComposedCubeMapTexture>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

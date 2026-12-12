@@ -1,5 +1,7 @@
 #include "x3d/nodes/HAnimMotion.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -659,6 +661,45 @@ void HAnimMotion::checkRangesStartFrame(const SFInt32 &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createHAnimMotion() {
   return std::make_shared<HAnimMotion>();
+}
+
+static void cloneFields(const HAnimMotion &src, HAnimMotion &dst,
+                        Remap &remap) {
+  dst.setChannels(src.getChannels());
+  dst.setChannelsEnabled(src.getChannelsEnabled());
+  dst.emitCycleTime(src.getCycleTime());
+  dst.setDescription(src.getDescription());
+  dst.emitElapsedTime(src.getElapsedTime());
+  dst.setEnabled(src.getEnabled());
+  if (src.hasExplicitEndFrame())
+    dst.setEndFrameUnchecked(src.getEndFrame());
+  dst.emitFrameCount(src.getFrameCount());
+  dst.setFrameDurationUnchecked(src.getFrameDuration());
+  dst.setFrameIncrement(src.getFrameIncrement());
+  if (src.hasExplicitFrameIndex())
+    dst.setFrameIndexUnchecked(src.getFrameIndex());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setJoints(src.getJoints());
+  dst.setLoaUnchecked(src.getLoa());
+  dst.setLoop(src.getLoop());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setName(src.getName());
+  dst.setStartFrameUnchecked(src.getStartFrame());
+  dst.setValues(src.getValues());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneHAnimMotion(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(HAnimMotion))
+    return nullptr;
+  auto dst = std::make_shared<HAnimMotion>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const HAnimMotion>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

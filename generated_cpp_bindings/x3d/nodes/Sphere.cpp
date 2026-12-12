@@ -1,5 +1,7 @@
 #include "x3d/nodes/Sphere.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -238,6 +240,27 @@ void Sphere::checkRangesRadius(const SFFloat &value,
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createSphere() { return std::make_shared<Sphere>(); }
+
+static void cloneFields(const Sphere &src, Sphere &dst, Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setRadiusUnchecked(src.getRadius());
+  dst.setSolidUnchecked(src.getSolid());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneSphere(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Sphere))
+    return nullptr;
+  auto dst = std::make_shared<Sphere>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Sphere>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

@@ -1,5 +1,7 @@
 #include "x3d/nodes/IntegerSequencer.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -323,6 +325,29 @@ void IntegerSequencer::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createIntegerSequencer() {
   return std::make_shared<IntegerSequencer>();
+}
+
+static void cloneFields(const IntegerSequencer &src, IntegerSequencer &dst,
+                        Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DSequencerNode::setKey(src.X3DSequencerNode::getKey());
+  dst.setKeyValue(src.getKeyValue());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitValue_changed(src.getValue_changed());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneIntegerSequencer(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(IntegerSequencer))
+    return nullptr;
+  auto dst = std::make_shared<IntegerSequencer>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const IntegerSequencer>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/Text.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -378,6 +380,33 @@ void Text::checkRangesMaxExtent(const SFFloat &value,
 
 namespace factory_detail {
 std::shared_ptr<X3DNode> createText() { return std::make_shared<Text>(); }
+
+static void cloneFields(const Text &src, Text &dst, Remap &remap) {
+  dst.setFontStyle(remap(src.getFontStyle()));
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLengthUnchecked(src.getLength());
+  dst.emitLineBounds(src.getLineBounds());
+  dst.setMaxExtentUnchecked(src.getMaxExtent());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitOrigin(src.getOrigin());
+  dst.setSolidUnchecked(src.getSolid());
+  dst.setString(src.getString());
+  dst.emitTextBounds(src.getTextBounds());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneText(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Text))
+    return nullptr;
+  auto dst = std::make_shared<Text>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Text>(src), *dst, remap);
+  return dst;
+}
 } // namespace factory_detail
 
 } // namespace x3d::nodes

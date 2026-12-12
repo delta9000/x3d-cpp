@@ -1,5 +1,7 @@
 #include "x3d/nodes/Analyser.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -738,6 +740,58 @@ void Analyser::checkRangesSmoothingTimeConstant(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createAnalyser() {
   return std::make_shared<Analyser>();
+}
+
+static void cloneFields(const Analyser &src, Analyser &dst, Remap &remap) {
+  dst.X3DSoundProcessingNode::emitChannelCount(
+      src.X3DSoundProcessingNode::getChannelCount());
+  dst.X3DSoundProcessingNode::setChannelCountMode(
+      src.X3DSoundProcessingNode::getChannelCountMode());
+  dst.X3DSoundProcessingNode::setChannelInterpretation(
+      src.X3DSoundProcessingNode::getChannelInterpretation());
+  dst.setChildren(remap(src.getChildren()));
+  dst.X3DTimeDependentNode::setDescription(
+      src.X3DTimeDependentNode::getDescription());
+  dst.X3DTimeDependentNode::emitElapsedTime(
+      src.X3DTimeDependentNode::getElapsedTime());
+  dst.X3DSoundProcessingNode::setEnabled(
+      src.X3DSoundProcessingNode::getEnabled());
+  dst.setFftSizeUnchecked(src.getFftSize());
+  dst.setFrequencyBinCountUnchecked(src.getFrequencyBinCount());
+  dst.X3DSoundProcessingNode::setGain(src.X3DSoundProcessingNode::getGain());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DTimeDependentNode::emitIsActive(
+      src.X3DTimeDependentNode::getIsActive());
+  dst.X3DTimeDependentNode::emitIsPaused(
+      src.X3DTimeDependentNode::getIsPaused());
+  dst.setMaxDecibels(src.getMaxDecibels());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMinDecibels(src.getMinDecibels());
+  dst.X3DTimeDependentNode::setPauseTime(
+      src.X3DTimeDependentNode::getPauseTime());
+  dst.X3DTimeDependentNode::setResumeTime(
+      src.X3DTimeDependentNode::getResumeTime());
+  dst.setSmoothingTimeConstantUnchecked(src.getSmoothingTimeConstant());
+  dst.X3DTimeDependentNode::setStartTime(
+      src.X3DTimeDependentNode::getStartTime());
+  dst.X3DTimeDependentNode::setStopTime(
+      src.X3DTimeDependentNode::getStopTime());
+  dst.X3DSoundProcessingNode::setTailTimeUnchecked(
+      src.X3DSoundProcessingNode::getTailTime());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneAnalyser(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Analyser))
+    return nullptr;
+  auto dst = std::make_shared<Analyser>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Analyser>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

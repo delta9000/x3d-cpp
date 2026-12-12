@@ -1,5 +1,7 @@
 #include "x3d/nodes/LineProperties.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -277,6 +279,29 @@ void LineProperties::checkRangesLinetype(const SFInt32 &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createLineProperties() {
   return std::make_shared<LineProperties>();
+}
+
+static void cloneFields(const LineProperties &src, LineProperties &dst,
+                        Remap &remap) {
+  dst.setApplied(src.getApplied());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.setLinetypeUnchecked(src.getLinetype());
+  dst.setLinewidthScaleFactor(src.getLinewidthScaleFactor());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneLineProperties(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(LineProperties))
+    return nullptr;
+  auto dst = std::make_shared<LineProperties>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const LineProperties>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

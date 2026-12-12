@@ -1,5 +1,7 @@
 #include "x3d/nodes/Material.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -871,6 +873,50 @@ void Material::checkRangesTransparency(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createMaterial() {
   return std::make_shared<Material>();
+}
+
+static void cloneFields(const Material &src, Material &dst, Remap &remap) {
+  dst.setAmbientIntensityUnchecked(src.getAmbientIntensity());
+  dst.setAmbientTexture(remap(src.getAmbientTexture()));
+  dst.setAmbientTextureMapping(src.getAmbientTextureMapping());
+  dst.setDiffuseColorUnchecked(src.getDiffuseColor());
+  dst.setDiffuseTexture(remap(src.getDiffuseTexture()));
+  dst.setDiffuseTextureMapping(src.getDiffuseTextureMapping());
+  dst.setEmissiveColorUnchecked(src.getEmissiveColor());
+  dst.setEmissiveTexture(remap(src.getEmissiveTexture()));
+  dst.X3DOneSidedMaterialNode::setEmissiveTextureMapping(
+      src.X3DOneSidedMaterialNode::getEmissiveTextureMapping());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DOneSidedMaterialNode::setNormalScaleUnchecked(
+      src.X3DOneSidedMaterialNode::getNormalScale());
+  dst.setNormalTexture(remap(src.getNormalTexture()));
+  dst.X3DOneSidedMaterialNode::setNormalTextureMapping(
+      src.X3DOneSidedMaterialNode::getNormalTextureMapping());
+  dst.setOcclusionStrengthUnchecked(src.getOcclusionStrength());
+  dst.setOcclusionTexture(remap(src.getOcclusionTexture()));
+  dst.setOcclusionTextureMapping(src.getOcclusionTextureMapping());
+  dst.setShininessUnchecked(src.getShininess());
+  dst.setShininessTexture(remap(src.getShininessTexture()));
+  dst.setShininessTextureMapping(src.getShininessTextureMapping());
+  dst.setSpecularColorUnchecked(src.getSpecularColor());
+  dst.setSpecularTexture(remap(src.getSpecularTexture()));
+  dst.setSpecularTextureMapping(src.getSpecularTextureMapping());
+  dst.setTransparencyUnchecked(src.getTransparency());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneMaterial(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(Material))
+    return nullptr;
+  auto dst = std::make_shared<Material>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const Material>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

@@ -1,5 +1,7 @@
 #include "x3d/nodes/IndexedTriangleSet.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -538,6 +540,49 @@ void IndexedTriangleSet::checkRangesIndex(const MFInt32 &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createIndexedTriangleSet() {
   return std::make_shared<IndexedTriangleSet>();
+}
+
+static void cloneFields(const IndexedTriangleSet &src, IndexedTriangleSet &dst,
+                        Remap &remap) {
+  dst.X3DComposedGeometryNode::setAttrib(
+      remap(src.X3DComposedGeometryNode::getAttrib()));
+  dst.X3DComposedGeometryNode::setCcwUnchecked(
+      src.X3DComposedGeometryNode::getCcw());
+  dst.X3DComposedGeometryNode::setColor(
+      remap(src.X3DComposedGeometryNode::getColor()));
+  dst.X3DComposedGeometryNode::setColorPerVertexUnchecked(
+      src.X3DComposedGeometryNode::getColorPerVertex());
+  dst.X3DComposedGeometryNode::setCoord(
+      remap(src.X3DComposedGeometryNode::getCoord()));
+  dst.X3DComposedGeometryNode::setFogCoord(
+      remap(src.X3DComposedGeometryNode::getFogCoord()));
+  dst.setIndexUnchecked(src.getIndex());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DComposedGeometryNode::setNormal(
+      remap(src.X3DComposedGeometryNode::getNormal()));
+  dst.X3DComposedGeometryNode::setNormalPerVertexUnchecked(
+      src.X3DComposedGeometryNode::getNormalPerVertex());
+  dst.X3DComposedGeometryNode::setSolidUnchecked(
+      src.X3DComposedGeometryNode::getSolid());
+  dst.X3DComposedGeometryNode::setTangent(
+      remap(src.X3DComposedGeometryNode::getTangent()));
+  dst.X3DComposedGeometryNode::setTexCoord(
+      remap(src.X3DComposedGeometryNode::getTexCoord()));
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneIndexedTriangleSet(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(IndexedTriangleSet))
+    return nullptr;
+  auto dst = std::make_shared<IndexedTriangleSet>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const IndexedTriangleSet>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

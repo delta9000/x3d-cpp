@@ -1,5 +1,7 @@
 #include "x3d/nodes/FontStyle.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -420,6 +422,33 @@ void FontStyle::checkRangesSpacing(const SFFloat &value,
 namespace factory_detail {
 std::shared_ptr<X3DNode> createFontStyle() {
   return std::make_shared<FontStyle>();
+}
+
+static void cloneFields(const FontStyle &src, FontStyle &dst, Remap &remap) {
+  dst.X3DFontStyleNode::setClass_(src.X3DFontStyleNode::getClass_());
+  dst.setFamily(src.getFamily());
+  dst.setHorizontal(src.getHorizontal());
+  dst.X3DFontStyleNode::setId(src.X3DFontStyleNode::getId());
+  dst.X3DFontStyleNode::setIS(remap(src.X3DFontStyleNode::getIS()));
+  dst.setJustify(src.getJustify());
+  dst.setLanguage(src.getLanguage());
+  dst.setLeftToRight(src.getLeftToRight());
+  dst.X3DFontStyleNode::setMetadata(remap(src.X3DFontStyleNode::getMetadata()));
+  dst.setSizeUnchecked(src.getSize());
+  dst.setSpacingUnchecked(src.getSpacing());
+  dst.setStyle(src.getStyle());
+  dst.setTopToBottom(src.getTopToBottom());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+}
+
+SFNode cloneFontStyle(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(FontStyle))
+    return nullptr;
+  auto dst = std::make_shared<FontStyle>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const FontStyle>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

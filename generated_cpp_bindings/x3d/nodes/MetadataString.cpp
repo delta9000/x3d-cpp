@@ -1,5 +1,7 @@
 #include "x3d/nodes/MetadataString.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -265,6 +267,29 @@ void MetadataString::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createMetadataString() {
   return std::make_shared<MetadataString>();
+}
+
+static void cloneFields(const MetadataString &src, MetadataString &dst,
+                        Remap &remap) {
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DMetadataObject::setName(src.X3DMetadataObject::getName());
+  dst.X3DMetadataObject::setReference(src.X3DMetadataObject::getReference());
+  dst.setValue(src.getValue());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneMetadataString(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(MetadataString))
+    return nullptr;
+  auto dst = std::make_shared<MetadataString>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const MetadataString>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

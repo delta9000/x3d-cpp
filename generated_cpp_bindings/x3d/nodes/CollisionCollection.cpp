@@ -1,5 +1,7 @@
 #include "x3d/nodes/CollisionCollection.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -673,6 +675,43 @@ void CollisionCollection::checkRangesSoftnessErrorCorrection(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCollisionCollection() {
   return std::make_shared<CollisionCollection>();
+}
+
+static void cloneFields(const CollisionCollection &src,
+                        CollisionCollection &dst, Remap &remap) {
+  dst.setAppliedParameters(src.getAppliedParameters());
+  dst.X3DBoundedObject::setBboxCenterUnchecked(
+      src.X3DBoundedObject::getBboxCenter());
+  dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
+  dst.X3DBoundedObject::setBboxSizeUnchecked(
+      src.X3DBoundedObject::getBboxSize());
+  dst.setBounceUnchecked(src.getBounce());
+  dst.setCollidables(remap(src.getCollidables()));
+  dst.setDescription(src.getDescription());
+  dst.setEnabled(src.getEnabled());
+  dst.setFrictionCoefficientsUnchecked(src.getFrictionCoefficients());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMinBounceSpeedUnchecked(src.getMinBounceSpeed());
+  dst.setSlipFactors(src.getSlipFactors());
+  dst.setSoftnessConstantForceMixUnchecked(src.getSoftnessConstantForceMix());
+  dst.setSoftnessErrorCorrectionUnchecked(src.getSoftnessErrorCorrection());
+  dst.setSurfaceSpeed(src.getSurfaceSpeed());
+  dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneCollisionCollection(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(CollisionCollection))
+    return nullptr;
+  auto dst = std::make_shared<CollisionCollection>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const CollisionCollection>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

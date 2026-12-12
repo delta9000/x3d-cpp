@@ -1,5 +1,7 @@
 #include "x3d/nodes/TextureProjectorParallel.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -635,6 +637,53 @@ void TextureProjectorParallel::validateRanges(
 namespace factory_detail {
 std::shared_ptr<X3DNode> createTextureProjectorParallel() {
   return std::make_shared<TextureProjectorParallel>();
+}
+
+static void cloneFields(const TextureProjectorParallel &src,
+                        TextureProjectorParallel &dst, Remap &remap) {
+  dst.X3DLightNode::setAmbientIntensityUnchecked(
+      src.X3DLightNode::getAmbientIntensity());
+  dst.X3DTextureProjectorNode::emitAspectRatio(
+      src.X3DTextureProjectorNode::getAspectRatio());
+  dst.X3DLightNode::setColorUnchecked(src.X3DLightNode::getColor());
+  dst.X3DTextureProjectorNode::setDescription(
+      src.X3DTextureProjectorNode::getDescription());
+  dst.X3DTextureProjectorNode::setDirection(
+      src.X3DTextureProjectorNode::getDirection());
+  dst.X3DTextureProjectorNode::setFarDistanceUnchecked(
+      src.X3DTextureProjectorNode::getFarDistance());
+  dst.setFieldOfView(src.getFieldOfView());
+  dst.X3DTextureProjectorNode::setGlobal(
+      src.X3DTextureProjectorNode::getGlobal());
+  dst.X3DLightNode::setIntensityUnchecked(src.X3DLightNode::getIntensity());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DTextureProjectorNode::setLocation(
+      src.X3DTextureProjectorNode::getLocation());
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.X3DTextureProjectorNode::setNearDistanceUnchecked(
+      src.X3DTextureProjectorNode::getNearDistance());
+  dst.X3DLightNode::setOn(src.X3DLightNode::getOn());
+  dst.X3DLightNode::setShadowIntensityUnchecked(
+      src.X3DLightNode::getShadowIntensity());
+  dst.X3DLightNode::setShadows(src.X3DLightNode::getShadows());
+  dst.X3DTextureProjectorNode::setTexture(
+      remap(src.X3DTextureProjectorNode::getTexture()));
+  dst.X3DTextureProjectorNode::setUpVector(
+      src.X3DTextureProjectorNode::getUpVector());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneTextureProjectorParallel(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(TextureProjectorParallel))
+    return nullptr;
+  auto dst = std::make_shared<TextureProjectorParallel>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const TextureProjectorParallel>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 

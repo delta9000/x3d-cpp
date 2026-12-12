@@ -1,5 +1,7 @@
 #include "x3d/nodes/IntegerTrigger.hpp"
 
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -255,6 +257,28 @@ void IntegerTrigger::accept(NodeVisitor &visitor) const {
 namespace factory_detail {
 std::shared_ptr<X3DNode> createIntegerTrigger() {
   return std::make_shared<IntegerTrigger>();
+}
+
+static void cloneFields(const IntegerTrigger &src, IntegerTrigger &dst,
+                        Remap &remap) {
+  dst.setIntegerKey(src.getIntegerKey());
+  dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
+  dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.emitTriggerValue(src.getTriggerValue());
+  dst.X3DNode::setDEF(src.X3DNode::getDEF());
+  dst.X3DNode::setUSE(src.X3DNode::getUSE());
+  dst.X3DNode::setClass_(src.X3DNode::getClass_());
+  dst.X3DNode::setId(src.X3DNode::getId());
+  dst.X3DNode::setStyle(src.X3DNode::getStyle());
+}
+
+SFNode cloneIntegerTrigger(const X3DNode &src, Remap &remap) {
+  if (typeid(src) != typeid(IntegerTrigger))
+    return nullptr;
+  auto dst = std::make_shared<IntegerTrigger>();
+  remap.bind(src, dst);
+  cloneFields(nodeCast<const IntegerTrigger>(src), *dst, remap);
+  return dst;
 }
 } // namespace factory_detail
 
