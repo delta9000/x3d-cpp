@@ -8,7 +8,7 @@
 
 #include "Aabb.hpp"
 #include "Mat4.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemView.hpp"
 #include "Vec3.hpp"
 
 #include <algorithm>

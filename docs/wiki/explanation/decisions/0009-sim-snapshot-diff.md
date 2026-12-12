@@ -2,7 +2,7 @@
 title: "ADR-0009: sim Uses Snapshot-Diff Field Tracing"
 summary: The x3d sim field tracer operates by snapshot-diff rather than a cascade observer, preserving the single observer slot for dirty-tracking.
 tags: [adr, sim, snapshot-diff, field-tracer, cascade-observer]
-updated: 2026-06-20
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/cli-suite.md
@@ -38,7 +38,7 @@ Sensor and interpolator output fields (`isActive`, `enterTime`, `value_changed`,
 
 ## Decision
 
-We decided that the `x3d sim` field tracer uses **snapshot-diff** (Option B), not a cascade observer. After each `ctx.tick()`, `x3d::sim::FieldTracer::diff()` snapshots every readable non-node field value on every scene node via reflection (`fields()` + `get` thunks), diffs the snapshot against the previous tick's snapshot, and emits `FieldChange{node, field, value}` deltas. The cascade observer slot is left undisturbed, bound exclusively to `classifyDirty` as installed by `buildSceneGraph`.
+We decided that the `x3d sim` field tracer uses **snapshot-diff** (Option B), not a cascade observer. After each `ctx.tick()`, `x3d::sim::FieldTracer::diff()` snapshots every readable non-node field value on every scene node via reflection (`fields()` + `get` thunks), diffs the snapshot against the previous tick's snapshot, and emits `FieldChange{node, field, value}` deltas. The tracer preserves the field-write observer that `X3DExecutionContext` installs at construction.
 
 The tracer implementation lives in `tools/x3d-cli/sim_tracer.hpp`, namespace `x3d::sim`. Node identity for the trace is deterministic: DEF-named nodes use their DEF name; anonymous nodes get a stable `<Type>#<index>` synthesized from a document-order DFS over `scene.rootNodes`, with per-type counters, so golden-file output is reproducible across runs.
 
@@ -63,10 +63,10 @@ The tracer implementation lives in `tools/x3d-cli/sim_tracer.hpp`, namespace `x3
 
 - [Architecture](../architecture.md)
 - [CLI Suite](../../reference/subsystems/cli-suite.md) — `x3d sim` is one of the CLI suite subcommands; golden trace registration + `mise run cli-gate` regression machinery
-- [Event Cascade](../../reference/subsystems/event-cascade.md) — the cascade's single observer slot is the constraint this ADR works around; `setFieldObserver` signature and `observer_` in `runtime/events/X3DEventCascade.hpp`
+- [Event Cascade](../../reference/subsystems/event-cascade.md) — the cascade's single observer slot is the constraint this ADR works around.
 - Design spec: [`docs/superpowers/specs/2026-06-20-x3d-sim-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-20-x3d-sim-design.md) — the authoritative `sim` design; Unit 3 "Field-change tracer" names the snapshot-diff fallback and its rationale explicitly
 - `tools/x3d-cli/sim_tracer.hpp` — the tracer implementation; the file-top comment block restates this ADR's reasoning inline
 - `tools/x3d-cli/sim_runtime.hpp` — `attachFullRuntime()` + the physics-attach hook; the "wire full runtime" helper that `sim` calls before the tick loop
 - `runtime/events/X3DExecutionContextFieldWrites.cpp` — `installFieldWriteObserver()` binds the observer to `onFieldWritten()`, which calls `classifyDirty()`. This file also implements `writeField()`.
-- `runtime/events/X3DEventCascade.hpp` — `setFieldObserver(std::function<void(const FieldAddress&)>)` declaration; the single `observer_` slot
+- `runtime/events/X3DEventCascadeDecl.hpp` — declares `setFieldObserver(std::function<void(const FieldAddress&)>)` and the single `observer_` slot.
 - `runtime/scene/DirtyTracker.hpp`, `TransformSystem.hpp`, `BoundsSystem.hpp` — the dirty-tracking machinery that depends on the observer staying bound

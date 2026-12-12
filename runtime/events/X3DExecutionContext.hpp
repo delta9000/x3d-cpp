@@ -2,6 +2,7 @@
 #ifndef X3D_RUNTIME_EXECUTION_CONTEXT_HPP
 #define X3D_RUNTIME_EXECUTION_CONTEXT_HPP
 
+#include "Aabb.hpp"
 #include "BindingStack.hpp"
 #include "CoreTypes.hpp"
 #include "DynamicField.hpp"
@@ -15,9 +16,10 @@
 #include "NurbsEval.hpp"
 #include "OrderedNodeMap.hpp"
 #include "PointerState.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
+#include "RenderItemView.hpp"
 #include "ViewpointOffset.hpp"
-#include "X3DEventCascade.hpp"
+#include "X3DEventCascadeDecl.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DFieldAddress.hpp"
 #include "X3DScene.hpp"

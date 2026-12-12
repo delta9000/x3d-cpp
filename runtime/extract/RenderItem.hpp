@@ -3,224 +3,25 @@
 #ifndef X3D_RUNTIME_EXTRACT_RENDERITEM_HPP
 #define X3D_RUNTIME_EXTRACT_RENDERITEM_HPP
 
-#include "Aabb.hpp"
-#include "FontMetrics.hpp"
+#include "CoreTypes.hpp"
 #include "Mat4.hpp"
-#include "PackedMesh.hpp"
-#include "Ray.hpp"
-#include "Splats.hpp"
+#include "RenderItemMesh.hpp"
+#include "RenderItemRefs.hpp"
+#include "RenderItemShader.hpp"
+#include "RenderItemView.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
-#include "Topology.hpp"
-#include "Vec3.hpp"
-#include "x3d/core/X3Dtypes.hpp"
 #include "X3DFieldValue.hpp"
-#include <algorithm>
+
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
-#include "CoreTypes.hpp"
-
-namespace x3d::nodes { class X3DNode; } // forward decl; descriptors key side-table identity by raw ptr.
 
 namespace x3d::runtime::extract {
-
-using x3d::nodes::X3DNode;
-
-// PathKey — the per-path identity of a renderable placement.
-//
-// A PathKey is the full root..leaf chain of node pointers leading to a
-// geometry-bearing Shape. Identity is the entire vector compared element-wise:
-// two PathKeys are equal iff they are the same length and every node pointer
-// matches. The hash below is a hashmap bucket key only — it is intentionally
-// lossy and must never be used as identity (a hash collision must fall through
-// to full-vector equality, never alias two distinct placements). This closes
-// the hash-collision-aliasing flaw from the design review.
-using PathKey = std::vector<const X3DNode *>;
-
-// Full-vector equality functor for use as an unordered_map KeyEqual.
-struct PathKeyEqual {
-  bool operator()(const PathKey &a, const PathKey &b) const {
-    return a == b; // std::vector::operator== is element-wise, length-checked.
-  }
-};
-
-// Bucket-only hash. not identity — combines the pointer chain into a bucket
-// index; collisions are resolved by PathKeyEqual.
-struct PathKeyHash {
-  std::size_t operator()(const PathKey &p) const {
-    std::size_t h = 1469598103934665603ull; // FNV-ish seed
-    for (const X3DNode *n : p) {
-      std::size_t x = std::hash<const X3DNode *>{}(n);
-      h ^= x + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
-    }
-    return h;
-  }
-};
-
-// RenderItemId — a dense uint32 handle into the extractor's path-interning
-// table. Stable across frames while topology is stable. not a raw hash and not
-// a pointer: it is an opaque dense index the consumer can use as an array key.
-// Structural replacement/fullSnapshot resets the baseline and may reuse IDs.
-using RenderItemId = std::uint32_t;
-inline constexpr RenderItemId kInvalidRenderItemId = 0xFFFFFFFFu;
-
-// GeomId — content identity of a mesh. Two placements with an equal GeomId
-// reference identical geometry content (upload-once / instance-N). contentVersion
-// is opaque: it distinguishes TextureTransform-baked / HAnimSegment-deformed
-// variants of one node as well as later content revisions. Do not interpret it
-// as a field-write count or require +1 arithmetic. A full baseline resets it.
-struct GeomId {
-  const X3DNode *node = nullptr;
-  std::uint32_t contentVersion = 0;
-
-  bool operator==(const GeomId &o) const {
-    return node == o.node && contentVersion == o.contentVersion;
-  }
-  bool operator!=(const GeomId &o) const { return !(*this == o); }
-};
-
-// Bucket-only hash for GeomId (consumer GpuMesh caches key on this).
-struct GeomIdHash {
-  std::size_t operator()(const GeomId &g) const {
-    std::size_t h = std::hash<const X3DNode *>{}(g.node);
-    h ^= static_cast<std::size_t>(g.contentVersion) + 0x9e3779b97f4a7c15ull +
-         (h << 6) + (h >> 2);
-    return h;
-  }
-};
-
-// Geometry stays in its local frame; RenderItem supplies the per-path transform.
-// Indices are always populated, including the trivial run for expanded meshes.
-// UVs use a bottom-left origin without a V flip.
-// Lines use consecutive index pairs; points use one index per vertex.
-// Without normals, use an unlit shader and omit normal-matrix/light uniforms.
-// Lines and points with authored normals can be lit (§11.2.2.5); all line/point
-// meshes disable culling with solid=false.
-struct MeshData {
-  std::vector<SFVec3f> positions;
-  std::vector<std::uint32_t> indices; // always populated (0..N-1 when expanded).
-  std::vector<SFVec3f> normals;
-  // X3D 4.1 Tangent: the authored tangent of each emitted position, xyz plus
-  // the bitangent sign in w (the glTF TANGENT layout). Parallel to `positions`
-  // when the geometry's tangent node resolved for every corner; empty
-  // otherwise (never generated).
-  std::vector<SFVec4f> tangents;
-  // Primary surface coordinates, or atlas coordinates for Text glyphs.
-  std::vector<SFVec2f> texcoords;
-  // Appearance texture coordinates, including the independent Text mapping.
-  std::vector<std::vector<SFVec2f>> texcoordSets;
-  // §33 TextureCoordinate3D / TextureCoordinate4D (divided by w): the authored
-  // 3D texture coordinate of each emitted position, parallel to `positions`;
-  // empty when the geometry has none. texCoords3Of() (Texture3D.hpp) supplies
-  // the §33.2.4 default otherwise. `texcoords` keeps their (s, t).
-  std::vector<SFVec3f> texcoords3;
-  // Authored 3D channels in MultiTextureCoordinate order. Empty entries
-  // preserve the positions of 2D and generated channels.
-  std::vector<std::vector<SFVec3f>> texcoordSets3;
-  std::vector<SFColorRGBA> colors;
-  // §24.4.3 FogCoordinate: the authored fog depth of each emitted position, in
-  // [0,1] (0 = unfogged, 1 = the fog colour), replacing the depth derived from
-  // the viewer distance and visibilityRange. Parallel to `positions` when the
-  // geometry's fogCoord holds depths; empty otherwise. A short list repeats
-  // its last value; extra values are ignored.
-  std::vector<float> fogDepths;
-
-  // X3D §31.4.2 custom per-vertex streams. Values are vertex-major, with
-  // `components` floats per emitted position; `name` is the shader attribute
-  // name authored on the X3DVertexAttributeNode.
-  struct VertexAttribute {
-    std::string name;
-    std::uint32_t components = 0;
-    std::vector<float> values;
-  };
-  std::vector<VertexAttribute> vertexAttributes;
-
-  // Source lattice id per expanded corner, e.g. row*xDim+col for height grids.
-  // Smoothing uses these ids to recover adjacency without merging distinct
-  // coincident vertices. Empty when the geometry has no shared lattice.
-  std::vector<std::uint32_t> latticeIndex;
-  // Source Coordinate and Normal indices for each expanded corner (§26.3.2).
-  std::vector<std::uint32_t> sourceCoordIndex;
-  std::vector<std::uint32_t> sourceNormalIndex;
-
-  Topology topology = Topology::Triangles;
-  bool ccw = true;        // winding: X3D default true (CCW front).
-  bool solid = true;      // solid=true => back-face cullable.
-  bool hasNormals = false;
-  bool hasTangents = false; // `tangents` is parallel to `positions`.
-  bool hasColors = false; // per-vertex Color present => OVERRIDES Material diffuse.
-  // The colours come from a ColorRGBA node (or carry their own opacity, as
-  // splats and particles do): their alpha replaces the material's
-  // 1 - transparency. A Color node replaces only the colour and the alpha in
-  // `colors` is a filler 1 (§17.2.2.3 applyColorPerVertex).
-  bool colorsHaveAlpha = false;
-
-  // set to true for meshes produced by the Text extraction
-  // path (TextExtract.hpp). Each glyph is a quad: 4 positions in the XY plane
-  // (Z=0, in the Text node's local frame), 4 atlas texcoords from
-  // GlyphMetrics::{u0,v0,u1,v1}, 6 indices (two CCW triangles). Text consumers
-  // bind the host atlas named by atlas; texcoords here are glyph-atlas UVs.
-  bool isGlyphMesh = false;
-  std::optional<GlyphAtlasId> atlas; // Present only for textured glyph meshes.
-  std::uint64_t atlasRevision = 0;  // Revision within the SceneExtractor.
-
-  // X3D 4.1 GaussianSplats (Splats.hpp): present only on the point mesh of a
-  // GaussianSplats placement, parallel to `positions` (the splat centres).
-  std::optional<SplatData> splats;
-
-  // The geometry would exceed MeshBuildOptions::maxMeshVertices, so nothing
-  // was built. SceneExtractor counts it in droppedForSize() and marks the
-  // delta truncated.
-  bool droppedForSize = false;
-};
-
-// MeshRef — shared, immutable handle to one MeshData (ADR-0045).
-//
-// A RenderItem is per-placement; a MeshData is per-content. N placements of one
-// DEF'd geometry (the DEF/USE instancing shape, and the whole point of GeomId)
-// share one MeshData allocation, so host RAM stays O(distinct content) rather
-// than O(placements). Before this was a handle, 200 USEs of one 19,602-triangle
-// IndexedFaceSet retained 493 MiB of duplicated vertex/index buffers and burned
-// ~1.08 s re-tessellating identical content.
-//
-// immutable by contract (shared_ptr<const MeshData>): a mesh is never edited in
-// place once emitted, because a co-owning placement would see the edit. The
-// delta() geometry-change path therefore builds a NEW MeshData and bumps
-// GeomId::contentVersion — which is exactly the signal a consumer's GeomId-keyed
-// GPU cache already uses to orphan the stale buffer.
-//
-// never null on an emitted RenderItem: a Packed-geometry item (emitPacked) and a
-// default-constructed RenderItem both point at the shared empty mesh, so
-// `item.mesh->positions` is always safe to dereference without a null check.
-using MeshRef = std::shared_ptr<const MeshData>;
-
-// The single shared empty mesh. Used as the never-null default so consumers can
-// dereference MeshRef unconditionally.
-inline const MeshRef &emptyMeshRef() {
-  static const MeshRef kEmpty = std::make_shared<const MeshData>();
-  return kEmpty;
-}
-
-// An immutable packed payload, shared by every placement of one geometry node
-// like MeshRef.
-using PackedMeshRef = std::shared_ptr<const PackedMesh>;
-
-// Use RenderItem::geometry_ext.is_packed() to select the packed payload here
-// or the shared RenderItem::mesh AoS payload.
-struct Geometry {
-  enum class Kind { AoS, Packed };
-  Kind kind = Kind::AoS;
-  // Non-null when kind == Packed (binary geometry resolver); null otherwise.
-  PackedMeshRef packed;
-  bool is_packed() const { return kind == Kind::Packed; }
-};
 
 // Texture descriptor. URLs are surfaced verbatim; asset resolution (loading the
 // bytes) is outside the SDK. descriptor-only for the first PoC (textures are M4).
@@ -545,11 +346,7 @@ struct MaterialDesc {
   // final alpha (§17.2.2) can be below 1: the material's transparency is above
   // 0, a colour texture has an alpha channel (alphaTexture()), or the mesh has
   // RGBA vertex colours (`vertexAlpha`, MeshData::colorsHaveAlpha).
-  bool blended(bool vertexAlpha = false) const {
-    return alphaMode == AlphaMode::Blend ||
-           (alphaMode == AlphaMode::Auto &&
-            (transparency > 0.0f || vertexAlpha || alphaTexture()));
-  }
+  bool blended(bool vertexAlpha = false) const;
 
   // A texture that feeds the colour and alpha of the lighting equation (the
   // Appearance texture, diffuseTexture, baseTexture, or an UnlitMaterial's
@@ -557,37 +354,9 @@ struct MaterialDesc {
   // components (§5.3.6), or a decoded image whose components say so, or, when
   // the decoder did not say, any pixel alpha below 255 (§18.2.2). A URL texture
   // not yet decoded has none yet.
-  bool alphaTexture() const {
-    for (const TextureRef &t : textures)
-      if ((t.slot == TextureRef::Slot::BaseColor || t.slot == TextureRef::Slot::Diffuse ||
-           (t.slot == TextureRef::Slot::Emissive && model == MaterialModel::Unlit)) &&
-          carriesAlpha(t))
-        return true;
-    return false;
-  }
+  bool alphaTexture() const;
 
-  static bool carriesAlpha(const TextureRef &t) {
-    using Src = TextureRef::Source;
-    switch (t.source) {
-    case Src::Inline:
-      return t.inlinePixels.numComponents == 2 || t.inlinePixels.numComponents == 4;
-    case Src::Multi:
-      for (const TextureRef &stage : t.multiStages)
-        if (carriesAlpha(stage)) return true;
-      return false;
-    case Src::Url:
-    case Src::Rendered: {
-      if (!t.resolvedPixels.ready() || !t.resolvedPixels.pixels) return false;
-      const TexturePixels &p = *t.resolvedPixels.pixels;
-      if (p.components >= 1 && p.components <= 4) return p.components == 2 || p.components == 4;
-      for (std::size_t i = 3; i < p.rgba.size(); i += 4)
-        if (p.rgba[i] != 255) return true;
-      return false;
-    }
-    default:
-      return false;
-    }
-  }
+  static bool carriesAlpha(const TextureRef &t);
 
   // per-variant (only the block for `model` is valid):
   PhongParams     phong;
@@ -611,34 +380,8 @@ struct MaterialDesc {
 
   // Copy/move ops — unique_ptr<MaterialDesc> suppresses defaults; restore them.
   MaterialDesc() = default;
-  MaterialDesc(const MaterialDesc &o)
-      : model(o.model), emissive(o.emissive), normalScale(o.normalScale),
-        transparency(o.transparency), alphaMode(o.alphaMode),
-        alphaCutoff(o.alphaCutoff), doubleSided(o.doubleSided),
-        phong(o.phong), physical(o.physical), textures(o.textures),
-        backMaterial(o.backMaterial
-                         ? std::make_unique<MaterialDesc>(*o.backMaterial)
-                         : nullptr),
-        backMaterialConstraintMet(o.backMaterialConstraintMet),
-        line(o.line), point(o.point), fill(o.fill),
-        acoustic(o.acoustic) {}
-  MaterialDesc &operator=(const MaterialDesc &o) {
-    if (this != &o) {
-      model = o.model; emissive = o.emissive; normalScale = o.normalScale;
-      transparency = o.transparency; alphaMode = o.alphaMode;
-      alphaCutoff = o.alphaCutoff; doubleSided = o.doubleSided;
-      phong = o.phong; physical = o.physical; textures = o.textures;
-      backMaterial = o.backMaterial
-                         ? std::make_unique<MaterialDesc>(*o.backMaterial)
-                         : nullptr;
-      backMaterialConstraintMet = o.backMaterialConstraintMet;
-      line = o.line;
-      point = o.point;
-      fill = o.fill;
-      acoustic = o.acoustic;
-    }
-    return *this;
-  }
+  MaterialDesc(const MaterialDesc &o);
+  MaterialDesc &operator=(const MaterialDesc &o);
   MaterialDesc(MaterialDesc &&) noexcept = default;
   MaterialDesc &operator=(MaterialDesc &&) noexcept = default;
 
@@ -650,78 +393,7 @@ struct MaterialDesc {
   SFColorRGBA unlitGeometryRGBA() const;
 };
 
-inline SFColorRGBA MaterialDesc::toRGBA() const {
-  float a = 1.0f - transparency;
-  switch (model) {
-    case MaterialModel::Phong:
-      return SFColorRGBA{phong.diffuse.r, phong.diffuse.g, phong.diffuse.b, a};
-    case MaterialModel::Physical:
-      return SFColorRGBA{physical.baseColor.r, physical.baseColor.g, physical.baseColor.b, a};
-    case MaterialModel::Unlit:
-      return SFColorRGBA{emissive.r, emissive.g, emissive.b, a};
-  }
-  return SFColorRGBA{0.8f, 0.8f, 0.8f, a};
-}
-
-inline SFColorRGBA MaterialDesc::unlitGeometryRGBA() const {
-  const float a = 1.0f - transparency;
-  return SFColorRGBA{emissive.r, emissive.g, emissive.b, a};
-}
-
-// A newly added TextureRef member must be added here too: this comparison is
-// what lets a selection refresh publish a changed record as updatedMaterial.
-inline bool TextureRef::operator==(const TextureRef &o) const {
-  const bool sameSource = !sourceNode.owner_before(o.sourceNode) &&
-                          !o.sourceNode.owner_before(sourceNode);
-  return sameSource && slot == o.slot && source == o.source && url == o.url &&
-         repeatS == o.repeatS && repeatT == o.repeatT && sampler == o.sampler &&
-         inlinePixels == o.inlinePixels && channel == o.channel &&
-         appearanceTexture == o.appearanceTexture && multiStage == o.multiStage &&
-         multiMode == o.multiMode && multiSource == o.multiSource &&
-         multiFunction == o.multiFunction && multiColor == o.multiColor &&
-         multiAlpha == o.multiAlpha && multiStages == o.multiStages &&
-         texCoordMapping == o.texCoordMapping && cubeFaces == o.cubeFaces &&
-         generatedCube == o.generatedCube && rendered == o.rendered && repeatR == o.repeatR &&
-         tex3d == o.tex3d && tex3dSlices == o.tex3dSlices &&
-         texture3DMatrix == o.texture3DMatrix &&
-         resolvedPixels.status == o.resolvedPixels.status &&
-         resolvedPixels.pixels == o.resolvedPixels.pixels &&
-         resolvedUrl == o.resolvedUrl && refreshPending == o.refreshPending && extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
-         texCoordGen == o.texCoordGen && generatedTransform == o.generatedTransform &&
-         baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration;
-}
-
-// A newly added MaterialDesc member must be added here too (see TextureRef).
-inline bool MaterialDesc::operator==(const MaterialDesc &o) const {
-  const bool sameBack = backMaterial && o.backMaterial
-                            ? *backMaterial == *o.backMaterial
-                            : !backMaterial && !o.backMaterial;
-  return sameBack && model == o.model && emissive == o.emissive &&
-         normalScale == o.normalScale && transparency == o.transparency &&
-         alphaMode == o.alphaMode && alphaCutoff == o.alphaCutoff &&
-         doubleSided == o.doubleSided && phong == o.phong && physical == o.physical &&
-         textures == o.textures &&
-         backMaterialConstraintMet == o.backMaterialConstraintMet &&
-         line == o.line && point == o.point &&
-         fill == o.fill && acoustic == o.acoustic;
-}
-
-// ---------------------------------------------------------------------------
-// Shader descriptors — ComposedShader / ShaderProgram introspection surface.
-// ShaderProgramDesc is assembled from the Appearance's selected ComposedShader
-// or ProgramShader (ShaderExtract.hpp, §31.2.2.3); each stage carries its
-// resolved GLSL source. ShaderFieldBinding describes one author-declared
-// <field> on the shader with its current value. ShaderProgramDesc on a
-// RenderItem means the renderer should bind this program instead of the
-// fixed-function material path.
-struct ShaderStageDesc {
-  enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval };
-  Stage stage = Stage::Fragment;
-  std::string source;
-  std::string entryPoint = "main";
-  bool operator==(const ShaderStageDesc &) const = default;
-};
-
+// Current value and texture bindings of an author-declared shader field.
 struct ShaderFieldBinding {
   std::string name;
   X3DFieldType type = X3DFieldType::SFString;
@@ -741,13 +413,6 @@ struct ShaderFieldBinding {
   // sampler2D). Non-texture nodes are skipped.
   std::vector<TextureRef> textures;
   bool operator==(const ShaderFieldBinding &) const = default;
-};
-
-struct ShaderProgramDesc {
-  std::vector<ShaderStageDesc> stages;
-  std::vector<ShaderFieldBinding> fields;
-  std::string language; // the selected shader's language ("GLSL")
-  bool operator==(const ShaderProgramDesc &) const = default;
 };
 
 // LightDesc — a light resolved to world space at collection time (sidesteps the
@@ -797,33 +462,12 @@ struct LightDesc {
 
 // §17.2.2.3: radius, distance attenuation and spot angle use the same
 // light frame. The caller supplies the spot axis only for a spotlight.
-inline float positionalLightFalloff(const SFVec3f &fromLight, float radius,
-                                    const SFVec3f &attenuation, const SFVec3f *spotAxis,
-                                    float beamWidth, float cutOffAngle) {
-  const float d = vec3::length(fromLight);
-  if (d > radius) return 0.0f;
-  const float denom = attenuation.x + attenuation.y * d + attenuation.z * d * d;
-  float factor = 1.0f / std::max(denom, 1.0f);
-  if (spotAxis && d > 0.0f) {
-    const float cosAngle = vec3::dot(fromLight, vec3::normalize(*spotAxis)) / d;
-    const float angle = std::acos(std::clamp(cosAngle, -1.0f, 1.0f));
-    if (angle >= cutOffAngle) return 0.0f;
-    if (angle > beamWidth && cutOffAngle > beamWidth)
-      factor *= (angle - cutOffAngle) / (beamWidth - cutOffAngle);
-  }
-  return factor;
-}
+float positionalLightFalloff(const SFVec3f &fromLight, float radius,
+                             const SFVec3f &attenuation, const SFVec3f *spotAxis,
+                             float beamWidth, float cutOffAngle);
 
 // Scope is applied separately by LightFrame set membership.
-inline float lightFalloff(const LightDesc &light, const SFVec3f &pointWorld) {
-  if (light.type == LightDesc::Type::Directional) return 1.0f;
-  const SFVec3f fromLight = light.worldToFalloff.transformDirection(
-      vec3::sub(pointWorld, light.worldLocation));
-  const SFVec3f axis = light.worldToFalloff.transformDirection(light.worldDirection);
-  return positionalLightFalloff(fromLight, light.radius, light.attenuation,
-                                light.type == LightDesc::Type::Spot ? &axis : nullptr,
-                                light.beamWidth, light.cutOffAngle);
-}
+float lightFalloff(const LightDesc &light, const SFVec3f &pointWorld);
 
 // LightFrame — one coherent, immutable view of the lights and which of them
 // reach each placement (SceneExtractor::lightFrame()).
@@ -848,10 +492,7 @@ struct LightFrame {
   std::vector<std::uint32_t> setOf; // indexed by RenderItemId
 
   // The set of light indices for `id`; empty for a non-live or unknown id.
-  const std::vector<std::uint32_t> &lightsOf(std::size_t id) const {
-    static const std::vector<std::uint32_t> none;
-    return id < setOf.size() && setOf[id] != kNoSet ? sets[setOf[id]] : none;
-  }
+  const std::vector<std::uint32_t> &lightsOf(std::size_t id) const;
 };
 
 // ProjectorDesc — one active §42 texture projector (TextureProjector or
@@ -899,30 +540,7 @@ struct ProjectorDesc {
   Mat4 projection = Mat4::identity(); // projector eye -> clip (x, y and w only).
 
   // Rebuild `projection` from the field of view and aspectRatio.
-  void updateProjection() {
-    Mat4 p{};
-    if (type == Type::Parallel) {
-      const SFVec4f &e = parallelFieldOfView;
-      const float w = e.z - e.x, h = e.w - e.y;
-      p.m[0] = w != 0.0f ? 2.0f / w : 0.0f;
-      p.m[5] = h != 0.0f ? 2.0f / h : 0.0f;
-      p.m[12] = w != 0.0f ? -(e.z + e.x) / w : 0.0f;
-      p.m[13] = h != 0.0f ? -(e.w + e.y) / h : 0.0f;
-      p.m[10] = -1.0f;
-      p.m[15] = 1.0f;
-    } else {
-      const float aspect = aspectRatio > 0.0f ? aspectRatio : 1.0f;
-      const float half = std::tan(fieldOfView * 0.5f);
-      // The shorter side spans fieldOfView: half-extents at unit distance.
-      const float halfX = aspect >= 1.0f ? half * aspect : half;
-      const float halfY = aspect >= 1.0f ? half : half / aspect;
-      p.m[0] = 1.0f / halfX;
-      p.m[5] = 1.0f / halfY;
-      p.m[10] = -1.0f;
-      p.m[11] = -1.0f;
-    }
-    projection = p;
-  }
+  void updateProjection();
 
   TextureRef texture;                 // resolved like a material texture.
 
@@ -934,207 +552,8 @@ struct ProjectorDesc {
   const X3DNode *renderedScene = nullptr;
 
   // (s, t) of a world point, false outside the projection volume.
-  bool project(const SFVec3f &world, float &s, float &t) const {
-    const SFVec3f e = view.transformPoint(world);
-    const float d = -e.z;
-    if (type == Type::Perspective ? d <= 0.0f : d < 0.0f) return false;
-    if (nearDistance > 0.0f && d < nearDistance) return false;
-    if (farDistance > 0.0f && d > farDistance) return false;
-    const auto &m = projection.m;
-    const float x = m[0] * e.x + m[4] * e.y + m[8] * e.z + m[12];
-    const float y = m[1] * e.x + m[5] * e.y + m[9] * e.z + m[13];
-    const float w = m[3] * e.x + m[7] * e.y + m[11] * e.z + m[15];
-    if (w <= 0.0f || x < -w || x > w || y < -w || y > w) return false;
-    s = x / w * 0.5f + 0.5f;
-    t = y / w * 0.5f + 0.5f;
-    return true;
-  }
+  bool project(const SFVec3f &world, float &s, float &t) const;
 };
-
-// ViewportFractions — a render-surface sub-region in fractions of the full
-// surface, lower-left origin (§35.4.3 Viewport.clipBoundary order: left, right,
-// bottom, top). Nested viewports compose: an inner clipBoundary is a fraction of
-// its enclosing region (a Layer.viewport, a Viewport grouping node, a
-// LayoutGroup.viewport). Components are clamped to [0,1]; a reversed pair
-// (left > right or bottom > top) is a zero-area region that shows nothing.
-struct ViewportFractions {
-  float left = 0.0f, right = 1.0f, bottom = 0.0f, top = 1.0f;
-
-  bool full() const { return left <= 0.0f && right >= 1.0f && bottom <= 0.0f && top >= 1.0f; }
-  bool empty() const { return !(right > left) || !(top > bottom); }
-
-  // The region `inner` (fractions of this region) occupies, as surface fractions.
-  ViewportFractions nested(const ViewportFractions &inner) const {
-    if (empty()) return *this;
-    const float w = right - left, h = top - bottom;
-    return {left + w * inner.left, left + w * inner.right,
-            bottom + h * inner.bottom, bottom + h * inner.top};
-  }
-
-  // From an authored clipBoundary MFFloat (missing entries take the defaults).
-  static ViewportFractions fromClipBoundary(const std::vector<float> &cb) {
-    auto at = [&](std::size_t i, float fallback) {
-      const float v = i < cb.size() && std::isfinite(cb[i]) ? cb[i] : fallback;
-      return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
-    };
-    return {at(0, 0.0f), at(1, 1.0f), at(2, 0.0f), at(3, 1.0f)};
-  }
-
-  bool operator==(const ViewportFractions &) const = default;
-};
-
-// ViewportRegion — ADR-0035's renderer contract: the pixel rectangle a layer or
-// clipped subtree renders into (lower-left origin, like glViewport), and the
-// aspect ratio its viewpoint projection uses. Remap semantics: the renderer sets
-// its device viewport to {x, y, width, height}, scissors to the same rectangle,
-// and builds the projection with `aspect` (the sub-rectangle's, not the
-// surface's). A zero-area region draws nothing.
-struct ViewportRegion {
-  int x = 0, y = 0, width = 0, height = 0;
-  float aspect = 1.0f;
-
-  bool empty() const { return width <= 0 || height <= 0; }
-  bool operator==(const ViewportRegion &) const = default;
-};
-
-// Map surface fractions onto a surfaceWidth x surfaceHeight pixel surface:
-// x = l*W, y = b*H, w = (r-l)*W, h = (t-b)*H (edges floored, as glViewport
-// consumers expect integer pixels).
-inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidth,
-                                     int surfaceHeight) {
-  ViewportRegion r;
-  if (surfaceWidth <= 0 || surfaceHeight <= 0 || f.empty()) return r;
-  const auto edge = [](float fraction, int size) {
-    return static_cast<int>(std::clamp(static_cast<double>(fraction), 0.0, 1.0) * size);
-  };
-  const int l = edge(f.left, surfaceWidth), rt = edge(f.right, surfaceWidth);
-  const int b = edge(f.bottom, surfaceHeight), t = edge(f.top, surfaceHeight);
-  r.x = l;
-  r.y = b;
-  r.width = rt > l ? rt - l : 0;
-  r.height = t > b ? t - b : 0;
-  r.aspect = r.height > 0 ? static_cast<float>(r.width) / static_cast<float>(r.height) : 1.0f;
-  return r;
-}
-
-// Map clip fractions (RenderItem::clip) onto a surfaceWidth x surfaceHeight
-// pixel surface: each edge rounds to the nearest pixel boundary, so a pixel is
-// inside when its centre is (lower-left origin, like viewportRegion()).
-inline ViewportRegion clipRegion(const ViewportFractions &f, int surfaceWidth,
-                                 int surfaceHeight) {
-  ViewportRegion r;
-  if (surfaceWidth <= 0 || surfaceHeight <= 0 || f.empty()) return r;
-  const auto edge = [](float fraction, int size) {
-    return static_cast<int>(
-        std::lround(std::clamp(static_cast<double>(fraction), 0.0, 1.0) * size));
-  };
-  const int l = edge(f.left, surfaceWidth), rt = edge(f.right, surfaceWidth);
-  const int b = edge(f.bottom, surfaceHeight), t = edge(f.top, surfaceHeight);
-  r.x = l;
-  r.y = b;
-  r.width = rt > l ? rt - l : 0;
-  r.height = t > b ? t - b : 0;
-  r.aspect = r.height > 0 ? static_cast<float>(r.width) / static_cast<float>(r.height) : 1.0f;
-  return r;
-}
-
-// The pixels both regions cover; empty when they do not overlap.
-inline ViewportRegion intersect(const ViewportRegion &a, const ViewportRegion &b) {
-  ViewportRegion r;
-  const int l = std::max(a.x, b.x), rt = std::min(a.x + a.width, b.x + b.width);
-  const int bt = std::max(a.y, b.y), t = std::min(a.y + a.height, b.y + b.height);
-  if (rt <= l || t <= bt) return r;
-  r.x = l;
-  r.y = bt;
-  r.width = rt - l;
-  r.height = t - bt;
-  r.aspect = static_cast<float>(r.width) / static_cast<float>(r.height);
-  return r;
-}
-
-// CameraDesc — the bound viewpoint resolved for the frame.
-//
-//   * fieldOfView is X3D's MIN-dimension FOV (default 0.7854). A consumer maps
-//     it to the shorter window dimension and derives the other axis by aspect;
-//     treating it naively as vertical FOV makes wide windows look wrong.
-//   * viewMatrix is first-path-resolved (documented caveat — the bound Viewpoint
-//     is realistically never USE'd under two distinct frames).
-//   * ortho selects the OrthoViewpoint projection in both example renderers.
-struct CameraDesc {
-  Mat4 viewMatrix = Mat4::identity();
-  float fieldOfView = 0.7854f; // X3D min-dimension FOV.
-  // §23.3.1 nearDistance / farDistance, else §23.4.4 NavigationInfo
-  // (avatarSize[0] / 2, visibilityLimit), else these defaults.
-  float nearPlane = 0.1f;
-  float farPlane = 10000.0f;
-  // farPlane came from farDistance or a non-zero visibilityLimit. False means
-  // the scene sets no far limit: a host may push farPlane out to its content.
-  bool farLimited = false;
-
-  bool ortho = false;
-  // OrthoViewpoint fieldOfView is an MFFloat {l,b,r,t}; surfaced here when ortho.
-  std::vector<float> orthoFieldOfView;
-
-  // True when the camera differs from the previous one handed out for the
-  // same layer (camera(layer), or the previous delta() for RenderDelta).
-  bool cameraChanged = false;
-
-  // Value equality over everything above except cameraChanged.
-  bool sameValue(const CameraDesc &o) const {
-    return viewMatrix.m == o.viewMatrix.m && fieldOfView == o.fieldOfView &&
-           nearPlane == o.nearPlane && farPlane == o.farPlane && farLimited == o.farLimited &&
-           ortho == o.ortho && orthoFieldOfView == o.orthoFieldOfView;
-  }
-};
-
-// §23.4.5: center the authored rectangle and expand it to the viewport aspect.
-struct OrthoExtents {
-  double centerX, centerY, halfWidth, halfHeight;
-};
-
-inline OrthoExtents orthoExtents(const CameraDesc &camera, double aspect) {
-  const auto &f = camera.orthoFieldOfView;
-  const double left = f.size() > 0 ? f[0] : -1, bottom = f.size() > 1 ? f[1] : -1;
-  const double right = f.size() > 2 ? f[2] : 1, top = f.size() > 3 ? f[3] : 1;
-  if (!(right > left && top > bottom) ||
-      !std::isfinite(right - left) || !std::isfinite(top - bottom))
-    return {0, 0, std::max(1.0, aspect), std::max(1.0, 1.0 / aspect)};
-  const double halfW = 0.5 * std::max(right - left, (top - bottom) * aspect);
-  return {0.5 * (left + right), 0.5 * (bottom + top), halfW, halfW / aspect};
-}
-
-// cameraRay — the world-space ray through pixel (px, py) of `region` (pixel
-// coordinates on the surface, lower-left origin, as viewportRegion() returns)
-// for `camera`. A layered host builds one per layer under the cursor for
-// X3DExecutionContext::setPointerLayerRays. Perspective: fieldOfView spans the
-// region's shorter side. Ortho: orthoFieldOfView {l, b, r, t} (default
-// -1 -1 1 1), widened along the longer side to keep the region's aspect.
-inline Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
-                     float py) {
-  const float w = region.width > 0 ? static_cast<float>(region.width) : 1.0f;
-  const float h = region.height > 0 ? static_cast<float>(region.height) : 1.0f;
-  const float nx = (px - static_cast<float>(region.x)) / w * 2.0f - 1.0f;
-  const float ny = (py - static_cast<float>(region.y)) / h * 2.0f - 1.0f;
-  const float aspect = w / h;
-  const Mat4 camToWorld = camera.viewMatrix.inverse();
-  Ray ray;
-  if (camera.ortho) {
-    const auto e = orthoExtents(camera, aspect);
-    ray.origin = camToWorld.transformPoint({static_cast<float>(e.centerX + nx * e.halfWidth),
-                                           static_cast<float>(e.centerY + ny * e.halfHeight), 0});
-    ray.direction = camToWorld.transformDirection(SFVec3f{0.0f, 0.0f, -1.0f});
-    return ray;
-  }
-  const float tanHalf = std::tan(camera.fieldOfView * 0.5f);
-  const float tanH = aspect >= 1.0f ? tanHalf * aspect : tanHalf;
-  const float tanV = aspect >= 1.0f ? tanHalf : tanHalf / aspect;
-  ray.origin = camToWorld.transformPoint(SFVec3f{0.0f, 0.0f, 0.0f});
-  SFVec3f d = camToWorld.transformDirection(SFVec3f{nx * tanH, ny * tanV, -1.0f});
-  const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-  if (len > 0.0f) d = SFVec3f{d.x / len, d.y / len, d.z / len};
-  ray.direction = d;
-  return ray;
-}
 
 // BackgroundDesc — the bound Background's sky/ground gradient.
 struct BackgroundDesc {
@@ -1152,19 +571,8 @@ struct BackgroundDesc {
   // as authored (no sRGB decode) per ADR-0027.
   TextureRef front, back, left, right, top, bottom;
   // Whether one face carries content (see above).
-  static bool authoredFace(const TextureRef &r) {
-    if (r.source == TextureRef::Source::Multi) {
-      for (const auto &stage : r.multiStages)
-        if (!stage.url.empty() || stage.source == TextureRef::Source::Inline ||
-            !stage.cubeFaces.empty()) return true;
-    }
-    return !r.url.empty() || r.source == TextureRef::Source::Inline ||
-           !r.cubeFaces.empty();
-  }
-  bool hasPanorama() const {
-    return authoredFace(front) || authoredFace(back) || authoredFace(left) ||
-           authoredFace(right) || authoredFace(top) || authoredFace(bottom);
-  }
+  static bool authoredFace(const TextureRef &r);
+  bool hasPanorama() const;
 
   // X3DBackgroundNode gradient transparency: 0 = opaque, 1 = transparent.
   // Panorama faces carry their own image alpha.
@@ -1189,13 +597,7 @@ struct BackgroundDesc {
   bool backgroundChanged = false;
 
   // Value equality over everything `revision` tracks.
-  bool sameValue(const BackgroundDesc &o) const {
-    return node == o.node && orientation.m == o.orientation.m &&
-           skyColor == o.skyColor && skyAngle == o.skyAngle &&
-           groundColor == o.groundColor && groundAngle == o.groundAngle &&
-           transparency == o.transparency && front == o.front && back == o.back &&
-           left == o.left && right == o.right && top == o.top && bottom == o.bottom;
-  }
+  bool sameValue(const BackgroundDesc &o) const;
 };
 
 // FogDesc — the bound Fog's colour/type/range (§24.4.2), read reflection-
@@ -1218,10 +620,7 @@ struct FogDesc {
   Mat4 worldToFogDistance = Mat4::identity();
 
   // Value equality omits the change notification flag.
-  bool sameValue(const FogDesc &o) const {
-    return color == o.color && fogType == o.fogType && visibilityRange == o.visibilityRange &&
-           worldToFogDistance == o.worldToFogDistance;
-  }
+  bool sameValue(const FogDesc &o) const;
 };
 
 // LayerDesc — one entry of the layer render list (§35). SceneExtractor::layers()

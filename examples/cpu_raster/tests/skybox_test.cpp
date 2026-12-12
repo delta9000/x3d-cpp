@@ -1,6 +1,5 @@
 // skybox_test.cpp — Background panorama cube: face selection + UV, and alpha
 // compositing of a face texture over the sky/ground gradient.
-#include "RenderItem.hpp"
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/SceneRender.hpp"
 

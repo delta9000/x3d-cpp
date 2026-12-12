@@ -34,7 +34,7 @@ No NIST conformance example exercises cascade generation from a directOutput wri
 
 x3d-cpp currently implements the **§29.2.6 (routable) reading**: `SaiContext::setField`
 (`runtime/script/SaiContext.hpp:101`) calls `ctx_.postEvent(node, field, …)` for a permitted
-cross-node write, which `EventCascade::postEvent` (`runtime/events/X3DEventCascade.hpp:56-62`)
+cross-node write, which `EventCascade::postEvent` (`runtime/events/X3DEventCascade.cpp`)
 enqueues as a cascade seed and fans out along the written field's ROUTEs. This is the side now judged
 defective, and it is a surprising side-channel (a directOutput write can silently re-drive arbitrary
 ROUTEs mid-cascade).

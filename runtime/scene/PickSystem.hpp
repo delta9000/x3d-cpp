@@ -10,7 +10,7 @@
 #include "Mat4.hpp"
 #include "NurbsEval.hpp"
 #include "RecursionLimits.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
 #include "X3DScene.hpp"
 
 #include <cstddef>

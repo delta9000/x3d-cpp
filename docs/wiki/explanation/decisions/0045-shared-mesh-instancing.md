@@ -2,7 +2,7 @@
 title: "ADR-0045: Shared Mesh Storage — Make GeomId's Instancing Contract Structural"
 summary: RenderItem::mesh becomes a shared, immutable MeshRef (shared_ptr<const MeshData>) backed by a content-keyed build cache in SceneExtractor, so N placements of one DEF'd geometry cost one tessellation and one allocation instead of N. Measured on 200 USEs of one 19,602-triangle IndexedFaceSet - 702 MiB to 3.3 MiB RSS, 1085 ms to 8.7 ms.
 tags: [adr, extract, performance, instancing, memory, render-feed]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../reference/subsystems/extract.md
   - 0018-cave-cross-process-delta-contract.md
@@ -17,13 +17,12 @@ Accepted
 
 ## Context
 
-`RenderItem.hpp` has always documented an instancing contract:
+`MeshData` in `RenderItemMesh.hpp` stores positions and normals in local
+coordinates. Each placement carries its own `RenderItem::worldTransform`
+in `RenderPlacement.hpp`, so a renderer can upload one mesh and instance it
+across placements.
 
-> positions/normals are LOCAL-frame — NEVER world-baked. The per-path world
-> transform lives on the RenderItem side (worldTransform), so **one mesh is
-> uploaded once and instanced across placements**.
-
-`GeomId` (`{node, contentVersion}`) is the content-identity key that makes this
+`GeomId` (`{node, contentVersion}` in `RenderItemRefs.hpp`) is the content-identity key that makes this
 usable: the PoC renderer keys an `unordered_map<GeomId, GpuMesh>` on it, so N
 placements sharing a `GeomId` upload **one** GPU buffer and instance N times.
 That half worked, and still works.

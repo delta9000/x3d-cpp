@@ -1,0 +1,27 @@
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <OrthoViewpoint fieldOfView="-3 -3 3 3"/>
+    <!-- Front, back, left above right, top, bottom. Each 2x2 DDS face is brighter at top right. -->
+    <Shape>
+      <Appearance>
+        <UnlitMaterial emissiveColor="1 1 1"/>
+        <ImageCubeMapTexture url='"missing.dds" "faces.dds"'/>
+      </Appearance>
+      <IndexedFaceSet coordIndex="0 1 2 3 -1  4 5 6 7 -1  8 9 10 11 -1
+                                 12 13 14 15 -1  16 17 18 19 -1  20 21 22 23 -1">
+        <Coordinate point="-2.5 0.5 0  -1.5 0.5 0  -1.5 1.5 0  -2.5 1.5 0
+                           -0.5 0.5 0   0.5 0.5 0   0.5 1.5 0  -0.5 1.5 0
+                            1.5 0.5 0   2.5 0.5 0   2.5 1.5 0   1.5 1.5 0
+                           -2.5 -1.5 0  -1.5 -1.5 0  -1.5 -0.5 0  -2.5 -0.5 0
+                           -0.5 -1.5 0   0.5 -1.5 0   0.5 -0.5 0  -0.5 -0.5 0
+                            1.5 -1.5 0   2.5 -1.5 0   2.5 -0.5 0   1.5 -0.5 0"/>
+        <TextureCoordinate3D point="-1 -1 -1   1 -1 -1   1 1 -1  -1 1 -1
+                                     1 -1 1   -1 -1 1   -1 1 1    1 1 1
+                                    -1 -1 1   -1 -1 -1  -1 1 -1  -1 1 1
+                                     1 -1 -1   1 -1 1    1 1 1    1 1 -1
+                                    -1 1 -1    1 1 -1    1 1 1   -1 1 1
+                                    -1 -1 1    1 -1 1    1 -1 -1 -1 -1 -1"/>
+      </IndexedFaceSet>
+    </Shape>
+  </Scene>
+</X3D>

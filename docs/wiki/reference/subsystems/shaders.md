@@ -2,7 +2,7 @@
 title: Shaders
 summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; cpu_raster and the GL PoC run the program."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-07
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - materials.md
@@ -89,7 +89,8 @@ Pending. It emits:
 | `runtime/extract/ShaderExtract.hpp` | `selectShader()` — §31.2.2.3 selection, part source resolution (`data:` decode, resolver), field values |
 | `runtime/extract/ShaderOptions.hpp` | `ShaderOptions` (resolver + validator), `ShaderValidation`, `structuralShaderValidation()` |
 | `runtime/events/ShaderSystem.hpp` | `isSelected` / `isValid` events and `activate`; attached by `attachShaders()` / `attachStandardRuntime()` |
-| `runtime/extract/RenderItem.hpp` | Defines `ShaderStageDesc`, `ShaderFieldBinding`, `ShaderProgramDesc` (the extraction descriptors), and `X3DFieldValue` (discriminated union for author `<field>` values) |
+| `runtime/extract/RenderItemShader.hpp` | Defines `ShaderStageDesc` and `ShaderProgramDesc` for stage validation and forward-declares `ShaderFieldBinding` |
+| `runtime/extract/RenderItem.hpp` | Defines `ShaderFieldBinding` and `TextureRef`. Include it to construct a program or access its field bindings. |
 | `runtime/extract/X3DFieldValue.hpp` | `X3DFieldValue` variant covering all non-node SF types — `float`, `int`, `bool`, `SFColor`, `SFColorRGBA`, `SFVec2f/3f/4f`, `SFMatrix3f/4f`, `SFString` |
 | `runtime/extract/ShaderUniformVocabulary.hpp` | `kVocabulary[]` constexpr table + `UniformSource` enum — the typed portability surface |
 | `runtime/extract/ShaderBindingPlan.hpp` | `buildBindingPlan()` — classifies uniforms; `BindingEntry`, `ShaderBindingPlan`, `nearestVocabSuggestion()` |
@@ -97,7 +98,7 @@ Pending. It emits:
 ## Extraction descriptors
 
 ```cpp
-// runtime/extract/RenderItem.hpp
+// runtime/extract/RenderItemShader.hpp
 struct ShaderStageDesc {
   enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval };
   Stage stage;
@@ -105,6 +106,14 @@ struct ShaderStageDesc {
   std::string entryPoint;  // default "main"
 };
 
+struct ShaderFieldBinding;
+struct ShaderProgramDesc {
+  std::vector<ShaderStageDesc>    stages;      // resolved source per part, in order
+  std::vector<ShaderFieldBinding> fields;      // author <field>s with current values
+  std::string language;                        // "GLSL"
+};
+
+// runtime/extract/RenderItem.hpp
 struct ShaderFieldBinding {
   std::string name;        // uniform name matching the <field> name attribute
   X3DFieldType type;       // the declared X3D field type
@@ -113,12 +122,6 @@ struct ShaderFieldBinding {
   std::vector<X3DFieldValue> elements; // MF fields: one SF value per array element;
                                        // SFImage/MFImage: int[] (Annex I Table I.3)
   std::vector<TextureRef> textures;    // SFNode/MFNode fields: the texture nodes, resolved
-};
-
-struct ShaderProgramDesc {
-  std::vector<ShaderStageDesc>    stages;      // resolved source per part, in order
-  std::vector<ShaderFieldBinding> fields;      // author <field>s with current values
-  std::string language;                        // "GLSL"
 };
 ```
 

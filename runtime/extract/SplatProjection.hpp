@@ -18,7 +18,7 @@
 #define X3D_RUNTIME_EXTRACT_SPLAT_PROJECTION_HPP
 
 #include "Mat4.hpp"
-#include "RenderItem.hpp"
+#include "RenderPlacement.hpp"
 #include "Splats.hpp"
 
 #include <algorithm>

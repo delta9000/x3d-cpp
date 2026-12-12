@@ -1,6 +1,5 @@
 // render_item_geometry_test.cpp — Geometry payload selection.
-#include "RenderItem.hpp"
-#include "PackedMesh.hpp"
+#include "RenderItemRefs.hpp"
 #include "doctest/doctest.h"
 #include <cstdint>
 #include <vector>
