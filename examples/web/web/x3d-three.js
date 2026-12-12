@@ -55,14 +55,16 @@ export class X3DThreeView {
     new ResizeObserver(() => this.resize()).observe(canvas);
     browser.addEventListener('load', () => this._onLoad());
     browser.addEventListener('unload', () => this.clear());
-    if (browser.session) this._onLoad();
+    if (browser.session) this._onLoad(true);
     this._t0 = performance.now(); this._raf = requestAnimationFrame(t => this._frame(t));
   }
 
   // ---- frame ----
-  _onLoad() {
-    this.clear(); this._t0 = performance.now(); this._time = 0;
-    this.browser.tick(0);
+  _onLoad(adopt = false) {
+    // Adopting a running session (another view drew it before) keeps its clock going.
+    const t = adopt ? this.browser.time || 0 : 0;
+    this.clear(); this._t0 = performance.now() - t * 1000; this._time = t;
+    if (!adopt) this.browser.tick(0);
     this._apply(this.browser.delta(true), true);
     this.nav = this.browser.navigation();
   }

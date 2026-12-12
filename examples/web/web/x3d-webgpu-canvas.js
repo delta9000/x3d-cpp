@@ -29,8 +29,11 @@ export class WebGPUCanvas {
     browser.addEventListener('unload', () => this._drop());
     this._raf = requestAnimationFrame(() => this._frame());
   }
+  /** Stops drawing and ignores later loads; the canvas keeps its WebGPU context, so replace it to draw with another API. */
+  dispose() { this.disposed = true; cancelAnimationFrame(this._raf); this._drop(); this.depth?.destroy(); this.msaa?.destroy(); }
   _drop() { this.view?.destroy(); this.view = null; }
   _onLoad() {
+    if (this.disposed) return;
     this._drop();
     this._t0 = performance.now(); this._sized = false;
     this._resize();
@@ -55,6 +58,7 @@ export class WebGPUCanvas {
     if (this.browser.session) this.browser.setSurface(cw, ch);   // Layout PIXEL units are CSS pixels
   }
   _frame() {
+    if (this.disposed) return;
     this._raf = requestAnimationFrame(() => this._frame());
     const br = this.browser;
     if (!br.session || !this.view || this.paused || this.waiting) return;

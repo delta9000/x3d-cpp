@@ -22,7 +22,7 @@ the smallest useful world, one blue box, and ends with three shapes and a label.
 |---|---|
 | `<X3D profile="Immersive" version="4.0">` | The document. The profile names the set of nodes the world uses; Immersive covers every lesson in this series |
 | `<Scene>` | Holds the world's nodes |
-| `<Viewpoint>` | Where the camera starts. `position="0 0 8"` is 8 metres along +Z, looking towards −Z |
+| `<Viewpoint>` | Where the camera starts. `position="4 3 6"` puts it up, to the right and in front of the origin; `orientation` turns it to look back at the origin. Without an `orientation` a camera looks towards −Z |
 | `<Shape>` | One visible object: an appearance and a geometry |
 
 X3D is right-handed and measured in metres: +X points right, +Y up, and +Z out

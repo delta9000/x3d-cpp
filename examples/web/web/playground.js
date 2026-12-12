@@ -10,7 +10,8 @@ import { loadLesson, LessonChecker, documentFacts } from './x3d-lesson.js';
 import { canvasFont } from './x3d-canvas-font.js';
 
 const $ = id => document.getElementById(id);
-const source = $('source'), highlight = $('highlight'), gutter = $('gutter'), canvas = $('view');
+const source = $('source'), highlight = $('highlight'), gutter = $('gutter');
+let canvas = $('view');
 const statusChip = $('status'), message = $('message'), report = $('report');
 
 const DEFAULT_SCENE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -115,19 +116,47 @@ const runtime = await loadRuntime({ moduleUrl: './x3d_viewer.js' });
 const browser = runtime.createBrowser();
 browser.glyphs = font.metrics;
 
-async function makeView() {
-  if (navigator.gpu) {
-    try {
-      const { requestDevice } = await import('./x3d-webgpu.js');
-      const { WebGPUCanvas } = await import('./x3d-webgpu-canvas.js');
-      return [new WebGPUCanvas(canvas, await requestDevice(), browser, { glyphAtlas: font.atlas }), 'WebGPU'];
-    } catch (e) { console.warn(`WebGPU failed, using three.js: ${e.message}`); }
-  }
-  const { X3DThreeView } = await import('./x3d-three.js');
-  return [new X3DThreeView(canvas, browser), 'three.js'];
+// The badge names the backend that is drawing now. WebGPU falls back to three.js when it
+// is missing, fails to start, or loses its device later (driver reset, GPU process crash).
+const badge = $('renderer');
+function showRenderer(name, why = '') {
+  badge.textContent = name;
+  badge.title = why ? `${name}: ${why}` : `Drawing with ${name}`;
 }
-const [, rendererName] = await makeView();
-$('renderer').textContent = rendererName;
+// A canvas keeps the first context type it was given, so three.js gets a fresh one after WebGPU touched it.
+function freshCanvas() {
+  const fresh = canvas.cloneNode(false);
+  canvas.replaceWith(fresh);
+  canvas = fresh;
+}
+async function useThree(why) {
+  const { X3DThreeView } = await import('./x3d-three.js');
+  new X3DThreeView(canvas, browser);
+  showRenderer('three.js', why);
+}
+async function makeView() {
+  if (!navigator.gpu) return useThree('WebGPU is not available in this browser');
+  let device, view;
+  try {
+    const { requestDevice } = await import('./x3d-webgpu.js');
+    const { WebGPUCanvas } = await import('./x3d-webgpu-canvas.js');
+    device = await requestDevice();
+    view = new WebGPUCanvas(canvas, device, browser, { glyphAtlas: font.atlas });
+  } catch (e) {
+    console.warn(`WebGPU failed, using three.js: ${e.message}`);
+    freshCanvas();
+    return useThree(`WebGPU failed to start (${e.message})`);
+  }
+  showRenderer('WebGPU');
+  device.lost.then(async info => {
+    if (info.reason === 'destroyed') return;
+    console.warn(`WebGPU device lost, using three.js: ${info.message}`);
+    view.dispose();
+    freshCanvas();
+    await useThree(`the WebGPU device was lost (${info.message || 'no reason given'})`);
+  });
+}
+await makeView();
 $('all').onclick = () => browser.session && browser.viewAll();
 const vpSelect = $('viewpoints');
 vpSelect.onchange = () => browser.bindViewpoint(+vpSelect.value);
