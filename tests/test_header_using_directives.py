@@ -13,10 +13,18 @@ EXEMPT = ("third_party/", "/vendor/", "runtime/test_support/doctest/")
 
 
 def _headers() -> list[str]:
+    # Include new headers and drop deleted paths even before a move is staged.
     out = subprocess.run(
-        ["git", "ls-files", "*.hpp", "*.h"], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout.split()
-    return [p for p in out if not any(e in p or p.startswith(e) for e in EXEMPT)]
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.hpp", "*.h"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split("\0")
+    return [
+        p for p in out
+        if (ROOT / p).is_file() and not any(e in p or p.startswith(e) for e in EXEMPT)
+    ]
 
 
 def test_no_using_namespace_in_headers() -> None:

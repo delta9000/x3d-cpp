@@ -15,8 +15,10 @@
 #include "x3d/nodes/NurbsCurve.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <optional>
 #include <span>
 
@@ -306,6 +308,9 @@ struct SceneExtractor::Impl {
                             const PathKey &path, const Mat4 &world,
                             RenderDelta &delta, ExternalGeometryAnswers &answers);
 
+  static const nodes::Transform *plainTransform(const X3DNode *n);
+  static bool hasZeroScale(const nodes::Transform &t);
+
   // Transforms whose subtree the last walk skipped for a zero scale.
   std::unordered_set<const X3DNode *> zeroScaled_;
 
@@ -460,6 +465,20 @@ struct SceneExtractor::Impl {
     // Generated bind normals by source coordinate, or empty for a split mesh.
     mutable std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
   };
+
+  struct SnapshotMemo {
+    // Only these exact generated types have all their mesh inputs in the key.
+    // The snapshot uses the same tessellation options and vertex cap throughout.
+    // Use float bits so signed zeros keep their original mesh representation.
+    using Key = std::array<std::uint32_t, 5>;
+    static constexpr std::size_t maxEntries = 256;
+    std::map<Key, RawMeshEntry> primitives;
+    std::map<std::pair<const X3DNode *, const X3DNode *>, MaterialDesc> materials;
+
+    static std::optional<Key> keyOf(const X3DNode &node);
+    MaterialDesc baseMaterial(const X3DNode *appearance, const X3DNode *geometry);
+  };
+
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a
   // not-yet-decoded texture keeps retrying (see
