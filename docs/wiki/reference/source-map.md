@@ -76,7 +76,7 @@ The old dated specs and plans are at
 | [room-and-device-input](subsystems/room-and-device-input.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
 | [math](subsystems/math.md) | `runtime/math/` |
 | [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp` |
-| [cli-suite](subsystems/cli-suite.md) | `tools/x3d-cli/`, `tools/x3d_cli.cpp` |
+| [cli-suite](subsystems/cli-suite.md) | `tools/x3d_cli.cpp` (dispatch), `tools/x3d_cli/` (handlers and shared helpers), `tools/x3d-cli/` (support code and tests) |
 | [x3drc-server](subsystems/x3drc-server.md) | `adapters/x3drc/`, `cmake/x3d/x3drc.cmake` |
 | [conformance-infra](subsystems/conformance-infra.md) | `scripts/conformance_view.py`, `src/x3d_cpp_gen/conformance/`, `docs/conformance/`, `tools/corpus_sweep.cpp` |
 | [Scene suite](scene-suite.md) | `tests/scenes/`, `tools/scene_run.cpp`, `tools/scene_run_main.cpp`, `scripts/scene_suite.py` |

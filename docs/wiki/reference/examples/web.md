@@ -29,6 +29,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-three.js` | three.js renderer and input mapping (pointer, touch, wheel, keyboard) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
@@ -57,7 +58,10 @@ loads three.js 0.170 from jsDelivr through the page's import map.
 `x3d view scene.x3d` serves the same folder with a scene and reloads it on save
 ([how-to](../../how-to/view-a-scene-live.md)).
 `mise run web-compile` compiles and links both viewers at `-O0` without LTO in
-`build-web/compile/`, without staging a site; the `wasm-compile` CI job runs it
+`build-web/compile/` and stages the page modules with `x3d_viewer` in
+`build-web/compile/site/`. `mise run web-test` then runs `examples/web/tests/`
+on Node's test runner: the page modules against that runtime, with a WebGPU
+device whose calls are no-ops. The `wasm-compile` CI job runs both
 ([gates](../gates.md)).
 
 The page API answers resource requests from the runtime by fetching Inline,
@@ -170,7 +174,7 @@ written without a transfer function and clamped at 1.
 | Particle systems | Each layer expands the live particles with the camera’s world right and up axes. Blended systems sort by the eye depth of their local origin. | |
 | Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with alpha: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | Author shader programs |
 | Textures | Every material slot, sampled texel-exact (wrap, border, filters, mipmaps, anisotropy); PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, 3D textures, TextureProjector and TextureProjectorParallel (first 4) | ImageCubeMapTexture urls |
-| Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
+| Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. A one-shot capture (`NEXT_FRAME_ONLY`, or a RenderedTexture's first draw) stays requested from the sync that sees it until a `render()` draws it, so a host that ticks and syncs twice before its first frame (`WebGPUCanvas` loads with a tick and a sync) still draws it. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
 | Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
 | Shadows | [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) hard shadows for directional, point and spot lights. Each view uses up to 48 single-sample 512 × 512 depth layers. A light whose complete map cannot fit still illuminates the scene. Phong and physical materials receive shadows at the pixel centre at both sample counts. | Texture projector shadows |
 | EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. Generated cubes use world directions. | ComposedCubeMapTexture faces on lights (the C feed omits the face accessor). |

@@ -13,7 +13,7 @@
 //   G = Schlick-Smith GGX: separate NdotV and NdotL terms with k=alpha/2
 //   F = Schlick: F0 + (1-F0)*(1-VdotH)^5; F0 = mix(0.04, baseColor, metallic)
 //
-// texture slots (units match the PoC bind order in main.cpp):
+// texture slots (units match the PoC bind order in frame_loop.cpp):
 //   Unit 0 — base-color (uBaseColorTex / uHasBaseColorTex)   — sRGB
 //   Unit 1 — normal map (uNormalTex / uHasNormalTex)         — linear
 //   Unit 2 — emissive   (uEmissiveTex / uHasEmissiveTex)     — sRGB

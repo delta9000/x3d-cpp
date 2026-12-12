@@ -2,22 +2,23 @@
 title: Add a CLI command
 summary: Extend CLI dispatch, argument handling, and observable tests.
 tags: [how-to, cli]
-updated: 2026-12-02
+updated: 2026-12-12
 related: []
 ---
 
 # Add a CLI command
 
-`tools/x3d_cli.cpp` owns command dispatch and handlers. Supporting code lives
-under `tools/x3d-cli/`. Read `cmdExtract` for a file-processing command and
-`cmdSim` for runtime setup. The [CLI subsystem](../reference/subsystems/cli-suite.md)
-describes existing commands.
+Each [CLI command](../reference/subsystems/cli-suite.md) has a handler in
+`tools/x3d_cli/`. See `cmdExtract` in `tools/x3d_cli/extract.cpp` for file
+processing and `cmdSim` in `tools/x3d_cli/sim.cpp` for runtime setup.
 
 ## Add the handler
 
-Define an `int` handler taking `const std::vector<std::string> &args` in
-the anonymous namespace of `tools/x3d_cli.cpp`, before `kCmds`. `main`
-passes arguments after the subcommand name.
+Declare `int cmdName(const std::vector<std::string> &args)` in the
+`x3d::cli` namespace in `tools/x3d_cli/detail.hpp`. Define it in
+`tools/x3d_cli/<name>.cpp` in the same namespace and include `"detail.hpp"`.
+Add the source file to the `x3d_cli` target in `cmake/x3d/cli.cmake`.
+`main` passes the arguments after the subcommand name.
 
 Handle help before opening input. Reject missing option values, unknown flags,
 and surplus positional arguments. Use the existing conventions:
@@ -29,16 +30,17 @@ and surplus positional arguments. Use the existing conventions:
 | `2` | Parse, IO, or serialization failure |
 | `3` | Reported validation issues |
 
-Use `sdk::parseFile` for scene input and `surfaceWarnings(doc)` for reader,
-range, and PROTO notices. Report failures on stderr. For string output, pass
-the destination and content to `writeOutput`. An empty destination writes to
-stdout.
+Use `detail::parseInput(path)` for scene input and `detail::surfaceWarnings(doc)`
+for reader, range, and PROTO notices. Report failures on stderr. For string
+output, use `detail::writeOutput(destination, content)`. An empty destination
+writes to stdout. These helpers are defined in `tools/x3d_cli/detail.cpp`.
 
 ## Register dispatch and help
 
-Add `{name, brief, handler}` to `kCmds` and a corresponding line to `kTopUsage`.
-Both live near the end of `tools/x3d_cli.cpp`. Verify top-level and command help
-agree with the actual accepted options.
+Update the dispatch table and top-level help in `tools/x3d_cli.cpp`.
+Add `{name, brief, x3d::cli::cmdName}` to `kCmds` and a corresponding line
+to `kTopUsage`. Verify that top-level and command help agree with the
+accepted options.
 
 ## Add observable checks
 

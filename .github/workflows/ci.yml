@@ -477,10 +477,11 @@ jobs:
           ctest --test-dir build-poc -L gl_pixel_models --output-on-failure --no-tests=error -j1
 
   # Both wasm viewers compiled and linked at -O0 without LTO (`mise run
-  # web-compile`) when the C ABI adapter, the importer or the web build
-  # changes. The rendering checks stay in examples-webgpu-pixels.
+  # web-compile`), then the page-module tests against that build (`mise run
+  # web-test`), when the C ABI adapter, the importer or the web page changes.
+  # The rendering checks stay in examples-webgpu-pixels.
   wasm-compile:
-    name: wasm viewer compile (Emscripten)
+    name: wasm viewer compile + page tests (Emscripten)
     needs: changes
     if: needs.changes.outputs.wasm == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
@@ -520,6 +521,8 @@ jobs:
           ccache --max-size=1G --zero-stats
           mise run web-compile
           ccache --show-stats
+      - name: Page-module tests (interactive canvas, tiles helpers)
+        run: mise run web-test
       - name: Save ccache
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0

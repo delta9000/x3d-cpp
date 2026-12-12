@@ -2,7 +2,7 @@
 title: Canonical XML writer
 summary: X3D canonical-XML writer (X3DC14N) for byte-stable, deterministic output used by the canonicalize gate.
 tags: [subsystem, canonical, xml, x3dc14n, canonicalize]
-updated: 2026-11-05
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - codecs-writers.md
@@ -59,7 +59,7 @@ The output is idempotent: `canonicalize(canonicalize(x)) == canonicalize(x)` byt
 | `runtime/codecs/XmlGraphBuilder.{hpp,cpp}` | Shared semantic traversal with explicit formatting and ordering policies |
 | `runtime/codecs/X3DCodecs.hpp` | Umbrella codec header — `#include`s `CanonicalXmlWriter.hpp` alongside the other writers |
 | `include/x3d/sdk.hpp` | Re-exports `x3d::codec::CanonicalXmlWriter` as `x3d::sdk::CanonicalXmlWriter` |
-| `tools/x3d_cli.cpp` | `cmdCanonicalize` — CLI entry point; instantiates `sdk::CanonicalXmlWriter` and writes to stdout or `-o` |
+| `tools/x3d_cli/canonicalize.cpp` | `cmdCanonicalize` uses `sdk::CanonicalXmlWriter` and writes to stdout or the file named by `-o` |
 | `tools/x3d-cli/canonicalize_unit_test.cpp` | 13 focused unit tests (T1–T13); the ctest target `x3d_canonicalize_unit_test` |
 | `tools/x3d-cli/canon_gate.cpp` | Three-tier differential gate vs X3DJSAIL golden fixtures; run via `mise run canon-gate` |
 

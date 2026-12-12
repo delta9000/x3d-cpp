@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -320,7 +320,7 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
 | `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF and mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
-| `tools/x3d_cli.cpp` (`cmdImport`) | `x3d import` |
+| `tools/x3d_cli/import.cpp` (`cmdImport`) | `x3d import` |
 
 ## Related
 

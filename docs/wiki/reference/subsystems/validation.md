@@ -161,5 +161,15 @@ to `X3D_OK`, `X3D_ERR_IO`, `X3D_ERR_PARSE`, `X3D_ERR_LIMIT` and `X3D_PENDING`
 
 ## Tests
 
-`runtime/validate/tests/validate_test.cpp` (in `x3d_extract_tests`); the CLI
-goldens under `tools/x3d-cli/goldens/`; `adapters/c_api/tests/`.
+`x3d_extract_tests` includes the validation suites in `runtime/validate/tests/`.
+CTest registers each suite separately.
+
+| Coverage | Test files |
+|---|---|
+| Document structure and ROUTEs | `validate_document_test.cpp` |
+| Profiles and field limits | `validate_profiles_test.cpp`, `validate_field_limits_test.cpp` |
+| Geometry and appearance | `validate_geometry_test.cpp`, `validate_appearance_test.cpp` |
+| Environment and sound | `validate_environment_test.cpp`, `validate_sound_test.cpp` |
+| Motion and H-Anim | `validate_motion_test.cpp`, `validate_hanim_test.cpp` |
+
+CLI goldens are in `tools/x3d-cli/goldens/`. C API tests are in `adapters/c_api/tests/`.

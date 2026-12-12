@@ -12,9 +12,21 @@ from .framework import Model
 from .geometry import MeshModel
 from .pixels import PixelModel
 
-# Every module that defines MODELS, found by name so a new module needs no edit here.
+# Keep the Geometry3D models in their original CTest shard order.
+_GEOMETRY3D_ORDER = {
+    name: ("geometry3d", i)
+    for i, name in enumerate((
+        "geometry3d_indexed_faces",
+        "geometry3d_elevation_grid",
+        "geometry3d_extrusion",
+        "geometry3d_primitives",
+    ))
+}
+
+# Discover modules that define MODELS, ordered by name apart from the Geometry3D group.
 _LOADED = [importlib.import_module(f"{__name__}.{info.name}")
-           for info in sorted(pkgutil.iter_modules(__path__), key=lambda i: i.name)]
+           for info in sorted(pkgutil.iter_modules(__path__),
+                              key=lambda i: _GEOMETRY3D_ORDER.get(i.name, (i.name, 0)))]
 _WITH_MODELS = [m for m in _LOADED if getattr(m, "MODELS", None)]
 
 
