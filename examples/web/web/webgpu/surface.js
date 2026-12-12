@@ -22,7 +22,7 @@ struct Projector {
   region : vec4f,
   wrap : vec2u, mag : u32, parallel : u32,
   border : vec4f,
-  near : f32, far : f32, pad0 : f32, pad1 : f32,
+  near : f32, far : f32, shadowIntensity : f32, inverseScale : f32,
   at : vec4f,                                // eye-space location (perspective) or direction
   color : vec4f,                             // rgb * intensity
   ambient : vec4f,                           // rgb * ambientIntensity
@@ -73,6 +73,8 @@ struct EnvironmentLight {
 @group(0) @binding(6) var shadowDepth : texture_depth_2d_array;
 @group(0) @binding(7) var<storage, read> lights : array<Light>;
 @group(0) @binding(8) var<storage, read> lightIndices : array<u32>;
+struct ProjectorTriangle { a : vec3f, b : vec3f, c : vec3f };
+@group(0) @binding(9) var<storage, read> projectorTriangles : array<ProjectorTriangle>;
 override environmentLighting : bool = false;
 override shadowPass : bool = false;
 // Text glyph coverage (SceneRender glyph path): the atlas bilinear and clamped to its edge.
@@ -477,6 +479,31 @@ fn visibility(first : u32, count : u32, intensity : f32, posEye : vec3f) -> f32 
   return 1.0;
 }
 
+// §42.3.1: offset the ray in layer-diagonal units. Only a perspective
+// projector has an endpoint. Projector near/far planes clip receivers only.
+fn projectorVisibility(P : Projector, posEye : vec3f, dir : vec3f, dist : f32) -> f32 {
+  const epsilon = 1e-5;
+  let origin = posEye * P.inverseScale + dir * epsilon;
+  let limit = dist * P.inverseScale - epsilon;
+  for (var i = 0u; i < arrayLength(&projectorTriangles); i++) {
+    // Intersect.hpp rayTriangleBary: two-sided, with a relative determinant
+    // threshold of four times binary64 epsilon (2^-50).
+    let tri = projectorTriangles[i];
+    let e1 = tri.b - tri.a; let e2 = tri.c - tri.a;
+    let p = cross(dir, e2);
+    let det = dot(e1, p);
+    if (abs(det) <= 0x1p-50 * dot(abs(e1), abs(p))) { continue; }
+    let tv = origin - tri.a;
+    let q = cross(tv, e1);
+    let b = dot(tv, p) / det; let c = dot(dir, q) / det;
+    let hit = dot(e2, q) / det;
+    if (b >= 0.0 && c >= 0.0 && b + c <= 1.0 && hit > epsilon && (P.parallel != 0u || hit < limit)) {
+      return 1.0 - P.shadowIntensity;
+    }
+  }
+  return 1.0;
+}
+
 struct Surface {
   N : vec3f, V : vec3f, base : vec3f, ambient : vec3f, specCol : vec3f, expo : f32,
   physical : bool, NdV : f32, F0 : vec3f, diffColor : vec3f, alpha2 : f32,
@@ -838,7 +865,12 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
     let P = F.projectors[p];
     var filt : vec3f;
     if (!projected(P, v.posWorld, &filt)) { continue; }
-    let L = select(normalize(P.at.xyz - v.posEye), normalize(-P.at.xyz), P.parallel != 0u);
+    let delta = select(P.at.xyz - v.posEye, -P.at.xyz, P.parallel != 0u);
+    let dist = length(delta);
+    let dir = select(vec3f(0.0), delta / dist, dist > 1e-12);
+    if (P.shadowIntensity > 0.0) { filt *= projectorVisibility(P, v.posEye, dir, dist); }
+    let toLight = select(vec3f(0.0, 0.0, 1.0), delta * (1.0 / dist), dist > 1e-6);
+    let L = select(toLight, dir, P.parallel != 0u);
     lit += lightTerm(S, L, P.color.xyz * filt, P.ambient.xyz * filt);
   }
   if (environmentLighting) {

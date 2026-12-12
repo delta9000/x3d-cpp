@@ -519,8 +519,9 @@ export const volumeMethods = {
     vol.surfaces = new Float32Array(values.length * 2);
     values.forEach((v, i) => vol.surfaces.set([v, Math.min(indices.get(v), vol.styleCount - 1)], 2 * i));
     const half = vol.dims.map(x => x / 2);
-    const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half }, model: br.itemTransform(id), layer: info.layer, target: info.target,
-      viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
+    const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half, topology: C.X3D_TRIANGLES },
+      model: br.itemTransform(id), layer: info.layer, target: info.target,
+      castShadow: !!info.cast_shadow, viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
     // Opacity and blend weight tables use the same URL list, base and bottom-up pixels as materials.
     for (const { k, urls, base } of images) {
       const install = img => {

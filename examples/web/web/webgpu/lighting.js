@@ -1,16 +1,15 @@
 import { C } from '../x3d_c.js';
 import { SHADOW_SIDE, MAX_SHADOW_FACES, LIGHT_BYTES, MAX_PROJECTORS, EYE_TO_WORLD_OFF,
   FRAME_BYTES, ITEM_BYTES, STRIDE } from './layout.js';
-import { invert, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3 } from './math.js';
+import { invert, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32 } from './math.js';
 
 export const shadowEnabled = l => l.shadows && l.shadow_intensity > 0;
 
 function shadowBounds({ model, mesh }) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const p = mesh.positions;
-  const coord = (i, r) => f32(rowDot3(model, r, p, i) + model[12 + r]);
   for (let i = 0; i < p.length; i += 3) {
-    const x = coord(i, 0), y = coord(i, 1), z = coord(i, 2);
+    const x = pointCoord32(model, 0, p, i), y = pointCoord32(model, 1, p, i), z = pointCoord32(model, 2, p, i);
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
     lo[0] = Math.min(lo[0], x); lo[1] = Math.min(lo[1], y); lo[2] = Math.min(lo[2], z);
     hi[0] = Math.max(hi[0], x); hi[1] = Math.max(hi[1], y); hi[2] = Math.max(hi[2], z);
@@ -157,7 +156,54 @@ export const lightingMethods = {
     if (indices.length) this.device.queue.writeBuffer(this.lightIndices, 0, new Uint32Array(indices));
   },
 
-  _lighting(draws, view, cameraToWorld, used) {
+  // SceneRender §42.3.1 tests the layer's indexed triangles, including blended
+  // shapes and casters outside the projector's scope. Use the placement meshes
+  // before particle expansion, viewport clipping and material discards.
+  _projectorTriangles(layer, view, used) {
+    let mask = 0;
+    this.projectors.forEach((p, i) => { if (shadowEnabled(p)) mask |= 1 << i; });
+    if (!mask || !layer.items.some(it => it.projectorMask & mask)) return null;
+
+    const casters = [];
+    let count = 0;
+    for (const it of layer.items) {
+      const mesh = it.mesh;
+      if (!it.castShadow || mesh.topology !== C.X3D_TRIANGLES || (!it.volume && !mesh.ib)) continue;
+      // Cache the CPU arrays only for meshes used by projector rays. A skin
+      // pose or geometry change replaces the mesh, including this cache.
+      if (!mesh.indices) {
+        const { positions, indices } = (it.sourceBrowser || this.browser).itemMesh(it.id, true);
+        mesh.positions = positions;
+        mesh.indices = indices;
+      }
+      if (!mesh.indices) continue;
+      count += Math.floor(mesh.indices.length / 3);
+      casters.push(it);
+    }
+    if (!count) return null;
+    const size = count * 48;  // three 16-byte aligned vec3f per triangle
+    if (size > this.device.limits.maxStorageBufferBindingSize)
+      throw new RangeError('projector triangles exceed storage binding limit');
+    // Cube users contribute to the layer bounds even when excluded from a face.
+    const scale = f32(this._bounds(layer.boundsItems || layer.items, true).diag);
+    const inverseScale = scale > 0 ? f32(1 / scale) : 1;
+    const data = new Float32Array(size / 4);
+    let o = 0;
+    for (const { mesh, model } of casters) {
+      const mv = mul32(view, model);
+      const { positions, indices } = mesh;
+      const end = indices.length - indices.length % 3;
+      for (let j = 0; j < end; j++, o += 4) {
+        for (let r = 0; r < 3; r++)
+          data[o + r] = pointCoord32(mv, r, positions, indices[j] * 3) * inverseScale;
+      }
+    }
+    const buffer = this._pooled(this.lightPool, used.lights++, size, GPUBufferUsage.STORAGE);
+    this.device.queue.writeBuffer(buffer, 0, data);
+    return { mask, inverseScale, binding: { buffer, size } };
+  },
+
+  _lighting(draws, layer, view, cameraToWorld, used) {
     const lights = this.lights, faces = [];
     const data = new ArrayBuffer((lights.length + 1) * LIGHT_BYTES);
     const f = new Float32Array(data), u = new Uint32Array(data);
@@ -195,7 +241,7 @@ export const lightingMethods = {
       this.shadowDepth = this.device.createTexture({ size: [SHADOW_SIDE, SHADOW_SIDE, faces.length],
         format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     }
-    return { faces, buffer, depth: this.shadowDepth };
+    return { faces, buffer, depth: this.shadowDepth, occluders: this._projectorTriangles(layer, view, used) };
   },
 
   _drawShadowMaps(encoder, lighting, used) {

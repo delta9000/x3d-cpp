@@ -1,6 +1,6 @@
 import { C } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
-import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews } from './math.js';
+import { mul, invert, transpose, xformPoint, cubeFaceViews, f32, rowDot3, pointCoord32 } from './math.js';
 import { BG_BYTES } from './background.js';
 import { SPLAT_BATCH } from './splats.js';
 
@@ -38,17 +38,19 @@ export const frameMethods = {
   },
 
   // World bounds of the placements in this scene, excluding other capture targets.
-  _bounds(items) {
+  _bounds(items, binary32 = false) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const it of items) {
       const { lo: a, hi: b } = it.mesh; if (!(a[0] <= b[0])) continue;
       for (let c = 0; c < 8; c++) {
-        const p = xformPoint(it.model, [c & 1 ? b[0] : a[0], c & 2 ? b[1] : a[1], c & 4 ? b[2] : a[2]]);
+        const corner = [c & 1 ? b[0] : a[0], c & 2 ? b[1] : a[1], c & 4 ? b[2] : a[2]];
+        const p = binary32 ? [0, 1, 2].map(r => pointCoord32(it.model, r, corner)) : xformPoint(it.model, corner);
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
       }
     }
     const center = lo.map((v, k) => (v + hi[k]) / 2);
-    return { center, diag: lo[0] <= hi[0] ? Math.hypot(...lo.map((v, k) => hi[k] - v)) : -1 };
+    const extent = lo.map((v, k) => binary32 ? f32(hi[k] - v) : hi[k] - v);
+    return { center, diag: lo[0] <= hi[0] ? Math.hypot(...extent) : -1 };
   },
 
   _fitClip(camera, { center, diag }) {
@@ -93,7 +95,12 @@ export const frameMethods = {
       u[o + 36] = im ? im.wrap[0] : 1; u[o + 37] = im ? im.wrap[1] : 1; u[o + 38] = im ? im.mag : 1; u[o + 39] = parallel ? 1 : 0;
       if (im) f.set(im.border, o + 40);
       f[o + 44] = P.near_distance; f[o + 45] = P.far_distance;
-      f.set(parallel ? xformDir(view, P.direction) : xformPoint(view, P.location), o + 48);
+      if (lighting?.occluders?.mask & (1 << i)) {
+        f[o + 46] = Math.min(1, P.shadow_intensity);
+        f[o + 47] = lighting.occluders.inverseScale;
+      }
+      for (let r = 0; r < 3; r++)
+        f[o + 48 + r] = parallel ? rowDot3(view, r, P.direction) : pointCoord32(view, r, P.location);
       f.set(P.color.map(c => c * P.intensity), o + 52); f.set(P.color.map(c => c * P.ambient_intensity), o + 56);
     });
     if (this.envIndices) {
@@ -203,7 +210,7 @@ export const frameMethods = {
       const region = { x: 0, y: 0, width: c.w, height: c.h };
       for (const [face, camera] of cameras.entries()) {
         // All six faces of a generated cube share one eye and splat order.
-        const layer = { ...c.layer, items: c.items, camera, region, splatTarget: desc.target };
+        const layer = { ...c.layer, items: c.items, boundsItems: c.layer.items, camera, region, splatTarget: desc.target };
         this._drawLayers(encoder, [layer], color, depth, c.w, c.h, undefined, used, true, cube ? sky : [0, 0, 0, 0]);
         this._storeCapture(encoder, target.output, face, color, depth, camera, cube ? 3 : desc.depth_map ? 0 : desc.color_depth, used);
       }
@@ -292,7 +299,7 @@ export const frameMethods = {
           (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
         draws.push({ it, blend, slot, texGroup, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
       }
-      step.lighting = this._lighting(draws, view, cameraToWorld, used);
+      step.lighting = this._lighting(draws, L, view, cameraToWorld, used);
       const groups = new Map();
       for (const draw of draws) {
         const it = draw.it;
@@ -333,7 +340,8 @@ export const frameMethods = {
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
         pass.setBindGroup(0, frame.group);
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const captureCoordinates = frame.splatDepth || capture || preciseCoordinates || it.envCount > 0 || step.lighting.faces.length > 0;
+        const captureCoordinates = frame.splatDepth || capture || preciseCoordinates || it.envCount > 0 ||
+          step.lighting.faces.length > 0 || !!(step.lighting.occluders?.mask & it.projectorMask);
         pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0));
         pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
         pass.setBindGroup(2, texGroup);
