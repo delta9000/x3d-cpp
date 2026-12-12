@@ -10,7 +10,7 @@
 #define X3D_RUNTIME_LAYOUT_FRAMES_HPP
 
 #include "FieldRead.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemView.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 

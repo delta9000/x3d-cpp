@@ -69,7 +69,12 @@ replacement delta resets are in
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
 | `runtime/extract/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |
-| `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `LayerDesc`, `ViewportFractions`, `ViewportRegion`, `clipRegion()`, `intersect()`, `RenderDelta` (layers and regions: see [Layering](layering.md)) |
+| `runtime/extract/RenderItem.hpp` | Full descriptor contract including textures, materials, shader field bindings, lighting, backgrounds, fog, layers, clip planes and `RenderDelta` |
+| `runtime/extract/RenderItemRefs.hpp` | Path keys, placement and geometry IDs, and shared mesh handles for traversal and picking |
+| `runtime/extract/RenderItemMesh.hpp` | `MeshData` vertex streams, indices, topology, glyph atlas and splat data |
+| `runtime/extract/RenderItemView.hpp` | `CameraDesc`, viewport fractions, pixel regions and camera rays for [layout and picking](layering.md) |
+| `runtime/extract/RenderItemShader.hpp` | Shader stages and the program descriptor used by stage validation |
+| `runtime/extract/RenderItem.cpp` | Path hashing, material copying, descriptor comparisons, lighting, projection and viewport calculations |
 | `runtime/extract/CameraFit.hpp` | Projection and framing over `CameraDesc`: `verticalFov`, `perspective`, `projection`, `lookAt`, `fitClipPlanes`, `fitCamera` (see [Camera data](#camera-data)) |
 | `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
@@ -86,7 +91,8 @@ replacement delta resets are in
 
 ### Exposed interface
 
-`runtime/extract/RenderItem.hpp` defines the descriptors and `RenderDelta`.
+`runtime/extract/RenderItem.hpp` exposes all the descriptors and `RenderDelta`.
+Include it to construct a `ShaderProgramDesc` or read its `ShaderFieldBinding` entries.
 `runtime/extract/RenderPlacement.hpp` defines the `RenderItem` that ties those
 descriptors to one scene path. `runtime/extract/SceneExtractor.hpp` exposes
 the extractor that produces them.

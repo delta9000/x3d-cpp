@@ -10,7 +10,7 @@
 #include "Vec3.hpp"
 #include "PackedMesh.hpp"
 #include "RecursionLimits.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemMesh.hpp"
 #include "ShaderOptions.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 

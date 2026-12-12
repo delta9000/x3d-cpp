@@ -27,7 +27,7 @@
 
 #include "CoreTypes.hpp"
 #include "Mat4.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
 #include "X3DSystem.hpp"
 
 #include <cstddef>

@@ -6,7 +6,7 @@
 #define X3D_RUNTIME_EXTRACT_SHADER_OPTIONS_HPP
 
 #include "AssetResolver.hpp"
-#include "RenderItem.hpp"
+#include "RenderItemShader.hpp"
 
 #include <functional>
 #include <string>

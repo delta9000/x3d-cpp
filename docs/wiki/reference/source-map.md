@@ -60,10 +60,10 @@ The old dated specs and plans are at
 | [system-texture-decode](subsystems/system-texture-decode.md) | `runtime/extract/TextureResolver.hpp`, `runtime/extract/MultiFormatTextureResolver.hpp`, `runtime/io/stb/`, `runtime/io/wuffs/` |
 | [system-font-metrics](subsystems/system-font-metrics.md) | `runtime/extract/FontMetrics.hpp`, `runtime/io/stbtt/`, `runtime/io/tests/font_metrics_tests.cpp` |
 | [sensors](subsystems/sensors.md) | `runtime/events/X3DSystem.hpp` |
-| [extract](subsystems/extract.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/scene_extractor/SceneExtractorDetail.hpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/MeshBuilder.hpp`, `runtime/extract/PackedMesh.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/CameraFit.hpp` |
-| [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorDelta.cpp`, `runtime/extract/SceneExtractorScopedUpdates.cpp`, `runtime/extract/scene_extractor/SceneExtractorDetail.hpp`, `runtime/extract/RenderItem.hpp` |
+| [extract](subsystems/extract.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/scene_extractor/SceneExtractorDetail.hpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/MeshBuilder.hpp`, `runtime/extract/PackedMesh.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/extract/RenderItemRefs.hpp`, `runtime/extract/RenderItemMesh.hpp`, `runtime/extract/RenderItemView.hpp`, `runtime/extract/RenderItemShader.hpp`, `runtime/extract/CameraFit.hpp` |
+| [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorDelta.cpp`, `runtime/extract/SceneExtractorScopedUpdates.cpp`, `runtime/extract/scene_extractor/SceneExtractorDetail.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemRefs.hpp` |
 | [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/scene/PickSystem.cpp`, `runtime/events/X3DExecutionContext.hpp` |
-| [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.cpp` |
+| [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemView.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.cpp` |
 | [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/MeshBuilder.cpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/ConstrainedTriangulation.hpp`, `runtime/extract/PackedMeshView.hpp` |
 | [extract-volume](subsystems/extract-volume.md) | `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [particles](subsystems/particles.md) | `runtime/events/ParticleSystemSim.hpp`, `runtime/extract/Particles.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
@@ -71,7 +71,7 @@ The old dated specs and plans are at
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
 | [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
-| [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp` |
+| [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp`, `runtime/extract/RenderItemMesh.hpp` |
 | [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
 | [room-and-device-input](subsystems/room-and-device-input.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
 | [math](subsystems/math.md) | `runtime/math/` |
@@ -83,7 +83,7 @@ The old dated specs and plans are at
 | [Spec models](spec-models.md) | `tests/spec_models/`, `scripts/spec_oracle.py` |
 | [physics](subsystems/physics.md) | `runtime/physics/` |
 | [sound](subsystems/sound.md) | `runtime/sound/` |
-| [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/RenderItem.hpp` |
-| [shaders](subsystems/shaders.md) | `runtime/extract/ShaderExtract.hpp`, `runtime/events/ShaderSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`, `runtime/extract/RenderItem.hpp` |
+| [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/extract/RenderItemShader.hpp` |
+| [shaders](subsystems/shaders.md) | `runtime/extract/ShaderExtract.hpp`, `runtime/events/ShaderSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemShader.hpp` |
 | [asset-import](subsystems/asset-import.md) | `runtime/import/`, `cmake/x3d/import.cmake` |
 | [authoring](subsystems/authoring.md) | `include/x3d/authoring.hpp`, `runtime/SceneBuilder.hpp`, `scripts/authoring-footprint.sh` |

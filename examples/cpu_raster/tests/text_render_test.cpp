@@ -1,7 +1,7 @@
 // text_render_test.cpp — Text glyph rendering. Proves the built-in font atlas
 // makes Text render as LETTERS (sparse ink within the text's bounding box), not
 // the solid filled bar the metrics-only SDK stub produces.
-#include "RenderItem.hpp"
+#include "RenderItemRefs.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"

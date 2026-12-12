@@ -64,8 +64,10 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 | File | Role |
 |---|---|
 | `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
-| `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `clipRegion()`, `intersect()`, `LayerDesc`, `cameraRay()` |
-| `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractorQueries.cpp` | `layers()`, `camera(layer)`, `background(layer)` and `fog(layer)` |
+| `runtime/extract/RenderItem.hpp` | `LayerDesc`, `BackgroundDesc` and `FogDesc` |
+| `runtime/extract/RenderItemView.hpp` | `CameraDesc`, `ViewportFractions`, `ViewportRegion` and declarations for viewport mapping and camera rays |
+| `runtime/extract/RenderItem.cpp` | Implements `viewportRegion()`, `clipRegion()`, `intersect()` and `cameraRay()` |
+| `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractorQueries.cpp` | Declarations and implementations of `layers()`, `camera(layer)`, `background(layer)` and `fog(layer)` |
 | `runtime/extract/SceneExtractor.cpp` | Resolves lights and view-dependent selections for each layer |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::layer`, `RenderItem::viewport` and `RenderItem::clip` |
 | `runtime/scene/BindingSystem.hpp` | Binding stacks keyed by (layer, category) |
@@ -75,17 +77,19 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 ## Interfaces and seams
 
 ```cpp
-// runtime/extract/RenderItem.hpp
+// runtime/extract/RenderItemView.hpp
 struct ViewportFractions { float left, right, bottom, top; /* full(), empty(), nested() */ };
 struct ViewportRegion { int x, y, width, height; float aspect; };
 ViewportRegion viewportRegion(const ViewportFractions &, int surfaceWidth, int surfaceHeight);
 ViewportRegion clipRegion(const ViewportFractions &, int surfaceWidth, int surfaceHeight);
 ViewportRegion intersect(const ViewportRegion &, const ViewportRegion &);
+Ray cameraRay(const CameraDesc &, const ViewportRegion &, float px, float py);
+
+// runtime/extract/RenderItem.hpp
 struct LayerDesc { const X3DNode *node; int ordinal; ViewportFractions viewport;
                    bool pickable; bool active; CameraDesc camera;
                    BackgroundDesc background; FogDesc fog;
                    const X3DNode *navigationInfo; bool headlight; };
-Ray cameraRay(const CameraDesc &, const ViewportRegion &, float px, float py);
 
 // runtime/extract/SceneExtractor.hpp
 std::vector<LayerDesc> SceneExtractor::layers() const;  // render order
