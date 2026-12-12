@@ -21,16 +21,6 @@
 #include "ImportInlineResolver.hpp"
 #include "io/file/FileResolver.hpp"
 #include "io/wav/WavDecoder.hpp"
-#if defined(__EMSCRIPTEN__) && !defined(X3D_C_LINK_BUILTIN_DSP)
-// The standalone web targets compile the adapter sources directly and
-// link only the core runtime. Include the same tile implementation here.
-#include "dsp/BuiltinDspBackend.cpp"
-#include "tiles/Metadata.cpp"
-#include "tiles/Subtree.cpp"
-#include "tiles/TileContainer.cpp"
-#include "tiles/TileTree.cpp"
-#include "tiles/Tileset.cpp"
-#endif
 #if defined(X3D_HAVE_PHYSICS)
 #include "x3d/physics.hpp"
 #endif

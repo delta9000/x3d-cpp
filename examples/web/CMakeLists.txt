@@ -31,6 +31,7 @@ file(READ ${X3D_WEB_GEN_DIR}/x3d_c.exports EXPORTS)
 string(STRIP "${EXPORTS}" EXPORTS)
 foreach(_viewer IN ITEMS x3d_viewer x3d_viewer_pagejs)
   add_executable(${_viewer} ${CAPI}/src/x3d_c.cpp ${CAPI}/src/field_value.cpp
+                 ${X3D_CPP_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp
                  ${X3D_WEB_GEN_DIR}/layout_check.c)
   target_include_directories(${_viewer} PRIVATE ${CAPI}/include ${CAPI}/src ${X3D_CPP_SOURCE_DIR}/include)
   target_link_options(${_viewer} PRIVATE ${X3D_WASM_EH} ${X3D_WASM_OPT}
