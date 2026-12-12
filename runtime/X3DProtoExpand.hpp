@@ -7,11 +7,9 @@
 #include "FieldTypeMatch.hpp"
 #include "DynamicField.hpp"
 #include "RecursionLimits.hpp"
-#include "X3DProtoClone.hpp"
 #include "X3DProtoFieldOrder.hpp"
 #include "X3DScene.hpp"
 #include "parse/X3DProtoResolver.hpp"
-#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <any>

@@ -12,7 +12,6 @@
 #include "OpenNodeScope.hpp"
 #include "RecursionLimits.hpp"
 #include "ResourceBudget.hpp"
-#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <array>
 #include <charconv>

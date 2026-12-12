@@ -1,4 +1,4 @@
-"""Generation of ``X3DNodeFactory.hpp``: a name -> node instance registry.
+"""Generate the node factory interface and its name-to-constructor registry.
 
 A codec parsing an X3D document reads an element name (the node type) and needs
 to instantiate the matching C++ node. The factory maps each CONCRETE node's X3D
@@ -6,9 +6,8 @@ type name to a ``std::shared_ptr<X3DNode>`` builder. Abstract node types and the
 mixin object-types are intentionally absent — they are never instantiated
 directly.
 
-The factory is a small singleton-backed free function ``createX3DNode(name)``
-returning ``nullptr`` for an unknown name, plus ``X3DNodeFactory::registry()``
-exposing the full map for callers that want to enumerate creatable types.
+Only the registry source depends on the set of concrete types. It refers to
+creator functions defined alongside the nodes in their own translation units.
 """
 
 from typing import Dict, List
@@ -35,8 +34,9 @@ def gen_node_factory_header(nodes: Dict[str, X3DNode]) -> str:
     lines.append("")
     lines.append("/**")
     lines.append(" * @brief Registry of concrete X3D node constructors, keyed by X3D type name.")
-    lines.append(" * @details Definitions live in X3DNodeFactory.cpp (compiled into the node")
-    lines.append(" *          library) so consumers do not parse every node header.")
+    lines.append(" * @details X3DNodeFactory.cpp registers the creators. Include X3DNode.hpp")
+    lines.append(" *          to access the base interface or the concrete node's own header")
+    lines.append(" *          to use its typed members.")
     lines.append(" */")
     lines.append("class X3DNodeFactory {")
     lines.append("public:")

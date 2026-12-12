@@ -2,7 +2,7 @@
 title: Generator pipeline
 summary: Reads the X3D Unified Object Model (UOM) XML and emits C++ bindings via a parse → model → emit pipeline.
 tags: [subsystem, generator, codegen, python]
-updated: 2026-06-20
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - generated-bindings.md
@@ -90,6 +90,18 @@ generate_test_file(nodes, output_dir, enum_defs=enum_defs)  # test.cpp
 ```
 
 The `CppHeaderBackend.emit(nodes, graph, out_dir)` method is the render loop: for each `X3DNode` it calls `build_descriptors(get_own_fields(node), enum_defs)` for own-field descriptors and `build_descriptors(node.fields, enum_defs)` for the full reflection table, resolves diamond-inheritance qualifiers for each reflected field, renders `class_template.hpp.jinja` and `class_template.cpp.jinja`, then runs clang-format in place.
+
+### Node factory
+
+`X3DNodeFactory.hpp` forward-declares `X3DNode` and declares `createX3DNode`,
+`X3DNodeFactory::create` and `X3DNodeFactory::registry`. Include `X3DNode.hpp`
+to use the base interface or the concrete header (for example, `Box.hpp`) to
+use typed accessors.
+
+`X3DNodeFactory.cpp` registers each concrete type by name. Its creator is
+defined in that node's own `.cpp`, so neither factory file includes concrete
+node headers. `write_node_factory` preserves each file's timestamp when its
+contents are unchanged.
 
 ### Seam points
 
