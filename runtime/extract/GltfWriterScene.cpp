@@ -1,5 +1,6 @@
 #include "gltf/GltfWriterDetail.hpp"
-#include "GeometryBounds.hpp"
+#include "GeoFrame.hpp"
+#include "GeometryFields.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"

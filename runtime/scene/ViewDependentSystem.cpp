@@ -3,7 +3,7 @@
 #include "Billboard.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "LODSelection.hpp"

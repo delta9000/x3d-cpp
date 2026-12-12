@@ -32,7 +32,7 @@ implements that network with open-dis-cpp and asio.
 | `runtime/events/DisSystem.hpp`, `runtime/events/DisSystem.cpp` | `DisSystem` and `installDis` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachDis`, called by `attachStandardRuntime` |
 | `runtime/extract/RuntimeSession.hpp` | `SessionOptions::disNetwork` |
-| `runtime/scene/TransformSystem.hpp` | `EspduTransform` as a transform, with the geocentric frame of `geoCoords` |
+| `runtime/scene/TransformSystem.cpp` | `EspduTransform` as a transform, with the geocentric frame of `geoCoords` |
 | `runtime/io/dis/UdpDisNetwork.hpp` | Optional backend: `makeUdpDisNetwork`, `encodePdu`, `decodePdu` |
 
 ## Network seam

@@ -24,9 +24,9 @@ X3D Geospatial nodes (§25) author positions in a spatial reference frame named 
 | `runtime/io/proj/tests/proj_geo_swap_test.cpp` | Grid swap-test against the built-in backend on six ellipsoids, including polar and antimeridian cases; checked-in small geoid fixture and optional external grid case. |
 | `runtime/math/GeoFrame.hpp` | SDK-side conversions shared by every backend: authored coordinate ↔ geodetic ↔ geocentric (axis order, degrees, geoid heights, Web Mercator), the local east/up/south basis, `OriginFrame` (GeoOrigin, `rotateYUp`), `tangentFrame`; and the immutable built-in default. Every shared conversion helper requires an explicit projection reference. |
 | `runtime/scene/GeoNodes.hpp` | Node glue: `systemOf`, `originOf`, `toWorld` (one point or a list), `fromWorld`, `tangentFrameOf` — reads `geoSystem`, `geoOrigin`, `geoCoords`, `rotateYUp` by reflection. |
-| `runtime/scene/GeometryBounds.hpp` | Converts GeoCoordinate points for bounds and meshes and computes GeoElevationGrid bounds. |
+| `runtime/scene/GeometryBounds.cpp` | Converts GeoCoordinate points for bounds and meshes and computes GeoElevationGrid bounds. |
 | `runtime/extract/MeshBuilderElevationGrid.cpp` | Builds the GeoElevationGrid mesh. Grid heights are absolute elevations, so `geoGridOrigin.z` is not added. |
-| `runtime/scene/TransformSystem.hpp` | GeoLocation tangent placement and GeoTransform tangent-frame TRS, shared by scene walks. |
+| `runtime/scene/TransformSystem.cpp` | GeoLocation tangent placement and GeoTransform tangent-frame TRS, shared by scene walks. |
 | `runtime/events/X3DExecutionContext.cpp` and `runtime/events/NavigationSystem.cpp` | Geographic GeoViewpoint camera pose, center of rotation (including LOOKAT updates), and elevation-based speed. |
 | `runtime/events/GeoPositionInterpolatorSystem.hpp` | Interpolates in the authored geoSystem, then projects the result to world coordinates. |
 | `runtime/scene/ViewDependentSystem.cpp` and `runtime/events/InlineRuntimeSystem.hpp` | GeoProximitySensor's tangent box and geographic viewer output (in the sensor's local geo frame), GeoViewpoint centre-of-rotation output; GeoLOD range selection, URL tile loading, and children events. |

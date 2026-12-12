@@ -1,7 +1,7 @@
 #ifndef X3D_RUNTIME_LOD_SELECTION_HPP
 #define X3D_RUNTIME_LOD_SELECTION_HPP
 
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "Mat4.hpp"
 #include "RenderItemRefs.hpp"
 #include "x3d/core/X3DReflection.hpp"

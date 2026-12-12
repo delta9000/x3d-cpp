@@ -26,19 +26,19 @@ The runtime has many recursive scene-graph walkers:
 - `BindingSystem::walk` — enrolls binding-stack nodes
 - `PickSystem::worldOfRec` — computes world-space pick transforms
 - `SceneExtractor::Impl::walk` — traverses the scene for geometry extraction
-- `BoundsSystem::index` + `BoundsSystem::compute` — builds the bounds side-table and propagates AABBs bottom-up
+- `BoundsSystem::index` + `BoundsSystem::buildLocal` — builds the bounds side-table and propagates AABBs bottom-up
 
 None of these can use a naive `visited` set to detect back-edges without wrongly pruning **legitimate** USE-sharing — the same node reached by two distinct, non-ancestor paths is a valid DAG and must be traversed along each path that reaches it. A cycle check per-walker would require each walker to independently maintain an ancestor-path stack, duplicating fragile logic across every future walker.
 
 This was a latent defect until the v1.0 confidence step widened the corpus smoke test to the full conformance archive (17,719 files). One malformed file — the deliberately-adversarial `TestSchematronDiagnostics.x3d` — triggered a stack overflow (SEGV) via every recursive walker. The fix had to be both correct (preserve DAG sharing) and applied exactly once rather than scattered across walkers.
 
-`BoundsSystem` adds a second, independent defense: its `compute()` is post-order memoized (a node's `local_` entry is set only after all children finish), so a cycle's in-progress node is never memoized when re-entered — without a guard, `compute()` recurses the back-edge unboundedly even after `CycleBreaker` runs. The `computing_` in-progress set in `BoundsSystem::compute` (`runtime/scene/BoundsSystem.hpp`) closes this gap: on re-entry of an in-progress node, it returns an empty AABB immediately. This defense-in-depth guard is independent of `CycleBreaker` and handles any residual back-edge the scene graph might acquire after build time.
+`BoundsSystem::buildLocal` in `runtime/scene/BoundsSystem.cpp` also guards against cycles when called independently. It marks a node's order as `kInProgress` before descending into its children. Revisiting that marker records a cycle and stops descent along that edge.
 
 ## Decision
 
 We decided to run a single DFS sanitizer, `breakContainmentCycles(scene)` (`runtime/scene/CycleBreaker.hpp`), as the **first** step of `X3DExecutionContext::buildSceneGraph()` (`runtime/events/X3DExecutionContext.cpp`), before any walker (transform index, bounds build, binding enrollment, pick build) touches the scene. The sanitizer performs a standard gray/black DFS over all SFNode and MFNode fields: any child that is already on the current DFS path (on-stack = gray = an ancestor) is a containment back-edge and is severed — SFNode fields are nulled, MFNode entries are dropped. Legitimate USE-sharing (a node reachable by multiple distinct non-ancestor paths) is never severed. The function returns the number of edges removed (0 for any well-formed scene, making it a true no-op on valid content).
 
-`BoundsSystem::compute` additionally guards its own in-progress traversal with a `computing_` set to catch any cycle that might exist in its `children_` side-table (which records all parent edges including back-edges accumulated before `breakContainmentCycles` ran, or edge sets acquired later).
+`BoundsSystem::refresh` excludes a back-edge from the union by checking the child's postorder position against the parent's.
 
 ## Consequences
 
@@ -54,7 +54,7 @@ We decided to run a single DFS sanitizer, `breakContainmentCycles(scene)` (`runt
 
 - One extra DFS at scene-build time. For well-formed scenes the cost is a single O(N) traversal with no allocations beyond two `unordered_set<const X3DNode*>` whose population is bounded by the number of distinct nodes in the scene.
 - The sanitizer operates by **mutation** (severing edges in-place). If a future caller needs to preserve the original pointer graph (e.g. to re-serialize malformed input faithfully), it must snapshot the graph before calling `buildSceneGraph`. Current writers read from the parsed `Scene` before `buildSceneGraph` is called, so there is no conflict today.
-- `BoundsSystem`'s defense-in-depth guard (the `computing_` set) means `BoundsSystem::compute` silently contributes zero geometry for the back-reference node. This is the correct behavior (the back-reference adds no geometry not already accounted for by the legitimate forward path), but it is not surfaced as a warning. A future diagnostic pass could report severed edges if needed.
+- A back-edge contributes no geometry to the parent's bounds. `BoundsSystem` records the cycle internally and uses a bounded rebuild on dirty updates.
 - `breakContainmentCycles` walks each node's static field table (`n->fields()`) only. A cycle
   introduced solely through an author-declared Script `<field>` — a dynamic SFNode/MFNode field
   merged in via `effectiveFields()`, see ADR-0014 — referencing an ancestor node is a distinct vector
@@ -69,7 +69,7 @@ We decided to run a single DFS sanitizer, `breakContainmentCycles(scene)` (`runt
 `Scene` *without* the up-front sanitizer — and `BoundsSystem`/`TransformSystem`
 carry their own cycle guards while these did not, so a USE-cyclic or
 pathologically deep scene SIGSEGV'd at extraction/pick time. Mirroring
-`BoundsSystem`'s `computing_` defense-in-depth, the recursive walkers now
+the cycle guard in `BoundsSystem::buildLocal`, the recursive walkers now
 self-guard: `SceneExtractor::Impl::walk` and `PickSystem::enumerate` carry the live
 root→node `PathKey`, so they take a hard depth cap (`x3d::kMaxNestingDepth`,
 `runtime/RecursionLimits.hpp`) plus a path-membership test before descending;
@@ -85,7 +85,7 @@ the walkers safe when invoked directly. Pinned by
 - [Scene Graph Subsystem](../../reference/subsystems/scene-graph.md)
 - Primary implementation: `runtime/scene/CycleBreaker.hpp`
 - Call site: `runtime/events/X3DExecutionContext.cpp` (`buildSceneGraph`)
-- Defense-in-depth guard: `runtime/scene/BoundsSystem.hpp` (`compute`, `computing_` set)
+- Bounds cycle guard in `runtime/scene/BoundsSystem.cpp` (`buildLocal`, `refresh`)
 - Standalone-walker self-guards (MEM-1): `runtime/extract/SceneExtractor.cpp` (`SceneExtractor::Impl::walk`), `runtime/extract/LightSystem.hpp` (`walk`), `runtime/scene/PickSystem.cpp` (`enumerate`/`worldOfRec`), shared cap `runtime/RecursionLimits.hpp`
 - Regression tests: `runtime/scene/tests/cycle_breaker_test.cpp`, `runtime/scene/tests/bounds_cycle_test.cpp`, `runtime/scene/tests/walker_cycle_guard_test.cpp`
 - Discovery context: v1.0 confidence step (`ec9bc83`/`a67bf6a`), corpus sweep over 17,719 files

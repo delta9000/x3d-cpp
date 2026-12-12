@@ -3,7 +3,7 @@
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_DETAIL_HPP
 
 #include "SceneExtractor.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "RecursionLimits.hpp"

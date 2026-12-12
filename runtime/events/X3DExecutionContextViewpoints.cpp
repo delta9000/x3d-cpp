@@ -1,6 +1,6 @@
 #include "execution_context/X3DExecutionContextDetail.hpp"
 #include "FieldRead.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "RecursionLimits.hpp"
 #include "ViewDependentSystem.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"

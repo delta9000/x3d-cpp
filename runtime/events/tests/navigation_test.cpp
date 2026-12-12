@@ -1,4 +1,5 @@
 #include "GeoFrame.hpp"
+#include "GeoNodes.hpp"
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 // navigation_test.cpp — NavigationSystem driving the bound Viewpoint from

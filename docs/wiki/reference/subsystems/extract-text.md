@@ -62,7 +62,7 @@ range checks.
 |---|---|
 | `runtime/extract/FontMetrics.hpp` | Defines the [FontMetrics seam](system-font-metrics.md), including Ready, Pending, and Failed glyph results. |
 | `runtime/extract/TextLayout.hpp` | Pure §15 layout engine. No node or IO dependencies. Implements `computeTextLayout(FontStyleParams, TextParams, FontMetricsCallback) -> TextLayoutResult`: baseline-step, justify, per-line `length[]` stretch/compress, `maxExtent` compress-to-fit, and `lineBounds`/`textBounds`/`origin` output computation per ISO/IEC 19775-1:2023 §15.2.2.3, §15.4.1, §15.4.2. |
-| `runtime/extract/TextExtract.hpp` | Integration layer. Reuses the text readers and UTF-8 decoder in `runtime/scene/GeometryBounds.hpp`, calls `computeTextLayout`, walks each line glyph-by-glyph through the `FontMetrics` seam, and emits quads into `MeshData`. |
+| `runtime/extract/TextExtract.hpp` | Integration layer. Reuses the text readers and UTF-8 decoder in `runtime/scene/GeometryBounds.cpp`, calls `computeTextLayout`, walks each line glyph-by-glyph through the `FontMetrics` seam, and emits quads into `MeshData`. |
 | `runtime/events/TextSystem.hpp` | §15.4.2 outputs. Lays each `Text` out with the session's `FontMetrics` when it first attaches and when its `string`, `fontStyle`, `length`, `maxExtent` or any field of its `FontStyle` changes, and sends `origin`, `lineBounds` and `textBounds` as events at that timestamp, so ROUTEs from them run in the same tick (§4.4.8.3). Several Text nodes send in the order they were attached, which is scene order. When the fonts change (`SceneExtractor::invalidateText`, `invalidateGlyphs`, or a glyph that was still loading), it lays the text out again and sends the outputs that changed. Attached by `attachStandardRuntime` (or `attachText(scene, ctx, metrics)`); a `SceneExtractor` constructed after it, and `RuntimeSession`, hand it `MeshBuildOptions::fontMetrics`. |
 | `runtime/extract/tests/text_layout_test.cpp` | Unit tests for `computeTextLayout` covering justification against Tables 15.4/15.5, vertical text, spacing, `length[]`, and `maxExtent`. |
 | `include/x3d/tests/sdk_node_inspection_test.cpp` | Tests public scene and single-node glyph preparation. |
@@ -131,11 +131,11 @@ TextExtent2D textLayoutExtent(const FontStyleParams&, const TextLayoutResult&);
 
 - Pass the callback through `MeshBuildOptions::fontMetrics` at `SceneExtractor` construction. The default is `makeMonospaceStub()`.
 
-- Reflection / generated-bindings seam — `readFontStyleParams` and `readTextParams` are shared with bounds in `GeometryBounds.hpp` and read all `Text` and `FontStyle` node fields via `geombounds::getField` and `geombounds::getNode` rather than casting to concrete node types.
+- Reflection / generated-bindings seam — `readFontStyleParams` and `readTextParams` are shared with bounds in `GeometryBounds.cpp` and read all `Text` and `FontStyle` node fields via `geombounds::getField` and `geombounds::getNode` rather than casting to concrete node types.
     - Enum fields (`justify`, `style`) are read through the node-agnostic `getEnumString` reflection thunk, keeping `TextExtract.hpp` decoupled from the generated enum-class types.
     - The XML, ClassicVRML and JSON readers resolve explicit empty `FontStyle.justify` strings to the default for their position. The major default is `BEGIN` and the minor default is `FIRST`.
 
-- With `BoundsSystem::setFontMetrics`, the geometry-bounds path (`runtime/scene/GeometryBounds.hpp`) runs the same layout and uses `textLayoutExtent` as the `Text` node's local AABB. This covers the advance cells. Explicit glyph boxes can overhang those cells. Without the callback, bounds use a heuristic estimate.
+- With `BoundsSystem::setFontMetrics`, the geometry-bounds path (`runtime/scene/GeometryBounds.cpp`) runs the same layout and uses `textLayoutExtent` as the `Text` node's local AABB. This covers the advance cells. Explicit glyph boxes can overhang those cells. Without the callback, bounds use a heuristic estimate.
 
 - SceneExtractor Text dispatch — inside `SceneExtractor`, the geometry dispatch hook detects a `Text` geometry node and calls `buildTextMesh` to produce the glyph-quad `MeshData`. The node's `outputOnly` fields come from `TextSystem`, not from extraction. The produced `MeshData` carries `isGlyphMesh=true` and `solid` from `Text.solid` (default FALSE, two-sided; §15.4.2). The consumer uses `isGlyphMesh` to route the render item to a text-shader path.
 

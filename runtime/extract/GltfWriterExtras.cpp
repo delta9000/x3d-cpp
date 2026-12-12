@@ -1,6 +1,7 @@
 // Collect cameras, environment, animation and morph targets from an X3D scene.
 #include "gltf/GltfWriterDetail.hpp"
-#include "GeometryBounds.hpp"
+#include "GeoNodes.hpp"
+#include "GeometryFields.hpp"
 #include "HAnimMotionSystem.hpp"
 #include "Interpolation.hpp"
 #include "NurbsInterpolatorSystem.hpp"

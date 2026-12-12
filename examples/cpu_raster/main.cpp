@@ -3,7 +3,6 @@
 //
 // Usage: kUsage below (x3d_cpu_raster --help).
 
-#include "GeometryBounds.hpp"
 #include "RenderItem.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DDocument.hpp"

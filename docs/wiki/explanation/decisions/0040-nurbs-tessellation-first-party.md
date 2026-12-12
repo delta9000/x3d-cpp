@@ -135,6 +135,6 @@ component (G2D-1).
 - [ADR-0001: Ext Firewall](0001-ext-firewall.md) — `externalGeometryResolver` is consulted only for unrecognized geometry
 - [ADR-0015: Extraction pull per path](0015-extraction-pull-per-path.md) — the MeshBuilder/SceneExtractor design this extends
 - [ADR-0022: Second-backend swap-test = genericity proof](0022-scriptengine-second-backend-swap-test.md) — the seam bar NURBS does not clear
-- Primary implementation: `runtime/extract/NurbsEval.hpp`, `runtime/extract/MeshBuilderNurbs.cpp`, `runtime/scene/GeometryBounds.hpp`
+- Primary implementation: `runtime/extract/NurbsEval.hpp`, `runtime/extract/MeshBuilderNurbs.cpp`, `runtime/scene/GeometryBounds.cpp`
 - Tests: `runtime/extract/tests/nurbs_eval_test.cpp`, `runtime/extract/tests/mesh_builder_nurbs_test.cpp`
 - Design record: [`docs/superpowers/specs/2026-06-27-nurbs-curve-patch-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-27-nurbs-curve-patch-design.md)

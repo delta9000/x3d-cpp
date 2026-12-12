@@ -11,7 +11,7 @@
 #ifndef X3D_RUNTIME_TEXTURE_PROJECTOR_SYSTEM_HPP
 #define X3D_RUNTIME_TEXTURE_PROJECTOR_SYSTEM_HPP
 
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "NodeKind.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"

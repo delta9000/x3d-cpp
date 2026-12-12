@@ -26,7 +26,6 @@
 #include "FieldRead.hpp"
 #include "NodeKind.hpp"
 #include "GeoNodes.hpp"
-#include "GeometryBounds.hpp" // geombounds::getField (reflection-generic reads)
 #include "Mat4.hpp"
 #include "Vec3.hpp"
 #include "PickSystem.hpp"
