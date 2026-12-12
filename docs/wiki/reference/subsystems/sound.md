@@ -2,7 +2,7 @@
 title: Sound
 summary: X3D Sound graphs, supported fields, and the AudioBackend interface.
 tags: [reference, subsystem, sound, audio, seam]
-updated: 2026-12-07
+updated: 2026-12-12
 related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
@@ -317,9 +317,16 @@ since the previous update.
 | Path or target | Role |
 |---|---|
 | `runtime/sound/AudioBackend.hpp` | Node kinds, initial params, scalar updates, rendering, and metering. |
-| `runtime/sound/SoundSystem.hpp`, `runtime/sound/SoundSystem.cpp` | Scene attachment, scalar updates, voice ranking, and host render and analysis calls. |
+| `runtime/sound/SoundSystem.hpp`, `runtime/sound/SoundSystem.cpp` | Scene attachment, graph connections, tick updates and destination rendering. |
+| `runtime/sound/SoundSystemProcessing.cpp` | Node creation, parameter updates, channel counts and analyser readback. |
+| `runtime/sound/SoundSystemSources.cpp` | Oscillator waveforms, media loading, buffer playback and live inputs. |
+| `runtime/sound/SoundSystemSpatial.cpp` | Listener and emitter poses, placement mixes and voice ranking. |
 | `runtime/sound/Attenuation.hpp` | Ellipsoid, distance and cone level at the listener. |
-| `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
+| `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph traversal, channel mixing and destination output. |
+| `runtime/sound/dsp/BuiltinDspBackendSources.cpp` | Oscillator synthesis, buffer sampling and live input. |
+| `runtime/sound/dsp/BuiltinDspBackendSpatial.cpp` | Panning, attenuation, Doppler and binaural rendering. |
+| `runtime/sound/dsp/BuiltinDspBackendProcessing.cpp` | Filters, delay, compression, convolution, wave shaping and processor tails. |
+| `runtime/sound/dsp/BuiltinDspBackendAnalysis.cpp` | FFT, analyser snapshots and meter readback. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to planar PCM. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |

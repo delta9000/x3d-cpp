@@ -74,6 +74,16 @@ target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes x3d_cpp_au
 target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
+# The standalone web adapter includes the graph implementation directly.
+set(_x3d_builtin_dsp_nodes
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackendAnalysis.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackendProcessing.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackendSources.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackendSpatial.cpp")
+set(_x3d_builtin_dsp_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+    ${_x3d_builtin_dsp_nodes})
+
 add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/BrowserServices.cpp"
@@ -101,6 +111,9 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/ContactSolver.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/PhysicsSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemProcessing.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSources.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSpatial.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DProtoExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneNames.cpp"

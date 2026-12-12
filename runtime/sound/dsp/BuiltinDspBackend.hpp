@@ -16,7 +16,14 @@ namespace x3d::runtime {
  *          a summing destination; render() does a topological pull from the
  *          destination through the graph for `frames` samples at sampleRate.
  *          Deterministic: a fixed graph + params + sampleRate yields a
- *          byte-reproducible buffer. All DSP is in BuiltinDspBackend.cpp.
+ *          byte-reproducible buffer.
+ *
+ *          BuiltinDspBackend.cpp traverses the graph and mixes channels.
+ *          BuiltinDspBackendSources.cpp renders oscillators, buffers and streams.
+ *          BuiltinDspBackendSpatial.cpp handles panning and attenuation.
+ *          BuiltinDspBackendProcessing.cpp applies filters and effects.
+ *          BuiltinDspBackendAnalysis.cpp provides spectra and meter readings.
+ *          BuiltinDspBackendDetail.hpp defines the shared DSP state.
  */
 class BuiltinDspBackend : public AudioBackend {
 public:

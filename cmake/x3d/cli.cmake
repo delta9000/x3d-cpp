@@ -6,7 +6,7 @@ add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/view.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
+    ${_x3d_builtin_dsp_sources})
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
 target_include_directories(x3d_cli PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
@@ -92,7 +92,7 @@ endif()
 add_executable(x3d_scene_run
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")
+    ${_x3d_builtin_dsp_sources})
 target_include_directories(x3d_scene_run PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
