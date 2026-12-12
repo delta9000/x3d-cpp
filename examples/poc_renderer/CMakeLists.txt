@@ -71,7 +71,11 @@ target_include_directories(poc_stb_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../
 
 add_executable(x3d_poc_renderer
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/input.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/frame_loop.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/input.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/mesh_upload.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/textures.cpp")
 
 target_link_libraries(x3d_poc_renderer
     PRIVATE
