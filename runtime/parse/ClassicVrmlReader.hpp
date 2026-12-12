@@ -9,9 +9,10 @@
 #include "Encoding.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DReader.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 
 #include <any>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>

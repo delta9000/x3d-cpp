@@ -5,33 +5,23 @@
 #ifndef X3D_RUNTIME_INLINE_EXPAND_HPP
 #define X3D_RUNTIME_INLINE_EXPAND_HPP
 
-#include "FieldRead.hpp"
-#include "FieldTypeMatch.hpp"
 #include "InlineResolver.hpp"
-#include "RecursionLimits.hpp"
-#include "ResourceBudget.hpp"
-#include "X3DScene.hpp"
-#include "X3DProtoExpand.hpp"
-#include "x3d/nodes/X3DNode.hpp"
-#include "x3d/nodes/X3DNodeFactory.hpp"
-#include "x3d/nodes/Inline.hpp"
-#include "x3d/nodes/InlineGeometry.hpp"
-#include "x3d/nodes/X3DInterfaceRegistry.hpp"
-#include "x3d/core/X3DReflection.hpp"
 
-#include <any>
+#include <cstddef>
 #include <functional>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
-#include "CoreTypes.hpp"
+
+namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
 
-using x3d::nodes::X3DNodeFactory;
+using x3d::nodes::X3DNode;
+struct InlineWarning;
+struct ResolvedProtoRoute;
+namespace extract { struct ResourceDiagnostic; }
 
 namespace inline_detail {
 
@@ -45,14 +35,10 @@ std::vector<std::string> readUrl(const X3DNode &inl);
 // Read an Inline's `load` (SFBool); default TRUE if absent.
 bool readLoad(const X3DNode &inl);
 
-inline bool isInlineGeometry(const X3DNode *n) {
-  return dynamic_cast<const x3d::nodes::InlineGeometry *>(n) != nullptr;
-}
+bool isInlineGeometry(const X3DNode *n);
 
 // Both node types resolve their URL list through the Inline loader.
-inline bool isInlineLike(const X3DNode *n) {
-  return dynamic_cast<const x3d::nodes::Inline *>(n) != nullptr || isInlineGeometry(n);
-}
+bool isInlineLike(const X3DNode *n);
 
 bool isGeometryNode(const X3DNode *n);
 
@@ -60,12 +46,6 @@ bool isGeometryNode(const X3DNode *n);
 // by the url's fragment, else the first X3DGeometryNode met depth-first from
 // the scene roots.
 std::shared_ptr<X3DNode> selectGeometry(Scene &child, const std::string &fragment);
-
-// Write `value` into field `name` of `n` when the node has it.
-template <class T> void setIfPresent(X3DNode &n, const char *name, T value) {
-  const FieldInfo *f = findField(n, name);
-  if (f && f->set) f->set(n, std::any(value));
-}
 
 // InlineGeometry.solid and .smooth on the loaded geometry. smooth applies to a
 // geometry without its own Normal node: creaseAngle pi (smooth) or 0 (faceted)

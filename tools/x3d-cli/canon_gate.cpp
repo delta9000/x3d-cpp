@@ -1,27 +1,27 @@
 // Check canonicalization idempotence and compare local X3DJSAIL reference fixtures.
 // Missing reference fixtures skip differential checks; idempotence always runs.
 // --gate rejects idempotence failures and regressions against the saved baseline.
-#include "x3d/sdk.hpp"
-
 #include <algorithm>
-#include <cassert>
 #include <cctype>
-#include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
-#include <cstring>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <cerrno>
 #include <cstdlib>
 #include <unistd.h>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
-namespace sdk = x3d::sdk;
 
 // helpers
 

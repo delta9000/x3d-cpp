@@ -5,16 +5,16 @@
 #ifndef X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 #define X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 
-#include "DynamicField.hpp"
-#include "x3d/core/X3Dtypes.hpp"
-
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+namespace x3d::nodes { class X3DNode; }
+
 namespace x3d::runtime {
 
+class DynamicFieldStore;
 class Scene;
 class X3DDocument;
 

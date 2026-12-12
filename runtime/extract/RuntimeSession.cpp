@@ -5,6 +5,7 @@
 #include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "ProfileFit.hpp"
+#include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
 #include "TextSystem.hpp"
 

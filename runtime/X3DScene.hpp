@@ -3,23 +3,28 @@
 #ifndef X3D_RUNTIME_SCENE_HPP
 #define X3D_RUNTIME_SCENE_HPP
 
+#include "CoreTypes.hpp"
+#include "DynamicField.hpp"
 #include "FieldRead.hpp"
 #include "X3DImportExport.hpp"
 #include "X3DAuthoredScalarFields.hpp"
+#include "X3DHeader.hpp"
 #include "X3DProto.hpp"
 #include "X3DRoute.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
-
-namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
 

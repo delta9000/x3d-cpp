@@ -4,14 +4,11 @@
 #define X3D_RUNTIME_ECMASCRIPT_BACKEND_HPP
 
 #include "ScriptEngine.hpp"
-#include "SaiContext.hpp"
 
 #include <any>
 #include <memory>
 #include <string>
 #include <string_view>
-
-namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
 

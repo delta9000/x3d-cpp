@@ -2,7 +2,8 @@
 // Value-syntax diagnostics: checkValueSyntax() and the ReaderWarning::Kind::Value
 // records every reader leaves when a lenient read coerces a malformed value.
 #include "FieldValueIO.hpp"
-#include "X3DCodecs.hpp"
+#include "JsonWriter.hpp"
+#include "XmlWriter.hpp"
 #include "X3DParse.hpp"
 
 #include <algorithm>

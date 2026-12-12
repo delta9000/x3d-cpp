@@ -2,7 +2,11 @@
 // placement is a point RenderItem whose colours are the degree-0 colour with
 // the opacity as alpha, carrying scales, rotations, opacities and the
 // spherical-harmonic coefficients of every complete degree.
-#include "x3d/sdk.hpp"
+#include "RenderItem.hpp"
+#include "SceneExtractor.hpp"
+#include "SplatProjection.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "Splats.hpp"
 #include "doctest/doctest.h"
 
@@ -10,9 +14,12 @@
 #include <any>
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
-namespace sdk = x3d::sdk;
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 

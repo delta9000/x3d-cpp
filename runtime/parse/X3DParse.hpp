@@ -4,13 +4,14 @@
 
 #include "../InlineResolver.hpp"
 #include "Encoding.hpp"
+#include "X3DDocument.hpp"
 #include "X3DProtoResolver.hpp"
 #include "X3DReader.hpp"
-#include "../ResourceBudget.hpp"
+#include "../RecursionLimits.hpp"
 #include "../SceneTextFactory.hpp"
 
+#include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>

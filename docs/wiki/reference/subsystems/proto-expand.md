@@ -46,7 +46,8 @@ the instance.
 
 | File | Role |
 |---|---|
-| `runtime/X3DProtoExpand.hpp` | Entry points `expandScene` and `expandInstance`; `ExpandGuard` depth limiter; `proto_detail` helpers (`findField`, `interfaceField`, `instanceValue`, `attachToParent`) |
+| `runtime/X3DProtoExpand.hpp` | Declares `expandScene`, `expandInstance` and the `proto_detail` helpers. Defines the depth limiter `ExpandGuard`. |
+| `runtime/X3DProtoExpand.cpp` | Implements expansion using the clone, field ordering, reflection and codec helpers. |
 | `runtime/X3DProtoClone.hpp` | `deepClone` remaps node references and author fields, dispatches to generated copies and handles unknown and extension nodes |
 | `runtime/X3DProto.hpp` | Data model: `ProtoDeclaration`, `ExternProtoDeclaration`, `ProtoBody`, `ProtoField`, `ProtoFieldValue`, `ProtoInstance`, `IsConnection`, `ResolvedProtoRoute`, `ProtoRedirect`, `ProtoWarning` |
 | `runtime/parse/X3DProtoResolver.hpp` | `ProtoDeclarationResolver` function type + `noopProtoResolver` default |

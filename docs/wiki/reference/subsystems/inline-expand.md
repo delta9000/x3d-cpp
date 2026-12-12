@@ -126,7 +126,8 @@ own node fields.
 | File / directory | Role |
 |---|---|
 | `runtime/InlineResolver.hpp` | The `InlineResolver` loader typedef, `InlineCycleError` and `InlinePendingError`, kept apart so the parse and bridge headers can name them without the expansion engine |
-| `runtime/InlineExpand.hpp` | Entry point `expandInlines()`, helpers `readUrl`/`readLoad`/`makeGroup`/`hoistChildRoutes`/`replaceInParent` (all in `inline_detail` namespace), and `wireInlineImports()` — the §9.2 cross-Inline escape hatch |
+| `runtime/InlineExpand.cpp` | Implements expansion and checks for generated `Inline` and `InlineGeometry` nodes in `isInlineLike` and `isInlineGeometry`. |
+| `runtime/InlineExpand.hpp` | Declares the entry point `expandInlines()`, helpers `readUrl`/`readLoad`/`makeGroup`/`hoistChildRoutes`/`replaceInParent` (all in `inline_detail` namespace), and `wireInlineImports()` — the §9.2 cross-Inline escape hatch |
 | `runtime/X3DImportExport.hpp` | Data-only structs `Import` and `Export`; stored in `Scene` and consumed by `wireInlineImports()` |
 | `runtime/parse/X3DParse.hpp` | `parseDocument` — calls `expandInlines()` immediately after the PROTO pass, then `wireInlineImports()`, then re-runs `resolveRoutes`; provides `localFileInlineResolver` (the default, file-relative, cycle-guarded resolver) |
 | `runtime/parse/PathConfine.hpp` | `makeLocalFileInlineResolver(root)` confines deferred loads to the document tree. |

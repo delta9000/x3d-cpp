@@ -5,13 +5,19 @@
 #ifndef X3D_RUNTIME_SCENE_INFO_HPP
 #define X3D_RUNTIME_SCENE_INFO_HPP
 
-#include "X3DDocument.hpp"
+#include "CoreTypes.hpp"
 #include "X3DFieldAddress.hpp"
-#include "X3DSystem.hpp"
 
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace x3d::runtime {
+enum class Profile;
+class Scene;
+class X3DDocument;
+class X3DExecutionContext;
+} // namespace x3d::runtime
 
 namespace x3d::runtime::scene_info {
 

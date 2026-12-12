@@ -2,14 +2,14 @@
 // hostile field values: huge grid dimensions and run counts, long rings and
 // spines, self-nested texture containers, non-finite texture coordinates and
 // fields of view, and volumes whose extent dwarfs their sample step.
-#include "x3d/sdk.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 #include "CameraFit.hpp"
 #include "ConstrainedTriangulation.hpp"
 #include "GeoFrame.hpp"
 #include "MaterialSystem.hpp"
 #include "MeshBuilder.hpp"
 #include "Texture3D.hpp"
-#include "Volume.hpp"
 #include "VolumeTrace.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -19,8 +19,10 @@
 #include "scene_test_helpers.hpp"
 #include <climits>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 

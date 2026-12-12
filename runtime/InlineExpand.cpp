@@ -2,17 +2,48 @@
 // Parse-time Inline expansion.
 
 #include "InlineExpand.hpp"
-#include "X3DProtoClone.hpp"
+#include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
+#include "RecursionLimits.hpp"
 #include "ResourceBudget.hpp"
 #include "SceneNames.hpp"
+#include "X3DDocument.hpp"
+#include "X3DProto.hpp"
+#include "X3DProtoClone.hpp"
+#include "X3DProtoExpand.hpp"
+#include "X3DScene.hpp"
 #include "validate/ProfileFit.hpp"
+#include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/InlineGeometry.hpp"
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
-#include <algorithm>
+#include <any>
 #include <optional>
+#include <string_view>
 #include <typeinfo>
+#include <unordered_set>
 #include <utility>
 
 namespace x3d::runtime::inline_detail {
+using x3d::nodes::X3DNodeFactory;
+
+bool isInlineGeometry(const X3DNode *n) {
+  return dynamic_cast<const x3d::nodes::InlineGeometry *>(n) != nullptr;
+}
+
+// Both node types resolve their URL list through the Inline loader.
+bool isInlineLike(const X3DNode *n) {
+  return dynamic_cast<const x3d::nodes::Inline *>(n) != nullptr || isInlineGeometry(n);
+}
+
+// Write `value` into field `name` of `n` when the node has it.
+template <class T> void setIfPresent(X3DNode &n, const char *name, T value) {
+  const FieldInfo *f = findField(n, name);
+  if (f && f->set) f->set(n, std::any(value));
+}
+
 // Expansion flattens nested Inline indices for routing. A deferred Inline
 // still uses the declarations of the document that owns the node.
 const Scene &containingScene(const Scene &scene, const std::shared_ptr<X3DNode> &node) {
