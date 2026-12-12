@@ -260,6 +260,7 @@ apply on the next tick.
 |---|---|
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
+| `x3d_session_pick` | [Select placements](#selecting-placements) under the pointer or along a world ray. Works without installed sensors and leaves pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
 | `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
@@ -282,6 +283,53 @@ The optional `anchor_candidate_handler` takes precedence over
 For a candidate X3D document, use `x3d_session_check_anchor_world` to compare
 its profile and component requirements with the current session before accepting
 it. Local viewpoint fragments can still bind in the runtime.
+
+### Selecting placements
+
+`x3d_session_pick(session, ray, hits, capacity, &count)` reports the nearest
+surface of each hit placement, ordered by world distance from the ray origin.
+Ties follow scene traversal order. A NULL `ray` uses the current pointer and
+returns zero hits when it is absent. An explicit `x3d_ray` works on any
+session. Its world-space origin and direction must be finite and the direction
+must be nonzero.
+
+```c
+x3d_pick_hit nearest;
+size_t count;
+if (x3d_session_pick(session, NULL, &nearest, 1, &count) == X3D_OK && count) {
+    /* nearest.shape identifies the node, nearest.item_id its placement. */
+}
+```
+
+The function writes up to `capacity` entries and reports the total in
+`count`. Pass NULL for `hits` and zero capacity to size a buffer. Exceeding
+the graph walk budget returns `X3D_ERR_LIMIT`.
+
+| `x3d_pick_hit` member | Meaning |
+|---|---|
+| `item_id` | Placement ID in the last snapshot or delta, or `UINT32_MAX` if the path has no live item. Extract the current frame first to match the displayed placements. Picking never consumes a delta. |
+| `distance`, `point`, `normal` | Distance, surface point and unit normal in world space. |
+| `triangle_index`, `barycentric` | Zero-based triangle in the pick mesh and three weights in vertex order. Analytic, splat and bounds hits have `UINT32_MAX` and three zero weights. |
+| `shape`, `geometry` | The last node on the path and its geometry. Splats and volumes serve as both. A live particle surface has NULL geometry. StaticGroup descendants have NULL handles. |
+| `path`, `path_count` | Array of `x3d_pick_step` entries from the outermost root through the Shape, including every enclosing group. |
+
+Each step gives the session `node` handle, its local `def` (empty if unnamed)
+and its slot. An empty `field` means `index` selects a scene root. Otherwise
+the slot is the parent's node field and zero-based index, with zero for
+SFNode. Two Transforms sharing a Shape give different paths and item IDs
+but the same Shape handle.
+
+On a step with `enters_inline`, `node` is the Inline and the next step
+indexes its mounted scene's roots. A nonempty `proto_name` marks the
+expanded primary node of that PROTO instance. Use the returned handles
+directly with `x3d_session_node_type` and field calls. Local DEF names stay
+in their own scopes. An editor can follow `field` and `index` with
+`x3d_doc_child` in a matching document up to the Inline or PROTO instance.
+The document API treats a PROTO instance as one node.
+
+Paths and their strings last until the next `x3d_session_pick`, tick or
+session destruction. Node handles remain allocated until session destruction
+and report `X3D_ERR_DETACHED` after detachment.
 
 ### Render feed
 

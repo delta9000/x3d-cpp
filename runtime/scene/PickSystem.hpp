@@ -35,6 +35,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -69,6 +70,11 @@ struct PickResult {
   // True if the pick walk hit maxVisits and stopped early — the result is a
   // partial best-so-far over a pathologically wide (acyclic "doubling DAG") scene.
   bool budgetExceeded = false;
+  X3DNode *geometry = nullptr;
+  // Triangle ordinal and weights in index-buffer order. Analytic and proxy
+  // surfaces have no triangle.
+  std::uint32_t triangleIndex = UINT32_MAX;
+  SFVec3f barycentric{0,0,0};
 };
 
 // Narrow-phase result: entry parameter t plus the local-frame surface normal
@@ -79,6 +85,8 @@ struct NarrowHit {
   float t = 0.0f;
   SFVec3f normal{0,0,0}; // local frame
   SFVec2f texCoord{0,0};
+  std::uint32_t triangleIndex = UINT32_MAX;
+  SFVec3f barycentric{0,0,0};
 };
 
 class PickSystem {
@@ -131,6 +139,30 @@ public:
                          const TransformSystem *ts = nullptr,
                          PickLayer layerSelect = {},
                          const layout::FrameSource *frames = nullptr) const {
+    PickResult best;
+    std::size_t bestOrder = 0;
+    best.budgetExceeded = visitHits(worldRay, bounds, cameraPos, cameraUp, maxVisits, ts,
+        layerSelect, frames, [&](PickResult hit, const extract::PathKey &path, std::size_t order) {
+          if (!best.hit || hit.distance < best.distance ||
+              (hit.distance == best.distance && order < bestOrder)) {
+            bestOrder = order;
+            best = std::move(hit);
+            best.path = path;
+          }
+          return best.distance;
+        });
+    return best;
+  }
+
+  // Visit the nearest surface of each candidate placement. The visitor returns
+  // the remaining distance limit (infinity to count every hit). Borrow the
+  // indexed path separately so rejected hits and sizing calls need no copy.
+  // Returns true if the placement walk ran out of visits.
+  template<class Visit>
+  bool visitHits(const Ray &worldRay, const BoundsSystem &bounds,
+                 const SFVec3f &cameraPos, const SFVec3f &cameraUp, std::size_t maxVisits,
+                 const TransformSystem *ts, PickLayer layerSelect,
+                 const layout::FrameSource *frames, Visit visit) const {
     const std::uint64_t trev = ts ? ts->revision() : 0;
     const std::uint64_t srev = ts ? ts->structureRevision() : 0;
     lastIndexVisits_ = 0;
@@ -160,12 +192,8 @@ public:
       cachedBoundsRev_ = bounds.revision();
     }
 
-    PickResult best;
-    std::size_t bestOrder = 0;
-    // Nearest first: gather the placements whose world AABB the ray enters,
-    // sort by entry distance, and stop once the next box starts beyond the
-    // best hit. Exact-distance ties still go to the earliest DFS placement
-    // (evaluate compares order), so the result equals the full scan's.
+    // An entry distance is a lower bound. Keep equal-distance candidates
+    // so the closest query can break ties by DFS order.
     const float dirLen = std::sqrt(worldRay.direction.x * worldRay.direction.x +
                                    worldRay.direction.y * worldRay.direction.y +
                                    worldRay.direction.z * worldRay.direction.z);
@@ -211,16 +239,19 @@ public:
                                              layering::pickable(layer)).first;
       return it->second;
     };
+    float limit = std::numeric_limits<float>::infinity();
     for (const Candidate &c : candidates) {
-      if (best.hit && c.entry > best.distance) break;
+      if (c.entry > limit) break;
       if (!allowed(c.p->path)) continue;
       ++lastCandidateTests_;
-      evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, best,
-               c.order, bestOrder, frames);
+      PickResult hit;
+      evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, hit, frames);
+      if (hit.hit) {
+        hit.layer = layering::layerOfPath(c.p->path);
+        limit = visit(std::move(hit), c.p->path, c.order);
+      }
     }
-    best.budgetExceeded = budgetTripped_;
-    if (best.hit) best.layer = layering::layerOfPath(best.path);
-    return best;
+    return budgetTripped_;
   }
 
   /// The world frame of a path's last node as the pick sees it: ancestor
@@ -393,6 +424,8 @@ private:
         found = true;
         hit.t = *h;
         const float w = 1.0f - u - v; // weight of a
+        hit.triangleIndex = static_cast<std::uint32_t>(i / 3);
+        hit.barycentric = {w, u, v};
         hit.normal = extract::mesh_detail::faceNormal(a, b, c);
         // Barycentric-interpolate vertex texcoords; (0,0) if none authored.
         if (mesh.texcoords.size() > ia && mesh.texcoords.size() > ib && mesh.texcoords.size() > ic) {
@@ -707,12 +740,11 @@ private:
     return true;
   }
 
-  // Broad-phase (cached/live world AABB) + narrow-phase one placement; update
-  // best-so-far with the same strict-< tie-break as the reflective walk.
+  // Broad-phase (cached/live world AABB) + narrow-phase one placement.
   void evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
                 const Aabb &worldAabb, const extract::PathKey &path,
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
-                PickResult &best, std::size_t order, std::size_t &bestOrder,
+                PickResult &hit,
                 const layout::FrameSource *frames = nullptr) const {
     // The ray/AABB test is the cheap reject; the path checks walk the whole
     // ancestor chain. Every test must pass, so their order changes nothing but
@@ -748,15 +780,16 @@ private:
     SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
     float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
           dz = wp.z - worldRay.origin.z;
-    float d = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (!best.hit || d < best.distance || (d == best.distance && order < bestOrder)) {
-      bestOrder = order;
-      best.hit = true; best.node = shape; best.point = wp; best.distance = d;
-      best.path = path; // root→this geometry-bearing node chain.
-      // World-space normal = normalize(inverse-transpose(worldM) · n).
-      best.normal = vec3::normalize(transposeLinear(inv).transformDirection(h->normal));
-      best.texCoord = h->texCoord; // surface attribute — not transformed.
-    }
+    hit.hit = true;
+    hit.node = shape;
+    hit.geometry = geom.get();
+    hit.point = wp;
+    hit.distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    // World-space normal = normalize(inverse-transpose(worldM) · n).
+    hit.normal = vec3::normalize(transposeLinear(inv).transformDirection(h->normal));
+    hit.texCoord = h->texCoord;
+    hit.triangleIndex = h->triangleIndex;
+    hit.barycentric = h->barycentric;
   }
 
   void rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const {

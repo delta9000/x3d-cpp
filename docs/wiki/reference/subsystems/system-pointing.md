@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-08
+updated: 2026-12-11
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -183,6 +183,37 @@ The cases in `runtime/extract/tests/pointing_without_navigation_test.cpp` run in
 `x3d_extract_tests` and cover opt-in installation, sensor and Anchor target
 agreement, and pointer arbitration.
 
+### Selecting placements
+
+`sdk::RuntimeSession::pickAll(ray, capacity)` returns `sdk::PickHits`.
+Omit the ray or pass `std::nullopt` to use the present pointer. An absent
+pointer yields no hits. With per-layer rays, the topmost layer with a hit
+within its clip distance supplies the results. A supplied world ray works
+independently of pointer input.
+
+```cpp
+auto picks = session->pickAll(worldRay, 1);
+if (!picks.budgetExceeded && !picks.hits.empty()) {
+    const sdk::PickHit &nearest = picks.hits.front();
+    auto targets = session->interactionTargets(nearest);
+}
+```
+
+`total` counts the nearest surface of every hit placement. The `hits` vector
+holds up to `capacity` of them, nearest first with depth-first traversal order
+breaking ties. By default it holds all hits. `budgetExceeded` flags a partial
+walk. The query uses the same placement index, active paths and surface tests
+as `pickClosest`. It keeps testing behind the first hit to count the rest.
+
+Each `PickHit` extends `PickResult` with the last extracted feed's `itemId`
+and `steps`. The extractor looks up the full `path` and returns
+`sdk::kInvalidRenderItemId` for a path absent from the live feed.
+Each `PickPathStep` identifies the node, field and index at that occurrence.
+An empty field indexes scene roots. At an Inline mount, `inlineScene`
+identifies the child scene. At a PROTO primary, `protoInstance` identifies
+the instance. Nodes and scope data borrow scene storage. Re-pick after
+scene changes. See also [Selecting placements in C](../c-api.md#selecting-placements).
+
 ### PickSystem seam
 
 `PointingSensorSystem` does not traverse the scene graph itself. It calls `ctx.pickPointer()` (which delegates to `PickSystem::pickClosest`) to get a `PickResult`:
@@ -193,14 +224,20 @@ struct PickResult {
     X3DNode        *node     = nullptr;   // geometry-bearing node
     SFVec3f         point    {0,0,0};     // world-space hit point
     float           distance = 0.0f;
-    extract::PathKey path;                // root→hit-geometry chain
+    extract::PathKey path;                // root through the geometry-bearing node
     SFVec3f         normal   {0,0,0};    // world-space surface normal
     SFVec2f         texCoord {0,0};      // surface tex coord (not spatially transformed)
     const X3DNode  *layer    = nullptr;   // the hit's §35 layer (nullptr = layer 0)
+    X3DNode        *geometry = nullptr;   // Shape.geometry for a Shape
+    uint32_t triangleIndex   = UINT32_MAX;
+    SFVec3f barycentric      {0,0,0};
 };
 ```
 
-The `path` field is the root-to-geometry `PathKey` that the resolution walk uses to locate sensor siblings (§20.2.1 "lowest enabled sensor").
+The resolution walk uses `path` to locate sensor siblings (§20.2.1 "lowest enabled sensor").
+The triangle test retains the zero-based triangle ordinal and the three
+weights in index order used for texture interpolation. Other surfaces
+leave `triangleIndex` at `UINT32_MAX` and the weights at zero.
 
 `ctx.worldOf(node)` (delegating to `PickSystem::worldOf`) retrieves the accumulated world matrix of a node's first placement. `ctx.worldOf(node, path)` gives the frame of the placement the path runs through; the system uses it to transform hit point and normal into the sensor's local frame for `hitPoint_changed` / `hitNormal_changed` emission.
 

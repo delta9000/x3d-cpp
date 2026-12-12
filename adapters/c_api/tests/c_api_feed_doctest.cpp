@@ -55,7 +55,210 @@ struct Session {
   }
 };
 
+const x3d_node *named(x3d_session *session, const char *def) {
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, def, &node) == X3D_OK);
+  return node;
+}
+
+std::string nodeType(x3d_session *session, const x3d_node *node) {
+  x3d_string type{};
+  REQUIRE(x3d_session_node_type(session, node, &type) == X3D_OK);
+  return {type.data, type.size};
+}
+
 } // namespace
+
+TEST_CASE("C pick: USE shares handles, preserves slots and returns the nearest prefix") {
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform DEF='Far' translation='0 0 -1'>
+      <Shape DEF='Face'><TriangleSet DEF='Mesh'>
+        <Coordinate point='4 0 0, 5 0 0, 4 1 0, 0 0 0, 1 0 0, 0 1 0'/>
+      </TriangleSet></Shape>
+    </Transform>
+    <Transform DEF='Near' translation='0 0 2'><Group/><Shape USE='Face'/></Transform>
+  </Scene></X3D>)";
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  Session s(xml, &options);
+  REQUIRE(s.items.size() == 2);
+  const x3d_ray ray{{0.5f, 0.25f, 10}, {0, 0, -2}};
+  size_t count = 99;
+  REQUIRE(x3d_session_pick(s.session, nullptr, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 0);
+  REQUIRE(x3d_session_pick(s.session, &ray, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 2);
+  x3d_pick_hit hits[2]{};
+  hits[1].distance = -1;
+  REQUIRE(x3d_session_pick(s.session, &ray, hits, 1, &count) == X3D_OK);
+  CHECK(count == 2);
+  CHECK(hits[1].distance == -1);
+  CHECK(hits[0].item_id == s.items[1]);
+  CHECK(hits[0].distance == 8);
+
+  x3d_pointer pointer{};
+  pointer.present = 1;
+  std::copy_n(ray.origin, 3, pointer.ray_origin);
+  std::copy_n(ray.direction, 3, pointer.ray_direction);
+  REQUIRE(x3d_session_set_pointer(s.session, &pointer) == X3D_OK);
+  const x3d_ray miss{{8, 0, 10}, {0, 0, -1}};
+  REQUIRE(x3d_session_pick(s.session, &miss, hits, 2, &count) == X3D_OK);
+  CHECK(count == 0);
+  REQUIRE(x3d_session_pick(s.session, nullptr, hits, 2, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  x3d_pointer_target target{};
+  REQUIRE(x3d_session_pointer_target(s.session, &target) == X3D_OK);
+  CHECK(target.hit == 1);
+  CHECK(target.point[2] == hits[0].point[2]);
+  CHECK(hits[0].shape == hits[1].shape);
+  CHECK(hits[0].item_id != hits[1].item_id);
+
+  // Follow the exact same slots in an editor's copy of the document.
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_doc_node *face = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "Face", &face) == X3D_OK);
+  for (size_t i = 0; i < count; ++i) {
+    const auto &hit = hits[i];
+    CHECK(hit.item_id == s.items[1 - i]);
+    CHECK(hit.distance == (i ? 11 : 8));
+    CHECK(hit.point[0] == 0.5f);
+    CHECK(hit.point[1] == 0.25f);
+    CHECK(hit.point[2] == (i ? -1 : 2));
+    CHECK(hit.normal[2] == 1);
+    CHECK(hit.triangle_index == 1);
+    CHECK(hit.barycentric[0] == 0.25f);
+    CHECK(hit.barycentric[1] == 0.5f);
+    CHECK(hit.barycentric[2] == 0.25f);
+    CHECK(hit.shape == named(s.session, "Face"));
+    CHECK(hit.geometry == named(s.session, "Mesh"));
+    REQUIRE(hit.path_count == 2);
+    CHECK(hit.path[0].node == named(s.session, i ? "Far" : "Near"));
+    CHECK(hit.path[1].node == hit.shape);
+    x3d_doc_node *parent = nullptr;
+    for (size_t j = 0; j < hit.path_count; ++j) {
+      const auto &step = hit.path[j];
+      CHECK(step.node == named(s.session, step.def.data));
+      CHECK(step.index == 1 - i);
+      CHECK(step.enters_inline == 0);
+      CHECK(step.proto_name.size == 0);
+      REQUIRE(x3d_doc_child(doc, parent, step.field.data, step.index, &parent) == X3D_OK);
+    }
+    CHECK(parent == face);
+  }
+  x3d_doc_free(doc);
+  CHECK(x3d_session_pick(s.session, &ray, nullptr, 1, &count) == X3D_ERR_ARGUMENT);
+  CHECK(count == 0);
+  CHECK(x3d_session_pick(s.session, &ray, hits, 1, nullptr) == X3D_ERR_ARGUMENT);
+  x3d_ray invalid{};
+  CHECK(x3d_session_pick(s.session, &invalid, hits, 1, &count) == X3D_ERR_ARGUMENT);
+  invalid.direction[0] = std::numeric_limits<float>::infinity();
+  CHECK(x3d_session_pick(s.session, &invalid, hits, 1, &count) == X3D_ERR_ARGUMENT);
+}
+
+TEST_CASE("C pick: a nearer bound can contain a farther surface") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape DEF='Far'><TriangleSet><Coordinate
+      point='4 0 8, 5 0 8, 4 1 8, -1 -1 0, 1 -1 0, 0 1 0'/></TriangleSet></Shape>
+    <Transform translation='0 0 4'><Shape DEF='Near'><Box/></Shape></Transform>
+  </Scene></X3D>)");
+  const x3d_ray ray{{0, 0, 10}, {0, 0, -1}};
+  x3d_pick_hit hits[2]{};
+  size_t count = 0;
+  for (size_t capacity : {1u, 2u}) {
+    REQUIRE(x3d_session_pick(s.session, &ray, hits, capacity, &count) == X3D_OK);
+    REQUIRE(count == 2);
+    CHECK(hits[0].shape == named(s.session, "Near"));
+    CHECK(hits[0].distance == 5);
+    REQUIRE(hits[0].path_count == 2);
+    CHECK(nodeType(s.session, hits[0].path[0].node) == "Transform");
+    CHECK(hits[0].path[0].def.size == 0);
+  }
+  CHECK(hits[1].shape == named(s.session, "Far"));
+  CHECK(hits[1].distance == 10);
+}
+
+TEST_CASE("C pick: PROTO-local DEFs resolve to distinct nodes at equal distances") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Panel'><ProtoBody><Group>
+      <Shape DEF='Local'><Box/></Shape>
+    </Group></ProtoBody></ProtoDeclare>
+    <Group DEF='Local'/>
+    <ProtoInstance name='Panel' DEF='A'/>
+    <ProtoInstance name='Panel' DEF='B'/>
+  </Scene></X3D>)");
+  const x3d_ray ray{{0, 0, 5}, {0, 0, -1}};
+  x3d_pick_hit hits[2]{};
+  size_t count = 0;
+  REQUIRE(x3d_session_pick(s.session, &ray, hits, 2, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  REQUIRE(s.items.size() == 2);
+  CHECK(hits[0].shape != hits[1].shape);
+  for (size_t i = 0; i < count; ++i) {
+    const auto &hit = hits[i];
+    CHECK(hit.item_id == s.items[i]);
+    CHECK(hit.distance == 4);
+    CHECK(hit.triangle_index == UINT32_MAX);
+    CHECK(hit.barycentric[0] == 0);
+    REQUIRE(hit.path_count == 2);
+    const auto &primary = hit.path[0];
+    CHECK(primary.node == named(s.session, i ? "B" : "A"));
+    CHECK(std::string(primary.proto_name.data, primary.proto_name.size) == "Panel");
+    CHECK(hit.path[1].node == hit.shape);
+    CHECK(std::string(hit.path[1].def.data, hit.path[1].def.size) == "Local");
+    CHECK(hit.shape != named(s.session, "Local"));
+    CHECK(nodeType(s.session, hit.shape) == "Shape");
+    CHECK(nodeType(s.session, hit.geometry) == "Box");
+  }
+}
+
+TEST_CASE("C pick: the active LOD and view-facing Billboard match the feed") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint position='10 0 0'/><Viewpoint position='0 0 3'/>
+    <LOD DEF='Levels' range='5'>
+      <Shape DEF='Detail'><Box/></Shape>
+      <Billboard DEF='Sign'><Shape DEF='Face'><TriangleSet>
+        <Coordinate point='-1 -1 0, 1 -1 0, 0 1 0'/>
+      </TriangleSet></Shape></Billboard>
+    </LOD>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  const x3d_ray ray{{10, 0, 0}, {-1, 0, 0}};
+  x3d_pick_hit hit{};
+  size_t count = 0;
+  REQUIRE(x3d_session_pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  CHECK(hit.item_id == s.items[0]);
+  CHECK(hit.normal[0] == doctest::Approx(1));
+  CHECK(hit.distance == doctest::Approx(10));
+  REQUIRE(hit.path_count == 3);
+  CHECK(hit.path[0].node == named(s.session, "Levels"));
+  CHECK(hit.path[1].node == named(s.session, "Sign"));
+  CHECK(hit.path[1].index == 1);
+  CHECK(hit.path[2].node == hit.shape);
+  CHECK(hit.shape == named(s.session, "Face"));
+
+  REQUIRE(x3d_session_bind_viewpoint(s.session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
+  REQUIRE(x3d_session_pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  CHECK(hit.shape == named(s.session, "Detail"));
+  CHECK(hit.item_id == UINT32_MAX);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_render_changes changes{};
+  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(changes.added.count == 1);
+  REQUIRE(x3d_session_pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  CHECK(hit.item_id == changes.added.data[0]);
+  CHECK(hit.distance == 9);
+  REQUIRE(hit.path_count == 2);
+  CHECK(hit.path[1].node == named(s.session, "Detail"));
+  CHECK(hit.path[1].index == 0);
+  x3d_delta_free(delta);
+}
 
 TEST_CASE("C feed: layers, viewports, LocalFog, clip planes and castShadow") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>

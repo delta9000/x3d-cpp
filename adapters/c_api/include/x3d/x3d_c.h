@@ -1551,6 +1551,42 @@ typedef struct x3d_pointer_target {
  * hover and grab state untouched. */
 X3D_C_API x3d_status x3d_session_pointer_target(const x3d_session *session, x3d_pointer_target *out);
 
+typedef struct x3d_ray {
+  float origin[3], direction[3]; /* World space. Direction need not be normalized. */
+} x3d_ray;
+
+typedef struct x3d_pick_step {
+  const x3d_node *node;
+  x3d_string def;              /* Local DEF, empty for an unnamed node. */
+  x3d_string field;            /* Parent field, empty for a scene root. */
+  size_t index;                /* Root or MFNode index, 0 for SFNode. */
+  uint8_t enters_inline;       /* node is the Inline mounting the next scene. */
+  x3d_string proto_name;       /* Nonempty when node is a PROTO instance. */
+} x3d_pick_step;
+
+typedef struct x3d_pick_hit {
+  uint32_t item_id;            /* UINT32_MAX if absent from the last extracted feed. */
+  uint32_t triangle_index;     /* Zero-based pick triangle, UINT32_MAX for non-triangle hits. */
+  float barycentric[3];        /* Weights in triangle vertex order, otherwise all zero. */
+  float distance;              /* World distance from the ray origin. */
+  float point[3], normal[3];   /* World space. */
+  const x3d_node *shape;       /* Last path node, including self-placed surfaces. */
+  const x3d_node *geometry;    /* Shape.geometry, self for splats/volumes, NULL for particles. */
+  const x3d_pick_step *path;   /* From the outermost scene root through shape. */
+  size_t path_count;
+} x3d_pick_hit;
+
+/* One hit per placement, nearest first. NULL ray uses the current pointer
+ * (no hits while absent). An explicit finite ray with nonzero direction
+ * works on any session. Neither form changes input or consumes a delta.
+ * Writes up to capacity hits and sets *count to the total. Pass NULL hits
+ * with capacity 0 to size. A traversal budget overrun returns X3D_ERR_LIMIT.
+ * Paths and strings last until the next pick, tick or session destruction.
+ * Node handles follow the usual session lifetime and detachment rules.
+ * StaticGroup descendants have NULL handles. */
+X3D_C_API x3d_status x3d_session_pick(const x3d_session *session, const x3d_ray *ray,
+                                     x3d_pick_hit *hits, size_t capacity, size_t *count);
+
 /* OGC 3D Tiles. Both handlers use the resource contract above. The asset
  * handler supplies original tile bytes. The Inline handler, or the asset
  * handler without one, supplies model bytes: glTF/GLB is imported by the
