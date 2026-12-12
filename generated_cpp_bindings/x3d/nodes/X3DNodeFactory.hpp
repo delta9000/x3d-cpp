@@ -14,8 +14,9 @@ class X3DNode;
 
 /**
  * @brief Registry of concrete X3D node constructors, keyed by X3D type name.
- * @details Definitions live in X3DNodeFactory.cpp (compiled into the node
- *          library) so consumers do not parse every node header.
+ * @details X3DNodeFactory.cpp registers the creators. Include X3DNode.hpp
+ *          to access the base interface or the concrete node's own header
+ *          to use its typed members.
  */
 class X3DNodeFactory {
 public:

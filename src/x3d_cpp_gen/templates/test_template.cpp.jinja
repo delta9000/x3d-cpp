@@ -1,4 +1,11 @@
 // Compare readable spec defaults and selected explicit literal values.
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
+// Check the factory in isolation, before the concrete node includes below.
+template <class T> concept CompleteAfterFactoryInclude = requires { sizeof(T); };
+static_assert(!CompleteAfterFactoryInclude<x3d::nodes::X3DNode>,
+              "The factory header must leave X3DNode incomplete");
+
 #include <cassert>
 #include <cmath>
 #include <cstddef>

@@ -2,7 +2,7 @@
 title: Add a spec model
 summary: Write an executable reading of a node's or a rendering clause, run it against the runtime or a renderer, and settle each difference.
 tags: [how-to, testing, conformance, spec-models]
-updated: 2026-12-08
+updated: 2026-12-12
 related:
   - ../reference/spec-models.md
   - add-a-scene-to-the-suite.md
@@ -101,6 +101,18 @@ side is wrong.
 | The clause does not determine the outcome | Make the rule `open` |
 
 Never change a prediction only to match the output.
+
+To run all behaviour and geometry models and the self-check in four CTest
+slots, use the runner build above.
+
+```sh
+ctest --test-dir build -j4 -R '^x3d_spec_models_' --output-on-failure
+```
+
+CTest assigns each model to one numbered `run` test and one numbered
+`selfcheck` test. Each model keeps all its seeds together. New models
+join automatically. To repeat the failing tests with full output, run
+`ctest --test-dir build --rerun-failed -V`.
 
 ## Finish
 

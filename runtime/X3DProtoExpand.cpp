@@ -3,8 +3,10 @@
 
 #include "X3DProtoExpand.hpp"
 #include "ProtoNameMaps.hpp"
+#include "X3DProtoClone.hpp"
 #include "parse/AssetDocumentResolvers.hpp"
 #include "validate/ProfileFit.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <span>
 #include <unordered_set>

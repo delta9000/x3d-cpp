@@ -162,6 +162,12 @@ def test_compile_contract_aggregate_and_ctest_labels_are_complete(
     assert labels_for(tests["x3d_header_isolation"]) == {"compile-contract"}
     assert labels_for(tests["x3d_install_embed_smoke"]) == {"behavior"}
 
+    for prefix in ("x3d_spec_models_run_", "x3d_spec_models_selfcheck_"):
+        shards = [name for name in tests if name.startswith(prefix)]
+        assert shards, prefix
+        for name in shards:
+            assert "behavior" in labels_for(tests[name]), name
+
     commands = ctest_commands(configured_ci)
     for test_name, test in tests.items():
         command = commands[test_name]
@@ -173,8 +179,6 @@ def test_compile_contract_aggregate_and_ctest_labels_are_complete(
             "x3d_cli_test",
             "x3d_scene_suite",
             "x3d_scene_suite_mutation",
-            "x3d_spec_models",
-            "x3d_spec_models_selfcheck",
             "x3d_corpus_tools_cli_test",
             "x3d_canon_gate_test",
         }:

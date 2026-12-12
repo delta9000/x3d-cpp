@@ -61,11 +61,13 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -303,7 +305,8 @@ public:
   //   * DirtyField & n in materialDeps_  =>  re-read the MaterialDesc from the
   //       owning Shape's Appearance => updatedMaterial.
   //   * Switch/LOD selection => active-path walk retaining IDs and mesh caches.
-  //   * Shape/scoped-descriptor dependencies or any DirtyChildren => one full
+  //   * A verified Inline edit or addChildren => scoped placement refresh.
+  //   * Shape/scoped-descriptor dependencies or other DirtyChildren => one full
   //       replacement snapshot (bounded scene walk),
   //       before reading stale paths. All old live ids removed, current ids added.
   RenderDelta delta() { return finished(deltaWalk()); }
@@ -667,12 +670,12 @@ private:
   void assignLayerScope(RenderItem &rec, const PathKey &path);
 
   void refreshSelection(RenderDelta &delta);
-  // Re-walk only the subtrees below the selection placements in `changed`
-  // (paths whose Switch/LOD choice moved this tick). Returns false, having
-  // changed nothing, when the scene holds state a subtree walk cannot keep
-  // exact (census_.scopedSelection) or the options ask for the full walk;
-  // the caller then runs refreshSelection.
-  bool refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed);
+  // A structural edit supplies the children to visit under its one verified
+  // root. A selection change takes the current choice at each changed path.
+  bool refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
+                              std::optional<std::span<const SFNode>> children = {});
+  bool refreshStructureScoped(RenderDelta &delta);
+  void forgetInlineNodes();
 
   // The base URL recorded for `n` (Scene::nodeBaseUrls), else the configured
   // base. nodeBaseUrls is keyed by ownership, so a raw pointer needs a scan;
@@ -984,6 +987,8 @@ private:
     bool pendingGlyphs = false;
     // All USEs share the first copy or normal pass for this geometry.
     std::shared_ptr<MeshPublication> publication{};
+    // Generated bind normals by source coordinate, or empty for a split mesh.
+    mutable std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
   };
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a
@@ -1013,6 +1018,8 @@ private:
   // topology revision): a scene without lights, LocalFogs, RenderedTextures
   // or FontLibraries skips those walks on every snapshot and selection refresh.
   struct Census {
+    void include(const X3DNode *node);
+    bool canEditStructure() const;
     bool valid = false;
     std::uint64_t revision = 0;
     std::size_t geometries = 0;
@@ -1021,6 +1028,7 @@ private:
     // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
     bool scopedSelectionBlocked = false;
+    bool structuralScope = false;
     // Includes inactive choices and all USE placements' ancestors.
     std::unordered_set<const X3DNode *> lightOrFogSubtrees;
     bool selectionCanChangeLightOrFog = false;
@@ -1131,13 +1139,19 @@ private:
     std::shared_ptr<MeshPublication> publication;
   };
   // item() can finish a pending mesh without touching paths or versions.
-  mutable std::vector<StoredItem> items_; // dense, indexed by RenderItemId.
+  // Keep dense IDs without moving the existing records when a mount grows
+  // the table past its initial size.
+  mutable std::deque<StoredItem> items_;
+  std::vector<RenderItemId> freeIds_; // detached Inline paths only
   bool setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh);
   std::unordered_set<RenderItemId> liveIds_;
   // Hash buckets only. A candidate's full path lives in items_[id] and
   // must compare equal, including for different USEs of the same node.
   using PathIndex = std::unordered_multimap<std::size_t, RenderItemId>;
   PathIndex index_;
+  // Interned paths below each Inline, Switch and LOD, including dormant
+  // choices. A node lookup still needs the full prefix check for USE.
+  DepMap scopedPaths_;
   PathIndex::const_iterator findPath(const PathKey &path, std::size_t hash) const;
 
   // ISO/IEC 19775-1 §17.3.1: world-resolved active lights indexed by items.
@@ -1254,6 +1268,7 @@ private:
   // start of fullSnapshot()/delta()). Latches `tripped` when exhausted; surfaced
   // by budgetExceeded().
   WalkBudget walkBudget_;
+  std::size_t remainingVisits_ = 0; // conservative headroom since the last snapshot
   bool collectTruncated_ = false; // the light or LocalFog walk hit its cap
   std::unordered_set<const X3DNode *> sizeDropped_; // see droppedForSize()
 

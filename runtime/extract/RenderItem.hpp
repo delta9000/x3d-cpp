@@ -1379,8 +1379,10 @@ struct ClipPlaneList {
 // background/lights surfaces for a caching consumer.
 //
 // RenderItem carries no changeBits: this struct is the only encoding of change.
-// Structural/visibility and cached Shape/ClipPlane/LocalFog state changes remove
-// all previously live IDs and add the current snapshot. Indexed scoped ancestor
+// A verified Inline mount, unload or swap and a verified addChildren publish
+// only the edited placements. Other structural changes, visibility changes and
+// cached Shape/ClipPlane/LocalFog state changes remove all previously live IDs
+// and add the current snapshot. Indexed scoped ancestor
 // frame changes take the same conservative replacement path; unrelated TRS is
 // incremental. Switch/LOD selection retains path IDs and mesh caches, publishing
 // membership changes, records whose scoped indices change (remove-before-add),

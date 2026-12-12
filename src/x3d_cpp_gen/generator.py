@@ -386,16 +386,18 @@ def write_node_factory(output_dir: str, nodes: Dict[str, X3DNode]) -> None:
     from x3d_cpp_gen.emit.factory import (
         gen_node_factory_header, gen_node_factory_source,
     )
-    nodes_dir = os.path.join(output_dir, "x3d", "nodes")
-    os.makedirs(nodes_dir, exist_ok=True)
-    hdr = os.path.join(nodes_dir, "X3DNodeFactory.hpp")
-    with open(hdr, "w") as f:
-        f.write(gen_node_factory_header(nodes))
-    print(f"Generated X3D node factory header file at {hdr}")
-    src = os.path.join(nodes_dir, "X3DNodeFactory.cpp")
-    with open(src, "w") as f:
-        f.write(gen_node_factory_source(nodes))
-    print(f"Generated X3D node factory source file at {src}")
+    nodes_dir = Path(output_dir) / "x3d" / "nodes"
+    nodes_dir.mkdir(parents=True, exist_ok=True)
+    # Changing the set of registered nodes must not invalidate header consumers.
+    for filename, kind, render in (
+        ("X3DNodeFactory.hpp", "header", gen_node_factory_header),
+        ("X3DNodeFactory.cpp", "source", gen_node_factory_source),
+    ):
+        path = nodes_dir / filename
+        content = render(nodes).encode("utf-8")
+        if not path.exists() or path.read_bytes() != content:
+            path.write_bytes(content)
+        print(f"Generated X3D node factory {kind} file at {path}")
 
 
 def write_interface_registry(output_dir: str, nodes: Dict[str, X3DNode],

@@ -7,6 +7,7 @@ references the clauses cite. It shares no code with the runtime.
 from __future__ import annotations
 
 import math
+import operator
 import struct
 
 
@@ -28,11 +29,11 @@ def fmt64(x: float) -> str:
 
 
 def add(a, b):
-    return tuple(x + y for x, y in zip(a, b))
+    return tuple(map(operator.add, a, b))
 
 
 def sub(a, b):
-    return tuple(x - y for x, y in zip(a, b))
+    return tuple(map(operator.sub, a, b))
 
 
 def scale(a, s):
@@ -40,7 +41,7 @@ def scale(a, s):
 
 
 def dot(a, b):
-    return sum(x * y for x, y in zip(a, b))
+    return sum(map(operator.mul, a, b))
 
 
 def norm(a):

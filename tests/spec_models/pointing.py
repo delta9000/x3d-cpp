@@ -47,7 +47,10 @@ def mat_mul(a, b):
 
 
 def mat_vec(m, v):
-    return tuple(m[3 * r] * v[0] + m[3 * r + 1] * v[1] + m[3 * r + 2] * v[2] for r in range(3))
+    x, y, z = v
+    return (m[0] * x + m[1] * y + m[2] * z,
+            m[3] * x + m[4] * y + m[5] * z,
+            m[6] * x + m[7] * y + m[8] * z)
 
 
 def mat_inv(m):
@@ -61,8 +64,8 @@ def mat_inv(m):
 
 def transform(translation, rotation, scale):
     """10.4.4 Transform with centre and scaleOrientation at their defaults: T x R x S."""
-    lin = mat_mul(xm.rotation_matrix(rotation), (scale[0], 0.0, 0.0, 0.0, scale[1], 0.0,
-                                                 0.0, 0.0, scale[2]))
+    # Right multiplication by the diagonal scale just scales each column.
+    lin = tuple(r * s for r, s in zip(xm.rotation_matrix(rotation), tuple(scale) * 3))
     return (lin, tuple(translation))
 
 

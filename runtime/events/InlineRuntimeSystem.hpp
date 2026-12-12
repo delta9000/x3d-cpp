@@ -184,6 +184,17 @@ public:
     wireInlineImports(scene_);
     scene_.resolveRoutes();
     const auto order = ctx.refreshInlineMounts(scene_, expansions);
+    if (expansions.size() == 1 && !expansions.front().geometryParent) {
+      const auto *site = expansions.front().node.get();
+      const auto revision = ctx.sceneTopologyRevision();
+      auto &edit = ctx.placementEdit_;
+      // A URL replacement unloads and mounts the same site in one tick.
+      if (edit.after == revision - 1 && edit.generation == ctx.tickGeneration() &&
+          edit.parent == site && !edit.retired.empty())
+        edit.after = revision;
+      else
+        edit = {revision - 1, revision, site, {}, {}, ctx.tickGeneration()};
+    }
     X3DExecutionContext::AttachmentLists lists;
     std::size_t next = 0;
     for (const auto &[geometryParent, mounted, end] : expansions) {
@@ -559,6 +570,11 @@ private:
       for (const auto &root : scopeRoots) collect(root.get());
     }
 
+    // Check nested sites before detach, including pending or empty Inlines
+    // which have no Loaded entry of their own.
+    const bool singleSite = !old.geometry && nodes.size() <= kMaxGraphWalkVisits &&
+        std::none_of(nodes.begin(), nodes.end(),
+                     [](const auto *node) { return hasNodeKind(node, kKindInline); });
     ctx.retireResourceNodes(nodes, inlineNode);
     auto touches = [&](const ResolvedProtoRoute &r) {
       return nodes.count(r.from.get()) || nodes.count(r.to.get());
@@ -620,6 +636,15 @@ private:
     attempted_.erase(inlineNode);
     scene_.resolveRoutes();
     ctx.removeInlineTree(scene_, old.original, nodes);
+    // An exported node can still be used outside this placement. Only
+    // advertise a local removal if the entire child left the graph.
+    if (singleSite &&
+        std::none_of(nodes.begin(), nodes.end(),
+                     [&](auto *node) { return ctx.sceneNodes().contains(node); })) {
+      const auto revision = ctx.sceneTopologyRevision();
+      ctx.placementEdit_ = {revision - 1, revision, inlineNode, {},
+                            {nodes.begin(), nodes.end()}, ctx.tickGeneration()};
+    }
   }
 
   Scene &scene_;
