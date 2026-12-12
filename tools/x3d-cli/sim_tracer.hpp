@@ -50,9 +50,19 @@ public:
   explicit FieldTracer(const x3d::runtime::Scene &scene,
                        std::vector<std::string> watch = {},
                        const x3d::runtime::DynamicFieldStore *authorFields = nullptr)
-      : authorFields_(authorFields) {
+      : authorFields_(authorFields), watchAll_(watch.empty()) {
     buildNodeIndex(scene);
-    for (auto &w : watch) watch_.insert(std::move(w));
+    // Resolve the watch list once. Keep the full node index for event names,
+    // sends and node-valued fields, even when only a few values are sampled.
+    if (!watchAll_) {
+      std::sort(watch.begin(), watch.end());
+      for (auto &rec : nodes_) {
+        const auto prefix = rec.name + ".";
+        auto it = std::lower_bound(watch.begin(), watch.end(), prefix);
+        for (; it != watch.end() && it->starts_with(prefix); ++it)
+          rec.watched.push_back(it->substr(prefix.size()));
+      }
+    }
   }
 
   /// Also trace SFNode and MFNode fields, as the trace names of their nodes.
@@ -69,8 +79,7 @@ public:
       auto it = prev_.find(rec.node);
       if (it == prev_.end()) continue;
       for (const auto &fv : it->second)
-        if (watch_.empty() || watch_.count(rec.name + "." + fv.first))
-          out.push_back({rec.name, fv.first, fv.second});
+        out.push_back({rec.name, fv.first, fv.second});
     }
     return out;
   }
@@ -109,9 +118,6 @@ public:
           if (pf != prevIt->second.end() && pf->second == fv.second)
             continue;  // unchanged
         }
-        if (!watch_.empty() &&
-            watch_.find(rec.name + "." + fv.first) == watch_.end())
-          continue;
         tr.changes.push_back({rec.name, fv.first, fv.second});
       }
     }
@@ -126,6 +132,7 @@ private:
     // Keeps a traced node alive after the scene drops it (an Inline whose url
     // changed releases its old content); its fields then simply stop changing.
     std::shared_ptr<const X3DNode> keep;
+    std::vector<std::string> watched;
   };
   // node ptr -> (fieldName -> formatted value)
   using Snapshot =
@@ -135,20 +142,27 @@ private:
   void capture(Snapshot &snap) const {
     snap.clear();
     for (const NodeRec &rec : nodes_) {
-      auto &m = snap[rec.node];
-      const auto fields = authorFields_
-                              ? x3d::runtime::effectiveFields(*rec.node, *authorFields_)
-                              : rec.node->fields();
-      for (const auto &f : fields) {
-        if (!f.isReadable()) continue;
-        if (f.isNode()) {
-          if (traceNodeFields_ && f.get) m[f.x3dName] = nodeNames(f, *rec.node);
-          continue;
-        }
-        if (f.isEnum()) {
-          m[f.x3dName] = f.getEnumString ? f.getEnumString(*rec.node) : "";
-          continue;
-        }
+      if (!watchAll_ && rec.watched.empty()) continue;
+      // Borrow the generated table unless this node has live author fields.
+      if (authorFields_ && authorFields_->hasAuthorFields(*rec.node))
+        captureFields(snap, rec, x3d::runtime::effectiveFields(*rec.node, *authorFields_));
+      else
+        captureFields(snap, rec, rec.node->fields());
+    }
+  }
+
+  void captureFields(Snapshot &snap, const NodeRec &rec,
+                     const core::FieldTable &fields) const {
+    auto &m = snap[rec.node];
+    for (const auto &f : fields) {
+      if (!f.isReadable()) continue;
+      if (!watchAll_ && std::ranges::find(rec.watched, f.x3dName) == rec.watched.end())
+        continue;
+      if (f.isNode()) {
+        if (traceNodeFields_ && f.get) m[f.x3dName] = nodeNames(f, *rec.node);
+      } else if (f.isEnum()) {
+        m[f.x3dName] = f.getEnumString ? f.getEnumString(*rec.node) : "";
+      } else {
         m[f.x3dName] = safeFormat(f, *rec.node);
       }
     }
@@ -263,10 +277,10 @@ private:
   }
 
   const x3d::runtime::DynamicFieldStore *authorFields_ = nullptr;
+  bool watchAll_;
   bool traceNodeFields_ = false;
   std::vector<NodeRec> nodes_;
   Snapshot prev_;
-  std::unordered_set<std::string> watch_;
 };
 
 }  // namespace x3d::sim
