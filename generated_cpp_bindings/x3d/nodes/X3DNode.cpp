@@ -1,6 +1,36 @@
 #include "x3d/nodes/X3DNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::core {
+std::string X3DVersion::str() const {
+  return std::to_string(major) + "." + std::to_string(minor);
+}
+
+std::string RangeDiagnostic::message() const {
+  std::string who = defName.empty() ? nodeType : (nodeType + " DEF " + defName);
+  return who + "." + fieldName + ": " + detail;
+}
+
+std::vector<std::string> parseEnumTokens(const std::string &s) {
+  std::vector<std::string> out;
+  std::size_t i = 0;
+  while (i < s.size()) {
+    while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' ||
+                            s[i] == '\r' || s[i] == ','))
+      ++i;
+    std::size_t j = i;
+    while (j < s.size() && s[j] != ' ' && s[j] != '\t' && s[j] != '\n' &&
+           s[j] != '\r' && s[j] != ',')
+      ++j;
+    if (j > i)
+      out.push_back(s.substr(i, j - i));
+    i = j;
+  }
+  return out;
+}
+
 namespace {
 // The outermost releaseNodeRefs call owns the queue; nested calls (from the
 // destructors it runs) append to it, so destruction depth stays at one level.
@@ -53,10 +83,56 @@ void releaseNodeRefs(MFNode &nodes) noexcept {
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DNode::X3DNode() noexcept
+    : _IS{getDefaultIS()}, _metadata{getDefaultMetadata()}, _DEF{}, _USE{},
+      _class_{}, _id{}, _style{} {}
+
 X3DNode::~X3DNode() {
   releaseNodeRefs(_IS);
   releaseNodeRefs(_metadata);
 }
+
+SFNode X3DNode::getDefaultIS() { return nullptr; }
+
+const std::vector<std::string> &X3DNode::acceptableISNodeTypes() {
+  static const std::vector<std::string> types = {"IS"};
+  return types;
+}
+
+void X3DNode::setIS(const SFNode &value) { _IS = value; }
+
+void X3DNode::setIS(SFNode &&value) { _IS = std::move(value); }
+
+SFNode X3DNode::getDefaultMetadata() { return nullptr; }
+
+const std::vector<std::string> &X3DNode::acceptableMetadataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMetadataObject"};
+  return types;
+}
+
+void X3DNode::setMetadata(const SFNode &value) { _metadata = value; }
+
+void X3DNode::setMetadata(SFNode &&value) { _metadata = std::move(value); }
+
+void X3DNode::setDEF(const SFString &value) { _DEF = value; }
+
+void X3DNode::setDEF(SFString &&value) { _DEF = std::move(value); }
+
+void X3DNode::setUSE(const SFString &value) { _USE = value; }
+
+void X3DNode::setUSE(SFString &&value) { _USE = std::move(value); }
+
+void X3DNode::setClass_(const SFString &value) { _class_ = value; }
+
+void X3DNode::setClass_(SFString &&value) { _class_ = std::move(value); }
+
+void X3DNode::setId(const SFString &value) { _id = value; }
+
+void X3DNode::setId(SFString &&value) { _id = std::move(value); }
+
+void X3DNode::setStyle(const SFString &value) { _style = value; }
+
+void X3DNode::setStyle(SFString &&value) { _style = std::move(value); }
 
 std::string X3DNode::nodeTypeName() const { return "X3DNode"; }
 

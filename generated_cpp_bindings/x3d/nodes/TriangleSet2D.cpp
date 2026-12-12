@@ -1,9 +1,26 @@
 #include "x3d/nodes/TriangleSet2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TriangleSet2D::TriangleSet2D() noexcept
+    : _solid{getDefaultSolid()}, _vertices{} {}
+
+TriangleSet2D::~TriangleSet2D() = default;
+
+std::string TriangleSet2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool TriangleSet2D::getDefaultSolid() { return false; }
+
+void TriangleSet2D::setVertices(const MFVec2f &value) { _vertices = value; }
+
+void TriangleSet2D::setVertices(MFVec2f &&value) {
+  _vertices = std::move(value);
+}
 
 std::string TriangleSet2D::nodeTypeName() const { return "TriangleSet2D"; }
 

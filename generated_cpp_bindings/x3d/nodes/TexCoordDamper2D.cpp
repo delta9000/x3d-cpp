@@ -1,9 +1,50 @@
 #include "x3d/nodes/TexCoordDamper2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TexCoordDamper2D::TexCoordDamper2D() noexcept
+    : _initialDestination{}, _initialValue{}, _value_changed{} {}
+
+TexCoordDamper2D::~TexCoordDamper2D() = default;
+
+std::string TexCoordDamper2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void TexCoordDamper2D::setInitialDestinationUnchecked(const MFVec2f &value) {
+  _initialDestination = value;
+}
+
+void TexCoordDamper2D::setInitialValueUnchecked(const MFVec2f &value) {
+  _initialValue = value;
+}
+
+void TexCoordDamper2D::onSet_destination(const MFVec2f &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void TexCoordDamper2D::setOnSet_destinationHandler(
+    std::function<void(const MFVec2f &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void TexCoordDamper2D::onSet_value(const MFVec2f &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void TexCoordDamper2D::setOnSet_valueHandler(
+    std::function<void(const MFVec2f &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
+
+void TexCoordDamper2D::emitValue_changed(const MFVec2f &value) {
+  _value_changed = value;
+}
 
 std::string TexCoordDamper2D::nodeTypeName() const {
   return "TexCoordDamper2D";

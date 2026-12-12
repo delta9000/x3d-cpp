@@ -1,22 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
-#include "x3d/nodes/X3DSingleTextureNode.hpp"
-
 #include "x3d/nodes/X3DTexture2DNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,17 +19,13 @@ using x3d::core::X3DVersion;
  */
 class PixelTexture : public virtual X3DTexture2DNode {
 public:
-  PixelTexture() = default;
+  PixelTexture() noexcept;
 
-  ~PixelTexture() = default;
+  ~PixelTexture();
 
-  static SFImage getDefaultImage() {
-    return SFImage{0, 0, 0, std::vector<unsigned char>{}};
-  }
+  static SFImage getDefaultImage();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DTexture2DNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -63,9 +45,9 @@ public:
    * @details Defines image: width, height, number_of_components per each pixel
    * value, and list of pixel_values.
    */
-  void setImage(const SFImage &value) { _image = value; }
+  void setImage(const SFImage &value);
 
-  void setImage(SFImage &&value) { _image = std::move(value); }
+  void setImage(SFImage &&value);
 
   std::string nodeTypeName() const override;
 
@@ -87,7 +69,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFImage _image{SFImage{0, 0, 0, std::vector<unsigned char>{}}};
+  SFImage _image;
 };
 
 } // namespace x3d::nodes

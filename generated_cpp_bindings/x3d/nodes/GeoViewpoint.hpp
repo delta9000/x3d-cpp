@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBindableNode.hpp"
-
 #include "x3d/nodes/X3DViewpointNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,25 +24,23 @@ using x3d::core::X3DVersion;
  */
 class GeoViewpoint : public virtual X3DViewpointNode {
 public:
-  GeoViewpoint() = default;
+  GeoViewpoint();
 
   ~GeoViewpoint();
 
-  static SFVec3d getDefaultCenterOfRotation() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultCenterOfRotation();
 
-  static SFFloat getDefaultFieldOfView() { return 0.7854f; }
+  static SFFloat getDefaultFieldOfView();
 
-  static SFNode getDefaultGeoOrigin() { return nullptr; }
+  static SFNode getDefaultGeoOrigin();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static SFVec3d getDefaultPosition() { return SFVec3d{0, 0, 100000}; }
+  static SFVec3d getDefaultPosition();
 
-  static SFFloat getDefaultSpeedFactor() { return 1.0f; }
+  static SFFloat getDefaultSpeedFactor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -75,7 +63,6 @@ public:
   void setCenterOfRotation(const SFVec3d &value) { _centerOfRotation = value; }
 
   void setCenterOfRotation(SFVec3d &&value) {
-
     _centerOfRotation = std::move(value);
   }
 
@@ -91,18 +78,14 @@ public:
    * @details Preferred minimum viewing angle from this viewpoint in radians,
    * providing minimum height or minimum width (whichever is smaller).
    */
-  void setFieldOfView(const SFFloat &value) {
-
-    validateFieldOfView(value);
-
-    _fieldOfView = value;
-  }
+  void setFieldOfView(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFieldOfView() for range validation.
    */
-  void setFieldOfViewUnchecked(const SFFloat &value) { _fieldOfView = value; }
+
+  void setFieldOfViewUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: initializeOnly. Borrows the stored value.
@@ -112,17 +95,16 @@ public:
   const SFNode &getGeoOrigin() const { return _geoOrigin; }
 
   /**
-   * @details Permitted X3D node types: GeoOrigin
+   * @details Permitted X3D node types: "GeoOrigin"
    */
-  static const std::vector<std::string> &acceptableGeoOriginNodeTypes() {
-    static const std::vector<std::string> types = {"GeoOrigin"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeoOriginNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoOriginUnchecked(const SFNode &value) { _geoOrigin = value; }
+
+  void setGeoOriginUnchecked(const SFNode &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
@@ -130,11 +112,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * SFVec3d; access: inputOutput. Borrows the stored value.
@@ -158,10 +142,12 @@ public:
    * speed that is set automatically by the browser.
    */
   const SFFloat &getSpeedFactor() const { return _speedFactor; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSpeedFactorUnchecked(const SFFloat &value) { _speedFactor = value; }
 
   std::string nodeTypeName() const override;
@@ -205,26 +191,19 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFieldOfView(const SFFloat &value) {
+  static void validateFieldOfView(const SFFloat &value);
 
-    if (value <= 0.0f)
-      throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
-    if (value >= 3.1416f)
-      throw std::out_of_range(
-          "fieldOfView not below exclusive maximum of 3.1416");
-  }
+  SFVec3d _centerOfRotation;
 
-  SFVec3d _centerOfRotation{SFVec3d{0, 0, 0}};
+  SFFloat _fieldOfView;
 
-  SFFloat _fieldOfView{0.7854f};
+  SFNode _geoOrigin;
 
-  SFNode _geoOrigin{nullptr};
+  MFString _geoSystem;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  SFVec3d _position;
 
-  SFVec3d _position{SFVec3d{0, 0, 100000}};
-
-  SFFloat _speedFactor{1.0f};
+  SFFloat _speedFactor;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,15 @@
 #include "x3d/nodes/PointSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PointSet::PointSet() noexcept
+    : _attrib{}, _color{getDefaultColor()}, _coord{getDefaultCoord()},
+      _fogCoord{getDefaultFogCoord()}, _normal{getDefaultNormal()} {}
 
 PointSet::~PointSet() {
   releaseNodeRefs(_attrib);
@@ -12,6 +18,61 @@ PointSet::~PointSet() {
   releaseNodeRefs(_fogCoord);
   releaseNodeRefs(_normal);
 }
+
+std::string PointSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &PointSet::acceptableAttribNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
+  return types;
+}
+
+void PointSet::setAttrib(const MFNode &value) { _attrib = value; }
+
+void PointSet::setAttrib(MFNode &&value) { _attrib = std::move(value); }
+
+SFNode PointSet::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &PointSet::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void PointSet::setColor(const SFNode &value) { _color = value; }
+
+void PointSet::setColor(SFNode &&value) { _color = std::move(value); }
+
+SFNode PointSet::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &PointSet::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void PointSet::setCoord(const SFNode &value) { _coord = value; }
+
+void PointSet::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+SFNode PointSet::getDefaultFogCoord() { return nullptr; }
+
+const std::vector<std::string> &PointSet::acceptableFogCoordNodeTypes() {
+  static const std::vector<std::string> types = {"FogCoordinate"};
+  return types;
+}
+
+void PointSet::setFogCoord(const SFNode &value) { _fogCoord = value; }
+
+void PointSet::setFogCoord(SFNode &&value) { _fogCoord = std::move(value); }
+
+SFNode PointSet::getDefaultNormal() { return nullptr; }
+
+const std::vector<std::string> &PointSet::acceptableNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void PointSet::setNormal(const SFNode &value) { _normal = value; }
+
+void PointSet::setNormal(SFNode &&value) { _normal = std::move(value); }
 
 std::string PointSet::nodeTypeName() const { return "PointSet"; }
 

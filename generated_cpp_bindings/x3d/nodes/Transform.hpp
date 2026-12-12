@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,25 +20,21 @@ using x3d::core::X3DVersion;
  */
 class Transform : public virtual X3DGroupingNode {
 public:
-  Transform() = default;
+  Transform() noexcept;
 
-  ~Transform() = default;
+  ~Transform();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultScale();
 
-  static SFRotation getDefaultScaleOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultScaleOrientation();
 
-  static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultTranslation();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesGroupLODShapeTransformSwitch";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -118,12 +103,10 @@ public:
    * scaling around arbitrary orientations).
    */
   void setScaleOrientation(const SFRotation &value) {
-
     _scaleOrientation = value;
   }
 
   void setScaleOrientation(SFRotation &&value) {
-
     _scaleOrientation = std::move(value);
   }
 
@@ -163,15 +146,15 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFVec3f _center;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
+  SFRotation _rotation;
 
-  SFVec3f _scale{SFVec3f{1, 1, 1}};
+  SFVec3f _scale;
 
-  SFRotation _scaleOrientation{SFRotation{0, 0, 1, 0}};
+  SFRotation _scaleOrientation;
 
-  SFVec3f _translation{SFVec3f{0, 0, 0}};
+  SFVec3f _translation;
 };
 
 } // namespace x3d::nodes

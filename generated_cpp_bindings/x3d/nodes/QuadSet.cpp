@@ -1,9 +1,16 @@
 #include "x3d/nodes/QuadSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+QuadSet::QuadSet() noexcept = default;
+
+QuadSet::~QuadSet() = default;
+
+std::string QuadSet::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string QuadSet::nodeTypeName() const { return "QuadSet"; }
 

@@ -1,9 +1,21 @@
 #include "x3d/nodes/Sphere.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Sphere::Sphere() noexcept
+    : _radius{getDefaultRadius()}, _solid{getDefaultSolid()} {}
+
+Sphere::~Sphere() = default;
+
+std::string Sphere::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat Sphere::getDefaultRadius() { return 1; }
+
+SFBool Sphere::getDefaultSolid() { return true; }
 
 std::string Sphere::nodeTypeName() const { return "Sphere"; }
 

@@ -1,9 +1,16 @@
 #include "x3d/nodes/ScreenGroup.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ScreenGroup::ScreenGroup() noexcept = default;
+
+ScreenGroup::~ScreenGroup() = default;
+
+std::string ScreenGroup::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string ScreenGroup::nodeTypeName() const { return "ScreenGroup"; }
 

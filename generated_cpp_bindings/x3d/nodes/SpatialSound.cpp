@@ -1,11 +1,196 @@
 #include "x3d/nodes/SpatialSound.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SpatialSound::SpatialSound() noexcept
+    : _children{}, _coneInnerAngle{getDefaultConeInnerAngle()},
+      _coneOuterAngle{getDefaultConeOuterAngle()},
+      _coneOuterGain{getDefaultConeOuterGain()},
+      _direction{getDefaultDirection()},
+      _dopplerEnabled{getDefaultDopplerEnabled()},
+      _enableHRTF{getDefaultEnableHRTF()}, _gain{getDefaultGain()},
+      _intensity{getDefaultIntensity()}, _location{getDefaultLocation()},
+      _maxDistance{getDefaultMaxDistance()}, _priority{getDefaultPriority()},
+      _referenceDistance{getDefaultReferenceDistance()},
+      _rolloffFactor{getDefaultRolloffFactor()},
+      _spatialize{getDefaultSpatialize()} {}
+
 SpatialSound::~SpatialSound() { releaseNodeRefs(_children); }
+
+std::string SpatialSound::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &SpatialSound::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void SpatialSound::setChildren(const MFNode &value) { _children = value; }
+
+void SpatialSound::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFFloat SpatialSound::getDefaultConeInnerAngle() { return 6.2832f; }
+
+void SpatialSound::validateConeInnerAngle(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("coneInnerAngle below minimum of 0");
+  if (value > 6.2832f)
+    throw std::out_of_range("coneInnerAngle above maximum of 6.2832");
+}
+
+void SpatialSound::setConeInnerAngle(const SFFloat &value) {
+  validateConeInnerAngle(value);
+  setConeInnerAngleUnchecked(value);
+}
+
+void SpatialSound::setConeInnerAngleUnchecked(const SFFloat &value) {
+  _coneInnerAngle = value;
+}
+
+SFFloat SpatialSound::getDefaultConeOuterAngle() { return 6.2832f; }
+
+void SpatialSound::validateConeOuterAngle(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("coneOuterAngle below minimum of 0");
+  if (value > 6.2832f)
+    throw std::out_of_range("coneOuterAngle above maximum of 6.2832");
+}
+
+void SpatialSound::setConeOuterAngle(const SFFloat &value) {
+  validateConeOuterAngle(value);
+  setConeOuterAngleUnchecked(value);
+}
+
+void SpatialSound::setConeOuterAngleUnchecked(const SFFloat &value) {
+  _coneOuterAngle = value;
+}
+
+SFFloat SpatialSound::getDefaultConeOuterGain() { return 0; }
+
+SFVec3f SpatialSound::getDefaultDirection() { return SFVec3f{0, 0, 1}; }
+
+DistanceModelChoices SpatialSound::getDefaultDistanceModel() {
+  return DistanceModelChoices::INVERSE;
+}
+
+SFBool SpatialSound::getDefaultDopplerEnabled() { return false; }
+
+SFBool SpatialSound::getDefaultEnableHRTF() { return false; }
+
+SFFloat SpatialSound::getDefaultGain() { return 1; }
+
+SFFloat SpatialSound::getDefaultIntensity() { return 1; }
+
+void SpatialSound::validateIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("intensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("intensity above maximum of 1");
+}
+
+void SpatialSound::setIntensity(const SFFloat &value) {
+  validateIntensity(value);
+  setIntensityUnchecked(value);
+}
+
+void SpatialSound::setIntensityUnchecked(const SFFloat &value) {
+  _intensity = value;
+}
+
+SFVec3f SpatialSound::getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+
+SFFloat SpatialSound::getDefaultMaxDistance() { return 10000; }
+
+void SpatialSound::validateMaxDistance(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("maxDistance below minimum of 0");
+}
+
+void SpatialSound::setMaxDistance(const SFFloat &value) {
+  validateMaxDistance(value);
+  setMaxDistanceUnchecked(value);
+}
+
+void SpatialSound::setMaxDistanceUnchecked(const SFFloat &value) {
+  _maxDistance = value;
+}
+
+SFFloat SpatialSound::getDefaultPriority() { return 0; }
+
+void SpatialSound::validatePriority(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("priority below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("priority above maximum of 1");
+}
+
+void SpatialSound::setPriority(const SFFloat &value) {
+  validatePriority(value);
+  setPriorityUnchecked(value);
+}
+
+void SpatialSound::setPriorityUnchecked(const SFFloat &value) {
+  _priority = value;
+}
+
+SFFloat SpatialSound::getDefaultReferenceDistance() { return 1; }
+
+void SpatialSound::validateReferenceDistance(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("referenceDistance below minimum of 0");
+}
+
+void SpatialSound::setReferenceDistance(const SFFloat &value) {
+  validateReferenceDistance(value);
+  setReferenceDistanceUnchecked(value);
+}
+
+void SpatialSound::setReferenceDistanceUnchecked(const SFFloat &value) {
+  _referenceDistance = value;
+}
+
+SFFloat SpatialSound::getDefaultRolloffFactor() { return 1; }
+
+void SpatialSound::validateRolloffFactor(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("rolloffFactor below minimum of 0");
+}
+
+void SpatialSound::setRolloffFactor(const SFFloat &value) {
+  validateRolloffFactor(value);
+  setRolloffFactorUnchecked(value);
+}
+
+void SpatialSound::setRolloffFactorUnchecked(const SFFloat &value) {
+  _rolloffFactor = value;
+}
+
+SFBool SpatialSound::getDefaultSpatialize() { return true; }
 
 std::string SpatialSound::nodeTypeName() const { return "SpatialSound"; }
 

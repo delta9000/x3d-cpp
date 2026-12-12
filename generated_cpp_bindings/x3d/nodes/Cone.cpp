@@ -1,9 +1,29 @@
 #include "x3d/nodes/Cone.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Cone::Cone() noexcept
+    : _bottom{getDefaultBottom()}, _bottomRadius{getDefaultBottomRadius()},
+      _height{getDefaultHeight()}, _side{getDefaultSide()},
+      _solid{getDefaultSolid()} {}
+
+Cone::~Cone() = default;
+
+std::string Cone::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool Cone::getDefaultBottom() { return true; }
+
+SFFloat Cone::getDefaultBottomRadius() { return 1; }
+
+SFFloat Cone::getDefaultHeight() { return 2; }
+
+SFBool Cone::getDefaultSide() { return true; }
+
+SFBool Cone::getDefaultSolid() { return true; }
 
 std::string Cone::nodeTypeName() const { return "Cone"; }
 

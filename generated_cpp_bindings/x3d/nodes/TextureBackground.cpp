@@ -1,9 +1,19 @@
 #include "x3d/nodes/TextureBackground.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TextureBackground::TextureBackground()
+    : _backTexture{getDefaultBackTexture()},
+      _bottomTexture{getDefaultBottomTexture()},
+      _frontTexture{getDefaultFrontTexture()},
+      _leftTexture{getDefaultLeftTexture()},
+      _rightTexture{getDefaultRightTexture()},
+      _topTexture{getDefaultTopTexture()} {}
 
 TextureBackground::~TextureBackground() {
   releaseNodeRefs(_backTexture);
@@ -12,6 +22,110 @@ TextureBackground::~TextureBackground() {
   releaseNodeRefs(_leftTexture);
   releaseNodeRefs(_rightTexture);
   releaseNodeRefs(_topTexture);
+}
+
+std::string TextureBackground::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode TextureBackground::getDefaultBackTexture() { return nullptr; }
+
+const std::vector<std::string> &
+TextureBackground::acceptableBackTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "MultiTexture"};
+  return types;
+}
+
+void TextureBackground::setBackTexture(const SFNode &value) {
+  _backTexture = value;
+}
+
+void TextureBackground::setBackTexture(SFNode &&value) {
+  _backTexture = std::move(value);
+}
+
+SFNode TextureBackground::getDefaultBottomTexture() { return nullptr; }
+
+const std::vector<std::string> &
+TextureBackground::acceptableBottomTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "MultiTexture"};
+  return types;
+}
+
+void TextureBackground::setBottomTexture(const SFNode &value) {
+  _bottomTexture = value;
+}
+
+void TextureBackground::setBottomTexture(SFNode &&value) {
+  _bottomTexture = std::move(value);
+}
+
+SFNode TextureBackground::getDefaultFrontTexture() { return nullptr; }
+
+const std::vector<std::string> &
+TextureBackground::acceptableFrontTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "MultiTexture"};
+  return types;
+}
+
+void TextureBackground::setFrontTexture(const SFNode &value) {
+  _frontTexture = value;
+}
+
+void TextureBackground::setFrontTexture(SFNode &&value) {
+  _frontTexture = std::move(value);
+}
+
+SFNode TextureBackground::getDefaultLeftTexture() { return nullptr; }
+
+const std::vector<std::string> &
+TextureBackground::acceptableLeftTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "MultiTexture"};
+  return types;
+}
+
+void TextureBackground::setLeftTexture(const SFNode &value) {
+  _leftTexture = value;
+}
+
+void TextureBackground::setLeftTexture(SFNode &&value) {
+  _leftTexture = std::move(value);
+}
+
+SFNode TextureBackground::getDefaultRightTexture() { return nullptr; }
+
+const std::vector<std::string> &
+TextureBackground::acceptableRightTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "MultiTexture"};
+  return types;
+}
+
+void TextureBackground::setRightTexture(const SFNode &value) {
+  _rightTexture = value;
+}
+
+void TextureBackground::setRightTexture(SFNode &&value) {
+  _rightTexture = std::move(value);
+}
+
+SFNode TextureBackground::getDefaultTopTexture() { return nullptr; }
+
+const std::vector<std::string> &
+TextureBackground::acceptableTopTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode",
+                                                 "MultiTexture"};
+  return types;
+}
+
+void TextureBackground::setTopTexture(const SFNode &value) {
+  _topTexture = value;
+}
+
+void TextureBackground::setTopTexture(SFNode &&value) {
+  _topTexture = std::move(value);
 }
 
 std::string TextureBackground::nodeTypeName() const {

@@ -86,7 +86,8 @@
 #ifndef X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 #define X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 
-#include "SceneExtractor.hpp"
+#include "RecursionLimits.hpp"
+#include "RenderItem.hpp"
 
 #include <any>
 #include <cstddef>
@@ -96,6 +97,9 @@
 #include <vector>
 
 namespace x3d::runtime::extract {
+
+struct RenderItem;
+class SceneExtractor;
 
 struct GltfWriteOptions {
   /// asset.generator in the output.

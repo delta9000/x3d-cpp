@@ -1,9 +1,16 @@
 #include "x3d/nodes/VolumePickSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+VolumePickSensor::VolumePickSensor() = default;
+
+VolumePickSensor::~VolumePickSensor() = default;
+
+std::string VolumePickSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string VolumePickSensor::nodeTypeName() const {
   return "VolumePickSensor";

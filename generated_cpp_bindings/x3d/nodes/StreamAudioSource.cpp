@@ -1,9 +1,37 @@
 #include "x3d/nodes/StreamAudioSource.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+StreamAudioSource::StreamAudioSource() noexcept
+    : _channelCount{}, _streamIdentifier{} {}
+
+StreamAudioSource::~StreamAudioSource() = default;
+
+std::string StreamAudioSource::getContainerFieldType() {
+  return "containerFieldChoicesSoundSource";
+}
+
+ChannelCountModeChoices StreamAudioSource::getDefaultChannelCountMode() {
+  return ChannelCountModeChoices::MAX;
+}
+
+ChannelInterpretationChoices
+StreamAudioSource::getDefaultChannelInterpretation() {
+  return ChannelInterpretationChoices::SPEAKERS;
+}
+
+void StreamAudioSource::setStreamIdentifier(const MFString &value) {
+  _streamIdentifier = value;
+}
+
+void StreamAudioSource::setStreamIdentifier(MFString &&value) {
+  _streamIdentifier = std::move(value);
+}
 
 std::string StreamAudioSource::nodeTypeName() const {
   return "StreamAudioSource";

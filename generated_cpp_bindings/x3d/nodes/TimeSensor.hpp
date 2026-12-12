@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
 #include "x3d/nodes/X3DSensorNode.hpp"
+#include "x3d/nodes/X3DTimeDependentNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,15 +25,15 @@ using x3d::core::X3DVersion;
 class TimeSensor : public virtual X3DTimeDependentNode,
                    public virtual X3DSensorNode {
 public:
-  TimeSensor() = default;
+  TimeSensor() noexcept;
 
-  ~TimeSensor() = default;
+  ~TimeSensor();
 
-  static SFTime getDefaultCycleInterval() { return 1.0; }
+  static SFTime getDefaultCycleInterval();
 
-  static SFBool getDefaultLoop() { return false; }
+  static SFBool getDefaultLoop();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -107,27 +97,16 @@ public:
    * Access: inputOutput.
    * @details cycleInterval is loop duration in seconds.
    */
-  void setCycleInterval(const SFTime &value) {
+  void setCycleInterval(const SFTime &value);
 
-    validateCycleInterval(value);
-
-    _cycleInterval = value;
-  }
-
-  void setCycleInterval(SFTime &&value) {
-
-    validateCycleInterval(value);
-
-    _cycleInterval = std::move(value);
-  }
+  void setCycleInterval(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setCycleInterval() for range validation.
    */
-  void setCycleIntervalUnchecked(const SFTime &value) {
-    _cycleInterval = value;
-  }
+
+  void setCycleIntervalUnchecked(const SFTime &value);
 
   /**
    * SFTime; access: outputOnly. Borrows the stored value.
@@ -217,27 +196,23 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateCycleInterval(const SFTime &value) {
+  static void validateCycleInterval(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("cycleInterval below minimum of 0");
-  }
+  SFBool _cycleComplete;
 
-  SFBool _cycleComplete{};
+  SFTime _cycleCompleteTime;
 
-  SFTime _cycleCompleteTime{-1.0};
+  SFInt32 _cycleCount;
 
-  SFInt32 _cycleCount{};
+  SFTime _cycleInterval;
 
-  SFTime _cycleInterval{1.0};
+  SFTime _cycleTime;
 
-  SFTime _cycleTime{-1.0};
+  SFFloat _fraction_changed;
 
-  SFFloat _fraction_changed{};
+  SFBool _loop;
 
-  SFBool _loop{false};
-
-  SFTime _time{-1.0};
+  SFTime _time;
 };
 
 } // namespace x3d::nodes

@@ -1,12 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::MFString;
@@ -26,15 +22,15 @@ using x3d::core::SFTime;
  */
 class X3DUrlObject {
 public:
-  X3DUrlObject() = default;
+  X3DUrlObject() noexcept;
 
-  virtual ~X3DUrlObject() = default;
+  virtual ~X3DUrlObject();
 
-  static SFTime getDefaultAutoRefresh() { return 0; }
+  static SFTime getDefaultAutoRefresh();
 
-  static SFTime getDefaultAutoRefreshTimeLimit() { return 3600; }
+  static SFTime getDefaultAutoRefreshTimeLimit();
 
-  static SFBool getDefaultLoad() { return true; }
+  static SFBool getDefaultLoad();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -53,25 +49,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setAutoRefresh(const SFTime &value) {
+  void setAutoRefresh(const SFTime &value);
 
-    validateAutoRefresh(value);
-
-    _autoRefresh = value;
-  }
-
-  void setAutoRefresh(SFTime &&value) {
-
-    validateAutoRefresh(value);
-
-    _autoRefresh = std::move(value);
-  }
+  void setAutoRefresh(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAutoRefresh() for range validation.
    */
-  void setAutoRefreshUnchecked(const SFTime &value) { _autoRefresh = value; }
+
+  void setAutoRefreshUnchecked(const SFTime &value);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -85,27 +72,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setAutoRefreshTimeLimit(const SFTime &value) {
+  void setAutoRefreshTimeLimit(const SFTime &value);
 
-    validateAutoRefreshTimeLimit(value);
-
-    _autoRefreshTimeLimit = value;
-  }
-
-  void setAutoRefreshTimeLimit(SFTime &&value) {
-
-    validateAutoRefreshTimeLimit(value);
-
-    _autoRefreshTimeLimit = std::move(value);
-  }
+  void setAutoRefreshTimeLimit(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAutoRefreshTimeLimit() for range validation.
    */
-  void setAutoRefreshTimeLimitUnchecked(const SFTime &value) {
-    _autoRefreshTimeLimit = value;
-  }
+
+  void setAutoRefreshTimeLimitUnchecked(const SFTime &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -117,9 +93,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -143,9 +119,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setUrl(const MFString &value) { _url = value; }
+  void setUrl(const MFString &value);
 
-  void setUrl(MFString &&value) { _url = std::move(value); }
+  void setUrl(MFString &&value);
 
 protected:
   /**
@@ -166,27 +142,19 @@ protected:
       const std::string &defName, std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAutoRefresh(const SFTime &value) {
+  static void validateAutoRefresh(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("autoRefresh below minimum of 0");
-  }
+  static void validateAutoRefreshTimeLimit(const SFTime &value);
 
-  static void validateAutoRefreshTimeLimit(const SFTime &value) {
+  SFTime _autoRefresh;
 
-    if (value < 0)
-      throw std::out_of_range("autoRefreshTimeLimit below minimum of 0");
-  }
+  SFTime _autoRefreshTimeLimit;
 
-  SFTime _autoRefresh{0};
+  SFString _description;
 
-  SFTime _autoRefreshTimeLimit{3600};
+  SFBool _load;
 
-  SFString _description{};
-
-  SFBool _load{true};
-
-  MFString _url{};
+  MFString _url;
 };
 
 } // namespace x3d::nodes

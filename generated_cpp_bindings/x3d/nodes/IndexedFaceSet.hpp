@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DComposedGeometryNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +24,15 @@ using x3d::core::X3DVersion;
  */
 class IndexedFaceSet : public virtual X3DComposedGeometryNode {
 public:
-  IndexedFaceSet() = default;
+  IndexedFaceSet() noexcept;
 
-  ~IndexedFaceSet() = default;
+  ~IndexedFaceSet();
 
-  static SFBool getDefaultConvex() { return true; }
+  static SFBool getDefaultConvex();
 
-  static SFFloat getDefaultCreaseAngle() { return 0; }
+  static SFFloat getDefaultCreaseAngle();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -55,11 +47,13 @@ public:
    * colorlPerVertex=true.
    */
   const MFInt32 &getColorIndex() const { return _colorIndex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setColorIndexUnchecked(const MFInt32 &value) { _colorIndex = value; }
+
+  void setColorIndexUnchecked(const MFInt32 &value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -67,10 +61,12 @@ public:
    * shape are convex (true), or possibly concave (false).
    */
   const SFBool &getConvex() const { return _convex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setConvexUnchecked(const SFBool &value) { _convex = value; }
 
   /**
@@ -79,11 +75,13 @@ public:
    * applied to construct each polygon face.
    */
   const MFInt32 &getCoordIndex() const { return _coordIndex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setCoordIndexUnchecked(const MFInt32 &value) { _coordIndex = value; }
+
+  void setCoordIndexUnchecked(const MFInt32 &value);
 
   /**
    * SFFloat; access: initializeOnly. Borrows the stored value.
@@ -91,10 +89,12 @@ public:
    * adjacent polygons are drawn with sharp edges or smooth shading.
    */
   const SFFloat &getCreaseAngle() const { return _creaseAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCreaseAngleUnchecked(const SFFloat &value) { _creaseAngle = value; }
 
   /**
@@ -104,11 +104,13 @@ public:
    * normalPerVertex=true.
    */
   const MFInt32 &getNormalIndex() const { return _normalIndex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setNormalIndexUnchecked(const MFInt32 &value) { _normalIndex = value; }
+
+  void setNormalIndexUnchecked(const MFInt32 &value);
 
   /**
    * MFInt32; access: inputOnly.
@@ -117,18 +119,12 @@ public:
    * colorlPerVertex=true. Dispatches to the handler registered via
    * setOnSet_colorIndexHandler(); a no-op if none is set.
    */
-  void onSet_colorIndex(const MFInt32 &value) {
-    if (_onSet_colorIndexHandler)
-      _onSet_colorIndexHandler(value);
-  }
+  void onSet_colorIndex(const MFInt32 &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void
-  setOnSet_colorIndexHandler(std::function<void(const MFInt32 &)> handler) {
-    _onSet_colorIndexHandler = std::move(handler);
-  }
+  void setOnSet_colorIndexHandler(std::function<void(const MFInt32 &)> handler);
 
   /**
    * MFInt32; access: inputOnly.
@@ -136,18 +132,12 @@ public:
    * applied to construct each polygon face. Dispatches to the handler
    * registered via setOnSet_coordIndexHandler(); a no-op if none is set.
    */
-  void onSet_coordIndex(const MFInt32 &value) {
-    if (_onSet_coordIndexHandler)
-      _onSet_coordIndexHandler(value);
-  }
+  void onSet_coordIndex(const MFInt32 &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void
-  setOnSet_coordIndexHandler(std::function<void(const MFInt32 &)> handler) {
-    _onSet_coordIndexHandler = std::move(handler);
-  }
+  void setOnSet_coordIndexHandler(std::function<void(const MFInt32 &)> handler);
 
   /**
    * MFInt32; access: inputOnly.
@@ -156,18 +146,13 @@ public:
    * normalPerVertex=true. Dispatches to the handler registered via
    * setOnSet_normalIndexHandler(); a no-op if none is set.
    */
-  void onSet_normalIndex(const MFInt32 &value) {
-    if (_onSet_normalIndexHandler)
-      _onSet_normalIndexHandler(value);
-  }
+  void onSet_normalIndex(const MFInt32 &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_normalIndexHandler(std::function<void(const MFInt32 &)> handler) {
-    _onSet_normalIndexHandler = std::move(handler);
-  }
+  setOnSet_normalIndexHandler(std::function<void(const MFInt32 &)> handler);
 
   /**
    * MFInt32; access: inputOnly.
@@ -175,18 +160,13 @@ public:
    * corresponding coordinates. Dispatches to the handler registered via
    * setOnSet_texCoordIndexHandler(); a no-op if none is set.
    */
-  void onSet_texCoordIndex(const MFInt32 &value) {
-    if (_onSet_texCoordIndexHandler)
-      _onSet_texCoordIndexHandler(value);
-  }
+  void onSet_texCoordIndex(const MFInt32 &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_texCoordIndexHandler(std::function<void(const MFInt32 &)> handler) {
-    _onSet_texCoordIndexHandler = std::move(handler);
-  }
+  setOnSet_texCoordIndexHandler(std::function<void(const MFInt32 &)> handler);
 
   /**
    * MFInt32; access: initializeOnly. Borrows the stored value.
@@ -194,13 +174,13 @@ public:
    * corresponding coordinates.
    */
   const MFInt32 &getTexCoordIndex() const { return _texCoordIndex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTexCoordIndexUnchecked(const MFInt32 &value) {
-    _texCoordIndex = value;
-  }
+
+  void setTexCoordIndexUnchecked(const MFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -270,37 +250,37 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  MFInt32 _colorIndex{};
+  MFInt32 _colorIndex;
 
-  SFBool _convex{true};
+  SFBool _convex;
 
-  MFInt32 _coordIndex{};
+  MFInt32 _coordIndex;
 
-  SFFloat _creaseAngle{0};
+  SFFloat _creaseAngle;
 
-  MFInt32 _normalIndex{};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const MFInt32 &)> _onSet_colorIndexHandler{};
+  MFInt32 _normalIndex;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFInt32 &)> _onSet_coordIndexHandler{};
+  std::function<void(const MFInt32 &)> _onSet_colorIndexHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFInt32 &)> _onSet_normalIndexHandler{};
+  std::function<void(const MFInt32 &)> _onSet_coordIndexHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFInt32 &)> _onSet_texCoordIndexHandler{};
+  std::function<void(const MFInt32 &)> _onSet_normalIndexHandler;
 
-  MFInt32 _texCoordIndex{};
+  /**
+   * Empty callbacks leave input events unhandled.
+   */
+  std::function<void(const MFInt32 &)> _onSet_texCoordIndexHandler;
+
+  MFInt32 _texCoordIndex;
 };
 
 } // namespace x3d::nodes

@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSoundNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,15 +21,13 @@ using x3d::core::X3DVersion;
  */
 class PeriodicWave : public virtual X3DSoundNode {
 public:
-  PeriodicWave() = default;
+  PeriodicWave() noexcept;
 
-  ~PeriodicWave() = default;
+  ~PeriodicWave();
 
-  static PeriodicWaveTypeChoices getDefaultType() {
-    return PeriodicWaveTypeChoices::SQUARE;
-  }
+  static PeriodicWaveTypeChoices getDefaultType();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "periodicWave"; }
 
@@ -56,9 +45,9 @@ public:
    * Access: inputOutput.
    * @details imaginary coefficients for defining a waveform.
    */
-  void setOptionsImag(const MFFloat &value) { _optionsImag = value; }
+  void setOptionsImag(const MFFloat &value);
 
-  void setOptionsImag(MFFloat &&value) { _optionsImag = std::move(value); }
+  void setOptionsImag(MFFloat &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -70,9 +59,9 @@ public:
    * Access: inputOutput.
    * @details real coefficients for defining a waveform.
    */
-  void setOptionsReal(const MFFloat &value) { _optionsReal = value; }
+  void setOptionsReal(const MFFloat &value);
 
-  void setOptionsReal(MFFloat &&value) { _optionsReal = std::move(value); }
+  void setOptionsReal(MFFloat &&value);
 
   /**
    * PeriodicWaveTypeChoices; access: inputOutput. Borrows the stored value.
@@ -110,9 +99,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFFloat _optionsImag{};
+  MFFloat _optionsImag;
 
-  MFFloat _optionsReal{};
+  MFFloat _optionsReal;
 
   PeriodicWaveTypeChoices _type{PeriodicWaveTypeChoices::SQUARE};
 };

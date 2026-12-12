@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,17 +22,17 @@ using x3d::core::X3DVersion;
  */
 class Disk2D : public virtual X3DGeometryNode {
 public:
-  Disk2D() = default;
+  Disk2D() noexcept;
 
-  ~Disk2D() = default;
+  ~Disk2D();
 
-  static SFFloat getDefaultInnerRadius() { return 0; }
+  static SFFloat getDefaultInnerRadius();
 
-  static SFFloat getDefaultOuterRadius() { return 1; }
+  static SFFloat getDefaultOuterRadius();
 
-  static SFBool getDefaultSolid() { return false; }
+  static SFBool getDefaultSolid();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -52,10 +45,12 @@ public:
    * @details Inner circle radius, greater than or equal to 0.
    */
   const SFFloat &getInnerRadius() const { return _innerRadius; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setInnerRadiusUnchecked(const SFFloat &value) { _innerRadius = value; }
 
   /**
@@ -63,10 +58,12 @@ public:
    * @details Outer radius of circle, greater than or equal to inner radius.
    */
   const SFFloat &getOuterRadius() const { return _outerRadius; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setOuterRadiusUnchecked(const SFFloat &value) { _outerRadius = value; }
 
   /**
@@ -76,10 +73,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   std::string nodeTypeName() const override;
@@ -123,11 +122,11 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  SFFloat _innerRadius{0};
+  SFFloat _innerRadius;
 
-  SFFloat _outerRadius{1};
+  SFFloat _outerRadius;
 
-  SFBool _solid{false};
+  SFBool _solid;
 };
 
 } // namespace x3d::nodes

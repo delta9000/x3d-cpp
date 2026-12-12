@@ -1,18 +1,12 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::AppliedParametersChoices;
@@ -36,32 +30,29 @@ using x3d::core::X3DVersion;
 class CollisionCollection : public virtual X3DChildNode,
                             public virtual X3DBoundedObject {
 public:
-  CollisionCollection() = default;
+  CollisionCollection();
 
   ~CollisionCollection();
 
-  static std::vector<AppliedParametersChoices> getDefaultAppliedParameters() {
-    return std::vector<AppliedParametersChoices>{
-        AppliedParametersChoices::BOUNCE};
-  }
+  static std::vector<AppliedParametersChoices> getDefaultAppliedParameters();
 
-  static SFFloat getDefaultBounce() { return 0; }
+  static SFFloat getDefaultBounce();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFVec2f getDefaultFrictionCoefficients() { return SFVec2f{0, 0}; }
+  static SFVec2f getDefaultFrictionCoefficients();
 
-  static SFFloat getDefaultMinBounceSpeed() { return 0.1f; }
+  static SFFloat getDefaultMinBounceSpeed();
 
-  static SFVec2f getDefaultSlipFactors() { return SFVec2f{0, 0}; }
+  static SFVec2f getDefaultSlipFactors();
 
-  static SFFloat getDefaultSoftnessConstantForceMix() { return 0.0001f; }
+  static SFFloat getDefaultSoftnessConstantForceMix();
 
-  static SFFloat getDefaultSoftnessErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultSoftnessErrorCorrection();
 
-  static SFVec2f getDefaultSurfaceSpeed() { return SFVec2f{0, 0}; }
+  static SFVec2f getDefaultSurfaceSpeed();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "collider"; }
 
@@ -84,16 +75,9 @@ public:
    * @details Default global parameters for collision outputs of rigid body
    * physics system.
    */
-  void
-  setAppliedParameters(const std::vector<AppliedParametersChoices> &value) {
+  void setAppliedParameters(const std::vector<AppliedParametersChoices> &value);
 
-    _appliedParameters = value;
-  }
-
-  void setAppliedParameters(std::vector<AppliedParametersChoices> &&value) {
-
-    _appliedParameters = std::move(value);
-  }
+  void setAppliedParameters(std::vector<AppliedParametersChoices> &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -107,18 +91,14 @@ public:
    * @details bounce indicates bounciness (0 = no bounce at all, 1 = maximum
    * bounce).
    */
-  void setBounce(const SFFloat &value) {
-
-    validateBounce(value);
-
-    _bounce = value;
-  }
+  void setBounce(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBounce() for range validation.
    */
-  void setBounceUnchecked(const SFFloat &value) { _bounce = value; }
+
+  void setBounceUnchecked(const SFFloat &value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -129,14 +109,10 @@ public:
   const MFNode &getCollidables() const { return _collidables; }
 
   /**
-   * @details Permitted X3D node types: X3DNBodyCollisionSpaceNode,
-   * X3DNBodyCollidableNode
+   * @details Permitted X3D node types: "X3DNBodyCollisionSpaceNode",
+   * "X3DNBodyCollidableNode"
    */
-  static const std::vector<std::string> &acceptableCollidablesNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNBodyCollisionSpaceNode",
-                                                   "X3DNBodyCollidableNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCollidablesNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -144,9 +120,9 @@ public:
    * collidables field that can be managed as a single entity for resolution of
    * inter-object collisions with other groups of collidable objects.
    */
-  void setCollidables(const MFNode &value) { _collidables = value; }
+  void setCollidables(const MFNode &value);
 
-  void setCollidables(MFNode &&value) { _collidables = std::move(value); }
+  void setCollidables(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -158,9 +134,9 @@ public:
    * Access: inputOutput.
    * @details Author-provided prose that describes intended purpose of the node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -186,27 +162,16 @@ public:
    * Access: inputOutput.
    * @details frictionCoefficients used for computing surface drag.
    */
-  void setFrictionCoefficients(const SFVec2f &value) {
+  void setFrictionCoefficients(const SFVec2f &value);
 
-    validateFrictionCoefficients(value);
-
-    _frictionCoefficients = value;
-  }
-
-  void setFrictionCoefficients(SFVec2f &&value) {
-
-    validateFrictionCoefficients(value);
-
-    _frictionCoefficients = std::move(value);
-  }
+  void setFrictionCoefficients(SFVec2f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrictionCoefficients() for range validation.
    */
-  void setFrictionCoefficientsUnchecked(const SFVec2f &value) {
-    _frictionCoefficients = value;
-  }
+
+  void setFrictionCoefficientsUnchecked(const SFVec2f &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -218,20 +183,14 @@ public:
    * Access: inputOutput.
    * @details minBounceSpeed m/s needed to bounce.
    */
-  void setMinBounceSpeed(const SFFloat &value) {
-
-    validateMinBounceSpeed(value);
-
-    _minBounceSpeed = value;
-  }
+  void setMinBounceSpeed(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMinBounceSpeed() for range validation.
    */
-  void setMinBounceSpeedUnchecked(const SFFloat &value) {
-    _minBounceSpeed = value;
-  }
+
+  void setMinBounceSpeedUnchecked(const SFFloat &value);
 
   /**
    * SFVec2f; access: inputOutput. Borrows the stored value.
@@ -261,21 +220,15 @@ public:
    * @details softnessConstantForceMix value applies a constant force value to
    * make colliding surfaces appear to be somewhat soft.
    */
-  void setSoftnessConstantForceMix(const SFFloat &value) {
-
-    validateSoftnessConstantForceMix(value);
-
-    _softnessConstantForceMix = value;
-  }
+  void setSoftnessConstantForceMix(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSoftnessConstantForceMix() for range
    * validation.
    */
-  void setSoftnessConstantForceMixUnchecked(const SFFloat &value) {
-    _softnessConstantForceMix = value;
-  }
+
+  void setSoftnessConstantForceMixUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -293,20 +246,14 @@ public:
    * fixed in a set of evaluations (0 = no error correction, 1 = all errors
    * corrected in single step).
    */
-  void setSoftnessErrorCorrection(const SFFloat &value) {
-
-    validateSoftnessErrorCorrection(value);
-
-    _softnessErrorCorrection = value;
-  }
+  void setSoftnessErrorCorrection(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSoftnessErrorCorrection() for range validation.
    */
-  void setSoftnessErrorCorrectionUnchecked(const SFFloat &value) {
-    _softnessErrorCorrection = value;
-  }
+
+  void setSoftnessErrorCorrectionUnchecked(const SFFloat &value);
 
   /**
    * SFVec2f; access: inputOutput. Borrows the stored value.
@@ -389,67 +336,37 @@ protected:
       const std::string &defName, std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateBounce(const SFFloat &value) {
+  static void validateBounce(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("bounce below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("bounce above maximum of 1");
-  }
+  static void validateFrictionCoefficients(const SFVec2f &value);
 
-  static void validateFrictionCoefficients(const SFVec2f &value) {
+  static void validateMinBounceSpeed(const SFFloat &value);
 
-    if (value.x < 0.0f)
-      throw std::out_of_range("frictionCoefficients.x below minimum of 0");
+  static void validateSoftnessConstantForceMix(const SFFloat &value);
 
-    if (value.y < 0.0f)
-      throw std::out_of_range("frictionCoefficients.y below minimum of 0");
-  }
+  static void validateSoftnessErrorCorrection(const SFFloat &value);
 
-  static void validateMinBounceSpeed(const SFFloat &value) {
+  std::vector<AppliedParametersChoices> _appliedParameters;
 
-    if (value < 0.0f)
-      throw std::out_of_range("minBounceSpeed below minimum of 0");
-  }
+  SFFloat _bounce;
 
-  static void validateSoftnessConstantForceMix(const SFFloat &value) {
+  MFNode _collidables;
 
-    if (value < 0.0f)
-      throw std::out_of_range("softnessConstantForceMix below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("softnessConstantForceMix above maximum of 1");
-  }
+  SFString _description;
 
-  static void validateSoftnessErrorCorrection(const SFFloat &value) {
+  SFBool _enabled;
 
-    if (value < 0.0f)
-      throw std::out_of_range("softnessErrorCorrection below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("softnessErrorCorrection above maximum of 1");
-  }
+  SFVec2f _frictionCoefficients;
 
-  std::vector<AppliedParametersChoices> _appliedParameters{
-      std::vector<AppliedParametersChoices>{AppliedParametersChoices::BOUNCE}};
+  SFFloat _minBounceSpeed;
 
-  SFFloat _bounce{0};
+  SFVec2f _slipFactors;
 
-  MFNode _collidables{};
+  SFFloat _softnessConstantForceMix;
 
-  SFString _description{};
+  SFFloat _softnessErrorCorrection;
 
-  SFBool _enabled{true};
-
-  SFVec2f _frictionCoefficients{SFVec2f{0, 0}};
-
-  SFFloat _minBounceSpeed{0.1f};
-
-  SFVec2f _slipFactors{SFVec2f{0, 0}};
-
-  SFFloat _softnessConstantForceMix{0.0001f};
-
-  SFFloat _softnessErrorCorrection{0.8f};
-
-  SFVec2f _surfaceSpeed{SFVec2f{0, 0}};
+  SFVec2f _surfaceSpeed;
 };
 
 } // namespace x3d::nodes

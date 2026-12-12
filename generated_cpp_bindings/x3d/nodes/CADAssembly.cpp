@@ -1,9 +1,16 @@
 #include "x3d/nodes/CADAssembly.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+CADAssembly::CADAssembly() noexcept = default;
+
+CADAssembly::~CADAssembly() = default;
+
+std::string CADAssembly::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string CADAssembly::nodeTypeName() const { return "CADAssembly"; }
 

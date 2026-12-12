@@ -1,9 +1,53 @@
 #include "x3d/nodes/ColorInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ColorInterpolator::ColorInterpolator() noexcept
+    : _keyValue{}, _value_changed{} {}
+
+ColorInterpolator::~ColorInterpolator() = default;
+
+std::string ColorInterpolator::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void ColorInterpolator::validateKeyValue(const MFColor &value) {
+  for (const auto &v : value) {
+
+    if (v.r < 0.0f)
+      throw std::out_of_range("keyValue.r below minimum of 0");
+    if (v.r > 1.0f)
+      throw std::out_of_range("keyValue.r above maximum of 1");
+
+    if (v.g < 0.0f)
+      throw std::out_of_range("keyValue.g below minimum of 0");
+    if (v.g > 1.0f)
+      throw std::out_of_range("keyValue.g above maximum of 1");
+
+    if (v.b < 0.0f)
+      throw std::out_of_range("keyValue.b below minimum of 0");
+    if (v.b > 1.0f)
+      throw std::out_of_range("keyValue.b above maximum of 1");
+  }
+}
+
+void ColorInterpolator::setKeyValue(const MFColor &value) {
+  validateKeyValue(value);
+  setKeyValueUnchecked(value);
+}
+
+void ColorInterpolator::setKeyValueUnchecked(const MFColor &value) {
+  _keyValue = value;
+}
+
+void ColorInterpolator::setKeyValue(MFColor &&value) {
+  validateKeyValue(value);
+  _keyValue = std::move(value);
+}
 
 std::string ColorInterpolator::nodeTypeName() const {
   return "ColorInterpolator";

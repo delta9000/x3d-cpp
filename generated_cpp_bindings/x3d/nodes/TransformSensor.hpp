@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,15 +25,15 @@ using x3d::core::X3DVersion;
  */
 class TransformSensor : public virtual X3DEnvironmentalSensorNode {
 public:
-  TransformSensor() = default;
+  TransformSensor() noexcept;
 
   ~TransformSensor();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFNode getDefaultTargetObject() { return nullptr; }
+  static SFNode getDefaultTargetObject();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -133,22 +123,18 @@ public:
   const SFNode &getTargetObject() const { return _targetObject; }
 
   /**
-   * @details Permitted X3D node types: X3DGroupingNode, X3DShapeNode
+   * @details Permitted X3D node types: "X3DGroupingNode", "X3DShapeNode"
    */
-  static const std::vector<std::string> &acceptableTargetObjectNodeTypes() {
-    static const std::vector<std::string> types = {"X3DGroupingNode",
-                                                   "X3DShapeNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTargetObjectNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details targetObject is the movable geometry represented by any valid
    * X3DGroupingNode or X3DShapeNode which may enter or exit the box.
    */
-  void setTargetObject(const SFNode &value) { _targetObject = value; }
+  void setTargetObject(const SFNode &value);
 
-  void setTargetObject(SFNode &&value) { _targetObject = std::move(value); }
+  void setTargetObject(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -172,17 +158,17 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFVec3f _center;
 
-  SFTime _enterTime{-1.0};
+  SFTime _enterTime;
 
-  SFTime _exitTime{-1.0};
+  SFTime _exitTime;
 
-  SFRotation _orientation_changed{SFRotation{0, 0, 1, 0}};
+  SFRotation _orientation_changed;
 
-  SFVec3f _position_changed{};
+  SFVec3f _position_changed;
 
-  SFNode _targetObject{nullptr};
+  SFNode _targetObject;
 };
 
 } // namespace x3d::nodes

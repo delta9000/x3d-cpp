@@ -1,9 +1,23 @@
 #include "x3d/nodes/Coordinate.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Coordinate::Coordinate() noexcept : _point{} {}
+
+Coordinate::~Coordinate() = default;
+
+std::string Coordinate::getContainerFieldType() {
+  return "containerFieldChoicesX3DCoordinateNode";
+}
+
+void Coordinate::setPoint(const MFVec3f &value) { _point = value; }
+
+void Coordinate::setPoint(MFVec3f &&value) { _point = std::move(value); }
 
 std::string Coordinate::nodeTypeName() const { return "Coordinate"; }
 

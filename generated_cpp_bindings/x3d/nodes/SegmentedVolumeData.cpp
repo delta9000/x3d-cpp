@@ -1,14 +1,77 @@
 #include "x3d/nodes/SegmentedVolumeData.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SegmentedVolumeData::SegmentedVolumeData() noexcept
+    : _renderStyle{}, _segmentEnabled{},
+      _segmentIdentifiers{getDefaultSegmentIdentifiers()},
+      _voxels{getDefaultVoxels()} {}
 
 SegmentedVolumeData::~SegmentedVolumeData() {
   releaseNodeRefs(_renderStyle);
   releaseNodeRefs(_segmentIdentifiers);
   releaseNodeRefs(_voxels);
+}
+
+std::string SegmentedVolumeData::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+const std::vector<std::string> &
+SegmentedVolumeData::acceptableRenderStyleNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVolumeRenderStyleNode"};
+  return types;
+}
+
+void SegmentedVolumeData::setRenderStyle(const MFNode &value) {
+  _renderStyle = value;
+}
+
+void SegmentedVolumeData::setRenderStyle(MFNode &&value) {
+  _renderStyle = std::move(value);
+}
+
+void SegmentedVolumeData::setSegmentEnabled(const MFBool &value) {
+  _segmentEnabled = value;
+}
+
+void SegmentedVolumeData::setSegmentEnabled(MFBool &&value) {
+  _segmentEnabled = std::move(value);
+}
+
+SFNode SegmentedVolumeData::getDefaultSegmentIdentifiers() { return nullptr; }
+
+const std::vector<std::string> &
+SegmentedVolumeData::acceptableSegmentIdentifiersNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void SegmentedVolumeData::setSegmentIdentifiers(const SFNode &value) {
+  _segmentIdentifiers = value;
+}
+
+void SegmentedVolumeData::setSegmentIdentifiers(SFNode &&value) {
+  _segmentIdentifiers = std::move(value);
+}
+
+SFNode SegmentedVolumeData::getDefaultVoxels() { return nullptr; }
+
+const std::vector<std::string> &
+SegmentedVolumeData::acceptableVoxelsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void SegmentedVolumeData::setVoxels(const SFNode &value) { _voxels = value; }
+
+void SegmentedVolumeData::setVoxels(SFNode &&value) {
+  _voxels = std::move(value);
 }
 
 std::string SegmentedVolumeData::nodeTypeName() const {

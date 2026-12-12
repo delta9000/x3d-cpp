@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSequencerNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class BooleanSequencer : public virtual X3DSequencerNode {
 public:
-  BooleanSequencer() = default;
+  BooleanSequencer() noexcept;
 
-  ~BooleanSequencer() = default;
+  ~BooleanSequencer();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,9 +43,9 @@ public:
    * @details Output values for linear sequencing, each corresponding to an
    * input-fraction value in the key array.
    */
-  void setKeyValue(const MFBool &value) { _keyValue = value; }
+  void setKeyValue(const MFBool &value);
 
-  void setKeyValue(MFBool &&value) { _keyValue = std::move(value); }
+  void setKeyValue(MFBool &&value);
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -91,9 +81,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFBool _keyValue{};
+  MFBool _keyValue;
 
-  SFBool _value_changed{};
+  SFBool _value_changed;
 };
 
 } // namespace x3d::nodes

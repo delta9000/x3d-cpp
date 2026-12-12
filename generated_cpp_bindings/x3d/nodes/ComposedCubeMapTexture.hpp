@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
 #include "x3d/nodes/X3DEnvironmentTextureNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,25 +21,25 @@ using x3d::core::X3DVersion;
  */
 class ComposedCubeMapTexture : public virtual X3DEnvironmentTextureNode {
 public:
-  ComposedCubeMapTexture() = default;
+  ComposedCubeMapTexture() noexcept;
 
   ~ComposedCubeMapTexture();
 
-  static SFNode getDefaultBackTexture() { return nullptr; }
+  static SFNode getDefaultBackTexture();
 
-  static SFNode getDefaultBottomTexture() { return nullptr; }
+  static SFNode getDefaultBottomTexture();
 
-  static SFNode getDefaultFrontTexture() { return nullptr; }
+  static SFNode getDefaultFrontTexture();
 
-  static SFNode getDefaultLeftTexture() { return nullptr; }
+  static SFNode getDefaultLeftTexture();
 
-  static SFNode getDefaultRightTexture() { return nullptr; }
+  static SFNode getDefaultRightTexture();
 
-  static SFNode getDefaultTextureProperties() { return nullptr; }
+  static SFNode getDefaultTextureProperties();
 
-  static SFNode getDefaultTopTexture() { return nullptr; }
+  static SFNode getDefaultTopTexture();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -66,21 +55,18 @@ public:
   const SFNode &getBackTexture() const { return _backTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableBackTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableBackTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Parent ComposedCubeMapTexture element can contain up to six image
    * nodes (ImageTexture PixelTexture MovieTexture, other texture nodes).
    */
-  void setBackTexture(const SFNode &value) { _backTexture = value; }
+  void setBackTexture(const SFNode &value);
 
-  void setBackTexture(SFNode &&value) { _backTexture = std::move(value); }
+  void setBackTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -90,21 +76,18 @@ public:
   const SFNode &getBottomTexture() const { return _bottomTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableBottomTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableBottomTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Parent ComposedCubeMapTexture element can contain up to six image
    * nodes (ImageTexture PixelTexture, other texture nodes).
    */
-  void setBottomTexture(const SFNode &value) { _bottomTexture = value; }
+  void setBottomTexture(const SFNode &value);
 
-  void setBottomTexture(SFNode &&value) { _bottomTexture = std::move(value); }
+  void setBottomTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -114,21 +97,18 @@ public:
   const SFNode &getFrontTexture() const { return _frontTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableFrontTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFrontTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Parent ComposedCubeMapTexture element can contain up to six image
    * nodes (ImageTexture PixelTexture MovieTexture, other texture nodes).
    */
-  void setFrontTexture(const SFNode &value) { _frontTexture = value; }
+  void setFrontTexture(const SFNode &value);
 
-  void setFrontTexture(SFNode &&value) { _frontTexture = std::move(value); }
+  void setFrontTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -138,21 +118,18 @@ public:
   const SFNode &getLeftTexture() const { return _leftTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableLeftTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableLeftTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Parent ComposedCubeMapTexture element can contain up to six image
    * nodes (ImageTexture PixelTexture MovieTexture, other texture nodese).
    */
-  void setLeftTexture(const SFNode &value) { _leftTexture = value; }
+  void setLeftTexture(const SFNode &value);
 
-  void setLeftTexture(SFNode &&value) { _leftTexture = std::move(value); }
+  void setLeftTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -162,21 +139,18 @@ public:
   const SFNode &getRightTexture() const { return _rightTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableRightTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRightTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Parent ComposedCubeMapTexture element can contain up to six image
    * nodes (ImageTexture PixelTexture MovieTexture, other texture nodes).
    */
-  void setRightTexture(const SFNode &value) { _rightTexture = value; }
+  void setRightTexture(const SFNode &value);
 
-  void setRightTexture(SFNode &&value) { _rightTexture = std::move(value); }
+  void setRightTexture(SFNode &&value);
 
   /**
    * SFNode; access: initializeOnly. Borrows the stored value.
@@ -186,20 +160,16 @@ public:
   const SFNode &getTextureProperties() const { return _textureProperties; }
 
   /**
-   * @details Permitted X3D node types: TextureProperties
+   * @details Permitted X3D node types: "TextureProperties"
    */
-  static const std::vector<std::string> &
-  acceptableTexturePropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"TextureProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexturePropertiesNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTexturePropertiesUnchecked(const SFNode &value) {
-    _textureProperties = value;
-  }
+
+  void setTexturePropertiesUnchecked(const SFNode &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -209,21 +179,18 @@ public:
   const SFNode &getTopTexture() const { return _topTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture2DNode
+   * @details Permitted X3D node types: "X3DTexture2DNode"
    */
-  static const std::vector<std::string> &acceptableTopTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture2DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTopTextureNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Parent ComposedCubeMapTexture element can contain up to six image
    * nodes (ImageTexture PixelTexture MovieTexture, other texture nodes).
    */
-  void setTopTexture(const SFNode &value) { _topTexture = value; }
+  void setTopTexture(const SFNode &value);
 
-  void setTopTexture(SFNode &&value) { _topTexture = std::move(value); }
+  void setTopTexture(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -245,19 +212,19 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _backTexture{nullptr};
+  SFNode _backTexture;
 
-  SFNode _bottomTexture{nullptr};
+  SFNode _bottomTexture;
 
-  SFNode _frontTexture{nullptr};
+  SFNode _frontTexture;
 
-  SFNode _leftTexture{nullptr};
+  SFNode _leftTexture;
 
-  SFNode _rightTexture{nullptr};
+  SFNode _rightTexture;
 
-  SFNode _textureProperties{nullptr};
+  SFNode _textureProperties;
 
-  SFNode _topTexture{nullptr};
+  SFNode _topTexture;
 };
 
 } // namespace x3d::nodes

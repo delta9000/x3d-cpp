@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DLightNode.hpp"
-
 #include "x3d/nodes/X3DTextureProjectorNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +22,13 @@ using x3d::core::X3DVersion;
  */
 class TextureProjectorParallel : public virtual X3DTextureProjectorNode {
 public:
-  TextureProjectorParallel() = default;
+  TextureProjectorParallel() noexcept;
 
-  ~TextureProjectorParallel() = default;
+  ~TextureProjectorParallel();
 
-  static SFVec4f getDefaultFieldOfView() { return SFVec4f{-1, -1, 1, 1}; }
+  static SFVec4f getDefaultFieldOfView();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -85,7 +74,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFVec4f _fieldOfView{SFVec4f{-1, -1, 1, 1}};
+  SFVec4f _fieldOfView;
 };
 
 } // namespace x3d::nodes

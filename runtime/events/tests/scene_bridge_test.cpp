@@ -1,6 +1,7 @@
 // Pass the fixture directory as X3D_TEST_DATA_DIR, or run from the repository root.
 
 #include "doctest/doctest.h"
+#include "FieldValue.hpp"
 #include "InterpolatorSystem.hpp"
 #include "Interpolation.hpp"
 #include "TimeSensorSystem.hpp"

@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DKeyDeviceSensorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,11 +20,11 @@ using x3d::core::X3DVersion;
  */
 class KeySensor : public virtual X3DKeyDeviceSensorNode {
 public:
-  KeySensor() = default;
+  KeySensor() noexcept;
 
-  ~KeySensor() = default;
+  ~KeySensor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -112,7 +100,7 @@ public:
    * @details Events generated when user presses character-producing keys on
    * keyboard produces integer UTF-8 character values.
    */
-  void emitKeyPress(const SFString &value) { _keyPress = value; }
+  void emitKeyPress(const SFString &value);
 
   /**
    * SFString; access: outputOnly. Borrows the stored value.
@@ -126,7 +114,7 @@ public:
    * @details Events generated when user releases character-producing keys on
    * keyboard produces integer UTF-8 character values.
    */
-  void emitKeyRelease(const SFString &value) { _keyRelease = value; }
+  void emitKeyRelease(const SFString &value);
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -162,19 +150,19 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFInt32 _actionKeyPress{};
+  SFInt32 _actionKeyPress;
 
-  SFInt32 _actionKeyRelease{};
+  SFInt32 _actionKeyRelease;
 
-  SFBool _altKey{};
+  SFBool _altKey;
 
-  SFBool _controlKey{};
+  SFBool _controlKey;
 
-  SFString _keyPress{};
+  SFString _keyPress;
 
-  SFString _keyRelease{};
+  SFString _keyRelease;
 
-  SFBool _shiftKey{};
+  SFBool _shiftKey;
 };
 
 } // namespace x3d::nodes

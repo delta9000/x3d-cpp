@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSoundNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::ChannelCountModeChoices;
@@ -32,19 +23,15 @@ using x3d::core::X3DVersion;
  */
 class X3DSoundChannelNode : public virtual X3DSoundNode {
 public:
-  X3DSoundChannelNode() = default;
+  X3DSoundChannelNode() noexcept;
 
-  virtual ~X3DSoundChannelNode() = default;
+  virtual ~X3DSoundChannelNode();
 
-  static ChannelCountModeChoices getDefaultChannelCountMode() {
-    return ChannelCountModeChoices::MAX;
-  }
+  static ChannelCountModeChoices getDefaultChannelCountMode();
 
-  static ChannelInterpretationChoices getDefaultChannelInterpretation() {
-    return ChannelInterpretationChoices::SPEAKERS;
-  }
+  static ChannelInterpretationChoices getDefaultChannelInterpretation();
 
-  static SFFloat getDefaultGain() { return 1; }
+  static SFFloat getDefaultGain();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -78,7 +65,6 @@ public:
    * @details
    */
   void setChannelCountMode(const ChannelCountModeChoices &value) {
-
     _channelCountMode = value;
   }
 
@@ -96,7 +82,6 @@ public:
    * @details
    */
   void setChannelInterpretation(const ChannelInterpretationChoices &value) {
-
     _channelInterpretation = value;
   }
 
@@ -132,14 +117,14 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFInt32 _channelCount{};
+  SFInt32 _channelCount;
 
   ChannelCountModeChoices _channelCountMode{ChannelCountModeChoices::MAX};
 
   ChannelInterpretationChoices _channelInterpretation{
       ChannelInterpretationChoices::SPEAKERS};
 
-  SFFloat _gain{1};
+  SFFloat _gain;
 };
 
 } // namespace x3d::nodes

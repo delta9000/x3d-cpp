@@ -1,9 +1,15 @@
 #include "x3d/nodes/ComposedShader.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ComposedShader::ComposedShader() noexcept
+    : _field{}, _IS{getDefaultIS()}, _metadata{getDefaultMetadata()}, _parts{} {
+}
 
 ComposedShader::~ComposedShader() {
   releaseNodeRefs(_field);
@@ -11,6 +17,50 @@ ComposedShader::~ComposedShader() {
   releaseNodeRefs(_metadata);
   releaseNodeRefs(_parts);
 }
+
+std::string ComposedShader::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &ComposedShader::acceptableFieldNodeTypes() {
+  static const std::vector<std::string> types = {"field"};
+  return types;
+}
+
+void ComposedShader::setField(const MFNode &value) { _field = value; }
+
+void ComposedShader::setField(MFNode &&value) { _field = std::move(value); }
+
+SFNode ComposedShader::getDefaultIS() { return nullptr; }
+
+const std::vector<std::string> &ComposedShader::acceptableISNodeTypes() {
+  static const std::vector<std::string> types = {"IS"};
+  return types;
+}
+
+void ComposedShader::setIS(const SFNode &value) { _IS = value; }
+
+void ComposedShader::setIS(SFNode &&value) { _IS = std::move(value); }
+
+SFNode ComposedShader::getDefaultMetadata() { return nullptr; }
+
+const std::vector<std::string> &ComposedShader::acceptableMetadataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMetadataObject"};
+  return types;
+}
+
+void ComposedShader::setMetadata(const SFNode &value) { _metadata = value; }
+
+void ComposedShader::setMetadata(SFNode &&value) {
+  _metadata = std::move(value);
+}
+
+const std::vector<std::string> &ComposedShader::acceptablePartsNodeTypes() {
+  static const std::vector<std::string> types = {"ShaderPart"};
+  return types;
+}
+
+void ComposedShader::setParts(const MFNode &value) { _parts = value; }
+
+void ComposedShader::setParts(MFNode &&value) { _parts = std::move(value); }
 
 std::string ComposedShader::nodeTypeName() const { return "ComposedShader"; }
 

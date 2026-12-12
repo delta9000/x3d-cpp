@@ -1,7 +1,17 @@
 #include "x3d/nodes/X3DComposedGeometryNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DComposedGeometryNode::X3DComposedGeometryNode() noexcept
+    : _attrib{}, _ccw{getDefaultCcw()}, _color{getDefaultColor()},
+      _colorPerVertex{getDefaultColorPerVertex()}, _coord{getDefaultCoord()},
+      _fogCoord{getDefaultFogCoord()}, _normal{getDefaultNormal()},
+      _normalPerVertex{getDefaultNormalPerVertex()}, _solid{getDefaultSolid()},
+      _tangent{getDefaultTangent()}, _texCoord{getDefaultTexCoord()} {}
 
 X3DComposedGeometryNode::~X3DComposedGeometryNode() {
   releaseNodeRefs(_attrib);
@@ -11,6 +21,121 @@ X3DComposedGeometryNode::~X3DComposedGeometryNode() {
   releaseNodeRefs(_normal);
   releaseNodeRefs(_tangent);
   releaseNodeRefs(_texCoord);
+}
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableAttribNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setAttrib(const MFNode &value) {
+  _attrib = value;
+}
+
+void X3DComposedGeometryNode::setAttrib(MFNode &&value) {
+  _attrib = std::move(value);
+}
+
+SFBool X3DComposedGeometryNode::getDefaultCcw() { return true; }
+
+SFNode X3DComposedGeometryNode::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setColor(const SFNode &value) { _color = value; }
+
+void X3DComposedGeometryNode::setColor(SFNode &&value) {
+  _color = std::move(value);
+}
+
+SFBool X3DComposedGeometryNode::getDefaultColorPerVertex() { return true; }
+
+SFNode X3DComposedGeometryNode::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setCoord(const SFNode &value) { _coord = value; }
+
+void X3DComposedGeometryNode::setCoord(SFNode &&value) {
+  _coord = std::move(value);
+}
+
+SFNode X3DComposedGeometryNode::getDefaultFogCoord() { return nullptr; }
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableFogCoordNodeTypes() {
+  static const std::vector<std::string> types = {"FogCoordinate"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setFogCoord(const SFNode &value) {
+  _fogCoord = value;
+}
+
+void X3DComposedGeometryNode::setFogCoord(SFNode &&value) {
+  _fogCoord = std::move(value);
+}
+
+SFNode X3DComposedGeometryNode::getDefaultNormal() { return nullptr; }
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setNormal(const SFNode &value) {
+  _normal = value;
+}
+
+void X3DComposedGeometryNode::setNormal(SFNode &&value) {
+  _normal = std::move(value);
+}
+
+SFBool X3DComposedGeometryNode::getDefaultNormalPerVertex() { return true; }
+
+SFBool X3DComposedGeometryNode::getDefaultSolid() { return true; }
+
+SFNode X3DComposedGeometryNode::getDefaultTangent() { return nullptr; }
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableTangentNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTangentNode"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setTangent(const SFNode &value) {
+  _tangent = value;
+}
+
+void X3DComposedGeometryNode::setTangent(SFNode &&value) {
+  _tangent = std::move(value);
+}
+
+SFNode X3DComposedGeometryNode::getDefaultTexCoord() { return nullptr; }
+
+const std::vector<std::string> &
+X3DComposedGeometryNode::acceptableTexCoordNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSingleTextureCoordinateNode", "MultiTextureCoordinate"};
+  return types;
+}
+
+void X3DComposedGeometryNode::setTexCoord(const SFNode &value) {
+  _texCoord = value;
+}
+
+void X3DComposedGeometryNode::setTexCoord(SFNode &&value) {
+  _texCoord = std::move(value);
 }
 
 std::string X3DComposedGeometryNode::nodeTypeName() const {

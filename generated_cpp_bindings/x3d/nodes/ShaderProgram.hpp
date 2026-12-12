@@ -1,18 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DUrlObject.hpp"
-
 #include "x3d/nodes/X3DProgrammableShaderObject.hpp"
+#include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +26,13 @@ class ShaderProgram : public virtual X3DNode,
                       public virtual X3DUrlObject,
                       public virtual X3DProgrammableShaderObject {
 public:
-  ShaderProgram() = default;
+  ShaderProgram();
 
   ~ShaderProgram();
 
-  static SFString getDefaultType() { return "VERTEX"; }
+  static SFString getDefaultType();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "programs"; }
 
@@ -55,21 +48,18 @@ public:
   const MFNode &getField() const { return _field; }
 
   /**
-   * @details Permitted X3D node types: field
+   * @details Permitted X3D node types: "field"
    */
-  static const std::vector<std::string> &acceptableFieldNodeTypes() {
-    static const std::vector<std::string> types = {"field"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFieldNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Include a field statement for each field declaration in the
    * ShaderProgram node.
    */
-  void setField(const MFNode &value) { _field = value; }
+  void setField(const MFNode &value);
 
-  void setField(MFNode &&value) { _field = std::move(value); }
+  void setField(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -85,9 +75,9 @@ public:
    * node as a plain-text CDATA block, without requiring escaping of special
    * characters.
    */
-  void setSourceCode(const SFString &value) { _sourceCode = value; }
+  void setSourceCode(const SFString &value);
 
-  void setSourceCode(SFString &&value) { _sourceCode = std::move(value); }
+  void setSourceCode(SFString &&value);
 
   /**
    * SFString; access: initializeOnly. Borrows the stored value.
@@ -95,11 +85,13 @@ public:
    * (pixel) shader.
    */
   const SFString &getType() const { return _type; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTypeUnchecked(const SFString &value) { _type = value; }
+
+  void setTypeUnchecked(const SFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -123,11 +115,11 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFNode _field{};
+  MFNode _field;
 
-  SFString _sourceCode{};
+  SFString _sourceCode;
 
-  SFString _type{"VERTEX"};
+  SFString _type;
 };
 
 } // namespace x3d::nodes

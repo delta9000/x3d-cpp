@@ -1,15 +1,152 @@
 #include "x3d/nodes/BlendedVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BlendedVolumeStyle::BlendedVolumeStyle()
+    : _renderStyle{getDefaultRenderStyle()}, _voxels{getDefaultVoxels()},
+      _weightConstant1{getDefaultWeightConstant1()},
+      _weightConstant2{getDefaultWeightConstant2()},
+      _weightFunction1{getDefaultWeightFunction1()},
+      _weightFunction2{getDefaultWeightFunction2()},
+      _weightTransferFunction1{getDefaultWeightTransferFunction1()},
+      _weightTransferFunction2{getDefaultWeightTransferFunction2()} {}
 
 BlendedVolumeStyle::~BlendedVolumeStyle() {
   releaseNodeRefs(_renderStyle);
   releaseNodeRefs(_voxels);
   releaseNodeRefs(_weightTransferFunction1);
   releaseNodeRefs(_weightTransferFunction2);
+}
+
+std::string BlendedVolumeStyle::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode BlendedVolumeStyle::getDefaultRenderStyle() { return nullptr; }
+
+const std::vector<std::string> &
+BlendedVolumeStyle::acceptableRenderStyleNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DComposableVolumeRenderStyleNode"};
+  return types;
+}
+
+void BlendedVolumeStyle::setRenderStyle(const SFNode &value) {
+  _renderStyle = value;
+}
+
+void BlendedVolumeStyle::setRenderStyle(SFNode &&value) {
+  _renderStyle = std::move(value);
+}
+
+SFNode BlendedVolumeStyle::getDefaultVoxels() { return nullptr; }
+
+const std::vector<std::string> &
+BlendedVolumeStyle::acceptableVoxelsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void BlendedVolumeStyle::setVoxels(const SFNode &value) { _voxels = value; }
+
+void BlendedVolumeStyle::setVoxels(SFNode &&value) {
+  _voxels = std::move(value);
+}
+
+SFFloat BlendedVolumeStyle::getDefaultWeightConstant1() { return 0.5f; }
+
+void BlendedVolumeStyle::validateWeightConstant1(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("weightConstant1 below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("weightConstant1 above maximum of 1");
+}
+
+void BlendedVolumeStyle::setWeightConstant1(const SFFloat &value) {
+  validateWeightConstant1(value);
+  setWeightConstant1Unchecked(value);
+}
+
+void BlendedVolumeStyle::setWeightConstant1Unchecked(const SFFloat &value) {
+  _weightConstant1 = value;
+}
+
+SFFloat BlendedVolumeStyle::getDefaultWeightConstant2() { return 0.5f; }
+
+void BlendedVolumeStyle::validateWeightConstant2(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("weightConstant2 below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("weightConstant2 above maximum of 1");
+}
+
+void BlendedVolumeStyle::setWeightConstant2(const SFFloat &value) {
+  validateWeightConstant2(value);
+  setWeightConstant2Unchecked(value);
+}
+
+void BlendedVolumeStyle::setWeightConstant2Unchecked(const SFFloat &value) {
+  _weightConstant2 = value;
+}
+
+SFString BlendedVolumeStyle::getDefaultWeightFunction1() { return "CONSTANT"; }
+
+void BlendedVolumeStyle::setWeightFunction1(const SFString &value) {
+  _weightFunction1 = value;
+}
+
+void BlendedVolumeStyle::setWeightFunction1(SFString &&value) {
+  _weightFunction1 = std::move(value);
+}
+
+SFString BlendedVolumeStyle::getDefaultWeightFunction2() { return "CONSTANT"; }
+
+void BlendedVolumeStyle::setWeightFunction2(const SFString &value) {
+  _weightFunction2 = value;
+}
+
+void BlendedVolumeStyle::setWeightFunction2(SFString &&value) {
+  _weightFunction2 = std::move(value);
+}
+
+SFNode BlendedVolumeStyle::getDefaultWeightTransferFunction1() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+BlendedVolumeStyle::acceptableWeightTransferFunction1NodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void BlendedVolumeStyle::setWeightTransferFunction1(const SFNode &value) {
+  _weightTransferFunction1 = value;
+}
+
+void BlendedVolumeStyle::setWeightTransferFunction1(SFNode &&value) {
+  _weightTransferFunction1 = std::move(value);
+}
+
+SFNode BlendedVolumeStyle::getDefaultWeightTransferFunction2() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+BlendedVolumeStyle::acceptableWeightTransferFunction2NodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void BlendedVolumeStyle::setWeightTransferFunction2(const SFNode &value) {
+  _weightTransferFunction2 = value;
+}
+
+void BlendedVolumeStyle::setWeightTransferFunction2(SFNode &&value) {
+  _weightTransferFunction2 = std::move(value);
 }
 
 std::string BlendedVolumeStyle::nodeTypeName() const {

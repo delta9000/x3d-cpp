@@ -1,14 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,15 +22,15 @@ using x3d::core::X3DVersion;
  */
 class LayerSet : public virtual X3DNode {
 public:
-  LayerSet() = default;
+  LayerSet();
 
   ~LayerSet();
 
-  static SFInt32 getDefaultActiveLayer() { return 0; }
+  static SFInt32 getDefaultActiveLayer();
 
-  static MFInt32 getDefaultOrder() { return std::vector<int>{0}; }
+  static MFInt32 getDefaultOrder();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -55,18 +50,14 @@ public:
    * @details activeLayer field specifies the layer in which navigation takes
    * place.
    */
-  void setActiveLayer(const SFInt32 &value) {
-
-    validateActiveLayer(value);
-
-    _activeLayer = value;
-  }
+  void setActiveLayer(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setActiveLayer() for range validation.
    */
-  void setActiveLayerUnchecked(const SFInt32 &value) { _activeLayer = value; }
+
+  void setActiveLayerUnchecked(const SFInt32 &value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -76,21 +67,18 @@ public:
   const MFNode &getLayers() const { return _layers; }
 
   /**
-   * @details Permitted X3D node types: X3DLayerNode
+   * @details Permitted X3D node types: "X3DLayerNode"
    */
-  static const std::vector<std::string> &acceptableLayersNodeTypes() {
-    static const std::vector<std::string> types = {"X3DLayerNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableLayersNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The layers list defines a list of Layer nodes that contain the
    * constituent parts of the scene.
    */
-  void setLayers(const MFNode &value) { _layers = value; }
+  void setLayers(const MFNode &value);
 
-  void setLayers(MFNode &&value) { _layers = std::move(value); }
+  void setLayers(MFNode &&value);
 
   /**
    * MFInt32; access: inputOutput. Borrows the stored value.
@@ -102,25 +90,16 @@ public:
    * Access: inputOutput.
    * @details The order list defines the order in which layers are rendered.
    */
-  void setOrder(const MFInt32 &value) {
+  void setOrder(const MFInt32 &value);
 
-    validateOrder(value);
-
-    _order = value;
-  }
-
-  void setOrder(MFInt32 &&value) {
-
-    validateOrder(value);
-
-    _order = std::move(value);
-  }
+  void setOrder(MFInt32 &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setOrder() for range validation.
    */
-  void setOrderUnchecked(const MFInt32 &value) { _order = value; }
+
+  void setOrderUnchecked(const MFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -163,26 +142,15 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateActiveLayer(const SFInt32 &value) {
+  static void validateActiveLayer(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("activeLayer below minimum of 0");
-  }
+  static void validateOrder(const MFInt32 &value);
 
-  static void validateOrder(const MFInt32 &value) {
+  SFInt32 _activeLayer;
 
-    for (const auto &v : value) {
+  MFNode _layers;
 
-      if (v < 0)
-        throw std::out_of_range("order below minimum of 0");
-    }
-  }
-
-  SFInt32 _activeLayer{0};
-
-  MFNode _layers{};
-
-  MFInt32 _order{std::vector<int>{0}};
+  MFInt32 _order;
 };
 
 } // namespace x3d::nodes

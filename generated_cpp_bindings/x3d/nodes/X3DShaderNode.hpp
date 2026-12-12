@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,9 +20,9 @@ using x3d::core::X3DVersion;
  */
 class X3DShaderNode : public virtual X3DAppearanceChildNode {
 public:
-  X3DShaderNode() = default;
+  X3DShaderNode() noexcept;
 
-  virtual ~X3DShaderNode() = default;
+  virtual ~X3DShaderNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -44,17 +37,12 @@ public:
    *          Dispatches to the handler registered via setOnActivateHandler();
    *          a no-op if none is set.
    */
-  void onActivate(const SFBool &value) {
-    if (_onActivateHandler)
-      _onActivateHandler(value);
-  }
+  void onActivate(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnActivateHandler(std::function<void(const SFBool &)> handler) {
-    _onActivateHandler = std::move(handler);
-  }
+  void setOnActivateHandler(std::function<void(const SFBool &)> handler);
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -85,11 +73,13 @@ public:
    * @details
    */
   const SFString &getLanguage() const { return _language; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setLanguageUnchecked(const SFString &value) { _language = value; }
+
+  void setLanguageUnchecked(const SFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -114,13 +104,13 @@ private:
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onActivateHandler{};
+  std::function<void(const SFBool &)> _onActivateHandler;
 
-  SFBool _isSelected{};
+  SFBool _isSelected;
 
-  SFBool _isValid{};
+  SFBool _isValid;
 
-  SFString _language{};
+  SFString _language;
 };
 
 } // namespace x3d::nodes

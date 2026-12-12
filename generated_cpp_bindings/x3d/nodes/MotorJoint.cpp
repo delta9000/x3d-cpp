@@ -1,9 +1,83 @@
 #include "x3d/nodes/MotorJoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MotorJoint::MotorJoint()
+    : _autoCalc{getDefaultAutoCalc()}, _axis1Angle{getDefaultAxis1Angle()},
+      _axis1Torque{getDefaultAxis1Torque()},
+      _axis2Angle{getDefaultAxis2Angle()},
+      _axis2Torque{getDefaultAxis2Torque()},
+      _axis3Angle{getDefaultAxis3Angle()},
+      _axis3Torque{getDefaultAxis3Torque()},
+      _enabledAxes{getDefaultEnabledAxes()}, _motor1Angle{}, _motor1AngleRate{},
+      _motor1Axis{getDefaultMotor1Axis()}, _motor2Angle{}, _motor2AngleRate{},
+      _motor2Axis{getDefaultMotor2Axis()}, _motor3Angle{}, _motor3AngleRate{},
+      _motor3Axis{getDefaultMotor3Axis()},
+      _stop1Bounce{getDefaultStop1Bounce()},
+      _stop1ErrorCorrection{getDefaultStop1ErrorCorrection()},
+      _stop2Bounce{getDefaultStop2Bounce()},
+      _stop2ErrorCorrection{getDefaultStop2ErrorCorrection()},
+      _stop3Bounce{getDefaultStop3Bounce()},
+      _stop3ErrorCorrection{getDefaultStop3ErrorCorrection()} {}
+
+MotorJoint::~MotorJoint() = default;
+
+std::string MotorJoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool MotorJoint::getDefaultAutoCalc() { return false; }
+
+SFFloat MotorJoint::getDefaultAxis1Angle() { return 0; }
+
+SFFloat MotorJoint::getDefaultAxis1Torque() { return 0; }
+
+SFFloat MotorJoint::getDefaultAxis2Angle() { return 0; }
+
+SFFloat MotorJoint::getDefaultAxis2Torque() { return 0; }
+
+SFFloat MotorJoint::getDefaultAxis3Angle() { return 0; }
+
+SFFloat MotorJoint::getDefaultAxis3Torque() { return 0; }
+
+SFInt32 MotorJoint::getDefaultEnabledAxes() { return 1; }
+
+void MotorJoint::validateEnabledAxes(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("enabledAxes below minimum of 0");
+  if (value > 3)
+    throw std::out_of_range("enabledAxes above maximum of 3");
+}
+
+void MotorJoint::setEnabledAxes(const SFInt32 &value) {
+  validateEnabledAxes(value);
+  setEnabledAxesUnchecked(value);
+}
+
+void MotorJoint::setEnabledAxesUnchecked(const SFInt32 &value) {
+  _enabledAxes = value;
+}
+
+SFVec3f MotorJoint::getDefaultMotor1Axis() { return SFVec3f{1, 0, 0}; }
+
+SFVec3f MotorJoint::getDefaultMotor2Axis() { return SFVec3f{0, 1, 0}; }
+
+SFVec3f MotorJoint::getDefaultMotor3Axis() { return SFVec3f{0, 0, 1}; }
+
+SFFloat MotorJoint::getDefaultStop1Bounce() { return 0; }
+
+SFFloat MotorJoint::getDefaultStop1ErrorCorrection() { return 0.8f; }
+
+SFFloat MotorJoint::getDefaultStop2Bounce() { return 0; }
+
+SFFloat MotorJoint::getDefaultStop2ErrorCorrection() { return 0.8f; }
+
+SFFloat MotorJoint::getDefaultStop3Bounce() { return 0; }
+
+SFFloat MotorJoint::getDefaultStop3ErrorCorrection() { return 0.8f; }
 
 std::string MotorJoint::nodeTypeName() const { return "MotorJoint"; }
 

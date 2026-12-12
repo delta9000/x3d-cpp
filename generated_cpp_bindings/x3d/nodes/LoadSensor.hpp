@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DNetworkSensorNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,13 +24,13 @@ using x3d::core::X3DVersion;
  */
 class LoadSensor : public virtual X3DNetworkSensorNode {
 public:
-  LoadSensor() = default;
+  LoadSensor() noexcept;
 
   ~LoadSensor();
 
-  static SFTime getDefaultTimeOut() { return 0; }
+  static SFTime getDefaultTimeOut();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -57,21 +46,18 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: X3DUrlObject
+   * @details Permitted X3D node types: "X3DUrlObject"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"X3DUrlObject"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field monitors one or more USE nodes that contain a
    * valid url field.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -123,25 +109,16 @@ public:
    * @details Time in seconds of maximum load duration prior to declaring
    * failure.
    */
-  void setTimeOut(const SFTime &value) {
+  void setTimeOut(const SFTime &value);
 
-    validateTimeOut(value);
-
-    _timeOut = value;
-  }
-
-  void setTimeOut(SFTime &&value) {
-
-    validateTimeOut(value);
-
-    _timeOut = std::move(value);
-  }
+  void setTimeOut(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTimeOut() for range validation.
    */
-  void setTimeOutUnchecked(const SFTime &value) { _timeOut = value; }
+
+  void setTimeOutUnchecked(const SFTime &value);
 
   std::string nodeTypeName() const override;
 
@@ -175,21 +152,17 @@ protected:
                                  std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateTimeOut(const SFTime &value) {
+  static void validateTimeOut(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("timeOut below minimum of 0");
-  }
+  MFNode _children;
 
-  MFNode _children{};
+  SFBool _isLoaded;
 
-  SFBool _isLoaded{};
+  SFTime _loadTime;
 
-  SFTime _loadTime{-1.0};
+  SFFloat _progress;
 
-  SFFloat _progress{};
-
-  SFTime _timeOut{0};
+  SFTime _timeOut;
 };
 
 } // namespace x3d::nodes

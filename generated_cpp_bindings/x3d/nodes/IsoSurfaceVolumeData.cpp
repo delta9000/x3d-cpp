@@ -1,14 +1,97 @@
 #include "x3d/nodes/IsoSurfaceVolumeData.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IsoSurfaceVolumeData::IsoSurfaceVolumeData() noexcept
+    : _contourStepSize{getDefaultContourStepSize()},
+      _gradients{getDefaultGradients()}, _renderStyle{},
+      _surfaceTolerance{getDefaultSurfaceTolerance()}, _surfaceValues{},
+      _voxels{getDefaultVoxels()} {}
 
 IsoSurfaceVolumeData::~IsoSurfaceVolumeData() {
   releaseNodeRefs(_gradients);
   releaseNodeRefs(_renderStyle);
   releaseNodeRefs(_voxels);
+}
+
+std::string IsoSurfaceVolumeData::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFFloat IsoSurfaceVolumeData::getDefaultContourStepSize() { return 0; }
+
+SFNode IsoSurfaceVolumeData::getDefaultGradients() { return nullptr; }
+
+const std::vector<std::string> &
+IsoSurfaceVolumeData::acceptableGradientsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void IsoSurfaceVolumeData::setGradients(const SFNode &value) {
+  _gradients = value;
+}
+
+void IsoSurfaceVolumeData::setGradients(SFNode &&value) {
+  _gradients = std::move(value);
+}
+
+const std::vector<std::string> &
+IsoSurfaceVolumeData::acceptableRenderStyleNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVolumeRenderStyleNode"};
+  return types;
+}
+
+void IsoSurfaceVolumeData::setRenderStyle(const MFNode &value) {
+  _renderStyle = value;
+}
+
+void IsoSurfaceVolumeData::setRenderStyle(MFNode &&value) {
+  _renderStyle = std::move(value);
+}
+
+SFFloat IsoSurfaceVolumeData::getDefaultSurfaceTolerance() { return 0; }
+
+void IsoSurfaceVolumeData::validateSurfaceTolerance(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("surfaceTolerance below minimum of 0");
+}
+
+void IsoSurfaceVolumeData::setSurfaceTolerance(const SFFloat &value) {
+  validateSurfaceTolerance(value);
+  setSurfaceToleranceUnchecked(value);
+}
+
+void IsoSurfaceVolumeData::setSurfaceToleranceUnchecked(const SFFloat &value) {
+  _surfaceTolerance = value;
+}
+
+void IsoSurfaceVolumeData::setSurfaceValues(const MFFloat &value) {
+  _surfaceValues = value;
+}
+
+void IsoSurfaceVolumeData::setSurfaceValues(MFFloat &&value) {
+  _surfaceValues = std::move(value);
+}
+
+SFNode IsoSurfaceVolumeData::getDefaultVoxels() { return nullptr; }
+
+const std::vector<std::string> &
+IsoSurfaceVolumeData::acceptableVoxelsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void IsoSurfaceVolumeData::setVoxels(const SFNode &value) { _voxels = value; }
+
+void IsoSurfaceVolumeData::setVoxels(SFNode &&value) {
+  _voxels = std::move(value);
 }
 
 std::string IsoSurfaceVolumeData::nodeTypeName() const {

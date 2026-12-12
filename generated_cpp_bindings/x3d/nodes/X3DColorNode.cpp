@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DColorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DColorNode::X3DColorNode() noexcept = default;
+
+X3DColorNode::~X3DColorNode() = default;
 
 std::string X3DColorNode::nodeTypeName() const { return "X3DColorNode"; }
 

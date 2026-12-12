@@ -1,5 +1,8 @@
 // view_dependent_test.cpp — LOD / Billboard / sensors / visibility.
 #include "ViewDependentSystem.hpp"
+#include "Billboard.hpp"
+#include "LODSelection.hpp"
+#include "PickSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp" // production attachViewDependent

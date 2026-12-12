@@ -1,9 +1,35 @@
 #include "x3d/nodes/Switch.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Switch::Switch() noexcept : _whichChoice{getDefaultWhichChoice()} {}
+
+Switch::~Switch() = default;
+
+std::string Switch::getContainerFieldType() {
+  return "containerFieldChoicesGroupLODShapeTransformSwitch";
+}
+
+SFInt32 Switch::getDefaultWhichChoice() { return -1; }
+
+void Switch::validateWhichChoice(const SFInt32 &value) {
+  if (value < -1)
+    throw std::out_of_range("whichChoice below minimum of -1");
+}
+
+void Switch::setWhichChoice(const SFInt32 &value) {
+  validateWhichChoice(value);
+  setWhichChoiceUnchecked(value);
+}
+
+void Switch::setWhichChoiceUnchecked(const SFInt32 &value) {
+  _whichChoice = value;
+}
 
 std::string Switch::nodeTypeName() const { return "Switch"; }
 

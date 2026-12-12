@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,15 +20,15 @@ using x3d::core::X3DVersion;
  */
 class Rectangle2D : public virtual X3DGeometryNode {
 public:
-  Rectangle2D() = default;
+  Rectangle2D() noexcept;
 
-  ~Rectangle2D() = default;
+  ~Rectangle2D();
 
-  static SFVec2f getDefaultSize() { return SFVec2f{2, 2}; }
+  static SFVec2f getDefaultSize();
 
-  static SFBool getDefaultSolid() { return false; }
+  static SFBool getDefaultSolid();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -49,10 +41,12 @@ public:
    * @details 2D dimensions of Rectangle2D.
    */
   const SFVec2f &getSize() const { return _size; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSizeUnchecked(const SFVec2f &value) { _size = value; }
 
   /**
@@ -62,10 +56,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   std::string nodeTypeName() const override;
@@ -88,9 +84,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec2f _size{SFVec2f{2, 2}};
+  SFVec2f _size;
 
-  SFBool _solid{false};
+  SFBool _solid;
 };
 
 } // namespace x3d::nodes

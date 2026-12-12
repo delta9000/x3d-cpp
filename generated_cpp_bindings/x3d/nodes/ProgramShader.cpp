@@ -1,11 +1,28 @@
 #include "x3d/nodes/ProgramShader.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ProgramShader::ProgramShader() noexcept : _programs{} {}
+
 ProgramShader::~ProgramShader() { releaseNodeRefs(_programs); }
+
+std::string ProgramShader::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &ProgramShader::acceptableProgramsNodeTypes() {
+  static const std::vector<std::string> types = {"ShaderProgram"};
+  return types;
+}
+
+void ProgramShader::setPrograms(const MFNode &value) { _programs = value; }
+
+void ProgramShader::setPrograms(MFNode &&value) {
+  _programs = std::move(value);
+}
 
 std::string ProgramShader::nodeTypeName() const { return "ProgramShader"; }
 

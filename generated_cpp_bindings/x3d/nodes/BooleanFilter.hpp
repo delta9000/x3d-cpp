@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -26,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class BooleanFilter : public virtual X3DChildNode {
 public:
-  BooleanFilter() = default;
+  BooleanFilter() noexcept;
 
-  ~BooleanFilter() = default;
+  ~BooleanFilter();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -86,17 +79,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_booleanHandler(); a no-op if none is set.
    */
-  void onSet_boolean(const SFBool &value) {
-    if (_onSet_booleanHandler)
-      _onSet_booleanHandler(value);
-  }
+  void onSet_boolean(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_booleanHandler(std::function<void(const SFBool &)> handler) {
-    _onSet_booleanHandler = std::move(handler);
-  }
+  void setOnSet_booleanHandler(std::function<void(const SFBool &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -118,16 +106,16 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _inputFalse{};
+  SFBool _inputFalse;
 
-  SFBool _inputNegate{};
+  SFBool _inputNegate;
 
-  SFBool _inputTrue{};
+  SFBool _inputTrue;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onSet_booleanHandler{};
+  std::function<void(const SFBool &)> _onSet_booleanHandler;
 };
 
 } // namespace x3d::nodes

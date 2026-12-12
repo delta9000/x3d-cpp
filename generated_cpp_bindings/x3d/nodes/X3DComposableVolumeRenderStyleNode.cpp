@@ -1,7 +1,15 @@
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DComposableVolumeRenderStyleNode::
+    X3DComposableVolumeRenderStyleNode() noexcept = default;
+
+X3DComposableVolumeRenderStyleNode::~X3DComposableVolumeRenderStyleNode() =
+    default;
 
 std::string X3DComposableVolumeRenderStyleNode::nodeTypeName() const {
   return "X3DComposableVolumeRenderStyleNode";

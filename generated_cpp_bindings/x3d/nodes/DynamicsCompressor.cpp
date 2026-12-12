@@ -1,11 +1,149 @@
 #include "x3d/nodes/DynamicsCompressor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+DynamicsCompressor::DynamicsCompressor() noexcept
+    : _attack{getDefaultAttack()}, _children{}, _knee{getDefaultKnee()},
+      _ratio{getDefaultRatio()}, _reduction{}, _release{getDefaultRelease()},
+      _threshold{getDefaultThreshold()} {}
+
 DynamicsCompressor::~DynamicsCompressor() { releaseNodeRefs(_children); }
+
+std::string DynamicsCompressor::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+SFTime DynamicsCompressor::getDefaultAttack() { return 0.003; }
+
+void DynamicsCompressor::validateAttack(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("attack below minimum of 0");
+}
+
+void DynamicsCompressor::setAttack(const SFTime &value) {
+  validateAttack(value);
+  setAttackUnchecked(value);
+}
+
+void DynamicsCompressor::setAttackUnchecked(const SFTime &value) {
+  _attack = value;
+}
+
+void DynamicsCompressor::setAttack(SFTime &&value) {
+  validateAttack(value);
+  _attack = std::move(value);
+}
+
+const std::vector<std::string> &
+DynamicsCompressor::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void DynamicsCompressor::setChildren(const MFNode &value) { _children = value; }
+
+void DynamicsCompressor::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+SFFloat DynamicsCompressor::getDefaultKnee() { return 30; }
+
+void DynamicsCompressor::validateKnee(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("knee below minimum of 0");
+}
+
+void DynamicsCompressor::setKnee(const SFFloat &value) {
+  validateKnee(value);
+  setKneeUnchecked(value);
+}
+
+void DynamicsCompressor::setKneeUnchecked(const SFFloat &value) {
+  _knee = value;
+}
+
+SFFloat DynamicsCompressor::getDefaultRatio() { return 12; }
+
+void DynamicsCompressor::validateRatio(const SFFloat &value) {
+  if (value < 1.0f)
+    throw std::out_of_range("ratio below minimum of 1");
+  if (value > 20.0f)
+    throw std::out_of_range("ratio above maximum of 20");
+}
+
+void DynamicsCompressor::setRatio(const SFFloat &value) {
+  validateRatio(value);
+  setRatioUnchecked(value);
+}
+
+void DynamicsCompressor::setRatioUnchecked(const SFFloat &value) {
+  _ratio = value;
+}
+
+SFTime DynamicsCompressor::getDefaultRelease() { return 0.25; }
+
+void DynamicsCompressor::validateRelease(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("release below minimum of 0");
+}
+
+void DynamicsCompressor::setRelease(const SFTime &value) {
+  validateRelease(value);
+  setReleaseUnchecked(value);
+}
+
+void DynamicsCompressor::setReleaseUnchecked(const SFTime &value) {
+  _release = value;
+}
+
+void DynamicsCompressor::setRelease(SFTime &&value) {
+  validateRelease(value);
+  _release = std::move(value);
+}
+
+SFFloat DynamicsCompressor::getDefaultThreshold() { return -24; }
+
+void DynamicsCompressor::validateThreshold(const SFFloat &value) {
+  if (value < -100.0f)
+    throw std::out_of_range("threshold below minimum of -100");
+  if (value > 0.0f)
+    throw std::out_of_range("threshold above maximum of 0");
+}
+
+void DynamicsCompressor::setThreshold(const SFFloat &value) {
+  validateThreshold(value);
+  setThresholdUnchecked(value);
+}
+
+void DynamicsCompressor::setThresholdUnchecked(const SFFloat &value) {
+  _threshold = value;
+}
 
 std::string DynamicsCompressor::nodeTypeName() const {
   return "DynamicsCompressor";

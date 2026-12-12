@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
-
+#include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,15 +24,13 @@ class Inline : public virtual X3DChildNode,
                public virtual X3DBoundedObject,
                public virtual X3DUrlObject {
 public:
-  Inline() = default;
+  Inline() noexcept;
 
-  ~Inline() = default;
+  ~Inline();
 
-  static SFBool getDefaultGlobal() { return false; }
+  static SFBool getDefaultGlobal();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DUrlObject";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -86,7 +74,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFBool _global{false};
+  SFBool _global;
 };
 
 } // namespace x3d::nodes

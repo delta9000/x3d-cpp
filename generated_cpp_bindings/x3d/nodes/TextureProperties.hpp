@@ -1,14 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,45 +29,33 @@ using x3d::core::X3DVersion;
  */
 class TextureProperties : public virtual X3DNode {
 public:
-  TextureProperties() = default;
+  TextureProperties() noexcept;
 
-  ~TextureProperties() = default;
+  ~TextureProperties();
 
-  static SFFloat getDefaultAnisotropicDegree() { return 1; }
+  static SFFloat getDefaultAnisotropicDegree();
 
-  static SFColorRGBA getDefaultBorderColor() { return SFColorRGBA{0, 0, 0, 0}; }
+  static SFColorRGBA getDefaultBorderColor();
 
-  static SFInt32 getDefaultBorderWidth() { return 0; }
+  static SFInt32 getDefaultBorderWidth();
 
-  static TextureBoundaryModeChoices getDefaultBoundaryModeR() {
-    return TextureBoundaryModeChoices::REPEAT;
-  }
+  static TextureBoundaryModeChoices getDefaultBoundaryModeR();
 
-  static TextureBoundaryModeChoices getDefaultBoundaryModeS() {
-    return TextureBoundaryModeChoices::REPEAT;
-  }
+  static TextureBoundaryModeChoices getDefaultBoundaryModeS();
 
-  static TextureBoundaryModeChoices getDefaultBoundaryModeT() {
-    return TextureBoundaryModeChoices::REPEAT;
-  }
+  static TextureBoundaryModeChoices getDefaultBoundaryModeT();
 
-  static SFBool getDefaultGenerateMipMaps() { return false; }
+  static SFBool getDefaultGenerateMipMaps();
 
-  static TextureMagnificationModeChoices getDefaultMagnificationFilter() {
-    return TextureMagnificationModeChoices::FASTEST;
-  }
+  static TextureMagnificationModeChoices getDefaultMagnificationFilter();
 
-  static TextureMinificationModeChoices getDefaultMinificationFilter() {
-    return TextureMinificationModeChoices::FASTEST;
-  }
+  static TextureMinificationModeChoices getDefaultMinificationFilter();
 
-  static TextureCompressionModeChoices getDefaultTextureCompression() {
-    return TextureCompressionModeChoices::FASTEST;
-  }
+  static TextureCompressionModeChoices getDefaultTextureCompression();
 
-  static SFFloat getDefaultTexturePriority() { return 0; }
+  static SFFloat getDefaultTexturePriority();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "textureProperties"; }
 
@@ -93,20 +77,14 @@ public:
    * for in texture filtering (1=no effect for symmetric filtering, otherwise
    * provide higher value).
    */
-  void setAnisotropicDegree(const SFFloat &value) {
-
-    validateAnisotropicDegree(value);
-
-    _anisotropicDegree = value;
-  }
+  void setAnisotropicDegree(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAnisotropicDegree() for range validation.
    */
-  void setAnisotropicDegreeUnchecked(const SFFloat &value) {
-    _anisotropicDegree = value;
-  }
+
+  void setAnisotropicDegreeUnchecked(const SFFloat &value);
 
   /**
    * SFColorRGBA; access: inputOutput. Borrows the stored value.
@@ -118,27 +96,16 @@ public:
    * Access: inputOutput.
    * @details borderColor defines border pixel color.
    */
-  void setBorderColor(const SFColorRGBA &value) {
+  void setBorderColor(const SFColorRGBA &value);
 
-    validateBorderColor(value);
-
-    _borderColor = value;
-  }
-
-  void setBorderColor(SFColorRGBA &&value) {
-
-    validateBorderColor(value);
-
-    _borderColor = std::move(value);
-  }
+  void setBorderColor(SFColorRGBA &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBorderColor() for range validation.
    */
-  void setBorderColorUnchecked(const SFColorRGBA &value) {
-    _borderColor = value;
-  }
+
+  void setBorderColorUnchecked(const SFColorRGBA &value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -150,18 +117,14 @@ public:
    * Access: inputOutput.
    * @details borderWidth number of pixels for texture border.
    */
-  void setBorderWidth(const SFInt32 &value) {
-
-    validateBorderWidth(value);
-
-    _borderWidth = value;
-  }
+  void setBorderWidth(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBorderWidth() for range validation.
    */
-  void setBorderWidthUnchecked(const SFInt32 &value) { _borderWidth = value; }
+
+  void setBorderWidthUnchecked(const SFInt32 &value);
 
   /**
    * TextureBoundaryModeChoices; access: inputOutput. Borrows the stored value.
@@ -176,7 +139,6 @@ public:
    * @details boundaryModeR describes handling of texture-coordinate boundaries.
    */
   void setBoundaryModeR(const TextureBoundaryModeChoices &value) {
-
     _boundaryModeR = value;
   }
 
@@ -193,7 +155,6 @@ public:
    * @details boundaryModeS describes handling of texture-coordinate boundaries.
    */
   void setBoundaryModeS(const TextureBoundaryModeChoices &value) {
-
     _boundaryModeS = value;
   }
 
@@ -210,7 +171,6 @@ public:
    * @details boundaryModeT describes handling of texture-coordinate boundaries.
    */
   void setBoundaryModeT(const TextureBoundaryModeChoices &value) {
-
     _boundaryModeT = value;
   }
 
@@ -219,10 +179,12 @@ public:
    * @details Determines whether MIPMAPs are generated for texture images.
    */
   const SFBool &getGenerateMipMaps() const { return _generateMipMaps; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setGenerateMipMapsUnchecked(const SFBool &value) {
     _generateMipMaps = value;
   }
@@ -243,7 +205,6 @@ public:
    * than screen space representation.
    */
   void setMagnificationFilter(const TextureMagnificationModeChoices &value) {
-
     _magnificationFilter = value;
   }
 
@@ -263,7 +224,6 @@ public:
    * than screen space representation.
    */
   void setMinificationFilter(const TextureMinificationModeChoices &value) {
-
     _minificationFilter = value;
   }
 
@@ -281,7 +241,6 @@ public:
    * @details textureCompression indicates compression algorithm selection mode.
    */
   void setTextureCompression(const TextureCompressionModeChoices &value) {
-
     _textureCompression = value;
   }
 
@@ -299,20 +258,14 @@ public:
    * allocating texture memory, an important rendering resource in graphics-card
    * hardware.
    */
-  void setTexturePriority(const SFFloat &value) {
-
-    validateTexturePriority(value);
-
-    _texturePriority = value;
-  }
+  void setTexturePriority(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTexturePriority() for range validation.
    */
-  void setTexturePriorityUnchecked(const SFFloat &value) {
-    _texturePriority = value;
-  }
+
+  void setTexturePriorityUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -373,54 +326,19 @@ protected:
                                          std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAnisotropicDegree(const SFFloat &value) {
+  static void validateAnisotropicDegree(const SFFloat &value);
 
-    if (value < 1.0f)
-      throw std::out_of_range("anisotropicDegree below minimum of 1");
-  }
+  static void validateBorderColor(const SFColorRGBA &value);
 
-  static void validateBorderColor(const SFColorRGBA &value) {
+  static void validateBorderWidth(const SFInt32 &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("borderColor.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("borderColor.r above maximum of 1");
+  static void validateTexturePriority(const SFFloat &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("borderColor.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("borderColor.g above maximum of 1");
+  SFFloat _anisotropicDegree;
 
-    if (value.b < 0.0f)
-      throw std::out_of_range("borderColor.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("borderColor.b above maximum of 1");
+  SFColorRGBA _borderColor;
 
-    if (value.a < 0.0f)
-      throw std::out_of_range("borderColor.a below minimum of 0");
-    if (value.a > 1.0f)
-      throw std::out_of_range("borderColor.a above maximum of 1");
-  }
-
-  static void validateBorderWidth(const SFInt32 &value) {
-
-    if (value < 0)
-      throw std::out_of_range("borderWidth below minimum of 0");
-  }
-
-  static void validateTexturePriority(const SFFloat &value) {
-
-    if (value < 0.0f)
-      throw std::out_of_range("texturePriority below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("texturePriority above maximum of 1");
-  }
-
-  SFFloat _anisotropicDegree{1};
-
-  SFColorRGBA _borderColor{SFColorRGBA{0, 0, 0, 0}};
-
-  SFInt32 _borderWidth{0};
+  SFInt32 _borderWidth;
 
   TextureBoundaryModeChoices _boundaryModeR{TextureBoundaryModeChoices::REPEAT};
 
@@ -428,7 +346,7 @@ private:
 
   TextureBoundaryModeChoices _boundaryModeT{TextureBoundaryModeChoices::REPEAT};
 
-  SFBool _generateMipMaps{false};
+  SFBool _generateMipMaps;
 
   TextureMagnificationModeChoices _magnificationFilter{
       TextureMagnificationModeChoices::FASTEST};
@@ -439,7 +357,7 @@ private:
   TextureCompressionModeChoices _textureCompression{
       TextureCompressionModeChoices::FASTEST};
 
-  SFFloat _texturePriority{0};
+  SFFloat _texturePriority;
 };
 
 } // namespace x3d::nodes

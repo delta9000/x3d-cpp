@@ -1,9 +1,42 @@
 #include "x3d/nodes/Viewpoint.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Viewpoint::Viewpoint() noexcept
+    : _centerOfRotation{getDefaultCenterOfRotation()},
+      _fieldOfView{getDefaultFieldOfView()}, _position{getDefaultPosition()} {}
+
+Viewpoint::~Viewpoint() = default;
+
+std::string Viewpoint::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f Viewpoint::getDefaultCenterOfRotation() { return SFVec3f{0, 0, 0}; }
+
+SFFloat Viewpoint::getDefaultFieldOfView() { return 0.7854f; }
+
+void Viewpoint::validateFieldOfView(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
+  if (value >= 3.1416f)
+    throw std::out_of_range(
+        "fieldOfView not below exclusive maximum of 3.1416");
+}
+
+void Viewpoint::setFieldOfView(const SFFloat &value) {
+  validateFieldOfView(value);
+  setFieldOfViewUnchecked(value);
+}
+
+void Viewpoint::setFieldOfViewUnchecked(const SFFloat &value) {
+  _fieldOfView = value;
+}
+
+SFVec3f Viewpoint::getDefaultPosition() { return SFVec3f{0, 0, 10}; }
 
 std::string Viewpoint::nodeTypeName() const { return "Viewpoint"; }
 

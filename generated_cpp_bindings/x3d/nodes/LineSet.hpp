@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class LineSet : public virtual X3DGeometryNode {
 public:
-  LineSet() = default;
+  LineSet() noexcept;
 
   ~LineSet();
 
-  static SFNode getDefaultColor() { return nullptr; }
+  static SFNode getDefaultColor();
 
-  static SFNode getDefaultCoord() { return nullptr; }
+  static SFNode getDefaultCoord();
 
-  static SFNode getDefaultFogCoord() { return nullptr; }
+  static SFNode getDefaultFogCoord();
 
-  static SFNode getDefaultNormal() { return nullptr; }
+  static SFNode getDefaultNormal();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -58,21 +51,18 @@ public:
   const MFNode &getAttrib() const { return _attrib; }
 
   /**
-   * @details Permitted X3D node types: X3DVertexAttributeNode
+   * @details Permitted X3D node types: "X3DVertexAttributeNode"
    */
-  static const std::vector<std::string> &acceptableAttribNodeTypes() {
-    static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAttribNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained FloatVertexAttribute node that can
    * specify list of per-vertex attribute information for programmable shaders.
    */
-  void setAttrib(const MFNode &value) { _attrib = value; }
+  void setAttrib(const MFNode &value);
 
-  void setAttrib(MFNode &&value) { _attrib = std::move(value); }
+  void setAttrib(MFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -83,12 +73,9 @@ public:
   const SFNode &getColor() const { return _color; }
 
   /**
-   * @details Permitted X3D node types: X3DColorNode
+   * @details Permitted X3D node types: "X3DColorNode"
    */
-  static const std::vector<std::string> &acceptableColorNodeTypes() {
-    static const std::vector<std::string> types = {"X3DColorNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableColorNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -96,9 +83,9 @@ public:
    * color values applied to corresponding vertices according to colorIndex and
    * colorPerVertex fields.
    */
-  void setColor(const SFNode &value) { _color = value; }
+  void setColor(const SFNode &value);
 
-  void setColor(SFNode &&value) { _color = std::move(value); }
+  void setColor(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -108,21 +95,18 @@ public:
   const SFNode &getCoord() const { return _coord; }
 
   /**
-   * @details Permitted X3D node types: X3DCoordinateNode
+   * @details Permitted X3D node types: "X3DCoordinateNode"
    */
-  static const std::vector<std::string> &acceptableCoordNodeTypes() {
-    static const std::vector<std::string> types = {"X3DCoordinateNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCoordNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained Coordinate or CoordinateDouble node that
    * can specify a list of vertex values.
    */
-  void setCoord(const SFNode &value) { _coord = value; }
+  void setCoord(const SFNode &value);
 
-  void setCoord(SFNode &&value) { _coord = std::move(value); }
+  void setCoord(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -132,21 +116,18 @@ public:
   const SFNode &getFogCoord() const { return _fogCoord; }
 
   /**
-   * @details Permitted X3D node types: FogCoordinate
+   * @details Permitted X3D node types: "FogCoordinate"
    */
-  static const std::vector<std::string> &acceptableFogCoordNodeTypes() {
-    static const std::vector<std::string> types = {"FogCoordinate"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFogCoordNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained FogCoordinate node that can specify
    * depth parameters for fog in corresponding geometry.
    */
-  void setFogCoord(const SFNode &value) { _fogCoord = value; }
+  void setFogCoord(const SFNode &value);
 
-  void setFogCoord(SFNode &&value) { _fogCoord = std::move(value); }
+  void setFogCoord(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -157,12 +138,9 @@ public:
   const SFNode &getNormal() const { return _normal; }
 
   /**
-   * @details Permitted X3D node types: X3DNormalNode
+   * @details Permitted X3D node types: "X3DNormalNode"
    */
-  static const std::vector<std::string> &acceptableNormalNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNormalNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableNormalNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -170,9 +148,9 @@ public:
    * perpendicular vectors for corresponding vertices to support rendering
    * computations, applied according to the normalPerVertex field.
    */
-  void setNormal(const SFNode &value) { _normal = value; }
+  void setNormal(const SFNode &value);
 
-  void setNormal(SFNode &&value) { _normal = std::move(value); }
+  void setNormal(SFNode &&value);
 
   /**
    * MFInt32; access: inputOutput. Borrows the stored value.
@@ -186,25 +164,16 @@ public:
    * @details vertexCount describes how many vertices are used in each
    * individual polyline segment from the Coordinate point values.
    */
-  void setVertexCount(const MFInt32 &value) {
+  void setVertexCount(const MFInt32 &value);
 
-    validateVertexCount(value);
-
-    _vertexCount = value;
-  }
-
-  void setVertexCount(MFInt32 &&value) {
-
-    validateVertexCount(value);
-
-    _vertexCount = std::move(value);
-  }
+  void setVertexCount(MFInt32 &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setVertexCount() for range validation.
    */
-  void setVertexCountUnchecked(const MFInt32 &value) { _vertexCount = value; }
+
+  void setVertexCountUnchecked(const MFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -238,26 +207,19 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateVertexCount(const MFInt32 &value) {
+  static void validateVertexCount(const MFInt32 &value);
 
-    for (const auto &v : value) {
+  MFNode _attrib;
 
-      if (v < 2)
-        throw std::out_of_range("vertexCount below minimum of 2");
-    }
-  }
+  SFNode _color;
 
-  MFNode _attrib{};
+  SFNode _coord;
 
-  SFNode _color{nullptr};
+  SFNode _fogCoord;
 
-  SFNode _coord{nullptr};
+  SFNode _normal;
 
-  SFNode _fogCoord{nullptr};
-
-  SFNode _normal{nullptr};
-
-  MFInt32 _vertexCount{};
+  MFInt32 _vertexCount;
 };
 
 } // namespace x3d::nodes

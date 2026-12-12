@@ -1,5 +1,6 @@
 #include "AssetDocumentResolvers.hpp"
 #include "JsonWriter.hpp"
+#include "MaterialSystem.hpp"
 #include "VrmlWriter.hpp"
 #include "SceneExtractor.hpp"
 

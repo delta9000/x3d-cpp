@@ -1,11 +1,38 @@
 #include "x3d/nodes/GeoTouchSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoTouchSensor::GeoTouchSensor()
+    : _geoOrigin{getDefaultGeoOrigin()}, _geoSystem{getDefaultGeoSystem()},
+      _hitGeoCoord_changed{}, _hitNormal_changed{}, _hitPoint_changed{},
+      _hitTexCoord_changed{} {}
+
 GeoTouchSensor::~GeoTouchSensor() { releaseNodeRefs(_geoOrigin); }
+
+std::string GeoTouchSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode GeoTouchSensor::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &GeoTouchSensor::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoTouchSensor::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoTouchSensor::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoTouchSensor::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
 
 std::string GeoTouchSensor::nodeTypeName() const { return "GeoTouchSensor"; }
 

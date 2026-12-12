@@ -1,7 +1,18 @@
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSoundSourceNode::X3DSoundSourceNode() noexcept
+    : _enabled{getDefaultEnabled()}, _gain{getDefaultGain()} {}
+
+X3DSoundSourceNode::~X3DSoundSourceNode() = default;
+
+SFBool X3DSoundSourceNode::getDefaultEnabled() { return true; }
+
+SFFloat X3DSoundSourceNode::getDefaultGain() { return 1; }
 
 std::string X3DSoundSourceNode::nodeTypeName() const {
   return "X3DSoundSourceNode";

@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DParticlePhysicsModelNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class BoundedPhysicsModel : public virtual X3DParticlePhysicsModelNode {
 public:
-  BoundedPhysicsModel() = default;
+  BoundedPhysicsModel() noexcept;
 
   ~BoundedPhysicsModel();
 
-  static SFNode getDefaultGeometry() { return nullptr; }
+  static SFNode getDefaultGeometry();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "physics"; }
 
@@ -50,12 +43,9 @@ public:
   const SFNode &getGeometry() const { return _geometry; }
 
   /**
-   * @details Permitted X3D node types: X3DGeometryNode
+   * @details Permitted X3D node types: "X3DGeometryNode"
    */
-  static const std::vector<std::string> &acceptableGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DGeometryNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeometryNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -63,9 +53,9 @@ public:
    * for each particle when the parent ParticleSystem node has
    * geometryType=GEOMETRY.
    */
-  void setGeometry(const SFNode &value) { _geometry = value; }
+  void setGeometry(const SFNode &value);
 
-  void setGeometry(SFNode &&value) { _geometry = std::move(value); }
+  void setGeometry(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -87,7 +77,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _geometry{nullptr};
+  SFNode _geometry;
 };
 
 } // namespace x3d::nodes

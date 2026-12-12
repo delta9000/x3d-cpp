@@ -1,13 +1,58 @@
 #include "x3d/nodes/NurbsSwungSurface.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSwungSurface::NurbsSwungSurface() noexcept
+    : _ccw{getDefaultCcw()}, _profileCurve{getDefaultProfileCurve()},
+      _solid{getDefaultSolid()}, _trajectoryCurve{getDefaultTrajectoryCurve()} {
+}
+
 NurbsSwungSurface::~NurbsSwungSurface() {
   releaseNodeRefs(_profileCurve);
   releaseNodeRefs(_trajectoryCurve);
+}
+
+std::string NurbsSwungSurface::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool NurbsSwungSurface::getDefaultCcw() { return true; }
+
+SFNode NurbsSwungSurface::getDefaultProfileCurve() { return nullptr; }
+
+const std::vector<std::string> &
+NurbsSwungSurface::acceptableProfileCurveNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNurbsControlCurveNode"};
+  return types;
+}
+
+void NurbsSwungSurface::setProfileCurve(const SFNode &value) {
+  _profileCurve = value;
+}
+
+void NurbsSwungSurface::setProfileCurve(SFNode &&value) {
+  _profileCurve = std::move(value);
+}
+
+SFBool NurbsSwungSurface::getDefaultSolid() { return true; }
+
+SFNode NurbsSwungSurface::getDefaultTrajectoryCurve() { return nullptr; }
+
+const std::vector<std::string> &
+NurbsSwungSurface::acceptableTrajectoryCurveNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNurbsControlCurveNode"};
+  return types;
+}
+
+void NurbsSwungSurface::setTrajectoryCurve(const SFNode &value) {
+  _trajectoryCurve = value;
+}
+
+void NurbsSwungSurface::setTrajectoryCurve(SFNode &&value) {
+  _trajectoryCurve = std::move(value);
 }
 
 std::string NurbsSwungSurface::nodeTypeName() const {

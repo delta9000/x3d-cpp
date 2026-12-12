@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,9 +21,9 @@ using x3d::core::X3DVersion;
  */
 class X3DBindableNode : public virtual X3DChildNode {
 public:
-  X3DBindableNode() = default;
+  X3DBindableNode() noexcept;
 
-  virtual ~X3DBindableNode() = default;
+  virtual ~X3DBindableNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -69,17 +62,12 @@ public:
    *          Dispatches to the handler registered via setOnSet_bindHandler();
    *          a no-op if none is set.
    */
-  void onSet_bind(const SFBool &value) {
-    if (_onSet_bindHandler)
-      _onSet_bindHandler(value);
-  }
+  void onSet_bind(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_bindHandler(std::function<void(const SFBool &)> handler) {
-    _onSet_bindHandler = std::move(handler);
-  }
+  void setOnSet_bindHandler(std::function<void(const SFBool &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -101,14 +89,14 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFTime _bindTime{-1.0};
+  SFTime _bindTime;
 
-  SFBool _isBound{};
+  SFBool _isBound;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onSet_bindHandler{};
+  std::function<void(const SFBool &)> _onSet_bindHandler;
 };
 
 } // namespace x3d::nodes

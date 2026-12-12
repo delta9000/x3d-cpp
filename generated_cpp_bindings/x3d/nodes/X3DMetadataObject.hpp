@@ -1,12 +1,7 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::SFString;
@@ -21,9 +16,9 @@ using x3d::core::SFString;
  */
 class X3DMetadataObject {
 public:
-  X3DMetadataObject() = default;
+  X3DMetadataObject() noexcept;
 
-  virtual ~X3DMetadataObject() = default;
+  virtual ~X3DMetadataObject();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -42,9 +37,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -56,14 +51,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setReference(const SFString &value) { _reference = value; }
+  void setReference(const SFString &value);
 
-  void setReference(SFString &&value) { _reference = std::move(value); }
+  void setReference(SFString &&value);
 
 private:
-  SFString _name{};
+  SFString _name;
 
-  SFString _reference{};
+  SFString _reference;
 };
 
 } // namespace x3d::nodes

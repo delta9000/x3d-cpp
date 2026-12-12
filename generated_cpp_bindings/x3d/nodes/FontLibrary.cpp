@@ -1,9 +1,21 @@
 #include "x3d/nodes/FontLibrary.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+FontLibrary::FontLibrary() noexcept : _family{} {}
+
+FontLibrary::~FontLibrary() = default;
+
+std::string FontLibrary::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void FontLibrary::setFamily(const SFString &value) { _family = value; }
+
+void FontLibrary::setFamily(SFString &&value) { _family = std::move(value); }
 
 std::string FontLibrary::nodeTypeName() const { return "FontLibrary"; }
 

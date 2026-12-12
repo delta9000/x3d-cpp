@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DTouchSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTouchSensorNode::X3DTouchSensorNode() noexcept : _touchTime{-1.0} {}
+
+X3DTouchSensorNode::~X3DTouchSensorNode() = default;
 
 std::string X3DTouchSensorNode::nodeTypeName() const {
   return "X3DTouchSensorNode";

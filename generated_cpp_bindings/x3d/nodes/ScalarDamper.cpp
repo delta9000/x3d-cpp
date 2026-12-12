@@ -1,9 +1,43 @@
 #include "x3d/nodes/ScalarDamper.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ScalarDamper::ScalarDamper() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+ScalarDamper::~ScalarDamper() = default;
+
+std::string ScalarDamper::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat ScalarDamper::getDefaultInitialDestination() { return 0; }
+
+SFFloat ScalarDamper::getDefaultInitialValue() { return 0; }
+
+void ScalarDamper::onSet_destination(const SFFloat &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void ScalarDamper::setOnSet_destinationHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void ScalarDamper::onSet_value(const SFFloat &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void ScalarDamper::setOnSet_valueHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string ScalarDamper::nodeTypeName() const { return "ScalarDamper"; }
 

@@ -1,9 +1,49 @@
 #include "x3d/nodes/HAnimDisplacer.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+HAnimDisplacer::HAnimDisplacer() noexcept
+    : _coordIndex{}, _description{}, _displacements{}, _name{},
+      _weight{getDefaultWeight()} {}
+
+HAnimDisplacer::~HAnimDisplacer() = default;
+
+std::string HAnimDisplacer::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void HAnimDisplacer::setCoordIndex(const MFInt32 &value) {
+  _coordIndex = value;
+}
+
+void HAnimDisplacer::setCoordIndex(MFInt32 &&value) {
+  _coordIndex = std::move(value);
+}
+
+void HAnimDisplacer::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void HAnimDisplacer::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+void HAnimDisplacer::setDisplacements(const MFVec3f &value) {
+  _displacements = value;
+}
+
+void HAnimDisplacer::setDisplacements(MFVec3f &&value) {
+  _displacements = std::move(value);
+}
+
+void HAnimDisplacer::setName(const SFString &value) { _name = value; }
+
+void HAnimDisplacer::setName(SFString &&value) { _name = std::move(value); }
+
+SFFloat HAnimDisplacer::getDefaultWeight() { return 0.0f; }
 
 std::string HAnimDisplacer::nodeTypeName() const { return "HAnimDisplacer"; }
 

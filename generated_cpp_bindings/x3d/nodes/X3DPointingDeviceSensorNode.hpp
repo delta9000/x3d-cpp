@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSensorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,9 +18,9 @@ using x3d::core::X3DVersion;
  */
 class X3DPointingDeviceSensorNode : public virtual X3DSensorNode {
 public:
-  X3DPointingDeviceSensorNode() = default;
+  X3DPointingDeviceSensorNode() noexcept;
 
-  virtual ~X3DPointingDeviceSensorNode() = default;
+  virtual ~X3DPointingDeviceSensorNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -71,7 +61,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _isOver{};
+  SFBool _isOver;
 };
 
 } // namespace x3d::nodes

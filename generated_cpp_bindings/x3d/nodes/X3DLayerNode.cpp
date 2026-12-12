@@ -1,9 +1,41 @@
 #include "x3d/nodes/X3DLayerNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DLayerNode::X3DLayerNode()
+    : _objectType{getDefaultObjectType()}, _pickable{getDefaultPickable()},
+      _viewport{getDefaultViewport()}, _visible{getDefaultVisible()} {}
+
 X3DLayerNode::~X3DLayerNode() { releaseNodeRefs(_viewport); }
+
+MFString X3DLayerNode::getDefaultObjectType() {
+  return std::vector<std::string>{"ALL"};
+}
+
+void X3DLayerNode::setObjectType(const MFString &value) { _objectType = value; }
+
+void X3DLayerNode::setObjectType(MFString &&value) {
+  _objectType = std::move(value);
+}
+
+SFBool X3DLayerNode::getDefaultPickable() { return true; }
+
+SFNode X3DLayerNode::getDefaultViewport() { return nullptr; }
+
+const std::vector<std::string> &X3DLayerNode::acceptableViewportNodeTypes() {
+  static const std::vector<std::string> types = {"X3DViewportNode"};
+  return types;
+}
+
+void X3DLayerNode::setViewport(const SFNode &value) { _viewport = value; }
+
+void X3DLayerNode::setViewport(SFNode &&value) { _viewport = std::move(value); }
+
+SFBool X3DLayerNode::getDefaultVisible() { return true; }
 
 std::string X3DLayerNode::nodeTypeName() const { return "X3DLayerNode"; }
 

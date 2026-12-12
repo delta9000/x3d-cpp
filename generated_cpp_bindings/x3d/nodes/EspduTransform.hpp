@@ -1,24 +1,13 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DNetworkSensorNode.hpp"
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -48,121 +37,113 @@ using x3d::core::X3DVersion;
 class EspduTransform : public virtual X3DGroupingNode,
                        public virtual X3DNetworkSensorNode {
 public:
-  EspduTransform() = default;
+  EspduTransform();
 
-  ~EspduTransform() = default;
+  ~EspduTransform();
 
-  static SFString getDefaultAddress() { return "localhost"; }
+  static SFString getDefaultAddress();
 
-  static SFInt32 getDefaultApplicationID() { return 0; }
+  static SFInt32 getDefaultApplicationID();
 
-  static SFInt32 getDefaultArticulationParameterCount() { return 0; }
+  static SFInt32 getDefaultArticulationParameterCount();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFInt32 getDefaultCollisionType() { return 0; }
+  static SFInt32 getDefaultCollisionType();
 
-  static SFInt32 getDefaultDeadReckoning() { return 0; }
+  static SFInt32 getDefaultDeadReckoning();
 
-  static SFVec3f getDefaultDetonationLocation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultDetonationLocation();
 
-  static SFVec3f getDefaultDetonationRelativeLocation() {
-    return SFVec3f{0, 0, 0};
-  }
+  static SFVec3f getDefaultDetonationRelativeLocation();
 
-  static SFInt32 getDefaultDetonationResult() { return 0; }
+  static SFInt32 getDefaultDetonationResult();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFInt32 getDefaultEntityCategory() { return 0; }
+  static SFInt32 getDefaultEntityCategory();
 
-  static SFInt32 getDefaultEntityCountry() { return 0; }
+  static SFInt32 getDefaultEntityCountry();
 
-  static SFInt32 getDefaultEntityDomain() { return 0; }
+  static SFInt32 getDefaultEntityDomain();
 
-  static SFInt32 getDefaultEntityExtra() { return 0; }
+  static SFInt32 getDefaultEntityExtra();
 
-  static SFInt32 getDefaultEntityID() { return 0; }
+  static SFInt32 getDefaultEntityID();
 
-  static SFInt32 getDefaultEntityKind() { return 0; }
+  static SFInt32 getDefaultEntityKind();
 
-  static SFInt32 getDefaultEntitySpecific() { return 0; }
+  static SFInt32 getDefaultEntitySpecific();
 
-  static SFInt32 getDefaultEntitySubcategory() { return 0; }
+  static SFInt32 getDefaultEntitySubcategory();
 
-  static SFInt32 getDefaultEventApplicationID() { return 0; }
+  static SFInt32 getDefaultEventApplicationID();
 
-  static SFInt32 getDefaultEventEntityID() { return 0; }
+  static SFInt32 getDefaultEventEntityID();
 
-  static SFInt32 getDefaultEventNumber() { return 0; }
+  static SFInt32 getDefaultEventNumber();
 
-  static SFInt32 getDefaultEventSiteID() { return 0; }
+  static SFInt32 getDefaultEventSiteID();
 
-  static SFBool getDefaultFired1() { return false; }
+  static SFBool getDefaultFired1();
 
-  static SFBool getDefaultFired2() { return false; }
+  static SFBool getDefaultFired2();
 
-  static SFInt32 getDefaultFireMissionIndex() { return 0; }
+  static SFInt32 getDefaultFireMissionIndex();
 
-  static SFFloat getDefaultFiringRange() { return 0; }
+  static SFFloat getDefaultFiringRange();
 
-  static SFInt32 getDefaultFiringRate() { return 0; }
+  static SFInt32 getDefaultFiringRate();
 
-  static SFInt32 getDefaultForceID() { return 0; }
+  static SFInt32 getDefaultForceID();
 
-  static SFInt32 getDefaultFuse() { return 0; }
+  static SFInt32 getDefaultFuse();
 
-  static SFVec3d getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultGeoCoords();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static SFVec3f getDefaultLinearAcceleration() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLinearAcceleration();
 
-  static SFVec3f getDefaultLinearVelocity() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLinearVelocity();
 
-  static SFInt32 getDefaultMulticastRelayPort() { return 0; }
+  static SFInt32 getDefaultMulticastRelayPort();
 
-  static SFInt32 getDefaultMunitionApplicationID() { return 0; }
+  static SFInt32 getDefaultMunitionApplicationID();
 
-  static SFVec3f getDefaultMunitionEndPoint() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultMunitionEndPoint();
 
-  static SFInt32 getDefaultMunitionEntityID() { return 0; }
+  static SFInt32 getDefaultMunitionEntityID();
 
-  static SFInt32 getDefaultMunitionQuantity() { return 0; }
+  static SFInt32 getDefaultMunitionQuantity();
 
-  static SFInt32 getDefaultMunitionSiteID() { return 0; }
+  static SFInt32 getDefaultMunitionSiteID();
 
-  static SFVec3f getDefaultMunitionStartPoint() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultMunitionStartPoint();
 
-  static NetworkModeChoices getDefaultNetworkMode() {
-    return NetworkModeChoices::STANDALONE;
-  }
+  static NetworkModeChoices getDefaultNetworkMode();
 
-  static SFInt32 getDefaultPort() { return 0; }
+  static SFInt32 getDefaultPort();
 
-  static SFTime getDefaultReadInterval() { return 0.1; }
+  static SFTime getDefaultReadInterval();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFBool getDefaultRtpHeaderExpected() { return false; }
+  static SFBool getDefaultRtpHeaderExpected();
 
-  static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultScale();
 
-  static SFRotation getDefaultScaleOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultScaleOrientation();
 
-  static SFInt32 getDefaultSiteID() { return 0; }
+  static SFInt32 getDefaultSiteID();
 
-  static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultTranslation();
 
-  static SFInt32 getDefaultWarhead() { return 0; }
+  static SFInt32 getDefaultWarhead();
 
-  static SFTime getDefaultWriteInterval() { return 1.0; }
+  static SFTime getDefaultWriteInterval();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -180,9 +161,9 @@ public:
    * Access: inputOutput.
    * @details Multicast network address, or else 'localhost'; Example: 224.
    */
-  void setAddress(const SFString &value) { _address = value; }
+  void setAddress(const SFString &value);
 
-  void setAddress(SFString &&value) { _address = std::move(value); }
+  void setAddress(SFString &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -212,15 +193,9 @@ public:
    * @details Information required for representation of the entity's visual
    * appearance and position of its articulated parts.
    */
-  void setArticulationParameterArray(const MFFloat &value) {
+  void setArticulationParameterArray(const MFFloat &value);
 
-    _articulationParameterArray = value;
-  }
-
-  void setArticulationParameterArray(MFFloat &&value) {
-
-    _articulationParameterArray = std::move(value);
-  }
+  void setArticulationParameterArray(MFFloat &&value);
 
   /**
    * MFInt32; access: inputOutput. Borrows the stored value.
@@ -236,15 +211,9 @@ public:
    * @details Array of change counters, each incremented when an articulated
    * parameter is updated.
    */
-  void setArticulationParameterChangeIndicatorArray(const MFInt32 &value) {
+  void setArticulationParameterChangeIndicatorArray(const MFInt32 &value);
 
-    _articulationParameterChangeIndicatorArray = value;
-  }
-
-  void setArticulationParameterChangeIndicatorArray(MFInt32 &&value) {
-
-    _articulationParameterChangeIndicatorArray = std::move(value);
-  }
+  void setArticulationParameterChangeIndicatorArray(MFInt32 &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -261,7 +230,6 @@ public:
    * PDU.
    */
   void setArticulationParameterCount(const SFInt32 &value) {
-
     _articulationParameterCount = value;
   }
 
@@ -277,15 +245,9 @@ public:
    * Access: inputOutput.
    * @details Array of designators for each articulated parameter.
    */
-  void setArticulationParameterDesignatorArray(const MFInt32 &value) {
+  void setArticulationParameterDesignatorArray(const MFInt32 &value);
 
-    _articulationParameterDesignatorArray = value;
-  }
-
-  void setArticulationParameterDesignatorArray(MFInt32 &&value) {
-
-    _articulationParameterDesignatorArray = std::move(value);
-  }
+  void setArticulationParameterDesignatorArray(MFInt32 &&value);
 
   /**
    * MFInt32; access: inputOutput. Borrows the stored value.
@@ -299,15 +261,9 @@ public:
    * Access: inputOutput.
    * @details Array of ID parts that each articulated parameter is attached to.
    */
-  void setArticulationParameterIdPartAttachedToArray(const MFInt32 &value) {
+  void setArticulationParameterIdPartAttachedToArray(const MFInt32 &value);
 
-    _articulationParameterIdPartAttachedToArray = value;
-  }
-
-  void setArticulationParameterIdPartAttachedToArray(MFInt32 &&value) {
-
-    _articulationParameterIdPartAttachedToArray = std::move(value);
-  }
+  void setArticulationParameterIdPartAttachedToArray(MFInt32 &&value);
 
   /**
    * MFInt32; access: inputOutput. Borrows the stored value.
@@ -321,15 +277,9 @@ public:
    * Access: inputOutput.
    * @details Array of type enumerations for each articulated parameter element.
    */
-  void setArticulationParameterTypeArray(const MFInt32 &value) {
+  void setArticulationParameterTypeArray(const MFInt32 &value);
 
-    _articulationParameterTypeArray = value;
-  }
-
-  void setArticulationParameterTypeArray(MFInt32 &&value) {
-
-    _articulationParameterTypeArray = std::move(value);
-  }
+  void setArticulationParameterTypeArray(MFInt32 &&value);
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -525,9 +475,9 @@ public:
    * Access: inputOutput.
    * @details Author-provided prose that describes intended purpose of the node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFTime; access: outputOnly. Borrows the stored value.
@@ -552,12 +502,10 @@ public:
    * @details World coordinates for detonationLocation.
    */
   void setDetonationLocation(const SFVec3f &value) {
-
     _detonationLocation = value;
   }
 
   void setDetonationLocation(SFVec3f &&value) {
-
     _detonationLocation = std::move(value);
   }
 
@@ -574,12 +522,10 @@ public:
    * @details Relative coordinates for detonation location.
    */
   void setDetonationRelativeLocation(const SFVec3f &value) {
-
     _detonationRelativeLocation = value;
   }
 
   void setDetonationRelativeLocation(SFVec3f &&value) {
-
     _detonationRelativeLocation = std::move(value);
   }
 
@@ -720,7 +666,6 @@ public:
    * entity belongs based on the category field.
    */
   void setEntitySubcategory(const SFInt32 &value) {
-
     _entitySubcategory = value;
   }
 
@@ -737,7 +682,6 @@ public:
    * generated from application at that site.
    */
   void setEventApplicationID(const SFInt32 &value) {
-
     _eventApplicationID = value;
   }
 
@@ -909,11 +853,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -1032,12 +978,10 @@ public:
    * algorithm used.
    */
   void setLinearAcceleration(const SFVec3f &value) {
-
     _linearAcceleration = value;
   }
 
   void setLinearAcceleration(SFVec3f &&value) {
-
     _linearAcceleration = std::move(value);
   }
 
@@ -1058,7 +1002,6 @@ public:
   void setLinearVelocity(const SFVec3f &value) { _linearVelocity = value; }
 
   void setLinearVelocity(SFVec3f &&value) {
-
     _linearVelocity = std::move(value);
   }
 
@@ -1072,9 +1015,9 @@ public:
    * Access: inputOutput.
    * @details Maximum of 11 characters for simple entity label.
    */
-  void setMarking(const SFString &value) { _marking = value; }
+  void setMarking(const SFString &value);
 
-  void setMarking(SFString &&value) { _marking = std::move(value); }
+  void setMarking(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -1086,15 +1029,9 @@ public:
    * Access: inputOutput.
    * @details Fallback server address if multicast not available locally.
    */
-  void setMulticastRelayHost(const SFString &value) {
+  void setMulticastRelayHost(const SFString &value);
 
-    _multicastRelayHost = value;
-  }
-
-  void setMulticastRelayHost(SFString &&value) {
-
-    _multicastRelayHost = std::move(value);
-  }
+  void setMulticastRelayHost(SFString &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -1107,7 +1044,6 @@ public:
    * @details Fallback server port if multicast not available locally.
    */
   void setMulticastRelayPort(const SFInt32 &value) {
-
     _multicastRelayPort = value;
   }
 
@@ -1124,7 +1060,6 @@ public:
    * @details munitionApplicationID, unique for application at that site.
    */
   void setMunitionApplicationID(const SFInt32 &value) {
-
     _munitionApplicationID = value;
   }
 
@@ -1143,7 +1078,6 @@ public:
   void setMunitionEndPoint(const SFVec3f &value) { _munitionEndPoint = value; }
 
   void setMunitionEndPoint(SFVec3f &&value) {
-
     _munitionEndPoint = std::move(value);
   }
 
@@ -1198,12 +1132,10 @@ public:
    * detonation or impact, in exercise coordinates.
    */
   void setMunitionStartPoint(const SFVec3f &value) {
-
     _munitionStartPoint = value;
   }
 
   void setMunitionStartPoint(SFVec3f &&value) {
-
     _munitionStartPoint = std::move(value);
   }
 
@@ -1245,25 +1177,16 @@ public:
    * Access: inputOutput.
    * @details Seconds between read updates, 0 means no reading.
    */
-  void setReadInterval(const SFTime &value) {
+  void setReadInterval(const SFTime &value);
 
-    validateReadInterval(value);
-
-    _readInterval = value;
-  }
-
-  void setReadInterval(SFTime &&value) {
-
-    validateReadInterval(value);
-
-    _readInterval = std::move(value);
-  }
+  void setReadInterval(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setReadInterval() for range validation.
    */
-  void setReadIntervalUnchecked(const SFTime &value) { _readInterval = value; }
+
+  void setReadIntervalUnchecked(const SFTime &value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -1322,12 +1245,10 @@ public:
    * scaling around arbitrary orientations).
    */
   void setScaleOrientation(const SFRotation &value) {
-
     _scaleOrientation = value;
   }
 
   void setScaleOrientation(SFRotation &&value) {
-
     _scaleOrientation = std::move(value);
   }
 
@@ -1337,18 +1258,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue0Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue0(const SFFloat &value) {
-    if (_onSet_articulationParameterValue0Handler)
-      _onSet_articulationParameterValue0Handler(value);
-  }
+  void onSet_articulationParameterValue0(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue0Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue0Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1356,18 +1272,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue1Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue1(const SFFloat &value) {
-    if (_onSet_articulationParameterValue1Handler)
-      _onSet_articulationParameterValue1Handler(value);
-  }
+  void onSet_articulationParameterValue1(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue1Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue1Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1375,18 +1286,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue2Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue2(const SFFloat &value) {
-    if (_onSet_articulationParameterValue2Handler)
-      _onSet_articulationParameterValue2Handler(value);
-  }
+  void onSet_articulationParameterValue2(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue2Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue2Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1394,18 +1300,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue3Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue3(const SFFloat &value) {
-    if (_onSet_articulationParameterValue3Handler)
-      _onSet_articulationParameterValue3Handler(value);
-  }
+  void onSet_articulationParameterValue3(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue3Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue3Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1413,18 +1314,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue4Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue4(const SFFloat &value) {
-    if (_onSet_articulationParameterValue4Handler)
-      _onSet_articulationParameterValue4Handler(value);
-  }
+  void onSet_articulationParameterValue4(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue4Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue4Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1432,18 +1328,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue5Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue5(const SFFloat &value) {
-    if (_onSet_articulationParameterValue5Handler)
-      _onSet_articulationParameterValue5Handler(value);
-  }
+  void onSet_articulationParameterValue5(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue5Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue5Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1451,18 +1342,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue6Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue6(const SFFloat &value) {
-    if (_onSet_articulationParameterValue6Handler)
-      _onSet_articulationParameterValue6Handler(value);
-  }
+  void onSet_articulationParameterValue6(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue6Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue6Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -1470,18 +1356,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_articulationParameterValue7Handler(); a no-op if none is set.
    */
-  void onSet_articulationParameterValue7(const SFFloat &value) {
-    if (_onSet_articulationParameterValue7Handler)
-      _onSet_articulationParameterValue7Handler(value);
-  }
+  void onSet_articulationParameterValue7(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnSet_articulationParameterValue7Handler(
-      std::function<void(const SFFloat &)> handler) {
-    _onSet_articulationParameterValue7Handler = std::move(handler);
-  }
+      std::function<void(const SFFloat &)> handler);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -1549,27 +1430,16 @@ public:
    * Access: inputOutput.
    * @details Seconds between write updates, 0 means no writing (sending).
    */
-  void setWriteInterval(const SFTime &value) {
+  void setWriteInterval(const SFTime &value);
 
-    validateWriteInterval(value);
-
-    _writeInterval = value;
-  }
-
-  void setWriteInterval(SFTime &&value) {
-
-    validateWriteInterval(value);
-
-    _writeInterval = std::move(value);
-  }
+  void setWriteInterval(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWriteInterval() for range validation.
    */
-  void setWriteIntervalUnchecked(const SFTime &value) {
-    _writeInterval = value;
-  }
+
+  void setWriteIntervalUnchecked(const SFTime &value);
 
   std::string nodeTypeName() const override;
 
@@ -1612,221 +1482,213 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateReadInterval(const SFTime &value) {
+  static void validateReadInterval(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("readInterval below minimum of 0");
-  }
+  static void validateWriteInterval(const SFTime &value);
 
-  static void validateWriteInterval(const SFTime &value) {
+  SFString _address;
 
-    if (value < 0)
-      throw std::out_of_range("writeInterval below minimum of 0");
-  }
+  SFInt32 _applicationID;
 
-  SFString _address{"localhost"};
+  MFFloat _articulationParameterArray;
 
-  SFInt32 _applicationID{0};
+  MFInt32 _articulationParameterChangeIndicatorArray;
 
-  MFFloat _articulationParameterArray{};
+  SFInt32 _articulationParameterCount;
 
-  MFInt32 _articulationParameterChangeIndicatorArray{};
+  MFInt32 _articulationParameterDesignatorArray;
 
-  SFInt32 _articulationParameterCount{0};
+  MFInt32 _articulationParameterIdPartAttachedToArray;
 
-  MFInt32 _articulationParameterDesignatorArray{};
+  MFInt32 _articulationParameterTypeArray;
 
-  MFInt32 _articulationParameterIdPartAttachedToArray{};
+  SFFloat _articulationParameterValue0_changed;
 
-  MFInt32 _articulationParameterTypeArray{};
+  SFFloat _articulationParameterValue1_changed;
 
-  SFFloat _articulationParameterValue0_changed{};
+  SFFloat _articulationParameterValue2_changed;
 
-  SFFloat _articulationParameterValue1_changed{};
+  SFFloat _articulationParameterValue3_changed;
 
-  SFFloat _articulationParameterValue2_changed{};
+  SFFloat _articulationParameterValue4_changed;
 
-  SFFloat _articulationParameterValue3_changed{};
+  SFFloat _articulationParameterValue5_changed;
 
-  SFFloat _articulationParameterValue4_changed{};
+  SFFloat _articulationParameterValue6_changed;
 
-  SFFloat _articulationParameterValue5_changed{};
+  SFFloat _articulationParameterValue7_changed;
 
-  SFFloat _articulationParameterValue6_changed{};
+  SFVec3f _center;
 
-  SFFloat _articulationParameterValue7_changed{};
+  SFTime _collideTime;
 
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFInt32 _collisionType;
 
-  SFTime _collideTime{-1.0};
+  SFInt32 _deadReckoning;
 
-  SFInt32 _collisionType{0};
+  SFString _description;
 
-  SFInt32 _deadReckoning{0};
+  SFTime _detonateTime;
 
-  SFString _description{};
+  SFVec3f _detonationLocation;
 
-  SFTime _detonateTime{-1.0};
+  SFVec3f _detonationRelativeLocation;
 
-  SFVec3f _detonationLocation{SFVec3f{0, 0, 0}};
+  SFInt32 _detonationResult;
 
-  SFVec3f _detonationRelativeLocation{SFVec3f{0, 0, 0}};
+  SFBool _enabled;
 
-  SFInt32 _detonationResult{0};
+  SFInt32 _entityCategory;
 
-  SFBool _enabled{true};
+  SFInt32 _entityCountry;
 
-  SFInt32 _entityCategory{0};
+  SFInt32 _entityDomain;
 
-  SFInt32 _entityCountry{0};
+  SFInt32 _entityExtra;
 
-  SFInt32 _entityDomain{0};
+  SFInt32 _entityID;
 
-  SFInt32 _entityExtra{0};
+  SFInt32 _entityKind;
 
-  SFInt32 _entityID{0};
+  SFInt32 _entitySpecific;
 
-  SFInt32 _entityKind{0};
+  SFInt32 _entitySubcategory;
 
-  SFInt32 _entitySpecific{0};
+  SFInt32 _eventApplicationID;
 
-  SFInt32 _entitySubcategory{0};
+  SFInt32 _eventEntityID;
 
-  SFInt32 _eventApplicationID{0};
+  SFInt32 _eventNumber;
 
-  SFInt32 _eventEntityID{0};
+  SFInt32 _eventSiteID;
 
-  SFInt32 _eventNumber{0};
+  SFBool _fired1;
 
-  SFInt32 _eventSiteID{0};
+  SFBool _fired2;
 
-  SFBool _fired1{false};
+  SFTime _firedTime;
 
-  SFBool _fired2{false};
+  SFInt32 _fireMissionIndex;
 
-  SFTime _firedTime{-1.0};
+  SFFloat _firingRange;
 
-  SFInt32 _fireMissionIndex{0};
+  SFInt32 _firingRate;
 
-  SFFloat _firingRange{0};
+  SFInt32 _forceID;
 
-  SFInt32 _firingRate{0};
+  SFInt32 _fuse;
 
-  SFInt32 _forceID{0};
+  SFVec3d _geoCoords;
 
-  SFInt32 _fuse{0};
+  MFString _geoSystem;
 
-  SFVec3d _geoCoords{SFVec3d{0, 0, 0}};
+  SFBool _isActive;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  SFBool _isCollided;
 
-  SFBool _isActive{};
+  SFBool _isDetonated;
 
-  SFBool _isCollided{};
+  SFBool _isNetworkReader;
 
-  SFBool _isDetonated{};
+  SFBool _isNetworkWriter;
 
-  SFBool _isNetworkReader{};
+  SFBool _isRtpHeaderHeard;
 
-  SFBool _isNetworkWriter{};
+  SFBool _isStandAlone;
 
-  SFBool _isRtpHeaderHeard{};
+  SFVec3f _linearAcceleration;
 
-  SFBool _isStandAlone{};
+  SFVec3f _linearVelocity;
 
-  SFVec3f _linearAcceleration{SFVec3f{0, 0, 0}};
+  SFString _marking;
 
-  SFVec3f _linearVelocity{SFVec3f{0, 0, 0}};
+  SFString _multicastRelayHost;
 
-  SFString _marking{};
+  SFInt32 _multicastRelayPort;
 
-  SFString _multicastRelayHost{};
+  SFInt32 _munitionApplicationID;
 
-  SFInt32 _multicastRelayPort{0};
+  SFVec3f _munitionEndPoint;
 
-  SFInt32 _munitionApplicationID{0};
+  SFInt32 _munitionEntityID;
 
-  SFVec3f _munitionEndPoint{SFVec3f{0, 0, 0}};
+  SFInt32 _munitionQuantity;
 
-  SFInt32 _munitionEntityID{0};
+  SFInt32 _munitionSiteID;
 
-  SFInt32 _munitionQuantity{0};
-
-  SFInt32 _munitionSiteID{0};
-
-  SFVec3f _munitionStartPoint{SFVec3f{0, 0, 0}};
+  SFVec3f _munitionStartPoint;
 
   NetworkModeChoices _networkMode{NetworkModeChoices::STANDALONE};
 
-  SFInt32 _port{0};
+  SFInt32 _port;
 
-  SFTime _readInterval{0.1};
+  SFTime _readInterval;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
+  SFRotation _rotation;
 
-  SFBool _rtpHeaderExpected{false};
+  SFBool _rtpHeaderExpected;
 
-  SFVec3f _scale{SFVec3f{1, 1, 1}};
+  SFVec3f _scale;
 
-  SFRotation _scaleOrientation{SFRotation{0, 0, 1, 0}};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue0Handler{};
+  SFRotation _scaleOrientation;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue1Handler{};
+      _onSet_articulationParameterValue0Handler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue2Handler{};
+      _onSet_articulationParameterValue1Handler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue3Handler{};
+      _onSet_articulationParameterValue2Handler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue4Handler{};
+      _onSet_articulationParameterValue3Handler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue5Handler{};
+      _onSet_articulationParameterValue4Handler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue6Handler{};
+      _onSet_articulationParameterValue5Handler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFFloat &)>
-      _onSet_articulationParameterValue7Handler{};
+      _onSet_articulationParameterValue6Handler;
 
-  SFInt32 _siteID{0};
+  /**
+   * Empty callbacks leave input events unhandled.
+   */
+  std::function<void(const SFFloat &)>
+      _onSet_articulationParameterValue7Handler;
 
-  SFTime _timestamp{-1.0};
+  SFInt32 _siteID;
 
-  SFVec3f _translation{SFVec3f{0, 0, 0}};
+  SFTime _timestamp;
 
-  SFInt32 _warhead{0};
+  SFVec3f _translation;
 
-  SFTime _writeInterval{1.0};
+  SFInt32 _warhead;
+
+  SFTime _writeInterval;
 };
 
 } // namespace x3d::nodes

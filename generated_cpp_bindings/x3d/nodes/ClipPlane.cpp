@@ -1,9 +1,57 @@
 #include "x3d/nodes/ClipPlane.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ClipPlane::ClipPlane() noexcept
+    : _enabled{getDefaultEnabled()}, _plane{getDefaultPlane()} {}
+
+ClipPlane::~ClipPlane() = default;
+
+std::string ClipPlane::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool ClipPlane::getDefaultEnabled() { return true; }
+
+SFVec4f ClipPlane::getDefaultPlane() { return SFVec4f{0, 1, 0, 0}; }
+
+void ClipPlane::validatePlane(const SFVec4f &value) {
+  if (value.x < -1.0f)
+    throw std::out_of_range("plane.x below minimum of -1");
+  if (value.x > 1.0f)
+    throw std::out_of_range("plane.x above maximum of 1");
+
+  if (value.y < -1.0f)
+    throw std::out_of_range("plane.y below minimum of -1");
+  if (value.y > 1.0f)
+    throw std::out_of_range("plane.y above maximum of 1");
+
+  if (value.z < -1.0f)
+    throw std::out_of_range("plane.z below minimum of -1");
+  if (value.z > 1.0f)
+    throw std::out_of_range("plane.z above maximum of 1");
+
+  if (value.w < -1.0f)
+    throw std::out_of_range("plane.w below minimum of -1");
+  if (value.w > 1.0f)
+    throw std::out_of_range("plane.w above maximum of 1");
+}
+
+void ClipPlane::setPlane(const SFVec4f &value) {
+  validatePlane(value);
+  setPlaneUnchecked(value);
+}
+
+void ClipPlane::setPlaneUnchecked(const SFVec4f &value) { _plane = value; }
+
+void ClipPlane::setPlane(SFVec4f &&value) {
+  validatePlane(value);
+  _plane = std::move(value);
+}
 
 std::string ClipPlane::nodeTypeName() const { return "ClipPlane"; }
 

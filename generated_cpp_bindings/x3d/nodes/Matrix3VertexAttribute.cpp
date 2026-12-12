@@ -1,9 +1,27 @@
 #include "x3d/nodes/Matrix3VertexAttribute.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Matrix3VertexAttribute::Matrix3VertexAttribute() noexcept : _value{} {}
+
+Matrix3VertexAttribute::~Matrix3VertexAttribute() = default;
+
+std::string Matrix3VertexAttribute::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void Matrix3VertexAttribute::setValue(const MFMatrix3f &value) {
+  _value = value;
+}
+
+void Matrix3VertexAttribute::setValue(MFMatrix3f &&value) {
+  _value = std::move(value);
+}
 
 std::string Matrix3VertexAttribute::nodeTypeName() const {
   return "Matrix3VertexAttribute";

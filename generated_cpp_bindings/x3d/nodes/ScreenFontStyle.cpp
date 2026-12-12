@@ -1,9 +1,92 @@
 #include "x3d/nodes/ScreenFontStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ScreenFontStyle::ScreenFontStyle()
+    : _family{getDefaultFamily()}, _horizontal{getDefaultHorizontal()},
+      _justify{getDefaultJustify()}, _language{},
+      _leftToRight{getDefaultLeftToRight()}, _pointSize{getDefaultPointSize()},
+      _spacing{getDefaultSpacing()}, _topToBottom{getDefaultTopToBottom()} {}
+
+ScreenFontStyle::~ScreenFontStyle() = default;
+
+std::string ScreenFontStyle::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+MFString ScreenFontStyle::getDefaultFamily() {
+  return std::vector<std::string>{"SERIF"};
+}
+
+void ScreenFontStyle::setFamily(const MFString &value) { _family = value; }
+
+void ScreenFontStyle::setFamily(MFString &&value) {
+  _family = std::move(value);
+}
+
+SFBool ScreenFontStyle::getDefaultHorizontal() { return true; }
+
+std::vector<JustifyChoices> ScreenFontStyle::getDefaultJustify() {
+  return std::vector<JustifyChoices>{JustifyChoices::BEGIN};
+}
+
+void ScreenFontStyle::setJustify(const std::vector<JustifyChoices> &value) {
+  _justify = value;
+}
+
+void ScreenFontStyle::setJustify(std::vector<JustifyChoices> &&value) {
+  _justify = std::move(value);
+}
+
+void ScreenFontStyle::setLanguage(const SFString &value) { _language = value; }
+
+void ScreenFontStyle::setLanguage(SFString &&value) {
+  _language = std::move(value);
+}
+
+SFBool ScreenFontStyle::getDefaultLeftToRight() { return true; }
+
+SFFloat ScreenFontStyle::getDefaultPointSize() { return 12.0f; }
+
+void ScreenFontStyle::validatePointSize(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range("pointSize not above exclusive minimum of 0");
+}
+
+void ScreenFontStyle::setPointSize(const SFFloat &value) {
+  validatePointSize(value);
+  setPointSizeUnchecked(value);
+}
+
+void ScreenFontStyle::setPointSizeUnchecked(const SFFloat &value) {
+  _pointSize = value;
+}
+
+SFFloat ScreenFontStyle::getDefaultSpacing() { return 1.0f; }
+
+void ScreenFontStyle::validateSpacing(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("spacing below minimum of 0");
+}
+
+void ScreenFontStyle::setSpacing(const SFFloat &value) {
+  validateSpacing(value);
+  setSpacingUnchecked(value);
+}
+
+void ScreenFontStyle::setSpacingUnchecked(const SFFloat &value) {
+  _spacing = value;
+}
+
+FontStyleChoices ScreenFontStyle::getDefaultStyle() {
+  return FontStyleChoices::PLAIN;
+}
+
+SFBool ScreenFontStyle::getDefaultTopToBottom() { return true; }
 
 std::string ScreenFontStyle::nodeTypeName() const { return "ScreenFontStyle"; }
 

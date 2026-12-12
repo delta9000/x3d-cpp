@@ -1,7 +1,29 @@
 #include "x3d/nodes/X3DShaderNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DShaderNode::X3DShaderNode() noexcept
+    : _isSelected{}, _isValid{}, _language{} {}
+
+X3DShaderNode::~X3DShaderNode() = default;
+
+void X3DShaderNode::onActivate(const SFBool &value) {
+  if (_onActivateHandler)
+    _onActivateHandler(value);
+}
+
+void X3DShaderNode::setOnActivateHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onActivateHandler = std::move(handler);
+}
+
+void X3DShaderNode::setLanguageUnchecked(const SFString &value) {
+  _language = value;
+}
 
 std::string X3DShaderNode::nodeTypeName() const { return "X3DShaderNode"; }
 

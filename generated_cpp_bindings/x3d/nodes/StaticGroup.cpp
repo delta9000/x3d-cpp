@@ -1,11 +1,25 @@
 #include "x3d/nodes/StaticGroup.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+StaticGroup::StaticGroup() noexcept : _children{} {}
+
 StaticGroup::~StaticGroup() { releaseNodeRefs(_children); }
+
+std::string StaticGroup::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &StaticGroup::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void StaticGroup::setChildrenUnchecked(const MFNode &value) {
+  _children = value;
+}
 
 std::string StaticGroup::nodeTypeName() const { return "StaticGroup"; }
 

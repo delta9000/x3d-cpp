@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DMaterialNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DMaterialNode::X3DMaterialNode() noexcept = default;
+
+X3DMaterialNode::~X3DMaterialNode() = default;
 
 std::string X3DMaterialNode::nodeTypeName() const { return "X3DMaterialNode"; }
 

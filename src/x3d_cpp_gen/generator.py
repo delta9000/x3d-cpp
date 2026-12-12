@@ -152,13 +152,39 @@ def gen_types_header() -> str:
     """Generates the header file for the X3D types."""
     header = """#pragma once
 
-#include <vector>
+#include <compare>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::core {
+
+using nodes::X3DNode;
+
+// Node declarations need only references to the reflection records.
+struct FieldInfo;
+class NodeVisitor;
+struct RangeDiagnostic;
+using FieldTable = std::vector<FieldInfo>;
+
+/**
+ * @brief An X3D specification version, e.g. {4, 1}.
+ * @details The bindings are generated from the newest UOM, so they hold
+ *          every node and field of every version up to it. Each node
+ *          type and field carries the earliest version that defines it
+ *          (X3DNode::introducedIn(), FieldInfo::since) so readers and
+ *          validators can tell when a document needs a newer version
+ *          than it declares (ADR-0077).
+ */
+struct X3DVersion {
+    int major = 3;
+    int minor = 0;
+    friend constexpr auto operator<=>(const X3DVersion&,
+                                      const X3DVersion&) = default;
+    std::string str() const;
+};
 
 """
 
@@ -201,8 +227,8 @@ def gen_enums_header(enum_defs) -> str:
     """Generate X3Denums.hpp: one ``enum class`` per bounded SimpleType.
 
     ``enum_defs`` maps SimpleType name -> ``EnumDef``. Emitted in sorted order
-    for deterministic output. Always emits a valid (possibly empty) header so
-    generated node headers can unconditionally ``#include "X3Denums.hpp"``.
+    for deterministic output. Always emits a valid header, even for a model
+    without bounded enums.
     """
     lines = [
         "#pragma once",
@@ -232,32 +258,7 @@ def gen_enums_header(enum_defs) -> str:
     # reflection FieldInfo binds these via string-form thunks. The X3D token is
     # the enumeration's raw spec spelling (quotes/whitespace stripped).
     lines.append("// X3D-token <-> enum-value conversions for the bounded enums above.")
-    for name in sorted(enum_defs):
-        ed = enum_defs[name]
-        cpp = ed.cpp_name
-        # to_string: enum value -> X3D token string.
-        lines.append(f"inline std::string to_string({cpp} value) {{")
-        lines.append("    switch (value) {")
-        for m in ed.members:
-            token = _enum_token(m.value)
-            lines.append(f"    case {cpp}::{m.cpp_name}: return {_cpp_str_literal(token)};")
-        lines.append("    }")
-        lines.append("    return \"\";")
-        lines.append("}")
-        lines.append("")
-        # from_string: X3D token string -> enum value (returns false if unknown).
-        lines.append(
-            f"inline bool from_string(const std::string& token, {cpp}& out) {{")
-        for m in ed.members:
-            token = _enum_token(m.value)
-            lines.append(
-                f"    if (token == {_cpp_str_literal(token)}) {{ out = {cpp}::{m.cpp_name}; return true; }}")
-            for legacy, _ in m.legacy:
-                lines.append(
-                    f"    if (token == {_cpp_str_literal(legacy)}) {{ out = {cpp}::{m.cpp_name}; return true; }}")
-        lines.append("    return false;")
-        lines.append("}")
-        lines.append("")
+    lines.extend(_enum_conversions(enum_defs, header=True))
 
     # Every token of each enum, in specification order, for reflection.
     lines.append("// The X3D tokens of each bounded enum, in specification order.")
@@ -274,6 +275,60 @@ def gen_enums_header(enum_defs) -> str:
     lines.append("} // namespace x3d::core")
     lines.append("")
     return "\n".join(lines)
+
+
+def gen_enums_source(enum_defs) -> str:
+    """Emit the compiled token conversions in the node library."""
+    return "\n".join([
+        '#include "x3d/core/X3Denums.hpp"',
+        "",
+        "namespace x3d::core {",
+        "",
+        *_enum_conversions(enum_defs, header=False),
+        "} // namespace x3d::core",
+        "",
+    ])
+
+
+def _enum_conversions(enum_defs, *, header: bool) -> list[str]:
+    """Share signatures and token spelling between declarations and definitions."""
+    lines = []
+    for name in sorted(enum_defs):
+        ed = enum_defs[name]
+        cpp = ed.cpp_name
+        # Keep two-value choices inline. Compile the longer conversions once.
+        inline = len(ed.members) <= 2
+        encode = f"std::string to_string({cpp} value)"
+        decode = f"bool from_string(const std::string& token, {cpp}& out)"
+        if header and not inline:
+            lines.extend([encode + ";", decode + ";", ""])
+            continue
+        if inline and not header:
+            continue
+        prefix = "inline " if inline else ""
+        lines.append(prefix + encode + " {")
+        lines.append("    switch (value) {")
+        for m in ed.members:
+            token = _enum_token(m.value)
+            lines.append(f"    case {cpp}::{m.cpp_name}: return {_cpp_str_literal(token)};")
+        lines.append("    }")
+        lines.append("    return \"\";")
+        lines.append("}")
+        lines.append("")
+        # from_string: X3D token string -> enum value (returns false if unknown).
+        lines.append(prefix + decode + " {")
+        for m in ed.members:
+            token = _enum_token(m.value)
+            lines.append(
+                f"    if (token == {_cpp_str_literal(token)}) {{ out = {cpp}::{m.cpp_name}; return true; }}")
+            for legacy, _ in m.legacy:
+                lines.append(
+                    f"    if (token == {_cpp_str_literal(legacy)}) {{ out = {cpp}::{m.cpp_name}; return true; }}")
+        lines.append("    return false;")
+        lines.append("}")
+        lines.append("")
+
+    return lines
 
 
 def _respelling_functions(enum_defs) -> list:

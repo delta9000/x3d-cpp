@@ -1,11 +1,27 @@
 #include "x3d/nodes/SurfaceEmitter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SurfaceEmitter::SurfaceEmitter() noexcept : _surface{getDefaultSurface()} {}
+
 SurfaceEmitter::~SurfaceEmitter() { releaseNodeRefs(_surface); }
+
+std::string SurfaceEmitter::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode SurfaceEmitter::getDefaultSurface() { return nullptr; }
+
+const std::vector<std::string> &SurfaceEmitter::acceptableSurfaceNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGeometryNode"};
+  return types;
+}
+
+void SurfaceEmitter::setSurfaceUnchecked(const SFNode &value) {
+  _surface = value;
+}
 
 std::string SurfaceEmitter::nodeTypeName() const { return "SurfaceEmitter"; }
 

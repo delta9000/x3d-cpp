@@ -1,9 +1,27 @@
 #include "x3d/nodes/MicrophoneSource.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MicrophoneSource::MicrophoneSource() noexcept : _mediaDeviceID{} {}
+
+MicrophoneSource::~MicrophoneSource() = default;
+
+std::string MicrophoneSource::getContainerFieldType() {
+  return "containerFieldChoicesSoundSource";
+}
+
+void MicrophoneSource::setMediaDeviceID(const SFString &value) {
+  _mediaDeviceID = value;
+}
+
+void MicrophoneSource::setMediaDeviceID(SFString &&value) {
+  _mediaDeviceID = std::move(value);
+}
 
 std::string MicrophoneSource::nodeTypeName() const {
   return "MicrophoneSource";

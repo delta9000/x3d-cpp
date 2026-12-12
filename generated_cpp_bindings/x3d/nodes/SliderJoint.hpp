@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DRigidJointNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,23 +22,23 @@ using x3d::core::X3DVersion;
  */
 class SliderJoint : public virtual X3DRigidJointNode {
 public:
-  SliderJoint() = default;
+  SliderJoint();
 
-  ~SliderJoint() = default;
+  ~SliderJoint();
 
-  static SFVec3f getDefaultAxis() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultAxis();
 
-  static SFFloat getDefaultMaxSeparation() { return 1; }
+  static SFFloat getDefaultMaxSeparation();
 
-  static SFFloat getDefaultMinSeparation() { return 0; }
+  static SFFloat getDefaultMinSeparation();
 
-  static SFFloat getDefaultSliderForce() { return 0; }
+  static SFFloat getDefaultSliderForce();
 
-  static SFFloat getDefaultStopBounce() { return 0; }
+  static SFFloat getDefaultStopBounce();
 
-  static SFFloat getDefaultStopErrorCorrection() { return 1; }
+  static SFFloat getDefaultStopErrorCorrection();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "joints"; }
 
@@ -166,7 +159,6 @@ public:
    * during time step once stop point is reached.
    */
   void setStopErrorCorrection(const SFFloat &value) {
-
     _stopErrorCorrection = value;
   }
 
@@ -190,21 +182,21 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _axis{SFVec3f{0, 1, 0}};
+  SFVec3f _axis;
 
-  SFFloat _maxSeparation{1};
+  SFFloat _maxSeparation;
 
-  SFFloat _minSeparation{0};
+  SFFloat _minSeparation;
 
-  SFFloat _separation{};
+  SFFloat _separation;
 
-  SFFloat _separationRate{};
+  SFFloat _separationRate;
 
-  SFFloat _sliderForce{0};
+  SFFloat _sliderForce;
 
-  SFFloat _stopBounce{0};
+  SFFloat _stopBounce;
 
-  SFFloat _stopErrorCorrection{1};
+  SFFloat _stopErrorCorrection;
 };
 
 } // namespace x3d::nodes

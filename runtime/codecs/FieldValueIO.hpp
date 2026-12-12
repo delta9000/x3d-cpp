@@ -7,9 +7,10 @@
 #include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 
-#include "FieldValue.hpp"
+#include "FieldValueFwd.hpp"
 
 #include <any>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -137,12 +138,7 @@ std::any parseValue(X3DFieldType type, const std::string &s);
 // A PROTO instance's scalar fieldValue boxed as the interface field's type.
 // A reader that met the instance without its declaration kept the attribute
 // text (a std::string); that text is parsed as `type` here.
-inline std::any typedFieldValue(X3DFieldType type, const std::any &v) {
-  if (type != X3DFieldType::SFString)
-    if (const auto *text = std::any_cast<std::string>(&v))
-      return parseValue(type, *text);
-  return v;
-}
+std::any typedFieldValue(X3DFieldType type, const std::any &v);
 
 // checkValueSyntax: report why `s` is not a well-formed value of `type`, or
 //   nullopt when it is. Checks numeric/boolean token syntax (finite numbers;
@@ -194,11 +190,7 @@ x3d::core::MFInt32 parsePixelTexture3DImage(const std::string &wire);
 // Strict text codec over FieldValue (runtime/FieldValue.hpp), for input that
 // must be rejected rather than repaired: a wire protocol or a tool argument.
 // The lenient parseValue above stays the reader's path.
-struct FieldValueParse {
-  std::optional<x3d::runtime::FieldValue> value; // set on success
-  std::string error;                             // why not, naming the component
-  explicit operator bool() const { return value.has_value(); }
-};
+// Include FieldValue.hpp for the complete FieldValueParse result.
 
 // Parse X3D attribute-form text (the XML encoding's field syntax) as `type`.
 // Every number must be a complete finite token that fits the type (SFFloat

@@ -1,7 +1,23 @@
 #include "x3d/nodes/X3DNurbsControlCurveNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNurbsControlCurveNode::X3DNurbsControlCurveNode() noexcept
+    : _controlPoint{} {}
+
+X3DNurbsControlCurveNode::~X3DNurbsControlCurveNode() = default;
+
+void X3DNurbsControlCurveNode::setControlPoint(const MFVec2d &value) {
+  _controlPoint = value;
+}
+
+void X3DNurbsControlCurveNode::setControlPoint(MFVec2d &&value) {
+  _controlPoint = std::move(value);
+}
 
 std::string X3DNurbsControlCurveNode::nodeTypeName() const {
   return "X3DNurbsControlCurveNode";

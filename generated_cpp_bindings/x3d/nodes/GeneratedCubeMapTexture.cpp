@@ -1,12 +1,43 @@
 #include "x3d/nodes/GeneratedCubeMapTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeneratedCubeMapTexture::GeneratedCubeMapTexture() noexcept
+    : _size{getDefaultSize()},
+      _textureProperties{getDefaultTextureProperties()} {}
+
 GeneratedCubeMapTexture::~GeneratedCubeMapTexture() {
   releaseNodeRefs(_textureProperties);
+}
+
+std::string GeneratedCubeMapTexture::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFInt32 GeneratedCubeMapTexture::getDefaultSize() { return 128; }
+
+SFNode GeneratedCubeMapTexture::getDefaultTextureProperties() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+GeneratedCubeMapTexture::acceptableTexturePropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"TextureProperties"};
+  return types;
+}
+
+void GeneratedCubeMapTexture::setTexturePropertiesUnchecked(
+    const SFNode &value) {
+  _textureProperties = value;
+}
+
+GeneratedCubeMapTextureUpdateChoices
+GeneratedCubeMapTexture::getDefaultUpdate() {
+  return GeneratedCubeMapTextureUpdateChoices::NONE;
 }
 
 std::string GeneratedCubeMapTexture::nodeTypeName() const {

@@ -1,9 +1,34 @@
 #include "x3d/nodes/Transform.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Transform::Transform() noexcept
+    : _center{getDefaultCenter()}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()},
+      _translation{getDefaultTranslation()} {}
+
+Transform::~Transform() = default;
+
+std::string Transform::getContainerFieldType() {
+  return "containerFieldChoicesGroupLODShapeTransformSwitch";
+}
+
+SFVec3f Transform::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+SFRotation Transform::getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+
+SFVec3f Transform::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+SFRotation Transform::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f Transform::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
 
 std::string Transform::nodeTypeName() const { return "Transform"; }
 

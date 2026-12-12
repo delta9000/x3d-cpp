@@ -1,15 +1,77 @@
 #include "x3d/nodes/GeoLOD.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+GeoLOD::GeoLOD()
+    : _center{getDefaultCenter()}, _child1Url{}, _child2Url{}, _child3Url{},
+      _child4Url{}, _children{}, _geoOrigin{getDefaultGeoOrigin()},
+      _geoSystem{getDefaultGeoSystem()}, _level_changed{},
+      _range{getDefaultRange()}, _rootNode{}, _rootUrl{} {}
 
 GeoLOD::~GeoLOD() {
   releaseNodeRefs(_children);
   releaseNodeRefs(_geoOrigin);
   releaseNodeRefs(_rootNode);
 }
+
+std::string GeoLOD::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3d GeoLOD::getDefaultCenter() { return SFVec3d{0, 0, 0}; }
+
+void GeoLOD::setChild1UrlUnchecked(const MFString &value) {
+  _child1Url = value;
+}
+
+void GeoLOD::setChild2UrlUnchecked(const MFString &value) {
+  _child2Url = value;
+}
+
+void GeoLOD::setChild3UrlUnchecked(const MFString &value) {
+  _child3Url = value;
+}
+
+void GeoLOD::setChild4UrlUnchecked(const MFString &value) {
+  _child4Url = value;
+}
+
+const std::vector<std::string> &GeoLOD::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void GeoLOD::emitChildren(const MFNode &value) { _children = value; }
+
+SFNode GeoLOD::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &GeoLOD::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoLOD::setGeoOriginUnchecked(const SFNode &value) { _geoOrigin = value; }
+
+MFString GeoLOD::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoLOD::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+SFFloat GeoLOD::getDefaultRange() { return 10; }
+
+const std::vector<std::string> &GeoLOD::acceptableRootNodeNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void GeoLOD::setRootNodeUnchecked(const MFNode &value) { _rootNode = value; }
+
+void GeoLOD::setRootUrlUnchecked(const MFString &value) { _rootUrl = value; }
 
 std::string GeoLOD::nodeTypeName() const { return "GeoLOD"; }
 

@@ -1,9 +1,34 @@
 #include "x3d/nodes/X3DTexture3DNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DTexture3DNode::X3DTexture3DNode() noexcept
+    : _repeatR{getDefaultRepeatR()}, _repeatS{getDefaultRepeatS()},
+      _repeatT{getDefaultRepeatT()},
+      _textureProperties{getDefaultTextureProperties()} {}
+
 X3DTexture3DNode::~X3DTexture3DNode() { releaseNodeRefs(_textureProperties); }
+
+SFBool X3DTexture3DNode::getDefaultRepeatR() { return false; }
+
+SFBool X3DTexture3DNode::getDefaultRepeatS() { return false; }
+
+SFBool X3DTexture3DNode::getDefaultRepeatT() { return false; }
+
+SFNode X3DTexture3DNode::getDefaultTextureProperties() { return nullptr; }
+
+const std::vector<std::string> &
+X3DTexture3DNode::acceptableTexturePropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"TextureProperties"};
+  return types;
+}
+
+void X3DTexture3DNode::setTexturePropertiesUnchecked(const SFNode &value) {
+  _textureProperties = value;
+}
 
 std::string X3DTexture3DNode::nodeTypeName() const {
   return "X3DTexture3DNode";

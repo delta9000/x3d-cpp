@@ -1,22 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
 #include "x3d/nodes/X3DEnvironmentTextureNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -36,15 +24,13 @@ using x3d::core::X3DVersion;
 class ImageCubeMapTexture : public virtual X3DEnvironmentTextureNode,
                             public virtual X3DUrlObject {
 public:
-  ImageCubeMapTexture() = default;
+  ImageCubeMapTexture() noexcept;
 
   ~ImageCubeMapTexture();
 
-  static SFNode getDefaultTextureProperties() { return nullptr; }
+  static SFNode getDefaultTextureProperties();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DTexture2DNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -60,20 +46,16 @@ public:
   const SFNode &getTextureProperties() const { return _textureProperties; }
 
   /**
-   * @details Permitted X3D node types: TextureProperties
+   * @details Permitted X3D node types: "TextureProperties"
    */
-  static const std::vector<std::string> &
-  acceptableTexturePropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"TextureProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTexturePropertiesNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setTexturePropertiesUnchecked(const SFNode &value) {
-    _textureProperties = value;
-  }
+
+  void setTexturePropertiesUnchecked(const SFNode &value);
 
   std::string nodeTypeName() const override;
 
@@ -97,7 +79,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFNode _textureProperties{nullptr};
+  SFNode _textureProperties;
 };
 
 } // namespace x3d::nodes

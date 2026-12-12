@@ -2,7 +2,7 @@
 title: Volume rendering
 summary: How X3D §41 volume data and render styles reach the render feed, the reference evaluator and the example renderers.
 tags: [subsystem, extract, volume-rendering]
-updated: 2026-12-03
+updated: 2026-12-12
 related:
   - extract.md
   - extract-textures.md
@@ -28,7 +28,8 @@ example renderers draw volumes with it.
 |---|---|
 | `runtime/extract/Volume.hpp` | `VolumeDesc`, `VolumeStyle`, `VolumeMaterial`, `volumeDescOf`, `isVolumeData`; iso value and style selection (`isoValues`, `isoStyleFor`), segment lookup (`segmentOn`, `segmentStyle`) |
 | `runtime/extract/VolumeTrace.hpp` | `prepareVolume` (decodes the textures), `traceVolume` (one ray through the volume), `volumeTexCoord` |
-| `runtime/extract/SceneExtractor.hpp` | Emits one RenderItem per volume data placement, resolves its textures, refreshes it on field changes |
+| `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per volume data placement, resolves its textures and refreshes it on field changes |
+| `runtime/extract/RenderPlacement.hpp` | `RenderItem::volume` holds the placement's `VolumeDesc` |
 | `runtime/extract/MeshBuilder.cpp` | The box mesh of `dimensions` |
 | `runtime/scene/GeometryBounds.hpp`, `runtime/scene/PickSystem.cpp` | Bounds and pointer picking against the box |
 | `examples/cpu_raster/cpuraster/VolumeRender.hpp` | CPU drawing: `traceVolume` per pixel |

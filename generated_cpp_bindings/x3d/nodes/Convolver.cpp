@@ -1,11 +1,83 @@
 #include "x3d/nodes/Convolver.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Convolver::Convolver() noexcept
+    : _buffer{}, _children{}, _normalize{getDefaultNormalize()} {}
+
 Convolver::~Convolver() { releaseNodeRefs(_children); }
+
+std::string Convolver::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+void Convolver::recordBufferWrite() noexcept {
+  ++_bufferRevision;
+  _bufferNormalization = _normalize;
+}
+
+void Convolver::validateBuffer(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < -1.0f)
+      throw std::out_of_range("buffer below minimum of -1");
+    if (v > 1.0f)
+      throw std::out_of_range("buffer above maximum of 1");
+  }
+}
+
+void Convolver::setBuffer(const MFFloat &value) {
+  validateBuffer(value);
+  setBufferUnchecked(value);
+}
+
+void Convolver::setBufferUnchecked(const MFFloat &value) {
+  _buffer = value;
+  recordBufferWrite();
+}
+
+void Convolver::setBuffer(MFFloat &&value) {
+  validateBuffer(value);
+  _buffer = std::move(value);
+  recordBufferWrite();
+}
+
+const std::vector<std::string> &Convolver::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void Convolver::setChildren(const MFNode &value) { _children = value; }
+
+void Convolver::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFBool Convolver::getDefaultNormalize() { return false; }
 
 std::string Convolver::nodeTypeName() const { return "Convolver"; }
 

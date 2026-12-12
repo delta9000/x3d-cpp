@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
-
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,19 +23,19 @@ using x3d::core::X3DVersion;
 class SilhouetteEnhancementVolumeStyle
     : public virtual X3DComposableVolumeRenderStyleNode {
 public:
-  SilhouetteEnhancementVolumeStyle() = default;
+  SilhouetteEnhancementVolumeStyle() noexcept;
 
   ~SilhouetteEnhancementVolumeStyle();
 
-  static SFFloat getDefaultSilhouetteBoundaryOpacity() { return 0; }
+  static SFFloat getDefaultSilhouetteBoundaryOpacity();
 
-  static SFFloat getDefaultSilhouetteRetainedOpacity() { return 1; }
+  static SFFloat getDefaultSilhouetteRetainedOpacity();
 
-  static SFFloat getDefaultSilhouetteSharpness() { return 0.5f; }
+  static SFFloat getDefaultSilhouetteSharpness();
 
-  static SFNode getDefaultSurfaceNormals() { return nullptr; }
+  static SFNode getDefaultSurfaceNormals();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -64,21 +55,15 @@ public:
    * Access: inputOutput.
    * @details amount of the silhouette enhancement to use.
    */
-  void setSilhouetteBoundaryOpacity(const SFFloat &value) {
-
-    validateSilhouetteBoundaryOpacity(value);
-
-    _silhouetteBoundaryOpacity = value;
-  }
+  void setSilhouetteBoundaryOpacity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSilhouetteBoundaryOpacity() for range
    * validation.
    */
-  void setSilhouetteBoundaryOpacityUnchecked(const SFFloat &value) {
-    _silhouetteBoundaryOpacity = value;
-  }
+
+  void setSilhouetteBoundaryOpacityUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -92,21 +77,15 @@ public:
    * Access: inputOutput.
    * @details scaling of non-silhouette regions.
    */
-  void setSilhouetteRetainedOpacity(const SFFloat &value) {
-
-    validateSilhouetteRetainedOpacity(value);
-
-    _silhouetteRetainedOpacity = value;
-  }
+  void setSilhouetteRetainedOpacity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSilhouetteRetainedOpacity() for range
    * validation.
    */
-  void setSilhouetteRetainedOpacityUnchecked(const SFFloat &value) {
-    _silhouetteRetainedOpacity = value;
-  }
+
+  void setSilhouetteRetainedOpacityUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -118,20 +97,14 @@ public:
    * Access: inputOutput.
    * @details power function to control sharpness of the silhouette.
    */
-  void setSilhouetteSharpness(const SFFloat &value) {
-
-    validateSilhouetteSharpness(value);
-
-    _silhouetteSharpness = value;
-  }
+  void setSilhouetteSharpness(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSilhouetteSharpness() for range validation.
    */
-  void setSilhouetteSharpnessUnchecked(const SFFloat &value) {
-    _silhouetteSharpness = value;
-  }
+
+  void setSilhouetteSharpnessUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -141,21 +114,18 @@ public:
   const SFNode &getSurfaceNormals() const { return _surfaceNormals; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The surfaceNormals field contains a 3D texture with at least three
    * component values.
    */
-  void setSurfaceNormals(const SFNode &value) { _surfaceNormals = value; }
+  void setSurfaceNormals(const SFNode &value);
 
-  void setSurfaceNormals(SFNode &&value) { _surfaceNormals = std::move(value); }
+  void setSurfaceNormals(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -205,35 +175,19 @@ protected:
                                              std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateSilhouetteBoundaryOpacity(const SFFloat &value) {
+  static void validateSilhouetteBoundaryOpacity(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("silhouetteBoundaryOpacity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("silhouetteBoundaryOpacity above maximum of 1");
-  }
+  static void validateSilhouetteRetainedOpacity(const SFFloat &value);
 
-  static void validateSilhouetteRetainedOpacity(const SFFloat &value) {
+  static void validateSilhouetteSharpness(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("silhouetteRetainedOpacity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("silhouetteRetainedOpacity above maximum of 1");
-  }
+  SFFloat _silhouetteBoundaryOpacity;
 
-  static void validateSilhouetteSharpness(const SFFloat &value) {
+  SFFloat _silhouetteRetainedOpacity;
 
-    if (value < 0.0f)
-      throw std::out_of_range("silhouetteSharpness below minimum of 0");
-  }
+  SFFloat _silhouetteSharpness;
 
-  SFFloat _silhouetteBoundaryOpacity{0};
-
-  SFFloat _silhouetteRetainedOpacity{1};
-
-  SFFloat _silhouetteSharpness{0.5f};
-
-  SFNode _surfaceNormals{nullptr};
+  SFNode _surfaceNormals;
 };
 
 } // namespace x3d::nodes

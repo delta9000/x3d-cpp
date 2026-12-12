@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DFontStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,31 +27,27 @@ using x3d::core::X3DVersion;
  */
 class FontStyle : public virtual X3DFontStyleNode {
 public:
-  FontStyle() = default;
+  FontStyle();
 
-  ~FontStyle() = default;
+  ~FontStyle();
 
-  static MFString getDefaultFamily() {
-    return std::vector<std::string>{"SERIF"};
-  }
+  static MFString getDefaultFamily();
 
-  static SFBool getDefaultHorizontal() { return true; }
+  static SFBool getDefaultHorizontal();
 
-  static std::vector<JustifyChoices> getDefaultJustify() {
-    return std::vector<JustifyChoices>{JustifyChoices::BEGIN};
-  }
+  static std::vector<JustifyChoices> getDefaultJustify();
 
-  static SFBool getDefaultLeftToRight() { return true; }
+  static SFBool getDefaultLeftToRight();
 
-  static SFFloat getDefaultSize() { return 1.0f; }
+  static SFFloat getDefaultSize();
 
-  static SFFloat getDefaultSpacing() { return 1.0f; }
+  static SFFloat getDefaultSpacing();
 
-  static FontStyleChoices getDefaultStyle() { return FontStyleChoices::PLAIN; }
+  static FontStyleChoices getDefaultStyle();
 
-  static SFBool getDefaultTopToBottom() { return true; }
+  static SFBool getDefaultTopToBottom();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "fontStyle"; }
 
@@ -77,9 +67,9 @@ public:
    * @details Array of quoted font family names in preference order, browsers
    * use the first supported family.
    */
-  void setFamily(const MFString &value) { _family = value; }
+  void setFamily(const MFString &value);
 
-  void setFamily(MFString &&value) { _family = std::move(value); }
+  void setFamily(MFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -105,15 +95,9 @@ public:
    * @details The justify field determines horizontal and vertical alignment of
    * text layout, relative to the origin of the object coordinate system.
    */
-  void setJustify(const std::vector<JustifyChoices> &value) {
+  void setJustify(const std::vector<JustifyChoices> &value);
 
-    _justify = value;
-  }
-
-  void setJustify(std::vector<JustifyChoices> &&value) {
-
-    _justify = std::move(value);
-  }
+  void setJustify(std::vector<JustifyChoices> &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -127,9 +111,9 @@ public:
    * @details Language codes consist of a primary code and a (possibly empty)
    * series of subcodes.
    */
-  void setLanguage(const SFString &value) { _language = value; }
+  void setLanguage(const SFString &value);
 
-  void setLanguage(SFString &&value) { _language = std::move(value); }
+  void setLanguage(SFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -157,18 +141,14 @@ public:
    * @details Nominal height (in local coordinate system) of text glyphs, also
    * sets default spacing between adjacent lines of text.
    */
-  void setSize(const SFFloat &value) {
-
-    validateSize(value);
-
-    _size = value;
-  }
+  void setSize(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSize() for range validation.
    */
-  void setSizeUnchecked(const SFFloat &value) { _size = value; }
+
+  void setSizeUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -180,18 +160,14 @@ public:
    * Access: inputOutput.
    * @details Adjustment factor for line spacing between adjacent lines of text.
    */
-  void setSpacing(const SFFloat &value) {
-
-    validateSpacing(value);
-
-    _spacing = value;
-  }
+  void setSpacing(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSpacing() for range validation.
    */
-  void setSpacingUnchecked(const SFFloat &value) { _spacing = value; }
+
+  void setSpacingUnchecked(const SFFloat &value);
 
   /**
    * FontStyleChoices; access: inputOutput. Borrows the stored value.
@@ -261,36 +237,27 @@ protected:
                                  std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateSize(const SFFloat &value) {
+  static void validateSize(const SFFloat &value);
 
-    if (value <= 0.0f)
-      throw std::out_of_range("size not above exclusive minimum of 0");
-  }
+  static void validateSpacing(const SFFloat &value);
 
-  static void validateSpacing(const SFFloat &value) {
+  MFString _family;
 
-    if (value < 0.0f)
-      throw std::out_of_range("spacing below minimum of 0");
-  }
+  SFBool _horizontal;
 
-  MFString _family{std::vector<std::string>{"SERIF"}};
+  std::vector<JustifyChoices> _justify;
 
-  SFBool _horizontal{true};
+  SFString _language;
 
-  std::vector<JustifyChoices> _justify{
-      std::vector<JustifyChoices>{JustifyChoices::BEGIN}};
+  SFBool _leftToRight;
 
-  SFString _language{};
+  SFFloat _size;
 
-  SFBool _leftToRight{true};
-
-  SFFloat _size{1.0f};
-
-  SFFloat _spacing{1.0f};
+  SFFloat _spacing;
 
   FontStyleChoices _style{FontStyleChoices::PLAIN};
 
-  SFBool _topToBottom{true};
+  SFBool _topToBottom;
 };
 
 } // namespace x3d::nodes

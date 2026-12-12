@@ -1,9 +1,25 @@
 #include "x3d/nodes/PhysicalMaterial.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PhysicalMaterial::PhysicalMaterial() noexcept
+    : _baseColor{getDefaultBaseColor()}, _baseTexture{getDefaultBaseTexture()},
+      _baseTextureMapping{}, _emissiveColor{getDefaultEmissiveColor()},
+      _emissiveTexture{getDefaultEmissiveTexture()},
+      _metallic{getDefaultMetallic()},
+      _metallicRoughnessTexture{getDefaultMetallicRoughnessTexture()},
+      _metallicRoughnessTextureMapping{},
+      _normalTexture{getDefaultNormalTexture()},
+      _occlusionStrength{getDefaultOcclusionStrength()},
+      _occlusionTexture{getDefaultOcclusionTexture()},
+      _occlusionTextureMapping{}, _roughness{getDefaultRoughness()},
+      _transparency{getDefaultTransparency()} {}
 
 PhysicalMaterial::~PhysicalMaterial() {
   releaseNodeRefs(_baseTexture);
@@ -11,6 +27,253 @@ PhysicalMaterial::~PhysicalMaterial() {
   releaseNodeRefs(_metallicRoughnessTexture);
   releaseNodeRefs(_normalTexture);
   releaseNodeRefs(_occlusionTexture);
+}
+
+std::string PhysicalMaterial::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFColor PhysicalMaterial::getDefaultBaseColor() { return SFColor{1, 1, 1}; }
+
+void PhysicalMaterial::validateBaseColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("baseColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("baseColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("baseColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("baseColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("baseColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("baseColor.b above maximum of 1");
+}
+
+void PhysicalMaterial::setBaseColor(const SFColor &value) {
+  validateBaseColor(value);
+  setBaseColorUnchecked(value);
+}
+
+void PhysicalMaterial::setBaseColorUnchecked(const SFColor &value) {
+  _baseColor = value;
+}
+
+void PhysicalMaterial::setBaseColor(SFColor &&value) {
+  validateBaseColor(value);
+  _baseColor = std::move(value);
+}
+
+SFNode PhysicalMaterial::getDefaultBaseTexture() { return nullptr; }
+
+const std::vector<std::string> &
+PhysicalMaterial::acceptableBaseTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void PhysicalMaterial::setBaseTexture(const SFNode &value) {
+  _baseTexture = value;
+}
+
+void PhysicalMaterial::setBaseTexture(SFNode &&value) {
+  _baseTexture = std::move(value);
+}
+
+void PhysicalMaterial::setBaseTextureMapping(const SFString &value) {
+  _baseTextureMapping = value;
+}
+
+void PhysicalMaterial::setBaseTextureMapping(SFString &&value) {
+  _baseTextureMapping = std::move(value);
+}
+
+SFColor PhysicalMaterial::getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
+
+void PhysicalMaterial::validateEmissiveColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("emissiveColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("emissiveColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("emissiveColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("emissiveColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("emissiveColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("emissiveColor.b above maximum of 1");
+}
+
+void PhysicalMaterial::setEmissiveColor(const SFColor &value) {
+  validateEmissiveColor(value);
+  setEmissiveColorUnchecked(value);
+}
+
+void PhysicalMaterial::setEmissiveColorUnchecked(const SFColor &value) {
+  _emissiveColor = value;
+}
+
+void PhysicalMaterial::setEmissiveColor(SFColor &&value) {
+  validateEmissiveColor(value);
+  _emissiveColor = std::move(value);
+}
+
+SFNode PhysicalMaterial::getDefaultEmissiveTexture() { return nullptr; }
+
+const std::vector<std::string> &
+PhysicalMaterial::acceptableEmissiveTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void PhysicalMaterial::setEmissiveTexture(const SFNode &value) {
+  _emissiveTexture = value;
+}
+
+void PhysicalMaterial::setEmissiveTexture(SFNode &&value) {
+  _emissiveTexture = std::move(value);
+}
+
+SFFloat PhysicalMaterial::getDefaultMetallic() { return 1; }
+
+void PhysicalMaterial::validateMetallic(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("metallic below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("metallic above maximum of 1");
+}
+
+void PhysicalMaterial::setMetallic(const SFFloat &value) {
+  validateMetallic(value);
+  setMetallicUnchecked(value);
+}
+
+void PhysicalMaterial::setMetallicUnchecked(const SFFloat &value) {
+  _metallic = value;
+}
+
+SFNode PhysicalMaterial::getDefaultMetallicRoughnessTexture() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+PhysicalMaterial::acceptableMetallicRoughnessTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void PhysicalMaterial::setMetallicRoughnessTexture(const SFNode &value) {
+  _metallicRoughnessTexture = value;
+}
+
+void PhysicalMaterial::setMetallicRoughnessTexture(SFNode &&value) {
+  _metallicRoughnessTexture = std::move(value);
+}
+
+void PhysicalMaterial::setMetallicRoughnessTextureMapping(
+    const SFString &value) {
+  _metallicRoughnessTextureMapping = value;
+}
+
+void PhysicalMaterial::setMetallicRoughnessTextureMapping(SFString &&value) {
+  _metallicRoughnessTextureMapping = std::move(value);
+}
+
+SFNode PhysicalMaterial::getDefaultNormalTexture() { return nullptr; }
+
+const std::vector<std::string> &
+PhysicalMaterial::acceptableNormalTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void PhysicalMaterial::setNormalTexture(const SFNode &value) {
+  _normalTexture = value;
+}
+
+void PhysicalMaterial::setNormalTexture(SFNode &&value) {
+  _normalTexture = std::move(value);
+}
+
+SFFloat PhysicalMaterial::getDefaultOcclusionStrength() { return 1; }
+
+void PhysicalMaterial::validateOcclusionStrength(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("occlusionStrength below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("occlusionStrength above maximum of 1");
+}
+
+void PhysicalMaterial::setOcclusionStrength(const SFFloat &value) {
+  validateOcclusionStrength(value);
+  setOcclusionStrengthUnchecked(value);
+}
+
+void PhysicalMaterial::setOcclusionStrengthUnchecked(const SFFloat &value) {
+  _occlusionStrength = value;
+}
+
+SFNode PhysicalMaterial::getDefaultOcclusionTexture() { return nullptr; }
+
+const std::vector<std::string> &
+PhysicalMaterial::acceptableOcclusionTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void PhysicalMaterial::setOcclusionTexture(const SFNode &value) {
+  _occlusionTexture = value;
+}
+
+void PhysicalMaterial::setOcclusionTexture(SFNode &&value) {
+  _occlusionTexture = std::move(value);
+}
+
+void PhysicalMaterial::setOcclusionTextureMapping(const SFString &value) {
+  _occlusionTextureMapping = value;
+}
+
+void PhysicalMaterial::setOcclusionTextureMapping(SFString &&value) {
+  _occlusionTextureMapping = std::move(value);
+}
+
+SFFloat PhysicalMaterial::getDefaultRoughness() { return 1; }
+
+void PhysicalMaterial::validateRoughness(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("roughness below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("roughness above maximum of 1");
+}
+
+void PhysicalMaterial::setRoughness(const SFFloat &value) {
+  validateRoughness(value);
+  setRoughnessUnchecked(value);
+}
+
+void PhysicalMaterial::setRoughnessUnchecked(const SFFloat &value) {
+  _roughness = value;
+}
+
+SFFloat PhysicalMaterial::getDefaultTransparency() { return 0; }
+
+void PhysicalMaterial::validateTransparency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("transparency below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("transparency above maximum of 1");
+}
+
+void PhysicalMaterial::setTransparency(const SFFloat &value) {
+  validateTransparency(value);
+  setTransparencyUnchecked(value);
+}
+
+void PhysicalMaterial::setTransparencyUnchecked(const SFFloat &value) {
+  _transparency = value;
 }
 
 std::string PhysicalMaterial::nodeTypeName() const {

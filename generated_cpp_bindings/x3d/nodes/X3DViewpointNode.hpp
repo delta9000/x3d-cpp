@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBindableNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,23 +26,23 @@ using x3d::core::X3DVersion;
  */
 class X3DViewpointNode : public virtual X3DBindableNode {
 public:
-  X3DViewpointNode() = default;
+  X3DViewpointNode() noexcept;
 
   virtual ~X3DViewpointNode();
 
-  static SFFloat getDefaultFarDistance() { return -1; }
+  static SFFloat getDefaultFarDistance();
 
-  static SFBool getDefaultJump() { return true; }
+  static SFBool getDefaultJump();
 
-  static SFNode getDefaultNavigationInfo() { return nullptr; }
+  static SFNode getDefaultNavigationInfo();
 
-  static SFFloat getDefaultNearDistance() { return -1; }
+  static SFFloat getDefaultNearDistance();
 
-  static SFRotation getDefaultOrientation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultOrientation();
 
-  static SFBool getDefaultRetainUserOffsets() { return false; }
+  static SFBool getDefaultRetainUserOffsets();
 
-  static SFBool getDefaultViewAll() { return false; }
+  static SFBool getDefaultViewAll();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -69,9 +61,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -104,20 +96,17 @@ public:
   const SFNode &getNavigationInfo() const { return _navigationInfo; }
 
   /**
-   * @details Permitted X3D node types: NavigationInfo
+   * @details Permitted X3D node types: "NavigationInfo"
    */
-  static const std::vector<std::string> &acceptableNavigationInfoNodeTypes() {
-    static const std::vector<std::string> types = {"NavigationInfo"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableNavigationInfoNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setNavigationInfo(const SFNode &value) { _navigationInfo = value; }
+  void setNavigationInfo(const SFNode &value);
 
-  void setNavigationInfo(SFNode &&value) { _navigationInfo = std::move(value); }
+  void setNavigationInfo(SFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -189,21 +178,21 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description{};
+  SFString _description;
 
-  SFFloat _farDistance{-1};
+  SFFloat _farDistance;
 
-  SFBool _jump{true};
+  SFBool _jump;
 
-  SFNode _navigationInfo{nullptr};
+  SFNode _navigationInfo;
 
-  SFFloat _nearDistance{-1};
+  SFFloat _nearDistance;
 
-  SFRotation _orientation{SFRotation{0, 0, 1, 0}};
+  SFRotation _orientation;
 
-  SFBool _retainUserOffsets{false};
+  SFBool _retainUserOffsets;
 
-  SFBool _viewAll{false};
+  SFBool _viewAll;
 };
 
 } // namespace x3d::nodes

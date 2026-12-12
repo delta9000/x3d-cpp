@@ -1,12 +1,75 @@
 #include "x3d/nodes/NurbsSurfaceInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSurfaceInterpolator::NurbsSurfaceInterpolator() noexcept
+    : _controlPoint{getDefaultControlPoint()}, _normal_changed{},
+      _position_changed{}, _uDimension{getDefaultUDimension()}, _uKnot{},
+      _uOrder{getDefaultUOrder()}, _vDimension{getDefaultVDimension()},
+      _vKnot{}, _vOrder{getDefaultVOrder()}, _weight{} {}
+
 NurbsSurfaceInterpolator::~NurbsSurfaceInterpolator() {
   releaseNodeRefs(_controlPoint);
+}
+
+std::string NurbsSurfaceInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode NurbsSurfaceInterpolator::getDefaultControlPoint() { return nullptr; }
+
+const std::vector<std::string> &
+NurbsSurfaceInterpolator::acceptableControlPointNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void NurbsSurfaceInterpolator::setControlPoint(const SFNode &value) {
+  _controlPoint = value;
+}
+
+void NurbsSurfaceInterpolator::setControlPoint(SFNode &&value) {
+  _controlPoint = std::move(value);
+}
+
+void NurbsSurfaceInterpolator::onSet_fraction(const SFVec2f &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void NurbsSurfaceInterpolator::setOnSet_fractionHandler(
+    std::function<void(const SFVec2f &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
+
+SFInt32 NurbsSurfaceInterpolator::getDefaultUDimension() { return 0; }
+
+void NurbsSurfaceInterpolator::setUKnotUnchecked(const MFDouble &value) {
+  _uKnot = value;
+}
+
+SFInt32 NurbsSurfaceInterpolator::getDefaultUOrder() { return 3; }
+
+SFInt32 NurbsSurfaceInterpolator::getDefaultVDimension() { return 0; }
+
+void NurbsSurfaceInterpolator::setVKnotUnchecked(const MFDouble &value) {
+  _vKnot = value;
+}
+
+SFInt32 NurbsSurfaceInterpolator::getDefaultVOrder() { return 3; }
+
+void NurbsSurfaceInterpolator::setWeight(const MFDouble &value) {
+  _weight = value;
+}
+
+void NurbsSurfaceInterpolator::setWeight(MFDouble &&value) {
+  _weight = std::move(value);
 }
 
 std::string NurbsSurfaceInterpolator::nodeTypeName() const {

@@ -1,9 +1,47 @@
 #include "x3d/nodes/ColorDamper.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ColorDamper::ColorDamper() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+ColorDamper::~ColorDamper() = default;
+
+std::string ColorDamper::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFColor ColorDamper::getDefaultInitialDestination() {
+  return SFColor{0.8f, 0.8f, 0.8f};
+}
+
+SFColor ColorDamper::getDefaultInitialValue() {
+  return SFColor{0.8f, 0.8f, 0.8f};
+}
+
+void ColorDamper::onSet_destination(const SFColor &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void ColorDamper::setOnSet_destinationHandler(
+    std::function<void(const SFColor &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void ColorDamper::onSet_value(const SFColor &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void ColorDamper::setOnSet_valueHandler(
+    std::function<void(const SFColor &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string ColorDamper::nodeTypeName() const { return "ColorDamper"; }
 

@@ -1,9 +1,19 @@
 #include "x3d/nodes/SphereSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SphereSensor::SphereSensor() noexcept
+    : _offset{getDefaultOffset()}, _rotation_changed{SFRotation{0, 0, 1, 0}} {}
+
+SphereSensor::~SphereSensor() = default;
+
+std::string SphereSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFRotation SphereSensor::getDefaultOffset() { return SFRotation{0, 1, 0, 0}; }
 
 std::string SphereSensor::nodeTypeName() const { return "SphereSensor"; }
 

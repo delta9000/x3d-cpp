@@ -1,9 +1,27 @@
 #include "x3d/nodes/LOD.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+LOD::LOD() noexcept
+    : _center{getDefaultCenter()},
+      _forceTransitions{getDefaultForceTransitions()}, _level_changed{},
+      _range{} {}
+
+LOD::~LOD() = default;
+
+std::string LOD::getContainerFieldType() {
+  return "containerFieldChoicesGroupLODShapeTransformSwitch";
+}
+
+SFVec3f LOD::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+SFBool LOD::getDefaultForceTransitions() { return false; }
+
+void LOD::setRangeUnchecked(const MFFloat &value) { _range = value; }
 
 std::string LOD::nodeTypeName() const { return "LOD"; }
 

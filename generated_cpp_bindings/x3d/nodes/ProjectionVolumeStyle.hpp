@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,17 +23,15 @@ using x3d::core::X3DVersion;
  */
 class ProjectionVolumeStyle : public virtual X3DVolumeRenderStyleNode {
 public:
-  ProjectionVolumeStyle() = default;
+  ProjectionVolumeStyle() noexcept;
 
-  ~ProjectionVolumeStyle() = default;
+  ~ProjectionVolumeStyle();
 
-  static SFFloat getDefaultIntensityThreshold() { return 0; }
+  static SFFloat getDefaultIntensityThreshold();
 
-  static ProjectionVolumeStyleTypeChoices getDefaultType() {
-    return ProjectionVolumeStyleTypeChoices::MAX;
-  }
+  static ProjectionVolumeStyleTypeChoices getDefaultType();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -57,20 +49,14 @@ public:
    * Access: inputOutput.
    * @details Threshold value used when type=MIN (LMIP) or type=MAX (MIP).
    */
-  void setIntensityThreshold(const SFFloat &value) {
-
-    validateIntensityThreshold(value);
-
-    _intensityThreshold = value;
-  }
+  void setIntensityThreshold(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setIntensityThreshold() for range validation.
    */
-  void setIntensityThresholdUnchecked(const SFFloat &value) {
-    _intensityThreshold = value;
-  }
+
+  void setIntensityThresholdUnchecked(const SFFloat &value);
 
   /**
    * ProjectionVolumeStyleTypeChoices; access: inputOutput. Borrows the stored
@@ -119,15 +105,9 @@ protected:
                                             std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateIntensityThreshold(const SFFloat &value) {
+  static void validateIntensityThreshold(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("intensityThreshold below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("intensityThreshold above maximum of 1");
-  }
-
-  SFFloat _intensityThreshold{0};
+  SFFloat _intensityThreshold;
 
   ProjectionVolumeStyleTypeChoices _type{ProjectionVolumeStyleTypeChoices::MAX};
 };

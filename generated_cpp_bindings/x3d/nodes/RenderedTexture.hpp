@@ -1,24 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
-#include "x3d/nodes/X3DSingleTextureNode.hpp"
-
 #include "x3d/nodes/X3DTexture2DNode.hpp"
-
 #include "x3d/nodes/X3DUrlOutputObject.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -42,37 +29,33 @@ using x3d::core::X3DVersion;
 class RenderedTexture : public virtual X3DTexture2DNode,
                         public virtual X3DUrlOutputObject {
 public:
-  RenderedTexture() = default;
+  RenderedTexture();
 
   ~RenderedTexture();
 
-  static SFInt32 getDefaultColorDepth() { return 4; }
+  static SFInt32 getDefaultColorDepth();
 
-  static SFBool getDefaultDepthMap() { return false; }
+  static SFBool getDefaultDepthMap();
 
-  static MFInt32 getDefaultDimensions() {
-    return std::vector<int>{128, 128, 4};
-  }
+  static MFInt32 getDefaultDimensions();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFInt32 getDefaultHeight() { return 128; }
+  static SFInt32 getDefaultHeight();
 
-  static SFInt32 getDefaultMaxNumberFrames() { return 1000; }
+  static SFInt32 getDefaultMaxNumberFrames();
 
-  static SFBool getDefaultReplaceImage() { return true; }
+  static SFBool getDefaultReplaceImage();
 
-  static SFBool getDefaultSingleFrame() { return true; }
+  static SFBool getDefaultSingleFrame();
 
-  static SFString getDefaultUpdate() { return "NONE"; }
+  static SFString getDefaultUpdate();
 
-  static SFTime getDefaultUpdateInterval() { return 0.1; }
+  static SFTime getDefaultUpdateInterval();
 
-  static SFInt32 getDefaultWidth() { return 128; }
+  static SFInt32 getDefaultWidth();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DTexture2DNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -89,15 +72,10 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: X3DBackgroundNode, X3DFogObject,
-   * X3DViewpointNode, X3DChildNode
+   * @details Permitted X3D node types: "X3DBackgroundNode", "X3DFogObject",
+   * "X3DViewpointNode", "X3DChildNode"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {
-        "X3DBackgroundNode", "X3DFogObject", "X3DViewpointNode",
-        "X3DChildNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -105,9 +83,9 @@ public:
    * which to render to texture. If no X3DViewpointNode is defined, then the
    * currently bound viewpoint in the scene is used.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -147,9 +125,9 @@ public:
    * @details The dimensions field sets values for width, height, and number of
    * color components.
    */
-  void setDimensions(const MFInt32 &value) { _dimensions = value; }
+  void setDimensions(const MFInt32 &value);
 
-  void setDimensions(MFInt32 &&value) { _dimensions = std::move(value); }
+  void setDimensions(MFInt32 &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -168,10 +146,12 @@ public:
    * @details image height in pixels.
    */
   const SFInt32 &getHeight() const { return _height; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setHeightUnchecked(const SFInt32 &value) { _height = value; }
 
   /**
@@ -244,9 +224,9 @@ public:
    * means no updates after initialization, NEXT_FRAME_ONLY means a single
    * update, and ALWAYS means continuous updates.
    */
-  void setUpdate(const SFString &value) { _update = value; }
+  void setUpdate(const SFString &value);
 
-  void setUpdate(SFString &&value) { _update = std::move(value); }
+  void setUpdate(SFString &&value);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -296,31 +276,31 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _children{};
+  MFNode _children;
 
-  SFInt32 _colorDepth{4};
+  SFInt32 _colorDepth;
 
-  SFBool _depthMap{false};
+  SFBool _depthMap;
 
-  MFInt32 _dimensions{std::vector<int>{128, 128, 4}};
+  MFInt32 _dimensions;
 
-  SFBool _enabled{true};
+  SFBool _enabled;
 
-  SFInt32 _height{128};
+  SFInt32 _height;
 
-  SFBool _isActive{};
+  SFBool _isActive;
 
-  SFInt32 _maxNumberFrames{1000};
+  SFInt32 _maxNumberFrames;
 
-  SFBool _replaceImage{true};
+  SFBool _replaceImage;
 
-  SFBool _singleFrame{true};
+  SFBool _singleFrame;
 
-  SFString _update{"NONE"};
+  SFString _update;
 
-  SFTime _updateInterval{0.1};
+  SFTime _updateInterval;
 
-  SFInt32 _width{128};
+  SFInt32 _width;
 };
 
 } // namespace x3d::nodes

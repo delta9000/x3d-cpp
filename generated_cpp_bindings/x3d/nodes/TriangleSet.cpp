@@ -1,9 +1,16 @@
 #include "x3d/nodes/TriangleSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TriangleSet::TriangleSet() noexcept = default;
+
+TriangleSet::~TriangleSet() = default;
+
+std::string TriangleSet::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string TriangleSet::nodeTypeName() const { return "TriangleSet"; }
 

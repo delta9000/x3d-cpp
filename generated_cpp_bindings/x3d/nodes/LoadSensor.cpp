@@ -1,11 +1,48 @@
 #include "x3d/nodes/LoadSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LoadSensor::LoadSensor() noexcept
+    : _children{}, _isLoaded{}, _loadTime{-1.0}, _progress{},
+      _timeOut{getDefaultTimeOut()} {}
+
 LoadSensor::~LoadSensor() { releaseNodeRefs(_children); }
+
+std::string LoadSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &LoadSensor::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DUrlObject"};
+  return types;
+}
+
+void LoadSensor::setChildren(const MFNode &value) { _children = value; }
+
+void LoadSensor::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFTime LoadSensor::getDefaultTimeOut() { return 0; }
+
+void LoadSensor::validateTimeOut(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("timeOut below minimum of 0");
+}
+
+void LoadSensor::setTimeOut(const SFTime &value) {
+  validateTimeOut(value);
+  setTimeOutUnchecked(value);
+}
+
+void LoadSensor::setTimeOutUnchecked(const SFTime &value) { _timeOut = value; }
+
+void LoadSensor::setTimeOut(SFTime &&value) {
+  validateTimeOut(value);
+  _timeOut = std::move(value);
+}
 
 std::string LoadSensor::nodeTypeName() const { return "LoadSensor"; }
 

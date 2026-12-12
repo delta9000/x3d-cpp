@@ -17,6 +17,7 @@
 #define X3D_CODECS_HPP
 
 #include "CanonicalXmlWriter.hpp"
+#include "FieldValue.hpp"
 #include "FieldValueIO.hpp"
 #include "JsonWriter.hpp"
 #include "VersionHeader.hpp"

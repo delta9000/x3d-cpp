@@ -1,9 +1,25 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+HAnimHumanoid::HAnimHumanoid()
+    : _center{getDefaultCenter()}, _children{}, _description{}, _displacers{},
+      _info{}, _jointBindingPositions{}, _jointBindingRotations{},
+      _jointBindingScales{}, _joints{}, _loa{getDefaultLoa()}, _motions{},
+      _motionsEnabled{}, _name{}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()}, _segments{}, _sites{},
+      _skeletalConfiguration{getDefaultSkeletalConfiguration()}, _skeleton{},
+      _skin{}, _skinBindingCoords{getDefaultSkinBindingCoords()},
+      _skinBindingNormals{getDefaultSkinBindingNormals()},
+      _skinCoord{getDefaultSkinCoord()}, _skinNormal{getDefaultSkinNormal()},
+      _translation{getDefaultTranslation()}, _viewpoints{} {}
 
 HAnimHumanoid::~HAnimHumanoid() {
   releaseNodeRefs(_children);
@@ -19,6 +35,271 @@ HAnimHumanoid::~HAnimHumanoid() {
   releaseNodeRefs(_skinCoord);
   releaseNodeRefs(_skinNormal);
   releaseNodeRefs(_viewpoints);
+}
+
+std::string HAnimHumanoid::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f HAnimHumanoid::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+const std::vector<std::string> &HAnimHumanoid::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimPose"};
+  return types;
+}
+
+void HAnimHumanoid::setChildren(const MFNode &value) { _children = value; }
+
+void HAnimHumanoid::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+void HAnimHumanoid::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void HAnimHumanoid::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+const std::vector<std::string> &HAnimHumanoid::acceptableDisplacersNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimDisplacer"};
+  return types;
+}
+
+void HAnimHumanoid::setDisplacers(const MFNode &value) { _displacers = value; }
+
+void HAnimHumanoid::setDisplacers(MFNode &&value) {
+  _displacers = std::move(value);
+}
+
+void HAnimHumanoid::setInfo(const MFString &value) { _info = value; }
+
+void HAnimHumanoid::setInfo(MFString &&value) { _info = std::move(value); }
+
+void HAnimHumanoid::setJointBindingPositions(const MFVec3f &value) {
+  _jointBindingPositions = value;
+}
+
+void HAnimHumanoid::setJointBindingPositions(MFVec3f &&value) {
+  _jointBindingPositions = std::move(value);
+}
+
+void HAnimHumanoid::setJointBindingRotations(const MFRotation &value) {
+  _jointBindingRotations = value;
+}
+
+void HAnimHumanoid::setJointBindingRotations(MFRotation &&value) {
+  _jointBindingRotations = std::move(value);
+}
+
+void HAnimHumanoid::setJointBindingScales(const MFVec3f &value) {
+  _jointBindingScales = value;
+}
+
+void HAnimHumanoid::setJointBindingScales(MFVec3f &&value) {
+  _jointBindingScales = std::move(value);
+}
+
+const std::vector<std::string> &HAnimHumanoid::acceptableJointsNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimJoint"};
+  return types;
+}
+
+void HAnimHumanoid::setJoints(const MFNode &value) { _joints = value; }
+
+void HAnimHumanoid::setJoints(MFNode &&value) { _joints = std::move(value); }
+
+SFInt32 HAnimHumanoid::getDefaultLoa() { return -1; }
+
+void HAnimHumanoid::validateLoa(const SFInt32 &value) {
+  if (value < -1)
+    throw std::out_of_range("loa below minimum of -1");
+  if (value > 5)
+    throw std::out_of_range("loa above maximum of 5");
+}
+
+void HAnimHumanoid::setLoa(const SFInt32 &value) {
+  validateLoa(value);
+  setLoaUnchecked(value);
+}
+
+void HAnimHumanoid::setLoaUnchecked(const SFInt32 &value) { _loa = value; }
+
+const std::vector<std::string> &HAnimHumanoid::acceptableMotionsNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimMotion"};
+  return types;
+}
+
+void HAnimHumanoid::setMotions(const MFNode &value) { _motions = value; }
+
+void HAnimHumanoid::setMotions(MFNode &&value) { _motions = std::move(value); }
+
+void HAnimHumanoid::setMotionsEnabled(const MFBool &value) {
+  _motionsEnabled = value;
+}
+
+void HAnimHumanoid::setMotionsEnabled(MFBool &&value) {
+  _motionsEnabled = std::move(value);
+}
+
+void HAnimHumanoid::setName(const SFString &value) { _name = value; }
+
+void HAnimHumanoid::setName(SFString &&value) { _name = std::move(value); }
+
+SFRotation HAnimHumanoid::getDefaultRotation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f HAnimHumanoid::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+void HAnimHumanoid::validateScale(const SFVec3f &value) {
+  if (value.x <= 0.0f)
+    throw std::out_of_range("scale.x not above exclusive minimum of 0");
+
+  if (value.y <= 0.0f)
+    throw std::out_of_range("scale.y not above exclusive minimum of 0");
+
+  if (value.z <= 0.0f)
+    throw std::out_of_range("scale.z not above exclusive minimum of 0");
+}
+
+void HAnimHumanoid::setScale(const SFVec3f &value) {
+  validateScale(value);
+  setScaleUnchecked(value);
+}
+
+void HAnimHumanoid::setScaleUnchecked(const SFVec3f &value) { _scale = value; }
+
+void HAnimHumanoid::setScale(SFVec3f &&value) {
+  validateScale(value);
+  _scale = std::move(value);
+}
+
+SFRotation HAnimHumanoid::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+const std::vector<std::string> &HAnimHumanoid::acceptableSegmentsNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimSegment"};
+  return types;
+}
+
+void HAnimHumanoid::setSegments(const MFNode &value) { _segments = value; }
+
+void HAnimHumanoid::setSegments(MFNode &&value) {
+  _segments = std::move(value);
+}
+
+const std::vector<std::string> &HAnimHumanoid::acceptableSitesNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimSite"};
+  return types;
+}
+
+void HAnimHumanoid::setSites(const MFNode &value) { _sites = value; }
+
+void HAnimHumanoid::setSites(MFNode &&value) { _sites = std::move(value); }
+
+SFString HAnimHumanoid::getDefaultSkeletalConfiguration() { return "BASIC"; }
+
+void HAnimHumanoid::setSkeletalConfiguration(const SFString &value) {
+  _skeletalConfiguration = value;
+}
+
+void HAnimHumanoid::setSkeletalConfiguration(SFString &&value) {
+  _skeletalConfiguration = std::move(value);
+}
+
+const std::vector<std::string> &HAnimHumanoid::acceptableSkeletonNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimJoint", "HAnimSite"};
+  return types;
+}
+
+void HAnimHumanoid::setSkeleton(const MFNode &value) { _skeleton = value; }
+
+void HAnimHumanoid::setSkeleton(MFNode &&value) {
+  _skeleton = std::move(value);
+}
+
+const std::vector<std::string> &HAnimHumanoid::acceptableSkinNodeTypes() {
+  static const std::vector<std::string> types = {"Group", "Transform", "Shape",
+                                                 "IndexedFaceSet"};
+  return types;
+}
+
+void HAnimHumanoid::setSkin(const MFNode &value) { _skin = value; }
+
+void HAnimHumanoid::setSkin(MFNode &&value) { _skin = std::move(value); }
+
+SFNode HAnimHumanoid::getDefaultSkinBindingCoords() { return nullptr; }
+
+const std::vector<std::string> &
+HAnimHumanoid::acceptableSkinBindingCoordsNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void HAnimHumanoid::setSkinBindingCoords(const SFNode &value) {
+  _skinBindingCoords = value;
+}
+
+void HAnimHumanoid::setSkinBindingCoords(SFNode &&value) {
+  _skinBindingCoords = std::move(value);
+}
+
+SFNode HAnimHumanoid::getDefaultSkinBindingNormals() { return nullptr; }
+
+const std::vector<std::string> &
+HAnimHumanoid::acceptableSkinBindingNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void HAnimHumanoid::setSkinBindingNormals(const SFNode &value) {
+  _skinBindingNormals = value;
+}
+
+void HAnimHumanoid::setSkinBindingNormals(SFNode &&value) {
+  _skinBindingNormals = std::move(value);
+}
+
+SFNode HAnimHumanoid::getDefaultSkinCoord() { return nullptr; }
+
+const std::vector<std::string> &HAnimHumanoid::acceptableSkinCoordNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void HAnimHumanoid::setSkinCoord(const SFNode &value) { _skinCoord = value; }
+
+void HAnimHumanoid::setSkinCoord(SFNode &&value) {
+  _skinCoord = std::move(value);
+}
+
+SFNode HAnimHumanoid::getDefaultSkinNormal() { return nullptr; }
+
+const std::vector<std::string> &HAnimHumanoid::acceptableSkinNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void HAnimHumanoid::setSkinNormal(const SFNode &value) { _skinNormal = value; }
+
+void HAnimHumanoid::setSkinNormal(SFNode &&value) {
+  _skinNormal = std::move(value);
+}
+
+SFVec3f HAnimHumanoid::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+
+const std::vector<std::string> &HAnimHumanoid::acceptableViewpointsNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimSite"};
+  return types;
+}
+
+void HAnimHumanoid::setViewpoints(const MFNode &value) { _viewpoints = value; }
+
+void HAnimHumanoid::setViewpoints(MFNode &&value) {
+  _viewpoints = std::move(value);
 }
 
 std::string HAnimHumanoid::nodeTypeName() const { return "HAnimHumanoid"; }

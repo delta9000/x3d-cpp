@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DLightNode.hpp"
-
 #include "x3d/nodes/X3DTextureProjectorNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +22,13 @@ using x3d::core::X3DVersion;
  */
 class TextureProjector : public virtual X3DTextureProjectorNode {
 public:
-  TextureProjector() = default;
+  TextureProjector() noexcept;
 
-  ~TextureProjector() = default;
+  ~TextureProjector();
 
-  static SFFloat getDefaultFieldOfView() { return 0.7854f; }
+  static SFFloat getDefaultFieldOfView();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -59,18 +48,14 @@ public:
    * @details Preferred minimum viewing angle for this projection in radians,
    * providing minimum height or minimum width (whichever is smaller).
    */
-  void setFieldOfView(const SFFloat &value) {
-
-    validateFieldOfView(value);
-
-    _fieldOfView = value;
-  }
+  void setFieldOfView(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFieldOfView() for range validation.
    */
-  void setFieldOfViewUnchecked(const SFFloat &value) { _fieldOfView = value; }
+
+  void setFieldOfViewUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -104,15 +89,9 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFieldOfView(const SFFloat &value) {
+  static void validateFieldOfView(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("fieldOfView below minimum of 0");
-    if (value > 3.1416f)
-      throw std::out_of_range("fieldOfView above maximum of 3.1416");
-  }
-
-  SFFloat _fieldOfView{0.7854f};
+  SFFloat _fieldOfView;
 };
 
 } // namespace x3d::nodes

@@ -1,13 +1,107 @@
 #include "x3d/nodes/UnlitMaterial.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+UnlitMaterial::UnlitMaterial() noexcept
+    : _emissiveColor{getDefaultEmissiveColor()},
+      _emissiveTexture{getDefaultEmissiveTexture()},
+      _normalTexture{getDefaultNormalTexture()},
+      _transparency{getDefaultTransparency()} {}
+
 UnlitMaterial::~UnlitMaterial() {
   releaseNodeRefs(_emissiveTexture);
   releaseNodeRefs(_normalTexture);
+}
+
+std::string UnlitMaterial::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFColor UnlitMaterial::getDefaultEmissiveColor() { return SFColor{1, 1, 1}; }
+
+void UnlitMaterial::validateEmissiveColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("emissiveColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("emissiveColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("emissiveColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("emissiveColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("emissiveColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("emissiveColor.b above maximum of 1");
+}
+
+void UnlitMaterial::setEmissiveColor(const SFColor &value) {
+  validateEmissiveColor(value);
+  setEmissiveColorUnchecked(value);
+}
+
+void UnlitMaterial::setEmissiveColorUnchecked(const SFColor &value) {
+  _emissiveColor = value;
+}
+
+void UnlitMaterial::setEmissiveColor(SFColor &&value) {
+  validateEmissiveColor(value);
+  _emissiveColor = std::move(value);
+}
+
+SFNode UnlitMaterial::getDefaultEmissiveTexture() { return nullptr; }
+
+const std::vector<std::string> &
+UnlitMaterial::acceptableEmissiveTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void UnlitMaterial::setEmissiveTexture(const SFNode &value) {
+  _emissiveTexture = value;
+}
+
+void UnlitMaterial::setEmissiveTexture(SFNode &&value) {
+  _emissiveTexture = std::move(value);
+}
+
+SFNode UnlitMaterial::getDefaultNormalTexture() { return nullptr; }
+
+const std::vector<std::string> &
+UnlitMaterial::acceptableNormalTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void UnlitMaterial::setNormalTexture(const SFNode &value) {
+  _normalTexture = value;
+}
+
+void UnlitMaterial::setNormalTexture(SFNode &&value) {
+  _normalTexture = std::move(value);
+}
+
+SFFloat UnlitMaterial::getDefaultTransparency() { return 0; }
+
+void UnlitMaterial::validateTransparency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("transparency below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("transparency above maximum of 1");
+}
+
+void UnlitMaterial::setTransparency(const SFFloat &value) {
+  validateTransparency(value);
+  setTransparencyUnchecked(value);
+}
+
+void UnlitMaterial::setTransparencyUnchecked(const SFFloat &value) {
+  _transparency = value;
 }
 
 std::string UnlitMaterial::nodeTypeName() const { return "UnlitMaterial"; }

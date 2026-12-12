@@ -1,17 +1,27 @@
 #pragma once
 
+{% if fields or is_root -%}
 #include "x3d/core/X3Dtypes.hpp"
+{% endif -%}
+{% if fields | selectattr('is_enum') | list -%}
 #include "x3d/core/X3Denums.hpp"
-#include "x3d/core/X3DReflection.hpp"
-#include <algorithm>
-#include <any>
-{% if class_name == "Convolver" %}#include <cstdint>
-{% endif %}#include <functional>
-#include <stdexcept>
-{% for dep in dependencies %}
-#include "x3d/nodes/{{ dep }}.hpp"
-{% endfor %}
-
+{% endif -%}
+{% for base in virtual_bases -%}
+#include "x3d/nodes/{{ base }}.hpp"
+{% endfor -%}
+{% if class_name == "Convolver" -%}
+#include <cstdint>
+{% endif -%}
+{% if fields | selectattr('is_event') | list -%}
+#include <functional>
+{% endif -%}
+#include <string>
+{% if inline_move -%}
+#include <utility>
+{% endif -%}
+{% if is_root or fields | selectattr('has_acceptable_node_types') | list or fields | selectattr('has_range_diagnostics') | list -%}
+#include <vector>
+{% endif %}
 namespace x3d::nodes {
 {% for name in core_usings %}using x3d::core::{{ name }};
 {% endfor %}
@@ -31,18 +41,10 @@ public:
         {% endfor %}
     }
     {% else %}
-    {{ class_name }}() = default;
+    {{ class_name }}(){{ " noexcept" if nothrow else "" }};
     {% endif %}
 
-    {#- A class that stores node references releases them in its destructor so
-        a deep chain is destroyed iteratively (releaseNodeRefs). -#}
-    {% if fields | selectattr('has_member') | selectattr('runtime_field_type', 'in', ['SFNode', 'MFNode']) | list %}
     {{ "virtual " if is_abstract else "" }}~{{ class_name }}();
-    {% elif is_abstract %}
-    virtual ~{{ class_name }}() = default;
-    {% else %}
-    ~{{ class_name }}() = default;
-    {% endif %}
 
     {% if class_name == "X3DSoundProcessingNode" %}
     /// X3D Part 1 §§16.4.1 and 16.4.12 fix the tail time for some processors.
@@ -62,10 +64,7 @@ public:
 
     {% for field in fields %}
     {% if field.has_default and not field.is_event %}
-    static {{ field.cpp_type }} getDefault{{ field.name_pascal }}() {
-        return {{ field.default_init_expr }};
-    }
-
+    static {{ field.cpp_type }} getDefault{{ field.name_pascal }}();
     {% endif %}
     {% endfor %}
 
@@ -76,21 +75,14 @@ public:
 
     {% endfor %}
     {% if container_field %}
-    static std::string getContainerFieldType() {
-        return "{{ container_field.type | cpp_str }}";
-    }
+    static std::string getContainerFieldType();
 
     static std::string getDefaultContainerField() {
         return "{{ container_field.default | cpp_str }}";
     }
 
     {% if container_field.enumerations %}
-    static bool isValidContainerField(const std::string& value) {
-        static const std::vector<std::string> valid_values = {
-            {% for enum in container_field.enumerations %}"{{ enum | cpp_str }}"{% if not loop.last %}, {% endif %}{% endfor %}
-        };
-        return std::find(valid_values.begin(), valid_values.end(), value) != valid_values.end();
-    }
+    static bool isValidContainerField(const std::string& value);
     {% endif %}
     {% else %}
     /// Missing containerField defaults to "children".
@@ -111,6 +103,9 @@ public:
     {% endif %}
     {% endif %}
 
+    {% macro assignment(field, value="value") -%}
+        {% if field.x3d_name in out_of_line_writes %};{% else %} { {{ field.cpp_ident }} = {{ value }}; }{% endif %}
+    {%- endmacro %}
     {% for field in fields %}
     {#- Getters borrow stored values; reflection views share this lifetime (ADR-0049). -#}
     {% if field.is_readable %}
@@ -130,25 +125,15 @@ public:
      * Access: {{ field.access_type }}. Runtime output write path.
      * @details {{ field.description | cpp_comment }}
      */
-    void {{ field.emitter_name }}(const {{ field.cpp_type }}& value) {
-        {{ field.cpp_ident }} = value;
-        {% if class_name == "HAnimMotion" and field.x3d_name == "frameCount" %}
-        if (!_hasExplicitEndFrame) _endFrame = value > 0 ? value - 1 : 0;
-        {% endif %}
-    }
+    void {{ field.emitter_name }}(const {{ field.cpp_type }}& value){{ assignment(field) }}
     {% endif %}
 
     {#- Allowed node types for SFNode/MFNode fields (from acceptableNodeTypes). -#}
     {% if field.has_acceptable_node_types %}
     /**
-     * @details Permitted X3D node types: {{ field.acceptable_node_types | join(", ") }}
+     * @details Permitted X3D node types: "{{ field.acceptable_node_types | join('", "') | cpp_comment }}"
      */
-    static const std::vector<std::string>& acceptable{{ field.name_pascal }}NodeTypes() {
-        static const std::vector<std::string> types = {
-            {% for t in field.acceptable_node_types %}"{{ t | cpp_str }}"{% if not loop.last %}, {% endif %}{% endfor %}
-        };
-        return types;
-    }
+    static const std::vector<std::string>& acceptable{{ field.name_pascal }}NodeTypes();
     {% endif %}
 
     {#- inputOnly event dispatch: dispatch to a registrable handler, no value member. -#}
@@ -159,16 +144,12 @@ public:
      *          Dispatches to the handler registered via {{ field.handler_setter_name }}();
      *          a no-op if none is set.
      */
-    void {{ field.handler_name }}(const {{ field.cpp_type }}& value) {
-        if ({{ field.handler_member }}) {{ field.handler_member }}(value);
-    }
+    void {{ field.handler_name }}(const {{ field.cpp_type }}& value);
 
     /**
      * Replaces the prior event callback.
      */
-    void {{ field.handler_setter_name }}(std::function<void(const {{ field.cpp_type }}&)> handler) {
-        {{ field.handler_member }} = std::move(handler);
-    }
+    void {{ field.handler_setter_name }}(std::function<void(const {{ field.cpp_type }}&)> handler);
     {% endif %}
 
     {#- Setter (copy + move): only for inputOutput. -#}
@@ -177,55 +158,24 @@ public:
      * Access: {{ field.access_type }}.
      * @details {{ field.description | cpp_comment }}
      */
-    void {{ field.setter_name }}(const {{ field.cpp_type }}& value) {
-        {% if field.has_constraints %}
-        {{ field.validator_name }}(value);
-        {% endif %}
-        {{ field.cpp_ident }} = value;
-        {% if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
-        _hasExplicit{{ field.name_pascal }} = true;
-        {% elif class_name == "Convolver" and field.x3d_name == "buffer" %}
-        recordBufferWrite();
-        {% endif %}
-    }
-
+    void {{ field.setter_name }}(const {{ field.cpp_type }}& value){{ assignment(field) }}
     {% if field.needs_move_overload %}
-    void {{ field.setter_name }}({{ field.cpp_type }}&& value) {
-        {% if field.has_constraints %}
-        {{ field.validator_name }}(value);
-        {% endif %}
-        {{ field.cpp_ident }} = std::move(value);
-        {% if class_name == "Convolver" and field.x3d_name == "buffer" %}
-        recordBufferWrite();
-        {% endif %}
-    }
+    void {{ field.setter_name }}({{ field.cpp_type }}&& value){{ assignment(field, "std::move(value)") }}
+    {% endif %}
     {% endif %}
 
-    {#- Non-validating write for constrained fields: the lenient reader/data path. -#}
+    {% if field.has_constraints or field.access_type == "initializeOnly" %}
     {% if field.has_constraints %}
     /**
      * Preserves out-of-range authored values during reader ingest.
      * Programmatic callers use {{ field.setter_name }}() for range validation.
      */
-    void {{ field.setter_unchecked_name }}(const {{ field.cpp_type }}& value) {
-        {{ field.cpp_ident }} = value;
-        {% if class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
-        _hasExplicit{{ field.name_pascal }} = true;
-        {% elif class_name == "Convolver" and field.x3d_name == "buffer" %}
-        recordBufferWrite();
-        {% endif %}
-    }
-    {% endif %}
-    {% elif field.access_type == "initializeOnly" %}
-    {#- initializeOnly: data-layer write path only (no public typed setter). The
-        reader / PROTO expansion ingest path writes the field at initialization;
-        it is not a runtime/event setter (not a ROUTE sink). -#}
+    {% else %}
     /**
      * initializeOnly fields can be written at parse time, but not by runtime events.
      */
-    void {{ field.setter_unchecked_name }}(const {{ field.cpp_type }}& value) {
-        {{ field.cpp_ident }} = value;
-    }
+    {% endif %}
+    void {{ field.setter_unchecked_name }}(const {{ field.cpp_type }}& value){{ assignment(field) }}
     {% endif %}
     {% endfor %}
 
@@ -289,10 +239,7 @@ private:
     bool _hasExplicitFrameIndex{false};
     {% endif %}
     {% if class_name == "Convolver" %}
-    void recordBufferWrite() noexcept {
-        ++_bufferRevision;
-        _bufferNormalization = _normalize;
-    }
+    void recordBufferWrite() noexcept;
     std::uint64_t _bufferRevision{0};
     bool _bufferNormalization{false};
     {% endif %}
@@ -302,29 +249,25 @@ private:
     {% if class_name == "X3DSoundProcessingNode" and field.x3d_name == "tailTime" %}
     void {{ field.validator_name }}(const {{ field.cpp_type }}& value) const;
     {% else %}
-    static void {{ field.validator_name }}(const {{ field.cpp_type }}& value) {
-
-        {{ field.constraint_checks }}
-    }
+    static void {{ field.validator_name }}(const {{ field.cpp_type }}& value);
     {% endif %}
     {% endif %}
     {% endfor %}
 
-    {#- Members: only for non-inputOnly fields, brace-initialized to spec default. -#}
+    {#- Scalar enums are constants. An inline inherited-default override also
+        needs its own members initialized before the reset. -#}
     {% for field in fields %}
     {% if field.has_member %}
-    {% if field.has_default %}
-    {{ field.cpp_type }} {{ field.cpp_ident }}{ {{ field.default_init_expr }} };
-    {% elif field.type_default_expr %}
-    {{ field.cpp_type }} {{ field.cpp_ident }}{ {{ field.type_default_expr }} };
+    {% if default_overrides or field.runtime_field_type == "SFEnum" %}
+    {{ field.cpp_type }} {{ field.cpp_ident }}{ {{ field.default_init_expr or field.type_default_expr or "" }} };
     {% else %}
-    {{ field.cpp_type }} {{ field.cpp_ident }}{};
+    {{ field.cpp_type }} {{ field.cpp_ident }};
     {% endif %}
     {% elif field.is_event %}
     /**
      * Empty callbacks leave input events unhandled.
      */
-    std::function<void(const {{ field.cpp_type }}&)> {{ field.handler_member }}{};
+    std::function<void(const {{ field.cpp_type }}&)> {{ field.handler_member }};
     {% endif %}
     {% endfor %}
 };

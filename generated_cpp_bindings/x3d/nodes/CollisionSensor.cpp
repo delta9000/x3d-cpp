@@ -1,14 +1,51 @@
 #include "x3d/nodes/CollisionSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+CollisionSensor::CollisionSensor() noexcept
+    : _collider{getDefaultCollider()}, _contacts{}, _intersections{} {}
 
 CollisionSensor::~CollisionSensor() {
   releaseNodeRefs(_collider);
   releaseNodeRefs(_contacts);
   releaseNodeRefs(_intersections);
+}
+
+std::string CollisionSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode CollisionSensor::getDefaultCollider() { return nullptr; }
+
+const std::vector<std::string> &CollisionSensor::acceptableColliderNodeTypes() {
+  static const std::vector<std::string> types = {"CollisionCollection"};
+  return types;
+}
+
+void CollisionSensor::setCollider(const SFNode &value) { _collider = value; }
+
+void CollisionSensor::setCollider(SFNode &&value) {
+  _collider = std::move(value);
+}
+
+const std::vector<std::string> &CollisionSensor::acceptableContactsNodeTypes() {
+  static const std::vector<std::string> types = {"Contact"};
+  return types;
+}
+
+void CollisionSensor::emitContacts(const MFNode &value) { _contacts = value; }
+
+const std::vector<std::string> &
+CollisionSensor::acceptableIntersectionsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
+  return types;
+}
+
+void CollisionSensor::emitIntersections(const MFNode &value) {
+  _intersections = value;
 }
 
 std::string CollisionSensor::nodeTypeName() const { return "CollisionSensor"; }

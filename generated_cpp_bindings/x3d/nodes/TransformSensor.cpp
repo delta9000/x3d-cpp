@@ -1,11 +1,39 @@
 #include "x3d/nodes/TransformSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+TransformSensor::TransformSensor() noexcept
+    : _center{getDefaultCenter()}, _enterTime{-1.0}, _exitTime{-1.0},
+      _orientation_changed{SFRotation{0, 0, 1, 0}}, _position_changed{},
+      _targetObject{getDefaultTargetObject()} {}
+
 TransformSensor::~TransformSensor() { releaseNodeRefs(_targetObject); }
+
+std::string TransformSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f TransformSensor::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+SFNode TransformSensor::getDefaultTargetObject() { return nullptr; }
+
+const std::vector<std::string> &
+TransformSensor::acceptableTargetObjectNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGroupingNode",
+                                                 "X3DShapeNode"};
+  return types;
+}
+
+void TransformSensor::setTargetObject(const SFNode &value) {
+  _targetObject = value;
+}
+
+void TransformSensor::setTargetObject(SFNode &&value) {
+  _targetObject = std::move(value);
+}
 
 std::string TransformSensor::nodeTypeName() const { return "TransformSensor"; }
 

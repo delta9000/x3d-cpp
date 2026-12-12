@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DAppearanceNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::AlphaModeChoices;
@@ -33,33 +27,31 @@ using x3d::core::X3DVersion;
  */
 class Appearance : public virtual X3DAppearanceNode {
 public:
-  Appearance() = default;
+  Appearance() noexcept;
 
   ~Appearance();
 
-  static SFNode getDefaultAcousticProperties() { return nullptr; }
+  static SFNode getDefaultAcousticProperties();
 
-  static SFFloat getDefaultAlphaCutoff() { return 0.5f; }
+  static SFFloat getDefaultAlphaCutoff();
 
-  static AlphaModeChoices getDefaultAlphaMode() {
-    return AlphaModeChoices::AUTO;
-  }
+  static AlphaModeChoices getDefaultAlphaMode();
 
-  static SFNode getDefaultBackMaterial() { return nullptr; }
+  static SFNode getDefaultBackMaterial();
 
-  static SFNode getDefaultFillProperties() { return nullptr; }
+  static SFNode getDefaultFillProperties();
 
-  static SFNode getDefaultLineProperties() { return nullptr; }
+  static SFNode getDefaultLineProperties();
 
-  static SFNode getDefaultMaterial() { return nullptr; }
+  static SFNode getDefaultMaterial();
 
-  static SFNode getDefaultPointProperties() { return nullptr; }
+  static SFNode getDefaultPointProperties();
 
-  static SFNode getDefaultTexture() { return nullptr; }
+  static SFNode getDefaultTexture();
 
-  static SFNode getDefaultTextureTransform() { return nullptr; }
+  static SFNode getDefaultTextureTransform();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "appearance"; }
 
@@ -75,28 +67,19 @@ public:
   const SFNode &getAcousticProperties() const { return _acousticProperties; }
 
   /**
-   * @details Permitted X3D node types: AcousticProperties
+   * @details Permitted X3D node types: "AcousticProperties"
    */
   static const std::vector<std::string> &
-  acceptableAcousticPropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"AcousticProperties"};
-    return types;
-  }
+  acceptableAcousticPropertiesNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained acousticProperties node that can specify
    * additional acoustic attributes applied to associated surface geometry.
    */
-  void setAcousticProperties(const SFNode &value) {
+  void setAcousticProperties(const SFNode &value);
 
-    _acousticProperties = value;
-  }
-
-  void setAcousticProperties(SFNode &&value) {
-
-    _acousticProperties = std::move(value);
-  }
+  void setAcousticProperties(SFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -110,18 +93,14 @@ public:
    * @details Threshold value used for pixel rendering either transparent or
    * opaque, used when alphaMode="MASK".
    */
-  void setAlphaCutoff(const SFFloat &value) {
-
-    validateAlphaCutoff(value);
-
-    _alphaCutoff = value;
-  }
+  void setAlphaCutoff(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setAlphaCutoff() for range validation.
    */
-  void setAlphaCutoffUnchecked(const SFFloat &value) { _alphaCutoff = value; }
+
+  void setAlphaCutoffUnchecked(const SFFloat &value);
 
   /**
    * AlphaModeChoices; access: inputOutput. Borrows the stored value.
@@ -146,12 +125,9 @@ public:
   const SFNode &getBackMaterial() const { return _backMaterial; }
 
   /**
-   * @details Permitted X3D node types: X3DOneSidedMaterialNode
+   * @details Permitted X3D node types: "X3DOneSidedMaterialNode"
    */
-  static const std::vector<std::string> &acceptableBackMaterialNodeTypes() {
-    static const std::vector<std::string> types = {"X3DOneSidedMaterialNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableBackMaterialNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -159,9 +135,9 @@ public:
    * UnlitMaterial node that can specify visual attributes for lighting response
    * (color types, transparency, etc.
    */
-  void setBackMaterial(const SFNode &value) { _backMaterial = value; }
+  void setBackMaterial(const SFNode &value);
 
-  void setBackMaterial(SFNode &&value) { _backMaterial = std::move(value); }
+  void setBackMaterial(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -172,12 +148,9 @@ public:
   const SFNode &getFillProperties() const { return _fillProperties; }
 
   /**
-   * @details Permitted X3D node types: FillProperties
+   * @details Permitted X3D node types: "FillProperties"
    */
-  static const std::vector<std::string> &acceptableFillPropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"FillProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFillPropertiesNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -185,9 +158,9 @@ public:
    * additional visual attributes applied to polygonal areas of corresponding
    * geometry, on top of whatever other appearance is already defined.
    */
-  void setFillProperties(const SFNode &value) { _fillProperties = value; }
+  void setFillProperties(const SFNode &value);
 
-  void setFillProperties(SFNode &&value) { _fillProperties = std::move(value); }
+  void setFillProperties(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -197,21 +170,18 @@ public:
   const SFNode &getLineProperties() const { return _lineProperties; }
 
   /**
-   * @details Permitted X3D node types: LineProperties
+   * @details Permitted X3D node types: "LineProperties"
    */
-  static const std::vector<std::string> &acceptableLinePropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"LineProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableLinePropertiesNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained LineProperties node that can specify
    * additional visual attributes applied to corresponding line geometry.
    */
-  void setLineProperties(const SFNode &value) { _lineProperties = value; }
+  void setLineProperties(const SFNode &value);
 
-  void setLineProperties(SFNode &&value) { _lineProperties = std::move(value); }
+  void setLineProperties(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -222,12 +192,9 @@ public:
   const SFNode &getMaterial() const { return _material; }
 
   /**
-   * @details Permitted X3D node types: X3DMaterialNode
+   * @details Permitted X3D node types: "X3DMaterialNode"
    */
-  static const std::vector<std::string> &acceptableMaterialNodeTypes() {
-    static const std::vector<std::string> types = {"X3DMaterialNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableMaterialNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -235,9 +202,9 @@ public:
    * TwoSidedMaterial (deprecated), or UnlitMaterial node that can specify
    * visual attributes for lighting response (color types, transparency, etc.
    */
-  void setMaterial(const SFNode &value) { _material = value; }
+  void setMaterial(const SFNode &value);
 
-  void setMaterial(SFNode &&value) { _material = std::move(value); }
+  void setMaterial(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -247,24 +214,18 @@ public:
   const SFNode &getPointProperties() const { return _pointProperties; }
 
   /**
-   * @details Permitted X3D node types: PointProperties
+   * @details Permitted X3D node types: "PointProperties"
    */
-  static const std::vector<std::string> &acceptablePointPropertiesNodeTypes() {
-    static const std::vector<std::string> types = {"PointProperties"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptablePointPropertiesNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained PointProperties node that can specify
    * additional visual attributes applied to corresponding point geometry.
    */
-  void setPointProperties(const SFNode &value) { _pointProperties = value; }
+  void setPointProperties(const SFNode &value);
 
-  void setPointProperties(SFNode &&value) {
-
-    _pointProperties = std::move(value);
-  }
+  void setPointProperties(SFNode &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -275,12 +236,9 @@ public:
   const MFNode &getShaders() const { return _shaders; }
 
   /**
-   * @details Permitted X3D node types: X3DShaderNode
+   * @details Permitted X3D node types: "X3DShaderNode"
    */
-  static const std::vector<std::string> &acceptableShadersNodeTypes() {
-    static const std::vector<std::string> types = {"X3DShaderNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableShadersNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -288,9 +246,9 @@ public:
    * PackagedShader, ProgramShader) that specify, in order of preference,
    * author-programmed rendering characteristics.
    */
-  void setShaders(const MFNode &value) { _shaders = value; }
+  void setShaders(const MFNode &value);
 
-  void setShaders(MFNode &&value) { _shaders = std::move(value); }
+  void setShaders(MFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -301,12 +259,9 @@ public:
   const SFNode &getTexture() const { return _texture; }
 
   /**
-   * @details Permitted X3D node types: X3DTextureNode
+   * @details Permitted X3D node types: "X3DTextureNode"
    */
-  static const std::vector<std::string> &acceptableTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -314,9 +269,9 @@ public:
    * MovieTexture, PixelTexture, MultiTexture) that maps image(s) to surface
    * geometry.
    */
-  void setTexture(const SFNode &value) { _texture = value; }
+  void setTexture(const SFNode &value);
 
-  void setTexture(SFNode &&value) { _texture = std::move(value); }
+  void setTexture(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -326,24 +281,18 @@ public:
   const SFNode &getTextureTransform() const { return _textureTransform; }
 
   /**
-   * @details Permitted X3D node types: X3DTextureTransformNode
+   * @details Permitted X3D node types: "X3DTextureTransformNode"
    */
-  static const std::vector<std::string> &acceptableTextureTransformNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTextureTransformNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTextureTransformNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained TextureTransform node that defines 2D
    * transformation applied to texture coordinates.
    */
-  void setTextureTransform(const SFNode &value) { _textureTransform = value; }
+  void setTextureTransform(const SFNode &value);
 
-  void setTextureTransform(SFNode &&value) {
-
-    _textureTransform = std::move(value);
-  }
+  void setTextureTransform(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -377,35 +326,29 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateAlphaCutoff(const SFFloat &value) {
+  static void validateAlphaCutoff(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("alphaCutoff below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("alphaCutoff above maximum of 1");
-  }
+  SFNode _acousticProperties;
 
-  SFNode _acousticProperties{nullptr};
-
-  SFFloat _alphaCutoff{0.5f};
+  SFFloat _alphaCutoff;
 
   AlphaModeChoices _alphaMode{AlphaModeChoices::AUTO};
 
-  SFNode _backMaterial{nullptr};
+  SFNode _backMaterial;
 
-  SFNode _fillProperties{nullptr};
+  SFNode _fillProperties;
 
-  SFNode _lineProperties{nullptr};
+  SFNode _lineProperties;
 
-  SFNode _material{nullptr};
+  SFNode _material;
 
-  SFNode _pointProperties{nullptr};
+  SFNode _pointProperties;
 
-  MFNode _shaders{};
+  MFNode _shaders;
 
-  SFNode _texture{nullptr};
+  SFNode _texture;
 
-  SFNode _textureTransform{nullptr};
+  SFNode _textureTransform;
 };
 
 } // namespace x3d::nodes

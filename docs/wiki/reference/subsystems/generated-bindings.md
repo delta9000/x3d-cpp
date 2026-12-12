@@ -2,7 +2,7 @@
 title: Generated bindings
 summary: The committed, golden-locked generated C++ node bindings that are the output artifact of the generator pipeline.
 tags: [subsystem, generated, bindings, golden, namespace]
-updated: 2026-12-10
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -69,16 +69,18 @@ The generated types live in two namespaces, mirrored by two header subdirectorie
 
 | File / directory | Role |
 |---|---|
-| `x3d/core/X3Dtypes.hpp` | (`namespace x3d::core`) All X3D SF*/MF* C++ type aliases and struct definitions (`SFVec3f`, `SFColor`, `SFNode = std::shared_ptr<x3d::nodes::X3DNode>`, `MFNode`, etc.). The value structs carry C++20 defaulted `operator==`/`!=` (exact member-wise comparison — vocabulary, not math; arithmetic stays out per ADR-0012) |
-| `x3d/core/X3Denums.hpp` | (`namespace x3d::core`) All bounded X3D enumeration vocabularies as `enum class` (e.g. `AlphaModeChoices`, `AccessTypeChoices`), with `to_string`/`from_string` support. An MF vocabulary the UOM lists only as tuples (`"LEFT" "BOTTOM"`, the Layout `align`, units and `scaleMode` choices) becomes an enum of its distinct tokens, since an MF value is read token by token (ADR-0081) |
-| `x3d/core/X3DReflection.hpp` | (`namespace x3d::core`) Shared reflection infrastructure: `X3DFieldType`, `AccessType`, `X3DVersion`, `FieldInfo`, `FieldTable`, `RangeDiagnostic`, `NodeVisitor`, `releaseNodeRefs` (defined in `X3DNode.cpp`) |
+| `x3d/core/X3Dtypes.hpp` | Defines the `SF*` and `MF*` field types, `X3DVersion` and the `FieldTable` alias. The value structs use C++20 defaulted equality for exact member-wise comparison (ADR-0012). |
+| `x3d/core/X3Denums.hpp` | Defines the bounded enums, their token lists and inline conversions for enums with at most two values. MF vocabularies listed as tuples in the UOM use one enumerator per distinct token (ADR-0081). |
+| `x3d/nodes/X3Denums.cpp` | Defines the `x3d::core::to_string` and `from_string` overloads for enums with more than two values. |
+| `x3d/core/X3DReflection.hpp` | Defines `X3DFieldType`, `AccessType`, `FieldInfo`, `RangeDiagnostic` and `NodeVisitor`. Declares `releaseNodeRefs`, defined in `X3DNode.cpp`. |
 | `x3d/nodes/X3DNode.hpp` / `.cpp` | (`namespace x3d::nodes`) Base class for all instantiable nodes: `metadata`, `DEF`/`USE`/`class`/`id`/`style` fields; virtual `nodeTypeName()`, `defaultContainerField()`, `fields()`, `accept()`, `validateRanges()` |
-| `x3d/nodes/<NodeName>.hpp` / `.cpp` | (`namespace x3d::nodes`) One pair per concrete X3D node (e.g. `Appearance.hpp`/`.cpp`, `Box.hpp`/`.cpp`). 260 concrete node pairs. Each `.hpp` holds the class declaration with typed getters/setters and range-throwing validators (every getter returns `const T&` to its member, so reading an MF field or a string never copies it; ADR-0049); each `.cpp` holds the out-of-line `fields()` FieldTable (with thunks), `accept()`, `validateRanges()`, and `checkRanges*` statics. |
-| `x3d/nodes/X3D<AbstractName>.hpp` / `.cpp` | (`namespace x3d::nodes`) 77 abstract-node and mixin-interface pairs (e.g. `X3DGeometryNode`, `X3DBoundedObject`, `X3DGroupingNode`) using `public virtual` inheritance. The 3 shared-infrastructure vocabulary headers (`X3Dtypes`, `X3Denums`, `X3DReflection`) live under `x3d/core/`; the factory + interface registry live under `x3d/nodes/` |
+| `x3d/nodes/<NodeName>.hpp` | Declares the node's methods, including range validators and accessors for permitted node types. Field getters return `const T&` (ADR-0049). Getters and simple assignments are inline. |
+| `x3d/nodes/<NodeName>.cpp` | Defines the throwing `validate<Name>(value)` helpers and the static lists of permitted node types returned by `acceptable<Name>NodeTypes()`. Also defines field defaults, event dispatch, `fields()` and its thunks, `accept()`, `validateRanges()` and the non-throwing `checkRanges<Name>` helpers. |
+| `x3d/nodes/X3D<AbstractName>.hpp` / `.cpp` | Abstract nodes and mixins such as `X3DGeometryNode`, `X3DBoundedObject` and `X3DGroupingNode` follow the same split. Derived classes inherit their bases with `public virtual`. |
 | `x3d/nodes/X3DNodeFactory.hpp` / `.cpp` | (`namespace x3d::nodes`) Name-to-constructor registry: `X3DNodeFactory::create(typeName)` and free function `createX3DNode(typeName)` |
 | `x3d/nodes/X3DInterfaceRegistry.hpp` / `.cpp` | (`namespace x3d::nodes`) Queryable node-type → transitive interface set: `InterfaceId` enum, `X3DInterfaceRegistry::interfacesOf()`, `nodeImplements()`, `nodesImplementing()` |
 
-Total: 343 `.hpp` + 341 `.cpp` = 684 source files in the directory.
+The golden tree contains 352 headers and 350 source files, including 267 concrete node pairs and 80 abstract node and mixin pairs.
 
 ## Interfaces and seams
 
@@ -101,7 +103,8 @@ public:
 };
 ```
 
-The key reflection types from `X3DReflection.hpp`:
+`X3Dtypes.hpp` aliases `FieldTable` to `std::vector<FieldInfo>`. Include
+`X3DReflection.hpp` to access the members of `FieldInfo`.
 
 ```cpp
 struct FieldInfo {
@@ -119,7 +122,6 @@ struct FieldInfo {
     bool isNode() const; bool isEnum() const;
     bool isReadable() const; bool isWritable() const;
 };
-using FieldTable = std::vector<FieldInfo>;
 ```
 
 Factory:

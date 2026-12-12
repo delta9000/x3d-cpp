@@ -1,24 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureNode.hpp"
-
-#include "x3d/nodes/X3DSingleTextureNode.hpp"
-
 #include "x3d/nodes/X3DTexture3DNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,13 +22,11 @@ using x3d::core::X3DVersion;
 class ImageTexture3D : public virtual X3DTexture3DNode,
                        public virtual X3DUrlObject {
 public:
-  ImageTexture3D() = default;
+  ImageTexture3D() noexcept;
 
-  ~ImageTexture3D() = default;
+  ~ImageTexture3D();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DTexture3DNode";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texture"; }
 
@@ -121,13 +104,13 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFInt32 _colorDepth{};
+  SFInt32 _colorDepth;
 
-  SFInt32 _depth{};
+  SFInt32 _depth;
 
-  SFInt32 _height{};
+  SFInt32 _height;
 
-  SFInt32 _width{};
+  SFInt32 _width;
 };
 
 } // namespace x3d::nodes

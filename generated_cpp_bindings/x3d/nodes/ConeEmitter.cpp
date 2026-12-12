@@ -1,9 +1,71 @@
 #include "x3d/nodes/ConeEmitter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ConeEmitter::ConeEmitter() noexcept
+    : _angle{getDefaultAngle()}, _direction{getDefaultDirection()},
+      _position{getDefaultPosition()} {}
+
+ConeEmitter::~ConeEmitter() = default;
+
+std::string ConeEmitter::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat ConeEmitter::getDefaultAngle() { return 0.7854f; }
+
+void ConeEmitter::validateAngle(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("angle below minimum of 0");
+  if (value > 3.1416f)
+    throw std::out_of_range("angle above maximum of 3.1416");
+}
+
+void ConeEmitter::setAngle(const SFFloat &value) {
+  validateAngle(value);
+  setAngleUnchecked(value);
+}
+
+void ConeEmitter::setAngleUnchecked(const SFFloat &value) { _angle = value; }
+
+SFVec3f ConeEmitter::getDefaultDirection() { return SFVec3f{0, 1, 0}; }
+
+void ConeEmitter::validateDirection(const SFVec3f &value) {
+  if (value.x < -1.0f)
+    throw std::out_of_range("direction.x below minimum of -1");
+  if (value.x > 1.0f)
+    throw std::out_of_range("direction.x above maximum of 1");
+
+  if (value.y < -1.0f)
+    throw std::out_of_range("direction.y below minimum of -1");
+  if (value.y > 1.0f)
+    throw std::out_of_range("direction.y above maximum of 1");
+
+  if (value.z < -1.0f)
+    throw std::out_of_range("direction.z below minimum of -1");
+  if (value.z > 1.0f)
+    throw std::out_of_range("direction.z above maximum of 1");
+}
+
+void ConeEmitter::setDirection(const SFVec3f &value) {
+  validateDirection(value);
+  setDirectionUnchecked(value);
+}
+
+void ConeEmitter::setDirectionUnchecked(const SFVec3f &value) {
+  _direction = value;
+}
+
+void ConeEmitter::setDirection(SFVec3f &&value) {
+  validateDirection(value);
+  _direction = std::move(value);
+}
+
+SFVec3f ConeEmitter::getDefaultPosition() { return SFVec3f{0, 0, 0}; }
 
 std::string ConeEmitter::nodeTypeName() const { return "ConeEmitter"; }
 

@@ -4,7 +4,7 @@
 // LayoutGroup.viewport, ScreenGroup and ScreenFontStyle, surface and camera
 // changes through delta(), and pointing-sensor hit points under a layout.
 #include "RuntimeSession.hpp"
-#include "SceneExtractor.hpp"
+#include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/Layout.hpp"
 #include "x3d/nodes/LayoutGroup.hpp"

@@ -1,9 +1,49 @@
 #include "x3d/nodes/ListenerPointSource.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ListenerPointSource::ListenerPointSource() noexcept
+    : _dopplerEnabled{getDefaultDopplerEnabled()},
+      _interauralDistance{getDefaultInterauralDistance()},
+      _orientation{getDefaultOrientation()}, _position{getDefaultPosition()},
+      _trackCurrentView{getDefaultTrackCurrentView()} {}
+
+ListenerPointSource::~ListenerPointSource() = default;
+
+std::string ListenerPointSource::getContainerFieldType() {
+  return "containerFieldChoicesSoundSource";
+}
+
+SFBool ListenerPointSource::getDefaultDopplerEnabled() { return false; }
+
+SFFloat ListenerPointSource::getDefaultInterauralDistance() { return 0; }
+
+void ListenerPointSource::validateInterauralDistance(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("interauralDistance below minimum of 0");
+}
+
+void ListenerPointSource::setInterauralDistance(const SFFloat &value) {
+  validateInterauralDistance(value);
+  setInterauralDistanceUnchecked(value);
+}
+
+void ListenerPointSource::setInterauralDistanceUnchecked(const SFFloat &value) {
+  _interauralDistance = value;
+}
+
+SFRotation ListenerPointSource::getDefaultOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f ListenerPointSource::getDefaultPosition() { return SFVec3f{0, 0, 0}; }
+
+SFBool ListenerPointSource::getDefaultTrackCurrentView() { return false; }
 
 std::string ListenerPointSource::nodeTypeName() const {
   return "ListenerPointSource";

@@ -1,11 +1,67 @@
 #include "x3d/nodes/LayerSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LayerSet::LayerSet()
+    : _activeLayer{getDefaultActiveLayer()}, _layers{},
+      _order{getDefaultOrder()} {}
+
 LayerSet::~LayerSet() { releaseNodeRefs(_layers); }
+
+std::string LayerSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFInt32 LayerSet::getDefaultActiveLayer() { return 0; }
+
+void LayerSet::validateActiveLayer(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("activeLayer below minimum of 0");
+}
+
+void LayerSet::setActiveLayer(const SFInt32 &value) {
+  validateActiveLayer(value);
+  setActiveLayerUnchecked(value);
+}
+
+void LayerSet::setActiveLayerUnchecked(const SFInt32 &value) {
+  _activeLayer = value;
+}
+
+const std::vector<std::string> &LayerSet::acceptableLayersNodeTypes() {
+  static const std::vector<std::string> types = {"X3DLayerNode"};
+  return types;
+}
+
+void LayerSet::setLayers(const MFNode &value) { _layers = value; }
+
+void LayerSet::setLayers(MFNode &&value) { _layers = std::move(value); }
+
+MFInt32 LayerSet::getDefaultOrder() { return std::vector<int>{0}; }
+
+void LayerSet::validateOrder(const MFInt32 &value) {
+  for (const auto &v : value) {
+
+    if (v < 0)
+      throw std::out_of_range("order below minimum of 0");
+  }
+}
+
+void LayerSet::setOrder(const MFInt32 &value) {
+  validateOrder(value);
+  setOrderUnchecked(value);
+}
+
+void LayerSet::setOrderUnchecked(const MFInt32 &value) { _order = value; }
+
+void LayerSet::setOrder(MFInt32 &&value) {
+  validateOrder(value);
+  _order = std::move(value);
+}
 
 std::string LayerSet::nodeTypeName() const { return "LayerSet"; }
 

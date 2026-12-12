@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DParametricGeometryNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DParametricGeometryNode::X3DParametricGeometryNode() noexcept = default;
+
+X3DParametricGeometryNode::~X3DParametricGeometryNode() = default;
 
 std::string X3DParametricGeometryNode::nodeTypeName() const {
   return "X3DParametricGeometryNode";

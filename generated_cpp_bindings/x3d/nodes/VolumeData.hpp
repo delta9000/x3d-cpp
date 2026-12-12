@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +21,15 @@ using x3d::core::X3DVersion;
  */
 class VolumeData : public virtual X3DVolumeDataNode {
 public:
-  VolumeData() = default;
+  VolumeData() noexcept;
 
   ~VolumeData();
 
-  static SFNode getDefaultRenderStyle() { return nullptr; }
+  static SFNode getDefaultRenderStyle();
 
-  static SFNode getDefaultVoxels() { return nullptr; }
+  static SFNode getDefaultVoxels();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -56,21 +45,18 @@ public:
   const SFNode &getRenderStyle() const { return _renderStyle; }
 
   /**
-   * @details Permitted X3D node types: X3DVolumeRenderStyleNode
+   * @details Permitted X3D node types: "X3DVolumeRenderStyleNode"
    */
-  static const std::vector<std::string> &acceptableRenderStyleNodeTypes() {
-    static const std::vector<std::string> types = {"X3DVolumeRenderStyleNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRenderStyleNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained X3DVolumeRenderStyleNode node that
    * defines specific rendering technique for this volumetric object.
    */
-  void setRenderStyle(const SFNode &value) { _renderStyle = value; }
+  void setRenderStyle(const SFNode &value);
 
-  void setRenderStyle(SFNode &&value) { _renderStyle = std::move(value); }
+  void setRenderStyle(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -81,12 +67,9 @@ public:
   const SFNode &getVoxels() const { return _voxels; }
 
   /**
-   * @details Permitted X3D node types: X3DTexture3DNode
+   * @details Permitted X3D node types: "X3DTexture3DNode"
    */
-  static const std::vector<std::string> &acceptableVoxelsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DTexture3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableVoxelsNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -94,9 +77,9 @@ public:
    * ImageTexture3D, PixelTexture3D) that provides raw voxel information
    * utilized by corresponding rendering styles.
    */
-  void setVoxels(const SFNode &value) { _voxels = value; }
+  void setVoxels(const SFNode &value);
 
-  void setVoxels(SFNode &&value) { _voxels = std::move(value); }
+  void setVoxels(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -120,9 +103,9 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFNode _renderStyle{nullptr};
+  SFNode _renderStyle;
 
-  SFNode _voxels{nullptr};
+  SFNode _voxels;
 };
 
 } // namespace x3d::nodes

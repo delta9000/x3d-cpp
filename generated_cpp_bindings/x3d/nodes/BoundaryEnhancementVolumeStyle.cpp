@@ -1,9 +1,84 @@
 #include "x3d/nodes/BoundaryEnhancementVolumeStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BoundaryEnhancementVolumeStyle::BoundaryEnhancementVolumeStyle() noexcept
+    : _boundaryOpacity{getDefaultBoundaryOpacity()},
+      _opacityFactor{getDefaultOpacityFactor()},
+      _retainedOpacity{getDefaultRetainedOpacity()} {}
+
+BoundaryEnhancementVolumeStyle::~BoundaryEnhancementVolumeStyle() = default;
+
+std::string BoundaryEnhancementVolumeStyle::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFFloat BoundaryEnhancementVolumeStyle::getDefaultBoundaryOpacity() {
+  return 0.9f;
+}
+
+void BoundaryEnhancementVolumeStyle::validateBoundaryOpacity(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("boundaryOpacity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("boundaryOpacity above maximum of 1");
+}
+
+void BoundaryEnhancementVolumeStyle::setBoundaryOpacity(const SFFloat &value) {
+  validateBoundaryOpacity(value);
+  setBoundaryOpacityUnchecked(value);
+}
+
+void BoundaryEnhancementVolumeStyle::setBoundaryOpacityUnchecked(
+    const SFFloat &value) {
+  _boundaryOpacity = value;
+}
+
+SFFloat BoundaryEnhancementVolumeStyle::getDefaultOpacityFactor() { return 2; }
+
+void BoundaryEnhancementVolumeStyle::validateOpacityFactor(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("opacityFactor below minimum of 0");
+}
+
+void BoundaryEnhancementVolumeStyle::setOpacityFactor(const SFFloat &value) {
+  validateOpacityFactor(value);
+  setOpacityFactorUnchecked(value);
+}
+
+void BoundaryEnhancementVolumeStyle::setOpacityFactorUnchecked(
+    const SFFloat &value) {
+  _opacityFactor = value;
+}
+
+SFFloat BoundaryEnhancementVolumeStyle::getDefaultRetainedOpacity() {
+  return 0.2f;
+}
+
+void BoundaryEnhancementVolumeStyle::validateRetainedOpacity(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("retainedOpacity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("retainedOpacity above maximum of 1");
+}
+
+void BoundaryEnhancementVolumeStyle::setRetainedOpacity(const SFFloat &value) {
+  validateRetainedOpacity(value);
+  setRetainedOpacityUnchecked(value);
+}
+
+void BoundaryEnhancementVolumeStyle::setRetainedOpacityUnchecked(
+    const SFFloat &value) {
+  _retainedOpacity = value;
+}
 
 std::string BoundaryEnhancementVolumeStyle::nodeTypeName() const {
   return "BoundaryEnhancementVolumeStyle";

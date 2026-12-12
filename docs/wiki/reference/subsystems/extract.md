@@ -80,7 +80,10 @@ to selection-only ticks. See [ADR-0115](../../explanation/decisions/0115-session
 
 | File | Role |
 |---|---|
-| `runtime/extract/SceneExtractor.hpp` | Top-level extractor: visibility-aware DFS, path interning, reverse-index maintenance, `fullSnapshot()` + `delta()` |
+| `runtime/extract/SceneExtractor.hpp` | Extractor interface for snapshots, deltas and scene queries |
+| `runtime/extract/SceneExtractor.cpp` | Visibility-aware traversal, path interning, reverse indices and incremental updates |
+| `runtime/extract/SceneExtractorDetail.hpp` | Private walk state, dependency tables and mesh caches |
+| `runtime/extract/RenderPlacement.hpp` | The per-path `RenderItem` and scope queries for lights and projectors |
 | `runtime/extract/MeshBuilder.hpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
@@ -102,8 +105,10 @@ to selection-only ticks. See [ADR-0115](../../explanation/decisions/0115-session
 
 ### Exposed interface
 
-The primary consumer-facing types are in `runtime/extract/RenderItem.hpp`; the
-extractor itself is `SceneExtractor` in `runtime/extract/SceneExtractor.hpp`.
+`runtime/extract/RenderItem.hpp` defines the descriptors and `RenderDelta`.
+`runtime/extract/RenderPlacement.hpp` defines the `RenderItem` that ties those
+descriptors to one scene path. `runtime/extract/SceneExtractor.hpp` exposes
+the extractor that produces them.
 
 ```cpp
 namespace x3d::runtime::extract {

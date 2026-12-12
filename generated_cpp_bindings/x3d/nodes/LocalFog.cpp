@@ -1,9 +1,18 @@
 #include "x3d/nodes/LocalFog.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+LocalFog::LocalFog() noexcept : _enabled{getDefaultEnabled()} {}
+
+LocalFog::~LocalFog() = default;
+
+std::string LocalFog::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool LocalFog::getDefaultEnabled() { return true; }
 
 std::string LocalFog::nodeTypeName() const { return "LocalFog"; }
 

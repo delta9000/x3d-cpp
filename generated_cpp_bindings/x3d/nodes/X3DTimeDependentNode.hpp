@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,17 +21,17 @@ using x3d::core::X3DVersion;
  */
 class X3DTimeDependentNode : public virtual X3DChildNode {
 public:
-  X3DTimeDependentNode() = default;
+  X3DTimeDependentNode() noexcept;
 
-  virtual ~X3DTimeDependentNode() = default;
+  virtual ~X3DTimeDependentNode();
 
-  static SFTime getDefaultPauseTime() { return 0; }
+  static SFTime getDefaultPauseTime();
 
-  static SFTime getDefaultResumeTime() { return 0; }
+  static SFTime getDefaultResumeTime();
 
-  static SFTime getDefaultStartTime() { return 0; }
+  static SFTime getDefaultStartTime();
 
-  static SFTime getDefaultStopTime() { return 0; }
+  static SFTime getDefaultStopTime();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -57,9 +50,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFTime; access: outputOnly. Borrows the stored value.
@@ -173,21 +166,21 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description{};
+  SFString _description;
 
-  SFTime _elapsedTime{-1.0};
+  SFTime _elapsedTime;
 
-  SFBool _isActive{};
+  SFBool _isActive;
 
-  SFBool _isPaused{};
+  SFBool _isPaused;
 
-  SFTime _pauseTime{0};
+  SFTime _pauseTime;
 
-  SFTime _resumeTime{0};
+  SFTime _resumeTime;
 
-  SFTime _startTime{0};
+  SFTime _startTime;
 
-  SFTime _stopTime{0};
+  SFTime _stopTime;
 };
 
 } // namespace x3d::nodes

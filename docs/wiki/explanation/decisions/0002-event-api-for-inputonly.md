@@ -2,7 +2,7 @@
 title: "ADR-0002: Event API for inputOnly Fields"
 summary: inputOnly fields are exposed as an event API (onX/setOnXHandler callbacks), not a write-only setX mutator.
 tags: [adr, event-api, inputonly, field-access, codegen]
-updated: 2026-06-20
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/event-cascade.md
@@ -36,13 +36,13 @@ The prior state (before the event system was built) had `on<Name>` generated as 
 
 - `void onFoo(const T& value)` — the dispatch point invoked by the event cascade; a no-op if no handler is registered.
 - `void setOnFooHandler(std::function<void(const T&)> handler)` — the registration seam; replaces any prior handler.
-- A private `std::function<void(const T&)> _onFooHandler{}` member — default-empty.
+- A private `std::function<void(const T&)> _onFooHandler` member — default-empty.
 
 No getter is generated. No value-storage member is generated. The field appears in the reflection `FieldTable` with a `set` thunk that calls `onFoo(value)` and a null `get` thunk (not readable). No `setFoo()` write-only mutator exists anywhere in the public API.
 
-The audit's alternative (`setX` write-only) is rejected. See [`docs/superpowers/specs/2026-06-03-event-system-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-03-event-system-design.md) for the cascade architecture that consumes this shape; see `src/x3d_cpp_gen/templates/class_template.hpp.jinja` (the `{% if field.is_event %}` branch) and `src/x3d_cpp_gen/emit/descriptors.py` (`is_event`, `handler_name`, `handler_setter_name`, `handler_member`) for the generator implementation.
-
-A concrete example: `IntegerTrigger.set_boolean` (access type `inputOnly`) generates `onSet_boolean(const SFBool&)` and `setOnSet_booleanHandler(std::function<void(const SFBool&)>)` in `generated_cpp_bindings/x3d/nodes/IntegerTrigger.hpp`. No `setSet_boolean()` exists.
+For `IntegerTrigger.set_boolean`, `generated_cpp_bindings/x3d/nodes/IntegerTrigger.hpp`
+declares `onSet_boolean(const SFBool&)` and `setOnSet_booleanHandler(std::function<void(const SFBool&)>)`.
+`IntegerTrigger.cpp` defines both methods and the reflection thunk that calls `onSet_boolean`.
 
 ## Consequences
 
@@ -51,7 +51,7 @@ A concrete example: `IntegerTrigger.set_boolean` (access type `inputOnly`) gener
 - The public API correctly models the X3D data model: `inputOnly` fields have no accessible value, no getter, no write-only setter that implies storage.
 - Behavior is pluggable without subclassing: a System, test, or SAI binding calls `setOnFooHandler(...)` once at setup and the cascade delivers automatically thereafter.
 - The reflection `set` thunk is a uniform dispatch point for the cascade; `inputOutput` fields write a member, `inputOnly` fields dispatch to a handler — both go through the same `FieldTable`-driven delivery path with no per-node switch.
-- The generated golden headers are stable: the `_onFooHandler` member is brace-initialized to an empty `std::function`, which is a zero-cost sentinel.
+- The default-constructed `_onFooHandler` is empty until a caller registers a handler.
 - The handler registration seam is the natural integration point for the Script/SAI runtime: when an author Script ROUTEs into an `inputOnly` field, the ECMAScript backend installs the handler (same seam, no new API surface needed).
 
 **Trade-offs / costs:**
@@ -68,4 +68,7 @@ A concrete example: `IntegerTrigger.set_boolean` (access type `inputOnly`) gener
 - [Generated Bindings subsystem](../../reference/subsystems/generated-bindings.md) — the golden headers this decision shapes.
 - [Reflection subsystem](../../reference/subsystems/reflection.md) — the `FieldTable` / `FieldInfo` that carries the null `get` and dispatch `set` thunks for `inputOnly` fields.
 
-Generator implementation: `src/x3d_cpp_gen/emit/descriptors.py` (`is_event`, `handler_name`, `handler_setter_name`, `handler_member`) and `src/x3d_cpp_gen/templates/class_template.hpp.jinja` (`{% if field.is_event %}` block, `{% elif field.is_event %}` in the cpp template's reflection thunk). Event cascade delivery: `src/x3d_cpp_gen/templates/class_template.cpp.jinja` lines 36–39. Concrete example: `generated_cpp_bindings/x3d/nodes/IntegerTrigger.hpp`. Original event-system design (the cascade context): [`docs/superpowers/specs/2026-06-03-event-system-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-03-event-system-design.md).
+- `src/x3d_cpp_gen/emit/descriptors.py` supplies `is_event`, `handler_name`, `handler_setter_name` and `handler_member`.
+- `src/x3d_cpp_gen/templates/class_template.hpp.jinja` declares the methods and handler member.
+- `src/x3d_cpp_gen/templates/class_template.cpp.jinja` defines the registration and dispatch methods and emits the reflection thunk.
+- [Original event-system design](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-03-event-system-design.md)

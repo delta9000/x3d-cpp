@@ -1,9 +1,16 @@
 #include "x3d/nodes/ContourPolyline2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ContourPolyline2D::ContourPolyline2D() noexcept = default;
+
+ContourPolyline2D::~ContourPolyline2D() = default;
+
+std::string ContourPolyline2D::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string ContourPolyline2D::nodeTypeName() const {
   return "ContourPolyline2D";

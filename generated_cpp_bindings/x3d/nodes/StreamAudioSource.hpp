@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::ChannelCountModeChoices;
@@ -37,21 +24,15 @@ using x3d::core::X3DVersion;
  */
 class StreamAudioSource : public virtual X3DSoundSourceNode {
 public:
-  StreamAudioSource() = default;
+  StreamAudioSource() noexcept;
 
-  ~StreamAudioSource() = default;
+  ~StreamAudioSource();
 
-  static ChannelCountModeChoices getDefaultChannelCountMode() {
-    return ChannelCountModeChoices::MAX;
-  }
+  static ChannelCountModeChoices getDefaultChannelCountMode();
 
-  static ChannelInterpretationChoices getDefaultChannelInterpretation() {
-    return ChannelInterpretationChoices::SPEAKERS;
-  }
+  static ChannelInterpretationChoices getDefaultChannelInterpretation();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesSoundSource";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -86,7 +67,6 @@ public:
    * when up-mixing and down-mixing connections to any inputs.
    */
   void setChannelCountMode(const ChannelCountModeChoices &value) {
-
     _channelCountMode = value;
   }
 
@@ -106,7 +86,6 @@ public:
    * treated when up-mixing and down-mixing connections to any inputs.
    */
   void setChannelInterpretation(const ChannelInterpretationChoices &value) {
-
     _channelInterpretation = value;
   }
 
@@ -122,12 +101,9 @@ public:
    * @details Stream identification TBD Hint: W3C Media Capture and Streams
    * https://www.
    */
-  void setStreamIdentifier(const MFString &value) { _streamIdentifier = value; }
+  void setStreamIdentifier(const MFString &value);
 
-  void setStreamIdentifier(MFString &&value) {
-
-    _streamIdentifier = std::move(value);
-  }
+  void setStreamIdentifier(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -149,14 +125,14 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFInt32 _channelCount{};
+  SFInt32 _channelCount;
 
   ChannelCountModeChoices _channelCountMode{ChannelCountModeChoices::MAX};
 
   ChannelInterpretationChoices _channelInterpretation{
       ChannelInterpretationChoices::SPEAKERS};
 
-  MFString _streamIdentifier{};
+  MFString _streamIdentifier;
 };
 
 } // namespace x3d::nodes

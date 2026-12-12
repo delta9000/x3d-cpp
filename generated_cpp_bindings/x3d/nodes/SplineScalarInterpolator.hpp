@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +22,15 @@ using x3d::core::X3DVersion;
  */
 class SplineScalarInterpolator : public virtual X3DInterpolatorNode {
 public:
-  SplineScalarInterpolator() = default;
+  SplineScalarInterpolator() noexcept;
 
-  ~SplineScalarInterpolator() = default;
+  ~SplineScalarInterpolator();
 
-  static SFBool getDefaultClosed() { return false; }
+  static SFBool getDefaultClosed();
 
-  static SFBool getDefaultNormalizeVelocity() { return false; }
+  static SFBool getDefaultNormalizeVelocity();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -72,9 +62,9 @@ public:
    * @details Output values for nonlinear interpolation, each corresponding to
    * an input-fraction value in the key array.
    */
-  void setKeyValue(const MFFloat &value) { _keyValue = value; }
+  void setKeyValue(const MFFloat &value);
 
-  void setKeyValue(MFFloat &&value) { _keyValue = std::move(value); }
+  void setKeyValue(MFFloat &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -88,9 +78,9 @@ public:
    * @details Output values for nonlinear interpolation, each corresponding to
    * an input-fraction value in the key array.
    */
-  void setKeyVelocity(const MFFloat &value) { _keyVelocity = value; }
+  void setKeyVelocity(const MFFloat &value);
 
-  void setKeyVelocity(MFFloat &&value) { _keyVelocity = std::move(value); }
+  void setKeyVelocity(MFFloat &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -144,15 +134,15 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _closed{false};
+  SFBool _closed;
 
-  MFFloat _keyValue{};
+  MFFloat _keyValue;
 
-  MFFloat _keyVelocity{};
+  MFFloat _keyVelocity;
 
-  SFBool _normalizeVelocity{false};
+  SFBool _normalizeVelocity;
 
-  SFFloat _value_changed{};
+  SFFloat _value_changed;
 };
 
 } // namespace x3d::nodes

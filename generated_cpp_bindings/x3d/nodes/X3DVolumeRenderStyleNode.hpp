@@ -1,14 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -26,11 +20,11 @@ using x3d::core::X3DVersion;
  */
 class X3DVolumeRenderStyleNode : public virtual X3DNode {
 public:
-  X3DVolumeRenderStyleNode() = default;
+  X3DVolumeRenderStyleNode() noexcept;
 
-  virtual ~X3DVolumeRenderStyleNode() = default;
+  virtual ~X3DVolumeRenderStyleNode();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -71,7 +65,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _enabled{true};
+  SFBool _enabled;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,187 @@
 #include "x3d/nodes/GaussianSplats.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+GaussianSplats::GaussianSplats() noexcept
+    : _castShadow{getDefaultCastShadow()}, _opacities{}, _orientations{},
+      _pointerEvents{getDefaultPointerEvents()}, _positions{}, _scales{},
+      _sphericalHarmonicsDegree0Coef0{}, _sphericalHarmonicsDegree1Coef0{},
+      _sphericalHarmonicsDegree1Coef1{}, _sphericalHarmonicsDegree1Coef2{},
+      _sphericalHarmonicsDegree2Coef0{}, _sphericalHarmonicsDegree2Coef1{},
+      _sphericalHarmonicsDegree2Coef2{}, _sphericalHarmonicsDegree2Coef3{},
+      _sphericalHarmonicsDegree2Coef4{}, _sphericalHarmonicsDegree3Coef0{},
+      _sphericalHarmonicsDegree3Coef1{}, _sphericalHarmonicsDegree3Coef2{},
+      _sphericalHarmonicsDegree3Coef3{}, _sphericalHarmonicsDegree3Coef4{},
+      _sphericalHarmonicsDegree3Coef5{}, _sphericalHarmonicsDegree3Coef6{} {}
+
+GaussianSplats::~GaussianSplats() = default;
+
+std::string GaussianSplats::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool GaussianSplats::getDefaultCastShadow() { return false; }
+
+ColorSpaceChoices GaussianSplats::getDefaultColorSpace() {
+  return ColorSpaceChoices::SRGB_REC709_DISPLAY;
+}
+
+void GaussianSplats::setOpacities(const MFFloat &value) { _opacities = value; }
+
+void GaussianSplats::setOpacities(MFFloat &&value) {
+  _opacities = std::move(value);
+}
+
+void GaussianSplats::setOrientations(const MFQuaternion &value) {
+  _orientations = value;
+}
+
+void GaussianSplats::setOrientations(MFQuaternion &&value) {
+  _orientations = std::move(value);
+}
+
+SFBool GaussianSplats::getDefaultPointerEvents() { return false; }
+
+void GaussianSplats::setPositions(const MFVec3f &value) { _positions = value; }
+
+void GaussianSplats::setPositions(MFVec3f &&value) {
+  _positions = std::move(value);
+}
+
+void GaussianSplats::setScales(const MFVec3f &value) { _scales = value; }
+
+void GaussianSplats::setScales(MFVec3f &&value) { _scales = std::move(value); }
+
+void GaussianSplats::setSphericalHarmonicsDegree0Coef0(const MFVec3f &value) {
+  _sphericalHarmonicsDegree0Coef0 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree0Coef0(MFVec3f &&value) {
+  _sphericalHarmonicsDegree0Coef0 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree1Coef0(const MFVec3f &value) {
+  _sphericalHarmonicsDegree1Coef0 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree1Coef0(MFVec3f &&value) {
+  _sphericalHarmonicsDegree1Coef0 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree1Coef1(const MFVec3f &value) {
+  _sphericalHarmonicsDegree1Coef1 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree1Coef1(MFVec3f &&value) {
+  _sphericalHarmonicsDegree1Coef1 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree1Coef2(const MFVec3f &value) {
+  _sphericalHarmonicsDegree1Coef2 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree1Coef2(MFVec3f &&value) {
+  _sphericalHarmonicsDegree1Coef2 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef0(const MFVec3f &value) {
+  _sphericalHarmonicsDegree2Coef0 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef0(MFVec3f &&value) {
+  _sphericalHarmonicsDegree2Coef0 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef1(const MFVec3f &value) {
+  _sphericalHarmonicsDegree2Coef1 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef1(MFVec3f &&value) {
+  _sphericalHarmonicsDegree2Coef1 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef2(const MFVec3f &value) {
+  _sphericalHarmonicsDegree2Coef2 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef2(MFVec3f &&value) {
+  _sphericalHarmonicsDegree2Coef2 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef3(const MFVec3f &value) {
+  _sphericalHarmonicsDegree2Coef3 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef3(MFVec3f &&value) {
+  _sphericalHarmonicsDegree2Coef3 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef4(const MFVec3f &value) {
+  _sphericalHarmonicsDegree2Coef4 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree2Coef4(MFVec3f &&value) {
+  _sphericalHarmonicsDegree2Coef4 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef0(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef0 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef0(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef0 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef1(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef1 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef1(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef1 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef2(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef2 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef2(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef2 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef3(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef3 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef3(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef3 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef4(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef4 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef4(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef4 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef5(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef5 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef5(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef5 = std::move(value);
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef6(const MFVec3f &value) {
+  _sphericalHarmonicsDegree3Coef6 = value;
+}
+
+void GaussianSplats::setSphericalHarmonicsDegree3Coef6(MFVec3f &&value) {
+  _sphericalHarmonicsDegree3Coef6 = std::move(value);
+}
 
 std::string GaussianSplats::nodeTypeName() const { return "GaussianSplats"; }
 

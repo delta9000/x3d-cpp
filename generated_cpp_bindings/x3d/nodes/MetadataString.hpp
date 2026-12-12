@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DMetadataObject.hpp"
+#include "x3d/nodes/X3DNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,13 +21,11 @@ using x3d::core::X3DVersion;
 class MetadataString : public virtual X3DNode,
                        public virtual X3DMetadataObject {
 public:
-  MetadataString() = default;
+  MetadataString() noexcept;
 
-  ~MetadataString() = default;
+  ~MetadataString();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesMetadata";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "value"; }
 
@@ -54,9 +45,9 @@ public:
    * @details The value attribute is a strictly typed data array providing
    * relevant metadata information.
    */
-  void setValue(const MFString &value) { _value = value; }
+  void setValue(const MFString &value);
 
-  void setValue(MFString &&value) { _value = std::move(value); }
+  void setValue(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -78,7 +69,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFString _value{};
+  MFString _value;
 };
 
 } // namespace x3d::nodes

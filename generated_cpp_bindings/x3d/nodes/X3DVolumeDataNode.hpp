@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,19 +24,19 @@ using x3d::core::X3DVersion;
 class X3DVolumeDataNode : public virtual X3DChildNode,
                           public virtual X3DBoundedObject {
 public:
-  X3DVolumeDataNode() = default;
+  X3DVolumeDataNode() noexcept;
 
-  virtual ~X3DVolumeDataNode() = default;
+  virtual ~X3DVolumeDataNode();
 
-  static SFVec3f getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultBboxCenter();
 
-  static SFBool getDefaultBboxDisplay() { return false; }
+  static SFBool getDefaultBboxDisplay();
 
-  static SFVec3f getDefaultBboxSize() { return SFVec3f{-1, -1, -1}; }
+  static SFVec3f getDefaultBboxSize();
 
-  static SFVec3f getDefaultDimensions() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultDimensions();
 
-  static SFBool getDefaultVisible() { return true; }
+  static SFBool getDefaultVisible();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -58,10 +50,12 @@ public:
    * @details
    */
   const SFVec3f &getBboxCenter() const { return _bboxCenter; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBboxCenterUnchecked(const SFVec3f &value) { _bboxCenter = value; }
 
   /**
@@ -81,10 +75,12 @@ public:
    * @details
    */
   const SFVec3f &getBboxSize() const { return _bboxSize; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBboxSizeUnchecked(const SFVec3f &value) { _bboxSize = value; }
 
   /**
@@ -97,25 +93,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDimensions(const SFVec3f &value) {
+  void setDimensions(const SFVec3f &value);
 
-    validateDimensions(value);
-
-    _dimensions = value;
-  }
-
-  void setDimensions(SFVec3f &&value) {
-
-    validateDimensions(value);
-
-    _dimensions = std::move(value);
-  }
+  void setDimensions(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDimensions() for range validation.
    */
-  void setDimensionsUnchecked(const SFVec3f &value) { _dimensions = value; }
+
+  void setDimensionsUnchecked(const SFVec3f &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -161,27 +148,17 @@ protected:
                                     std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDimensions(const SFVec3f &value) {
+  static void validateDimensions(const SFVec3f &value);
 
-    if (value.x <= 0.0f)
-      throw std::out_of_range("dimensions.x not above exclusive minimum of 0");
+  SFVec3f _bboxCenter;
 
-    if (value.y <= 0.0f)
-      throw std::out_of_range("dimensions.y not above exclusive minimum of 0");
+  SFBool _bboxDisplay;
 
-    if (value.z <= 0.0f)
-      throw std::out_of_range("dimensions.z not above exclusive minimum of 0");
-  }
+  SFVec3f _bboxSize;
 
-  SFVec3f _bboxCenter{SFVec3f{0, 0, 0}};
+  SFVec3f _dimensions;
 
-  SFBool _bboxDisplay{false};
-
-  SFVec3f _bboxSize{SFVec3f{-1, -1, -1}};
-
-  SFVec3f _dimensions{SFVec3f{1, 1, 1}};
-
-  SFBool _visible{true};
+  SFBool _visible;
 };
 
 } // namespace x3d::nodes

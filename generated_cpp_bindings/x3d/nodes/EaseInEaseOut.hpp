@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +22,11 @@ using x3d::core::X3DVersion;
  */
 class EaseInEaseOut : public virtual X3DChildNode {
 public:
-  EaseInEaseOut() = default;
+  EaseInEaseOut() noexcept;
 
-  ~EaseInEaseOut() = default;
+  ~EaseInEaseOut();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,9 +46,9 @@ public:
    * @details Array of paired values for easeOut fraction and easeIn fraction
    * within each key interval.
    */
-  void setEaseInEaseOut(const MFVec2f &value) { _easeInEaseOut = value; }
+  void setEaseInEaseOut(const MFVec2f &value);
 
-  void setEaseInEaseOut(MFVec2f &&value) { _easeInEaseOut = std::move(value); }
+  void setEaseInEaseOut(MFVec2f &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -71,9 +64,9 @@ public:
    * intervals, listed in non-decreasing order and corresponding to
    * easeInEaseOut array.
    */
-  void setKey(const MFFloat &value) { _key = value; }
+  void setKey(const MFFloat &value);
 
-  void setKey(MFFloat &&value) { _key = std::move(value); }
+  void setKey(MFFloat &&value);
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -102,17 +95,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_fractionHandler(); a no-op if none is set.
    */
-  void onSet_fraction(const SFFloat &value) {
-    if (_onSet_fractionHandler)
-      _onSet_fractionHandler(value);
-  }
+  void onSet_fraction(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler) {
-    _onSet_fractionHandler = std::move(handler);
-  }
+  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -134,16 +122,16 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _easeInEaseOut{};
+  MFVec2f _easeInEaseOut;
 
-  MFFloat _key{};
+  MFFloat _key;
 
-  SFFloat _modifiedFraction_changed{};
+  SFFloat _modifiedFraction_changed;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFFloat &)> _onSet_fractionHandler{};
+  std::function<void(const SFFloat &)> _onSet_fractionHandler;
 };
 
 } // namespace x3d::nodes

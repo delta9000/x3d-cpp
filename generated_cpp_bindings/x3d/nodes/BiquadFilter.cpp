@@ -1,11 +1,90 @@
 #include "x3d/nodes/BiquadFilter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+BiquadFilter::BiquadFilter() noexcept
+    : _children{}, _detune{getDefaultDetune()},
+      _frequency{getDefaultFrequency()},
+      _qualityFactor{getDefaultQualityFactor()} {}
+
 BiquadFilter::~BiquadFilter() { releaseNodeRefs(_children); }
+
+std::string BiquadFilter::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &BiquadFilter::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void BiquadFilter::setChildren(const MFNode &value) { _children = value; }
+
+void BiquadFilter::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFFloat BiquadFilter::getDefaultDetune() { return 0; }
+
+SFFloat BiquadFilter::getDefaultFrequency() { return 350; }
+
+void BiquadFilter::validateFrequency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("frequency below minimum of 0");
+}
+
+void BiquadFilter::setFrequency(const SFFloat &value) {
+  validateFrequency(value);
+  setFrequencyUnchecked(value);
+}
+
+void BiquadFilter::setFrequencyUnchecked(const SFFloat &value) {
+  _frequency = value;
+}
+
+SFFloat BiquadFilter::getDefaultQualityFactor() { return 1; }
+
+void BiquadFilter::validateQualityFactor(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("qualityFactor below minimum of 0");
+}
+
+void BiquadFilter::setQualityFactor(const SFFloat &value) {
+  validateQualityFactor(value);
+  setQualityFactorUnchecked(value);
+}
+
+void BiquadFilter::setQualityFactorUnchecked(const SFFloat &value) {
+  _qualityFactor = value;
+}
+
+BiquadTypeFilterChoices BiquadFilter::getDefaultType() {
+  return BiquadTypeFilterChoices::LOWPASS;
+}
 
 std::string BiquadFilter::nodeTypeName() const { return "BiquadFilter"; }
 

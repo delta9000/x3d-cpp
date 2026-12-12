@@ -3,7 +3,7 @@
 //   EnvironmentLightDesc            one active EnvironmentLight placement,
 //                                   world-resolved (SceneExtractor::
 //                                   environmentLights()).
-//   environmentLightApplies(L, it)  scope (SceneExtractor.hpp): global, or
+//   environmentLightApplies(L, it)  scope (RenderPlacement.hpp): global, or
 //                                   placements under the light's enclosing
 //                                   grouping placement.
 //   environmentDirection(L, d)      a world direction in the environment

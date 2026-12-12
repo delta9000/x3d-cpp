@@ -1,9 +1,71 @@
 #include "x3d/nodes/PointProperties.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PointProperties::PointProperties() noexcept
+    : _attenuation{getDefaultAttenuation()},
+      _pointSizeMaxValue{getDefaultPointSizeMaxValue()},
+      _pointSizeMinValue{getDefaultPointSizeMinValue()},
+      _pointSizeScaleFactor{getDefaultPointSizeScaleFactor()} {}
+
+PointProperties::~PointProperties() = default;
+
+std::string PointProperties::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f PointProperties::getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
+
+SFFloat PointProperties::getDefaultPointSizeMaxValue() { return 1; }
+
+void PointProperties::validatePointSizeMaxValue(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("pointSizeMaxValue below minimum of 0");
+}
+
+void PointProperties::setPointSizeMaxValue(const SFFloat &value) {
+  validatePointSizeMaxValue(value);
+  setPointSizeMaxValueUnchecked(value);
+}
+
+void PointProperties::setPointSizeMaxValueUnchecked(const SFFloat &value) {
+  _pointSizeMaxValue = value;
+}
+
+SFFloat PointProperties::getDefaultPointSizeMinValue() { return 1; }
+
+void PointProperties::validatePointSizeMinValue(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("pointSizeMinValue below minimum of 0");
+}
+
+void PointProperties::setPointSizeMinValue(const SFFloat &value) {
+  validatePointSizeMinValue(value);
+  setPointSizeMinValueUnchecked(value);
+}
+
+void PointProperties::setPointSizeMinValueUnchecked(const SFFloat &value) {
+  _pointSizeMinValue = value;
+}
+
+SFFloat PointProperties::getDefaultPointSizeScaleFactor() { return 1; }
+
+void PointProperties::validatePointSizeScaleFactor(const SFFloat &value) {
+  if (value < 1.0f)
+    throw std::out_of_range("pointSizeScaleFactor below minimum of 1");
+}
+
+void PointProperties::setPointSizeScaleFactor(const SFFloat &value) {
+  validatePointSizeScaleFactor(value);
+  setPointSizeScaleFactorUnchecked(value);
+}
+
+void PointProperties::setPointSizeScaleFactorUnchecked(const SFFloat &value) {
+  _pointSizeScaleFactor = value;
+}
 
 std::string PointProperties::nodeTypeName() const { return "PointProperties"; }
 

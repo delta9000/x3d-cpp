@@ -1,9 +1,133 @@
 #include "x3d/nodes/ReceiverPdu.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ReceiverPdu::ReceiverPdu()
+    : _address{getDefaultAddress()}, _applicationID{getDefaultApplicationID()},
+      _entityID{getDefaultEntityID()}, _geoCoords{getDefaultGeoCoords()},
+      _geoSystem{getDefaultGeoSystem()}, _isNetworkReader{}, _isNetworkWriter{},
+      _isRtpHeaderHeard{}, _isStandAlone{}, _multicastRelayHost{},
+      _multicastRelayPort{getDefaultMulticastRelayPort()},
+      _port{getDefaultPort()}, _radioID{getDefaultRadioID()},
+      _readInterval{getDefaultReadInterval()},
+      _receivedPower{getDefaultReceivedPower()},
+      _receiverState{getDefaultReceiverState()},
+      _rtpHeaderExpected{getDefaultRtpHeaderExpected()},
+      _siteID{getDefaultSiteID()}, _timestamp{-1.0},
+      _transmitterApplicationID{getDefaultTransmitterApplicationID()},
+      _transmitterEntityID{getDefaultTransmitterEntityID()},
+      _transmitterRadioID{getDefaultTransmitterRadioID()},
+      _transmitterSiteID{getDefaultTransmitterSiteID()},
+      _whichGeometry{getDefaultWhichGeometry()},
+      _writeInterval{getDefaultWriteInterval()} {}
+
+ReceiverPdu::~ReceiverPdu() = default;
+
+std::string ReceiverPdu::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFString ReceiverPdu::getDefaultAddress() { return "localhost"; }
+
+void ReceiverPdu::setAddress(const SFString &value) { _address = value; }
+
+void ReceiverPdu::setAddress(SFString &&value) { _address = std::move(value); }
+
+SFInt32 ReceiverPdu::getDefaultApplicationID() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultEntityID() { return 0; }
+
+SFVec3d ReceiverPdu::getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+
+MFString ReceiverPdu::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void ReceiverPdu::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+void ReceiverPdu::setMulticastRelayHost(const SFString &value) {
+  _multicastRelayHost = value;
+}
+
+void ReceiverPdu::setMulticastRelayHost(SFString &&value) {
+  _multicastRelayHost = std::move(value);
+}
+
+SFInt32 ReceiverPdu::getDefaultMulticastRelayPort() { return 0; }
+
+NetworkModeChoices ReceiverPdu::getDefaultNetworkMode() {
+  return NetworkModeChoices::STANDALONE;
+}
+
+SFInt32 ReceiverPdu::getDefaultPort() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultRadioID() { return 0; }
+
+SFTime ReceiverPdu::getDefaultReadInterval() { return 0.1; }
+
+void ReceiverPdu::validateReadInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("readInterval below minimum of 0");
+}
+
+void ReceiverPdu::setReadInterval(const SFTime &value) {
+  validateReadInterval(value);
+  setReadIntervalUnchecked(value);
+}
+
+void ReceiverPdu::setReadIntervalUnchecked(const SFTime &value) {
+  _readInterval = value;
+}
+
+void ReceiverPdu::setReadInterval(SFTime &&value) {
+  validateReadInterval(value);
+  _readInterval = std::move(value);
+}
+
+SFFloat ReceiverPdu::getDefaultReceivedPower() { return 0.0f; }
+
+SFInt32 ReceiverPdu::getDefaultReceiverState() { return 0; }
+
+SFBool ReceiverPdu::getDefaultRtpHeaderExpected() { return false; }
+
+SFInt32 ReceiverPdu::getDefaultSiteID() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultTransmitterApplicationID() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultTransmitterEntityID() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultTransmitterRadioID() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultTransmitterSiteID() { return 0; }
+
+SFInt32 ReceiverPdu::getDefaultWhichGeometry() { return 1; }
+
+SFTime ReceiverPdu::getDefaultWriteInterval() { return 1.0; }
+
+void ReceiverPdu::validateWriteInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("writeInterval below minimum of 0");
+}
+
+void ReceiverPdu::setWriteInterval(const SFTime &value) {
+  validateWriteInterval(value);
+  setWriteIntervalUnchecked(value);
+}
+
+void ReceiverPdu::setWriteIntervalUnchecked(const SFTime &value) {
+  _writeInterval = value;
+}
+
+void ReceiverPdu::setWriteInterval(SFTime &&value) {
+  validateWriteInterval(value);
+  _writeInterval = std::move(value);
+}
 
 std::string ReceiverPdu::nodeTypeName() const { return "ReceiverPdu"; }
 

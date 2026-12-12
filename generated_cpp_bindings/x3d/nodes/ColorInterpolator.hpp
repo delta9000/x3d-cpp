@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class ColorInterpolator : public virtual X3DInterpolatorNode {
 public:
-  ColorInterpolator() = default;
+  ColorInterpolator() noexcept;
 
-  ~ColorInterpolator() = default;
+  ~ColorInterpolator();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -54,25 +45,16 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  void setKeyValue(const MFColor &value) {
+  void setKeyValue(const MFColor &value);
 
-    validateKeyValue(value);
-
-    _keyValue = value;
-  }
-
-  void setKeyValue(MFColor &&value) {
-
-    validateKeyValue(value);
-
-    _keyValue = std::move(value);
-  }
+  void setKeyValue(MFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setKeyValue() for range validation.
    */
-  void setKeyValueUnchecked(const MFColor &value) { _keyValue = value; }
+
+  void setKeyValueUnchecked(const MFColor &value);
 
   /**
    * SFColor; access: outputOnly. Borrows the stored value.
@@ -120,30 +102,11 @@ protected:
                                   std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateKeyValue(const MFColor &value) {
+  static void validateKeyValue(const MFColor &value);
 
-    for (const auto &v : value) {
+  MFColor _keyValue;
 
-      if (v.r < 0.0f)
-        throw std::out_of_range("keyValue.r below minimum of 0");
-      if (v.r > 1.0f)
-        throw std::out_of_range("keyValue.r above maximum of 1");
-
-      if (v.g < 0.0f)
-        throw std::out_of_range("keyValue.g below minimum of 0");
-      if (v.g > 1.0f)
-        throw std::out_of_range("keyValue.g above maximum of 1");
-
-      if (v.b < 0.0f)
-        throw std::out_of_range("keyValue.b below minimum of 0");
-      if (v.b > 1.0f)
-        throw std::out_of_range("keyValue.b above maximum of 1");
-    }
-  }
-
-  MFColor _keyValue{};
-
-  SFColor _value_changed{};
+  SFColor _value_changed;
 };
 
 } // namespace x3d::nodes

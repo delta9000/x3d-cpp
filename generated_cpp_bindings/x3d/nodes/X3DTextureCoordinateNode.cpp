@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DTextureCoordinateNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTextureCoordinateNode::X3DTextureCoordinateNode() noexcept = default;
+
+X3DTextureCoordinateNode::~X3DTextureCoordinateNode() = default;
 
 std::string X3DTextureCoordinateNode::nodeTypeName() const {
   return "X3DTextureCoordinateNode";

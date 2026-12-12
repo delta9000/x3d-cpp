@@ -1,9 +1,28 @@
 #include "x3d/nodes/OrientationInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+OrientationInterpolator::OrientationInterpolator() noexcept
+    : _keyValue{}, _value_changed{SFRotation{0, 0, 1, 0}} {}
+
+OrientationInterpolator::~OrientationInterpolator() = default;
+
+std::string OrientationInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void OrientationInterpolator::setKeyValue(const MFRotation &value) {
+  _keyValue = value;
+}
+
+void OrientationInterpolator::setKeyValue(MFRotation &&value) {
+  _keyValue = std::move(value);
+}
 
 std::string OrientationInterpolator::nodeTypeName() const {
   return "OrientationInterpolator";

@@ -1,5 +1,6 @@
 #include "doctest/doctest.h"
 #include "DynamicField.hpp"
+#include "FieldValue.hpp"
 #include "FieldValueIO.hpp"
 #include "InlineExpand.hpp"
 #include "InlineRuntimeSystem.hpp"

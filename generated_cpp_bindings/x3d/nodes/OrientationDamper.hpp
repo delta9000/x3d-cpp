@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DFollowerNode.hpp"
-
 #include "x3d/nodes/X3DDamperNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,17 +21,15 @@ using x3d::core::X3DVersion;
  */
 class OrientationDamper : public virtual X3DDamperNode {
 public:
-  OrientationDamper() = default;
+  OrientationDamper() noexcept;
 
-  ~OrientationDamper() = default;
+  ~OrientationDamper();
 
-  static SFRotation getDefaultInitialDestination() {
-    return SFRotation{0, 1, 0, 0};
-  }
+  static SFRotation getDefaultInitialDestination();
 
-  static SFRotation getDefaultInitialValue() { return SFRotation{0, 1, 0, 0}; }
+  static SFRotation getDefaultInitialValue();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -57,10 +44,12 @@ public:
   const SFRotation &getInitialDestination() const {
     return _initialDestination;
   }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setInitialDestinationUnchecked(const SFRotation &value) {
     _initialDestination = value;
   }
@@ -70,10 +59,12 @@ public:
    * @details Initial starting value for this node.
    */
   const SFRotation &getInitialValue() const { return _initialValue; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setInitialValueUnchecked(const SFRotation &value) {
     _initialValue = value;
   }
@@ -84,18 +75,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_destinationHandler(); a no-op if none is set.
    */
-  void onSet_destination(const SFRotation &value) {
-    if (_onSet_destinationHandler)
-      _onSet_destinationHandler(value);
-  }
+  void onSet_destination(const SFRotation &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_destinationHandler(std::function<void(const SFRotation &)> handler) {
-    _onSet_destinationHandler = std::move(handler);
-  }
+  setOnSet_destinationHandler(std::function<void(const SFRotation &)> handler);
 
   /**
    * SFRotation; access: inputOnly.
@@ -103,17 +89,12 @@ public:
    *          Dispatches to the handler registered via setOnSet_valueHandler();
    *          a no-op if none is set.
    */
-  void onSet_value(const SFRotation &value) {
-    if (_onSet_valueHandler)
-      _onSet_valueHandler(value);
-  }
+  void onSet_value(const SFRotation &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_valueHandler(std::function<void(const SFRotation &)> handler) {
-    _onSet_valueHandler = std::move(handler);
-  }
+  void setOnSet_valueHandler(std::function<void(const SFRotation &)> handler);
 
   /**
    * SFRotation; access: outputOnly. Borrows the stored value.
@@ -151,21 +132,21 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFRotation _initialDestination{SFRotation{0, 1, 0, 0}};
+  SFRotation _initialDestination;
 
-  SFRotation _initialValue{SFRotation{0, 1, 0, 0}};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const SFRotation &)> _onSet_destinationHandler{};
+  SFRotation _initialValue;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFRotation &)> _onSet_valueHandler{};
+  std::function<void(const SFRotation &)> _onSet_destinationHandler;
 
-  SFRotation _value_changed{SFRotation{0, 0, 1, 0}};
+  /**
+   * Empty callbacks leave input events unhandled.
+   */
+  std::function<void(const SFRotation &)> _onSet_valueHandler;
+
+  SFRotation _value_changed;
 };
 
 } // namespace x3d::nodes
