@@ -4,6 +4,15 @@
 # as x3d_scene_run below.
 add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/canonicalize.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/convert.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/detail.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/extract.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/import.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/run.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/sim.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/validate.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/view.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/view.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp")

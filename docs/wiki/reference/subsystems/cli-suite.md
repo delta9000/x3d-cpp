@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -11,8 +11,9 @@ related:
 
 # CLI suite
 
-`tools/x3d_cli.cpp` implements the `x3d` command. It uses the SDK parser,
-writers, execution context, and extractor.
+`tools/x3d_cli.cpp` dispatches the `x3d` subcommands to handlers under
+`tools/x3d_cli/`. The handlers use the SDK parser, writers, execution context,
+and extractor.
 
 ## Commands
 
@@ -140,8 +141,9 @@ not every occurrence of an event with an unchanged value.
 
 ## Scenario runs
 
-`x3d run scene scenario` is `tools/scene_run.cpp`, also built alone as
-`x3d_scene_run` for the [scene suite](../scene-suite.md). It reuses the tracer
+The `x3d run scene scenario` handler in `tools/x3d_cli/run.cpp` calls the runner
+in `tools/scene_run.cpp`, also built as `x3d_scene_run` for the
+[scene suite](../scene-suite.md). The runner reuses the tracer
 under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event
 log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
 grammar; `x3d run --batch` reads `scene scenario` pairs from stdin and writes
@@ -150,8 +152,9 @@ action numbers or last tick time are not finite.
 
 ## Live view
 
-`x3d view scene` is `tools/x3d-cli/view.cpp`, a single-threaded HTTP server
-on POSIX systems. [View a scene while you edit it](../../how-to/view-a-scene-live.md)
+The `x3d view scene` handler in `tools/x3d_cli/view.cpp` calls the single-threaded
+HTTP server in `tools/x3d-cli/view.cpp` on POSIX systems.
+[View a scene while you edit it](../../how-to/view-a-scene-live.md)
 walks through it.
 
 | Part | Behavior |
