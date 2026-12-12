@@ -28,7 +28,7 @@ expanded into an ordinary mesh (`particleMesh`).
 
 | File | Role |
 |---|---|
-| `runtime/events/ParticleSystemSim.hpp` | The simulation (`ParticleSystemSim`) and `installParticleSystems` |
+| `runtime/events/ParticleSystemSim.hpp`, `runtime/events/ParticleSystemSim.cpp` | The simulation (`ParticleSystemSim`) and `installParticleSystems` |
 | `runtime/extract/Particles.hpp` | `ParticleGeometry`, `ParticleDesc`, `ParticleFrame`, `ParticleView`, `particleMesh` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachParticleSystems`, called by `attachStandardRuntime` |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per ParticleSystem placement and implements `SceneExtractor::particleFrame` and `SceneExtractor::particleMesh` |
