@@ -164,8 +164,10 @@ volumes read it. The option `samples: 4` turns on 4x multisampling as
 `x3d_cpu_raster --samples 4` does: `colorView` and `depthView` are then 4x
 multisampled and the frame resolves into `resolveView`. The GPU's standard
 sample positions, its 1/16 pixel vertex snapping and its top-left rule are the
-ones the CPU rasterizer uses. For 8-bit unorm readback, `renderToPixels`
-averages the four stored colour samples and rounds half steps up. The shaders evaluate the clauses as
+ones the CPU rasterizer uses. On 8-bit unorm targets, opaque triangles round
+half steps up after shading and any hatch overlay. Blended triangles keep
+their unrounded source colour. For 4× readback, `renderToPixels` averages the
+four stored bytes per channel and rounds half steps up. The shaders evaluate the clauses as
 [`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
 written without a transfer function and clamped at 1.
 
@@ -182,7 +184,7 @@ written without a transfer function and clamped at 1.
 | EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. Generated cubes use world directions. | ComposedCubeMapTexture faces on lights (the C feed omits the face accessor). |
 | Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
-| Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort); VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style (ray marched per pixel to the drawn depth) | Volume transfer functions from urls; more than 16 textures, 16 styles, 64 style operations or 9 lights per volume |
+| Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort). VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style, including opacity and blend weight transfer functions from image URLs. | |
 
 GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md).
 The renderer estimates the capture pitch from each splat's smallest local
@@ -210,10 +212,19 @@ With 4× MSAA, opaque triangles in a layer with splats use the per-sample
 depth path. They interpolate depth in the CPU rasterizer's range of −1 to 1
 before conversion to WebGPU depth for comparison with a splat's centre.
 
-Volumes sample a 3D atlas through the GPU's trilinear filter, with coordinates
-clamped to the outer texel centres so the result matches `sampleVolume`'s edge
-clamping. Composed and blended styles are flattened on the host into a list of
-operations, so nesting depth is not limited by the shader.
+Volumes march one ray per pixel to the drawn depth. For trilinear filtering,
+the shader clamps each of the eight texel coordinates to the source texture
+before looking it up in a packed 2D texture array. Segment identifiers use
+the nearest texel. The array uses 32-bit texel indices and must fit the
+device's texture dimensions and layer count. Storage buffers
+hold the texture descriptors, styles, flattened style operations, isosurfaces
+and lights in scope, including the headlight when enabled. Each buffer must
+fit `maxStorageBufferBindingSize`.
+
+For an opacity or blend weight table without decoded pixels, the browser
+tries the image URLs in order relative to the texture's base URL.
+`texturesReady()` waits for these images. If none decodes, the opacity map
+uses the voxel's first component and a `TABLE` weight uses the first opacity.
 
 Two options match the CPU rasterizer's host choices when no Viewpoint or
 Background is bound: `fitCamera` (default true) frames the scene as
@@ -257,8 +268,8 @@ SwiftShader; no hardware adapter has been checked.
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
 96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. For particle
 scenes it uses frame zero of `x3d_cpu_raster --animate`, which runs the particle
-simulator. On 2026-12-11, 486 of 523 scenes were byte-identical at each
-sample count, including all five GaussianSplats scenes. The number of scenes
+simulator. On 2026-12-12, 491 of 523 scenes were byte-identical at 1 sample
+and 490 at 4 samples, including all five GaussianSplats scenes. The number of scenes
 within two colour steps was 502 at 1 sample and 500 at 4 samples.
 At both settings, two scenes exceeded that tolerance
 on at least 1 % of pixels. They draw coplanar surfaces in
