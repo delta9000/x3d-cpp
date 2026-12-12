@@ -1,0 +1,419 @@
+#include "execution_context/X3DExecutionContextDetail.hpp"
+#include "FieldRead.hpp"
+#include "GeometryBounds.hpp"
+#include "RecursionLimits.hpp"
+#include "ViewDependentSystem.hpp"
+#include "x3d/nodes/OrthoViewpoint.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <unordered_map>
+
+namespace x3d::runtime {
+
+BindTransition X3DExecutionContext::lastViewpointBindTransition() const {
+  return state_->lastVpTransition_;
+}
+
+void X3DExecutionContext::setLastViewpointBindTransition(BindTransition k) {
+  state_->lastVpTransition_ = k;
+}
+
+void X3DExecutionContext::markViewpointJump() { state_->viewpointJumpTick_ = tickGeneration_; }
+
+bool X3DExecutionContext::viewpointJumped(const X3DNode *layer) const {
+  return layer == activeLayer() && state_->viewpointJumpTick_ == tickGeneration_;
+}
+
+void X3DExecutionContext::markViewpointLanding() { ++state_->viewpointLandingRevision_; }
+
+std::uint64_t X3DExecutionContext::viewpointLandingRevision() const {
+  return state_->viewpointLandingRevision_;
+}
+
+void X3DExecutionContext::markViewpointFramed() {
+  state_->framedLayer_ = activeLayer();
+  state_->viewpointFrameTick_ = tickGeneration_;
+}
+
+bool X3DExecutionContext::viewpointFramed(const X3DNode *layer) const {
+  return layer == state_->framedLayer_ && state_->viewpointFrameTick_ == tickGeneration_;
+}
+
+void X3DExecutionContext::setHeadPose(const SFVec3f &pos, const SFRotation &ori) {
+  for (const float v : {pos.x, pos.y, pos.z, ori.x, ori.y, ori.z, ori.angle})
+    if (!std::isfinite(v)) throw std::invalid_argument("head pose must be finite");
+  state_->head_.set(pos, ori);
+}
+
+bool X3DExecutionContext::isUnboundLayoutLayer(const X3DNode *layer) const {
+  return layer && layer->nodeTypeName() == "LayoutLayer" && !boundViewpoint(layer);
+}
+
+Mat4 X3DExecutionContext::layoutLayerView() { return Mat4::translation(SFVec3f{0, 0, -10}); }
+
+std::vector<ViewpointDesc> X3DExecutionContext::viewpoints() {
+  return viewpoints(activeLayer());
+}
+
+void X3DExecutionContext::setSurface(const layout::Surface &surface) { state_->surface_ = surface; }
+
+const layout::Surface &X3DExecutionContext::surface() const { return state_->surface_; }
+
+layout::FrameSource X3DExecutionContext::frameSource() const {
+  return {[this](const X3DNode *layer) { return cameraOf(layer); }, state_->surface_};
+}
+
+Mat4 X3DExecutionContext::viewMatrix(const X3DNode *layer) const {
+  return cameraPose(layer).inverse();
+}
+
+SFVec3f X3DExecutionContext::cameraWorldPosition(const X3DNode *layer) const {
+  return cameraPose(layer).transformPoint(SFVec3f{0, 0, 0});
+}
+
+SFVec3f X3DExecutionContext::cameraWorldUp(const X3DNode *layer) const {
+  return cameraPose(layer).transformDirection(SFVec3f{0, 1, 0});
+}
+
+Mat4 X3DExecutionContext::viewMatrix() const { return cameraPose().inverse(); }
+
+Mat4 X3DExecutionContext::defaultViewerPose() { return Mat4::translation(SFVec3f{0, 0, 10}); }
+
+void X3DExecutionContext::setViewpointOffset(X3DNode *vp, const ViewpointOffset &off) {
+  state_->offsets_[vp] = off;
+}
+
+void X3DExecutionContext::clearViewerWorldPose() { state_->viewerWorldPose_.reset(); }
+
+const HeadPose &X3DExecutionContext::headPose() const { return state_->head_; }
+
+SFVec3f X3DExecutionContext::cameraWorldPosition() const {
+  return cameraPose().transformPoint(SFVec3f{0, 0, 0});
+}
+
+SFVec3f X3DExecutionContext::cameraWorldUp() const {
+  return cameraPose().transformDirection(SFVec3f{0, 1, 0});
+}
+
+extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {
+  extract::CameraDesc cam;
+  cam.viewMatrix = viewMatrix(layer);
+  const auto *vp = boundViewpoint(layer);
+  if (!vp) vp = defaultNavigationViewpoint(layer);
+  applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
+  if (!vp && isUnboundLayoutLayer(layer)) {
+    cam.ortho = true;
+    cam.orthoFieldOfView = {-1, -1, 1, 1};
+  }
+  return cam;
+}
+
+namespace {
+
+ViewpointGroupDesc describeViewpointGroup(X3DExecutionContext &ctx, const X3DNode &group,
+                                          const Mat4 &world, const SFVec3f &eye) {
+  ViewpointGroupDesc desc;
+  desc.id = ctx.idOf(&group);
+  desc.node = &group;
+  desc.description = geombounds::getField<std::string>(group, "description", {});
+  desc.displayed = geombounds::getField<bool>(group, "displayed", true);
+  desc.retainUserOffsets = geombounds::getField<bool>(group, "retainUserOffsets", false);
+  // §23.4.7 uses the ProximitySensor box in the group's placement frame,
+  // with an explicit always-usable exception for an all-zero size.
+  const SFVec3f size = geombounds::getField<SFVec3f>(group, "size", {0, 0, 0});
+  if (size == SFVec3f{0, 0, 0}) return desc;
+  desc.inRange = false;
+  if (!(size.x > 0 && size.y > 0 && size.z > 0)) return desc;
+  if (const auto inv = world.tryInverse()) {
+    const SFVec3f local = inv->transformPoint(eye);
+    const auto center = geombounds::getField<SFVec3f>(group, "center", {0, 0, 0});
+    desc.inRange = std::fabs(local.x - center.x) <= size.x * 0.5f &&
+                   std::fabs(local.y - center.y) <= size.y * 0.5f &&
+                   std::fabs(local.z - center.z) <= size.z * 0.5f;
+  }
+  return desc;
+}
+
+enum class GroupEligibility { Outside, Hidden, Listed };
+
+struct GroupPlacement {
+  std::vector<ViewpointGroupDesc> groups;
+  GroupEligibility eligibility;
+  std::size_t documentOrder;
+};
+
+using GroupChains = std::unordered_map<const X3DNode *, GroupPlacement>;
+
+GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
+                        const std::vector<std::weak_ptr<X3DNode>> &roots,
+                        const ProtoPeersByPrimary &peers, const X3DNode *viewpoint = nullptr) {
+  GroupChains out;
+  std::unordered_set<const X3DNode *> activePeerPlacements;
+  std::vector<ViewpointGroupDesc> groups;
+  extract::PathKey path;
+  WalkBudget budget(kMaxGraphWalkVisits);
+  const auto eye = ctx.cameraWorldPosition(layer);
+  const auto walk = [&](auto &self, const X3DNode *node, const Mat4 &parentWorld,
+                        GroupEligibility parentEligibility, bool parentInLayout) -> void {
+    if (!node || !budget.spend() || path.size() + activePeerPlacements.size() >= kMaxNestingDepth ||
+        std::find(path.begin(), path.end(), node) != path.end() ||
+        activePeerPlacements.contains(node))
+      return;
+    auto eligibility = parentEligibility;
+    if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node) &&
+        (!viewpoint || viewpoint == node)) {
+      const auto found = out.find(node);
+      if (found == out.end()) {
+        out.emplace(node, GroupPlacement{groups, eligibility, out.size()});
+      } else if (found->second.eligibility < eligibility) {
+        found->second.groups = groups;
+        found->second.eligibility = eligibility;
+      }
+    }
+
+    path.push_back(node);
+    const bool inLayout = parentInLayout || layout::isLayoutFrame(node);
+    Mat4 world = parentWorld;
+    if (inLayout) world = ctx.layoutPathFrame(path, node);
+    else if (TransformSystem::isTransform(node))
+      world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
+
+    const bool isGroup = node->nodeTypeName() == "ViewpointGroup";
+    if (isGroup) {
+      groups.push_back(describeViewpointGroup(ctx, *node, world, eye));
+      const auto &desc = groups.back();
+      const auto own = !desc.inRange ? GroupEligibility::Outside
+                    : desc.displayed ? GroupEligibility::Listed : GroupEligibility::Hidden;
+      eligibility = std::min(eligibility, own);
+    }
+    forEachSceneChild(ctx.inlineScenes(), *node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+      if (f.x3dName != "metadata" && !reportsOnly(f))
+        self(self, child.get(), world, eligibility, inLayout);
+    });
+    if (isGroup) groups.pop_back();
+    path.pop_back();
+
+    const auto placement = peers.find(node);
+    if (placement != peers.end()) {
+      activePeerPlacements.insert(node);
+      for (const auto *peer : placement->second)
+        self(self, peer, parentWorld, parentEligibility, parentInLayout);
+      activePeerPlacements.erase(node);
+    }
+  };
+
+  // Each layer has its own viewpoint list and its own viewer. Begin at the
+  // explicit layer node or at the roots belonging to layer zero.
+  if (layer) {
+    if (const auto *set = ctx.layerIndex().layerSet()) path.push_back(set);
+    walk(walk, layer, Mat4::identity(), GroupEligibility::Listed, false);
+  } else {
+    std::unordered_set<const X3DNode *> placed;
+    for (const auto &[primary, secondaries] : peers)
+      placed.insert(secondaries.begin(), secondaries.end());
+    for (const auto &slot : roots)
+      if (const auto root = slot.lock(); root && !layering::isLayerSet(root.get()) &&
+          !placed.contains(root.get()))
+        walk(walk, root.get(), Mat4::identity(), GroupEligibility::Listed, false);
+  }
+  return out;
+}
+
+} // namespace
+
+std::vector<ViewpointGroupDesc> X3DExecutionContext::viewpointGroupsOf(const X3DNode *vp) {
+  if (!vp) return {};
+  auto chains = groupChains(*this, layerOf(vp), sceneRoots_, orderedProtoPeers(), vp);
+  const auto it = chains.find(vp);
+  return it == chains.end() ? std::vector<ViewpointGroupDesc>{} : std::move(it->second.groups);
+}
+
+bool X3DExecutionContext::viewpointRetainsOffsets(const X3DNode *vp) {
+  if (!vp) return false;
+  if (geombounds::getField<bool>(*vp, "retainUserOffsets", false)) return true;
+  const auto groups = viewpointGroupsOf(vp);
+  return std::any_of(groups.begin(), groups.end(), [](const ViewpointGroupDesc &group) {
+    return group.retainUserOffsets;
+  });
+}
+
+std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer) {
+  std::vector<ViewpointDesc> out;
+  const X3DNode *nav = boundNavigationInfo(layer);
+  const X3DNode *bound = boundViewpoint(layer);
+  auto chains = groupChains(*this, layer, sceneRoots_, orderedProtoPeers());
+  auto viewpoints = state_->bindings_.enrolled("Viewpoint", layer);
+  // The bind stack tracks enrollment. The optional list tracks scene order
+  // (§23.2.5), including when an earlier Inline finishes loading later.
+  const auto orderOf = [&](const X3DNode *vp) {
+    const auto found = chains.find(vp);
+    return found == chains.end() ? chains.size() : found->second.documentOrder;
+  };
+  std::stable_sort(viewpoints.begin(), viewpoints.end(), [&](const X3DNode *a, const X3DNode *b) {
+    return orderOf(a) < orderOf(b);
+  });
+  for (X3DNode *vp : viewpoints) {
+    const auto placement = chains.find(vp);
+    if (sceneGraphBuilt_ && placement == chains.end()) continue;
+    ViewpointDesc d;
+    d.id = idOf(vp);
+    d.node = vp;
+    d.description = geombounds::getField<std::string>(*vp, "description", {});
+    d.worldPose = pick_.worldOf(vp) * viewpointLocalPose(*vp);
+    d.camera.viewMatrix = d.worldPose.inverse();
+    applyViewpointProjection(d.camera, vp, nav);
+    d.bound = vp == bound;
+    if (placement != chains.end()) {
+      d.groups = std::move(placement->second.groups);
+      d.usable = placement->second.eligibility != GroupEligibility::Outside;
+      d.listed = placement->second.eligibility == GroupEligibility::Listed;
+    }
+    out.push_back(std::move(d));
+  }
+  return out;
+}
+
+void X3DExecutionContext::applyViewpointProjection(extract::CameraDesc &cam, const X3DNode *vp,
+                                                   const X3DNode *nav) {
+  float nearD = -1.0f, farD = -1.0f;
+  if (vp) {
+    if (vp->nodeTypeName() == "OrthoViewpoint") {
+      cam.ortho = true;
+      cam.orthoFieldOfView = layering::read<std::vector<float>>(*vp, "fieldOfView", {});
+    } else {
+      cam.fieldOfView = layering::read<float>(*vp, "fieldOfView", 0.7854f);
+    }
+    nearD = layering::read<float>(*vp, "nearDistance", -1.0f);
+    farD = layering::read<float>(*vp, "farDistance", -1.0f);
+  }
+  const auto usableDistance = [](float value) { return value > 0.0f && std::isfinite(value); };
+  if (nav) {
+    if (!usableDistance(nearD)) {
+      const auto avatar = layering::read<std::vector<float>>(*nav, "avatarSize", {});
+      if (!avatar.empty() && avatar.front() > 0.0f) nearD = 0.5f * avatar.front();
+    }
+    if (!usableDistance(farD)) farD = layering::read<float>(*nav, "visibilityLimit", 0.0f);
+  }
+  if (usableDistance(nearD)) cam.nearPlane = nearD;
+  cam.farLimited = usableDistance(farD);
+  if (cam.farLimited) {
+    cam.farPlane = farD;
+  } else if (cam.nearPlane >= cam.farPlane) {
+    // With no scene limit the projection still needs a finite far plane.
+    constexpr double maxDistance = std::numeric_limits<float>::max();
+    cam.farPlane = static_cast<float>(std::min(2.0 * cam.nearPlane, maxDistance));
+  }
+  // Incompatible authored distances are diagnosed by validation. Keep the
+  // effective camera usable for tolerant loading and later ROUTE writes.
+  if (cam.nearPlane >= cam.farPlane) {
+    cam.nearPlane = 0.5f * cam.farPlane;
+    if (cam.nearPlane == 0.0f) {
+      cam.nearPlane = cam.farPlane;
+      cam.farPlane = std::nextafter(cam.farPlane, 1.0f);
+    }
+  }
+}
+
+Mat4 X3DExecutionContext::cameraPose(const X3DNode *layer) const {
+  if (layer == activeLayer()) return cameraPose();
+  X3DNode *vp = boundViewpoint(layer);
+  if (!vp) return defaultNavigationPose(layer);
+  return viewpointOffset(vp).worldEye(pick_.worldOf(vp) * viewpointLocalPose(*vp));
+}
+
+Mat4 X3DExecutionContext::cameraPose() const {
+  if (state_->viewerWorldPose_) return *state_->viewerWorldPose_;
+  return viewerBasePose() *
+         (Mat4::translation(state_->head_.position) * Mat4::rotation(state_->head_.orientation));
+}
+
+Mat4 X3DExecutionContext::viewerBasePose() const {
+  X3DNode *vp = boundViewpoint();
+  return vp ? viewpointOffset(vp).worldEye(boundViewpointWorldPose())
+            : defaultNavigationPose(activeLayer());
+}
+
+X3DNode *X3DExecutionContext::navigationViewpoint() {
+  if (auto *vp = boundViewpoint()) return vp;
+  const auto *layer = activeLayer();
+  if (const auto found = state_->defaultViewpoints_.find(layer); found != state_->defaultViewpoints_.end())
+    return found->second.get();
+  std::unique_ptr<X3DNode> implicit;
+  if (isUnboundLayoutLayer(layer)) implicit = std::make_unique<nodes::OrthoViewpoint>();
+  else implicit = std::make_unique<nodes::Viewpoint>();
+  return state_->defaultViewpoints_.emplace(layer, std::move(implicit)).first->second.get();
+}
+
+const X3DNode *X3DExecutionContext::defaultNavigationViewpoint(const X3DNode *layer) const {
+  const auto found = state_->defaultViewpoints_.find(layer);
+  return found == state_->defaultViewpoints_.end() ? nullptr : found->second.get();
+}
+
+Mat4 X3DExecutionContext::defaultNavigationPose(const X3DNode *layer) const {
+  const auto *vp = defaultNavigationViewpoint(layer);
+  return vp ? viewpointOffset(vp).worldEye(viewpointLocalPose(*vp)) : defaultViewerPose();
+}
+
+const ViewpointOffset & X3DExecutionContext::viewpointOffset(const X3DNode *vp) const {
+  static const ViewpointOffset kIdentity{};
+  auto it = state_->offsets_.find(vp);
+  return it == state_->offsets_.end() ? kIdentity : it->second;
+}
+
+bool X3DExecutionContext::setViewerWorldPose(const Mat4 &pose) {
+  auto rigid = rigidViewerPose(pose);
+  if (!rigid) return false;
+  state_->viewerWorldPose_ = *rigid;
+  return true;
+}
+
+bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip) {
+  auto *system = findSystem<ViewDependentSystem>();
+  return system && system->setViewVolumes(worldToClip);
+}
+
+std::optional<Mat4> X3DExecutionContext::rigidViewerPose(const Mat4 &pose) {
+  for (float v : pose.m)
+    if (!std::isfinite(v)) return std::nullopt;
+  const float tol = kViewerPoseTolerance;
+  if (std::fabs(pose.m[3]) > tol || std::fabs(pose.m[7]) > tol ||
+      std::fabs(pose.m[11]) > tol || std::fabs(pose.m[15] - 1.0f) > tol)
+    return std::nullopt;
+  using V = std::array<double, 3>;
+  auto col = [&](int c) { return V{pose.m[c * 4], pose.m[c * 4 + 1], pose.m[c * 4 + 2]}; };
+  auto dot = [](const V &a, const V &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+  const V x = col(0), y = col(1), z = col(2);
+  for (const V &c : {x, y, z})
+    if (std::fabs(dot(c, c) - 1.0) > 2.0 * tol) return std::nullopt;
+  if (std::fabs(dot(x, y)) > tol || std::fabs(dot(y, z)) > tol ||
+      std::fabs(dot(x, z)) > tol)
+    return std::nullopt;
+  const V cr{x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2],
+             x[0] * y[1] - x[1] * y[0]};
+  if (dot(cr, z) <= 0.0) return std::nullopt; // reflection
+  // Gram-Schmidt: keep x's direction, then y's plane; z completes the frame.
+  auto norm = [&](V v) {
+    const double l = std::sqrt(dot(v, v));
+    return V{v[0] / l, v[1] / l, v[2] / l};
+  };
+  const V nx = norm(x);
+  const double d = dot(nx, y);
+  const V ny = norm(V{y[0] - d * nx[0], y[1] - d * nx[1], y[2] - d * nx[2]});
+  const V nz{nx[1] * ny[2] - nx[2] * ny[1], nx[2] * ny[0] - nx[0] * ny[2],
+             nx[0] * ny[1] - nx[1] * ny[0]};
+  Mat4 out = pose;
+  for (int r = 0; r < 3; ++r) {
+    out.m[r] = static_cast<float>(nx[r]);
+    out.m[4 + r] = static_cast<float>(ny[r]);
+    out.m[8 + r] = static_cast<float>(nz[r]);
+  }
+  out.m[3] = out.m[7] = out.m[11] = 0.0f;
+  out.m[15] = 1.0f;
+  return out;
+}
+
+} // namespace x3d::runtime

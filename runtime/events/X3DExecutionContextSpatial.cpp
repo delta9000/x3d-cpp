@@ -1,0 +1,232 @@
+// Host input, spatial queries and picking.
+
+#include "execution_context/X3DExecutionContextDetail.hpp"
+#include "NavigationMode.hpp"
+#include "NavigationSystem.hpp"
+#include "RecursionLimits.hpp"
+#include "SceneExtractor.hpp"
+#include "X3DScene.hpp"
+#include "x3d/nodes/NavigationInfo.hpp"
+
+#include <algorithm>
+#include <cstdint>
+
+namespace x3d::runtime {
+
+std::atomic<std::uint64_t> X3DExecutionContext::pickCalls_{0};
+
+std::uint64_t X3DExecutionContext::pickCallCount() {
+  return pickCalls_.load(std::memory_order_relaxed);
+}
+
+void X3DExecutionContext::setPointer(const Ray &worldRay) { state_->pointer_.setRay(worldRay); }
+
+void X3DExecutionContext::setPointerLayerRays(std::vector<PointerState::LayerRay> rays) {
+  state_->pointer_.setLayerRays(std::move(rays));
+}
+
+void X3DExecutionContext::setPointerButton(bool down) { state_->pointer_.setButtonDown(down); }
+
+void X3DExecutionContext::setPointerPresent(bool present) { state_->pointer_.setPresent(present); }
+
+void X3DExecutionContext::setPointerScreen(float x, float y) { state_->pointer_.setScreen(x, y); }
+
+void X3DExecutionContext::setPointerModifiers(unsigned modifiers) {
+  state_->pointer_.setModifiers(modifiers);
+}
+
+const PointerState &X3DExecutionContext::pointerState() const {
+  return ticking_ ? state_->pointerTick_ : state_->pointer_;
+}
+
+void X3DExecutionContext::setKey(int code, bool down) { state_->keys_.setKey(code, down); }
+
+void X3DExecutionContext::pushKeyCharacter(const std::string &c, bool down) {
+  state_->keys_.pushCharacter(c, down);
+}
+
+void X3DExecutionContext::pushActionKey(int code, bool down) {
+  state_->keys_.pushActionKey(code, down);
+}
+
+void X3DExecutionContext::pushModifierKey(int which, bool down) {
+  state_->keys_.pushModifierKey(which, down);
+}
+
+void X3DExecutionContext::pushStringTerminator() { state_->keys_.pushTerminator(); }
+
+void X3DExecutionContext::pushStringDeletion() { state_->keys_.pushDeletion(); }
+
+void X3DExecutionContext::clearKeyEvents() { state_->keys_.clearEvents(); }
+
+const KeyState &X3DExecutionContext::keyState() const { return state_->keys_; }
+
+bool X3DExecutionContext::pointerConsumedBySensor() const { return state_->pointerConsumedBySensor_; }
+
+void X3DExecutionContext::setPointerConsumedBySensor(bool v) { state_->pointerConsumedBySensor_ = v; }
+
+bool X3DExecutionContext::pointerReservedForNavigation() const {
+  if (!(pointerState().modifiers & kModifierShift)) return false;
+  const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(boundNavigationInfo());
+  const auto *navigation = findSystem<NavigationSystem>();
+  const auto mode = navigation ? navigation->effectiveMode(info) : resolveNavigationMode(info);
+  return mode == NavigationMode::Explore;
+}
+
+Mat4 X3DExecutionContext::worldTransform(const X3DNode *n) const {
+  return transforms_.worldTransform(n);
+}
+
+Mat4 X3DExecutionContext::worldTransformAny(const X3DNode *n) const {
+  return transforms_.worldTransformAny(n);
+}
+
+Mat4 X3DExecutionContext::worldTransformTracked(const X3DNode *n) const {
+  return transforms_.worldTransformAny(n, &dirty_);
+}
+
+Mat4 X3DExecutionContext::worldTransformUnder(const X3DNode *parent, const X3DNode *n) const {
+  return transforms_.worldTransformUnder(parent, n);
+}
+
+std::uint64_t X3DExecutionContext::transformRevision() const { return transforms_.revision(); }
+
+std::uint64_t X3DExecutionContext::transformStructureRevision() const {
+  return transforms_.structureRevision();
+}
+
+const std::vector<const X3DNode *> &X3DExecutionContext::sceneRoots() const {
+  return transforms_.sceneRoots();
+}
+
+Aabb X3DExecutionContext::localBounds(const X3DNode *n) const {
+  return bounds_.localBounds(n);
+}
+
+Aabb X3DExecutionContext::worldBounds(const X3DNode *n) const {
+  return bounds_.localBounds(n).transformed(transforms_.worldTransformAny(n));
+}
+
+const ForcedLodLevels &X3DExecutionContext::forcedLodLevels() const {
+  return state_->forcedLodLevels_;
+}
+
+void X3DExecutionContext::publishForcedLodLevels(ForcedLodLevels levels) {
+  state_->forcedLodLevels_ = std::move(levels);
+}
+
+Mat4 X3DExecutionContext::worldOf(const X3DNode *node) const { return pick_.worldOf(node); }
+
+void X3DExecutionContext::setParticlePickSource(PickSystem::ParticleSource source) {
+  state_->pick_.setParticleSource(std::move(source));
+}
+
+std::shared_ptr<const extract::MeshData> X3DExecutionContext::particlePickMesh(const X3DNode *system) const {
+  return pick_.particleMesh(system);
+}
+
+void X3DExecutionContext::setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper) {
+  state_->bounds_.setFontMetrics(std::move(metrics), std::move(shaper));
+}
+
+void X3DExecutionContext::setParticleBoundsSource(BoundsSystem::ParticleSource source) {
+  state_->bounds_.setParticleSource(std::move(source));
+}
+
+void X3DExecutionContext::markBoundsChanged(X3DNode *n) {
+  if (n) dirty_.markDirty(n, DirtyBounds);
+}
+
+Mat4 X3DExecutionContext::frameOf(const X3DNode *node) const {
+  if (!layerIndex().hasScreenNodes()) return worldOf(node);
+  std::vector<const X3DNode *> ancestors; // parent first
+  const Mat4 plain = pick_.worldOf(node, &ancestors);
+  if (!std::any_of(ancestors.begin(), ancestors.end(),
+                   [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
+    return plain;
+  extract::PathKey path(ancestors.rbegin(), ancestors.rend());
+  path.push_back(node);
+  return layoutPathFrame(path, node);
+}
+
+Aabb X3DExecutionContext::visibleSceneBounds() const {
+  return extract::SceneExtractor::visibleGeometryBounds(*this);
+}
+
+std::optional<X3DExecutionContext::SoundPlacements> X3DExecutionContext::visibleSoundPlacements() const {
+  if (!scene_) return std::nullopt;
+  return extract::SceneExtractor::visibleSoundPlacements(*this);
+}
+
+std::optional<std::vector<X3DExecutionContext::SoundInstance>>
+X3DExecutionContext::visibleSoundInstances() const {
+  if (!scene_) return std::nullopt;
+  return extract::SceneExtractor::visibleSoundInstances(*this);
+}
+
+Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const {
+  const X3DNode *layer = layering::layerOfPath(path);
+  const layout::FrameSource frames = frameSource();
+  Mat4 m = pick_.liveWorld(path, cameraWorldPosition(layer), cameraWorldUp(layer), &frames);
+  if (TransformSystem::isTransform(node)) m = m * TransformSystem::localMatrix(node, geoProjection());
+  return m;
+}
+
+Mat4 X3DExecutionContext::worldOf(const X3DNode *node, const extract::PathKey &viaPath) const {
+  for (std::size_t i = viaPath.size(); i-- > 0;) {
+    bool parent = false;
+    forEachSceneChild(inlineScenes(), *viaPath[i], [&](const x3d::core::FieldInfo &,
+                                      const std::shared_ptr<X3DNode> &c) {
+      parent = parent || c.get() == node;
+    });
+    if (!parent) continue;
+    extract::PathKey prefix(viaPath.begin(), viaPath.begin() + static_cast<std::ptrdiff_t>(i + 1));
+    prefix.push_back(node);
+    return layoutPathFrame(prefix, node);
+  }
+  return worldOf(node);
+}
+
+PickResult X3DExecutionContext::pick(const Ray &worldRay) const {
+  pickCalls_.fetch_add(1, std::memory_order_relaxed);
+  const layout::FrameSource frames = frameSource();
+  return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(), cameraWorldUp(),
+                           x3d::kMaxGraphWalkVisits, &transforms_, PickLayer{}, &frames);
+}
+
+PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer) const {
+  pickCalls_.fetch_add(1, std::memory_order_relaxed);
+  const layout::FrameSource frames = frameSource();
+  return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
+                           cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
+                           PickLayer{true, layer}, &frames);
+}
+
+PickResult X3DExecutionContext::pickPointer() const {
+  const PointerState &ps = pointerState();
+  if (ps.layerRays.empty()) return pick(ps.ray);
+  for (auto it = ps.layerRays.rbegin(); it != ps.layerRays.rend(); ++it) {
+    PickResult hit = pickPointerLayer(*it);
+    if (hit.hit) return hit;
+  }
+  return {};
+}
+
+PickResult X3DExecutionContext::pickPointerLayer(const PointerState::LayerRay &bearing) const {
+  if (!(bearing.pickDistance > 0)) return {};
+  PickResult hit = pick(bearing.ray, bearing.layer);
+  return hit.distance <= bearing.pickDistance ? hit : PickResult{};
+}
+
+PickResult X3DExecutionContext::collide(const Ray &worldRay, float maxDist,
+                                        std::vector<X3DNode *> *groups) const {
+  return pick_.castCollidable(worldRay, maxDist, groups, kMaxGraphWalkVisits, activeLayer());
+}
+
+PickResult X3DExecutionContext::collideAvatar(const AvatarSweep &sweep,
+                                              std::vector<X3DNode *> *groups) const {
+  return pick_.castCollidable(sweep.centerPath, sweep.travel, groups, kMaxGraphWalkVisits,
+                              activeLayer(), &sweep);
+}
+
+} // namespace x3d::runtime

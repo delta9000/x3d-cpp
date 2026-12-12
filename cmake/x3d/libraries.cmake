@@ -94,6 +94,13 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextCascade.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextFieldWrites.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextInline.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextNodes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextRoutes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextSpatial.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickSystem.cpp"
