@@ -1,7 +1,15 @@
 # cmake/x3d/cli.cmake — the x3d CLI binary, the QuickJS swap-test, and the CLI differential / canonicalize gates.
 
-# `x3d run` is the scene-suite runner (tools/scene_run.cpp), also built alone
-# as x3d_scene_run below.
+# `x3d run` and x3d_scene_run share the scene-suite runner.
+set(_x3d_scene_run_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_batch.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_json.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_single.cpp")
+if(TARGET x3d_ecmascript_backend)
+    list(APPEND _x3d_scene_run_sources "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_script_host.cpp")
+endif()
+
 add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/canonicalize.cpp"
@@ -14,7 +22,7 @@ add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/validate.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/view.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/view.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
+    ${_x3d_scene_run_sources}
     ${_x3d_builtin_dsp_sources})
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
 target_include_directories(x3d_cli PRIVATE
@@ -95,12 +103,12 @@ if(TARGET x3drc_script_host)
     target_compile_definitions(x3d_cli PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
 endif()
 
-# Scene-suite runner (tools/scene_run.cpp): one scene under a timed input
+# Scene-suite runner: one scene under a timed input
 # scenario, printed as events, field changes and render-feed snapshots.
 # scripts/scene_suite.py drives it over tests/scenes/.
 add_executable(x3d_scene_run
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_main.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
+    ${_x3d_scene_run_sources}
     ${_x3d_builtin_dsp_sources})
 target_include_directories(x3d_scene_run PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"

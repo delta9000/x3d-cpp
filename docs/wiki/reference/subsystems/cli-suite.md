@@ -141,8 +141,8 @@ not every occurrence of an event with an unchanged value.
 
 ## Scenario runs
 
-The `x3d run scene scenario` handler in `tools/x3d_cli/run.cpp` calls the runner
-in `tools/scene_run.cpp`, also built as `x3d_scene_run` for the
+The `x3d run scene scenario` handler in `tools/x3d_cli/run.cpp` calls the
+scenario runner, also built as `x3d_scene_run` for the
 [scene suite](../scene-suite.md). The runner reuses the tracer
 under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event
 log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
