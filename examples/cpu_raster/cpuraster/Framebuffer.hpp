@@ -15,6 +15,7 @@
 #include "glsl.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <fstream>
 #include <limits>
@@ -39,9 +40,13 @@ public:
   static constexpr float kOffsets4[4][2] = {{0.375f, 0.875f}, {0.875f, 0.625f},
                                             {0.125f, 0.375f}, {0.625f, 0.125f}};
 
-  Framebuffer(int width, int height, int samples = 1)
+  // ShadowDepth passes never read or write a colour attachment.
+  enum class Attachments { ColorDepth, DepthOnly };
+  Framebuffer(int width, int height, int samples = 1,
+              Attachments attachments = Attachments::ColorDepth)
       : w_(width < 1 ? 1 : width), h_(height < 1 ? 1 : height), s_(samples == 4 ? 4 : 1),
-        color_(static_cast<std::size_t>(w_) * h_ * s_ * 4, 0),
+        color_(attachments == Attachments::DepthOnly ? 0 :
+               static_cast<std::size_t>(w_) * h_ * s_ * 4, 0),
         depth_(static_cast<std::size_t>(w_) * h_ * s_,
                std::numeric_limits<float>::infinity()) {}
 
@@ -175,6 +180,23 @@ public:
   }
 
 private:
+  friend class Rasterizer;
+  float *depthSamples(int x, int y) { return depth_.data() + idx(x, y) * s_; }
+
+  // A triangle shades once per pixel. Quantise its opaque colour once too,
+  // retaining the individual depth of each passing sample.
+  template <std::size_t N>
+  void writeOpaque(int x, int y, unsigned mask, const std::array<float, N> &z,
+                   glsl::vec4 rgba) {
+    const auto first = idx(x, y) * s_;
+    const std::uint8_t bytes[] = {quant(rgba.x), quant(rgba.y), quant(rgba.z), quant(rgba.w)};
+    for (std::size_t k = 0; k < N; ++k) {
+      if (!(mask & (1u << k))) continue;
+      depth_[first + k] = z[k];
+      std::copy_n(bytes, 4, color_.data() + (first + k) * 4);
+    }
+  }
+
   // Average a channel across the four RGBA samples, rounding ties up.
   static std::uint8_t resolve4(const std::uint8_t *channel) {
     const unsigned sum = channel[0] + channel[4] + channel[8] + channel[12];

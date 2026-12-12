@@ -104,6 +104,32 @@ int main() {
     CHECK(near(o.x, 0) && near(o.y, 0) && near(o.z, 1));
   }
 
+  // A uniform expression can be reused only within the same draw. A varying
+  // can be hidden in a builtin argument or a user function.
+  {
+    InterpretedProgram prog;
+    CHECK(prog.compile("void main(){ FragColor = uDiffuse; }"));
+    CHECK(prog.uniformOutput());
+    for (float red : {0.25f, 0.75f}) {
+      ex::MaterialDesc material;
+      material.phong.diffuse = {red, 0, 0};
+      auto shader = makeInterpretedShader(prog, material, {}, false);
+      g::vec4 out;
+      CHECK(shader(f, out) && out.x == red);
+      CHECK(shader(f, out) && out.x == red);
+    }
+    for (const char *src : {"void main(){ FragColor = vec4(abs(vTexCoord.x)); }",
+                            "float u(){ return vTexCoord.x; } void main(){ FragColor = vec4(u()); }"}) {
+      CHECK(prog.compile(src));
+      auto shader = makeInterpretedShader(prog, ex::MaterialDesc{}, {}, false);
+      FragmentInput input;
+      g::vec4 out;
+      CHECK(shader(input, out) && out.x == 0);
+      input.texcoord.x = 1;
+      CHECK(shader(input, out) && out.x == 1);
+    }
+  }
+
   // 7. light loop over host-bound uniform arrays
   {
     EyeLight L; L.dirEye = {0, 0, -1}; L.color = {1, 1, 1};
