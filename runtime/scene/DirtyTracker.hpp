@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <span>
 #include <unordered_set>
 #include <vector>
 
@@ -31,72 +32,91 @@ class DirtyTracker {
 public:
   void markDirty(const X3DNode *n, unsigned flags) {
     if (!n) return;
-    if (slots_.empty()) slots_.resize(16);
-    auto i = slotFor(slots_, n);
-    if (!slots_[i].node && changed_.size() >= slots_.size() / 2) {
-      std::vector<Entry> grown(slots_.size() * 2);
-      for (const auto &e : slots_)
-        if (e.node) grown[slotFor(grown, e.node)] = e;
-      slots_.swap(grown);
-      i = slotFor(slots_, n);
+    const auto next = changed_.size();
+    // Recurring animations often mark the same nodes in the same order.
+    // Only the prefix in changed_ is live. Reuse the next index on an exact
+    // match, overwriting (never merging) the previous tick's flags.
+    if (next < entries_.size() && entries_[next].node == n) {
+      changed_.push_back(n);
+      entries_[next].flags = flags;
+      return;
     }
-    auto &e = slots_[i];
-    if (e.flags == DirtyNone) changed_.push_back(n);
-    e.node = n;
-    e.flags |= flags;
+    if (slots_.empty()) slots_.assign(16, vacant);
+    auto i = slotFor(n);
+    if (slots_[i] < next) {
+      entries_[slots_[i]].flags |= flags;
+      return;
+    }
+    // A different first-write order retires the unused suffix once. Repeated
+    // writes to the live prefix above don't disrupt the remaining matches.
+    if (next < entries_.size() || next >= slots_.size() / 2) {
+      if (next >= slots_.size() / 2) slots_.resize(slots_.size() * 2);
+      entries_.resize(next);
+      reindex();
+      i = slotFor(n);
+    }
+    entries_.push_back({n, flags});
+    slots_[i] = next;
+    changed_.push_back(n);
   }
 
   unsigned flags(const X3DNode *n) const {
-    return slots_.empty() ? DirtyNone : slots_[slotFor(slots_, n)].flags;
+    if (changed_.empty()) return DirtyNone;
+    const auto i = slots_[slotFor(n)];
+    return i < changed_.size() ? entries_[i].flags : DirtyNone;
   }
 
   const std::vector<const X3DNode *> &changedNodes() const { return changed_; }
 
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes) {
-    if (slots_.empty()) return;
-    for (const auto *node : nodes) {
-      if (!node) continue;
-      auto i = slotFor(slots_, node);
-      if (!slots_[i].node) continue;
-      slots_[i] = {};
-      // Reinsert the rest of this probe cluster so every lookup can still
-      // stop at the first empty slot.
-      const auto mask = slots_.size() - 1;
-      for (i = (i + 1) & mask; slots_[i].node; i = (i + 1) & mask) {
-        const auto entry = slots_[i];
-        slots_[i] = {};
-        slots_[slotFor(slots_, entry.node)] = entry;
-      }
-    }
+    if (entries_.empty() || nodes.empty()) return;
+    entries_.resize(changed_.size());
+    std::erase_if(entries_, [&](const Entry &entry) { return nodes.contains(entry.node); });
     std::erase_if(changed_, [&](const X3DNode *node) { return nodes.contains(node); });
+    reindex();
   }
 
   void clear() {
     if (changed_.empty()) return;
-    // Avoid clearing a formerly large table on every subsequent sparse tick.
-    if (changed_.size() < slots_.size() / 8) slots_.clear();
-    else std::fill(slots_.begin(), slots_.end(), Entry{});
+    // Avoid keeping a formerly large index active on subsequent sparse ticks.
+    if (changed_.size() < slots_.size() / 8) {
+      slots_.clear();
+      entries_.clear();
+    }
     changed_.clear();
   }
 
 private:
+  friend class TransformSystem;
+  friend class BoundsSystem;
+
   struct Entry {
-    const X3DNode *node = nullptr;
-    unsigned flags = DirtyNone;
+    const X3DNode *node;
+    unsigned flags;
   };
+  static constexpr std::size_t vacant = static_cast<std::size_t>(-1);
+
+  std::span<const Entry> changes() const { return {entries_.data(), changed_.size()}; }
+
+  void reindex() {
+    std::fill(slots_.begin(), slots_.end(), vacant);
+    for (std::size_t i = 0; i < entries_.size(); ++i)
+      slots_[slotFor(entries_[i].node)] = i;
+  }
 
   // The keys are aligned pointers. Mix their upper bits into the low bits
   // before probing the power-of-two table, which is at most half full.
-  static std::size_t slotFor(const std::vector<Entry> &slots, const X3DNode *node) {
+  std::size_t slotFor(const X3DNode *node) const {
     auto hash = std::hash<const X3DNode *>{}(node);
     hash = (hash ^ (hash >> 16)) * 0x9e3779b9u;
-    const auto mask = slots.size() - 1;
+    const auto mask = slots_.size() - 1;
     auto i = (hash ^ (hash >> 16)) & mask;
-    while (slots[i].node && slots[i].node != node) i = (i + 1) & mask;
+    while (slots_[i] != vacant && entries_[slots_[i]].node != node) i = (i + 1) & mask;
     return i;
   }
 
-  std::vector<Entry> slots_;
+  std::vector<std::size_t> slots_;
+  std::vector<Entry> entries_;
   std::vector<const X3DNode *> changed_;
 };
 
