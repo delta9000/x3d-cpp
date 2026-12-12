@@ -138,3 +138,30 @@ change geometry versions, mesh bytes or the next delta.
 - [Transform indexing](../../reference/subsystems/dirty-bounds-transform.md)
 - [Extraction pipeline](../../reference/subsystems/extract.md)
 - [ADR-0045 on shared mesh instancing](0045-shared-mesh-instancing.md)
+
+## Scoped structural deltas
+
+A completed tick can identify a single Inline site or the first child
+appended to a grouping node. Keep the topology revision interval with
+that edit so each extractor can check its own baseline. A URL swap joins
+the adjacent unload and mount at the same site. The cascade's publication
+of an appended list belongs to the append only when the list is unchanged.
+
+Use the bounds index to find a unique path and check its grouping edges.
+Inspect the arriving graph, including inactive choices, for state that
+could affect other placements. If the old and new scopes permit the edit,
+resume the selection walk at the parent's current world matrix. Charge
+the new visits against the remaining snapshot budget. A failed check
+takes the bounded replacement walk. The [extraction reference](../../reference/subsystems/extract.md#structural-deltas)
+lists the conditions.
+
+Index interned paths by their Inline, Switch and LOD ancestors. Compare
+the complete path prefix before retiring a placement. Deselection keeps
+the path for reuse. Unload discards even dormant paths. Only the surviving
+prefix can still be read, so erase the child's dependencies by the node
+identities reported at detach and advance the version floor before a new
+mesh can use a recycled address.
+
+Store the dense item table in segments. Growing the table then leaves
+existing items in place. Detached slots can serve later additions because
+the consumer applies removals first.

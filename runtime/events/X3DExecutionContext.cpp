@@ -2498,6 +2498,20 @@ void X3DExecutionContext::finishInlineEdit(const Scene &scene) {
   layersTopology_ = sceneTopologyRevision_;
 }
 
+std::vector<const X3DNode *> X3DExecutionContext::placementEditPath() const {
+  std::vector<const X3DNode *> path;
+  for (auto *node = placementEdit_.parent; node;) {
+    const auto it = bounds_.local_.find(node);
+    if (it == bounds_.local_.end() || it->second.parents.size() > 1 ||
+        it->second.fieldsReadAbove || path.size() >= kMaxNestingDepth)
+      return {};
+    path.push_back(node);
+    node = it->second.parents.size() ? *it->second.parents.begin() : nullptr;
+  }
+  std::reverse(path.begin(), path.end());
+  return path;
+}
+
 std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
     Scene &scene, std::vector<InlineMount> &mounts) {
   bindSceneAuthorFields(scene);
@@ -2784,6 +2798,9 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
   // The nodes the write replaced: when all are still children of the node,
   // the write only added nodes (see classifyDirty).
   std::vector<const X3DNode *> replaced;
+  const auto before = sceneTopologyRevision_;
+  std::optional<std::size_t> firstChild;
+  bool echo = false;
   bool known = false;
   if (retained.has_value()) {
     if (const auto *one = std::any_cast<SFNode>(&retained)) {
@@ -2791,6 +2808,12 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
       if (*one) replaced.push_back(one->get());
     } else if (const auto *list = std::any_cast<MFNode>(&retained)) {
       known = true;
+      if (a.field == "addChildren") firstChild = list->size();
+      // A routed addChildren queues a second write of the final children
+      // list. Only fold that publication into an unchanged append.
+      if (a.field == "children" && placementEdit_.parent == a.node &&
+          placementEdit_.firstChild && placementEdit_.after == before)
+        if (const auto *current = std::any_cast<MFNode>(&value)) echo = *current == *list;
       for (const auto &n : *list)
         if (n) replaced.push_back(n.get());
     }
@@ -2799,6 +2822,12 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
       retainedNodeValues_.push_back(std::move(retained));
   }
   classifyDirty(a, known ? &replaced : nullptr, effects);
+  if (sceneTopologyRevision_ == before + 1) {
+    if (echo)
+      placementEdit_.after = sceneTopologyRevision_;
+    else if (firstChild)
+      placementEdit_ = {before, sceneTopologyRevision_, a.node, firstChild, {}, tickGeneration_};
+  }
   if (hasFieldListeners()) notifyFieldListeners(a, value);
 }
 

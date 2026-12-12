@@ -85,6 +85,7 @@ enum class FieldWriteResult {
 const char *fieldWriteResultName(FieldWriteResult r);
 
 class Scene;
+namespace extract { class SceneExtractor; }
 struct ExternProtoSplice;
 struct BridgeResult;
 struct AnchorActivation;
@@ -1087,6 +1088,18 @@ private:
   struct InitialTree;
   friend class RuntimeSession;
   friend class InlineRuntimeSystem;
+  friend class extract::SceneExtractor;
+  // A pull hint for the last placement edit. It is usable only across this
+  // exact revision interval. Retired identities are never dereferenced.
+  struct PlacementEdit {
+    std::uint64_t before = 0, after = 0;
+    const X3DNode *parent = nullptr;
+    std::optional<std::size_t> firstChild; // addChildren, otherwise Inline
+    std::vector<const X3DNode *> retired;
+    std::uint64_t generation = 0;
+  };
+  PlacementEdit placementEdit_;
+  std::vector<const X3DNode *> placementEditPath() const;
   struct InlineMount {
     X3DNode *geometryParent;
     SFNode node;
