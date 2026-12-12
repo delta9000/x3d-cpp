@@ -363,11 +363,12 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   Equal Box, Sphere, Cone and Cylinder inputs can reuse tessellated bytes
   within a full snapshot. For a duplicate geometry node, the first
   `item(id)` accessing its raw mesh can allocate and copy those frozen
-  bytes. For a triangular IndexedFaceSet, the first read or texture bake
-  can complete crease smoothing from the snapshot's flat normals, source
-  indices and angle. All USE placements of the raw mesh share the
-  resulting handle. A host reading every placement should include that
-  access in its load and memory measurements.
+  bytes. For a [triangular IndexedFaceSet](extract-geometry.md#triangular-indexedfacesets)
+  with pending crease smoothing, the first read or texture bake generates
+  normals and default texture coordinates from the frozen snapshot.
+  All USE placements of the raw mesh share the resulting handle. A host
+  reading every placement should include that access in its load and
+  memory measurements.
   See [ADR-0115](../../explanation/decisions/0115-session-load.md).
 - `lights` — indices into `snapshotLights()` for lights whose scope covers this placement.
   When `lightsChanged` is set, re-read the cache and each placement's `lightsOf()`

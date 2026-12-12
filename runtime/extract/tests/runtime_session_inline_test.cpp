@@ -116,8 +116,9 @@ TEST_CASE("Late Inline edits preserve the host index and propagate through the m
     if (urls.front() == "absent") return nullptr;
     if (!ready) throw InlinePendingError(urls.front());
     const auto x = urls.front() == "first" ? "2" : "5";
+    // Three roots take the bounds edge list beyond its inline storage.
     auto child = x3d::codec::parseDocument(
-        std::string("<X3D profile='Full' version='4.0'><Scene><Viewpoint DEF='Eye'/>") +
+        std::string("<X3D profile='Full' version='4.0'><Scene><Viewpoint DEF='Eye'/><Group/>") +
         "<Transform DEF='Frame' translation='" + x + " 0 0'><Shape><Box DEF='Leaf'/></Shape>"
         "</Transform></Scene></X3D>");
     return std::make_shared<Scene>(std::move(child.scene));

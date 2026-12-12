@@ -26,6 +26,7 @@
 #include "X3DScene.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -39,6 +40,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -170,32 +172,41 @@ private:
   class Edges {
     using Node = const X3DNode *;
     using View = std::span<const Node>;
-    Node first_[2]{};
-    std::vector<Node> many_;
+    using Small = std::array<Node, 2>;
+    std::variant<Small, std::vector<Node>> nodes_{Small{}};
 
     View view() const {
-      if (!many_.empty()) return many_;
-      return {first_, first_[1] ? 2u : first_[0] ? 1u : 0u};
+      if (const auto *many = std::get_if<std::vector<Node>>(&nodes_)) return *many;
+      const auto &first = std::get<Small>(nodes_);
+      return {first.data(), first[1] ? 2u : first[0] ? 1u : 0u};
     }
 
   public:
     Edges() = default;
-    explicit Edges(Node first) : first_{first} {}
+    explicit Edges(Node first) : nodes_(Small{first}) {}
     void append(Node next) {
-      if (!many_.empty()) many_.push_back(next);
-      else if (!first_[0]) first_[0] = next;
-      else if (!first_[1]) first_[1] = next;
-      else {
-        many_ = {first_[0], first_[1], next};
-        first_[0] = first_[1] = nullptr;
+      if (auto *many = std::get_if<std::vector<Node>>(&nodes_)) {
+        many->push_back(next);
+      } else {
+        auto &first = std::get<Small>(nodes_);
+        if (!first[0]) first[0] = next;
+        else if (!first[1]) first[1] = next;
+        else nodes_ = std::vector<Node>{first[0], first[1], next};
       }
     }
     void remove(const std::unordered_set<const X3DNode *> &nodes) {
-      if (!many_.empty()) {
-        std::erase_if(many_, [&](Node n) { return nodes.contains(n); });
+      if (auto *many = std::get_if<std::vector<Node>>(&nodes_)) {
+        std::erase_if(*many, [&](Node n) { return nodes.contains(n); });
+        // Release the backing store when a wide Inline is unloaded.
+        if (many->size() <= 2) {
+          Small first{};
+          std::copy(many->begin(), many->end(), first.begin());
+          nodes_ = first;
+        }
       } else {
-        if (nodes.contains(first_[1])) first_[1] = nullptr;
-        if (nodes.contains(first_[0])) first_[0] = std::exchange(first_[1], nullptr);
+        auto &first = std::get<Small>(nodes_);
+        if (nodes.contains(first[1])) first[1] = nullptr;
+        if (nodes.contains(first[0])) first[0] = std::exchange(first[1], nullptr);
       }
     }
     View::iterator begin() const { return view().begin(); }
