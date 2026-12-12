@@ -654,6 +654,39 @@ TEST_CASE("write field: postEvent checks the field and the value type when queue
   CHECK_NOTHROW(ctx.tick(3.0));
 }
 
+TEST_CASE("repeated physical posts keep delivery-time filters, observers and the first routed value") {
+  auto body = createX3DNode("RigidBody");
+  auto shape = createX3DNode("CollidableShape");
+  X3DExecutionContext ctx;
+  const SFVec3f initial{1, 0, 0};
+  REQUIRE(ctx.postPhysicalEvent(body.get(), "position", initial) == FieldWriteResult::Ok);
+  ctx.process(); // Bind position before repeating it.
+
+  CHECK(ctx.postPhysicalEvent(body.get(), "position", 1.0f) == FieldWriteResult::TypeMismatch);
+  REQUIRE(ctx.postPhysicalEvent(body.get(), "position", SFVec3f{-1, 0, 0}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postPhysicalEvent(body.get(), "position", initial) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postPhysicalEvent(body.get(), "position", initial) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postPhysicalEvent(body.get(), "set_position", SFVec3f{2, 0, 0}) == FieldWriteResult::Ok);
+
+  ctx.addRoute({body.get(), "position_changed"}, {shape.get(), "set_translation"});
+  std::vector<float> filterInputs;
+  ctx.addInputFilter([&](const FieldAddress &, const std::any &value) {
+    filterInputs.push_back(std::any_cast<SFVec3f>(value).x);
+    return filterInputs.back() >= 0;
+  });
+  std::vector<float> positions, translations;
+  ctx.observe(body.get(), "position", [&](const auto &event) {
+    positions.push_back(std::any_cast<SFVec3f>(event.value).x);
+  });
+  ctx.observe(shape.get(), "translation", [&](const auto &event) {
+    translations.push_back(std::any_cast<SFVec3f>(event.value).x);
+  });
+  ctx.process();
+  CHECK(filterInputs == std::vector<float>{-1, 1, 1, 2, 1});
+  CHECK(positions == std::vector<float>{1, 1, 2});
+  CHECK(translations == std::vector<float>{1});
+}
+
 TEST_CASE("write field: a write that would make a node its own ancestor is refused") {
   auto root = createX3DNode("Transform");
   auto mid = createX3DNode("Transform");
