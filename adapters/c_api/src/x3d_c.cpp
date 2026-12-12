@@ -1069,6 +1069,15 @@ bool authoredTexture(const runtime::extract::TextureRef &ref) {
   return ref.source != Source::Url || !ref.url.empty() || ref.resolvedPixels.ready();
 }
 
+const x3d::c_api::TextureCopy &environmentTextureAt(const x3d_environment_lights &lights,
+                                                   size_t index, int which) {
+  require(which == 0 || which == 1, X3D_ERR_ARGUMENT, "which must be 0 or 1");
+  require(index < lights.list.size(), X3D_ERR_NOT_FOUND, "no such EnvironmentLight");
+  const auto &texture = which == 0 ? lights.diffuse[index] : lights.specular[index];
+  require(texture.has_value(), X3D_ERR_NOT_FOUND, "texture is not authored");
+  return *texture;
+}
+
 template <class Desc, class Applies>
 void indicesFor(const std::vector<Desc> &list, const x3d_session *owner, const x3d_session *pointer,
                 uint32_t id, uint32_t *indices, size_t capacity, size_t *count, Applies applies) {
@@ -3067,12 +3076,17 @@ x3d_status x3d_environment_lights_texture(const x3d_environment_lights *pointer,
                                           int which, x3d_texture_data *out) {
   return boundary([&] {
     auto &result = output(out);
-    const auto &lights = required(pointer);
-    require(which == 0 || which == 1, X3D_ERR_ARGUMENT, "which must be 0 or 1");
-    require(index < lights.list.size(), X3D_ERR_NOT_FOUND, "no such EnvironmentLight");
-    const auto &texture = which == 0 ? lights.diffuse[index] : lights.specular[index];
-    require(texture.has_value(), X3D_ERR_NOT_FOUND, "texture is not authored");
-    result = textureView(*texture);
+    result = textureView(environmentTextureAt(required(pointer), index, which));
+  });
+}
+
+x3d_status x3d_environment_lights_texture_stage(const x3d_environment_lights *pointer, size_t index,
+                                                int which, size_t stage, x3d_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &stages = environmentTextureAt(required(pointer), index, which).stages;
+    require(stage < stages.size(), X3D_ERR_NOT_FOUND, "no such texture stage");
+    result = textureView(stages[stage]);
   });
 }
 

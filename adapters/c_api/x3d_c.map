@@ -45,6 +45,7 @@ X3D_C_5 {
     x3d_environment_lights_free;
     x3d_environment_lights_get;
     x3d_environment_lights_texture;
+    x3d_environment_lights_texture_stage;
     x3d_environment_view;
     x3d_field_value_free;
     x3d_field_value_view;

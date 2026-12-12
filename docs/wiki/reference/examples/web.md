@@ -46,7 +46,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer, at 1 sample or at the sample count given, and counts pixels more than 2 steps apart |
-| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph and DDS cube maps on a material and an EnvironmentLight |
+| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, and a composed cube on an EnvironmentLight |
 
 ## Build and run
 
@@ -174,7 +174,7 @@ written without a transfer function and clamped at 1.
 | Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
 | Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
 | Shadows | [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) hard shadows for directional, point and spot lights. Each view uses up to 48 single-sample 512 × 512 depth layers. A light whose complete map cannot fit still illuminates the scene. Texture projectors test rays against the layer’s `castShadow` triangles. A hit reduces the projected light by `shadowIntensity`. Phong and physical materials receive shadows at the pixel centre at both sample counts. | |
-| EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. Generated cubes use world directions. | ComposedCubeMapTexture faces on lights (the C feed omits the face accessor). |
+| EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. ComposedCubeMapTexture and ImageCubeMapTexture use the light’s rotation. Generated cubes use world directions. | |
 | Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
 | Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort). VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style, including opacity and blend weight transfer functions from image URLs. | |
@@ -184,6 +184,13 @@ to the projector. TextureProjectorParallel tests an unbounded ray opposite
 its direction. Both use the same eye-space triangles, including blended
 casters. The triangle buffer uses 48 bytes per triangle and must fit
 `maxStorageBufferBindingSize`.
+
+For ComposedCubeMapTexture on an EnvironmentLight, the renderer reads each
+PixelTexture or ImageTexture face through `x3d_environment_lights_texture_stage`.
+Diffuse projection requires all six faces. Specular reflections use each
+face’s magnification filter, clamp to its edges and sample white where a
+face is missing. The six RGBA8 layers use the largest face width and height
+and must fit within 1 GiB and the device’s 2D texture limits.
 
 For ImageCubeMapTexture, the browser tries URLs in order relative to the
 texture’s base URL. It decodes the top mip level of DDS cubes for materials

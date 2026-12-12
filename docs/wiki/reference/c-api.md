@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -315,6 +315,7 @@ it. Local viewpoint fragments can still bind in the runtime.
 | `x3d_session_set_surface` | The drawing surface in pixels and the pixels in one point, which §36 Layout PIXEL units, ScreenGroup and ScreenFontStyle are measured against (default 800 x 600, 96/72). The next tick re-publishes the placements it moves. Sizes of 0 or above 65536 and negative or non-finite densities return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_projectors`, `x3d_projectors_count`, `x3d_projectors_get`, `x3d_projectors_texture`, `x3d_projectors_for_item`, `x3d_projectors_free` | TextureProjector and TextureProjectorParallel in world space with their view and projection matrices and texture, and the ones that reach a placement. |
 | `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation, layer ordinal, render target, diffuse and specular textures, and the lights that reach a placement. |
+| `x3d_environment_lights_texture_stage` | Read a ComposedCubeMapTexture face as `x3d_texture_data` from the light snapshot. As in `x3d_environment_lights_texture`, `which` selects diffuseTexture (0) or specularTexture (1). Stages 0–5 are front, back, left, right, top and bottom. |
 | `x3d_session_rendered_texture_count`, `x3d_session_rendered_texture`, `x3d_session_rendered_texture_environment` | RenderedTextures: target key, size, colour depth, depth map, whether to draw this frame, camera, output urls and frame number, and the texture scene's Background, Fog and headlight. |
 | `x3d_session_generated_cube_maps`, `x3d_generated_cube_maps_count`, `x3d_generated_cube_maps_get`, `x3d_generated_cube_maps_users`, `x3d_generated_cube_maps_free` | GeneratedCubeMapTextures: target key, face size, `update`, whether to draw this frame, the world origin to draw from and the placements to leave out. Draw the six faces along the world axes ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
 | `x3d_session_bbox_display_count`, `x3d_session_bbox_display` | §10.3.1 `bboxDisplay` data for selected placements, including hidden content. Each entry carries the node, local box centre and size, local-to-world matrix, authored-size flag, layer and render target. Transform the eight corners and take their world-space minima and maxima to draw a world-aligned outline. |
@@ -344,7 +345,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba` is set only when a texture resolver decoded the image; the adapter installs none. |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
 | `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
-| `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. Sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
+| `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
 | `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages (plus the composed volume in `rgba` once every slice is decoded, the only form a volume texture offers), or ImageTexture3D `urls`. |
 
@@ -365,6 +366,11 @@ An EnvironmentLight's `x3d_environment_light_data.layer` matches
 the main scene or matches `x3d_rendered_texture_data.target` for the
 RenderedTexture whose scene holds the light. These fields identify the pass
 for a generated cube map used by the light.
+
+For a light's composed cube, `stage_count` is six even when a face is
+absent. An absent face has no URLs or pixels. A stage outside `stage_count`
+returns `X3D_ERR_NOT_FOUND`. Face views remain valid until
+`x3d_environment_lights_free`.
 
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
 filters, mipmaps, anisotropy, and the border width, priority and compression
