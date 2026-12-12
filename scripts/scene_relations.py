@@ -384,14 +384,13 @@ def observed(result: dict) -> dict:
 
 
 def check(case: suite.Case, relation: Relation, runner: str | suite.BatchRunner, x3d: str,
-          base: dict) -> str | None:
+          base: dict, scratch: Path) -> str | None:
     """None when the relation holds, else the first place the behaviour differs."""
     text = case.scene.read_text()
     variant = relation.make(case, text)
     suffix = SUFFIX.get(variant.convert or "", ".x3d")
-    # Beside the scene, so relative urls still resolve.
-    tmp = case.scene.with_name(f".{case.scene.stem}.{relation.name}{suffix}")
-    try:
+    # A scene can occur more than once when command-line paths overlap.
+    with suite.scratch_scene_path(scratch, f"{case.scene.stem}.{relation.name}", suffix) as tmp:
         if variant.convert:
             proc = subprocess.run([x3d, "convert", str(case.scene), "-o", str(tmp),
                                    "-f", variant.convert], capture_output=True, text=True,
@@ -404,13 +403,11 @@ def check(case: suite.Case, relation: Relation, runner: str | suite.BatchRunner,
             result = observe(variant.case or case, runner, tmp)
         except suite.SceneError as e:
             return str(e)[:400]
-    finally:
-        tmp.unlink(missing_ok=True)
     return suite.differs(observed(base), observed(variant.restore(result)))
 
 
-def check_scene(case: suite.Case, relations: list[Relation], runner: str | suite.BatchRunner, x3d: str
-                ) -> dict[str, str | None]:
+def check_scene(case: suite.Case, relations: list[Relation], runner: str | suite.BatchRunner, x3d: str,
+                *, scratch: Path | None = None) -> dict[str, str | None]:
     """Per relation: None (holds), "n/a: reason", or the difference."""
     base = observe(case, runner)
     missing = [n for n in case.doc.get("requires", [])
@@ -418,11 +415,14 @@ def check_scene(case: suite.Case, relations: list[Relation], runner: str | suite
     if missing:
         raise Unbuilt(f"the runner was built without {', '.join(missing)}")
     out: dict[str, str | None] = {}
-    for relation in relations:
-        try:
-            out[relation.name] = check(case, relation, runner, x3d, base)
-        except NotApplicable as e:
-            out[relation.name] = f"n/a: {e}"
+    with ExitStack() as resources:
+        if scratch is None:
+            scratch = resources.enter_context(suite.scratch_scene_dirs([case]))[case.scene.parent]
+        for relation in relations:
+            try:
+                out[relation.name] = check(case, relation, runner, x3d, base, scratch)
+            except NotApplicable as e:
+                out[relation.name] = f"n/a: {e}"
     return out
 
 
@@ -441,13 +441,15 @@ def cmd_check(args) -> int:
     def one(case):
         runner = runners.get()
         try:
-            return case, check_scene(case, relations, runner, args.x3d), None
+            return case, check_scene(case, relations, runner, args.x3d,
+                                     scratch=scratch[case.scene.parent]), None
         except (suite.SceneError, Unbuilt) as e:
             return case, None, e
         finally:
             runners.put(runner)
 
     with ExitStack() as resources, concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        scratch = resources.enter_context(suite.scratch_scene_dirs(cases))
         for _ in range(min(args.jobs, len(cases))):
             runners.put(resources.enter_context(suite.BatchRunner(args.runner)))
         for case, found, error in pool.map(one, cases):
