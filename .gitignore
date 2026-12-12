@@ -9,6 +9,7 @@ __pycache__/
 # Build / packaging
 build*/
 build-benchmarks/
+bench-scenes/
 .venv/
 *.egg-info/
 
