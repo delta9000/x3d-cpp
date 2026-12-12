@@ -110,7 +110,8 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DEventCascade.hpp` | `EventCascade` — the cascade engine: breadth-first delivery loop, per-route and per-field guards, field-observer callback |
 | `runtime/events/X3DEventGraph.hpp` | `EventGraph` — the ROUTE table (source `FieldAddress` → ordered sink list); `resolveFieldAlias` free function |
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` — `(X3DNode*, std::string field)` pair with equality and `std::hash` |
-| `runtime/events/X3DExecutionContext.hpp` | `X3DExecutionContext` — owns the graph + cascade, drives `tick()`, wires the field observer to dirty-tracking |
+| `runtime/events/X3DExecutionContext.hpp` | Declares `X3DExecutionContext`, which owns the graph and cascade, and defines the templates for guarding callbacks, finding systems and registering scripts. |
+| `runtime/events/X3DExecutionContext.cpp` | Defines the private state that holds the scene systems, layer index and listener tables. Drives `tick()`, drains the cascade and connects field delivery to dirty tracking. |
 
 ## Interfaces and seams
 
