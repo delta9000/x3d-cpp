@@ -39,7 +39,7 @@ responsibilities:
 |---|---|
 | `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction: `attach(X3DNode*, X3DExecutionContext&)` + default no-op `update(double, X3DExecutionContext&)`. All sensor systems derive from this. |
 | `runtime/events/X3DExecutionContext.hpp` | Owns the System list; `addSystem(shared_ptr<System>)` registers a family; `tick(now)` calls every system's `update` before draining the cascade. |
-| `runtime/events/X3DTimeDependentSystem.hpp` | Reusable base for time-dependent nodes: the full ISO clock state machine (activation/pause/deactivation/elapsed-time/cycle-index). `TimeSensorSystem` extends it. |
+| `runtime/events/X3DTimeDependentSystem.hpp`, `runtime/events/X3DTimeDependentSystem.cpp` | Reusable base for time-dependent nodes: the full ISO clock state machine (activation/pause/deactivation/elapsed-time/cycle-index). `TimeSensorSystem` extends it. |
 | `runtime/events/TimeSensorSystem.hpp` | `TimeSensor` driver: guards `attach` to `TimeSensor*`, reads `enabled`/`loop`/`cycleInterval`, and implements `emitCycleOutputs` (→ `fraction_changed`, `time`) and `emitCycleTime` (→ `cycleTime`). |
 | `runtime/events/PointingSensorSystem.cpp` | Resolves enabled touch and drag sensors from the pick path, manages the grab and emits sensor events. |
 | `runtime/events/KeyDeviceSensorSystem.hpp` | Key-device sensor driver: `KeySensor` (§21.4.1) + `StringSensor` (§21.4.2). Drains `ctx.keyState().events` on each tick and emits spec-mandated outputs to every enrolled enabled sensor. |
