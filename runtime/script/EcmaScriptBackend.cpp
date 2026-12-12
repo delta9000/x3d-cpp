@@ -264,7 +264,7 @@ bool protectedRun(duk_context *ctx, const std::string &what, Fn fn) {
       &fn, 0 /*nargs*/, 1 /*nrets: undefined, or the error*/);
   if (rc != DUK_EXEC_SUCCESS)
     if (SaiContext *sai = stashedSai(ctx))
-      sai->print(what + " error: " + duk_safe_to_string(ctx, -1) + "\n");
+      sai->printError(what + " error: " + duk_safe_to_string(ctx, -1) + "\n");
   duk_pop(ctx);
   return rc == DUK_EXEC_SUCCESS;
 }
@@ -1541,7 +1541,7 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       ScopedActiveSai active(&sai);
       // Length-delimited: a NUL inside the source must not truncate it.
       if (duk_peval_lstring(ctx, source.data(), source.size()) != 0) {
-        sai.print(std::string("eval error: ") + duk_safe_to_string(ctx, -1) + "\n");
+        sai.printError(std::string("eval error: ") + duk_safe_to_string(ctx, -1) + "\n");
       } else {
         ok = true;
       }

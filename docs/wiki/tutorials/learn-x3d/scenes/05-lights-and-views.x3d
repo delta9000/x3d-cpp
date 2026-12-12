@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo DEF="Nav" type='"EXAMINE" "ANY"' headlight="true"/>
+    <Background DEF="Sky" skyColor="0.05 0.05 0.08"/>
+    <Viewpoint DEF="Front" description="Front" position="0 2 10" orientation="1 0 0 -0.15"/>
+    <DirectionalLight DEF="Sun" direction="-1 -1 -0.5" intensity="0.6"/>
+    <Transform translation="0 -0.5 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.6 0.6 0.6"/></Appearance>
+        <Box size="10 0.2 10"/>
+      </Shape>
+    </Transform>
+    <Transform translation="-1.5 0.6 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.9 0.4 0.2"/></Appearance>
+        <Sphere/>
+      </Shape>
+    </Transform>
+    <Transform translation="1.5 0.6 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.3 0.6 0.9"/></Appearance>
+        <Box size="1.6 2 1.6"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

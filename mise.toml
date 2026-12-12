@@ -464,6 +464,17 @@ run = "uv run --group docs mkdocs serve"
 description = "Build the wiki with --strict (fails on broken internal links / nav orphans). The wiki's golden gate."
 run = "uv run --group docs mkdocs build --strict"
 
+[tasks.pages-site]
+shell = "bash -c"
+description = "Build the GitHub Pages site in _site/: the strict wiki build with the browser viewer from `mise run web` in _site/viewer/, which the Learn X3D lessons embed. Needs emsdk on PATH. Serve _site over http to preview it."
+run = """
+set -euo pipefail
+mise run web
+uv run --group docs mkdocs build --strict --site-dir _site
+rm -rf _site/viewer && cp -r build-web/site _site/viewer
+rm -f _site/viewer/x3d-view.html _site/viewer/x3d-view.js _site/viewer/render.html
+"""
+
 [tasks.interchange]
 description = "Build the CPU reference host with PNG/JPEG and file/HTTP/FTP, then run its acceptance and backend suites."
 run = """

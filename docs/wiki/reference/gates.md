@@ -60,7 +60,7 @@ before merging a risky change.
 | `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`). A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The full 500-case GL pixel model tests (`-L gl_pixel_models`: `x3d_poc_spec_pixels_gl`, `x3d_poc_spec_texture_pixels_gl`, `x3d_poc_spec_layout_pixels_gl`) |
-| `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers) against that build |
+| `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
 | `examples-webgpu-pixels` | `mise run web` and `mise run web-webgpu` at 4 seeds × 25 cases: the [WebGPU renderer](examples/web.md) against 21 pixel models in headless Chromium (emsdk and Playwright pinned in the job) |
 
 A new push to a pull request cancels that pull request's older run. Pushes to
@@ -151,9 +151,11 @@ The GitHub checks job runs this build. The local `ci` aggregate includes the
 CTest documentation check below; run `mise run docs-build` separately for wiki
 changes.
 
-The `Pages` workflow (`.github/workflows/pages.yml`) repeats the strict build on
-every push to `main` and on dispatch, and deploys the site, including the
-generated node reference and errata pages, to
+The `Pages` workflow (`.github/workflows/pages.yml`) runs `mise run pages-site`
+on every push to `main` and on dispatch: the strict build, plus the release
+browser viewer (`mise run web`, emsdk pinned in the job) in `viewer/`, which the
+[Learn X3D](../tutorials/learn-x3d/index.md) lessons embed. It deploys the
+site, including the generated node reference and errata pages, to
 [GitHub Pages](https://delta9000.github.io/x3d-cpp/).
 
 `mise run doc-ctest-gate` (`scripts/doc_ctest_gate.py`) checks that documented `ctest -R x3d_*`

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint description="Front" position="0 0 9"/>
+    <Transform DEF="Bob" translation="0 1 0">
+      <TouchSensor DEF="Click" description="Click to count"/>
+      <Shape>
+        <Appearance><Material DEF="Paint" diffuseColor="0.3 0.6 0.9"/></Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+    <Transform translation="0 -1.8 0">
+      <Shape>
+        <Appearance><Material diffuseColor="1 1 1"/></Appearance>
+        <Text DEF="Board" string='"Clicks: 0"'>
+          <FontStyle justify='"MIDDLE"' size="0.8"/>
+        </Text>
+      </Shape>
+    </Transform>
+    <TimeSensor DEF="Clock" cycleInterval="2" loop="true"/>
+
+    <Script DEF="Counter">
+      <field name="touched" type="SFTime" accessType="inputOnly"/>
+      <field name="label" type="MFString" accessType="outputOnly"/>
+      <field name="clicks" type="SFInt32" accessType="initializeOnly" value="0"/>
+      <![CDATA[ecmascript:
+// Runs each time an event arrives at the field of the same name.
+function touched(time) {
+  clicks = clicks + 1;
+  label = new MFString('Clicks: ' + clicks);
+  Browser.print('click ' + clicks + ' at ' + time.toFixed(2) + ' s');
+}
+]]>
+    </Script>
+    <ROUTE fromNode="Click" fromField="touchTime" toNode="Counter" toField="touched"/>
+    <ROUTE fromNode="Counter" fromField="label" toNode="Board" toField="set_string"/>
+  </Scene>
+</X3D>

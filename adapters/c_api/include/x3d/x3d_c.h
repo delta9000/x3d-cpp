@@ -179,7 +179,8 @@ enum {
   X3D_DIAGNOSTIC_UNUSED_PROTO = 9,
   X3D_DIAGNOSTIC_COORD_INDEX = 10,    /* indexed geometry with points but no coordIndex */
   X3D_DIAGNOSTIC_HANIM = 11,
-  X3D_DIAGNOSTIC_DEF_NAME = 12
+  X3D_DIAGNOSTIC_DEF_NAME = 12,
+  X3D_DIAGNOSTIC_SCRIPT = 13          /* a Script program the linked engine does not compile */
 };
 
 typedef uint32_t x3d_diagnostic_severity;
@@ -1430,6 +1431,12 @@ typedef struct x3d_session_options {
  * NULL when none is (Scripts then run only on an x3d_script_host). Static
  * storage. */
 X3D_C_API const char *x3d_script_engine(void);
+/* The text the session's Scripts wrote since the previous call: Browser.print
+ * output and the errors their programs raised while loading or handling
+ * events, one "NAME: line" per line, NAME being the Script's DEF name or
+ * "Script". Each Script keeps a bounded log and drops output past it. *out is
+ * empty when nothing was written; free it with x3d_buffer_free. */
+X3D_C_API x3d_status x3d_session_script_log(x3d_session *session, x3d_buffer *out);
 /* The linked rigid-body physics backend ("jolt"), or NULL when unavailable.
  * Static storage. */
 X3D_C_API const char *x3d_physics_backend(void);

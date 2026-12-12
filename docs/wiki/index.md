@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-03
+updated: 2026-12-12
 related: []
 ---
 
@@ -16,6 +16,7 @@ Choose a starting point for your work:
 
 | You want to | Go to |
 |---|---|
+| Learn X3D itself, in the browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
 | Embed the runtime in a C program | [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
@@ -29,6 +30,7 @@ material and explanations of the design.
 
 ## Tutorials
 
+- [Learn X3D in the browser](tutorials/learn-x3d/index.md): ten lessons with a live editor
 - [Load, run and extract your first scene](tutorials/first-scene.md)
 - [Tour the x3d command line](tutorials/cli-tour.md)
 - [Watch and change a running scene](tutorials/x3drc-first-session.md)

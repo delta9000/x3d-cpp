@@ -1,0 +1,20 @@
+{
+  "title": "2 · Transforms",
+  "scene": "02-transforms.x3d",
+  "solution": "02-transforms.solution.x3d",
+  "exercises": [
+    { "task": "Lift the sphere 1.5 metres: give `Middle` a `translation` of `0 1.5 0`.",
+      "hint": "`translation` is x y z. +Y is up.",
+      "check": { "def": "Middle", "field": "translation", "equals": [0, 1.5, 0] } },
+    { "task": "Turn the box 45° about the Y axis: give `Left` a `rotation` of `0 1 0 0.785`.",
+      "hint": "A rotation is an axis (x y z) and an angle in radians; 45° is π/4 ≈ 0.785.",
+      "check": { "def": "Left", "field": "rotation", "equals": [0, 1, 0, 0.785] } },
+    { "task": "Squash the cylinder to half its height with `scale` on `Right`.",
+      "hint": "`scale=\"1 0.5 1\"` halves Y and keeps X and Z.",
+      "check": { "def": "Right", "field": "scale", "equals": [1, 0.5, 1] } },
+    { "task": "Give the sphere a moon: inside `Middle`, add a `Transform DEF=\"Moon\"` at `1.5 0 0`, scaled to `0.3 0.3 0.3`, holding a small `Sphere`.",
+      "hint": "A Transform inside `Middle` moves with it: lift `Middle` and the moon goes up too.",
+      "check": { "all": [{ "def": "Moon", "field": "translation", "equals": [1.5, 0, 0] },
+                         { "def": "Moon", "field": "scale", "equals": [0.3, 0.3, 0.3] }] } }
+  ]
+}

@@ -25,11 +25,11 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 |---|---|
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `tiles_frame.test.mjs` checks `tilesetFrame` |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `tiles_frame.test.mjs` checks `tilesetFrame`; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-three.js` | three.js renderer and input mapping (pointer, touch, wheel, keyboard) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
@@ -40,7 +40,9 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, wheel and key input |
 | `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
 | `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report and, with `--edit`, the scene editor |
-| `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`) over the C ABI [edit calls](../c-api.md#editing-a-document); `encodingOf(name)` |
+| `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`, `validate`) over the C ABI [edit calls](../c-api.md#editing-a-document); `encodingOf(name)` |
+| `web/playground.html`, `web/playground.js` | The X3D playground: a source editor beside the running world (below) |
+| `web/x3d-lesson.js` | `loadLesson(url)`, `documentFacts(doc)` and `LessonChecker`: a lesson's exercises checked against a running world |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes with WebGPU |
 | `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
@@ -72,6 +74,56 @@ loads on the tick after its bytes arrive. An Inline may name a `.glb` or
 textures. Set `browser.interactive = false`
 before loading for a session without user navigation: the session then does
 not move the bound Viewpoint for avatar collision.
+
+## Playground and lessons
+
+`playground.html` puts an X3D source editor beside the running world. Each edit
+(after 300 ms without typing) is parsed and validated with `X3DEditDocument`;
+a document that parses replaces the world through `loadString`, keeping the
+bound viewpoint and the user's view, and one that does not leaves the last
+world running. The status chip counts errors and warnings, the report lists
+them and the margin marks the line a parse error names. A console shows
+`scriptLog()`: what Scripts print and the errors they raise. The page runs
+`x3d_viewer` (Scripts on QuickJS), so it needs no cross-origin isolation, and
+draws with `WebGPUCanvas`, or `X3DThreeView` where the browser has no WebGPU.
+
+| Query | Opens |
+|---|---|
+| none | A scene with one box |
+| `?scene=URL` | That scene |
+| `?lesson=URL` | A lesson: its title, starting scene, solution and exercises |
+
+Only urls on the page's own origin open. Edits and finished exercises are kept
+in the browser's `localStorage` per lesson or scene; Reset restores the
+starting scene and clears the exercises.
+
+A lesson is a JSON file: `title`, `scene` and `solution` (urls relative to the
+lesson) and `exercises`, each with `task` and `hint` text (backticks mark
+code), a `check`, and optional `test` input. `LessonChecker` evaluates checks
+against the running world every 200 ms; an exercise stays done once it passes.
+
+| Check | Holds when |
+|---|---|
+| `{def, type}` | The document has a node with that DEF name of that type (a PROTO name for an instance) |
+| `{def, field, equals, tolerance}` | The running node's field holds the value; numbers within `tolerance` (default 0.01) |
+| `{def, field, changes: true}` | The field has taken two different values since the world loaded |
+| `{route: "A.out B.in"}` | The document routes `A.out` to `B.in`; `set_` and `_changed` are ignored |
+| `{source: regex}` | The source text matches |
+| `{all: [...]}`, `{any: [...]}`, `{not: check}` | Combinations |
+
+`test` lists the input that completes the exercise on the solution:
+`{pointer: {origin, direction, button}}` for the next tick, or `{wait: seconds}`.
+`lessons.test.mjs` loads each lesson's starting scene and solution, requires
+both to validate without diagnostics, and for each exercise applies its `test`
+input to both: the exercise must stay open on the starting scene and pass on
+the solution. It also fails on a file under `scenes/` that no lesson uses.
+
+The [Learn X3D](../../tutorials/learn-x3d/index.md) lessons live in
+`docs/wiki/tutorials/learn-x3d/`: one page per lesson embedding the playground
+in an iframe, and `scenes/` with each lesson's JSON, scenes and assets.
+`mise run pages-site` builds the wiki with the viewer from `mise run web` in
+`_site/viewer/`, the layout the lesson pages expect; serve `_site` over http
+to try them. The `Pages` workflow publishes that site ([gates](../gates.md)).
 
 ## 3D Tiles
 

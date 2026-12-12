@@ -42,6 +42,7 @@ tools/x3d-cli/goldens/canonical-goldens/
 
 # MkDocs build output (the wiki is served/built on demand; never committed)
 site/
+_site/
 
 # Subagent-driven-development scratch (ledger, briefs, reports, diffs)
 .superpowers/

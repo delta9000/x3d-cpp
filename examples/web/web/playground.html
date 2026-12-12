@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X3D playground</title>
+<link rel="icon" href="data:,">
+<!-- An X3D source editor beside the running world: each edit reloads the world, and what
+     its Scripts print shows below. With
+     ?lesson=URL it shows that lesson's exercises and ticks each one off as the world
+     meets it; with ?scene=URL it opens that scene. -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+:root { color-scheme: dark; --bg: #121316; --panel: #1b1d21; --ink: #e8e9ec; --muted: #9aa0aa; --line: #2c2f35;
+  --ok: #5fb87a; --warn: #e0b04a; --err: #e86a5f; --code: #0e0f12; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; }
+header { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 13px; font-weight: 650; margin: 0 4px 0 0; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+.muted { color: var(--muted); }
+.spacer { flex: 1; }
+.status[data-state="ok"]::before { content: "● "; color: var(--ok); }
+.status[data-state="warn"]::before { content: "● "; color: var(--warn); }
+.status[data-state="err"]::before { content: "● "; color: var(--err); }
+button, a.button, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 3px 9px; cursor: pointer; text-decoration: none; }
+button:hover, a.button:hover, select:hover { border-color: #555b66; }
+button:disabled { opacity: .45; cursor: default; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
+@media (max-width: 720px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
+.code { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; background: var(--code);
+  border-right: 1px solid var(--line); overflow: hidden; }
+.gutter, .code pre, .code textarea { font: 12.5px/1.5 var(--mono); tab-size: 2; margin: 0; padding: 8px 10px; white-space: pre; }
+.gutter { color: #4d535d; text-align: right; padding-right: 8px; border-right: 1px solid var(--line); overflow: hidden; user-select: none; }
+.gutter div.bad { color: var(--err); background: rgba(232, 106, 95, .12); }
+.pane { position: relative; min-width: 0; overflow: hidden; }
+.code pre { position: absolute; inset: 0; pointer-events: none; color: var(--ink); will-change: transform; }
+.code textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; background: transparent;
+  color: transparent; caret-color: #fff; overflow: auto; }
+.code textarea::selection { background: rgba(120, 160, 255, .35); color: transparent; }
+.t-tag { color: #8fc3ff; } .t-attr { color: #d7b8ff; } .t-str { color: #a8d88d; } .t-com { color: #6b727d; font-style: italic; }
+.t-kw { color: #ff9f7a; } .t-num { color: #f0c674; } .t-punc { color: #7f8792; }
+.view { position: relative; min-height: 0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#message { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; text-align: center; padding: 1em; }
+#message[hidden] { display: none; }
+footer { border-top: 1px solid var(--line); max-height: 42vh; overflow: auto; }
+#report { margin: 0; padding: 4px 10px; list-style: none; font: 12px/1.45 var(--mono); }
+#report:empty { display: none; }
+#report li { white-space: pre-wrap; }
+#report .error { color: var(--err); } #report .warning { color: var(--warn); }
+#console { margin: 0; padding: 4px 10px; font: 12px/1.45 var(--mono); color: #c9d1d9; white-space: pre-wrap; max-height: 9em; overflow: auto;
+  border-bottom: 1px solid var(--line); }
+#console:empty { display: none; }
+#exercises { padding: 6px 10px 8px; }
+#exercises[hidden] { display: none; }
+#exercises h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+#exercises ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#exercises li { display: grid; grid-template-columns: 1.4em 1fr; }
+#exercises li::before { content: "○"; color: var(--muted); }
+#exercises li.done::before { content: "✓"; color: var(--ok); font-weight: 700; }
+#exercises li.done > span { color: var(--muted); }
+#exercises details { grid-column: 2; color: var(--muted); }
+#exercises summary { cursor: pointer; width: max-content; font-size: 12px; }
+code { font: 12px var(--mono); background: #23262b; border-radius: 3px; padding: 0 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">X3D playground</h1>
+  <span class="chip status" id="status" data-state="">Loading…</span>
+  <span class="chip muted" id="renderer"></span>
+  <span class="spacer"></span>
+  <button id="reset" title="Go back to the starting scene and clear the exercises">Reset</button>
+  <button id="solution" title="Show a scene that completes every exercise" hidden>Solution</button>
+  <select id="viewpoints" aria-label="Viewpoint" hidden></select>
+  <button id="all" title="View the whole world">View all</button>
+  <a class="button" id="window" target="_blank" rel="noopener" hidden>Open in a window</a>
+</header>
+<main>
+  <div class="code">
+    <div class="gutter" id="gutter" aria-hidden="true"></div>
+    <div class="pane">
+      <pre id="highlight" aria-hidden="true"></pre>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="X3D source"></textarea>
+    </div>
+  </div>
+  <div class="view">
+    <canvas id="view" tabindex="0" aria-label="The running world"></canvas>
+    <div id="message">Loading the runtime…</div>
+  </div>
+</main>
+<footer>
+  <ul id="report" aria-live="polite"></ul>
+  <pre id="console" aria-label="Script output" aria-live="polite"></pre>
+  <section id="exercises" hidden aria-label="Exercises">
+    <h2 id="progress">Exercises</h2>
+    <ol id="tasks"></ol>
+  </section>
+</footer>
+<script type="module" src="./playground.js"></script>
+</body>
+</html>

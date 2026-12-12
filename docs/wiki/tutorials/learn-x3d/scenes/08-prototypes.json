@@ -1,0 +1,20 @@
+{
+  "title": "8 · Prototypes",
+  "scene": "08-prototypes.x3d",
+  "solution": "08-prototypes.solution.x3d",
+  "exercises": [
+    { "task": "Add a third ball, `DEF=\"C\"`, at `3 0 0` in blue (`0.2 0.5 1`).",
+      "hint": "Copy a `<ProtoInstance>` and change its DEF and `fieldValue`s.",
+      "check": { "all": [{ "def": "C", "type": "Ball" }, { "def": "C", "field": "position", "equals": [3, 0, 0] },
+                         { "def": "C", "field": "color", "equals": [0.2, 0.5, 1] }] } },
+    { "task": "Give `Ball` a `size` field (SFFloat, `initializeOnly`, default `1`) connected to the Sphere's `radius`, and make `C` half size.",
+      "hint": "Declare the field in ProtoInterface, then inside `<Sphere>` add `<IS><connect nodeField=\"radius\" protoField=\"size\"/></IS>`. On C: `<fieldValue name=\"size\" value=\"0.5\"/>`.",
+      "check": { "all": [{ "source": "<field[^>]*name=[\"']size[\"'][^>]*type=[\"']SFFloat[\"']" },
+                         { "source": "nodeField=[\"']radius[\"'][^>]*protoField=[\"']size[\"']" },
+                         { "source": "DEF=[\"']C[\"'][\\s\\S]*?<fieldValue[^>]*name=[\"']size[\"'][^>]*value=[\"']0?\\.5[\"']" }] } },
+    { "task": "Change the default colour in the declaration to white, and add a ball `DEF=\"D\"` at `0 2.5 0` with no colour of its own.",
+      "hint": "A field without a `fieldValue` takes the `value` from ProtoInterface.",
+      "check": { "all": [{ "def": "D", "type": "Ball" }, { "def": "D", "field": "color", "equals": [1, 1, 1] },
+                         { "def": "D", "field": "position", "equals": [0, 2.5, 0] }] } }
+  ]
+}

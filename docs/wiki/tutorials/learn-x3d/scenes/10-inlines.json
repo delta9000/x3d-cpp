@@ -1,0 +1,18 @@
+{
+  "title": "10 · Inlines and reuse",
+  "scene": "10-inlines.x3d",
+  "solution": "10-inlines.solution.x3d",
+  "exercises": [
+    { "task": "Plant a second tree 3 metres to the right: a `Transform` at `3 0 0` holding `<Inline DEF=\"Tree2\" url='\"parts/tree.x3d\"'/>`.",
+      "hint": "An Inline loads a whole X3D file into the world. Each Inline gets its own copy.",
+      "check": { "all": [{ "def": "Tree2", "type": "Inline" }, { "def": "Tree2", "field": "url", "equals": ["parts/tree.x3d"] }] } },
+    { "task": "Place a second rock at `1.5 0.3 2` that reuses the first one: `<Shape USE=\"Rock\"/>` inside a Transform.",
+      "hint": "USE puts the same node in a second place. Change the first rock's colour and both change.",
+      "check": { "source": "USE=[\"']Rock[\"']" } },
+    { "task": "Reach into the tree: `IMPORT` its exported `Leaves` material as `TreeLeaves`, and route a looping `ColorInterpolator` into `TreeLeaves.set_diffuseColor` to turn it orange and back.",
+      "hint": "`<IMPORT inlineDEF=\"Tree\" importedDEF=\"Leaves\" AS=\"TreeLeaves\"/>`, then a TimeSensor and a ColorInterpolator wired as in lesson 6.",
+      "check": { "all": [{ "source": "<IMPORT[^>]*importedDEF=[\"']Leaves[\"']" },
+                         { "any": [{ "route": "Autumn.value_changed TreeLeaves.set_diffuseColor" },
+                                   { "source": "toNode=[\"']TreeLeaves[\"'][^>]*toField=[\"'](set_)?diffuseColor" }] }] } }
+  ]
+}

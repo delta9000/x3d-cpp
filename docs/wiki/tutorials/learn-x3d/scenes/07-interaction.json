@@ -1,0 +1,27 @@
+{
+  "title": "7 · Sensors and interaction",
+  "scene": "07-interaction.x3d",
+  "solution": "07-interaction.solution.x3d",
+  "exercises": [
+    { "task": "Make the ball jump when clicked: route `Click.touchTime` to `Clock.set_startTime`, then click the ball.",
+      "hint": "`touchTime` is sent when the button is released over the ball. A TimeSensor runs one cycle from its `startTime`.",
+      "check": { "all": [{ "route": "Click.touchTime Clock.set_startTime" },
+                         { "def": "BallPos", "field": "translation", "changes": true }] },
+      "test": [{ "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1] } },
+               { "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1], "button": true } },
+               { "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1] } },
+               { "wait": 0.3 }] },
+    { "task": "Switch the lamp on while the pointer is over the ball: route `Click.isOver` to `Lamp.set_on`, then point at the ball.",
+      "hint": "`isOver` is TRUE while the pointer is over the ball and FALSE when it leaves; `on` takes the same type, SFBool.",
+      "check": { "all": [{ "route": "Click.isOver Lamp.set_on" }, { "def": "Lamp", "field": "on", "equals": true }] },
+      "test": [{ "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1] } }, { "wait": 0.1 }] },
+    { "task": "Let the box be dragged: put `Slider` in a `Group` with a `PlaneSensor DEF=\"Drag\" offset=\"2 0 0\"`, and route `Drag.translation_changed` to `Slider.set_translation`. Then drag the box.",
+      "hint": "The sensor goes beside the Transform, not inside it, so it does not move with what it drags. `offset` is where the drag starts from: the box's own translation.",
+      "check": { "all": [{ "route": "Drag.translation_changed Slider.set_translation" },
+                         { "def": "Slider", "field": "translation", "changes": true }] },
+      "test": [{ "pointer": { "origin": [2, 0, 10], "direction": [0, 0, -1] } },
+               { "pointer": { "origin": [2, 0, 10], "direction": [0, 0, -1], "button": true } },
+               { "pointer": { "origin": [2.5, 0.5, 10], "direction": [0, 0, -1], "button": true } },
+               { "pointer": { "origin": [2.5, 0.5, 10], "direction": [0, 0, -1] } }] }
+  ]
+}

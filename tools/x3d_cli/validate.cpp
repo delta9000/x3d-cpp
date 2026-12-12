@@ -4,7 +4,6 @@
 #include "x3d/sdk.hpp"
 #ifdef X3D_SIM_HAVE_SCRIPT
 #include "EcmaScriptBackend.hpp"
-#include "x3d/nodes/Script.hpp"
 #endif
 
 #include <exception>
@@ -63,27 +62,9 @@ void addScriptDiagnostics([[maybe_unused]] sdk::X3DDocument &doc,
                           [[maybe_unused]] std::vector<sdk::Diagnostic> &diags) {
 #ifdef X3D_SIM_HAVE_SCRIPT
     x3d::runtime::EcmaScriptBackend engine;
-    x3d::runtime::detail::forEachNode(doc.scene, [&](x3d::nodes::X3DNode *n) {
-        auto *script = dynamic_cast<x3d::nodes::Script *>(n);
-        if (!script) return;
-        const std::string name =
-            script->getDEF().empty() ? std::string("Script") : "Script '" + script->getDEF() + "'";
-        auto check = [&](const std::string &program, const std::string &where) {
-            if (!engine.acceptsSource(program)) return;
-            const std::string error = engine.syntaxError(program);
-            if (!error.empty())
-                diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
-                                 name + where + ": " + error, std::nullopt});
-        };
-        if (!script->getSourceCode().empty()) {
-            check(script->getSourceCode(), "");
-            return;
-        }
-        const auto &url = script->getUrl();
-        for (std::size_t i = 0; i < url.size(); ++i)
-            if (x3d::runtime::isInlineScriptUrl(url[i]))
-                check(url[i].substr(url[i].find(':') + 1), " url[" + std::to_string(i) + "]");
-    });
+    for (auto &message : x3d::runtime::scriptSyntaxErrors(doc.scene, engine))
+        diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
+                         std::move(message), std::nullopt});
 #endif
 }
 

@@ -1,0 +1,24 @@
+{
+  "title": "9 · Scripts",
+  "scene": "09-scripts.x3d",
+  "solution": "09-scripts.solution.x3d",
+  "exercises": [
+    { "task": "Paint the box a random colour on every click: give `Counter` an `outputOnly` SFColor field `color`, set it in `touched`, and route it to `Paint.set_diffuseColor`.",
+      "hint": "`<field name=\"color\" type=\"SFColor\" accessType=\"outputOnly\"/>`, and in `touched`: `color = new SFColor(Math.random(), Math.random(), Math.random());`",
+      "check": { "all": [{ "route": "Counter.color Paint.set_diffuseColor" },
+                         { "def": "Paint", "field": "diffuseColor", "changes": true }] },
+      "test": [{ "pointer": { "origin": [0, 1, 9], "direction": [0, 0, -1] } },
+               { "pointer": { "origin": [0, 1, 9], "direction": [0, 0, -1], "button": true } },
+               { "pointer": { "origin": [0, 1, 9], "direction": [0, 0, -1] } },
+               { "wait": 0.1 }] },
+    { "task": "Greet the user: add a function `initialize()` that sets `label` to `Click the box`.",
+      "hint": "`initialize()` runs once, when the world loads, before any event arrives.",
+      "check": { "def": "Board", "field": "string", "equals": ["Click the box"] } },
+    { "task": "Write your own interpolator: a Script `DEF=\"Wave\"` with an `inputOnly` SFFloat `set_fraction` and an `outputOnly` SFVec3f `value_changed` that makes the box bob up and down. Route `Clock` into it and its output to `Bob.set_translation`.",
+      "hint": "`value_changed = new SFVec3f(0, 1 + 0.4 * Math.sin(2 * Math.PI * f), 0);` A fraction runs 0 to 1 each cycle.",
+      "check": { "all": [{ "route": "Clock.fraction_changed Wave.set_fraction" },
+                         { "route": "Wave.value_changed Bob.set_translation" },
+                         { "def": "Bob", "field": "translation", "changes": true }] },
+      "test": [{ "wait": 0.5 }] }
+  ]
+}

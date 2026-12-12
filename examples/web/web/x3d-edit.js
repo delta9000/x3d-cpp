@@ -157,7 +157,33 @@ export class X3DEditDocument {
     this.b.scoped(a => this._call('x3d_doc_add_route', from, a.str(fromField), to, a.str(toField)));
   }
   removeRoute(index) { this._call('x3d_doc_remove_route', index); }
+
+  /** What `x3d validate` reports for the document: [{severity, category, message}],
+   *  severity 'error' or 'warning'. */
+  validate() {
+    const b = this.b;
+    return b.scoped(a => {
+      const out = a.out();
+      this._call('x3d_doc_validate', out);
+      const list = b.u32(out);
+      try {
+        this._check(b.fn.x3d_diagnostics_count(list, out));
+        const n = b.u32(out), d = a.struct('x3d_diagnostic'), items = [];
+        for (let i = 0; i < n; i++) {
+          this._check(b.fn.x3d_diagnostics_get(list, i, d));
+          const o = b.read('x3d_diagnostic', d);
+          items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_ERROR ? 'error' : 'warning',
+            category: CATEGORIES[o.category] || 'other', message: b.str(o.message) });
+        }
+        return items;
+      } finally { b.fn.x3d_diagnostics_free(list); }
+    });
+  }
 }
+
+const CATEGORIES = Object.fromEntries(Object.entries(C)
+  .filter(([k]) => /^X3D_DIAGNOSTIC_/.test(k) && !/^X3D_DIAGNOSTIC_(WARNING|ERROR)$/.test(k))
+  .map(([k, v]) => [v, k.slice(15).toLowerCase().replace(/_/g, '-')]));
 
 // The struct layouts this file reads must exist in the binding.
 for (const s of ['x3d_doc_node_info', 'x3d_route_info', 'x3d_buffer', 'x3d_field_desc'])

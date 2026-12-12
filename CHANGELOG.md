@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Learn X3D in the browser: ten wiki lessons, each embedding the X3D playground
+  (`examples/web/web/playground.html`), a source editor beside the running world
+  with validation, a Script console and exercises checked against the running
+  world. GitHub Pages publishes the browser viewer with the wiki.
+- `x3d_session_script_log` returns what a session's Scripts printed or raised;
+  `x3d_doc_validate` reports Script programs the linked engine does not compile
+  (`X3D_DIAGNOSTIC_SCRIPT`); XML parse errors name their line and column.
+
 - `X3D_CPP_HARDEN` (default ON): bounds-checked standard containers in every
   build, FORTIFY_SOURCE=3 and stack protection in optimized builds.
 - libFuzzer harnesses for Script-driven scene edits, binary decoders and
