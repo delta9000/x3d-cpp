@@ -9,8 +9,8 @@
 // no DTD validation) — only what is needed to round-trip the X3D-XML encoding
 // emitted by the writer in this project, and to read typical hand-authored .x3d.
 //
-// Namespace x3d::xml. Header-only except the UTF-8 check the escapers use
-// (Utf8.cpp, in the authoring runtime library).
+// Namespace x3d::xml. The authoring runtime supplies the warning sink
+// and the UTF-8 check the escapers use.
 #ifndef X3D_XML_LITE_HPP
 #define X3D_XML_LITE_HPP
 
@@ -18,9 +18,8 @@
 #include "Utf8.hpp"
 
 #include <algorithm>
-#include <cctype>
+#include <cstddef>
 #include <cstdint>
-#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -33,9 +32,7 @@ namespace x3d::xml {
 /// Emit a non-fatal parser diagnostic. Under the "lenient read" policy a
 /// recovery (e.g. widening a too-eagerly-closed attribute value) must stay
 /// visible rather than silent, so we surface it on stderr.
-inline void xmlLiteWarn(const std::string &msg) {
-  std::cerr << "X3D XML parser warning: " << msg << "\n";
-}
+void xmlLiteWarn(const std::string &msg);
 
 /// One XML element: tag name, ordered attributes, and child elements. Text
 /// content is captured but X3D uses element/attribute structure, not mixed text.

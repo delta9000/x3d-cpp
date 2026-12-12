@@ -31,7 +31,7 @@ and writes the glTF extension, and picks splats.
 | `runtime/extract/MeshBuilder.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
 | `runtime/extract/SceneExtractor.hpp` | Emits one RenderItem per GaussianSplats placement |
 | `runtime/scene/GeometryBounds.hpp` | Bounds: each splat's 3-sigma extent |
-| `runtime/scene/PickSystem.hpp` | Pointer picking against splat ellipsoids |
+| `runtime/scene/PickSystem.cpp` | Pointer picking against splat ellipsoids |
 | `runtime/extract/GltfWriter.cpp` | `KHR_gaussian_splatting` primitives on export |
 | `runtime/import/gltf/CgltfSource.cpp`, `runtime/import/ImportEmit.cpp` | `KHR_gaussian_splatting` primitives on import, as GaussianSplats nodes |
 | `examples/cpu_raster/cpuraster/SplatRender.hpp` | CPU reference drawing |

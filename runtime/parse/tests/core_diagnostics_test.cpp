@@ -1,11 +1,12 @@
 #include "doctest/doctest.h"
 // Core diagnostics and scene loading behavior.
 
-#include "X3DCodecs.hpp"
+#include "JsonWriter.hpp"
+#include "XmlWriter.hpp"
 #include "JsonLite.hpp"
 #include "NodeBuilder.hpp"
 #include "X3DParse.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "SceneExtractor.hpp"
@@ -16,13 +17,16 @@
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
+#include "x3d/nodes/X3DTimeDependentNode.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
-#include <unordered_set>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include "x3d/nodes/Inline.hpp"
 

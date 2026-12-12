@@ -1,6 +1,9 @@
 // Budgets and cancellation for RuntimeSession, SceneExtractor and writeGlb,
 // and truncation signalling (ADR-0099).
-#include "x3d/sdk.hpp"
+#include "GltfWriter.hpp"
+#include "RecursionLimits.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
 
 #include "doctest/doctest.h"
 
@@ -8,6 +11,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <utility>
 
 using namespace x3d;
 using namespace x3d::runtime;

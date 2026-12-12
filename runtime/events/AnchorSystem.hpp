@@ -13,6 +13,7 @@
 
 #include "AssetResolver.hpp"
 #include "NodeKind.hpp"
+#include "PickSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 

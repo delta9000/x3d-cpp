@@ -82,6 +82,27 @@ makeBody(std::shared_ptr<CollidableShape> &outShape) {
   return body;
 }
 
+TEST_CASE("PhysicsSystem counts unmapped contacts without a CollisionSensor") {
+  std::shared_ptr<CollidableShape> shapeA, shapeB;
+  auto bodyA = makeBody(shapeA);
+  auto bodyB = makeBody(shapeB);
+  auto collection = std::make_shared<RigidBodyCollection>();
+  collection->setBodies(MFNode{bodyA, bodyB});
+  X3DExecutionContext ctx;
+  PhysicsSystem physics(std::make_shared<FakeContactBackend>());
+  physics.attach(collection.get(), ctx);
+  ctx.tick(0);
+  ctx.tick(1.0 / 60.0);
+  CHECK(physics.unmappedContactCount() == 0);
+
+  // The backend keeps reporting handles 1 and 2 after handle 1 leaves.
+  physics.detach(bodyA.get(), ctx);
+  CHECK_FALSE(physics.bodyState(*bodyA));
+  CHECK(physics.bodyState(*bodyB).has_value());
+  ctx.tick(2.0 / 60.0);
+  CHECK(physics.unmappedContactCount() == 1);
+}
+
 TEST_CASE("PhysicsSystem routes backend contacts to a CollisionSensor") {
   std::shared_ptr<CollidableShape> shapeA, shapeB;
   auto bodyA = makeBody(shapeA);

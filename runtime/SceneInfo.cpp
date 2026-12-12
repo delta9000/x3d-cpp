@@ -1,7 +1,14 @@
 #include "SceneInfo.hpp"
+#include "DynamicField.hpp"
+#include "FieldRead.hpp"
+#include "X3DDocument.hpp"
+#include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
+#include <string_view>
 
 namespace x3d::runtime::scene_info {
 

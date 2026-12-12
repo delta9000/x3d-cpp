@@ -6,13 +6,14 @@
 #ifndef X3D_RUNTIME_SCRIPT_BROWSER_SERVICES_HPP
 #define X3D_RUNTIME_SCRIPT_BROWSER_SERVICES_HPP
 
-#include "SaiContext.hpp"
-#include "x3d/core/X3DReflection.hpp"
+#include "CoreTypes.hpp"
 
 #include <any>
 #include <optional>
 #include <string_view>
 #include <vector>
+
+namespace x3d::runtime { class SaiContext; }
 
 namespace x3d::runtime::browser {
 

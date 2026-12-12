@@ -2,7 +2,7 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-08
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
@@ -25,7 +25,7 @@ The implementation is split at the engine boundary.
 | Source | Role |
 |---|---|
 | `runtime/physics/PhysicsBackend.hpp` | World, body, shape, constraint, and solver contracts |
-| `runtime/physics/PhysicsSystem.hpp` | Node enrollment, parameter mapping, stepping, pose events, body state, auto-disable, `attachPhysics` |
+| `runtime/physics/PhysicsSystem.hpp`, `runtime/physics/PhysicsSystem.cpp` | Node enrollment, parameter mapping, stepping, pose events, body state, auto-disable, `attachPhysics` |
 | `runtime/physics/BodyShape.cpp` | Collision shape of a RigidBody from its collidables; massDensityModel shape and inertia |
 | `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
@@ -86,6 +86,10 @@ host. A worker pool is deterministic only for a fixed worker count.
 orientation, linear and angular velocity, and `awake` (false while §37
 autoDisable sleeping holds the body), or `std::nullopt` for a body that is not
 simulated. The same values reach the node as output events after each step.
+
+State reads and field writes use the same index. If collections share a body,
+both use its first remaining enrollment. With Jolt, reading every body's state
+takes linear time on average.
 
 A host or ROUTE write to the `position` or `orientation` of a `fixed TRUE`
 RigidBody makes it kinematic: over the next tick's steps the engine moves it to
@@ -345,11 +349,16 @@ children are not renderable (§37.4.11), or a CollisionSensor's collider; with
 `MeshBuildOptions::emitCollisionProxies` it emits that geometry as
 `RenderItem::Role::CollisionProxy` items (see [Extract](extract.md)). Authored
 ROUTEs can still drive other transforms from the body's outputs.
-`ContactReporter` resolves engine contacts to native nodes and emits
-CollisionSensor contacts, intersections, and isActive. A contact's geometry is
-the CollidableShape of the part it touched; a CollidableOffset in a
-CollisionCollection watches the CollidableShapes inside it. Reports are read-only;
-contacts are not fed back to the solver (§37.4.5).
+
+`PhysicsSystem` drains contacts after each stepping tick and looks up both
+body handles in that world's index. A contact with an unknown handle
+increments `unmappedContactCount()` even when no sensor is attached. With a
+sensor attached, the system resolves the scene nodes and `ContactReporter`
+emits CollisionSensor contacts, intersections, and isActive.
+
+A contact's geometry is the CollidableShape of the part it touched. A
+CollidableOffset in a CollisionCollection watches the CollidableShapes inside
+it. Reports are read-only. The solver receives no feedback from them (§37.4.5).
 
 ## Contacts from the scene
 

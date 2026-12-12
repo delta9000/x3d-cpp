@@ -7,14 +7,25 @@
 #include "ProtoNameMaps.hpp"
 #include "VersionHeader.hpp"
 #include "X3DProtoFieldOrder.hpp"
-#include "X3DRuntime.hpp"
+#include "X3DProto.hpp"
+#include "X3DScene.hpp"
 #include "XmlLite.hpp"
 #include "parse/NodeBuilder.hpp"
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
+#include <iostream>
+#include <string>
 #include <utility>
+
+namespace x3d::xml {
+
+void xmlLiteWarn(const std::string &msg) {
+  std::cerr << "X3D XML parser warning: " << msg << "\n";
+}
+
+} // namespace x3d::xml
 
 namespace x3d::codec {
 using namespace x3d::core;

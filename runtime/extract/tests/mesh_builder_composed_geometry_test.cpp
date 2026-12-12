@@ -1,17 +1,17 @@
 #include "GeoFrame.hpp"
 #include "MeshBuilder.hpp"
+#include "RenderItem.hpp"
+#include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"
-
-#include "X3DDocument.hpp"
-#include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
-#include "X3DScene.hpp"
 
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 #include <cmath>
+#include <cstddef>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;

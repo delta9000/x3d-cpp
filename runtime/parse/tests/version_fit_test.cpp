@@ -1,7 +1,10 @@
 #include "doctest/doctest.h"
 // X3D 4.1 typed bindings (ADR-0077): 4.1 nodes and fields read as typed nodes in
 // every encoding, round-trip, and are reported when the declared version is older.
-#include "X3DCodecs.hpp"
+#include "CanonicalXmlWriter.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
+#include "XmlWriter.hpp"
 #include "X3DParse.hpp"
 #include "X3DVersionFit.hpp"
 #include "x3d/nodes/Box.hpp"
@@ -11,11 +14,11 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Tangent.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
-#include "x3d/nodes/TextureProjectorParallel.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <memory>
 #include <string>
+#include <vector>
 
 using x3d::codec::Encoding;
 using x3d::core::X3DVersion;

@@ -5,6 +5,19 @@
 #include "doctest/doctest.h"
 #include "dsp/BuiltinDspBackend.hpp"
 #include "dsp_metrics.hpp"
+#include "x3d/nodes/AudioDestination.hpp"
+#include "x3d/nodes/BufferAudioSource.hpp"
+#include "x3d/nodes/ChannelMerger.hpp"
+#include "x3d/nodes/ChannelSelector.hpp"
+#include "x3d/nodes/ChannelSplitter.hpp"
+#include "x3d/nodes/Convolver.hpp"
+#include "x3d/nodes/Delay.hpp"
+#include "x3d/nodes/Gain.hpp"
+#include "x3d/nodes/ListenerPointSource.hpp"
+#include "x3d/nodes/OscillatorSource.hpp"
+#include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/SpatialSound.hpp"
+#include "x3d/nodes/WaveShaper.hpp"
 
 #include <algorithm>
 #include <cmath>

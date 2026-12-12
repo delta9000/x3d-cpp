@@ -6,7 +6,6 @@
 #define X3D_RUNTIME_FOLLOWER_REGISTRATION_HPP
 
 #include "FollowerSystem.hpp"
-#include "X3DExecutionContext.hpp"
 
 // node headers — 14 follower nodes
 #include "x3d/nodes/ColorChaser.hpp"

@@ -7,9 +7,15 @@
 #include "x3d/core/X3DReflection.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
+#include <any>
+#include <cstddef>
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace x3d::runtime;
+using x3d::nodes::X3DNodeFactory;
 using namespace x3d::core;
 
 // Helper: build a Scene whose single root is a DEF'd Shape (stands in for a

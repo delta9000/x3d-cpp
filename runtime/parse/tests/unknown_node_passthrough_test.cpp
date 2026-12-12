@@ -1,7 +1,10 @@
 #include "doctest/doctest.h"
 // Unknown-node passthrough: the XML reader keeps an element of unknown type as
 // an opaque runtime::UnknownNode and the XML writers re-emit it unchanged.
-#include "X3DCodecs.hpp"
+#include "CanonicalXmlWriter.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
+#include "XmlWriter.hpp"
 #include "X3DParse.hpp"
 #include "OpaqueValue.hpp"
 #include "X3DProtoExpand.hpp"
@@ -10,8 +13,11 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 using x3d::runtime::UnknownNode;
 using Kind = x3d::runtime::ReaderWarning::Kind;
