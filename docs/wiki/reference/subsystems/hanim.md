@@ -2,7 +2,7 @@
 title: H-Anim
 summary: HAnim 2.0 skeleton validation, joint limits, motion and pose playback, and skin deformation.
 tags: [subsystem, hanim, skinning, motion, extraction]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../explanation/decisions/0055-hanim-skinning-descriptor.md
   - extract.md
@@ -108,7 +108,7 @@ clamp the result as above.
 
 1. `HAnimMotionSystem`, `HAnimPoseSystem` and ROUTEs set joint `rotation` / `translation` (poses also `scale`).
 2. Transforms propagate.
-3. Extraction evaluates the skin pose (on `delta()` / `fullSnapshot()`).
+3. Extraction publishes the skin binding and pose version on `delta()` / `fullSnapshot()`.
 4. A consumer skins: on the GPU from the descriptor, or on the CPU with
    `deformedMesh()`. Humanoid displacers apply to the bind mesh before
    skinning; Joint displacers apply after skinning.
@@ -216,13 +216,19 @@ The shared `item.mesh` carries each expanded corner's `sourceCoordIndex` and
   `scaleOrientation`, a Joint-displacer's `coordIndex` or `displacements`, or
   the skeleton structure.
 - CPU consumers call `SceneExtractor::deformedMesh(id)`.
-- It evaluates the pose, deforms the source coordinates and maps them to the
-  expanded corners.
+- It evaluates the live pose, deforms the source coordinates and maps them to
+  the expanded corners.
 - Each corner's normal is its bind normal (the authored `skinNormal` /
   `skinBindingNormals` entry through the corner's normal index, else the
   normal the mesh builder generated for the bind pose) skinned through the
   palette's inverse transpose with the influences of the corner's source
   *coordinate*, so `normalIndex` may differ from `coordIndex`.
+- On expanded meshes with one authored normal per coordinate and matching
+  indices, the CPU blends each normal once alongside its position. For a
+  cached mesh with generated normals, the extractor checks that all corners
+  of each coordinate have bit-identical bind normals. If so, it stores those
+  normals in source order with the mesh and uses the same pass. Rebuilding
+  the mesh discards this mapping. Split normals still deform per corner.
 - An authored X3D 4.1 `Tangent` is skinned the same way through the palette
   itself (tangents lie in the surface), keeping its `w` sign.
 - The `cpu_raster` example draws skins this way.

@@ -15,6 +15,7 @@
 #include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
@@ -22,6 +23,7 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <bit>
+#include <cstring>
 #include <span>
 
 namespace x3d::runtime::extract {
@@ -885,6 +887,22 @@ MeshData SceneExtractor::particleMesh(RenderItemId id, const SFVec3f &cameraRigh
                                rampColors);
 }
 
+// A smooth mesh can use the same source-order pass as authored skin normals.
+// Reject splits (including signed zeros) and coordinates outside the binding.
+static std::vector<SFVec3f> gatherSkinNormals(const MeshData &mesh, std::size_t count) {
+  std::vector<SFVec3f> normals(count);
+  std::vector<bool> seen(count);
+  for (std::size_t i = 0; i < mesh.normals.size(); ++i) {
+    const auto coord = mesh.sourceCoordIndex[i];
+    if (coord >= count) return {};
+    if (seen[coord] && std::memcmp(&normals[coord], &mesh.normals[i], sizeof(SFVec3f)) != 0)
+      return {};
+    normals[coord] = mesh.normals[i];
+    seen[coord] = true;
+  }
+  return normals;
+}
+
 MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   const RenderItem &rec = item(id);
   const auto &mesh = *rec.mesh;
@@ -898,21 +916,31 @@ MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   const bool skinNormals = mesh.normals.size() == mesh.positions.size() &&
                            mesh.sourceCoordIndex.size() == mesh.positions.size() &&
                            (authored || mesh.hasNormals);
-  // On an expanded mesh with one authored normal per coordinate, blend both
-  // attributes in source order, then gather them with the same corner index.
-  const bool sourceNormals = skinNormals && authored &&
-      binding.bindNormals.size() == binding.bindPositions.size() &&
-      binding.bindNormals.size() < mesh.normals.size() &&
-      mesh.sourceNormalIndex == mesh.sourceCoordIndex;
+  const std::vector<SFVec3f> *sourceNormals = nullptr;
+  const auto count = binding.bindPositions.size();
+  if (skinNormals && count < mesh.normals.size()) {
+    if (authored) {
+      if (binding.bindNormals.size() == count && mesh.sourceNormalIndex == mesh.sourceCoordIndex)
+        sourceNormals = &binding.bindNormals;
+    } else if (auto raw = rawMeshCache_.find(rec.geometry.node);
+               raw != rawMeshCache_.end() && raw->second.mesh == rec.mesh) {
+      // Derived only from this immutable mesh. Eviction drops both together.
+      auto &cached = raw->second.skinNormals;
+      if (!cached)
+        cached = std::make_shared<const std::vector<SFVec3f>>(gatherSkinNormals(mesh, count));
+      if (cached->size() == count) sourceNormals = cached.get();
+    }
+  }
   std::vector<SFVec3f> positions, normals;
-  hanim::deform(binding, pose, positions, sourceNormals ? &normals : nullptr);
+  if (sourceNormals) normals = *sourceNormals;
+  hanim::detail::deformSources(binding, pose, positions, sourceNormals ? &normals : nullptr);
   for (std::size_t i = 0; i < out.positions.size() && i < mesh.sourceCoordIndex.size(); ++i) {
     const auto coord = mesh.sourceCoordIndex[i];
     if (coord >= positions.size()) continue;
     out.positions[i] = positions[coord];
     if (sourceNormals) out.normals[i] = normals[coord];
   }
-  // Split and generated normals follow the influences of the corner's
+  // Remaining corner normals follow the influences of the corner's
   // coordinate, even when two corners share a normal (ADR-0055).
   if (skinNormals && !sourceNormals) {
     std::vector<Mat4> inversePalette;
@@ -2210,6 +2238,17 @@ std::shared_ptr<const hanim::SkinBinding> SceneExtractor::skinBinding(const X3DN
   return binding;
 }
 
+// Every animated joint reports DirtyLocalTransform. Only these two transform
+// fields affect its bind frame, and generated joints expose them directly.
+static std::pair<SFVec3f, SFRotation> skinBindFrame(const X3DNode &node) {
+  if (typeid(node) == typeid(nodes::HAnimJoint)) {
+    const auto &joint = x3d::core::nodeCast<const nodes::HAnimJoint>(node);
+    return {joint.getCenter(), joint.getScaleOrientation()};
+  }
+  return {geombounds::getField<SFVec3f>(node, "center", {}),
+          geombounds::getField<SFRotation>(node, "scaleOrientation", {0,0,1,0})};
+}
+
 void SceneExtractor::registerSkinDeps(const X3DNode *humanoid) {
   auto add = [&](auto &deps, const X3DNode *node) {
     if (!node) return;
@@ -2234,9 +2273,7 @@ void SceneExtractor::registerSkinDeps(const X3DNode *humanoid) {
     if (TransformSystem::isTransform(node)) add(skinPoseDeps_, node);
     if (dynamic_cast<const x3d::nodes::HAnimJoint *>(node) != nullptr) {
       add(skinBindingDeps_, node);
-      skinBindFrames_[node] = {
-          geombounds::getField<SFVec3f>(*node, "center", {}),
-          geombounds::getField<SFRotation>(*node, "scaleOrientation", {0,0,1,0})};
+      skinBindFrames_[node] = skinBindFrame(*node);
     }
     forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
       if (field.x3dName == "displacers" && dynamic_cast<const x3d::nodes::HAnimJoint *>(node) != nullptr)
@@ -2270,9 +2307,7 @@ std::unordered_set<const X3DNode *> SceneExtractor::syncSkinChanges() {
     bool bindingChanged = flags & (DirtyField | DirtyChildren);
     if (auto frame = skinBindFrames_.find(node);
         frame != skinBindFrames_.end() && (flags & DirtyLocalTransform)) {
-      auto current = std::pair{
-          geombounds::getField<SFVec3f>(*node, "center", {}),
-          geombounds::getField<SFRotation>(*node, "scaleOrientation", {0,0,1,0})};
+      const auto current = skinBindFrame(*node);
       bindingChanged = bindingChanged || current != frame->second;
       frame->second = current;
     }
