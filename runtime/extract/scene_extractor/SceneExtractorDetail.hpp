@@ -8,7 +8,6 @@
 #include "LODSelection.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
-#include "TextureExtract.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
@@ -25,6 +24,8 @@
 namespace x3d::nodes { class Transform; }
 
 namespace x3d::runtime::extract {
+
+struct TextureCoordinateBake;
 
 struct SceneExtractor::Impl {
   Impl(const X3DExecutionContext &ctx, const Scene &scene, MeshBuildOptions &&meshOptions,

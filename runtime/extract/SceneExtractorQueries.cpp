@@ -7,6 +7,7 @@
 #include "MaterialSystem.hpp"
 #include "PackedMeshView.hpp"
 #include "RenderedTextureSystem.hpp"
+#include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Volume.hpp"

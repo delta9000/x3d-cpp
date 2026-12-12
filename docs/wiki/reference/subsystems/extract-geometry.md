@@ -160,7 +160,7 @@ See [ADR-0085](../../explanation/decisions/0085-checked-external-geometry.md).
 
 ## NURBS
 
-`NurbsEval.hpp` evaluates rational curves and surfaces over the active knot
+`NurbsEval.cpp` evaluates rational curves and surfaces over the active knot
 interval `[knot[order−1], knot[dimension]]`. Patch normals follow the cross
 product of the two surface derivatives. Positions and normals use
 single-precision mesh storage.

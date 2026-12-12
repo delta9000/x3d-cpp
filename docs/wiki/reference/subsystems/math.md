@@ -110,7 +110,7 @@ acceptance.
 - Navigation / viewpoint — `runtime/events/NavigationSystem.cpp`, `ViewpointBindSystem.hpp`, and `ViewpointOffset.hpp` use `Mat4` (including `rotationFromMatrix`) for head-pose composition and viewpoint-offset accumulation.
 - Billboard — `runtime/scene/Billboard.hpp` uses `Mat4` to align geometry to the viewer axis.
 - ViewDependentSystem — `runtime/scene/ViewDependentSystem.cpp` uses `Mat4` for LOD distance and Billboard view-coupling, and `rotationFromMatrix` for sensor orientation.
-- LightSystem — `runtime/extract/LightSystem.hpp` uses `transformDirection` / `transformPoint` to bring light direction and position into world space.
+- LightSystem — `runtime/extract/LightSystem.cpp` uses `transformDirection` / `transformPoint` to bring light direction and position into world space.
 
 The math module has no upward dependencies. It sits at the bottom of the dependency graph.
 

@@ -12,6 +12,7 @@
 #include "ShaderSystem.hpp"
 #include "TextExtract.hpp"
 #include "TextSystem.hpp"
+#include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Volume.hpp"
