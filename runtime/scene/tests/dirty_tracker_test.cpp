@@ -27,3 +27,30 @@ TEST_CASE("dirty tracker: flags OR together and each node is listed once") {
   d.clear();
   CHECK((d.flags(na) == DirtyNone && d.changedNodes().empty()));
 }
+
+TEST_CASE("dirty tracker: only this tick's first writes determine order and flags") {
+  DirtyTracker d;
+  int keys[24]{};
+  const auto node = [&](int i) { return reinterpret_cast<const X3DNode *>(&keys[i]); };
+  for (int i = 0; i < 24; ++i) d.markDirty(node(i), DirtyChildren);
+  d.clear();
+
+  d.markDirty(node(0), DirtyField);
+  d.markDirty(node(0), DirtyBounds);
+  d.markDirty(node(1), DirtyLocalTransform);
+  CHECK(d.flags(node(0)) == (DirtyField | DirtyBounds));
+  CHECK(d.flags(node(1)) == DirtyLocalTransform);
+  CHECK(d.flags(node(2)) == DirtyNone);
+  d.markDirty(node(17), DirtyField);
+  d.markDirty(node(2), DirtyHint);
+  CHECK(d.changedNodes() == std::vector<const X3DNode *>{node(0), node(1), node(17), node(2)});
+  CHECK(d.flags(node(3)) == DirtyNone);
+  CHECK(d.flags(node(17)) == DirtyField);
+
+  d.removeNodes({node(1), node(17)});
+  d.markDirty(node(1), DirtyBounds);
+  CHECK(d.changedNodes() == std::vector<const X3DNode *>{node(0), node(2), node(1)});
+  CHECK(d.flags(node(1)) == DirtyBounds);
+  CHECK(d.flags(node(2)) == DirtyHint);
+  CHECK(d.flags(node(17)) == DirtyNone);
+}

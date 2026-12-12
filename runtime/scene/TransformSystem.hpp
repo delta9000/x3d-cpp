@@ -162,8 +162,7 @@ public:
     // before marking -- recompute/reindex append to changedNodes().
     std::vector<std::pair<const X3DNode *, Placement *>> roots;
     std::vector<const X3DNode *> structural;
-    for (const X3DNode *n : dirty.changedNodes()) {
-      const unsigned f = dirty.flags(n);
+    for (const auto [n, f] : dirty.changes()) {
       if (f & DirtyChildren) structural.push_back(n);
       if (!(f & DirtyLocalTransform)) continue;
       auto placement = world_.find(n);
