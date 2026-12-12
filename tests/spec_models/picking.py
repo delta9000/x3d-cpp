@@ -22,7 +22,7 @@ import random
 
 from . import x3dmath as xm
 from .framework import ANY, MAY, OPEN, Model, Prediction, Rule, Send, encode, exact, one_of
-from .pointing import compose, direction, invert, point, transform, transform_attrs
+from ._pointing_detail import direction, invert, point, transform, transform_attrs
 
 MARGIN = 1e-3
 OBJECT_LABELS = ("TERRAIN", "WATER", "WALL")

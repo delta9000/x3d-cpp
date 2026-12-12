@@ -57,8 +57,9 @@ repeats it.
    from single-precision values, such as an interpolated crossing time, takes
    an absolute tolerance: `exact(t, atol=...)`. `predict` must not change the
    model, because shrinking calls it again with fewer sends.
-7. Add values worked out by hand from the clause's formula to
-   `tests/test_spec_models.py`, and run it:
+7. Add a check with values worked out by hand from the clause's formula to
+   the matching `tests/_spec_model_*.py` module. Import the test in
+   `tests/test_spec_models.py` for pytest collection.
 
 ```sh
 uv run pytest tests/test_spec_models.py
@@ -147,8 +148,9 @@ clause in the same way, without reading a renderer's shading code.
    when that colour differs, and the self-check needs it.
 5. Write `simpler()`: copies of the case with one feature removed, which
    shrinking tries in turn.
-6. Add colours worked out by hand from the equations to
-   `tests/test_spec_pixel_models.py`.
+6. Add a check with colours worked out by hand from the equations to the
+   matching `tests/_spec_pixel_*.py` module. Import the test in
+   `tests/test_spec_pixel_models.py` for pytest collection.
 7. Check the node reference with `mise run docs`, as for a behaviour model.
 
 ```sh

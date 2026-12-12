@@ -12,21 +12,22 @@ from .framework import Model
 from .geometry import MeshModel
 from .pixels import PixelModel
 
-# Keep the Geometry3D models in their original CTest shard order.
-_GEOMETRY3D_ORDER = {
-    name: ("geometry3d", i)
-    for i, name in enumerate((
-        "geometry3d_indexed_faces",
-        "geometry3d_elevation_grid",
-        "geometry3d_extrusion",
-        "geometry3d_primitives",
-    ))
+# Keep split model modules in their original CTest shard order.
+_MODULE_GROUPS = {
+    "geometry3d": (
+        "geometry3d_indexed_faces", "geometry3d_elevation_grid",
+        "geometry3d_extrusion", "geometry3d_primitives",
+    ),
+    "physics": ("physics_motion", "physics_joints", "physics_collisions", "physics_sleep"),
+    "pointing": ("pointing_touch", "pointing_drag"),
 }
+_MODULE_ORDER = {name: (group, i) for group, names in _MODULE_GROUPS.items()
+                 for i, name in enumerate(names)}
 
-# Discover modules that define MODELS, ordered by name apart from the Geometry3D group.
+# Discover modules that define MODELS, ordered by name apart from the split groups.
 _LOADED = [importlib.import_module(f"{__name__}.{info.name}")
            for info in sorted(pkgutil.iter_modules(__path__),
-                              key=lambda i: _GEOMETRY3D_ORDER.get(i.name, (i.name, 0)))]
+                              key=lambda i: _MODULE_ORDER.get(i.name, (i.name, 0)))]
 _WITH_MODELS = [m for m in _LOADED if getattr(m, "MODELS", None)]
 
 

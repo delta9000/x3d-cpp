@@ -66,9 +66,8 @@ clause leaves open, or from one that rests on a choice between two readings.
 **Trade-offs / costs:**
 
 - A model is a second implementation of the clause. A misreading shared by the
-  model and the runtime passes; hand-computed values in
-  `tests/test_spec_models.py` and the scene suite's assertions are the check
-  on that.
+  model and the runtime passes. The behaviour model tests check values
+  computed by hand, and the scene suite has its own assertions.
 - A model covers one node driven by direct input events. Behaviour that
   depends on other nodes, the viewer, rendering or assets needs its own
   harness.
