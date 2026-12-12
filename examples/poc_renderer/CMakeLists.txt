@@ -71,11 +71,19 @@ target_include_directories(poc_stb_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../
 
 add_executable(x3d_poc_renderer
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/frame_loop.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/background.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/draw_items.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/glyph_atlas.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/input.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/lighting.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/mesh_upload.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/renderer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/textures.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/shadows.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/splats.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/textures.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/volumes.cpp")
 
 target_link_libraries(x3d_poc_renderer
     PRIVATE

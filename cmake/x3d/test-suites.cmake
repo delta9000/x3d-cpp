@@ -152,7 +152,6 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_authoring_builder
         x3d_native_host_contract
         x3d_sound_system
-        x3d_sound_immersive
         x3d_sound_priority
         x3d_sound_enabled
         x3d_sound_delay
@@ -160,6 +159,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sound_periodicwave
         x3d_sound_waveshaper
         x3d_sound_breadth
+        ${X3D_SOUND_THEME_TESTS}
         x3d_cli_test
         x3d_sim_behavior_test
         x3d_scene_suite

@@ -36,7 +36,7 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/interpolation.py` | Clause 19 models |
 | `tests/spec_models/event_utilities.py` | Clause 30 models |
 | `tests/spec_models/time.py` | The TimeSensor model, clause 8 |
-| `tests/spec_models/pointing.py` | Clause 20 models, with the ray and Box arithmetic they share |
+| `tests/spec_models/pointing_touch.py`, `tests/spec_models/pointing_drag.py` | Touch and drag sensor models, clause 20 |
 | `tests/spec_models/pixels.py` | Pixel models: images, the pixel comparison, shrinking |
 | `tests/spec_models/hanim.py` | Humanoid and joint transforms, segment displacements, and motion playback, clause 26 |
 | `tests/spec_models/lighting.py` | The LitFace pixel model, clause 17 |
@@ -65,7 +65,8 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/geospatial.py` | The GeoPositionInterpolator model and the coordinate conversions of clause 25 |
 | `tests/spec_models/particles.py` | Particle emission, lifecycle, physics and color ramp models, clause 40 |
 | `tests/spec_models/curved_shading.py` | SpherePixels, CylinderPixels, ConePixels, and CreasePixels |
-| `tests/spec_models/physics.py` | Clause 37 models: RigidBody motion and automatic sleeping, the six joints and hinge stops, and collision reporting |
+| `tests/spec_models/physics_motion.py`, `tests/spec_models/physics_sleep.py` | RigidBody motion and automatic sleeping, clause 37 |
+| `tests/spec_models/physics_joints.py`, `tests/spec_models/physics_collisions.py` | Joint constraints, hinge stops, and collision reporting, clause 37 |
 | `tests/spec_models/layout.py` | The LayoutRectangles pixel model, clause 36 |
 | `tests/spec_models/clip_fog.py` | The ClipPlanes, ScopedFog and AuthoredFogDepth pixel models, clauses 11, 17 and 24 |
 | `tests/spec_models/statements.py` | EXTERNPROTO, UNIT and Anchor fragment models |
@@ -75,9 +76,10 @@ per-corner values a host receives for one geometry node.
 | `tests/spec_models/volume_pixels.py` | Opacity, segment, contour and normal texture pixel models, clause 41 |
 | `scripts/spec_oracle.py` | The commands below |
 | `tests/spec_models/sound.py` | AudioClip playback and sound graph activation, clauses 8 and 16 |
-| `tests/test_spec_models.py`, `tests/test_spec_geometry.py` | Checks of the models and the comparison that need no build |
+| `tests/test_spec_models.py`, `tests/_spec_model_*.py` | Behaviour model checks that need no build |
+| `tests/test_spec_geometry.py` | Geometry model checks that need no build |
 | `tests/spec_models/texture_descriptors.py` | MultiTexture stages, generated coordinates, projectors and composed cube faces, clauses 18, 34 and 42 |
-| `tests/test_spec_pixel_models.py` | The same for pixel models, with clause values worked out by hand |
+| `tests/test_spec_pixel_models.py`, `tests/_spec_pixel_*.py` | Pixel model checks that need no build |
 
 ## Commands
 
@@ -118,7 +120,7 @@ and the totals count it. With `--requires` such a model fails the run.
   bodies and joints of a RigidBodyCollection. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
   a seed names the same case on every machine.
 - Inputs are events sent to the node's fields, or runner actions (pointer,
-  button, key, viewer and navigation lines of `tools/scene_run.cpp`) made with
+  button, key, viewer and navigation lines of `tools/scene_run_single.cpp`) made with
   `act(tick, text)`. `{name}` in an action stands for the instance's DEF name.
   A model with `navigation = True` has the runner install SDK navigation, so
   that `nav-move F R U` and `nav-key N down|up` travel under the bound
@@ -869,9 +871,8 @@ is `x3d_poc_spec_volume_pixels_gl`.
   paths, which the scene suite covers.
 - Agreement shows the runtime matches the model on the generated cases. A
   model that misreads its clause in the same way as the runtime agrees with
-  it; the hand-computed values in `tests/test_spec_models.py` and
-  `tests/test_spec_geometry.py`, `tests/test_spec_pixel_models.py` and the
-  scene suite's assertions are independent of both.
+  it. The spec-model pytest suites check values computed by hand, and the
+  scene suite has its own assertions.
 - A pixel model checks the renderer it is given, together with the extraction
   that renderer draws from. Agreement of the CPU rasterizer says nothing about
   another renderer until the pixel models run against it.
