@@ -1,11 +1,39 @@
 #include "x3d/nodes/GeoLocation.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoLocation::GeoLocation()
+    : _geoCoords{getDefaultGeoCoords()}, _geoOrigin{getDefaultGeoOrigin()},
+      _geoSystem{getDefaultGeoSystem()} {}
+
 GeoLocation::~GeoLocation() { releaseNodeRefs(_geoOrigin); }
+
+std::string GeoLocation::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3d GeoLocation::getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+
+SFNode GeoLocation::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &GeoLocation::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoLocation::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoLocation::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoLocation::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
 
 std::string GeoLocation::nodeTypeName() const { return "GeoLocation"; }
 

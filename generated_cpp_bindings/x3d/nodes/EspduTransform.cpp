@@ -1,9 +1,390 @@
 #include "x3d/nodes/EspduTransform.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+EspduTransform::EspduTransform()
+    : _address{getDefaultAddress()}, _applicationID{getDefaultApplicationID()},
+      _articulationParameterArray{},
+      _articulationParameterChangeIndicatorArray{},
+      _articulationParameterCount{getDefaultArticulationParameterCount()},
+      _articulationParameterDesignatorArray{},
+      _articulationParameterIdPartAttachedToArray{},
+      _articulationParameterTypeArray{}, _articulationParameterValue0_changed{},
+      _articulationParameterValue1_changed{},
+      _articulationParameterValue2_changed{},
+      _articulationParameterValue3_changed{},
+      _articulationParameterValue4_changed{},
+      _articulationParameterValue5_changed{},
+      _articulationParameterValue6_changed{},
+      _articulationParameterValue7_changed{}, _center{getDefaultCenter()},
+      _collideTime{-1.0}, _collisionType{getDefaultCollisionType()},
+      _deadReckoning{getDefaultDeadReckoning()}, _description{},
+      _detonateTime{-1.0}, _detonationLocation{getDefaultDetonationLocation()},
+      _detonationRelativeLocation{getDefaultDetonationRelativeLocation()},
+      _detonationResult{getDefaultDetonationResult()},
+      _enabled{getDefaultEnabled()},
+      _entityCategory{getDefaultEntityCategory()},
+      _entityCountry{getDefaultEntityCountry()},
+      _entityDomain{getDefaultEntityDomain()},
+      _entityExtra{getDefaultEntityExtra()}, _entityID{getDefaultEntityID()},
+      _entityKind{getDefaultEntityKind()},
+      _entitySpecific{getDefaultEntitySpecific()},
+      _entitySubcategory{getDefaultEntitySubcategory()},
+      _eventApplicationID{getDefaultEventApplicationID()},
+      _eventEntityID{getDefaultEventEntityID()},
+      _eventNumber{getDefaultEventNumber()},
+      _eventSiteID{getDefaultEventSiteID()}, _fired1{getDefaultFired1()},
+      _fired2{getDefaultFired2()}, _firedTime{-1.0},
+      _fireMissionIndex{getDefaultFireMissionIndex()},
+      _firingRange{getDefaultFiringRange()},
+      _firingRate{getDefaultFiringRate()}, _forceID{getDefaultForceID()},
+      _fuse{getDefaultFuse()}, _geoCoords{getDefaultGeoCoords()},
+      _geoSystem{getDefaultGeoSystem()}, _isActive{}, _isCollided{},
+      _isDetonated{}, _isNetworkReader{}, _isNetworkWriter{},
+      _isRtpHeaderHeard{}, _isStandAlone{},
+      _linearAcceleration{getDefaultLinearAcceleration()},
+      _linearVelocity{getDefaultLinearVelocity()}, _marking{},
+      _multicastRelayHost{},
+      _multicastRelayPort{getDefaultMulticastRelayPort()},
+      _munitionApplicationID{getDefaultMunitionApplicationID()},
+      _munitionEndPoint{getDefaultMunitionEndPoint()},
+      _munitionEntityID{getDefaultMunitionEntityID()},
+      _munitionQuantity{getDefaultMunitionQuantity()},
+      _munitionSiteID{getDefaultMunitionSiteID()},
+      _munitionStartPoint{getDefaultMunitionStartPoint()},
+      _port{getDefaultPort()}, _readInterval{getDefaultReadInterval()},
+      _rotation{getDefaultRotation()},
+      _rtpHeaderExpected{getDefaultRtpHeaderExpected()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()},
+      _siteID{getDefaultSiteID()}, _timestamp{-1.0},
+      _translation{getDefaultTranslation()}, _warhead{getDefaultWarhead()},
+      _writeInterval{getDefaultWriteInterval()} {}
+
+EspduTransform::~EspduTransform() = default;
+
+std::string EspduTransform::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFString EspduTransform::getDefaultAddress() { return "localhost"; }
+
+void EspduTransform::setAddress(const SFString &value) { _address = value; }
+
+void EspduTransform::setAddress(SFString &&value) {
+  _address = std::move(value);
+}
+
+SFInt32 EspduTransform::getDefaultApplicationID() { return 0; }
+
+void EspduTransform::setArticulationParameterArray(const MFFloat &value) {
+  _articulationParameterArray = value;
+}
+
+void EspduTransform::setArticulationParameterArray(MFFloat &&value) {
+  _articulationParameterArray = std::move(value);
+}
+
+void EspduTransform::setArticulationParameterChangeIndicatorArray(
+    const MFInt32 &value) {
+  _articulationParameterChangeIndicatorArray = value;
+}
+
+void EspduTransform::setArticulationParameterChangeIndicatorArray(
+    MFInt32 &&value) {
+  _articulationParameterChangeIndicatorArray = std::move(value);
+}
+
+SFInt32 EspduTransform::getDefaultArticulationParameterCount() { return 0; }
+
+void EspduTransform::setArticulationParameterDesignatorArray(
+    const MFInt32 &value) {
+  _articulationParameterDesignatorArray = value;
+}
+
+void EspduTransform::setArticulationParameterDesignatorArray(MFInt32 &&value) {
+  _articulationParameterDesignatorArray = std::move(value);
+}
+
+void EspduTransform::setArticulationParameterIdPartAttachedToArray(
+    const MFInt32 &value) {
+  _articulationParameterIdPartAttachedToArray = value;
+}
+
+void EspduTransform::setArticulationParameterIdPartAttachedToArray(
+    MFInt32 &&value) {
+  _articulationParameterIdPartAttachedToArray = std::move(value);
+}
+
+void EspduTransform::setArticulationParameterTypeArray(const MFInt32 &value) {
+  _articulationParameterTypeArray = value;
+}
+
+void EspduTransform::setArticulationParameterTypeArray(MFInt32 &&value) {
+  _articulationParameterTypeArray = std::move(value);
+}
+
+SFVec3f EspduTransform::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+SFInt32 EspduTransform::getDefaultCollisionType() { return 0; }
+
+SFInt32 EspduTransform::getDefaultDeadReckoning() { return 0; }
+
+void EspduTransform::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void EspduTransform::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFVec3f EspduTransform::getDefaultDetonationLocation() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFVec3f EspduTransform::getDefaultDetonationRelativeLocation() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFInt32 EspduTransform::getDefaultDetonationResult() { return 0; }
+
+SFBool EspduTransform::getDefaultEnabled() { return true; }
+
+SFInt32 EspduTransform::getDefaultEntityCategory() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntityCountry() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntityDomain() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntityExtra() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntityID() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntityKind() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntitySpecific() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEntitySubcategory() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEventApplicationID() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEventEntityID() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEventNumber() { return 0; }
+
+SFInt32 EspduTransform::getDefaultEventSiteID() { return 0; }
+
+SFBool EspduTransform::getDefaultFired1() { return false; }
+
+SFBool EspduTransform::getDefaultFired2() { return false; }
+
+SFInt32 EspduTransform::getDefaultFireMissionIndex() { return 0; }
+
+SFFloat EspduTransform::getDefaultFiringRange() { return 0; }
+
+SFInt32 EspduTransform::getDefaultFiringRate() { return 0; }
+
+SFInt32 EspduTransform::getDefaultForceID() { return 0; }
+
+SFInt32 EspduTransform::getDefaultFuse() { return 0; }
+
+SFVec3d EspduTransform::getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+
+MFString EspduTransform::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void EspduTransform::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+SFVec3f EspduTransform::getDefaultLinearAcceleration() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFVec3f EspduTransform::getDefaultLinearVelocity() { return SFVec3f{0, 0, 0}; }
+
+void EspduTransform::setMarking(const SFString &value) { _marking = value; }
+
+void EspduTransform::setMarking(SFString &&value) {
+  _marking = std::move(value);
+}
+
+void EspduTransform::setMulticastRelayHost(const SFString &value) {
+  _multicastRelayHost = value;
+}
+
+void EspduTransform::setMulticastRelayHost(SFString &&value) {
+  _multicastRelayHost = std::move(value);
+}
+
+SFInt32 EspduTransform::getDefaultMulticastRelayPort() { return 0; }
+
+SFInt32 EspduTransform::getDefaultMunitionApplicationID() { return 0; }
+
+SFVec3f EspduTransform::getDefaultMunitionEndPoint() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFInt32 EspduTransform::getDefaultMunitionEntityID() { return 0; }
+
+SFInt32 EspduTransform::getDefaultMunitionQuantity() { return 0; }
+
+SFInt32 EspduTransform::getDefaultMunitionSiteID() { return 0; }
+
+SFVec3f EspduTransform::getDefaultMunitionStartPoint() {
+  return SFVec3f{0, 0, 0};
+}
+
+NetworkModeChoices EspduTransform::getDefaultNetworkMode() {
+  return NetworkModeChoices::STANDALONE;
+}
+
+SFInt32 EspduTransform::getDefaultPort() { return 0; }
+
+SFTime EspduTransform::getDefaultReadInterval() { return 0.1; }
+
+void EspduTransform::validateReadInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("readInterval below minimum of 0");
+}
+
+void EspduTransform::setReadInterval(const SFTime &value) {
+  validateReadInterval(value);
+  setReadIntervalUnchecked(value);
+}
+
+void EspduTransform::setReadIntervalUnchecked(const SFTime &value) {
+  _readInterval = value;
+}
+
+void EspduTransform::setReadInterval(SFTime &&value) {
+  validateReadInterval(value);
+  _readInterval = std::move(value);
+}
+
+SFRotation EspduTransform::getDefaultRotation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFBool EspduTransform::getDefaultRtpHeaderExpected() { return false; }
+
+SFVec3f EspduTransform::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+SFRotation EspduTransform::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+void EspduTransform::onSet_articulationParameterValue0(const SFFloat &value) {
+  if (_onSet_articulationParameterValue0Handler)
+    _onSet_articulationParameterValue0Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue0Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue0Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue1(const SFFloat &value) {
+  if (_onSet_articulationParameterValue1Handler)
+    _onSet_articulationParameterValue1Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue1Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue1Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue2(const SFFloat &value) {
+  if (_onSet_articulationParameterValue2Handler)
+    _onSet_articulationParameterValue2Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue2Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue2Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue3(const SFFloat &value) {
+  if (_onSet_articulationParameterValue3Handler)
+    _onSet_articulationParameterValue3Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue3Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue3Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue4(const SFFloat &value) {
+  if (_onSet_articulationParameterValue4Handler)
+    _onSet_articulationParameterValue4Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue4Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue4Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue5(const SFFloat &value) {
+  if (_onSet_articulationParameterValue5Handler)
+    _onSet_articulationParameterValue5Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue5Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue5Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue6(const SFFloat &value) {
+  if (_onSet_articulationParameterValue6Handler)
+    _onSet_articulationParameterValue6Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue6Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue6Handler = std::move(handler);
+}
+
+void EspduTransform::onSet_articulationParameterValue7(const SFFloat &value) {
+  if (_onSet_articulationParameterValue7Handler)
+    _onSet_articulationParameterValue7Handler(value);
+}
+
+void EspduTransform::setOnSet_articulationParameterValue7Handler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_articulationParameterValue7Handler = std::move(handler);
+}
+
+SFInt32 EspduTransform::getDefaultSiteID() { return 0; }
+
+SFVec3f EspduTransform::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+
+SFInt32 EspduTransform::getDefaultWarhead() { return 0; }
+
+SFTime EspduTransform::getDefaultWriteInterval() { return 1.0; }
+
+void EspduTransform::validateWriteInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("writeInterval below minimum of 0");
+}
+
+void EspduTransform::setWriteInterval(const SFTime &value) {
+  validateWriteInterval(value);
+  setWriteIntervalUnchecked(value);
+}
+
+void EspduTransform::setWriteIntervalUnchecked(const SFTime &value) {
+  _writeInterval = value;
+}
+
+void EspduTransform::setWriteInterval(SFTime &&value) {
+  validateWriteInterval(value);
+  _writeInterval = std::move(value);
+}
 
 std::string EspduTransform::nodeTypeName() const { return "EspduTransform"; }
 

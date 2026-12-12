@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DTriggerNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +20,11 @@ using x3d::core::X3DVersion;
  */
 class BooleanTrigger : public virtual X3DTriggerNode {
 public:
-  BooleanTrigger() = default;
+  BooleanTrigger() noexcept;
 
-  ~BooleanTrigger() = default;
+  ~BooleanTrigger();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -47,18 +38,12 @@ public:
    * TouchSensor touchTime. Dispatches to the handler registered via
    * setOnSet_triggerTimeHandler(); a no-op if none is set.
    */
-  void onSet_triggerTime(const SFTime &value) {
-    if (_onSet_triggerTimeHandler)
-      _onSet_triggerTimeHandler(value);
-  }
+  void onSet_triggerTime(const SFTime &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void
-  setOnSet_triggerTimeHandler(std::function<void(const SFTime &)> handler) {
-    _onSet_triggerTimeHandler = std::move(handler);
-  }
+  void setOnSet_triggerTimeHandler(std::function<void(const SFTime &)> handler);
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -111,11 +96,11 @@ private:
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFTime &)> _onSet_triggerTimeHandler{};
+  std::function<void(const SFTime &)> _onSet_triggerTimeHandler;
 
-  SFBool _triggerFalse{};
+  SFBool _triggerFalse;
 
-  SFBool _triggerTrue{};
+  SFBool _triggerTrue;
 };
 
 } // namespace x3d::nodes

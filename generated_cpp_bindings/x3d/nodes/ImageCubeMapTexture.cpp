@@ -1,12 +1,32 @@
 #include "x3d/nodes/ImageCubeMapTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ImageCubeMapTexture::ImageCubeMapTexture() noexcept
+    : _textureProperties{getDefaultTextureProperties()} {}
+
 ImageCubeMapTexture::~ImageCubeMapTexture() {
   releaseNodeRefs(_textureProperties);
+}
+
+std::string ImageCubeMapTexture::getContainerFieldType() {
+  return "containerFieldChoicesX3DTexture2DNode";
+}
+
+SFNode ImageCubeMapTexture::getDefaultTextureProperties() { return nullptr; }
+
+const std::vector<std::string> &
+ImageCubeMapTexture::acceptableTexturePropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"TextureProperties"};
+  return types;
+}
+
+void ImageCubeMapTexture::setTexturePropertiesUnchecked(const SFNode &value) {
+  _textureProperties = value;
 }
 
 std::string ImageCubeMapTexture::nodeTypeName() const {

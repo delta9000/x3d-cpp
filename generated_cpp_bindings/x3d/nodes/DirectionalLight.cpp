@@ -1,9 +1,21 @@
 #include "x3d/nodes/DirectionalLight.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+DirectionalLight::DirectionalLight() noexcept
+    : _direction{getDefaultDirection()}, _global{getDefaultGlobal()} {}
+
+DirectionalLight::~DirectionalLight() = default;
+
+std::string DirectionalLight::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f DirectionalLight::getDefaultDirection() { return SFVec3f{0, 0, -1}; }
+
+SFBool DirectionalLight::getDefaultGlobal() { return false; }
 
 std::string DirectionalLight::nodeTypeName() const {
   return "DirectionalLight";

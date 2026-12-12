@@ -1,9 +1,21 @@
 #include "x3d/nodes/PointEmitter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PointEmitter::PointEmitter() noexcept
+    : _direction{getDefaultDirection()}, _position{getDefaultPosition()} {}
+
+PointEmitter::~PointEmitter() = default;
+
+std::string PointEmitter::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f PointEmitter::getDefaultDirection() { return SFVec3f{0, 1, 0}; }
+
+SFVec3f PointEmitter::getDefaultPosition() { return SFVec3f{0, 0, 0}; }
 
 std::string PointEmitter::nodeTypeName() const { return "PointEmitter"; }
 

@@ -1,11 +1,53 @@
 #include "x3d/nodes/MovieTexture.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MovieTexture::MovieTexture() noexcept
+    : _colorDepth{}, _duration_changed{-1.0}, _hasSound{}, _height{},
+      _loop{getDefaultLoop()}, _pitch{getDefaultPitch()},
+      _speed{getDefaultSpeed()},
+      _textureProperties{getDefaultTextureProperties()}, _width{} {}
+
 MovieTexture::~MovieTexture() { releaseNodeRefs(_textureProperties); }
+
+std::string MovieTexture::getContainerFieldType() {
+  return "containerFieldChoicesX3dUrlObjectTexture";
+}
+
+SFBool MovieTexture::getDefaultLoop() { return false; }
+
+SFFloat MovieTexture::getDefaultPitch() { return 1.0f; }
+
+void MovieTexture::validatePitch(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range("pitch not above exclusive minimum of 0");
+}
+
+void MovieTexture::setPitch(const SFFloat &value) {
+  validatePitch(value);
+  setPitchUnchecked(value);
+}
+
+void MovieTexture::setPitchUnchecked(const SFFloat &value) { _pitch = value; }
+
+SFFloat MovieTexture::getDefaultSpeed() { return 1.0f; }
+
+SFNode MovieTexture::getDefaultTextureProperties() { return nullptr; }
+
+const std::vector<std::string> &
+MovieTexture::acceptableTexturePropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"TextureProperties"};
+  return types;
+}
+
+void MovieTexture::setTexturePropertiesUnchecked(const SFNode &value) {
+  _textureProperties = value;
+}
 
 std::string MovieTexture::nodeTypeName() const { return "MovieTexture"; }
 

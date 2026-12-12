@@ -1,7 +1,53 @@
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DVolumeDataNode::X3DVolumeDataNode() noexcept
+    : _bboxCenter{getDefaultBboxCenter()},
+      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
+      _dimensions{getDefaultDimensions()}, _visible{getDefaultVisible()} {}
+
+X3DVolumeDataNode::~X3DVolumeDataNode() = default;
+
+SFVec3f X3DVolumeDataNode::getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
+
+SFBool X3DVolumeDataNode::getDefaultBboxDisplay() { return false; }
+
+SFVec3f X3DVolumeDataNode::getDefaultBboxSize() { return SFVec3f{-1, -1, -1}; }
+
+SFVec3f X3DVolumeDataNode::getDefaultDimensions() { return SFVec3f{1, 1, 1}; }
+
+void X3DVolumeDataNode::validateDimensions(const SFVec3f &value) {
+  if (value.x <= 0.0f)
+    throw std::out_of_range("dimensions.x not above exclusive minimum of 0");
+
+  if (value.y <= 0.0f)
+    throw std::out_of_range("dimensions.y not above exclusive minimum of 0");
+
+  if (value.z <= 0.0f)
+    throw std::out_of_range("dimensions.z not above exclusive minimum of 0");
+}
+
+void X3DVolumeDataNode::setDimensions(const SFVec3f &value) {
+  validateDimensions(value);
+  setDimensionsUnchecked(value);
+}
+
+void X3DVolumeDataNode::setDimensionsUnchecked(const SFVec3f &value) {
+  _dimensions = value;
+}
+
+void X3DVolumeDataNode::setDimensions(SFVec3f &&value) {
+  validateDimensions(value);
+  _dimensions = std::move(value);
+}
+
+SFBool X3DVolumeDataNode::getDefaultVisible() { return true; }
 
 std::string X3DVolumeDataNode::nodeTypeName() const {
   return "X3DVolumeDataNode";

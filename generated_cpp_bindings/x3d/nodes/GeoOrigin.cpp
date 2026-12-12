@@ -1,9 +1,30 @@
 #include "x3d/nodes/GeoOrigin.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+GeoOrigin::GeoOrigin()
+    : _geoCoords{getDefaultGeoCoords()}, _geoSystem{getDefaultGeoSystem()},
+      _rotateYUp{getDefaultRotateYUp()} {}
+
+GeoOrigin::~GeoOrigin() = default;
+
+std::string GeoOrigin::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3d GeoOrigin::getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+
+MFString GeoOrigin::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoOrigin::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+SFBool GeoOrigin::getDefaultRotateYUp() { return false; }
 
 std::string GeoOrigin::nodeTypeName() const { return "GeoOrigin"; }
 

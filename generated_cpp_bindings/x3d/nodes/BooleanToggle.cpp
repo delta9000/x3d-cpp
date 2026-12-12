@@ -1,9 +1,29 @@
 #include "x3d/nodes/BooleanToggle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BooleanToggle::BooleanToggle() noexcept : _toggle{getDefaultToggle()} {}
+
+BooleanToggle::~BooleanToggle() = default;
+
+std::string BooleanToggle::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void BooleanToggle::onSet_boolean(const SFBool &value) {
+  if (_onSet_booleanHandler)
+    _onSet_booleanHandler(value);
+}
+
+void BooleanToggle::setOnSet_booleanHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onSet_booleanHandler = std::move(handler);
+}
+
+SFBool BooleanToggle::getDefaultToggle() { return false; }
 
 std::string BooleanToggle::nodeTypeName() const { return "BooleanToggle"; }
 

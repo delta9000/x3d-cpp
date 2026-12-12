@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DVolumeRenderStyleNode.hpp"
-
 #include "x3d/nodes/X3DComposableVolumeRenderStyleNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,17 +22,17 @@ using x3d::core::X3DVersion;
 class BoundaryEnhancementVolumeStyle
     : public virtual X3DComposableVolumeRenderStyleNode {
 public:
-  BoundaryEnhancementVolumeStyle() = default;
+  BoundaryEnhancementVolumeStyle() noexcept;
 
-  ~BoundaryEnhancementVolumeStyle() = default;
+  ~BoundaryEnhancementVolumeStyle();
 
-  static SFFloat getDefaultBoundaryOpacity() { return 0.9f; }
+  static SFFloat getDefaultBoundaryOpacity();
 
-  static SFFloat getDefaultOpacityFactor() { return 2; }
+  static SFFloat getDefaultOpacityFactor();
 
-  static SFFloat getDefaultRetainedOpacity() { return 0.2f; }
+  static SFFloat getDefaultRetainedOpacity();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "renderStyle"; }
 
@@ -61,20 +52,14 @@ public:
    * @details boundaryOpacity k_gs is the factored amount of the gradient
    * enhancement to use.
    */
-  void setBoundaryOpacity(const SFFloat &value) {
-
-    validateBoundaryOpacity(value);
-
-    _boundaryOpacity = value;
-  }
+  void setBoundaryOpacity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setBoundaryOpacity() for range validation.
    */
-  void setBoundaryOpacityUnchecked(const SFFloat &value) {
-    _boundaryOpacity = value;
-  }
+
+  void setBoundaryOpacityUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -88,20 +73,14 @@ public:
    * @details opacityFactor k_ge is the power function to control the slope of
    * the opacity curve to highlight the set of data.
    */
-  void setOpacityFactor(const SFFloat &value) {
-
-    validateOpacityFactor(value);
-
-    _opacityFactor = value;
-  }
+  void setOpacityFactor(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setOpacityFactor() for range validation.
    */
-  void setOpacityFactorUnchecked(const SFFloat &value) {
-    _opacityFactor = value;
-  }
+
+  void setOpacityFactorUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -115,20 +94,14 @@ public:
    * @details retainedOpacity k_gc is the amount of initial opacity to mix into
    * the output.
    */
-  void setRetainedOpacity(const SFFloat &value) {
-
-    validateRetainedOpacity(value);
-
-    _retainedOpacity = value;
-  }
+  void setRetainedOpacity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRetainedOpacity() for range validation.
    */
-  void setRetainedOpacityUnchecked(const SFFloat &value) {
-    _retainedOpacity = value;
-  }
+
+  void setRetainedOpacityUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -180,33 +153,17 @@ protected:
                                          std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateBoundaryOpacity(const SFFloat &value) {
+  static void validateBoundaryOpacity(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("boundaryOpacity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("boundaryOpacity above maximum of 1");
-  }
+  static void validateOpacityFactor(const SFFloat &value);
 
-  static void validateOpacityFactor(const SFFloat &value) {
+  static void validateRetainedOpacity(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("opacityFactor below minimum of 0");
-  }
+  SFFloat _boundaryOpacity;
 
-  static void validateRetainedOpacity(const SFFloat &value) {
+  SFFloat _opacityFactor;
 
-    if (value < 0.0f)
-      throw std::out_of_range("retainedOpacity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("retainedOpacity above maximum of 1");
-  }
-
-  SFFloat _boundaryOpacity{0.9f};
-
-  SFFloat _opacityFactor{2};
-
-  SFFloat _retainedOpacity{0.2f};
+  SFFloat _retainedOpacity;
 };
 
 } // namespace x3d::nodes

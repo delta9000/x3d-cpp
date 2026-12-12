@@ -1,20 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
 #include "x3d/nodes/X3DPointingDeviceSensorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class X3DDragSensorNode : public virtual X3DPointingDeviceSensorNode {
 public:
-  X3DDragSensorNode() = default;
+  X3DDragSensorNode() noexcept;
 
-  virtual ~X3DDragSensorNode() = default;
+  virtual ~X3DDragSensorNode();
 
-  static SFBool getDefaultAutoOffset() { return true; }
+  static SFBool getDefaultAutoOffset();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -90,9 +78,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _autoOffset{true};
+  SFBool _autoOffset;
 
-  SFVec3f _trackPoint_changed{};
+  SFVec3f _trackPoint_changed;
 };
 
 } // namespace x3d::nodes

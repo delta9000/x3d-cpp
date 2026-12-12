@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -40,27 +30,23 @@ using x3d::core::X3DVersion;
  */
 class HAnimSite : public virtual X3DGroupingNode {
 public:
-  HAnimSite() = default;
+  HAnimSite() noexcept;
 
   ~HAnimSite();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFNode getDefaultCoord() { return nullptr; }
+  static SFNode getDefaultCoord();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultScale();
 
-  static SFRotation getDefaultScaleOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultScaleOrientation();
 
-  static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultTranslation();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesHAnimSite";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -91,12 +77,9 @@ public:
   const SFNode &getCoord() const { return _coord; }
 
   /**
-   * @details Permitted X3D node types: X3DCoordinateNode
+   * @details Permitted X3D node types: "X3DCoordinateNode"
    */
-  static const std::vector<std::string> &acceptableCoordNodeTypes() {
-    static const std::vector<std::string> types = {"X3DCoordinateNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCoordNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -104,9 +87,9 @@ public:
    * meshes and shall contain coordinates referenced from the mesh in the
    * current object.
    */
-  void setCoord(const SFNode &value) { _coord = value; }
+  void setCoord(const SFNode &value);
 
-  void setCoord(SFNode &&value) { _coord = std::move(value); }
+  void setCoord(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -120,9 +103,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -132,21 +115,18 @@ public:
   const MFNode &getDisplacers() const { return _displacers; }
 
   /**
-   * @details Permitted X3D node types: HAnimDisplacer
+   * @details Permitted X3D node types: "HAnimDisplacer"
    */
-  static const std::vector<std::string> &acceptableDisplacersNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimDisplacer"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDisplacersNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details the displacers field stores HAnimDisplacer objects for a
    * particular HAnimJoint object.
    */
-  void setDisplacers(const MFNode &value) { _displacers = value; }
+  void setDisplacers(const MFNode &value);
 
-  void setDisplacers(MFNode &&value) { _displacers = std::move(value); }
+  void setDisplacers(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -160,9 +140,9 @@ public:
    * @details Unique name attribute must be defined so that HAnimSite node can
    * be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -190,25 +170,16 @@ public:
    * @details Non-uniform x-y-z scale of child coordinate system, adjusted by
    * center and scaleOrientation.
    */
-  void setScale(const SFVec3f &value) {
+  void setScale(const SFVec3f &value);
 
-    validateScale(value);
-
-    _scale = value;
-  }
-
-  void setScale(SFVec3f &&value) {
-
-    validateScale(value);
-
-    _scale = std::move(value);
-  }
+  void setScale(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setScale() for range validation.
    */
-  void setScaleUnchecked(const SFVec3f &value) { _scale = value; }
+
+  void setScaleUnchecked(const SFVec3f &value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -223,12 +194,10 @@ public:
    * scaling around arbitrary orientations).
    */
   void setScaleOrientation(const SFRotation &value) {
-
     _scaleOrientation = value;
   }
 
   void setScaleOrientation(SFRotation &&value) {
-
     _scaleOrientation = std::move(value);
   }
 
@@ -278,35 +247,25 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateScale(const SFVec3f &value) {
+  static void validateScale(const SFVec3f &value);
 
-    if (value.x <= 0.0f)
-      throw std::out_of_range("scale.x not above exclusive minimum of 0");
+  SFVec3f _center;
 
-    if (value.y <= 0.0f)
-      throw std::out_of_range("scale.y not above exclusive minimum of 0");
+  SFNode _coord;
 
-    if (value.z <= 0.0f)
-      throw std::out_of_range("scale.z not above exclusive minimum of 0");
-  }
+  SFString _description;
 
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  MFNode _displacers;
 
-  SFNode _coord{nullptr};
+  SFString _name;
 
-  SFString _description{};
+  SFRotation _rotation;
 
-  MFNode _displacers{};
+  SFVec3f _scale;
 
-  SFString _name{};
+  SFRotation _scaleOrientation;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
-
-  SFVec3f _scale{SFVec3f{1, 1, 1}};
-
-  SFRotation _scaleOrientation{SFRotation{0, 0, 1, 0}};
-
-  SFVec3f _translation{SFVec3f{0, 0, 0}};
+  SFVec3f _translation;
 };
 
 } // namespace x3d::nodes

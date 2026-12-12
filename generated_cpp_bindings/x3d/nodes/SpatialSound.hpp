@@ -1,18 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DSoundNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::DistanceModelChoices;
@@ -34,43 +27,41 @@ using x3d::core::X3DVersion;
  */
 class SpatialSound : public virtual X3DSoundNode {
 public:
-  SpatialSound() = default;
+  SpatialSound() noexcept;
 
   ~SpatialSound();
 
-  static SFFloat getDefaultConeInnerAngle() { return 6.2832f; }
+  static SFFloat getDefaultConeInnerAngle();
 
-  static SFFloat getDefaultConeOuterAngle() { return 6.2832f; }
+  static SFFloat getDefaultConeOuterAngle();
 
-  static SFFloat getDefaultConeOuterGain() { return 0; }
+  static SFFloat getDefaultConeOuterGain();
 
-  static SFVec3f getDefaultDirection() { return SFVec3f{0, 0, 1}; }
+  static SFVec3f getDefaultDirection();
 
-  static DistanceModelChoices getDefaultDistanceModel() {
-    return DistanceModelChoices::INVERSE;
-  }
+  static DistanceModelChoices getDefaultDistanceModel();
 
-  static SFBool getDefaultDopplerEnabled() { return false; }
+  static SFBool getDefaultDopplerEnabled();
 
-  static SFBool getDefaultEnableHRTF() { return false; }
+  static SFBool getDefaultEnableHRTF();
 
-  static SFFloat getDefaultGain() { return 1; }
+  static SFFloat getDefaultGain();
 
-  static SFFloat getDefaultIntensity() { return 1; }
+  static SFFloat getDefaultIntensity();
 
-  static SFVec3f getDefaultLocation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLocation();
 
-  static SFFloat getDefaultMaxDistance() { return 10000; }
+  static SFFloat getDefaultMaxDistance();
 
-  static SFFloat getDefaultPriority() { return 0; }
+  static SFFloat getDefaultPriority();
 
-  static SFFloat getDefaultReferenceDistance() { return 1; }
+  static SFFloat getDefaultReferenceDistance();
 
-  static SFFloat getDefaultRolloffFactor() { return 1; }
+  static SFFloat getDefaultRolloffFactor();
 
-  static SFBool getDefaultSpatialize() { return true; }
+  static SFBool getDefaultSpatialize();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -86,45 +77,23 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: Analyser, AudioClip, AudioDestination,
-   * BiquadFilter, BufferAudioSource, ChannelMerger, ChannelSelector,
-   * ChannelSplitter, Convolver, Delay, DynamicsCompressor, Gain,
-   * ListenerPointSource, MicrophoneSource, MovieTexture, OscillatorSource,
-   * Sound, SpatialSound, StreamAudioDestination, StreamAudioSource, WaveShaper
+   * @details Permitted X3D node types: "Analyser", "AudioClip",
+   * "AudioDestination", "BiquadFilter", "BufferAudioSource", "ChannelMerger",
+   * "ChannelSelector", "ChannelSplitter", "Convolver", "Delay",
+   * "DynamicsCompressor", "Gain", "ListenerPointSource", "MicrophoneSource",
+   * "MovieTexture", "OscillatorSource", "Sound", "SpatialSound",
+   * "StreamAudioDestination", "StreamAudioSource", "WaveShaper"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"Analyser",
-                                                   "AudioClip",
-                                                   "AudioDestination",
-                                                   "BiquadFilter",
-                                                   "BufferAudioSource",
-                                                   "ChannelMerger",
-                                                   "ChannelSelector",
-                                                   "ChannelSplitter",
-                                                   "Convolver",
-                                                   "Delay",
-                                                   "DynamicsCompressor",
-                                                   "Gain",
-                                                   "ListenerPointSource",
-                                                   "MicrophoneSource",
-                                                   "MovieTexture",
-                                                   "OscillatorSource",
-                                                   "Sound",
-                                                   "SpatialSound",
-                                                   "StreamAudioDestination",
-                                                   "StreamAudioSource",
-                                                   "WaveShaper"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field specifies audio-graph sound sources providing
    * input signals for this node.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -138,20 +107,14 @@ public:
    * @details coneInnerAngle is centered along direction and defines the inner
    * conical volume, inside of which no source gain reduction occurs.
    */
-  void setConeInnerAngle(const SFFloat &value) {
-
-    validateConeInnerAngle(value);
-
-    _coneInnerAngle = value;
-  }
+  void setConeInnerAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setConeInnerAngle() for range validation.
    */
-  void setConeInnerAngleUnchecked(const SFFloat &value) {
-    _coneInnerAngle = value;
-  }
+
+  void setConeInnerAngleUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -167,20 +130,14 @@ public:
    * conical volume, within which the sound gain decreases from full gain to
    * coneOuterGain.
    */
-  void setConeOuterAngle(const SFFloat &value) {
-
-    validateConeOuterAngle(value);
-
-    _coneOuterAngle = value;
-  }
+  void setConeOuterAngle(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setConeOuterAngle() for range validation.
    */
-  void setConeOuterAngleUnchecked(const SFFloat &value) {
-    _coneOuterAngle = value;
-  }
+
+  void setConeOuterAngleUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -225,7 +182,6 @@ public:
    * listener, as it moves away from the listener.
    */
   void setDistanceModel(const DistanceModelChoices &value) {
-
     _distanceModel = value;
   }
 
@@ -285,18 +241,14 @@ public:
    * Access: inputOutput.
    * @details Factor [0,1] adjusting loudness (decibels) of emitted sound.
    */
-  void setIntensity(const SFFloat &value) {
-
-    validateIntensity(value);
-
-    _intensity = value;
-  }
+  void setIntensity(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setIntensity() for range validation.
    */
-  void setIntensityUnchecked(const SFFloat &value) { _intensity = value; }
+
+  void setIntensityUnchecked(const SFFloat &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -328,18 +280,14 @@ public:
    * between source and listener, after which no reduction in sound volume
    * occurs.
    */
-  void setMaxDistance(const SFFloat &value) {
-
-    validateMaxDistance(value);
-
-    _maxDistance = value;
-  }
+  void setMaxDistance(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMaxDistance() for range validation.
    */
-  void setMaxDistanceUnchecked(const SFFloat &value) { _maxDistance = value; }
+
+  void setMaxDistanceUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -351,18 +299,14 @@ public:
    * Access: inputOutput.
    * @details Player hint [0,1] if needed to choose which sounds to play.
    */
-  void setPriority(const SFFloat &value) {
-
-    validatePriority(value);
-
-    _priority = value;
-  }
+  void setPriority(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPriority() for range validation.
    */
-  void setPriorityUnchecked(const SFFloat &value) { _priority = value; }
+
+  void setPriorityUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -376,20 +320,14 @@ public:
    * @details referenceDistance for reducing volume as source moves further from
    * the listener.
    */
-  void setReferenceDistance(const SFFloat &value) {
-
-    validateReferenceDistance(value);
-
-    _referenceDistance = value;
-  }
+  void setReferenceDistance(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setReferenceDistance() for range validation.
    */
-  void setReferenceDistanceUnchecked(const SFFloat &value) {
-    _referenceDistance = value;
-  }
+
+  void setReferenceDistanceUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -403,30 +341,26 @@ public:
    * @details rolloffFactor indicates how quickly volume is reduced as source
    * moves further from listener.
    */
-  void setRolloffFactor(const SFFloat &value) {
-
-    validateRolloffFactor(value);
-
-    _rolloffFactor = value;
-  }
+  void setRolloffFactor(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setRolloffFactor() for range validation.
    */
-  void setRolloffFactorUnchecked(const SFFloat &value) {
-    _rolloffFactor = value;
-  }
+
+  void setRolloffFactorUnchecked(const SFFloat &value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
    * @details Whether to spatialize sound playback relative to viewer.
    */
   const SFBool &getSpatialize() const { return _spatialize; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSpatializeUnchecked(const SFBool &value) { _spatialize = value; }
 
   std::string nodeTypeName() const override;
@@ -515,87 +449,51 @@ protected:
                                        std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateConeInnerAngle(const SFFloat &value) {
+  static void validateConeInnerAngle(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("coneInnerAngle below minimum of 0");
-    if (value > 6.2832f)
-      throw std::out_of_range("coneInnerAngle above maximum of 6.2832");
-  }
+  static void validateConeOuterAngle(const SFFloat &value);
 
-  static void validateConeOuterAngle(const SFFloat &value) {
+  static void validateIntensity(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("coneOuterAngle below minimum of 0");
-    if (value > 6.2832f)
-      throw std::out_of_range("coneOuterAngle above maximum of 6.2832");
-  }
+  static void validateMaxDistance(const SFFloat &value);
 
-  static void validateIntensity(const SFFloat &value) {
+  static void validatePriority(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("intensity below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("intensity above maximum of 1");
-  }
+  static void validateReferenceDistance(const SFFloat &value);
 
-  static void validateMaxDistance(const SFFloat &value) {
+  static void validateRolloffFactor(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("maxDistance below minimum of 0");
-  }
+  MFNode _children;
 
-  static void validatePriority(const SFFloat &value) {
+  SFFloat _coneInnerAngle;
 
-    if (value < 0.0f)
-      throw std::out_of_range("priority below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("priority above maximum of 1");
-  }
+  SFFloat _coneOuterAngle;
 
-  static void validateReferenceDistance(const SFFloat &value) {
+  SFFloat _coneOuterGain;
 
-    if (value < 0.0f)
-      throw std::out_of_range("referenceDistance below minimum of 0");
-  }
-
-  static void validateRolloffFactor(const SFFloat &value) {
-
-    if (value < 0.0f)
-      throw std::out_of_range("rolloffFactor below minimum of 0");
-  }
-
-  MFNode _children{};
-
-  SFFloat _coneInnerAngle{6.2832f};
-
-  SFFloat _coneOuterAngle{6.2832f};
-
-  SFFloat _coneOuterGain{0};
-
-  SFVec3f _direction{SFVec3f{0, 0, 1}};
+  SFVec3f _direction;
 
   DistanceModelChoices _distanceModel{DistanceModelChoices::INVERSE};
 
-  SFBool _dopplerEnabled{false};
+  SFBool _dopplerEnabled;
 
-  SFBool _enableHRTF{false};
+  SFBool _enableHRTF;
 
-  SFFloat _gain{1};
+  SFFloat _gain;
 
-  SFFloat _intensity{1};
+  SFFloat _intensity;
 
-  SFVec3f _location{SFVec3f{0, 0, 0}};
+  SFVec3f _location;
 
-  SFFloat _maxDistance{10000};
+  SFFloat _maxDistance;
 
-  SFFloat _priority{0};
+  SFFloat _priority;
 
-  SFFloat _referenceDistance{1};
+  SFFloat _referenceDistance;
 
-  SFFloat _rolloffFactor{1};
+  SFFloat _rolloffFactor;
 
-  SFBool _spatialize{true};
+  SFBool _spatialize;
 };
 
 } // namespace x3d::nodes

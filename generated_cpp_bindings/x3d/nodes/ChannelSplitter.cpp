@@ -1,13 +1,64 @@
 #include "x3d/nodes/ChannelSplitter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ChannelSplitter::ChannelSplitter() noexcept : _children{}, _outputs{} {}
+
 ChannelSplitter::~ChannelSplitter() {
   releaseNodeRefs(_children);
   releaseNodeRefs(_outputs);
+}
+
+std::string ChannelSplitter::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &ChannelSplitter::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void ChannelSplitter::setChildren(const MFNode &value) { _children = value; }
+
+void ChannelSplitter::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
+
+const std::vector<std::string> &ChannelSplitter::acceptableOutputsNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSoundChannelNode", "X3DSoundProcessingNode", "X3DSoundSourceNode"};
+  return types;
+}
+
+void ChannelSplitter::setOutputs(const MFNode &value) { _outputs = value; }
+
+void ChannelSplitter::setOutputs(MFNode &&value) {
+  _outputs = std::move(value);
 }
 
 std::string ChannelSplitter::nodeTypeName() const { return "ChannelSplitter"; }

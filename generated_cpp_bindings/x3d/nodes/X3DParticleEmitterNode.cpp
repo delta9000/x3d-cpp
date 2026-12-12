@@ -1,7 +1,83 @@
 #include "x3d/nodes/X3DParticleEmitterNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DParticleEmitterNode::X3DParticleEmitterNode() noexcept
+    : _mass{getDefaultMass()}, _on{getDefaultOn()}, _speed{getDefaultSpeed()},
+      _surfaceArea{getDefaultSurfaceArea()}, _variation{getDefaultVariation()} {
+}
+
+X3DParticleEmitterNode::~X3DParticleEmitterNode() = default;
+
+SFFloat X3DParticleEmitterNode::getDefaultMass() { return 0; }
+
+void X3DParticleEmitterNode::validateMass(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("mass below minimum of 0");
+}
+
+void X3DParticleEmitterNode::setMass(const SFFloat &value) {
+  validateMass(value);
+  setMassUnchecked(value);
+}
+
+void X3DParticleEmitterNode::setMassUnchecked(const SFFloat &value) {
+  _mass = value;
+}
+
+SFBool X3DParticleEmitterNode::getDefaultOn() { return true; }
+
+SFFloat X3DParticleEmitterNode::getDefaultSpeed() { return 0; }
+
+void X3DParticleEmitterNode::validateSpeed(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("speed below minimum of 0");
+}
+
+void X3DParticleEmitterNode::setSpeed(const SFFloat &value) {
+  validateSpeed(value);
+  setSpeedUnchecked(value);
+}
+
+void X3DParticleEmitterNode::setSpeedUnchecked(const SFFloat &value) {
+  _speed = value;
+}
+
+SFFloat X3DParticleEmitterNode::getDefaultSurfaceArea() { return 0; }
+
+void X3DParticleEmitterNode::validateSurfaceArea(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("surfaceArea below minimum of 0");
+}
+
+void X3DParticleEmitterNode::setSurfaceArea(const SFFloat &value) {
+  validateSurfaceArea(value);
+  setSurfaceAreaUnchecked(value);
+}
+
+void X3DParticleEmitterNode::setSurfaceAreaUnchecked(const SFFloat &value) {
+  _surfaceArea = value;
+}
+
+SFFloat X3DParticleEmitterNode::getDefaultVariation() { return 0.25f; }
+
+void X3DParticleEmitterNode::validateVariation(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("variation below minimum of 0");
+}
+
+void X3DParticleEmitterNode::setVariation(const SFFloat &value) {
+  validateVariation(value);
+  setVariationUnchecked(value);
+}
+
+void X3DParticleEmitterNode::setVariationUnchecked(const SFFloat &value) {
+  _variation = value;
+}
 
 std::string X3DParticleEmitterNode::nodeTypeName() const {
   return "X3DParticleEmitterNode";

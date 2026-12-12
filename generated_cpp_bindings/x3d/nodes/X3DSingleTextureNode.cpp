@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DSingleTextureNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSingleTextureNode::X3DSingleTextureNode() noexcept = default;
+
+X3DSingleTextureNode::~X3DSingleTextureNode() = default;
 
 std::string X3DSingleTextureNode::nodeTypeName() const {
   return "X3DSingleTextureNode";

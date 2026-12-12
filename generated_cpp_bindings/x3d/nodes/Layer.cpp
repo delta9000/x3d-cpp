@@ -1,11 +1,56 @@
 #include "x3d/nodes/Layer.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Layer::Layer() : _children{} {}
+
 Layer::~Layer() { releaseNodeRefs(_children); }
+
+std::string Layer::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &Layer::acceptableAddChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void Layer::onAddChildren(const MFNode &value) {
+  if (_onAddChildrenHandler)
+    _onAddChildrenHandler(value);
+}
+
+void Layer::setOnAddChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddChildrenHandler = std::move(handler);
+}
+
+const std::vector<std::string> &Layer::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void Layer::setChildren(const MFNode &value) { _children = value; }
+
+void Layer::setChildren(MFNode &&value) { _children = std::move(value); }
+
+const std::vector<std::string> &Layer::acceptableRemoveChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void Layer::onRemoveChildren(const MFNode &value) {
+  if (_onRemoveChildrenHandler)
+    _onRemoveChildrenHandler(value);
+}
+
+void Layer::setOnRemoveChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveChildrenHandler = std::move(handler);
+}
 
 std::string Layer::nodeTypeName() const { return "Layer"; }
 

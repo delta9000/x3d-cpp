@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DTextureTransformNode.hpp"
-
 #include "x3d/nodes/X3DSingleTextureTransformNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,19 +21,19 @@ using x3d::core::X3DVersion;
  */
 class TextureTransform : public virtual X3DSingleTextureTransformNode {
 public:
-  TextureTransform() = default;
+  TextureTransform() noexcept;
 
-  ~TextureTransform() = default;
+  ~TextureTransform();
 
-  static SFVec2f getDefaultCenter() { return SFVec2f{0, 0}; }
+  static SFVec2f getDefaultCenter();
 
-  static SFFloat getDefaultRotation() { return 0; }
+  static SFFloat getDefaultRotation();
 
-  static SFVec2f getDefaultScale() { return SFVec2f{1, 1}; }
+  static SFVec2f getDefaultScale();
 
-  static SFVec2f getDefaultTranslation() { return SFVec2f{0, 0}; }
+  static SFVec2f getDefaultTranslation();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "textureTransform"; }
 
@@ -134,13 +123,13 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec2f _center{SFVec2f{0, 0}};
+  SFVec2f _center;
 
-  SFFloat _rotation{0};
+  SFFloat _rotation;
 
-  SFVec2f _scale{SFVec2f{1, 1}};
+  SFVec2f _scale;
 
-  SFVec2f _translation{SFVec2f{0, 0}};
+  SFVec2f _translation;
 };
 
 } // namespace x3d::nodes

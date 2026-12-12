@@ -1,9 +1,57 @@
 #include "x3d/nodes/ColorRGBA.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ColorRGBA::ColorRGBA() noexcept : _color{} {}
+
+ColorRGBA::~ColorRGBA() = default;
+
+std::string ColorRGBA::getContainerFieldType() {
+  return "containerFieldChoicesColor";
+}
+
+void ColorRGBA::validateColor(const MFColorRGBA &value) {
+  for (const auto &v : value) {
+
+    if (v.r < 0.0f)
+      throw std::out_of_range("color.r below minimum of 0");
+    if (v.r > 1.0f)
+      throw std::out_of_range("color.r above maximum of 1");
+
+    if (v.g < 0.0f)
+      throw std::out_of_range("color.g below minimum of 0");
+    if (v.g > 1.0f)
+      throw std::out_of_range("color.g above maximum of 1");
+
+    if (v.b < 0.0f)
+      throw std::out_of_range("color.b below minimum of 0");
+    if (v.b > 1.0f)
+      throw std::out_of_range("color.b above maximum of 1");
+
+    if (v.a < 0.0f)
+      throw std::out_of_range("color.a below minimum of 0");
+    if (v.a > 1.0f)
+      throw std::out_of_range("color.a above maximum of 1");
+  }
+}
+
+void ColorRGBA::setColor(const MFColorRGBA &value) {
+  validateColor(value);
+  setColorUnchecked(value);
+}
+
+void ColorRGBA::setColorUnchecked(const MFColorRGBA &value) { _color = value; }
+
+void ColorRGBA::setColor(MFColorRGBA &&value) {
+  validateColor(value);
+  _color = std::move(value);
+}
 
 std::string ColorRGBA::nodeTypeName() const { return "ColorRGBA"; }
 

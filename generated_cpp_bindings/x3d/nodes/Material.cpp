@@ -1,9 +1,28 @@
 #include "x3d/nodes/Material.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Material::Material() noexcept
+    : _ambientIntensity{getDefaultAmbientIntensity()},
+      _ambientTexture{getDefaultAmbientTexture()}, _ambientTextureMapping{},
+      _diffuseColor{getDefaultDiffuseColor()},
+      _diffuseTexture{getDefaultDiffuseTexture()}, _diffuseTextureMapping{},
+      _emissiveColor{getDefaultEmissiveColor()},
+      _emissiveTexture{getDefaultEmissiveTexture()},
+      _normalTexture{getDefaultNormalTexture()},
+      _occlusionStrength{getDefaultOcclusionStrength()},
+      _occlusionTexture{getDefaultOcclusionTexture()},
+      _occlusionTextureMapping{}, _shininess{getDefaultShininess()},
+      _shininessTexture{getDefaultShininessTexture()},
+      _shininessTextureMapping{}, _specularColor{getDefaultSpecularColor()},
+      _specularTexture{getDefaultSpecularTexture()}, _specularTextureMapping{},
+      _transparency{getDefaultTransparency()} {}
 
 Material::~Material() {
   releaseNodeRefs(_ambientTexture);
@@ -13,6 +32,324 @@ Material::~Material() {
   releaseNodeRefs(_occlusionTexture);
   releaseNodeRefs(_shininessTexture);
   releaseNodeRefs(_specularTexture);
+}
+
+std::string Material::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat Material::getDefaultAmbientIntensity() { return 0.2f; }
+
+void Material::validateAmbientIntensity(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("ambientIntensity below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("ambientIntensity above maximum of 1");
+}
+
+void Material::setAmbientIntensity(const SFFloat &value) {
+  validateAmbientIntensity(value);
+  setAmbientIntensityUnchecked(value);
+}
+
+void Material::setAmbientIntensityUnchecked(const SFFloat &value) {
+  _ambientIntensity = value;
+}
+
+SFNode Material::getDefaultAmbientTexture() { return nullptr; }
+
+const std::vector<std::string> &Material::acceptableAmbientTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setAmbientTexture(const SFNode &value) {
+  _ambientTexture = value;
+}
+
+void Material::setAmbientTexture(SFNode &&value) {
+  _ambientTexture = std::move(value);
+}
+
+void Material::setAmbientTextureMapping(const SFString &value) {
+  _ambientTextureMapping = value;
+}
+
+void Material::setAmbientTextureMapping(SFString &&value) {
+  _ambientTextureMapping = std::move(value);
+}
+
+SFColor Material::getDefaultDiffuseColor() { return SFColor{0.8f, 0.8f, 0.8f}; }
+
+void Material::validateDiffuseColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("diffuseColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("diffuseColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("diffuseColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("diffuseColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("diffuseColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("diffuseColor.b above maximum of 1");
+}
+
+void Material::setDiffuseColor(const SFColor &value) {
+  validateDiffuseColor(value);
+  setDiffuseColorUnchecked(value);
+}
+
+void Material::setDiffuseColorUnchecked(const SFColor &value) {
+  _diffuseColor = value;
+}
+
+void Material::setDiffuseColor(SFColor &&value) {
+  validateDiffuseColor(value);
+  _diffuseColor = std::move(value);
+}
+
+SFNode Material::getDefaultDiffuseTexture() { return nullptr; }
+
+const std::vector<std::string> &Material::acceptableDiffuseTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setDiffuseTexture(const SFNode &value) {
+  _diffuseTexture = value;
+}
+
+void Material::setDiffuseTexture(SFNode &&value) {
+  _diffuseTexture = std::move(value);
+}
+
+void Material::setDiffuseTextureMapping(const SFString &value) {
+  _diffuseTextureMapping = value;
+}
+
+void Material::setDiffuseTextureMapping(SFString &&value) {
+  _diffuseTextureMapping = std::move(value);
+}
+
+SFColor Material::getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
+
+void Material::validateEmissiveColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("emissiveColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("emissiveColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("emissiveColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("emissiveColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("emissiveColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("emissiveColor.b above maximum of 1");
+}
+
+void Material::setEmissiveColor(const SFColor &value) {
+  validateEmissiveColor(value);
+  setEmissiveColorUnchecked(value);
+}
+
+void Material::setEmissiveColorUnchecked(const SFColor &value) {
+  _emissiveColor = value;
+}
+
+void Material::setEmissiveColor(SFColor &&value) {
+  validateEmissiveColor(value);
+  _emissiveColor = std::move(value);
+}
+
+SFNode Material::getDefaultEmissiveTexture() { return nullptr; }
+
+const std::vector<std::string> &Material::acceptableEmissiveTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setEmissiveTexture(const SFNode &value) {
+  _emissiveTexture = value;
+}
+
+void Material::setEmissiveTexture(SFNode &&value) {
+  _emissiveTexture = std::move(value);
+}
+
+SFNode Material::getDefaultNormalTexture() { return nullptr; }
+
+const std::vector<std::string> &Material::acceptableNormalTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setNormalTexture(const SFNode &value) { _normalTexture = value; }
+
+void Material::setNormalTexture(SFNode &&value) {
+  _normalTexture = std::move(value);
+}
+
+SFFloat Material::getDefaultOcclusionStrength() { return 1; }
+
+void Material::validateOcclusionStrength(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("occlusionStrength below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("occlusionStrength above maximum of 1");
+}
+
+void Material::setOcclusionStrength(const SFFloat &value) {
+  validateOcclusionStrength(value);
+  setOcclusionStrengthUnchecked(value);
+}
+
+void Material::setOcclusionStrengthUnchecked(const SFFloat &value) {
+  _occlusionStrength = value;
+}
+
+SFNode Material::getDefaultOcclusionTexture() { return nullptr; }
+
+const std::vector<std::string> &
+Material::acceptableOcclusionTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setOcclusionTexture(const SFNode &value) {
+  _occlusionTexture = value;
+}
+
+void Material::setOcclusionTexture(SFNode &&value) {
+  _occlusionTexture = std::move(value);
+}
+
+void Material::setOcclusionTextureMapping(const SFString &value) {
+  _occlusionTextureMapping = value;
+}
+
+void Material::setOcclusionTextureMapping(SFString &&value) {
+  _occlusionTextureMapping = std::move(value);
+}
+
+SFFloat Material::getDefaultShininess() { return 0.2f; }
+
+void Material::validateShininess(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("shininess below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("shininess above maximum of 1");
+}
+
+void Material::setShininess(const SFFloat &value) {
+  validateShininess(value);
+  setShininessUnchecked(value);
+}
+
+void Material::setShininessUnchecked(const SFFloat &value) {
+  _shininess = value;
+}
+
+SFNode Material::getDefaultShininessTexture() { return nullptr; }
+
+const std::vector<std::string> &
+Material::acceptableShininessTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setShininessTexture(const SFNode &value) {
+  _shininessTexture = value;
+}
+
+void Material::setShininessTexture(SFNode &&value) {
+  _shininessTexture = std::move(value);
+}
+
+void Material::setShininessTextureMapping(const SFString &value) {
+  _shininessTextureMapping = value;
+}
+
+void Material::setShininessTextureMapping(SFString &&value) {
+  _shininessTextureMapping = std::move(value);
+}
+
+SFColor Material::getDefaultSpecularColor() { return SFColor{0, 0, 0}; }
+
+void Material::validateSpecularColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("specularColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("specularColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("specularColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("specularColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("specularColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("specularColor.b above maximum of 1");
+}
+
+void Material::setSpecularColor(const SFColor &value) {
+  validateSpecularColor(value);
+  setSpecularColorUnchecked(value);
+}
+
+void Material::setSpecularColorUnchecked(const SFColor &value) {
+  _specularColor = value;
+}
+
+void Material::setSpecularColor(SFColor &&value) {
+  validateSpecularColor(value);
+  _specularColor = std::move(value);
+}
+
+SFNode Material::getDefaultSpecularTexture() { return nullptr; }
+
+const std::vector<std::string> &Material::acceptableSpecularTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DSingleTextureNode"};
+  return types;
+}
+
+void Material::setSpecularTexture(const SFNode &value) {
+  _specularTexture = value;
+}
+
+void Material::setSpecularTexture(SFNode &&value) {
+  _specularTexture = std::move(value);
+}
+
+void Material::setSpecularTextureMapping(const SFString &value) {
+  _specularTextureMapping = value;
+}
+
+void Material::setSpecularTextureMapping(SFString &&value) {
+  _specularTextureMapping = std::move(value);
+}
+
+SFFloat Material::getDefaultTransparency() { return 0; }
+
+void Material::validateTransparency(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("transparency below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("transparency above maximum of 1");
+}
+
+void Material::setTransparency(const SFFloat &value) {
+  validateTransparency(value);
+  setTransparencyUnchecked(value);
+}
+
+void Material::setTransparencyUnchecked(const SFFloat &value) {
+  _transparency = value;
 }
 
 std::string Material::nodeTypeName() const { return "Material"; }

@@ -2,7 +2,7 @@
 title: "ADR-0030: Validate fieldOfView as a Fixed 4-Tuple, Do Not Retype"
 summary: "OrthoViewpoint.fieldOfView keeps its MFFloat type (retyping to SFVec4f breaks ClassicVRML); the engine instead validates it as a fixed SFVec4f-semantics 4-tuple, shared with TextureProjectorParallel."
 tags: [adr, validation, fieldofview, classicvrml, conformance]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../../conformance/findings.yaml
@@ -25,9 +25,10 @@ MFFloat admits arity-illegal values (`[]`, `[1 2 3]`, `[1 2 3 4 5]`) that the pr
 The "strictest type that validates" principle suggests retyping OrthoViewpoint to SFVec4f, but that
 is a defective fix: in ClassicVRML/VRML2 an `MFFloat` with more than one element must be wrapped in
 brackets `[ -1 -1 1 1 ]`, while the `sfvec4fValue` grammar forbids brackets. Retyping would break
-every existing ClassicVRML OrthoViewpoint (Kamburelis; Mantis 1398/1468, 4.0 frozen). Today x3d-cpp
-stores `MFFloat _fieldOfView{-1,-1,1,1}` (`OrthoViewpoint.hpp:111/177`) with no arity or ordering
-validation anywhere.
+every existing ClassicVRML OrthoViewpoint (Kamburelis; Mantis 1398/1468, 4.0 frozen).
+`OrthoViewpoint.hpp` declares `_fieldOfView` as `MFFloat`. The constructor in
+`OrthoViewpoint.cpp` initializes it from `getDefaultFieldOfView()`, which returns
+`{-1, -1, 1, 1}`. The generated setter stores the values without checking arity or order.
 
 ## Decision
 

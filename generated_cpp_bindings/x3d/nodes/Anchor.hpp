@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +20,11 @@ using x3d::core::X3DVersion;
  */
 class Anchor : public virtual X3DGroupingNode, public virtual X3DUrlObject {
 public:
-  Anchor() = default;
+  Anchor() noexcept;
 
-  ~Anchor() = default;
+  ~Anchor();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DUrlObject";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -59,9 +44,9 @@ public:
    * @details If provided, parameter tells the X3D player where to to redirect
    * the loaded url.
    */
-  void setParameter(const MFString &value) { _parameter = value; }
+  void setParameter(const MFString &value);
 
-  void setParameter(MFString &&value) { _parameter = std::move(value); }
+  void setParameter(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -85,7 +70,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFString _parameter{};
+  MFString _parameter;
 };
 
 } // namespace x3d::nodes

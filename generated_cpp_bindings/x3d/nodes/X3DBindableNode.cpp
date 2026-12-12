@@ -1,7 +1,24 @@
 #include "x3d/nodes/X3DBindableNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DBindableNode::X3DBindableNode() noexcept : _bindTime{-1.0}, _isBound{} {}
+
+X3DBindableNode::~X3DBindableNode() = default;
+
+void X3DBindableNode::onSet_bind(const SFBool &value) {
+  if (_onSet_bindHandler)
+    _onSet_bindHandler(value);
+}
+
+void X3DBindableNode::setOnSet_bindHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onSet_bindHandler = std::move(handler);
+}
 
 std::string X3DBindableNode::nodeTypeName() const { return "X3DBindableNode"; }
 

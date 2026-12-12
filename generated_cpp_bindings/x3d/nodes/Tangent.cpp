@@ -1,9 +1,57 @@
 #include "x3d/nodes/Tangent.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Tangent::Tangent() noexcept : _vector{} {}
+
+Tangent::~Tangent() = default;
+
+std::string Tangent::getContainerFieldType() {
+  return "containerFieldChoicesX3DTangentNode";
+}
+
+void Tangent::validateVector(const MFVec4f &value) {
+  for (const auto &v : value) {
+
+    if (v.x < -1.0f)
+      throw std::out_of_range("vector.x below minimum of -1");
+    if (v.x > 1.0f)
+      throw std::out_of_range("vector.x above maximum of 1");
+
+    if (v.y < -1.0f)
+      throw std::out_of_range("vector.y below minimum of -1");
+    if (v.y > 1.0f)
+      throw std::out_of_range("vector.y above maximum of 1");
+
+    if (v.z < -1.0f)
+      throw std::out_of_range("vector.z below minimum of -1");
+    if (v.z > 1.0f)
+      throw std::out_of_range("vector.z above maximum of 1");
+
+    if (v.w < -1.0f)
+      throw std::out_of_range("vector.w below minimum of -1");
+    if (v.w > 1.0f)
+      throw std::out_of_range("vector.w above maximum of 1");
+  }
+}
+
+void Tangent::setVector(const MFVec4f &value) {
+  validateVector(value);
+  setVectorUnchecked(value);
+}
+
+void Tangent::setVectorUnchecked(const MFVec4f &value) { _vector = value; }
+
+void Tangent::setVector(MFVec4f &&value) {
+  validateVector(value);
+  _vector = std::move(value);
+}
 
 std::string Tangent::nodeTypeName() const { return "Tangent"; }
 

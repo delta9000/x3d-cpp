@@ -1,9 +1,47 @@
 #include "x3d/nodes/ColorChaser.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ColorChaser::ColorChaser() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+ColorChaser::~ColorChaser() = default;
+
+std::string ColorChaser::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFColor ColorChaser::getDefaultInitialDestination() {
+  return SFColor{0.8f, 0.8f, 0.8f};
+}
+
+SFColor ColorChaser::getDefaultInitialValue() {
+  return SFColor{0.8f, 0.8f, 0.8f};
+}
+
+void ColorChaser::onSet_destination(const SFColor &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void ColorChaser::setOnSet_destinationHandler(
+    std::function<void(const SFColor &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void ColorChaser::onSet_value(const SFColor &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void ColorChaser::setOnSet_valueHandler(
+    std::function<void(const SFColor &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string ColorChaser::nodeTypeName() const { return "ColorChaser"; }
 

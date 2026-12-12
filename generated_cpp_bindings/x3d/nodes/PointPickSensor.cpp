@@ -1,9 +1,20 @@
 #include "x3d/nodes/PointPickSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PointPickSensor::PointPickSensor() : _pickedPoint{} {}
+
+PointPickSensor::~PointPickSensor() = default;
+
+std::string PointPickSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void PointPickSensor::emitPickedPoint(const MFVec3f &value) {
+  _pickedPoint = value;
+}
 
 std::string PointPickSensor::nodeTypeName() const { return "PointPickSensor"; }
 

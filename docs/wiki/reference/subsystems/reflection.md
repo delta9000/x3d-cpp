@@ -2,7 +2,7 @@
 title: Reflection layer
 summary: Field descriptors, reflection thunks, and the node factory/registry that enable generic traversal and codec IO without per-node code.
 tags: [subsystem, reflection, descriptors, factory, registry, codegen]
-updated: 2026-09-26
+updated: 2026-12-12
 related:
   - ../../explanation/decisions/0093-field-accessor-function-pointers.md
   - ../../explanation/architecture.md
@@ -37,12 +37,13 @@ The layer is split across the Python generator (`src/x3d_cpp_gen/emit/`) and the
 
 | File / directory | Role |
 |---|---|
-| `src/x3d_cpp_gen/emit/reflection.py` | Emits `X3DReflection.hpp`: the `X3DFieldType` enum (data-driven from `X3DType`), `AccessType` enum, `FieldInfo` / `FieldTable` types, `RangeDiagnostic`, and the `NodeVisitor` base class |
+| `src/x3d_cpp_gen/emit/reflection.py` | Emits `X3DReflection.hpp` with the `X3DFieldType` and `AccessType` enums, `FieldInfo`, `RangeDiagnostic` and the `NodeVisitor` base class |
 | `src/x3d_cpp_gen/emit/descriptors.py` | Computes `FieldDescriptor` per field: C++ type, accessor names, default literal, constraint-check body, range-collect body, enum handling, `inherited_from` base-qualification |
 | `src/x3d_cpp_gen/emit/registry.py` | Emits `X3DInterfaceRegistry.hpp/.cpp`: one `InterfaceId` enumerator per abstract node type; per-node transitive-closure table; `interfacesOf` / `nodeImplements()` / `nodesImplementing` queries |
 | `src/x3d_cpp_gen/emit/factory.py` | Emits `X3DNodeFactory.hpp/.cpp`: concrete-node-only `create(typeName)` free function and `registry()` map |
 | `src/x3d_cpp_gen/emit/naming.py` | `pascal()` and `sanitize_field_name()` — the canonical naming rules shared by the parser and all emitters |
-| `generated_cpp_bindings/x3d/core/X3DReflection.hpp` | Committed golden: the shared reflection types every node header `#include`s |
+| `generated_cpp_bindings/x3d/core/X3Dtypes.hpp` | Defines `X3DVersion` and the `FieldTable` alias. Forward-declares `FieldInfo`, `RangeDiagnostic` and `NodeVisitor` for node headers. |
+| `generated_cpp_bindings/x3d/core/X3DReflection.hpp` | Node implementations and callers that inspect field records, collect diagnostics or implement visitors include this header for the complete types. |
 | `generated_cpp_bindings/x3d/nodes/X3DNodeFactory.hpp` / `.cpp` | Committed golden: the factory definition (compiled into `x3d_cpp_nodes`) |
 | `generated_cpp_bindings/x3d/nodes/X3DInterfaceRegistry.hpp` / `.cpp` | Committed golden: the interface-id enum and membership tables |
 | `generated_cpp_bindings/x3d/nodes/<NodeName>.cpp` | Per-node golden: the `fields()` static (lambda-initialized `FieldTable`) and `accept()` double-dispatch body |
@@ -54,9 +55,15 @@ The layer is split across the Python generator (`src/x3d_cpp_gen/emit/`) and the
 
 ### Exposed interface
 
-The primary generated surface in `X3DReflection.hpp`:
+The generated reflection types come from `X3Dtypes.hpp` and `X3DReflection.hpp`.
 
 ```cpp
+// X3Dtypes.hpp
+struct FieldInfo;
+using FieldTable = std::vector<FieldInfo>;
+struct X3DVersion { int major = 3; int minor = 0; };
+
+// X3DReflection.hpp
 // Field-type tag — derived from X3DType so it stays in sync with the spec model.
 enum class X3DFieldType { SFBool, SFColor, ..., SFEnum, MFEnum };
 
@@ -80,14 +87,8 @@ struct FieldInfo {
     bool isReadable() const; bool isWritable() const; bool isViewable() const;
 };
 
-// An X3D version; ordered, str() gives "4.1". Also returned by
-// X3DNode::introducedIn() for the node type itself.
-struct X3DVersion { int major = 3; int minor = 0; };
-
 // Borrowed pointer to a field's stored member plus its C++ type (ADR-0049).
 struct FieldView { const void* data; const std::type_info* type; };
-
-using FieldTable = std::vector<FieldInfo>;
 
 // Out-of-range diagnostic (lenient read path; see ADR-0003).
 struct RangeDiagnostic { std::string nodeType, defName, fieldName, detail; };

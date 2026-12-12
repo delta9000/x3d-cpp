@@ -30,9 +30,7 @@ _STYLE_FILE = Path(__file__).resolve().parents[3] / ".clang-format"
 # Fewest files per concurrent clang-format process: below this, process startup
 # outweighs the parallelism, so small batches stay a single call.
 _MIN_FORMAT_BATCH = 64
-from x3d_cpp_gen.parser import (
-    X3DNode, get_own_fields, resolve_inheritance_chain,
-)
+from x3d_cpp_gen.parser import X3DNode, get_own_fields
 
 # Packaged templates directory, resolved relative to this package (never CWD).
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
@@ -116,27 +114,21 @@ class CppHeaderBackend:
         # x3d_name used by the reflection table. A sanitized field (wire "class"
         # -> ident "class_") would otherwise fail to match and be mis-detected as
         # a phantom inherited field and dropped.
-        def _wire(f):
-            return getattr(f, "x3d_name", None) or f.name
-        own_field_names: Dict[str, set] = {
-            n.name: {_wire(f) for f in get_own_fields(n)} for n in nodes.values()
+        own_fields = {
+            n.name: build_descriptors(get_own_fields(n), self.enum_defs)
+            for n in nodes.values()
         }
-
-        own_defaults: Dict[str, Dict[str, str]] = {}
-
-        def _own_default(cls: str, wire: str) -> Optional[str]:
-            if cls not in own_defaults:
-                base = nodes.get(cls)
-                own_defaults[cls] = {
-                    d.x3d_name: d.default_init_expr
-                    for d in (build_descriptors(get_own_fields(base), self.enum_defs)
-                              if base else [])
-                    if d.has_default
-                }
-            return own_defaults[cls].get(wire)
+        own_field_names = {name: {d.x3d_name for d in fields}
+                           for name, fields in own_fields.items()}
+        own_defaults = {(name, d.x3d_name): d.default_init_expr
+                        for name, fields in own_fields.items() for d in fields if d.has_default}
+        # Out-of-line constructors need the exception specification that an
+        # in-class = default would infer, including every virtual base.
+        allocating = {name for name, fields in own_fields.items()
+                      if any(d.allocating_default for d in fields)}
 
         for node in nodes.values():
-            descriptors = build_descriptors(get_own_fields(node), self.enum_defs)
+            descriptors = own_fields[node.name]
             ancestors = self._ancestors(node.name, dependency_graph)
             reflection_descriptors = build_reflection_descriptors(
                 node, own_field_names=own_field_names, ancestors=ancestors,
@@ -151,16 +143,13 @@ class CppHeaderBackend:
                 d for d in reflection_descriptors
                 if d.inherited_from and d.has_member and d.has_default
                 and not d.is_readonly
-                and _own_default(d.inherited_from, d.x3d_name) not in (None, d.default_init_expr)
+                and own_defaults.get((d.inherited_from, d.x3d_name)) not in (None, d.default_init_expr)
             ]
             since = self.floors.node(node.name)
             # Every base (primary + additional) is emitted 'public virtual' so a
             # base reachable via multiple paths (e.g. X3DNode in LayoutGroup)
             # collapses to a single shared subobject — no -Winaccessible-base.
-            all_bases = ([node.base_type] if node.base_type else []) + \
-                list(node.additional_base_types or [])
-            dependencies = resolve_inheritance_chain(
-                node.name, dependency_graph, set())
+            bases = dependency_graph[node.name]
 
             # X3DNode is the single reflection root: it declares the virtual
             # reflection API. Anything transitively deriving from it overrides the
@@ -171,15 +160,33 @@ class CppHeaderBackend:
             emit_reflection = is_root or self._reaches_root(
                 node.name, dependency_graph, "X3DNode")
 
-            header_context = dict(
+            # Keep only plain value assignments in the header. These three
+            # HAnimMotion writes also track the authored playback interval.
+            out_of_line_writes = {
+                d.x3d_name for d in descriptors
+                if d.owns_storage or d.has_constraints
+                or (node.name == "HAnimMotion" and d.x3d_name in
+                    ("frameCount", "endFrame", "frameIndex"))
+            }
+            move_setters = {d.x3d_name for d in descriptors if d.needs_move_overload}
+            # std::move is also used for callbacks, the release queue and MFEnum reads.
+            source_move = (
+                is_root or bool(move_setters & out_of_line_writes)
+                or any(d.is_event for d in descriptors)
+                or any(d.runtime_field_type == "MFEnum" and d.has_data_setter
+                       for d in reflection_descriptors)
+            )
+            context = dict(
                 class_name=node.name,
                 fields=descriptors,
                 reflection_fields=reflection_descriptors,
                 default_overrides=default_overrides,
                 is_root=is_root,
                 emit_reflection=emit_reflection,
-                virtual_bases=all_bases,
-                dependencies=dependencies,
+                virtual_bases=bases,
+                nothrow=node.name not in allocating and allocating.isdisjoint(ancestors),
+                out_of_line_writes=out_of_line_writes,
+                inline_move=bool(move_setters - out_of_line_writes),
                 is_abstract=node.is_abstract,
                 class_description=node.class_description,
                 specification_url=node.specification_url,
@@ -189,9 +196,9 @@ class CppHeaderBackend:
             # Render once to learn which core names the header uses, then again
             # with exactly those as using-declarations.
             core_usings = used_core_names(
-                self._template.render(core_usings=[], **header_context),
+                self._template.render(core_usings=[], **context),
                 available_core, local={"X3DNode"})
-            rendered_code = self._template.render(core_usings=core_usings, **header_context)
+            rendered_code = self._template.render(core_usings=core_usings, **context)
 
             output_file = os.path.join(nodes_dir, f"{node.name}.hpp")
             with open(output_file, 'w') as f:
@@ -200,12 +207,8 @@ class CppHeaderBackend:
             emitted_files.append(output_file)
 
             source_code = self._source_template.render(
-                class_name=node.name,
-                fields=descriptors,
-                reflection_fields=reflection_descriptors,
-                is_root=is_root,
-                emit_reflection=emit_reflection,
-                is_abstract=node.is_abstract,
+                **context,
+                source_move=source_move,
                 fixed_zero_tail_nodes=[name for name in ("Analyser", "Gain") if name in nodes],
                 since=since,
             )
@@ -215,6 +218,12 @@ class CppHeaderBackend:
             print(f"Generated {source_file}")
             emitted_files.append(source_file)
 
+        # Both the node library and the standalone smoke test compile nodes/*.cpp.
+        if self.enum_defs:
+            from x3d_cpp_gen.generator import gen_enums_source
+            enum_source = Path(nodes_dir) / "X3Denums.cpp"
+            enum_source.write_text(gen_enums_source(self.enum_defs), encoding="utf-8")
+            emitted_files.append(str(enum_source))
         self._format(emitted_files, self.clang_format)
 
     def _core_names(self) -> set:

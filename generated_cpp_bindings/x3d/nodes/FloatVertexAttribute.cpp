@@ -1,9 +1,28 @@
 #include "x3d/nodes/FloatVertexAttribute.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+FloatVertexAttribute::FloatVertexAttribute() noexcept
+    : _numComponents{getDefaultNumComponents()}, _value{} {}
+
+FloatVertexAttribute::~FloatVertexAttribute() = default;
+
+std::string FloatVertexAttribute::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFInt32 FloatVertexAttribute::getDefaultNumComponents() { return 4; }
+
+void FloatVertexAttribute::setValue(const MFFloat &value) { _value = value; }
+
+void FloatVertexAttribute::setValue(MFFloat &&value) {
+  _value = std::move(value);
+}
 
 std::string FloatVertexAttribute::nodeTypeName() const {
   return "FloatVertexAttribute";

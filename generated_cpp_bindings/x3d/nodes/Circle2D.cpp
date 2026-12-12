@@ -1,9 +1,18 @@
 #include "x3d/nodes/Circle2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Circle2D::Circle2D() noexcept : _radius{getDefaultRadius()} {}
+
+Circle2D::~Circle2D() = default;
+
+std::string Circle2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat Circle2D::getDefaultRadius() { return 1; }
 
 std::string Circle2D::nodeTypeName() const { return "Circle2D"; }
 

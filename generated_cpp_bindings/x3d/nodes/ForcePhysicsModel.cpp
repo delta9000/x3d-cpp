@@ -1,9 +1,18 @@
 #include "x3d/nodes/ForcePhysicsModel.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ForcePhysicsModel::ForcePhysicsModel() noexcept : _force{getDefaultForce()} {}
+
+ForcePhysicsModel::~ForcePhysicsModel() = default;
+
+std::string ForcePhysicsModel::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f ForcePhysicsModel::getDefaultForce() { return SFVec3f{0, -9.8f, 0}; }
 
 std::string ForcePhysicsModel::nodeTypeName() const {
   return "ForcePhysicsModel";

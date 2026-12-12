@@ -1,9 +1,59 @@
 #include "x3d/nodes/CoordinateDamper.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+CoordinateDamper::CoordinateDamper()
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+CoordinateDamper::~CoordinateDamper() = default;
+
+std::string CoordinateDamper::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+MFVec3f CoordinateDamper::getDefaultInitialDestination() {
+  return std::vector<SFVec3f>{SFVec3f{0, 0, 0}};
+}
+
+void CoordinateDamper::setInitialDestinationUnchecked(const MFVec3f &value) {
+  _initialDestination = value;
+}
+
+MFVec3f CoordinateDamper::getDefaultInitialValue() {
+  return std::vector<SFVec3f>{SFVec3f{0, 0, 0}};
+}
+
+void CoordinateDamper::setInitialValueUnchecked(const MFVec3f &value) {
+  _initialValue = value;
+}
+
+void CoordinateDamper::onSet_destination(const MFVec3f &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void CoordinateDamper::setOnSet_destinationHandler(
+    std::function<void(const MFVec3f &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void CoordinateDamper::onSet_value(const MFVec3f &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void CoordinateDamper::setOnSet_valueHandler(
+    std::function<void(const MFVec3f &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
+
+void CoordinateDamper::emitValue_changed(const MFVec3f &value) {
+  _value_changed = value;
+}
 
 std::string CoordinateDamper::nodeTypeName() const {
   return "CoordinateDamper";

@@ -1,14 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,19 +23,17 @@ using x3d::core::X3DVersion;
  */
 class GeoOrigin : public virtual X3DNode {
 public:
-  GeoOrigin() = default;
+  GeoOrigin();
 
-  ~GeoOrigin() = default;
+  ~GeoOrigin();
 
-  static SFVec3d getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultGeoCoords();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static SFBool getDefaultRotateYUp() { return false; }
+  static SFBool getDefaultRotateYUp();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geoOrigin"; }
 
@@ -70,11 +63,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -84,10 +79,12 @@ public:
    * operation of NavigationInfo modes FLY, WALK.
    */
   const SFBool &getRotateYUp() const { return _rotateYUp; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRotateYUpUnchecked(const SFBool &value) { _rotateYUp = value; }
 
   std::string nodeTypeName() const override;
@@ -110,11 +107,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3d _geoCoords{SFVec3d{0, 0, 0}};
+  SFVec3d _geoCoords;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  MFString _geoSystem;
 
-  SFBool _rotateYUp{false};
+  SFBool _rotateYUp;
 };
 
 } // namespace x3d::nodes

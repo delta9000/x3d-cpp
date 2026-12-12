@@ -1,9 +1,44 @@
 #include "x3d/nodes/TimeSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TimeSensor::TimeSensor() noexcept
+    : _cycleComplete{}, _cycleCompleteTime{-1.0}, _cycleCount{},
+      _cycleInterval{getDefaultCycleInterval()}, _cycleTime{-1.0},
+      _fraction_changed{}, _loop{getDefaultLoop()}, _time{-1.0} {}
+
+TimeSensor::~TimeSensor() = default;
+
+std::string TimeSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFTime TimeSensor::getDefaultCycleInterval() { return 1.0; }
+
+void TimeSensor::validateCycleInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("cycleInterval below minimum of 0");
+}
+
+void TimeSensor::setCycleInterval(const SFTime &value) {
+  validateCycleInterval(value);
+  setCycleIntervalUnchecked(value);
+}
+
+void TimeSensor::setCycleIntervalUnchecked(const SFTime &value) {
+  _cycleInterval = value;
+}
+
+void TimeSensor::setCycleInterval(SFTime &&value) {
+  validateCycleInterval(value);
+  _cycleInterval = std::move(value);
+}
+
+SFBool TimeSensor::getDefaultLoop() { return false; }
 
 std::string TimeSensor::nodeTypeName() const { return "TimeSensor"; }
 

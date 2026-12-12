@@ -1,9 +1,71 @@
 #include "x3d/nodes/WindPhysicsModel.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+WindPhysicsModel::WindPhysicsModel() noexcept
+    : _direction{getDefaultDirection()}, _gustiness{getDefaultGustiness()},
+      _speed{getDefaultSpeed()}, _turbulence{getDefaultTurbulence()} {}
+
+WindPhysicsModel::~WindPhysicsModel() = default;
+
+std::string WindPhysicsModel::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f WindPhysicsModel::getDefaultDirection() { return SFVec3f{1, 0, 0}; }
+
+SFFloat WindPhysicsModel::getDefaultGustiness() { return 0.1f; }
+
+void WindPhysicsModel::validateGustiness(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("gustiness below minimum of 0");
+}
+
+void WindPhysicsModel::setGustiness(const SFFloat &value) {
+  validateGustiness(value);
+  setGustinessUnchecked(value);
+}
+
+void WindPhysicsModel::setGustinessUnchecked(const SFFloat &value) {
+  _gustiness = value;
+}
+
+SFFloat WindPhysicsModel::getDefaultSpeed() { return 0.1f; }
+
+void WindPhysicsModel::validateSpeed(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("speed below minimum of 0");
+}
+
+void WindPhysicsModel::setSpeed(const SFFloat &value) {
+  validateSpeed(value);
+  setSpeedUnchecked(value);
+}
+
+void WindPhysicsModel::setSpeedUnchecked(const SFFloat &value) {
+  _speed = value;
+}
+
+SFFloat WindPhysicsModel::getDefaultTurbulence() { return 0; }
+
+void WindPhysicsModel::validateTurbulence(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("turbulence below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("turbulence above maximum of 1");
+}
+
+void WindPhysicsModel::setTurbulence(const SFFloat &value) {
+  validateTurbulence(value);
+  setTurbulenceUnchecked(value);
+}
+
+void WindPhysicsModel::setTurbulenceUnchecked(const SFFloat &value) {
+  _turbulence = value;
+}
 
 std::string WindPhysicsModel::nodeTypeName() const {
   return "WindPhysicsModel";

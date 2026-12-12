@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +26,15 @@ using x3d::core::X3DVersion;
  */
 class NurbsOrientationInterpolator : public virtual X3DChildNode {
 public:
-  NurbsOrientationInterpolator() = default;
+  NurbsOrientationInterpolator() noexcept;
 
   ~NurbsOrientationInterpolator();
 
-  static SFNode getDefaultControlPoint() { return nullptr; }
+  static SFNode getDefaultControlPoint();
 
-  static SFInt32 getDefaultOrder() { return 3; }
+  static SFInt32 getDefaultOrder();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -56,22 +50,18 @@ public:
   const SFNode &getControlPoint() const { return _controlPoint; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &acceptableControlPointNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableControlPointNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained Coordinate or CoordinateDouble node that
    * can specify control points for NURBS geometry definitions.
    */
-  void setControlPoint(const SFNode &value) { _controlPoint = value; }
+  void setControlPoint(const SFNode &value);
 
-  void setControlPoint(SFNode &&value) { _controlPoint = std::move(value); }
+  void setControlPoint(SFNode &&value);
 
   /**
    * MFDouble; access: inputOutput. Borrows the stored value.
@@ -85,9 +75,9 @@ public:
    * @details knot vector, where size = number of control points + order of
    * curve.
    */
-  void setKnot(const MFDouble &value) { _knot = value; }
+  void setKnot(const MFDouble &value);
 
-  void setKnot(MFDouble &&value) { _knot = std::move(value); }
+  void setKnot(MFDouble &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -99,18 +89,14 @@ public:
    * Access: inputOutput.
    * @details define order of surface by polynomials of degree = order-1.
    */
-  void setOrder(const SFInt32 &value) {
-
-    validateOrder(value);
-
-    _order = value;
-  }
+  void setOrder(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setOrder() for range validation.
    */
-  void setOrderUnchecked(const SFInt32 &value) { _order = value; }
+
+  void setOrderUnchecked(const SFInt32 &value);
 
   /**
    * SFFloat; access: inputOnly.
@@ -119,17 +105,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_fractionHandler(); a no-op if none is set.
    */
-  void onSet_fraction(const SFFloat &value) {
-    if (_onSet_fractionHandler)
-      _onSet_fractionHandler(value);
-  }
+  void onSet_fraction(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler) {
-    _onSet_fractionHandler = std::move(handler);
-  }
+  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler);
 
   /**
    * SFRotation; access: outputOnly. Borrows the stored value.
@@ -157,9 +138,9 @@ public:
    * @details Output values for computational interpolation, each corresponding
    * to knots.
    */
-  void setWeight(const MFDouble &value) { _weight = value; }
+  void setWeight(const MFDouble &value);
 
-  void setWeight(MFDouble &&value) { _weight = std::move(value); }
+  void setWeight(MFDouble &&value);
 
   std::string nodeTypeName() const override;
 
@@ -193,26 +174,22 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateOrder(const SFInt32 &value) {
+  static void validateOrder(const SFInt32 &value);
 
-    if (value < 2)
-      throw std::out_of_range("order below minimum of 2");
-  }
+  SFNode _controlPoint;
 
-  SFNode _controlPoint{nullptr};
+  MFDouble _knot;
 
-  MFDouble _knot{};
-
-  SFInt32 _order{3};
+  SFInt32 _order;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFFloat &)> _onSet_fractionHandler{};
+  std::function<void(const SFFloat &)> _onSet_fractionHandler;
 
-  SFRotation _value_changed{SFRotation{0, 0, 1, 0}};
+  SFRotation _value_changed;
 
-  MFDouble _weight{};
+  MFDouble _weight;
 };
 
 } // namespace x3d::nodes

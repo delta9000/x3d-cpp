@@ -1,7 +1,39 @@
 #include "x3d/nodes/X3DNBodyCollidableNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNBodyCollidableNode::X3DNBodyCollidableNode() noexcept
+    : _bboxCenter{getDefaultBboxCenter()},
+      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
+      _enabled{getDefaultEnabled()}, _rotation{getDefaultRotation()},
+      _translation{getDefaultTranslation()}, _visible{getDefaultVisible()} {}
+
+X3DNBodyCollidableNode::~X3DNBodyCollidableNode() = default;
+
+SFVec3f X3DNBodyCollidableNode::getDefaultBboxCenter() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFBool X3DNBodyCollidableNode::getDefaultBboxDisplay() { return false; }
+
+SFVec3f X3DNBodyCollidableNode::getDefaultBboxSize() {
+  return SFVec3f{-1, -1, -1};
+}
+
+SFBool X3DNBodyCollidableNode::getDefaultEnabled() { return true; }
+
+SFRotation X3DNBodyCollidableNode::getDefaultRotation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f X3DNBodyCollidableNode::getDefaultTranslation() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFBool X3DNBodyCollidableNode::getDefaultVisible() { return true; }
 
 std::string X3DNBodyCollidableNode::nodeTypeName() const {
   return "X3DNBodyCollidableNode";

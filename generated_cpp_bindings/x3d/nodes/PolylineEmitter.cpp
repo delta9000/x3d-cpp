@@ -1,11 +1,80 @@
 #include "x3d/nodes/PolylineEmitter.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+PolylineEmitter::PolylineEmitter()
+    : _coord{getDefaultCoord()}, _coordIndex{getDefaultCoordIndex()},
+      _direction{getDefaultDirection()} {}
+
 PolylineEmitter::~PolylineEmitter() { releaseNodeRefs(_coord); }
+
+std::string PolylineEmitter::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode PolylineEmitter::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &PolylineEmitter::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void PolylineEmitter::setCoord(const SFNode &value) { _coord = value; }
+
+void PolylineEmitter::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+MFInt32 PolylineEmitter::getDefaultCoordIndex() { return std::vector<int>{-1}; }
+
+void PolylineEmitter::setCoordIndexUnchecked(const MFInt32 &value) {
+  _coordIndex = value;
+}
+
+SFVec3f PolylineEmitter::getDefaultDirection() { return SFVec3f{0, 1, 0}; }
+
+void PolylineEmitter::validateDirection(const SFVec3f &value) {
+  if (value.x < -1.0f)
+    throw std::out_of_range("direction.x below minimum of -1");
+  if (value.x > 1.0f)
+    throw std::out_of_range("direction.x above maximum of 1");
+
+  if (value.y < -1.0f)
+    throw std::out_of_range("direction.y below minimum of -1");
+  if (value.y > 1.0f)
+    throw std::out_of_range("direction.y above maximum of 1");
+
+  if (value.z < -1.0f)
+    throw std::out_of_range("direction.z below minimum of -1");
+  if (value.z > 1.0f)
+    throw std::out_of_range("direction.z above maximum of 1");
+}
+
+void PolylineEmitter::setDirection(const SFVec3f &value) {
+  validateDirection(value);
+  setDirectionUnchecked(value);
+}
+
+void PolylineEmitter::setDirectionUnchecked(const SFVec3f &value) {
+  _direction = value;
+}
+
+void PolylineEmitter::setDirection(SFVec3f &&value) {
+  validateDirection(value);
+  _direction = std::move(value);
+}
+
+void PolylineEmitter::onSet_coordIndex(const MFInt32 &value) {
+  if (_onSet_coordIndexHandler)
+    _onSet_coordIndexHandler(value);
+}
+
+void PolylineEmitter::setOnSet_coordIndexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_coordIndexHandler = std::move(handler);
+}
 
 std::string PolylineEmitter::nodeTypeName() const { return "PolylineEmitter"; }
 

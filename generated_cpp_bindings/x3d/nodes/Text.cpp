@@ -1,11 +1,74 @@
 #include "x3d/nodes/Text.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Text::Text() noexcept
+    : _fontStyle{getDefaultFontStyle()}, _length{}, _lineBounds{},
+      _maxExtent{getDefaultMaxExtent()}, _origin{}, _solid{getDefaultSolid()},
+      _string{}, _textBounds{} {}
+
 Text::~Text() { releaseNodeRefs(_fontStyle); }
+
+std::string Text::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode Text::getDefaultFontStyle() { return nullptr; }
+
+const std::vector<std::string> &Text::acceptableFontStyleNodeTypes() {
+  static const std::vector<std::string> types = {"X3DFontStyleNode"};
+  return types;
+}
+
+void Text::setFontStyle(const SFNode &value) { _fontStyle = value; }
+
+void Text::setFontStyle(SFNode &&value) { _fontStyle = std::move(value); }
+
+void Text::validateLength(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("length below minimum of 0");
+  }
+}
+
+void Text::setLength(const MFFloat &value) {
+  validateLength(value);
+  setLengthUnchecked(value);
+}
+
+void Text::setLengthUnchecked(const MFFloat &value) { _length = value; }
+
+void Text::setLength(MFFloat &&value) {
+  validateLength(value);
+  _length = std::move(value);
+}
+
+void Text::emitLineBounds(const MFVec2f &value) { _lineBounds = value; }
+
+SFFloat Text::getDefaultMaxExtent() { return 0.0f; }
+
+void Text::validateMaxExtent(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("maxExtent below minimum of 0");
+}
+
+void Text::setMaxExtent(const SFFloat &value) {
+  validateMaxExtent(value);
+  setMaxExtentUnchecked(value);
+}
+
+void Text::setMaxExtentUnchecked(const SFFloat &value) { _maxExtent = value; }
+
+SFBool Text::getDefaultSolid() { return false; }
+
+void Text::setString(const MFString &value) { _string = value; }
+
+void Text::setString(MFString &&value) { _string = std::move(value); }
 
 std::string Text::nodeTypeName() const { return "Text"; }
 

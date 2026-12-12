@@ -1,7 +1,14 @@
 #include "x3d/nodes/X3DPointingDeviceSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DPointingDeviceSensorNode::X3DPointingDeviceSensorNode() noexcept
+    : _isOver{} {}
+
+X3DPointingDeviceSensorNode::~X3DPointingDeviceSensorNode() = default;
 
 std::string X3DPointingDeviceSensorNode::nodeTypeName() const {
   return "X3DPointingDeviceSensorNode";

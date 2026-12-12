@@ -1,9 +1,23 @@
 #include "x3d/nodes/MetadataString.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+MetadataString::MetadataString() noexcept : _value{} {}
+
+MetadataString::~MetadataString() = default;
+
+std::string MetadataString::getContainerFieldType() {
+  return "containerFieldChoicesMetadata";
+}
+
+void MetadataString::setValue(const MFString &value) { _value = value; }
+
+void MetadataString::setValue(MFString &&value) { _value = std::move(value); }
 
 std::string MetadataString::nodeTypeName() const { return "MetadataString"; }
 

@@ -1,9 +1,37 @@
 #include "x3d/nodes/AudioClip.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+AudioClip::AudioClip() noexcept
+    : _duration_changed{-1.0}, _loop{getDefaultLoop()},
+      _pitch{getDefaultPitch()} {}
+
+AudioClip::~AudioClip() = default;
+
+std::string AudioClip::getContainerFieldType() {
+  return "containerFieldChoicesAudioClip";
+}
+
+SFBool AudioClip::getDefaultLoop() { return false; }
+
+SFFloat AudioClip::getDefaultPitch() { return 1.0f; }
+
+void AudioClip::validatePitch(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range("pitch not above exclusive minimum of 0");
+}
+
+void AudioClip::setPitch(const SFFloat &value) {
+  validatePitch(value);
+  setPitchUnchecked(value);
+}
+
+void AudioClip::setPitchUnchecked(const SFFloat &value) { _pitch = value; }
 
 std::string AudioClip::nodeTypeName() const { return "AudioClip"; }
 

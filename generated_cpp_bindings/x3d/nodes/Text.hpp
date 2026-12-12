@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,17 +28,17 @@ using x3d::core::X3DVersion;
  */
 class Text : public virtual X3DGeometryNode {
 public:
-  Text() = default;
+  Text() noexcept;
 
   ~Text();
 
-  static SFNode getDefaultFontStyle() { return nullptr; }
+  static SFNode getDefaultFontStyle();
 
-  static SFFloat getDefaultMaxExtent() { return 0.0f; }
+  static SFFloat getDefaultMaxExtent();
 
-  static SFBool getDefaultSolid() { return false; }
+  static SFBool getDefaultSolid();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -61,21 +54,18 @@ public:
   const SFNode &getFontStyle() const { return _fontStyle; }
 
   /**
-   * @details Permitted X3D node types: X3DFontStyleNode
+   * @details Permitted X3D node types: "X3DFontStyleNode"
    */
-  static const std::vector<std::string> &acceptableFontStyleNodeTypes() {
-    static const std::vector<std::string> types = {"X3DFontStyleNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFontStyleNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The fontStyle field can contain a FontStyle or ScreenFontStyle
    * node defining size, family, and style for presented text.
    */
-  void setFontStyle(const SFNode &value) { _fontStyle = value; }
+  void setFontStyle(const SFNode &value);
 
-  void setFontStyle(SFNode &&value) { _fontStyle = std::move(value); }
+  void setFontStyle(SFNode &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -89,25 +79,16 @@ public:
    * @details Array of length values for each text string in the local
    * coordinate system.
    */
-  void setLength(const MFFloat &value) {
+  void setLength(const MFFloat &value);
 
-    validateLength(value);
-
-    _length = value;
-  }
-
-  void setLength(MFFloat &&value) {
-
-    validateLength(value);
-
-    _length = std::move(value);
-  }
+  void setLength(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLength() for range validation.
    */
-  void setLengthUnchecked(const MFFloat &value) { _length = value; }
+
+  void setLengthUnchecked(const MFFloat &value);
 
   /**
    * MFVec2f; access: outputOnly. Borrows the stored value.
@@ -121,7 +102,7 @@ public:
    * @details Array of 2D bounding box values for each line of text in the local
    * coordinate system.
    */
-  void emitLineBounds(const MFVec2f &value) { _lineBounds = value; }
+  void emitLineBounds(const MFVec2f &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -135,18 +116,14 @@ public:
    * @details Limits/compresses all text strings if max string length is longer
    * than maxExtent, as measured in local coordinate system.
    */
-  void setMaxExtent(const SFFloat &value) {
-
-    validateMaxExtent(value);
-
-    _maxExtent = value;
-  }
+  void setMaxExtent(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setMaxExtent() for range validation.
    */
-  void setMaxExtentUnchecked(const SFFloat &value) { _maxExtent = value; }
+
+  void setMaxExtentUnchecked(const SFFloat &value);
 
   /**
    * SFVec3f; access: outputOnly. Borrows the stored value.
@@ -169,10 +146,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -185,9 +164,9 @@ public:
    * Access: inputOutput.
    * @details Single or multiple string values to present as Text.
    */
-  void setString(const MFString &value) { _string = value; }
+  void setString(const MFString &value);
 
-  void setString(MFString &&value) { _string = std::move(value); }
+  void setString(MFString &&value);
 
   /**
    * SFVec2f; access: outputOnly. Borrows the stored value.
@@ -244,36 +223,25 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateLength(const MFFloat &value) {
+  static void validateLength(const MFFloat &value);
 
-    for (const auto &v : value) {
+  static void validateMaxExtent(const SFFloat &value);
 
-      if (v < 0.0f)
-        throw std::out_of_range("length below minimum of 0");
-    }
-  }
+  SFNode _fontStyle;
 
-  static void validateMaxExtent(const SFFloat &value) {
+  MFFloat _length;
 
-    if (value < 0.0f)
-      throw std::out_of_range("maxExtent below minimum of 0");
-  }
+  MFVec2f _lineBounds;
 
-  SFNode _fontStyle{nullptr};
+  SFFloat _maxExtent;
 
-  MFFloat _length{};
+  SFVec3f _origin;
 
-  MFVec2f _lineBounds{};
+  SFBool _solid;
 
-  SFFloat _maxExtent{0.0f};
+  MFString _string;
 
-  SFVec3f _origin{};
-
-  SFBool _solid{false};
-
-  MFString _string{};
-
-  SFVec2f _textBounds{};
+  SFVec2f _textBounds;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,38 @@
 #include "x3d/nodes/PickableGroup.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PickableGroup::PickableGroup()
+    : _description{}, _objectType{getDefaultObjectType()} {}
+
+PickableGroup::~PickableGroup() = default;
+
+std::string PickableGroup::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void PickableGroup::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void PickableGroup::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+MFString PickableGroup::getDefaultObjectType() {
+  return std::vector<std::string>{"ALL"};
+}
+
+void PickableGroup::setObjectType(const MFString &value) {
+  _objectType = value;
+}
+
+void PickableGroup::setObjectType(MFString &&value) {
+  _objectType = std::move(value);
+}
 
 std::string PickableGroup::nodeTypeName() const { return "PickableGroup"; }
 

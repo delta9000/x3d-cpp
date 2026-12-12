@@ -1,9 +1,27 @@
 #include "x3d/nodes/Contact.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Contact::Contact()
+    : _appliedParameters{getDefaultAppliedParameters()},
+      _body1{getDefaultBody1()}, _body2{getDefaultBody2()},
+      _bounce{getDefaultBounce()}, _contactNormal{getDefaultContactNormal()},
+      _depth{getDefaultDepth()},
+      _frictionCoefficients{getDefaultFrictionCoefficients()},
+      _frictionDirection{getDefaultFrictionDirection()},
+      _geometry1{getDefaultGeometry1()}, _geometry2{getDefaultGeometry2()},
+      _minBounceSpeed{getDefaultMinBounceSpeed()},
+      _position{getDefaultPosition()},
+      _slipCoefficients{getDefaultSlipCoefficients()},
+      _softnessConstantForceMix{getDefaultSoftnessConstantForceMix()},
+      _softnessErrorCorrection{getDefaultSoftnessErrorCorrection()},
+      _surfaceSpeed{getDefaultSurfaceSpeed()} {}
 
 Contact::~Contact() {
   releaseNodeRefs(_body1);
@@ -11,6 +29,171 @@ Contact::~Contact() {
   releaseNodeRefs(_geometry1);
   releaseNodeRefs(_geometry2);
 }
+
+std::string Contact::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+std::vector<AppliedParametersChoices> Contact::getDefaultAppliedParameters() {
+  return std::vector<AppliedParametersChoices>{
+      AppliedParametersChoices::BOUNCE};
+}
+
+void Contact::setAppliedParameters(
+    const std::vector<AppliedParametersChoices> &value) {
+  _appliedParameters = value;
+}
+
+void Contact::setAppliedParameters(
+    std::vector<AppliedParametersChoices> &&value) {
+  _appliedParameters = std::move(value);
+}
+
+SFNode Contact::getDefaultBody1() { return nullptr; }
+
+const std::vector<std::string> &Contact::acceptableBody1NodeTypes() {
+  static const std::vector<std::string> types = {"RigidBody"};
+  return types;
+}
+
+void Contact::setBody1(const SFNode &value) { _body1 = value; }
+
+void Contact::setBody1(SFNode &&value) { _body1 = std::move(value); }
+
+SFNode Contact::getDefaultBody2() { return nullptr; }
+
+const std::vector<std::string> &Contact::acceptableBody2NodeTypes() {
+  static const std::vector<std::string> types = {"RigidBody"};
+  return types;
+}
+
+void Contact::setBody2(const SFNode &value) { _body2 = value; }
+
+void Contact::setBody2(SFNode &&value) { _body2 = std::move(value); }
+
+SFFloat Contact::getDefaultBounce() { return 0; }
+
+void Contact::validateBounce(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("bounce below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("bounce above maximum of 1");
+}
+
+void Contact::setBounce(const SFFloat &value) {
+  validateBounce(value);
+  setBounceUnchecked(value);
+}
+
+void Contact::setBounceUnchecked(const SFFloat &value) { _bounce = value; }
+
+SFVec3f Contact::getDefaultContactNormal() { return SFVec3f{0, 1, 0}; }
+
+SFFloat Contact::getDefaultDepth() { return 0; }
+
+SFVec2f Contact::getDefaultFrictionCoefficients() { return SFVec2f{0, 0}; }
+
+void Contact::validateFrictionCoefficients(const SFVec2f &value) {
+  if (value.x < 0.0f)
+    throw std::out_of_range("frictionCoefficients.x below minimum of 0");
+
+  if (value.y < 0.0f)
+    throw std::out_of_range("frictionCoefficients.y below minimum of 0");
+}
+
+void Contact::setFrictionCoefficients(const SFVec2f &value) {
+  validateFrictionCoefficients(value);
+  setFrictionCoefficientsUnchecked(value);
+}
+
+void Contact::setFrictionCoefficientsUnchecked(const SFVec2f &value) {
+  _frictionCoefficients = value;
+}
+
+void Contact::setFrictionCoefficients(SFVec2f &&value) {
+  validateFrictionCoefficients(value);
+  _frictionCoefficients = std::move(value);
+}
+
+SFVec3f Contact::getDefaultFrictionDirection() { return SFVec3f{0, 1, 0}; }
+
+SFNode Contact::getDefaultGeometry1() { return nullptr; }
+
+const std::vector<std::string> &Contact::acceptableGeometry1NodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
+  return types;
+}
+
+void Contact::setGeometry1(const SFNode &value) { _geometry1 = value; }
+
+void Contact::setGeometry1(SFNode &&value) { _geometry1 = std::move(value); }
+
+SFNode Contact::getDefaultGeometry2() { return nullptr; }
+
+const std::vector<std::string> &Contact::acceptableGeometry2NodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
+  return types;
+}
+
+void Contact::setGeometry2(const SFNode &value) { _geometry2 = value; }
+
+void Contact::setGeometry2(SFNode &&value) { _geometry2 = std::move(value); }
+
+SFFloat Contact::getDefaultMinBounceSpeed() { return 0; }
+
+void Contact::validateMinBounceSpeed(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("minBounceSpeed below minimum of 0");
+}
+
+void Contact::setMinBounceSpeed(const SFFloat &value) {
+  validateMinBounceSpeed(value);
+  setMinBounceSpeedUnchecked(value);
+}
+
+void Contact::setMinBounceSpeedUnchecked(const SFFloat &value) {
+  _minBounceSpeed = value;
+}
+
+SFVec3f Contact::getDefaultPosition() { return SFVec3f{0, 0, 0}; }
+
+SFVec2f Contact::getDefaultSlipCoefficients() { return SFVec2f{0, 0}; }
+
+SFFloat Contact::getDefaultSoftnessConstantForceMix() { return 0.0001f; }
+
+void Contact::validateSoftnessConstantForceMix(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("softnessConstantForceMix below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("softnessConstantForceMix above maximum of 1");
+}
+
+void Contact::setSoftnessConstantForceMix(const SFFloat &value) {
+  validateSoftnessConstantForceMix(value);
+  setSoftnessConstantForceMixUnchecked(value);
+}
+
+void Contact::setSoftnessConstantForceMixUnchecked(const SFFloat &value) {
+  _softnessConstantForceMix = value;
+}
+
+SFFloat Contact::getDefaultSoftnessErrorCorrection() { return 0.8f; }
+
+void Contact::validateSoftnessErrorCorrection(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("softnessErrorCorrection below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("softnessErrorCorrection above maximum of 1");
+}
+
+void Contact::setSoftnessErrorCorrection(const SFFloat &value) {
+  validateSoftnessErrorCorrection(value);
+  setSoftnessErrorCorrectionUnchecked(value);
+}
+
+void Contact::setSoftnessErrorCorrectionUnchecked(const SFFloat &value) {
+  _softnessErrorCorrection = value;
+}
+
+SFVec2f Contact::getDefaultSurfaceSpeed() { return SFVec2f{0, 0}; }
 
 std::string Contact::nodeTypeName() const { return "Contact"; }
 

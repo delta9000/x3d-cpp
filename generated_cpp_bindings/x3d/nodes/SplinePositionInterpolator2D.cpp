@@ -1,9 +1,43 @@
 #include "x3d/nodes/SplinePositionInterpolator2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SplinePositionInterpolator2D::SplinePositionInterpolator2D() noexcept
+    : _closed{getDefaultClosed()}, _keyValue{}, _keyVelocity{},
+      _normalizeVelocity{getDefaultNormalizeVelocity()}, _value_changed{} {}
+
+SplinePositionInterpolator2D::~SplinePositionInterpolator2D() = default;
+
+std::string SplinePositionInterpolator2D::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFBool SplinePositionInterpolator2D::getDefaultClosed() { return false; }
+
+void SplinePositionInterpolator2D::setKeyValue(const MFVec2f &value) {
+  _keyValue = value;
+}
+
+void SplinePositionInterpolator2D::setKeyValue(MFVec2f &&value) {
+  _keyValue = std::move(value);
+}
+
+void SplinePositionInterpolator2D::setKeyVelocity(const MFVec2f &value) {
+  _keyVelocity = value;
+}
+
+void SplinePositionInterpolator2D::setKeyVelocity(MFVec2f &&value) {
+  _keyVelocity = std::move(value);
+}
+
+SFBool SplinePositionInterpolator2D::getDefaultNormalizeVelocity() {
+  return false;
+}
 
 std::string SplinePositionInterpolator2D::nodeTypeName() const {
   return "SplinePositionInterpolator2D";

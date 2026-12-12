@@ -1,9 +1,151 @@
 #include "x3d/nodes/BufferAudioSource.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+BufferAudioSource::BufferAudioSource() noexcept
+    : _buffer{}, _bufferDuration{getDefaultBufferDuration()}, _bufferlength{},
+      _bufferLength{}, _channelCount{}, _detune{getDefaultDetune()}, _length{},
+      _loop{getDefaultLoop()}, _loopEnd{getDefaultLoopEnd()},
+      _loopStart{getDefaultLoopStart()},
+      _numberOfChannels{getDefaultNumberOfChannels()},
+      _playbackRate{getDefaultPlaybackRate()},
+      _sampleRate{getDefaultSampleRate()} {}
+
+BufferAudioSource::~BufferAudioSource() = default;
+
+std::string BufferAudioSource::getContainerFieldType() {
+  return "containerFieldChoicesSoundSource";
+}
+
+void BufferAudioSource::validateBuffer(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < -1.0f)
+      throw std::out_of_range("buffer below minimum of -1");
+    if (v > 1.0f)
+      throw std::out_of_range("buffer above maximum of 1");
+  }
+}
+
+void BufferAudioSource::setBuffer(const MFFloat &value) {
+  validateBuffer(value);
+  setBufferUnchecked(value);
+}
+
+void BufferAudioSource::setBufferUnchecked(const MFFloat &value) {
+  _buffer = value;
+}
+
+void BufferAudioSource::setBuffer(MFFloat &&value) {
+  validateBuffer(value);
+  _buffer = std::move(value);
+}
+
+SFTime BufferAudioSource::getDefaultBufferDuration() { return 0; }
+
+void BufferAudioSource::validateBufferDuration(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("bufferDuration below minimum of 0");
+}
+
+void BufferAudioSource::setBufferDuration(const SFTime &value) {
+  validateBufferDuration(value);
+  setBufferDurationUnchecked(value);
+}
+
+void BufferAudioSource::setBufferDurationUnchecked(const SFTime &value) {
+  _bufferDuration = value;
+}
+
+void BufferAudioSource::setBufferDuration(SFTime &&value) {
+  validateBufferDuration(value);
+  _bufferDuration = std::move(value);
+}
+
+ChannelCountModeChoices BufferAudioSource::getDefaultChannelCountMode() {
+  return ChannelCountModeChoices::MAX;
+}
+
+ChannelInterpretationChoices
+BufferAudioSource::getDefaultChannelInterpretation() {
+  return ChannelInterpretationChoices::SPEAKERS;
+}
+
+SFFloat BufferAudioSource::getDefaultDetune() { return 0; }
+
+SFBool BufferAudioSource::getDefaultLoop() { return false; }
+
+SFFloat BufferAudioSource::getDefaultLoopEnd() { return 0; }
+
+void BufferAudioSource::validateLoopEnd(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("loopEnd below minimum of 0");
+}
+
+void BufferAudioSource::setLoopEnd(const SFFloat &value) {
+  validateLoopEnd(value);
+  setLoopEndUnchecked(value);
+}
+
+void BufferAudioSource::setLoopEndUnchecked(const SFFloat &value) {
+  _loopEnd = value;
+}
+
+SFFloat BufferAudioSource::getDefaultLoopStart() { return 0; }
+
+void BufferAudioSource::validateLoopStart(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("loopStart below minimum of 0");
+}
+
+void BufferAudioSource::setLoopStart(const SFFloat &value) {
+  validateLoopStart(value);
+  setLoopStartUnchecked(value);
+}
+
+void BufferAudioSource::setLoopStartUnchecked(const SFFloat &value) {
+  _loopStart = value;
+}
+
+SFInt32 BufferAudioSource::getDefaultNumberOfChannels() { return 0; }
+
+void BufferAudioSource::validateNumberOfChannels(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("numberOfChannels below minimum of 0");
+}
+
+void BufferAudioSource::setNumberOfChannels(const SFInt32 &value) {
+  validateNumberOfChannels(value);
+  setNumberOfChannelsUnchecked(value);
+}
+
+void BufferAudioSource::setNumberOfChannelsUnchecked(const SFInt32 &value) {
+  _numberOfChannels = value;
+}
+
+SFFloat BufferAudioSource::getDefaultPlaybackRate() { return 1; }
+
+SFFloat BufferAudioSource::getDefaultSampleRate() { return 0; }
+
+void BufferAudioSource::validateSampleRate(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("sampleRate below minimum of 0");
+}
+
+void BufferAudioSource::setSampleRate(const SFFloat &value) {
+  validateSampleRate(value);
+  setSampleRateUnchecked(value);
+}
+
+void BufferAudioSource::setSampleRateUnchecked(const SFFloat &value) {
+  _sampleRate = value;
+}
 
 std::string BufferAudioSource::nodeTypeName() const {
   return "BufferAudioSource";

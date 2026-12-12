@@ -1,11 +1,72 @@
 #include "x3d/nodes/CADPart.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CADPart::CADPart() noexcept
+    : _center{getDefaultCenter()}, _children{}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()},
+      _translation{getDefaultTranslation()} {}
+
 CADPart::~CADPart() { releaseNodeRefs(_children); }
+
+std::string CADPart::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &CADPart::acceptableAddChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"CADFace"};
+  return types;
+}
+
+void CADPart::onAddChildren(const MFNode &value) {
+  if (_onAddChildrenHandler)
+    _onAddChildrenHandler(value);
+}
+
+void CADPart::setOnAddChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddChildrenHandler = std::move(handler);
+}
+
+SFVec3f CADPart::getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+
+const std::vector<std::string> &CADPart::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"CADFace"};
+  return types;
+}
+
+void CADPart::setChildren(const MFNode &value) { _children = value; }
+
+void CADPart::setChildren(MFNode &&value) { _children = std::move(value); }
+
+const std::vector<std::string> &CADPart::acceptableRemoveChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"CADFace"};
+  return types;
+}
+
+void CADPart::onRemoveChildren(const MFNode &value) {
+  if (_onRemoveChildrenHandler)
+    _onRemoveChildrenHandler(value);
+}
+
+void CADPart::setOnRemoveChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveChildrenHandler = std::move(handler);
+}
+
+SFRotation CADPart::getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+
+SFVec3f CADPart::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+SFRotation CADPart::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f CADPart::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
 
 std::string CADPart::nodeTypeName() const { return "CADPart"; }
 

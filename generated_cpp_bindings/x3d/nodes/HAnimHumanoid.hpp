@@ -1,18 +1,12 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -44,35 +38,33 @@ using x3d::core::X3DVersion;
 class HAnimHumanoid : public virtual X3DChildNode,
                       public virtual X3DBoundedObject {
 public:
-  HAnimHumanoid() = default;
+  HAnimHumanoid();
 
   ~HAnimHumanoid();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFInt32 getDefaultLoa() { return -1; }
+  static SFInt32 getDefaultLoa();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultScale();
 
-  static SFRotation getDefaultScaleOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultScaleOrientation();
 
-  static SFString getDefaultSkeletalConfiguration() { return "BASIC"; }
+  static SFString getDefaultSkeletalConfiguration();
 
-  static SFNode getDefaultSkinBindingCoords() { return nullptr; }
+  static SFNode getDefaultSkinBindingCoords();
 
-  static SFNode getDefaultSkinBindingNormals() { return nullptr; }
+  static SFNode getDefaultSkinBindingNormals();
 
-  static SFNode getDefaultSkinCoord() { return nullptr; }
+  static SFNode getDefaultSkinCoord();
 
-  static SFNode getDefaultSkinNormal() { return nullptr; }
+  static SFNode getDefaultSkinNormal();
 
-  static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultTranslation();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -102,21 +94,18 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: HAnimPose
+   * @details Permitted X3D node types: "HAnimPose"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimPose"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Contains zero or more HAnimPose nodes that can animate the
    * HAnimHumanoid.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -130,9 +119,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -142,21 +131,18 @@ public:
   const MFNode &getDisplacers() const { return _displacers; }
 
   /**
-   * @details Permitted X3D node types: HAnimDisplacer
+   * @details Permitted X3D node types: "HAnimDisplacer"
    */
-  static const std::vector<std::string> &acceptableDisplacersNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimDisplacer"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDisplacersNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Contains zero or more HAnimDisplacer nodes that can animate the
    * HAnimHumanoid skinCoord field.
    */
-  void setDisplacers(const MFNode &value) { _displacers = value; }
+  void setDisplacers(const MFNode &value);
 
-  void setDisplacers(MFNode &&value) { _displacers = std::move(value); }
+  void setDisplacers(MFNode &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -172,9 +158,9 @@ public:
    * terms are humanoidVersion authorName authorEmail copyright creationDate
    * usageRestrictions age gender height and weight.
    */
-  void setInfo(const MFString &value) { _info = value; }
+  void setInfo(const MFString &value);
 
-  void setInfo(MFString &&value) { _info = std::move(value); }
+  void setInfo(MFString &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -190,15 +176,9 @@ public:
    * @details Specifies an array of position values for each HAnimJoint node in
    * the joints field, in order, corresponding to each binding pose.
    */
-  void setJointBindingPositions(const MFVec3f &value) {
+  void setJointBindingPositions(const MFVec3f &value);
 
-    _jointBindingPositions = value;
-  }
-
-  void setJointBindingPositions(MFVec3f &&value) {
-
-    _jointBindingPositions = std::move(value);
-  }
+  void setJointBindingPositions(MFVec3f &&value);
 
   /**
    * MFRotation; access: inputOutput. Borrows the stored value.
@@ -214,15 +194,9 @@ public:
    * @details Specifies an array of rotation values for each HAnimJoint node in
    * the joints field, in order, corresponding to each binding pose.
    */
-  void setJointBindingRotations(const MFRotation &value) {
+  void setJointBindingRotations(const MFRotation &value);
 
-    _jointBindingRotations = value;
-  }
-
-  void setJointBindingRotations(MFRotation &&value) {
-
-    _jointBindingRotations = std::move(value);
-  }
+  void setJointBindingRotations(MFRotation &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -236,15 +210,9 @@ public:
    * @details Specifies an array of scale values for each HAnimJoint node in the
    * joints field, in order, corresponding to each binding pose.
    */
-  void setJointBindingScales(const MFVec3f &value) {
+  void setJointBindingScales(const MFVec3f &value);
 
-    _jointBindingScales = value;
-  }
-
-  void setJointBindingScales(MFVec3f &&value) {
-
-    _jointBindingScales = std::move(value);
-  }
+  void setJointBindingScales(MFVec3f &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -255,12 +223,9 @@ public:
   const MFNode &getJoints() const { return _joints; }
 
   /**
-   * @details Permitted X3D node types: HAnimJoint
+   * @details Permitted X3D node types: "HAnimJoint"
    */
-  static const std::vector<std::string> &acceptableJointsNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimJoint"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableJointsNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -268,9 +233,9 @@ public:
    * for all HAnimJoint node instances found within the preceding skeleton
    * hierarchy.
    */
-  void setJoints(const MFNode &value) { _joints = value; }
+  void setJoints(const MFNode &value);
 
-  void setJoints(MFNode &&value) { _joints = std::move(value); }
+  void setJoints(MFNode &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -282,18 +247,14 @@ public:
    * Access: inputOutput.
    * @details Level Of Articulation 0.
    */
-  void setLoa(const SFInt32 &value) {
-
-    validateLoa(value);
-
-    _loa = value;
-  }
+  void setLoa(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLoa() for range validation.
    */
-  void setLoaUnchecked(const SFInt32 &value) { _loa = value; }
+
+  void setLoaUnchecked(const SFInt32 &value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -302,20 +263,17 @@ public:
   const MFNode &getMotions() const { return _motions; }
 
   /**
-   * @details Permitted X3D node types: HAnimMotion
+   * @details Permitted X3D node types: "HAnimMotion"
    */
-  static const std::vector<std::string> &acceptableMotionsNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimMotion"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableMotionsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Contains any HAnimMotion nodes that can animate the HAnimHumanoid.
    */
-  void setMotions(const MFNode &value) { _motions = value; }
+  void setMotions(const MFNode &value);
 
-  void setMotions(MFNode &&value) { _motions = std::move(value); }
+  void setMotions(MFNode &&value);
 
   /**
    * MFBool; access: inputOutput. Borrows the stored value.
@@ -329,9 +287,9 @@ public:
    * @details Array of boolean values corresponding to HAnimMotion nodes
    * indicating which can animate the HAnimHumanoid.
    */
-  void setMotionsEnabled(const MFBool &value) { _motionsEnabled = value; }
+  void setMotionsEnabled(const MFBool &value);
 
-  void setMotionsEnabled(MFBool &&value) { _motionsEnabled = std::move(value); }
+  void setMotionsEnabled(MFBool &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -345,9 +303,9 @@ public:
    * @details Unique name attribute must be defined so that each HAnimHumanoid
    * node in a scene can be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -375,25 +333,16 @@ public:
    * @details Non-uniform x-y-z scale of child coordinate system, adjusted by
    * center and scaleOrientation.
    */
-  void setScale(const SFVec3f &value) {
+  void setScale(const SFVec3f &value);
 
-    validateScale(value);
-
-    _scale = value;
-  }
-
-  void setScale(SFVec3f &&value) {
-
-    validateScale(value);
-
-    _scale = std::move(value);
-  }
+  void setScale(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setScale() for range validation.
    */
-  void setScaleUnchecked(const SFVec3f &value) { _scale = value; }
+
+  void setScaleUnchecked(const SFVec3f &value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -408,12 +357,10 @@ public:
    * scaling around arbitrary orientations).
    */
   void setScaleOrientation(const SFRotation &value) {
-
     _scaleOrientation = value;
   }
 
   void setScaleOrientation(SFRotation &&value) {
-
     _scaleOrientation = std::move(value);
   }
 
@@ -426,12 +373,9 @@ public:
   const MFNode &getSegments() const { return _segments; }
 
   /**
-   * @details Permitted X3D node types: HAnimSegment
+   * @details Permitted X3D node types: "HAnimSegment"
    */
-  static const std::vector<std::string> &acceptableSegmentsNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimSegment"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSegmentsNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -439,9 +383,9 @@ public:
    * for all HAnimSegment node instances found within the preceding skeleton
    * hierarchy.
    */
-  void setSegments(const MFNode &value) { _segments = value; }
+  void setSegments(const MFNode &value);
 
-  void setSegments(MFNode &&value) { _segments = std::move(value); }
+  void setSegments(MFNode &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -451,21 +395,18 @@ public:
   const MFNode &getSites() const { return _sites; }
 
   /**
-   * @details Permitted X3D node types: HAnimSite
+   * @details Permitted X3D node types: "HAnimSite"
    */
-  static const std::vector<std::string> &acceptableSitesNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimSite"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSitesNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details (Deprecated) sites field contains a list of USE references for all
    * HAnimSite node instances found within the preceding skeleton hierarchy.
    */
-  void setSites(const MFNode &value) { _sites = value; }
+  void setSites(const MFNode &value);
 
-  void setSites(MFNode &&value) { _sites = std::move(value); }
+  void setSites(MFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -481,15 +422,9 @@ public:
    * @details Models sharing a common skeletal configuration can share
    * animations and binding poses.
    */
-  void setSkeletalConfiguration(const SFString &value) {
+  void setSkeletalConfiguration(const SFString &value);
 
-    _skeletalConfiguration = value;
-  }
-
-  void setSkeletalConfiguration(SFString &&value) {
-
-    _skeletalConfiguration = std::move(value);
-  }
+  void setSkeletalConfiguration(SFString &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -499,21 +434,18 @@ public:
   const MFNode &getSkeleton() const { return _skeleton; }
 
   /**
-   * @details Permitted X3D node types: HAnimJoint, HAnimSite
+   * @details Permitted X3D node types: "HAnimJoint", "HAnimSite"
    */
-  static const std::vector<std::string> &acceptableSkeletonNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimJoint", "HAnimSite"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSkeletonNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details List of top-level HAnimJoint and HAnimSite nodes that create the
    * skeleton model.
    */
-  void setSkeleton(const MFNode &value) { _skeleton = value; }
+  void setSkeleton(const MFNode &value);
 
-  void setSkeleton(MFNode &&value) { _skeleton = std::move(value); }
+  void setSkeleton(MFNode &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -523,22 +455,19 @@ public:
   const MFNode &getSkin() const { return _skin; }
 
   /**
-   * @details Permitted X3D node types: Group, Transform, Shape, IndexedFaceSet
+   * @details Permitted X3D node types: "Group", "Transform", "Shape",
+   * "IndexedFaceSet"
    */
-  static const std::vector<std::string> &acceptableSkinNodeTypes() {
-    static const std::vector<std::string> types = {"Group", "Transform",
-                                                   "Shape", "IndexedFaceSet"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSkinNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details List of one or more indexed mesh definitions (such as
    * IndexedFaceSet) that utilize skinCoord point and skinNormal normal data.
    */
-  void setSkin(const MFNode &value) { _skin = value; }
+  void setSkin(const MFNode &value);
 
-  void setSkin(MFNode &&value) { _skin = std::move(value); }
+  void setSkin(MFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -548,26 +477,18 @@ public:
   const SFNode &getSkinBindingCoords() const { return _skinBindingCoords; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &
-  acceptableSkinBindingCoordsNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSkinBindingCoordsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Array of Coordinate nodes to handle non-default source pose so
    * that both skin and skeleton can be in same binding pose.
    */
-  void setSkinBindingCoords(const SFNode &value) { _skinBindingCoords = value; }
+  void setSkinBindingCoords(const SFNode &value);
 
-  void setSkinBindingCoords(SFNode &&value) {
-
-    _skinBindingCoords = std::move(value);
-  }
+  void setSkinBindingCoords(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -577,28 +498,19 @@ public:
   const SFNode &getSkinBindingNormals() const { return _skinBindingNormals; }
 
   /**
-   * @details Permitted X3D node types: X3DNormalNode
+   * @details Permitted X3D node types: "X3DNormalNode"
    */
   static const std::vector<std::string> &
-  acceptableSkinBindingNormalsNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNormalNode"};
-    return types;
-  }
+  acceptableSkinBindingNormalsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Array of Normal nodes to handle non-default source pose so that
    * both skin and skeleton can be in same binding pose.
    */
-  void setSkinBindingNormals(const SFNode &value) {
+  void setSkinBindingNormals(const SFNode &value);
 
-    _skinBindingNormals = value;
-  }
-
-  void setSkinBindingNormals(SFNode &&value) {
-
-    _skinBindingNormals = std::move(value);
-  }
+  void setSkinBindingNormals(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -607,21 +519,17 @@ public:
   const SFNode &getSkinCoord() const { return _skinCoord; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &acceptableSkinCoordNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSkinCoordNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Coordinate node utilized by indexed mesh definitions for skin.
    */
-  void setSkinCoord(const SFNode &value) { _skinCoord = value; }
+  void setSkinCoord(const SFNode &value);
 
-  void setSkinCoord(SFNode &&value) { _skinCoord = std::move(value); }
+  void setSkinCoord(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -630,20 +538,17 @@ public:
   const SFNode &getSkinNormal() const { return _skinNormal; }
 
   /**
-   * @details Permitted X3D node types: X3DNormalNode
+   * @details Permitted X3D node types: "X3DNormalNode"
    */
-  static const std::vector<std::string> &acceptableSkinNormalNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNormalNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSkinNormalNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Single Normal node utilized by indexed mesh definitions for skin.
    */
-  void setSkinNormal(const SFNode &value) { _skinNormal = value; }
+  void setSkinNormal(const SFNode &value);
 
-  void setSkinNormal(SFNode &&value) { _skinNormal = std::move(value); }
+  void setSkinNormal(SFNode &&value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -679,21 +584,18 @@ public:
   const MFNode &getViewpoints() const { return _viewpoints; }
 
   /**
-   * @details Permitted X3D node types: HAnimSite
+   * @details Permitted X3D node types: "HAnimSite"
    */
-  static const std::vector<std::string> &acceptableViewpointsNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimSite"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableViewpointsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details List of HAnimSite nodes containing Viewpoint nodes that appear in
    * the skeleton model, usually as USE node references.
    */
-  void setViewpoints(const MFNode &value) { _viewpoints = value; }
+  void setViewpoints(const MFNode &value);
 
-  void setViewpoints(MFNode &&value) { _viewpoints = std::move(value); }
+  void setViewpoints(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -735,81 +637,65 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateLoa(const SFInt32 &value) {
+  static void validateLoa(const SFInt32 &value);
 
-    if (value < -1)
-      throw std::out_of_range("loa below minimum of -1");
-    if (value > 5)
-      throw std::out_of_range("loa above maximum of 5");
-  }
+  static void validateScale(const SFVec3f &value);
 
-  static void validateScale(const SFVec3f &value) {
+  SFVec3f _center;
 
-    if (value.x <= 0.0f)
-      throw std::out_of_range("scale.x not above exclusive minimum of 0");
+  MFNode _children;
 
-    if (value.y <= 0.0f)
-      throw std::out_of_range("scale.y not above exclusive minimum of 0");
+  SFString _description;
 
-    if (value.z <= 0.0f)
-      throw std::out_of_range("scale.z not above exclusive minimum of 0");
-  }
+  MFNode _displacers;
 
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  MFString _info;
 
-  MFNode _children{};
+  MFVec3f _jointBindingPositions;
 
-  SFString _description{};
+  MFRotation _jointBindingRotations;
 
-  MFNode _displacers{};
+  MFVec3f _jointBindingScales;
 
-  MFString _info{};
+  MFNode _joints;
 
-  MFVec3f _jointBindingPositions{};
+  SFInt32 _loa;
 
-  MFRotation _jointBindingRotations{};
+  MFNode _motions;
 
-  MFVec3f _jointBindingScales{};
+  MFBool _motionsEnabled;
 
-  MFNode _joints{};
+  SFString _name;
 
-  SFInt32 _loa{-1};
+  SFRotation _rotation;
 
-  MFNode _motions{};
+  SFVec3f _scale;
 
-  MFBool _motionsEnabled{};
+  SFRotation _scaleOrientation;
 
-  SFString _name{};
+  MFNode _segments;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
+  MFNode _sites;
 
-  SFVec3f _scale{SFVec3f{1, 1, 1}};
+  SFString _skeletalConfiguration;
 
-  SFRotation _scaleOrientation{SFRotation{0, 0, 1, 0}};
+  MFNode _skeleton;
 
-  MFNode _segments{};
+  MFNode _skin;
 
-  MFNode _sites{};
+  SFNode _skinBindingCoords;
 
-  SFString _skeletalConfiguration{"BASIC"};
+  SFNode _skinBindingNormals;
 
-  MFNode _skeleton{};
+  SFNode _skinCoord;
 
-  MFNode _skin{};
+  SFNode _skinNormal;
 
-  SFNode _skinBindingCoords{nullptr};
-
-  SFNode _skinBindingNormals{nullptr};
-
-  SFNode _skinCoord{nullptr};
-
-  SFNode _skinNormal{nullptr};
-
-  SFVec3f _translation{SFVec3f{0, 0, 0}};
+  SFVec3f _translation;
 
   HanimVersionChoices _version{};
 
-  MFNode _viewpoints{};
+  MFNode _viewpoints;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,23 @@
 #include "x3d/nodes/Appearance.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Appearance::Appearance() noexcept
+    : _acousticProperties{getDefaultAcousticProperties()},
+      _alphaCutoff{getDefaultAlphaCutoff()},
+      _backMaterial{getDefaultBackMaterial()},
+      _fillProperties{getDefaultFillProperties()},
+      _lineProperties{getDefaultLineProperties()},
+      _material{getDefaultMaterial()},
+      _pointProperties{getDefaultPointProperties()}, _shaders{},
+      _texture{getDefaultTexture()},
+      _textureTransform{getDefaultTextureTransform()} {}
 
 Appearance::~Appearance() {
   releaseNodeRefs(_acousticProperties);
@@ -15,6 +29,154 @@ Appearance::~Appearance() {
   releaseNodeRefs(_shaders);
   releaseNodeRefs(_texture);
   releaseNodeRefs(_textureTransform);
+}
+
+std::string Appearance::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode Appearance::getDefaultAcousticProperties() { return nullptr; }
+
+const std::vector<std::string> &
+Appearance::acceptableAcousticPropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"AcousticProperties"};
+  return types;
+}
+
+void Appearance::setAcousticProperties(const SFNode &value) {
+  _acousticProperties = value;
+}
+
+void Appearance::setAcousticProperties(SFNode &&value) {
+  _acousticProperties = std::move(value);
+}
+
+SFFloat Appearance::getDefaultAlphaCutoff() { return 0.5f; }
+
+void Appearance::validateAlphaCutoff(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("alphaCutoff below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("alphaCutoff above maximum of 1");
+}
+
+void Appearance::setAlphaCutoff(const SFFloat &value) {
+  validateAlphaCutoff(value);
+  setAlphaCutoffUnchecked(value);
+}
+
+void Appearance::setAlphaCutoffUnchecked(const SFFloat &value) {
+  _alphaCutoff = value;
+}
+
+AlphaModeChoices Appearance::getDefaultAlphaMode() {
+  return AlphaModeChoices::AUTO;
+}
+
+SFNode Appearance::getDefaultBackMaterial() { return nullptr; }
+
+const std::vector<std::string> &Appearance::acceptableBackMaterialNodeTypes() {
+  static const std::vector<std::string> types = {"X3DOneSidedMaterialNode"};
+  return types;
+}
+
+void Appearance::setBackMaterial(const SFNode &value) { _backMaterial = value; }
+
+void Appearance::setBackMaterial(SFNode &&value) {
+  _backMaterial = std::move(value);
+}
+
+SFNode Appearance::getDefaultFillProperties() { return nullptr; }
+
+const std::vector<std::string> &
+Appearance::acceptableFillPropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"FillProperties"};
+  return types;
+}
+
+void Appearance::setFillProperties(const SFNode &value) {
+  _fillProperties = value;
+}
+
+void Appearance::setFillProperties(SFNode &&value) {
+  _fillProperties = std::move(value);
+}
+
+SFNode Appearance::getDefaultLineProperties() { return nullptr; }
+
+const std::vector<std::string> &
+Appearance::acceptableLinePropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"LineProperties"};
+  return types;
+}
+
+void Appearance::setLineProperties(const SFNode &value) {
+  _lineProperties = value;
+}
+
+void Appearance::setLineProperties(SFNode &&value) {
+  _lineProperties = std::move(value);
+}
+
+SFNode Appearance::getDefaultMaterial() { return nullptr; }
+
+const std::vector<std::string> &Appearance::acceptableMaterialNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMaterialNode"};
+  return types;
+}
+
+void Appearance::setMaterial(const SFNode &value) { _material = value; }
+
+void Appearance::setMaterial(SFNode &&value) { _material = std::move(value); }
+
+SFNode Appearance::getDefaultPointProperties() { return nullptr; }
+
+const std::vector<std::string> &
+Appearance::acceptablePointPropertiesNodeTypes() {
+  static const std::vector<std::string> types = {"PointProperties"};
+  return types;
+}
+
+void Appearance::setPointProperties(const SFNode &value) {
+  _pointProperties = value;
+}
+
+void Appearance::setPointProperties(SFNode &&value) {
+  _pointProperties = std::move(value);
+}
+
+const std::vector<std::string> &Appearance::acceptableShadersNodeTypes() {
+  static const std::vector<std::string> types = {"X3DShaderNode"};
+  return types;
+}
+
+void Appearance::setShaders(const MFNode &value) { _shaders = value; }
+
+void Appearance::setShaders(MFNode &&value) { _shaders = std::move(value); }
+
+SFNode Appearance::getDefaultTexture() { return nullptr; }
+
+const std::vector<std::string> &Appearance::acceptableTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTextureNode"};
+  return types;
+}
+
+void Appearance::setTexture(const SFNode &value) { _texture = value; }
+
+void Appearance::setTexture(SFNode &&value) { _texture = std::move(value); }
+
+SFNode Appearance::getDefaultTextureTransform() { return nullptr; }
+
+const std::vector<std::string> &
+Appearance::acceptableTextureTransformNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTextureTransformNode"};
+  return types;
+}
+
+void Appearance::setTextureTransform(const SFNode &value) {
+  _textureTransform = value;
+}
+
+void Appearance::setTextureTransform(SFNode &&value) {
+  _textureTransform = std::move(value);
 }
 
 std::string Appearance::nodeTypeName() const { return "Appearance"; }

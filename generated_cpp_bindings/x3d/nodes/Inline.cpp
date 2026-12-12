@@ -1,9 +1,20 @@
 #include "x3d/nodes/Inline.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Inline::Inline() noexcept : _global{getDefaultGlobal()} {}
+
+Inline::~Inline() = default;
+
+std::string Inline::getContainerFieldType() {
+  return "containerFieldChoicesX3DUrlObject";
+}
+
+SFBool Inline::getDefaultGlobal() { return false; }
 
 std::string Inline::nodeTypeName() const { return "Inline"; }
 

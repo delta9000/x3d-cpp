@@ -219,6 +219,22 @@ class FieldDescriptor:
         return self.default_init_expr is not None
 
     @property
+    def owns_storage(self) -> bool:
+        """Assignment can allocate, release storage or change a reference count."""
+        return self.runtime_field_type.startswith("MF") or self.runtime_field_type in (
+            "SFString", "SFNode", "SFImage")
+
+    @property
+    def allocating_default(self) -> bool:
+        """Only string literals and populated vectors can allocate on construction."""
+        if not self.has_member or not self.has_default:
+            return False
+        if self.runtime_field_type == "SFString":
+            return True
+        return (self.runtime_field_type.startswith("MF")
+                and not self.default_init_expr.endswith("{}"))
+
+    @property
     def type_default_expr(self) -> Optional[str]:
         """Member initializer for a field without a spec default.
 

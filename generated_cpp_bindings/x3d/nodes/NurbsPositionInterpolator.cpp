@@ -1,12 +1,82 @@
 #include "x3d/nodes/NurbsPositionInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsPositionInterpolator::NurbsPositionInterpolator() noexcept
+    : _controlPoint{getDefaultControlPoint()}, _knot{},
+      _order{getDefaultOrder()}, _value_changed{}, _weight{} {}
+
 NurbsPositionInterpolator::~NurbsPositionInterpolator() {
   releaseNodeRefs(_controlPoint);
+}
+
+std::string NurbsPositionInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode NurbsPositionInterpolator::getDefaultControlPoint() { return nullptr; }
+
+const std::vector<std::string> &
+NurbsPositionInterpolator::acceptableControlPointNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void NurbsPositionInterpolator::setControlPoint(const SFNode &value) {
+  _controlPoint = value;
+}
+
+void NurbsPositionInterpolator::setControlPoint(SFNode &&value) {
+  _controlPoint = std::move(value);
+}
+
+void NurbsPositionInterpolator::setKnot(const MFDouble &value) {
+  _knot = value;
+}
+
+void NurbsPositionInterpolator::setKnot(MFDouble &&value) {
+  _knot = std::move(value);
+}
+
+SFInt32 NurbsPositionInterpolator::getDefaultOrder() { return 3; }
+
+void NurbsPositionInterpolator::validateOrder(const SFInt32 &value) {
+  if (value < 2)
+    throw std::out_of_range("order below minimum of 2");
+}
+
+void NurbsPositionInterpolator::setOrder(const SFInt32 &value) {
+  validateOrder(value);
+  setOrderUnchecked(value);
+}
+
+void NurbsPositionInterpolator::setOrderUnchecked(const SFInt32 &value) {
+  _order = value;
+}
+
+void NurbsPositionInterpolator::onSet_fraction(const SFFloat &value) {
+  if (_onSet_fractionHandler)
+    _onSet_fractionHandler(value);
+}
+
+void NurbsPositionInterpolator::setOnSet_fractionHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_fractionHandler = std::move(handler);
+}
+
+void NurbsPositionInterpolator::setWeight(const MFDouble &value) {
+  _weight = value;
+}
+
+void NurbsPositionInterpolator::setWeight(MFDouble &&value) {
+  _weight = std::move(value);
 }
 
 std::string NurbsPositionInterpolator::nodeTypeName() const {

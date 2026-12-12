@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBindableNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -20,7 +11,6 @@ using x3d::core::MFColor;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
-using x3d::core::SFColor;
 using x3d::core::SFFloat;
 using x3d::core::X3DVersion;
 
@@ -33,15 +23,13 @@ using x3d::core::X3DVersion;
  */
 class X3DBackgroundNode : public virtual X3DBindableNode {
 public:
-  X3DBackgroundNode() = default;
+  X3DBackgroundNode();
 
-  virtual ~X3DBackgroundNode() = default;
+  virtual ~X3DBackgroundNode();
 
-  static MFColor getDefaultSkyColor() {
-    return std::vector<SFColor>{SFColor{0, 0, 0}};
-  }
+  static MFColor getDefaultSkyColor();
 
-  static SFFloat getDefaultTransparency() { return 0; }
+  static SFFloat getDefaultTransparency();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -60,25 +48,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setGroundAngle(const MFFloat &value) {
+  void setGroundAngle(const MFFloat &value);
 
-    validateGroundAngle(value);
-
-    _groundAngle = value;
-  }
-
-  void setGroundAngle(MFFloat &&value) {
-
-    validateGroundAngle(value);
-
-    _groundAngle = std::move(value);
-  }
+  void setGroundAngle(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setGroundAngle() for range validation.
    */
-  void setGroundAngleUnchecked(const MFFloat &value) { _groundAngle = value; }
+
+  void setGroundAngleUnchecked(const MFFloat &value);
 
   /**
    * MFColor; access: inputOutput. Borrows the stored value.
@@ -90,25 +69,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setGroundColor(const MFColor &value) {
+  void setGroundColor(const MFColor &value);
 
-    validateGroundColor(value);
-
-    _groundColor = value;
-  }
-
-  void setGroundColor(MFColor &&value) {
-
-    validateGroundColor(value);
-
-    _groundColor = std::move(value);
-  }
+  void setGroundColor(MFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setGroundColor() for range validation.
    */
-  void setGroundColorUnchecked(const MFColor &value) { _groundColor = value; }
+
+  void setGroundColorUnchecked(const MFColor &value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -120,25 +90,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setSkyAngle(const MFFloat &value) {
+  void setSkyAngle(const MFFloat &value);
 
-    validateSkyAngle(value);
-
-    _skyAngle = value;
-  }
-
-  void setSkyAngle(MFFloat &&value) {
-
-    validateSkyAngle(value);
-
-    _skyAngle = std::move(value);
-  }
+  void setSkyAngle(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSkyAngle() for range validation.
    */
-  void setSkyAngleUnchecked(const MFFloat &value) { _skyAngle = value; }
+
+  void setSkyAngleUnchecked(const MFFloat &value);
 
   /**
    * MFColor; access: inputOutput. Borrows the stored value.
@@ -150,25 +111,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setSkyColor(const MFColor &value) {
+  void setSkyColor(const MFColor &value);
 
-    validateSkyColor(value);
-
-    _skyColor = value;
-  }
-
-  void setSkyColor(MFColor &&value) {
-
-    validateSkyColor(value);
-
-    _skyColor = std::move(value);
-  }
+  void setSkyColor(MFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSkyColor() for range validation.
    */
-  void setSkyColorUnchecked(const MFColor &value) { _skyColor = value; }
+
+  void setSkyColorUnchecked(const MFColor &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -180,18 +132,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setTransparency(const SFFloat &value) {
-
-    validateTransparency(value);
-
-    _transparency = value;
-  }
+  void setTransparency(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTransparency() for range validation.
    */
-  void setTransparencyUnchecked(const SFFloat &value) { _transparency = value; }
+
+  void setTransparencyUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -261,87 +209,25 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateGroundAngle(const MFFloat &value) {
+  static void validateGroundAngle(const MFFloat &value);
 
-    for (const auto &v : value) {
+  static void validateGroundColor(const MFColor &value);
 
-      if (v < 0.0f)
-        throw std::out_of_range("groundAngle below minimum of 0");
-      if (v > 1.5708f)
-        throw std::out_of_range("groundAngle above maximum of 1.5708");
-    }
-  }
+  static void validateSkyAngle(const MFFloat &value);
 
-  static void validateGroundColor(const MFColor &value) {
+  static void validateSkyColor(const MFColor &value);
 
-    for (const auto &v : value) {
+  static void validateTransparency(const SFFloat &value);
 
-      if (v.r < 0.0f)
-        throw std::out_of_range("groundColor.r below minimum of 0");
-      if (v.r > 1.0f)
-        throw std::out_of_range("groundColor.r above maximum of 1");
+  MFFloat _groundAngle;
 
-      if (v.g < 0.0f)
-        throw std::out_of_range("groundColor.g below minimum of 0");
-      if (v.g > 1.0f)
-        throw std::out_of_range("groundColor.g above maximum of 1");
+  MFColor _groundColor;
 
-      if (v.b < 0.0f)
-        throw std::out_of_range("groundColor.b below minimum of 0");
-      if (v.b > 1.0f)
-        throw std::out_of_range("groundColor.b above maximum of 1");
-    }
-  }
+  MFFloat _skyAngle;
 
-  static void validateSkyAngle(const MFFloat &value) {
+  MFColor _skyColor;
 
-    for (const auto &v : value) {
-
-      if (v < 0.0f)
-        throw std::out_of_range("skyAngle below minimum of 0");
-      if (v > 3.1416f)
-        throw std::out_of_range("skyAngle above maximum of 3.1416");
-    }
-  }
-
-  static void validateSkyColor(const MFColor &value) {
-
-    for (const auto &v : value) {
-
-      if (v.r < 0.0f)
-        throw std::out_of_range("skyColor.r below minimum of 0");
-      if (v.r > 1.0f)
-        throw std::out_of_range("skyColor.r above maximum of 1");
-
-      if (v.g < 0.0f)
-        throw std::out_of_range("skyColor.g below minimum of 0");
-      if (v.g > 1.0f)
-        throw std::out_of_range("skyColor.g above maximum of 1");
-
-      if (v.b < 0.0f)
-        throw std::out_of_range("skyColor.b below minimum of 0");
-      if (v.b > 1.0f)
-        throw std::out_of_range("skyColor.b above maximum of 1");
-    }
-  }
-
-  static void validateTransparency(const SFFloat &value) {
-
-    if (value < 0.0f)
-      throw std::out_of_range("transparency below minimum of 0");
-    if (value > 1.0f)
-      throw std::out_of_range("transparency above maximum of 1");
-  }
-
-  MFFloat _groundAngle{};
-
-  MFColor _groundColor{};
-
-  MFFloat _skyAngle{};
-
-  MFColor _skyColor{std::vector<SFColor>{SFColor{0, 0, 0}}};
-
-  SFFloat _transparency{0};
+  SFFloat _transparency;
 };
 
 } // namespace x3d::nodes

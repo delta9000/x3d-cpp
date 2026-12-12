@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,17 +27,17 @@ using x3d::core::X3DVersion;
  */
 class HAnimPose : public virtual X3DChildNode {
 public:
-  HAnimPose() = default;
+  HAnimPose() noexcept;
 
   ~HAnimPose();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFInt32 getDefaultLoa() { return -1; }
+  static SFInt32 getDefaultLoa();
 
-  static SFTime getDefaultTransitionDuration() { return 0.0; }
+  static SFTime getDefaultTransitionDuration();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -58,20 +52,17 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: HAnimJoint
+   * @details Permitted X3D node types: "HAnimJoint"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimJoint"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The children field lists all HAnimJoint nodes making up this pose.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFBool; access: inputOnly.
@@ -79,17 +70,12 @@ public:
    * of Joint values to achieve the pose. Dispatches to the handler registered
    * via setOnCommencePoseHandler(); a no-op if none is set.
    */
-  void onCommencePose(const SFBool &value) {
-    if (_onCommencePoseHandler)
-      _onCommencePoseHandler(value);
-  }
+  void onCommencePose(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnCommencePoseHandler(std::function<void(const SFBool &)> handler) {
-    _onCommencePoseHandler = std::move(handler);
-  }
+  void setOnCommencePoseHandler(std::function<void(const SFBool &)> handler);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -103,9 +89,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -143,18 +129,14 @@ public:
    * Access: inputOutput.
    * @details Level Of Articulation 0.
    */
-  void setLoa(const SFInt32 &value) {
-
-    validateLoa(value);
-
-    _loa = value;
-  }
+  void setLoa(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLoa() for range validation.
    */
-  void setLoaUnchecked(const SFInt32 &value) { _loa = value; }
+
+  void setLoaUnchecked(const SFInt32 &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -168,9 +150,9 @@ public:
    * @details Unique name attribute must be defined so that HAnimPose node can
    * be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFBool; access: inputOnly.
@@ -179,17 +161,12 @@ public:
    * binding pose (i. Dispatches to the handler registered via
    * setOnResetAllJointsHandler(); a no-op if none is set.
    */
-  void onResetAllJoints(const SFBool &value) {
-    if (_onResetAllJointsHandler)
-      _onResetAllJointsHandler(value);
-  }
+  void onResetAllJoints(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnResetAllJointsHandler(std::function<void(const SFBool &)> handler) {
-    _onResetAllJointsHandler = std::move(handler);
-  }
+  void setOnResetAllJointsHandler(std::function<void(const SFBool &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -198,17 +175,12 @@ public:
    * change and 1 indicates fully changed. Dispatches to the handler registered
    * via setOnSet_fractionHandler(); a no-op if none is set.
    */
-  void onSet_fraction(const SFFloat &value) {
-    if (_onSet_fractionHandler)
-      _onSet_fractionHandler(value);
-  }
+  void onSet_fraction(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler) {
-    _onSet_fractionHandler = std::move(handler);
-  }
+  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler);
 
   /**
    * SFTime; access: inputOnly.
@@ -216,17 +188,12 @@ public:
    * Joint objects in the parent Humanoid object. Dispatches to the handler
    * registered via setOnSet_startTimeHandler(); a no-op if none is set.
    */
-  void onSet_startTime(const SFTime &value) {
-    if (_onSet_startTimeHandler)
-      _onSet_startTimeHandler(value);
-  }
+  void onSet_startTime(const SFTime &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_startTimeHandler(std::function<void(const SFTime &)> handler) {
-    _onSet_startTimeHandler = std::move(handler);
-  }
+  void setOnSet_startTimeHandler(std::function<void(const SFTime &)> handler);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -238,27 +205,16 @@ public:
    * Access: inputOutput.
    * @details Duration in seconds for animating a pose transition.
    */
-  void setTransitionDuration(const SFTime &value) {
+  void setTransitionDuration(const SFTime &value);
 
-    validateTransitionDuration(value);
-
-    _transitionDuration = value;
-  }
-
-  void setTransitionDuration(SFTime &&value) {
-
-    validateTransitionDuration(value);
-
-    _transitionDuration = std::move(value);
-  }
+  void setTransitionDuration(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setTransitionDuration() for range validation.
    */
-  void setTransitionDurationUnchecked(const SFTime &value) {
-    _transitionDuration = value;
-  }
+
+  void setTransitionDurationUnchecked(const SFTime &value);
 
   std::string nodeTypeName() const override;
 
@@ -300,53 +256,43 @@ protected:
                                             std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateLoa(const SFInt32 &value) {
+  static void validateLoa(const SFInt32 &value);
 
-    if (value < -1)
-      throw std::out_of_range("loa below minimum of -1");
-    if (value > 5)
-      throw std::out_of_range("loa above maximum of 5");
-  }
+  static void validateTransitionDuration(const SFTime &value);
 
-  static void validateTransitionDuration(const SFTime &value) {
-
-    if (value < 0.0)
-      throw std::out_of_range("transitionDuration below minimum of 0.0");
-  }
-
-  MFNode _children{};
+  MFNode _children;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onCommencePoseHandler{};
+  std::function<void(const SFBool &)> _onCommencePoseHandler;
 
-  SFString _description{};
+  SFString _description;
 
-  SFBool _enabled{true};
+  SFBool _enabled;
 
-  SFBool _isActive{};
+  SFBool _isActive;
 
-  SFInt32 _loa{-1};
+  SFInt32 _loa;
 
-  SFString _name{};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const SFBool &)> _onResetAllJointsHandler{};
+  SFString _name;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFFloat &)> _onSet_fractionHandler{};
+  std::function<void(const SFBool &)> _onResetAllJointsHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFTime &)> _onSet_startTimeHandler{};
+  std::function<void(const SFFloat &)> _onSet_fractionHandler;
 
-  SFTime _transitionDuration{0.0};
+  /**
+   * Empty callbacks leave input events unhandled.
+   */
+  std::function<void(const SFTime &)> _onSet_startTimeHandler;
+
+  SFTime _transitionDuration;
 };
 
 } // namespace x3d::nodes

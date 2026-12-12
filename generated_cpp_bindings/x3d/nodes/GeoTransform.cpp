@@ -1,11 +1,52 @@
 #include "x3d/nodes/GeoTransform.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoTransform::GeoTransform()
+    : _geoCenter{getDefaultGeoCenter()}, _geoOrigin{getDefaultGeoOrigin()},
+      _geoSystem{getDefaultGeoSystem()}, _rotation{getDefaultRotation()},
+      _scale{getDefaultScale()},
+      _scaleOrientation{getDefaultScaleOrientation()},
+      _translation{getDefaultTranslation()} {}
+
 GeoTransform::~GeoTransform() { releaseNodeRefs(_geoOrigin); }
+
+std::string GeoTransform::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3d GeoTransform::getDefaultGeoCenter() { return SFVec3d{0, 0, 0}; }
+
+SFNode GeoTransform::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &GeoTransform::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoTransform::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoTransform::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoTransform::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+SFRotation GeoTransform::getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+
+SFVec3f GeoTransform::getDefaultScale() { return SFVec3f{1, 1, 1}; }
+
+SFRotation GeoTransform::getDefaultScaleOrientation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec3f GeoTransform::getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
 
 std::string GeoTransform::nodeTypeName() const { return "GeoTransform"; }
 

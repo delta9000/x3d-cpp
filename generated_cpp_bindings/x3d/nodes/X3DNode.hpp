@@ -1,12 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -25,13 +21,13 @@ using x3d::core::X3DVersion;
  */
 class X3DNode {
 public:
-  X3DNode() = default;
+  X3DNode() noexcept;
 
   virtual ~X3DNode();
 
-  static SFNode getDefaultIS() { return nullptr; }
+  static SFNode getDefaultIS();
 
-  static SFNode getDefaultMetadata() { return nullptr; }
+  static SFNode getDefaultMetadata();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -48,21 +44,18 @@ public:
   const SFNode &getIS() const { return _IS; }
 
   /**
-   * @details Permitted X3D node types: IS
+   * @details Permitted X3D node types: "IS"
    */
-  static const std::vector<std::string> &acceptableISNodeTypes() {
-    static const std::vector<std::string> types = {"IS"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableISNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details IS/connect statements define prototype connections between
    * ProtoInterface fields and node fields within a ProtoBody.
    */
-  void setIS(const SFNode &value) { _IS = value; }
+  void setIS(const SFNode &value);
 
-  void setIS(SFNode &&value) { _IS = std::move(value); }
+  void setIS(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -73,12 +66,9 @@ public:
   const SFNode &getMetadata() const { return _metadata; }
 
   /**
-   * @details Permitted X3D node types: X3DMetadataObject
+   * @details Permitted X3D node types: "X3DMetadataObject"
    */
-  static const std::vector<std::string> &acceptableMetadataNodeTypes() {
-    static const std::vector<std::string> types = {"X3DMetadataObject"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableMetadataNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -86,9 +76,9 @@ public:
    * MetadataDouble, MetadataFloat, MetadataInteger, MetadataString or
    * MetadataSet node.
    */
-  void setMetadata(const SFNode &value) { _metadata = value; }
+  void setMetadata(const SFNode &value);
 
-  void setMetadata(SFNode &&value) { _metadata = std::move(value); }
+  void setMetadata(SFNode &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -102,9 +92,9 @@ public:
    * @details DEF defines a unique ID name for each node, referenceable by other
    * nodes.
    */
-  void setDEF(const SFString &value) { _DEF = value; }
+  void setDEF(const SFString &value);
 
-  void setDEF(SFString &&value) { _DEF = std::move(value); }
+  void setDEF(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -120,9 +110,9 @@ public:
    * nodes and all other attributes (except for containerField, which can have a
    * different value).
    */
-  void setUSE(const SFString &value) { _USE = value; }
+  void setUSE(const SFString &value);
 
-  void setUSE(SFString &&value) { _USE = std::move(value); }
+  void setUSE(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -138,9 +128,9 @@ public:
    * for use by Cascading Style Sheets (CSS) and XML stylesheets. This attribute
    * is only functional if the X3D model is loaded within an HTML page.
    */
-  void setClass_(const SFString &value) { _class_ = value; }
+  void setClass_(const SFString &value);
 
-  void setClass_(SFString &&value) { _class_ = std::move(value); }
+  void setClass_(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -158,9 +148,9 @@ public:
    * referencing. This attribute is only functional if the X3D model is loaded
    * within an HTML page.
    */
-  void setId(const SFString &value) { _id = value; }
+  void setId(const SFString &value);
 
-  void setId(SFString &&value) { _id = std::move(value); }
+  void setId(SFString &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -178,9 +168,9 @@ public:
    * stylesheets. This attribute is only functional if the X3D model is loaded
    * within an HTML page.
    */
-  void setStyle(const SFString &value) { _style = value; }
+  void setStyle(const SFString &value);
 
-  void setStyle(SFString &&value) { _style = std::move(value); }
+  void setStyle(SFString &&value);
 
   virtual std::string nodeTypeName() const;
 
@@ -209,19 +199,19 @@ public:
   virtual void validateRanges(std::vector<RangeDiagnostic> &out) const;
 
 private:
-  SFNode _IS{nullptr};
+  SFNode _IS;
 
-  SFNode _metadata{nullptr};
+  SFNode _metadata;
 
-  SFString _DEF{};
+  SFString _DEF;
 
-  SFString _USE{};
+  SFString _USE;
 
-  SFString _class_{};
+  SFString _class_;
 
-  SFString _id{};
+  SFString _id;
 
-  SFString _style{};
+  SFString _style;
 };
 
 } // namespace x3d::nodes

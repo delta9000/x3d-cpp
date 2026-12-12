@@ -1,12 +1,7 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::SFBool;
@@ -20,11 +15,11 @@ using x3d::core::SFBool;
  */
 class X3DPickableObject {
 public:
-  X3DPickableObject() = default;
+  X3DPickableObject() noexcept;
 
-  virtual ~X3DPickableObject() = default;
+  virtual ~X3DPickableObject();
 
-  static SFBool getDefaultPickable() { return true; }
+  static SFBool getDefaultPickable();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -46,7 +41,7 @@ public:
   void setPickable(const SFBool &value) { _pickable = value; }
 
 private:
-  SFBool _pickable{true};
+  SFBool _pickable;
 };
 
 } // namespace x3d::nodes

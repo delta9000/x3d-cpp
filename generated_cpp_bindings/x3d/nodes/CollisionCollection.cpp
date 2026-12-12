@@ -1,11 +1,179 @@
 #include "x3d/nodes/CollisionCollection.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollisionCollection::CollisionCollection()
+    : _appliedParameters{getDefaultAppliedParameters()},
+      _bounce{getDefaultBounce()}, _collidables{}, _description{},
+      _enabled{getDefaultEnabled()},
+      _frictionCoefficients{getDefaultFrictionCoefficients()},
+      _minBounceSpeed{getDefaultMinBounceSpeed()},
+      _slipFactors{getDefaultSlipFactors()},
+      _softnessConstantForceMix{getDefaultSoftnessConstantForceMix()},
+      _softnessErrorCorrection{getDefaultSoftnessErrorCorrection()},
+      _surfaceSpeed{getDefaultSurfaceSpeed()} {}
+
 CollisionCollection::~CollisionCollection() { releaseNodeRefs(_collidables); }
+
+std::string CollisionCollection::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+std::vector<AppliedParametersChoices>
+CollisionCollection::getDefaultAppliedParameters() {
+  return std::vector<AppliedParametersChoices>{
+      AppliedParametersChoices::BOUNCE};
+}
+
+void CollisionCollection::setAppliedParameters(
+    const std::vector<AppliedParametersChoices> &value) {
+  _appliedParameters = value;
+}
+
+void CollisionCollection::setAppliedParameters(
+    std::vector<AppliedParametersChoices> &&value) {
+  _appliedParameters = std::move(value);
+}
+
+SFFloat CollisionCollection::getDefaultBounce() { return 0; }
+
+void CollisionCollection::validateBounce(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("bounce below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("bounce above maximum of 1");
+}
+
+void CollisionCollection::setBounce(const SFFloat &value) {
+  validateBounce(value);
+  setBounceUnchecked(value);
+}
+
+void CollisionCollection::setBounceUnchecked(const SFFloat &value) {
+  _bounce = value;
+}
+
+const std::vector<std::string> &
+CollisionCollection::acceptableCollidablesNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollisionSpaceNode",
+                                                 "X3DNBodyCollidableNode"};
+  return types;
+}
+
+void CollisionCollection::setCollidables(const MFNode &value) {
+  _collidables = value;
+}
+
+void CollisionCollection::setCollidables(MFNode &&value) {
+  _collidables = std::move(value);
+}
+
+void CollisionCollection::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void CollisionCollection::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFBool CollisionCollection::getDefaultEnabled() { return true; }
+
+SFVec2f CollisionCollection::getDefaultFrictionCoefficients() {
+  return SFVec2f{0, 0};
+}
+
+void CollisionCollection::validateFrictionCoefficients(const SFVec2f &value) {
+  if (value.x < 0.0f)
+    throw std::out_of_range("frictionCoefficients.x below minimum of 0");
+
+  if (value.y < 0.0f)
+    throw std::out_of_range("frictionCoefficients.y below minimum of 0");
+}
+
+void CollisionCollection::setFrictionCoefficients(const SFVec2f &value) {
+  validateFrictionCoefficients(value);
+  setFrictionCoefficientsUnchecked(value);
+}
+
+void CollisionCollection::setFrictionCoefficientsUnchecked(
+    const SFVec2f &value) {
+  _frictionCoefficients = value;
+}
+
+void CollisionCollection::setFrictionCoefficients(SFVec2f &&value) {
+  validateFrictionCoefficients(value);
+  _frictionCoefficients = std::move(value);
+}
+
+SFFloat CollisionCollection::getDefaultMinBounceSpeed() { return 0.1f; }
+
+void CollisionCollection::validateMinBounceSpeed(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("minBounceSpeed below minimum of 0");
+}
+
+void CollisionCollection::setMinBounceSpeed(const SFFloat &value) {
+  validateMinBounceSpeed(value);
+  setMinBounceSpeedUnchecked(value);
+}
+
+void CollisionCollection::setMinBounceSpeedUnchecked(const SFFloat &value) {
+  _minBounceSpeed = value;
+}
+
+SFVec2f CollisionCollection::getDefaultSlipFactors() { return SFVec2f{0, 0}; }
+
+SFFloat CollisionCollection::getDefaultSoftnessConstantForceMix() {
+  return 0.0001f;
+}
+
+void CollisionCollection::validateSoftnessConstantForceMix(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("softnessConstantForceMix below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("softnessConstantForceMix above maximum of 1");
+}
+
+void CollisionCollection::setSoftnessConstantForceMix(const SFFloat &value) {
+  validateSoftnessConstantForceMix(value);
+  setSoftnessConstantForceMixUnchecked(value);
+}
+
+void CollisionCollection::setSoftnessConstantForceMixUnchecked(
+    const SFFloat &value) {
+  _softnessConstantForceMix = value;
+}
+
+SFFloat CollisionCollection::getDefaultSoftnessErrorCorrection() {
+  return 0.8f;
+}
+
+void CollisionCollection::validateSoftnessErrorCorrection(
+    const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("softnessErrorCorrection below minimum of 0");
+  if (value > 1.0f)
+    throw std::out_of_range("softnessErrorCorrection above maximum of 1");
+}
+
+void CollisionCollection::setSoftnessErrorCorrection(const SFFloat &value) {
+  validateSoftnessErrorCorrection(value);
+  setSoftnessErrorCorrectionUnchecked(value);
+}
+
+void CollisionCollection::setSoftnessErrorCorrectionUnchecked(
+    const SFFloat &value) {
+  _softnessErrorCorrection = value;
+}
+
+SFVec2f CollisionCollection::getDefaultSurfaceSpeed() { return SFVec2f{0, 0}; }
 
 std::string CollisionCollection::nodeTypeName() const {
   return "CollisionCollection";

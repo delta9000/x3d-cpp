@@ -1,9 +1,84 @@
 #include "x3d/nodes/FontStyle.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+FontStyle::FontStyle()
+    : _family{getDefaultFamily()}, _horizontal{getDefaultHorizontal()},
+      _justify{getDefaultJustify()}, _language{},
+      _leftToRight{getDefaultLeftToRight()}, _size{getDefaultSize()},
+      _spacing{getDefaultSpacing()}, _topToBottom{getDefaultTopToBottom()} {}
+
+FontStyle::~FontStyle() = default;
+
+std::string FontStyle::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+MFString FontStyle::getDefaultFamily() {
+  return std::vector<std::string>{"SERIF"};
+}
+
+void FontStyle::setFamily(const MFString &value) { _family = value; }
+
+void FontStyle::setFamily(MFString &&value) { _family = std::move(value); }
+
+SFBool FontStyle::getDefaultHorizontal() { return true; }
+
+std::vector<JustifyChoices> FontStyle::getDefaultJustify() {
+  return std::vector<JustifyChoices>{JustifyChoices::BEGIN};
+}
+
+void FontStyle::setJustify(const std::vector<JustifyChoices> &value) {
+  _justify = value;
+}
+
+void FontStyle::setJustify(std::vector<JustifyChoices> &&value) {
+  _justify = std::move(value);
+}
+
+void FontStyle::setLanguage(const SFString &value) { _language = value; }
+
+void FontStyle::setLanguage(SFString &&value) { _language = std::move(value); }
+
+SFBool FontStyle::getDefaultLeftToRight() { return true; }
+
+SFFloat FontStyle::getDefaultSize() { return 1.0f; }
+
+void FontStyle::validateSize(const SFFloat &value) {
+  if (value <= 0.0f)
+    throw std::out_of_range("size not above exclusive minimum of 0");
+}
+
+void FontStyle::setSize(const SFFloat &value) {
+  validateSize(value);
+  setSizeUnchecked(value);
+}
+
+void FontStyle::setSizeUnchecked(const SFFloat &value) { _size = value; }
+
+SFFloat FontStyle::getDefaultSpacing() { return 1.0f; }
+
+void FontStyle::validateSpacing(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("spacing below minimum of 0");
+}
+
+void FontStyle::setSpacing(const SFFloat &value) {
+  validateSpacing(value);
+  setSpacingUnchecked(value);
+}
+
+void FontStyle::setSpacingUnchecked(const SFFloat &value) { _spacing = value; }
+
+FontStyleChoices FontStyle::getDefaultStyle() {
+  return FontStyleChoices::PLAIN;
+}
+
+SFBool FontStyle::getDefaultTopToBottom() { return true; }
 
 std::string FontStyle::nodeTypeName() const { return "FontStyle"; }
 

@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DUrlObject.hpp"
-
 #include "x3d/nodes/X3DScriptNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,17 +22,15 @@ using x3d::core::X3DVersion;
  */
 class Script : public virtual X3DScriptNode {
 public:
-  Script() = default;
+  Script() noexcept;
 
   ~Script();
 
-  static SFBool getDefaultDirectOutput() { return false; }
+  static SFBool getDefaultDirectOutput();
 
-  static SFBool getDefaultMustEvaluate() { return false; }
+  static SFBool getDefaultMustEvaluate();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DUrlObject";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -58,10 +45,12 @@ public:
    * referenced node in the Scene.
    */
   const SFBool &getDirectOutput() const { return _directOutput; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setDirectOutputUnchecked(const SFBool &value) { _directOutput = value; }
 
   /**
@@ -72,21 +61,18 @@ public:
   const MFNode &getField() const { return _field; }
 
   /**
-   * @details Permitted X3D node types: field
+   * @details Permitted X3D node types: "field"
    */
-  static const std::vector<std::string> &acceptableFieldNodeTypes() {
-    static const std::vector<std::string> types = {"field"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFieldNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Include a field statement for each field declaration in this
    * Script node.
    */
-  void setField(const MFNode &value) { _field = value; }
+  void setField(const MFNode &value);
 
-  void setField(MFNode &&value) { _field = std::move(value); }
+  void setField(MFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -94,10 +80,12 @@ public:
    * events to Script until output events are needed.
    */
   const SFBool &getMustEvaluate() const { return _mustEvaluate; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setMustEvaluateUnchecked(const SFBool &value) { _mustEvaluate = value; }
 
   /**
@@ -114,9 +102,9 @@ public:
    * node as a plain-text CDATA block, without requiring escaping of special
    * characters.
    */
-  void setSourceCode(const SFString &value) { _sourceCode = value; }
+  void setSourceCode(const SFString &value);
 
-  void setSourceCode(SFString &&value) { _sourceCode = std::move(value); }
+  void setSourceCode(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -140,13 +128,13 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFBool _directOutput{false};
+  SFBool _directOutput;
 
-  MFNode _field{};
+  MFNode _field;
 
-  SFBool _mustEvaluate{false};
+  SFBool _mustEvaluate;
 
-  SFString _sourceCode{};
+  SFString _sourceCode;
 };
 
 } // namespace x3d::nodes

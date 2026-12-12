@@ -1,18 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
-
 #include "x3d/nodes/X3DVertexAttributeNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class Matrix3VertexAttribute : public virtual X3DVertexAttributeNode {
 public:
-  Matrix3VertexAttribute() = default;
+  Matrix3VertexAttribute() noexcept;
 
-  ~Matrix3VertexAttribute() = default;
+  ~Matrix3VertexAttribute();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "attrib"; }
 
@@ -53,9 +43,9 @@ public:
    * @details value specifies an arbitrary collection of matrix values that will
    * be passed to the shader as per-vertex information.
    */
-  void setValue(const MFMatrix3f &value) { _value = value; }
+  void setValue(const MFMatrix3f &value);
 
-  void setValue(MFMatrix3f &&value) { _value = std::move(value); }
+  void setValue(MFMatrix3f &&value);
 
   std::string nodeTypeName() const override;
 
@@ -77,7 +67,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFMatrix3f _value{};
+  MFMatrix3f _value;
 };
 
 } // namespace x3d::nodes

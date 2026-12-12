@@ -1,11 +1,56 @@
 #include "x3d/nodes/WaveShaper.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+WaveShaper::WaveShaper() noexcept : _children{}, _curve{} {}
+
 WaveShaper::~WaveShaper() { releaseNodeRefs(_children); }
+
+std::string WaveShaper::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &WaveShaper::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void WaveShaper::setChildren(const MFNode &value) { _children = value; }
+
+void WaveShaper::setChildren(MFNode &&value) { _children = std::move(value); }
+
+void WaveShaper::setCurve(const MFFloat &value) { _curve = value; }
+
+void WaveShaper::setCurve(MFFloat &&value) { _curve = std::move(value); }
+
+WaveShaperOversampleChoices WaveShaper::getDefaultOversample() {
+  return WaveShaperOversampleChoices::NONE;
+}
 
 std::string WaveShaper::nodeTypeName() const { return "WaveShaper"; }
 

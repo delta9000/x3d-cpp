@@ -1,12 +1,102 @@
 #include "x3d/nodes/X3DScriptNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DScriptNode::X3DScriptNode() noexcept
+    : _autoRefresh{getDefaultAutoRefresh()},
+      _autoRefreshTimeLimit{getDefaultAutoRefreshTimeLimit()}, _description{},
+      _IS{getDefaultIS()}, _load{getDefaultLoad()},
+      _metadata{getDefaultMetadata()}, _url{} {}
 
 X3DScriptNode::~X3DScriptNode() {
   releaseNodeRefs(_IS);
   releaseNodeRefs(_metadata);
 }
+
+SFTime X3DScriptNode::getDefaultAutoRefresh() { return 0; }
+
+void X3DScriptNode::validateAutoRefresh(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("autoRefresh below minimum of 0");
+}
+
+void X3DScriptNode::setAutoRefresh(const SFTime &value) {
+  validateAutoRefresh(value);
+  setAutoRefreshUnchecked(value);
+}
+
+void X3DScriptNode::setAutoRefreshUnchecked(const SFTime &value) {
+  _autoRefresh = value;
+}
+
+void X3DScriptNode::setAutoRefresh(SFTime &&value) {
+  validateAutoRefresh(value);
+  _autoRefresh = std::move(value);
+}
+
+SFTime X3DScriptNode::getDefaultAutoRefreshTimeLimit() { return 3600; }
+
+void X3DScriptNode::validateAutoRefreshTimeLimit(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("autoRefreshTimeLimit below minimum of 0");
+}
+
+void X3DScriptNode::setAutoRefreshTimeLimit(const SFTime &value) {
+  validateAutoRefreshTimeLimit(value);
+  setAutoRefreshTimeLimitUnchecked(value);
+}
+
+void X3DScriptNode::setAutoRefreshTimeLimitUnchecked(const SFTime &value) {
+  _autoRefreshTimeLimit = value;
+}
+
+void X3DScriptNode::setAutoRefreshTimeLimit(SFTime &&value) {
+  validateAutoRefreshTimeLimit(value);
+  _autoRefreshTimeLimit = std::move(value);
+}
+
+void X3DScriptNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DScriptNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFNode X3DScriptNode::getDefaultIS() { return nullptr; }
+
+const std::vector<std::string> &X3DScriptNode::acceptableISNodeTypes() {
+  static const std::vector<std::string> types = {"IS"};
+  return types;
+}
+
+void X3DScriptNode::setIS(const SFNode &value) { _IS = value; }
+
+void X3DScriptNode::setIS(SFNode &&value) { _IS = std::move(value); }
+
+SFBool X3DScriptNode::getDefaultLoad() { return true; }
+
+SFNode X3DScriptNode::getDefaultMetadata() { return nullptr; }
+
+const std::vector<std::string> &X3DScriptNode::acceptableMetadataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMetadataObject"};
+  return types;
+}
+
+void X3DScriptNode::setMetadata(const SFNode &value) { _metadata = value; }
+
+void X3DScriptNode::setMetadata(SFNode &&value) {
+  _metadata = std::move(value);
+}
+
+void X3DScriptNode::setUrl(const MFString &value) { _url = value; }
+
+void X3DScriptNode::setUrl(MFString &&value) { _url = std::move(value); }
 
 std::string X3DScriptNode::nodeTypeName() const { return "X3DScriptNode"; }
 

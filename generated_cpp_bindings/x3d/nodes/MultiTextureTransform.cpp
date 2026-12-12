@@ -1,12 +1,35 @@
 #include "x3d/nodes/MultiTextureTransform.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MultiTextureTransform::MultiTextureTransform() noexcept : _textureTransform{} {}
+
 MultiTextureTransform::~MultiTextureTransform() {
   releaseNodeRefs(_textureTransform);
+}
+
+std::string MultiTextureTransform::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+const std::vector<std::string> &
+MultiTextureTransform::acceptableTextureTransformNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSingleTextureTransformNode"};
+  return types;
+}
+
+void MultiTextureTransform::setTextureTransform(const MFNode &value) {
+  _textureTransform = value;
+}
+
+void MultiTextureTransform::setTextureTransform(MFNode &&value) {
+  _textureTransform = std::move(value);
 }
 
 std::string MultiTextureTransform::nodeTypeName() const {

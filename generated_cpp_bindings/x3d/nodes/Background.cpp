@@ -1,9 +1,45 @@
 #include "x3d/nodes/Background.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Background::Background()
+    : _backUrl{}, _bottomUrl{}, _frontUrl{}, _leftUrl{}, _rightUrl{},
+      _topUrl{} {}
+
+Background::~Background() = default;
+
+std::string Background::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void Background::setBackUrl(const MFString &value) { _backUrl = value; }
+
+void Background::setBackUrl(MFString &&value) { _backUrl = std::move(value); }
+
+void Background::setBottomUrl(const MFString &value) { _bottomUrl = value; }
+
+void Background::setBottomUrl(MFString &&value) {
+  _bottomUrl = std::move(value);
+}
+
+void Background::setFrontUrl(const MFString &value) { _frontUrl = value; }
+
+void Background::setFrontUrl(MFString &&value) { _frontUrl = std::move(value); }
+
+void Background::setLeftUrl(const MFString &value) { _leftUrl = value; }
+
+void Background::setLeftUrl(MFString &&value) { _leftUrl = std::move(value); }
+
+void Background::setRightUrl(const MFString &value) { _rightUrl = value; }
+
+void Background::setRightUrl(MFString &&value) { _rightUrl = std::move(value); }
+
+void Background::setTopUrl(const MFString &value) { _topUrl = value; }
+
+void Background::setTopUrl(MFString &&value) { _topUrl = std::move(value); }
 
 std::string Background::nodeTypeName() const { return "Background"; }
 

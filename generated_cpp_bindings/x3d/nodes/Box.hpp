@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,15 +19,15 @@ using x3d::core::X3DVersion;
  */
 class Box : public virtual X3DGeometryNode {
 public:
-  Box() = default;
+  Box() noexcept;
 
-  ~Box() = default;
+  ~Box();
 
-  static SFVec3f getDefaultSize() { return SFVec3f{2, 2, 2}; }
+  static SFVec3f getDefaultSize();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -48,10 +40,12 @@ public:
    * @details size x y z in meters.
    */
   const SFVec3f &getSize() const { return _size; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSizeUnchecked(const SFVec3f &value) { _size = value; }
 
   /**
@@ -61,10 +55,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   std::string nodeTypeName() const override;
@@ -87,9 +83,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _size{SFVec3f{2, 2, 2}};
+  SFVec3f _size;
 
-  SFBool _solid{true};
+  SFBool _solid;
 };
 
 } // namespace x3d::nodes

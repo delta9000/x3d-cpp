@@ -1,9 +1,24 @@
 #include "x3d/nodes/Arc2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Arc2D::Arc2D() noexcept
+    : _endAngle{getDefaultEndAngle()}, _radius{getDefaultRadius()},
+      _startAngle{getDefaultStartAngle()} {}
+
+Arc2D::~Arc2D() = default;
+
+std::string Arc2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat Arc2D::getDefaultEndAngle() { return 1.570796f; }
+
+SFFloat Arc2D::getDefaultRadius() { return 1; }
+
+SFFloat Arc2D::getDefaultStartAngle() { return 0; }
 
 std::string Arc2D::nodeTypeName() const { return "Arc2D"; }
 

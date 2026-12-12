@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DNetworkSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNetworkSensorNode::X3DNetworkSensorNode() noexcept = default;
+
+X3DNetworkSensorNode::~X3DNetworkSensorNode() = default;
 
 std::string X3DNetworkSensorNode::nodeTypeName() const {
   return "X3DNetworkSensorNode";

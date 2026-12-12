@@ -1,14 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class NurbsTextureCoordinate : public virtual X3DNode {
 public:
-  NurbsTextureCoordinate() = default;
+  NurbsTextureCoordinate() noexcept;
 
-  ~NurbsTextureCoordinate() = default;
+  ~NurbsTextureCoordinate();
 
-  static SFInt32 getDefaultUDimension() { return 0; }
+  static SFInt32 getDefaultUDimension();
 
-  static SFInt32 getDefaultUOrder() { return 3; }
+  static SFInt32 getDefaultUOrder();
 
-  static SFInt32 getDefaultVDimension() { return 0; }
+  static SFInt32 getDefaultVDimension();
 
-  static SFInt32 getDefaultVOrder() { return 3; }
+  static SFInt32 getDefaultVOrder();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "texCoord"; }
 
@@ -62,19 +57,21 @@ public:
    * uDimension by vDimension, and defines a mesh where the points do not have
    * uniform spacing.
    */
-  void setControlPoint(const MFVec2f &value) { _controlPoint = value; }
+  void setControlPoint(const MFVec2f &value);
 
-  void setControlPoint(MFVec2f &&value) { _controlPoint = std::move(value); }
+  void setControlPoint(MFVec2f &&value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Number of control points in u dimension.
    */
   const SFInt32 &getUDimension() const { return _uDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUDimensionUnchecked(const SFInt32 &value) { _uDimension = value; }
 
   /**
@@ -83,21 +80,25 @@ public:
    * curve.
    */
   const MFDouble &getUKnot() const { return _uKnot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setUKnotUnchecked(const MFDouble &value) { _uKnot = value; }
+
+  void setUKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Define order of surface by polynomials of degree = order-1.
    */
   const SFInt32 &getUOrder() const { return _uOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setUOrderUnchecked(const SFInt32 &value) { _uOrder = value; }
 
   /**
@@ -105,10 +106,12 @@ public:
    * @details Number of control points in v dimension.
    */
   const SFInt32 &getVDimension() const { return _vDimension; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVDimensionUnchecked(const SFInt32 &value) { _vDimension = value; }
 
   /**
@@ -117,21 +120,25 @@ public:
    * curve.
    */
   const MFDouble &getVKnot() const { return _vKnot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setVKnotUnchecked(const MFDouble &value) { _vKnot = value; }
+
+  void setVKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details Define order of surface by polynomials of degree = order-1.
    */
   const SFInt32 &getVOrder() const { return _vOrder; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setVOrderUnchecked(const SFInt32 &value) { _vOrder = value; }
 
   /**
@@ -146,25 +153,16 @@ public:
    * @details Output values for linear interpolation, each corresponding to
    * knots.
    */
-  void setWeight(const MFDouble &value) {
+  void setWeight(const MFDouble &value);
 
-    validateWeight(value);
-
-    _weight = value;
-  }
-
-  void setWeight(MFDouble &&value) {
-
-    validateWeight(value);
-
-    _weight = std::move(value);
-  }
+  void setWeight(MFDouble &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWeight() for range validation.
    */
-  void setWeightUnchecked(const MFDouble &value) { _weight = value; }
+
+  void setWeightUnchecked(const MFDouble &value);
 
   std::string nodeTypeName() const override;
 
@@ -234,30 +232,23 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateWeight(const MFDouble &value) {
+  static void validateWeight(const MFDouble &value);
 
-    for (const auto &v : value) {
+  MFVec2f _controlPoint;
 
-      if (v <= 0)
-        throw std::out_of_range("weight not above exclusive minimum of 0");
-    }
-  }
+  SFInt32 _uDimension;
 
-  MFVec2f _controlPoint{};
+  MFDouble _uKnot;
 
-  SFInt32 _uDimension{0};
+  SFInt32 _uOrder;
 
-  MFDouble _uKnot{};
+  SFInt32 _vDimension;
 
-  SFInt32 _uOrder{3};
+  MFDouble _vKnot;
 
-  SFInt32 _vDimension{0};
+  SFInt32 _vOrder;
 
-  MFDouble _vKnot{};
-
-  SFInt32 _vOrder{3};
-
-  MFDouble _weight{};
+  MFDouble _weight;
 };
 
 } // namespace x3d::nodes

@@ -1,22 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -38,23 +26,21 @@ using x3d::core::X3DVersion;
  */
 class ListenerPointSource : public virtual X3DSoundSourceNode {
 public:
-  ListenerPointSource() = default;
+  ListenerPointSource() noexcept;
 
-  ~ListenerPointSource() = default;
+  ~ListenerPointSource();
 
-  static SFBool getDefaultDopplerEnabled() { return false; }
+  static SFBool getDefaultDopplerEnabled();
 
-  static SFFloat getDefaultInterauralDistance() { return 0; }
+  static SFFloat getDefaultInterauralDistance();
 
-  static SFRotation getDefaultOrientation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultOrientation();
 
-  static SFVec3f getDefaultPosition() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultPosition();
 
-  static SFBool getDefaultTrackCurrentView() { return false; }
+  static SFBool getDefaultTrackCurrentView();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesSoundSource";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -90,20 +76,14 @@ public:
    * Access: inputOutput.
    * @details The interauralDistance field is.
    */
-  void setInterauralDistance(const SFFloat &value) {
-
-    validateInterauralDistance(value);
-
-    _interauralDistance = value;
-  }
+  void setInterauralDistance(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setInterauralDistance() for range validation.
    */
-  void setInterauralDistanceUnchecked(const SFFloat &value) {
-    _interauralDistance = value;
-  }
+
+  void setInterauralDistanceUnchecked(const SFFloat &value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -181,21 +161,17 @@ protected:
                                             std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateInterauralDistance(const SFFloat &value) {
+  static void validateInterauralDistance(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("interauralDistance below minimum of 0");
-  }
+  SFBool _dopplerEnabled;
 
-  SFBool _dopplerEnabled{false};
+  SFFloat _interauralDistance;
 
-  SFFloat _interauralDistance{0};
+  SFRotation _orientation;
 
-  SFRotation _orientation{SFRotation{0, 0, 1, 0}};
+  SFVec3f _position;
 
-  SFVec3f _position{SFVec3f{0, 0, 0}};
-
-  SFBool _trackCurrentView{false};
+  SFBool _trackCurrentView;
 };
 
 } // namespace x3d::nodes

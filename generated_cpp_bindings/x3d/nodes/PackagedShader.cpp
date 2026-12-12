@@ -1,14 +1,56 @@
 #include "x3d/nodes/PackagedShader.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PackagedShader::PackagedShader() noexcept
+    : _field{}, _IS{getDefaultIS()}, _metadata{getDefaultMetadata()} {}
 
 PackagedShader::~PackagedShader() {
   releaseNodeRefs(_field);
   releaseNodeRefs(_IS);
   releaseNodeRefs(_metadata);
+}
+
+std::string PackagedShader::getContainerFieldType() {
+  return "containerFieldChoicesPackagedShader";
+}
+
+const std::vector<std::string> &PackagedShader::acceptableFieldNodeTypes() {
+  static const std::vector<std::string> types = {"field"};
+  return types;
+}
+
+void PackagedShader::setField(const MFNode &value) { _field = value; }
+
+void PackagedShader::setField(MFNode &&value) { _field = std::move(value); }
+
+SFNode PackagedShader::getDefaultIS() { return nullptr; }
+
+const std::vector<std::string> &PackagedShader::acceptableISNodeTypes() {
+  static const std::vector<std::string> types = {"IS"};
+  return types;
+}
+
+void PackagedShader::setIS(const SFNode &value) { _IS = value; }
+
+void PackagedShader::setIS(SFNode &&value) { _IS = std::move(value); }
+
+SFNode PackagedShader::getDefaultMetadata() { return nullptr; }
+
+const std::vector<std::string> &PackagedShader::acceptableMetadataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMetadataObject"};
+  return types;
+}
+
+void PackagedShader::setMetadata(const SFNode &value) { _metadata = value; }
+
+void PackagedShader::setMetadata(SFNode &&value) {
+  _metadata = std::move(value);
 }
 
 std::string PackagedShader::nodeTypeName() const { return "PackagedShader"; }

@@ -1,18 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DLightNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,21 +27,21 @@ using x3d::core::X3DVersion;
  */
 class EnvironmentLight : public virtual X3DLightNode {
 public:
-  EnvironmentLight() = default;
+  EnvironmentLight() noexcept;
 
   ~EnvironmentLight();
 
-  static SFNode getDefaultDiffuseTexture() { return nullptr; }
+  static SFNode getDefaultDiffuseTexture();
 
-  static SFBool getDefaultGlobal() { return true; }
+  static SFBool getDefaultGlobal();
 
-  static SFVec3f getDefaultOrigin() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultOrigin();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFNode getDefaultSpecularTexture() { return nullptr; }
+  static SFNode getDefaultSpecularTexture();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -73,15 +65,9 @@ public:
    * of the environment map to produce an irradiance map corresponding to glTF
    * irradianceCoefficients field.
    */
-  void setDiffuseCoefficients(const MFFloat &value) {
+  void setDiffuseCoefficients(const MFFloat &value);
 
-    _diffuseCoefficients = value;
-  }
-
-  void setDiffuseCoefficients(MFFloat &&value) {
-
-    _diffuseCoefficients = std::move(value);
-  }
+  void setDiffuseCoefficients(MFFloat &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -92,12 +78,9 @@ public:
   const SFNode &getDiffuseTexture() const { return _diffuseTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DEnvironmentTextureNode
+   * @details Permitted X3D node types: "X3DEnvironmentTextureNode"
    */
-  static const std::vector<std::string> &acceptableDiffuseTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DEnvironmentTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDiffuseTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -105,9 +88,9 @@ public:
    * X3DEnvironmentTextureNode (ComposedCubeMapTexture, GeneratedCubeMapTexture,
    * ImageCubeMapTexture) nodes as the image source for the EnvironmentLight.
    */
-  void setDiffuseTexture(const SFNode &value) { _diffuseTexture = value; }
+  void setDiffuseTexture(const SFNode &value);
 
-  void setDiffuseTexture(SFNode &&value) { _diffuseTexture = std::move(value); }
+  void setDiffuseTexture(SFNode &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -166,12 +149,9 @@ public:
   const SFNode &getSpecularTexture() const { return _specularTexture; }
 
   /**
-   * @details Permitted X3D node types: X3DEnvironmentTextureNode
+   * @details Permitted X3D node types: "X3DEnvironmentTextureNode"
    */
-  static const std::vector<std::string> &acceptableSpecularTextureNodeTypes() {
-    static const std::vector<std::string> types = {"X3DEnvironmentTextureNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableSpecularTextureNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -179,12 +159,9 @@ public:
    * X3DEnvironmentTextureNode (ComposedCubeMapTexture, GeneratedCubeMapTexture,
    * ImageCubeMapTexture) nodes as the image source for the EnvironmentLight.
    */
-  void setSpecularTexture(const SFNode &value) { _specularTexture = value; }
+  void setSpecularTexture(const SFNode &value);
 
-  void setSpecularTexture(SFNode &&value) {
-
-    _specularTexture = std::move(value);
-  }
+  void setSpecularTexture(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -208,17 +185,17 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFFloat _diffuseCoefficients{};
+  MFFloat _diffuseCoefficients;
 
-  SFNode _diffuseTexture{nullptr};
+  SFNode _diffuseTexture;
 
-  SFBool _global{true};
+  SFBool _global;
 
-  SFVec3f _origin{SFVec3f{0, 0, 0}};
+  SFVec3f _origin;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
+  SFRotation _rotation;
 
-  SFNode _specularTexture{nullptr};
+  SFNode _specularTexture;
 };
 
 } // namespace x3d::nodes

@@ -1,14 +1,137 @@
 #include "x3d/nodes/RigidBody.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+RigidBody::RigidBody() noexcept
+    : _angularDampingFactor{getDefaultAngularDampingFactor()},
+      _angularVelocity{getDefaultAngularVelocity()},
+      _autoDamp{getDefaultAutoDamp()}, _autoDisable{getDefaultAutoDisable()},
+      _centerOfMass{getDefaultCenterOfMass()},
+      _disableAngularSpeed{getDefaultDisableAngularSpeed()},
+      _disableLinearSpeed{getDefaultDisableLinearSpeed()},
+      _disableTime{getDefaultDisableTime()}, _enabled{getDefaultEnabled()},
+      _finiteRotationAxis{getDefaultFiniteRotationAxis()},
+      _fixed{getDefaultFixed()}, _forces{}, _geometry{},
+      _inertia{getDefaultInertia()},
+      _linearDampingFactor{getDefaultLinearDampingFactor()},
+      _linearVelocity{getDefaultLinearVelocity()}, _mass{getDefaultMass()},
+      _massDensityModel{getDefaultMassDensityModel()},
+      _orientation{getDefaultOrientation()}, _position{getDefaultPosition()},
+      _torques{}, _useFiniteRotation{getDefaultUseFiniteRotation()},
+      _useGlobalGravity{getDefaultUseGlobalGravity()} {}
 
 RigidBody::~RigidBody() {
   releaseNodeRefs(_geometry);
   releaseNodeRefs(_massDensityModel);
 }
+
+std::string RigidBody::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+bool RigidBody::isValidContainerField(const std::string &value) {
+  static const std::vector<std::string> valid_values = {"body1", "body2",
+                                                        "bodies"};
+  return std::find(valid_values.begin(), valid_values.end(), value) !=
+         valid_values.end();
+}
+
+SFFloat RigidBody::getDefaultAngularDampingFactor() { return 0.001f; }
+
+SFVec3f RigidBody::getDefaultAngularVelocity() { return SFVec3f{0, 0, 0}; }
+
+SFBool RigidBody::getDefaultAutoDamp() { return false; }
+
+SFBool RigidBody::getDefaultAutoDisable() { return false; }
+
+SFVec3f RigidBody::getDefaultCenterOfMass() { return SFVec3f{0, 0, 0}; }
+
+SFFloat RigidBody::getDefaultDisableAngularSpeed() { return 0; }
+
+SFFloat RigidBody::getDefaultDisableLinearSpeed() { return 0; }
+
+SFTime RigidBody::getDefaultDisableTime() { return 0; }
+
+void RigidBody::validateDisableTime(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("disableTime below minimum of 0");
+}
+
+void RigidBody::setDisableTime(const SFTime &value) {
+  validateDisableTime(value);
+  setDisableTimeUnchecked(value);
+}
+
+void RigidBody::setDisableTimeUnchecked(const SFTime &value) {
+  _disableTime = value;
+}
+
+void RigidBody::setDisableTime(SFTime &&value) {
+  validateDisableTime(value);
+  _disableTime = std::move(value);
+}
+
+SFBool RigidBody::getDefaultEnabled() { return true; }
+
+SFVec3f RigidBody::getDefaultFiniteRotationAxis() { return SFVec3f{0, 1, 0}; }
+
+SFBool RigidBody::getDefaultFixed() { return false; }
+
+void RigidBody::setForces(const MFVec3f &value) { _forces = value; }
+
+void RigidBody::setForces(MFVec3f &&value) { _forces = std::move(value); }
+
+const std::vector<std::string> &RigidBody::acceptableGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
+  return types;
+}
+
+void RigidBody::setGeometry(const MFNode &value) { _geometry = value; }
+
+void RigidBody::setGeometry(MFNode &&value) { _geometry = std::move(value); }
+
+SFMatrix3f RigidBody::getDefaultInertia() {
+  return SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+}
+
+SFFloat RigidBody::getDefaultLinearDampingFactor() { return 0.001f; }
+
+SFVec3f RigidBody::getDefaultLinearVelocity() { return SFVec3f{0, 0, 0}; }
+
+SFFloat RigidBody::getDefaultMass() { return 1; }
+
+SFNode RigidBody::getDefaultMassDensityModel() { return nullptr; }
+
+const std::vector<std::string> &
+RigidBody::acceptableMassDensityModelNodeTypes() {
+  static const std::vector<std::string> types = {"Sphere", "Box", "Cone"};
+  return types;
+}
+
+void RigidBody::setMassDensityModel(const SFNode &value) {
+  _massDensityModel = value;
+}
+
+void RigidBody::setMassDensityModel(SFNode &&value) {
+  _massDensityModel = std::move(value);
+}
+
+SFRotation RigidBody::getDefaultOrientation() { return SFRotation{0, 0, 1, 0}; }
+
+SFVec3f RigidBody::getDefaultPosition() { return SFVec3f{0, 0, 0}; }
+
+void RigidBody::setTorques(const MFVec3f &value) { _torques = value; }
+
+void RigidBody::setTorques(MFVec3f &&value) { _torques = std::move(value); }
+
+SFBool RigidBody::getDefaultUseFiniteRotation() { return false; }
+
+SFBool RigidBody::getDefaultUseGlobalGravity() { return true; }
 
 std::string RigidBody::nodeTypeName() const { return "RigidBody"; }
 

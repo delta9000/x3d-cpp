@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -21,9 +15,6 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFFloat;
-using x3d::core::SFRotation;
-using x3d::core::SFVec2f;
-using x3d::core::SFVec3f;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,40 +27,31 @@ using x3d::core::X3DVersion;
  */
 class Extrusion : public virtual X3DGeometryNode {
 public:
-  Extrusion() = default;
+  Extrusion();
 
-  ~Extrusion() = default;
+  ~Extrusion();
 
-  static SFBool getDefaultBeginCap() { return true; }
+  static SFBool getDefaultBeginCap();
 
-  static SFBool getDefaultCcw() { return true; }
+  static SFBool getDefaultCcw();
 
-  static SFBool getDefaultConvex() { return true; }
+  static SFBool getDefaultConvex();
 
-  static SFFloat getDefaultCreaseAngle() { return 0; }
+  static SFFloat getDefaultCreaseAngle();
 
-  static MFVec2f getDefaultCrossSection() {
-    return std::vector<SFVec2f>{SFVec2f{1, 1}, SFVec2f{1, -1}, SFVec2f{-1, -1},
-                                SFVec2f{-1, 1}, SFVec2f{1, 1}};
-  }
+  static MFVec2f getDefaultCrossSection();
 
-  static SFBool getDefaultEndCap() { return true; }
+  static SFBool getDefaultEndCap();
 
-  static MFRotation getDefaultOrientation() {
-    return std::vector<SFRotation>{SFRotation{0, 0, 1, 0}};
-  }
+  static MFRotation getDefaultOrientation();
 
-  static MFVec2f getDefaultScale() {
-    return std::vector<SFVec2f>{SFVec2f{1, 1}};
-  }
+  static MFVec2f getDefaultScale();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static MFVec3f getDefaultSpine() {
-    return std::vector<SFVec3f>{SFVec3f{0, 0, 0}, SFVec3f{0, 1, 0}};
-  }
+  static MFVec3f getDefaultSpine();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -82,10 +64,12 @@ public:
    * @details Whether beginning cap is drawn (similar to Cylinder top cap).
    */
   const SFBool &getBeginCap() const { return _beginCap; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setBeginCapUnchecked(const SFBool &value) { _beginCap = value; }
 
   /**
@@ -94,10 +78,12 @@ public:
    * vertex-coordinates orientation.
    */
   const SFBool &getCcw() const { return _ccw; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCcwUnchecked(const SFBool &value) { _ccw = value; }
 
   /**
@@ -106,10 +92,12 @@ public:
    * shape are convex (true), or possibly concave (false).
    */
   const SFBool &getConvex() const { return _convex; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setConvexUnchecked(const SFBool &value) { _convex = value; }
 
   /**
@@ -118,10 +106,12 @@ public:
    * drawn with sharp edges or smooth shading.
    */
   const SFFloat &getCreaseAngle() const { return _creaseAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCreaseAngleUnchecked(const SFFloat &value) { _creaseAngle = value; }
 
   /**
@@ -130,21 +120,25 @@ public:
    * Extrusion surface.
    */
   const MFVec2f &getCrossSection() const { return _crossSection; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setCrossSectionUnchecked(const MFVec2f &value) { _crossSection = value; }
+
+  void setCrossSectionUnchecked(const MFVec2f &value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
    * @details Whether end cap is drawn (similar to Cylinder bottom cap).
    */
   const SFBool &getEndCap() const { return _endCap; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setEndCapUnchecked(const SFBool &value) { _endCap = value; }
 
   /**
@@ -153,13 +147,13 @@ public:
    * applied at each spine-aligned cross-section plane.
    */
   const MFRotation &getOrientation() const { return _orientation; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setOrientationUnchecked(const MFRotation &value) {
-    _orientation = value;
-  }
+
+  void setOrientationUnchecked(const MFRotation &value);
 
   /**
    * MFVec2f; access: initializeOnly. Borrows the stored value.
@@ -167,11 +161,13 @@ public:
    * spine-aligned cross-section plane.
    */
   const MFVec2f &getScale() const { return _scale; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setScaleUnchecked(const MFVec2f &value) { _scale = value; }
+
+  void setScaleUnchecked(const MFVec2f &value);
 
   /**
    * MFVec2f; access: inputOnly.
@@ -179,18 +175,13 @@ public:
    * Extrusion surface. Dispatches to the handler registered via
    * setOnSet_crossSectionHandler(); a no-op if none is set.
    */
-  void onSet_crossSection(const MFVec2f &value) {
-    if (_onSet_crossSectionHandler)
-      _onSet_crossSectionHandler(value);
-  }
+  void onSet_crossSection(const MFVec2f &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_crossSectionHandler(std::function<void(const MFVec2f &)> handler) {
-    _onSet_crossSectionHandler = std::move(handler);
-  }
+  setOnSet_crossSectionHandler(std::function<void(const MFVec2f &)> handler);
 
   /**
    * MFRotation; access: inputOnly.
@@ -199,18 +190,13 @@ public:
    * handler registered via setOnSet_orientationHandler(); a no-op if none is
    * set.
    */
-  void onSet_orientation(const MFRotation &value) {
-    if (_onSet_orientationHandler)
-      _onSet_orientationHandler(value);
-  }
+  void onSet_orientation(const MFRotation &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_orientationHandler(std::function<void(const MFRotation &)> handler) {
-    _onSet_orientationHandler = std::move(handler);
-  }
+  setOnSet_orientationHandler(std::function<void(const MFRotation &)> handler);
 
   /**
    * MFVec2f; access: inputOnly.
@@ -218,17 +204,12 @@ public:
    * spine-aligned cross-section plane. Dispatches to the handler registered via
    * setOnSet_scaleHandler(); a no-op if none is set.
    */
-  void onSet_scale(const MFVec2f &value) {
-    if (_onSet_scaleHandler)
-      _onSet_scaleHandler(value);
-  }
+  void onSet_scale(const MFVec2f &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_scaleHandler(std::function<void(const MFVec2f &)> handler) {
-    _onSet_scaleHandler = std::move(handler);
-  }
+  void setOnSet_scaleHandler(std::function<void(const MFVec2f &)> handler);
 
   /**
    * MFVec3f; access: inputOnly.
@@ -237,17 +218,12 @@ public:
    *          Dispatches to the handler registered via setOnSet_spineHandler();
    *          a no-op if none is set.
    */
-  void onSet_spine(const MFVec3f &value) {
-    if (_onSet_spineHandler)
-      _onSet_spineHandler(value);
-  }
+  void onSet_spine(const MFVec3f &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_spineHandler(std::function<void(const MFVec3f &)> handler) {
-    _onSet_spineHandler = std::move(handler);
-  }
+  void setOnSet_spineHandler(std::function<void(const MFVec3f &)> handler);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -256,10 +232,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -268,11 +246,13 @@ public:
    * define a piecewise-linear curve forming a series of connected vertices.
    */
   const MFVec3f &getSpine() const { return _spine; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setSpineUnchecked(const MFVec3f &value) { _spine = value; }
+
+  void setSpineUnchecked(const MFVec3f &value);
 
   std::string nodeTypeName() const override;
 
@@ -306,47 +286,45 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  SFBool _beginCap{true};
+  SFBool _beginCap;
 
-  SFBool _ccw{true};
+  SFBool _ccw;
 
-  SFBool _convex{true};
+  SFBool _convex;
 
-  SFFloat _creaseAngle{0};
+  SFFloat _creaseAngle;
 
-  MFVec2f _crossSection{std::vector<SFVec2f>{SFVec2f{1, 1}, SFVec2f{1, -1},
-                                             SFVec2f{-1, -1}, SFVec2f{-1, 1},
-                                             SFVec2f{1, 1}}};
+  MFVec2f _crossSection;
 
-  SFBool _endCap{true};
+  SFBool _endCap;
 
-  MFRotation _orientation{std::vector<SFRotation>{SFRotation{0, 0, 1, 0}}};
+  MFRotation _orientation;
 
-  MFVec2f _scale{std::vector<SFVec2f>{SFVec2f{1, 1}}};
+  MFVec2f _scale;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFVec2f &)> _onSet_crossSectionHandler{};
+  std::function<void(const MFVec2f &)> _onSet_crossSectionHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFRotation &)> _onSet_orientationHandler{};
+  std::function<void(const MFRotation &)> _onSet_orientationHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFVec2f &)> _onSet_scaleHandler{};
+  std::function<void(const MFVec2f &)> _onSet_scaleHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFVec3f &)> _onSet_spineHandler{};
+  std::function<void(const MFVec3f &)> _onSet_spineHandler;
 
-  SFBool _solid{true};
+  SFBool _solid;
 
-  MFVec3f _spine{std::vector<SFVec3f>{SFVec3f{0, 0, 0}, SFVec3f{0, 1, 0}}};
+  MFVec3f _spine;
 };
 
 } // namespace x3d::nodes

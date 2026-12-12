@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,9 +19,9 @@ using x3d::core::X3DVersion;
  */
 class X3DProductStructureChildNode : public virtual X3DChildNode {
 public:
-  X3DProductStructureChildNode() = default;
+  X3DProductStructureChildNode() noexcept;
 
-  virtual ~X3DProductStructureChildNode() = default;
+  virtual ~X3DProductStructureChildNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -48,9 +40,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -72,7 +64,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _name{};
+  SFString _name;
 };
 
 } // namespace x3d::nodes

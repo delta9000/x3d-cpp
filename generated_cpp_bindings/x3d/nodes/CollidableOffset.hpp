@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DNBodyCollidableNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class CollidableOffset : public virtual X3DNBodyCollidableNode {
 public:
-  CollidableOffset() = default;
+  CollidableOffset() noexcept;
 
   ~CollidableOffset();
 
-  static SFNode getDefaultCollidable() { return nullptr; }
+  static SFNode getDefaultCollidable();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,17 +42,16 @@ public:
   const SFNode &getCollidable() const { return _collidable; }
 
   /**
-   * @details Permitted X3D node types: X3DNBodyCollidableNode
+   * @details Permitted X3D node types: "X3DNBodyCollidableNode"
    */
-  static const std::vector<std::string> &acceptableCollidableNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCollidableNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setCollidableUnchecked(const SFNode &value) { _collidable = value; }
+
+  void setCollidableUnchecked(const SFNode &value);
 
   std::string nodeTypeName() const override;
 
@@ -85,7 +73,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _collidable{nullptr};
+  SFNode _collidable;
 };
 
 } // namespace x3d::nodes

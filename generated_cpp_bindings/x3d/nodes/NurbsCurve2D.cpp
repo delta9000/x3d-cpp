@@ -1,9 +1,50 @@
 #include "x3d/nodes/NurbsCurve2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+NurbsCurve2D::NurbsCurve2D() noexcept
+    : _closed{getDefaultClosed()}, _knot{}, _order{getDefaultOrder()},
+      _tessellation{getDefaultTessellation()}, _weight{} {}
+
+NurbsCurve2D::~NurbsCurve2D() = default;
+
+std::string NurbsCurve2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool NurbsCurve2D::getDefaultClosed() { return false; }
+
+void NurbsCurve2D::setKnotUnchecked(const MFDouble &value) { _knot = value; }
+
+SFInt32 NurbsCurve2D::getDefaultOrder() { return 3; }
+
+SFInt32 NurbsCurve2D::getDefaultTessellation() { return 0; }
+
+void NurbsCurve2D::validateWeight(const MFDouble &value) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      throw std::out_of_range("weight not above exclusive minimum of 0");
+  }
+}
+
+void NurbsCurve2D::setWeight(const MFDouble &value) {
+  validateWeight(value);
+  setWeightUnchecked(value);
+}
+
+void NurbsCurve2D::setWeightUnchecked(const MFDouble &value) {
+  _weight = value;
+}
+
+void NurbsCurve2D::setWeight(MFDouble &&value) {
+  validateWeight(value);
+  _weight = std::move(value);
+}
 
 std::string NurbsCurve2D::nodeTypeName() const { return "NurbsCurve2D"; }
 

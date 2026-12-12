@@ -1,7 +1,16 @@
 #include "x3d/nodes/X3DDragSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DDragSensorNode::X3DDragSensorNode() noexcept
+    : _autoOffset{getDefaultAutoOffset()}, _trackPoint_changed{} {}
+
+X3DDragSensorNode::~X3DDragSensorNode() = default;
+
+SFBool X3DDragSensorNode::getDefaultAutoOffset() { return true; }
 
 std::string X3DDragSensorNode::nodeTypeName() const {
   return "X3DDragSensorNode";

@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DTimeDependentNode.hpp"
-
-#include "x3d/nodes/X3DSoundNode.hpp"
-
 #include "x3d/nodes/X3DSoundSourceNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -35,19 +22,17 @@ using x3d::core::X3DVersion;
  */
 class OscillatorSource : public virtual X3DSoundSourceNode {
 public:
-  OscillatorSource() = default;
+  OscillatorSource() noexcept;
 
   ~OscillatorSource();
 
-  static SFFloat getDefaultDetune() { return 0; }
+  static SFFloat getDefaultDetune();
 
-  static SFFloat getDefaultFrequency() { return 440; }
+  static SFFloat getDefaultFrequency();
 
-  static SFNode getDefaultPeriodicWave() { return nullptr; }
+  static SFNode getDefaultPeriodicWave();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesSoundSource";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -79,18 +64,14 @@ public:
    * Access: inputOutput.
    * @details The frequency of oscillation in hertz.
    */
-  void setFrequency(const SFFloat &value) {
-
-    validateFrequency(value);
-
-    _frequency = value;
-  }
+  void setFrequency(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrequency() for range validation.
    */
-  void setFrequencyUnchecked(const SFFloat &value) { _frequency = value; }
+
+  void setFrequencyUnchecked(const SFFloat &value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -100,21 +81,18 @@ public:
   const SFNode &getPeriodicWave() const { return _periodicWave; }
 
   /**
-   * @details Permitted X3D node types: PeriodicWave
+   * @details Permitted X3D node types: "PeriodicWave"
    */
-  static const std::vector<std::string> &acceptablePeriodicWaveNodeTypes() {
-    static const std::vector<std::string> types = {"PeriodicWave"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptablePeriodicWaveNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The periodicWave field is an optional PeriodicWave node providing
    * a regular or arbitrary periodic waveform.
    */
-  void setPeriodicWave(const SFNode &value) { _periodicWave = value; }
+  void setPeriodicWave(const SFNode &value);
 
-  void setPeriodicWave(SFNode &&value) { _periodicWave = std::move(value); }
+  void setPeriodicWave(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -148,17 +126,13 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateFrequency(const SFFloat &value) {
+  static void validateFrequency(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("frequency below minimum of 0");
-  }
+  SFFloat _detune;
 
-  SFFloat _detune{0};
+  SFFloat _frequency;
 
-  SFFloat _frequency{440};
-
-  SFNode _periodicWave{nullptr};
+  SFNode _periodicWave;
 };
 
 } // namespace x3d::nodes

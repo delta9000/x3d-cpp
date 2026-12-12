@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DNormalNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNormalNode::X3DNormalNode() noexcept = default;
+
+X3DNormalNode::~X3DNormalNode() = default;
 
 std::string X3DNormalNode::nodeTypeName() const { return "X3DNormalNode"; }
 

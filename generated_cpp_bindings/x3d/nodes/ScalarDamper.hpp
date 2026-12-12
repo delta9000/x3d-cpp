@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DFollowerNode.hpp"
-
 #include "x3d/nodes/X3DDamperNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +21,15 @@ using x3d::core::X3DVersion;
  */
 class ScalarDamper : public virtual X3DDamperNode {
 public:
-  ScalarDamper() = default;
+  ScalarDamper() noexcept;
 
-  ~ScalarDamper() = default;
+  ~ScalarDamper();
 
-  static SFFloat getDefaultInitialDestination() { return 0; }
+  static SFFloat getDefaultInitialDestination();
 
-  static SFFloat getDefaultInitialValue() { return 0; }
+  static SFFloat getDefaultInitialValue();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -53,10 +42,12 @@ public:
    * @details Initial destination value for this node.
    */
   const SFFloat &getInitialDestination() const { return _initialDestination; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setInitialDestinationUnchecked(const SFFloat &value) {
     _initialDestination = value;
   }
@@ -66,10 +57,12 @@ public:
    * @details Initial starting value for this node.
    */
   const SFFloat &getInitialValue() const { return _initialValue; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setInitialValueUnchecked(const SFFloat &value) { _initialValue = value; }
 
   /**
@@ -78,18 +71,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_destinationHandler(); a no-op if none is set.
    */
-  void onSet_destination(const SFFloat &value) {
-    if (_onSet_destinationHandler)
-      _onSet_destinationHandler(value);
-  }
+  void onSet_destination(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnSet_destinationHandler(std::function<void(const SFFloat &)> handler) {
-    _onSet_destinationHandler = std::move(handler);
-  }
+  setOnSet_destinationHandler(std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: inputOnly.
@@ -97,17 +85,12 @@ public:
    *          Dispatches to the handler registered via setOnSet_valueHandler();
    *          a no-op if none is set.
    */
-  void onSet_value(const SFFloat &value) {
-    if (_onSet_valueHandler)
-      _onSet_valueHandler(value);
-  }
+  void onSet_value(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_valueHandler(std::function<void(const SFFloat &)> handler) {
-    _onSet_valueHandler = std::move(handler);
-  }
+  void setOnSet_valueHandler(std::function<void(const SFFloat &)> handler);
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -145,21 +128,21 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFFloat _initialDestination{0};
+  SFFloat _initialDestination;
 
-  SFFloat _initialValue{0};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const SFFloat &)> _onSet_destinationHandler{};
+  SFFloat _initialValue;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFFloat &)> _onSet_valueHandler{};
+  std::function<void(const SFFloat &)> _onSet_destinationHandler;
 
-  SFFloat _value_changed{};
+  /**
+   * Empty callbacks leave input events unhandled.
+   */
+  std::function<void(const SFFloat &)> _onSet_valueHandler;
+
+  SFFloat _value_changed;
 };
 
 } // namespace x3d::nodes

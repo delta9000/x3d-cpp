@@ -1,14 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
 #include "x3d/nodes/X3DNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,13 +22,13 @@ using x3d::core::X3DVersion;
  */
 class X3DPrototypeInstance : public virtual X3DNode {
 public:
-  X3DPrototypeInstance() = default;
+  X3DPrototypeInstance() noexcept;
 
   virtual ~X3DPrototypeInstance();
 
-  static SFNode getDefaultIS() { return nullptr; }
+  static SFNode getDefaultIS();
 
-  static SFNode getDefaultMetadata() { return nullptr; }
+  static SFNode getDefaultMetadata();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -49,20 +44,17 @@ public:
   const SFNode &getIS() const { return _IS; }
 
   /**
-   * @details Permitted X3D node types: IS
+   * @details Permitted X3D node types: "IS"
    */
-  static const std::vector<std::string> &acceptableISNodeTypes() {
-    static const std::vector<std::string> types = {"IS"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableISNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setIS(const SFNode &value) { _IS = value; }
+  void setIS(const SFNode &value);
 
-  void setIS(SFNode &&value) { _IS = std::move(value); }
+  void setIS(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -71,20 +63,17 @@ public:
   const SFNode &getMetadata() const { return _metadata; }
 
   /**
-   * @details Permitted X3D node types: X3DMetadataObject
+   * @details Permitted X3D node types: "X3DMetadataObject"
    */
-  static const std::vector<std::string> &acceptableMetadataNodeTypes() {
-    static const std::vector<std::string> types = {"X3DMetadataObject"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableMetadataNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setMetadata(const SFNode &value) { _metadata = value; }
+  void setMetadata(const SFNode &value);
 
-  void setMetadata(SFNode &&value) { _metadata = std::move(value); }
+  void setMetadata(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -106,9 +95,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _IS{nullptr};
+  SFNode _IS;
 
-  SFNode _metadata{nullptr};
+  SFNode _metadata;
 };
 
 } // namespace x3d::nodes

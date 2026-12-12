@@ -1,9 +1,73 @@
 #include "x3d/nodes/FillProperties.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+FillProperties::FillProperties() noexcept
+    : _filled{getDefaultFilled()}, _hatchColor{getDefaultHatchColor()},
+      _hatched{getDefaultHatched()}, _hatchStyle{getDefaultHatchStyle()} {}
+
+FillProperties::~FillProperties() = default;
+
+std::string FillProperties::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool FillProperties::getDefaultFilled() { return true; }
+
+SFColor FillProperties::getDefaultHatchColor() { return SFColor{1, 1, 1}; }
+
+void FillProperties::validateHatchColor(const SFColor &value) {
+  if (value.r < 0.0f)
+    throw std::out_of_range("hatchColor.r below minimum of 0");
+  if (value.r > 1.0f)
+    throw std::out_of_range("hatchColor.r above maximum of 1");
+
+  if (value.g < 0.0f)
+    throw std::out_of_range("hatchColor.g below minimum of 0");
+  if (value.g > 1.0f)
+    throw std::out_of_range("hatchColor.g above maximum of 1");
+
+  if (value.b < 0.0f)
+    throw std::out_of_range("hatchColor.b below minimum of 0");
+  if (value.b > 1.0f)
+    throw std::out_of_range("hatchColor.b above maximum of 1");
+}
+
+void FillProperties::setHatchColor(const SFColor &value) {
+  validateHatchColor(value);
+  setHatchColorUnchecked(value);
+}
+
+void FillProperties::setHatchColorUnchecked(const SFColor &value) {
+  _hatchColor = value;
+}
+
+void FillProperties::setHatchColor(SFColor &&value) {
+  validateHatchColor(value);
+  _hatchColor = std::move(value);
+}
+
+SFBool FillProperties::getDefaultHatched() { return true; }
+
+SFInt32 FillProperties::getDefaultHatchStyle() { return 1; }
+
+void FillProperties::validateHatchStyle(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("hatchStyle below minimum of 0");
+}
+
+void FillProperties::setHatchStyle(const SFInt32 &value) {
+  validateHatchStyle(value);
+  setHatchStyleUnchecked(value);
+}
+
+void FillProperties::setHatchStyleUnchecked(const SFInt32 &value) {
+  _hatchStyle = value;
+}
 
 std::string FillProperties::nodeTypeName() const { return "FillProperties"; }
 

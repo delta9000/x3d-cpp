@@ -1,9 +1,29 @@
 #include "x3d/nodes/ShaderPart.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ShaderPart::ShaderPart() : _sourceCode{}, _type{getDefaultType()} {}
+
+ShaderPart::~ShaderPart() = default;
+
+std::string ShaderPart::getContainerFieldType() {
+  return "containerFieldChoicesShaderPart";
+}
+
+void ShaderPart::setSourceCode(const SFString &value) { _sourceCode = value; }
+
+void ShaderPart::setSourceCode(SFString &&value) {
+  _sourceCode = std::move(value);
+}
+
+SFString ShaderPart::getDefaultType() { return "VERTEX"; }
+
+void ShaderPart::setTypeUnchecked(const SFString &value) { _type = value; }
 
 std::string ShaderPart::nodeTypeName() const { return "ShaderPart"; }
 

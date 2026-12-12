@@ -1,9 +1,103 @@
 #include "x3d/nodes/Extrusion.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Extrusion::Extrusion()
+    : _beginCap{getDefaultBeginCap()}, _ccw{getDefaultCcw()},
+      _convex{getDefaultConvex()}, _creaseAngle{getDefaultCreaseAngle()},
+      _crossSection{getDefaultCrossSection()}, _endCap{getDefaultEndCap()},
+      _orientation{getDefaultOrientation()}, _scale{getDefaultScale()},
+      _solid{getDefaultSolid()}, _spine{getDefaultSpine()} {}
+
+Extrusion::~Extrusion() = default;
+
+std::string Extrusion::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool Extrusion::getDefaultBeginCap() { return true; }
+
+SFBool Extrusion::getDefaultCcw() { return true; }
+
+SFBool Extrusion::getDefaultConvex() { return true; }
+
+SFFloat Extrusion::getDefaultCreaseAngle() { return 0; }
+
+MFVec2f Extrusion::getDefaultCrossSection() {
+  return std::vector<SFVec2f>{SFVec2f{1, 1}, SFVec2f{1, -1}, SFVec2f{-1, -1},
+                              SFVec2f{-1, 1}, SFVec2f{1, 1}};
+}
+
+void Extrusion::setCrossSectionUnchecked(const MFVec2f &value) {
+  _crossSection = value;
+}
+
+SFBool Extrusion::getDefaultEndCap() { return true; }
+
+MFRotation Extrusion::getDefaultOrientation() {
+  return std::vector<SFRotation>{SFRotation{0, 0, 1, 0}};
+}
+
+void Extrusion::setOrientationUnchecked(const MFRotation &value) {
+  _orientation = value;
+}
+
+MFVec2f Extrusion::getDefaultScale() {
+  return std::vector<SFVec2f>{SFVec2f{1, 1}};
+}
+
+void Extrusion::setScaleUnchecked(const MFVec2f &value) { _scale = value; }
+
+void Extrusion::onSet_crossSection(const MFVec2f &value) {
+  if (_onSet_crossSectionHandler)
+    _onSet_crossSectionHandler(value);
+}
+
+void Extrusion::setOnSet_crossSectionHandler(
+    std::function<void(const MFVec2f &)> handler) {
+  _onSet_crossSectionHandler = std::move(handler);
+}
+
+void Extrusion::onSet_orientation(const MFRotation &value) {
+  if (_onSet_orientationHandler)
+    _onSet_orientationHandler(value);
+}
+
+void Extrusion::setOnSet_orientationHandler(
+    std::function<void(const MFRotation &)> handler) {
+  _onSet_orientationHandler = std::move(handler);
+}
+
+void Extrusion::onSet_scale(const MFVec2f &value) {
+  if (_onSet_scaleHandler)
+    _onSet_scaleHandler(value);
+}
+
+void Extrusion::setOnSet_scaleHandler(
+    std::function<void(const MFVec2f &)> handler) {
+  _onSet_scaleHandler = std::move(handler);
+}
+
+void Extrusion::onSet_spine(const MFVec3f &value) {
+  if (_onSet_spineHandler)
+    _onSet_spineHandler(value);
+}
+
+void Extrusion::setOnSet_spineHandler(
+    std::function<void(const MFVec3f &)> handler) {
+  _onSet_spineHandler = std::move(handler);
+}
+
+SFBool Extrusion::getDefaultSolid() { return true; }
+
+MFVec3f Extrusion::getDefaultSpine() {
+  return std::vector<SFVec3f>{SFVec3f{0, 0, 0}, SFVec3f{0, 1, 0}};
+}
+
+void Extrusion::setSpineUnchecked(const MFVec3f &value) { _spine = value; }
 
 std::string Extrusion::nodeTypeName() const { return "Extrusion"; }
 

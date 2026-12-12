@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
-#include "x3d/nodes/X3DShaderNode.hpp"
-
 #include "x3d/nodes/X3DProgrammableShaderObject.hpp"
+#include "x3d/nodes/X3DShaderNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,15 +24,15 @@ using x3d::core::X3DVersion;
 class ComposedShader : public virtual X3DShaderNode,
                        public virtual X3DProgrammableShaderObject {
 public:
-  ComposedShader() = default;
+  ComposedShader() noexcept;
 
   ~ComposedShader();
 
-  static SFNode getDefaultIS() { return nullptr; }
+  static SFNode getDefaultIS();
 
-  static SFNode getDefaultMetadata() { return nullptr; }
+  static SFNode getDefaultMetadata();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "shaders"; }
 
@@ -58,21 +48,18 @@ public:
   const MFNode &getField() const { return _field; }
 
   /**
-   * @details Permitted X3D node types: field
+   * @details Permitted X3D node types: "field"
    */
-  static const std::vector<std::string> &acceptableFieldNodeTypes() {
-    static const std::vector<std::string> types = {"field"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableFieldNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Include a field statement for each field declaration in the
    * ComposedShader node.
    */
-  void setField(const MFNode &value) { _field = value; }
+  void setField(const MFNode &value);
 
-  void setField(MFNode &&value) { _field = std::move(value); }
+  void setField(MFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -81,20 +68,17 @@ public:
   const SFNode &getIS() const { return _IS; }
 
   /**
-   * @details Permitted X3D node types: IS
+   * @details Permitted X3D node types: "IS"
    */
-  static const std::vector<std::string> &acceptableISNodeTypes() {
-    static const std::vector<std::string> types = {"IS"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableISNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setIS(const SFNode &value) { _IS = value; }
+  void setIS(const SFNode &value);
 
-  void setIS(SFNode &&value) { _IS = std::move(value); }
+  void setIS(SFNode &&value);
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -105,12 +89,9 @@ public:
   const SFNode &getMetadata() const { return _metadata; }
 
   /**
-   * @details Permitted X3D node types: X3DMetadataObject
+   * @details Permitted X3D node types: "X3DMetadataObject"
    */
-  static const std::vector<std::string> &acceptableMetadataNodeTypes() {
-    static const std::vector<std::string> types = {"X3DMetadataObject"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableMetadataNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -118,9 +99,9 @@ public:
    * MetadataDouble, MetadataFloat, MetadataInteger, MetadataString or
    * MetadataSet node.
    */
-  void setMetadata(const SFNode &value) { _metadata = value; }
+  void setMetadata(const SFNode &value);
 
-  void setMetadata(SFNode &&value) { _metadata = std::move(value); }
+  void setMetadata(SFNode &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -130,21 +111,18 @@ public:
   const MFNode &getParts() const { return _parts; }
 
   /**
-   * @details Permitted X3D node types: ShaderPart
+   * @details Permitted X3D node types: "ShaderPart"
    */
-  static const std::vector<std::string> &acceptablePartsNodeTypes() {
-    static const std::vector<std::string> types = {"ShaderPart"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptablePartsNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details ComposedShader can contain multiple ShaderPart nodes in the parts
    * field.
    */
-  void setParts(const MFNode &value) { _parts = value; }
+  void setParts(const MFNode &value);
 
-  void setParts(MFNode &&value) { _parts = std::move(value); }
+  void setParts(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -166,13 +144,13 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _field{};
+  MFNode _field;
 
-  SFNode _IS{nullptr};
+  SFNode _IS;
 
-  SFNode _metadata{nullptr};
+  SFNode _metadata;
 
-  MFNode _parts{};
+  MFNode _parts;
 };
 
 } // namespace x3d::nodes

@@ -1,15 +1,85 @@
 #include "x3d/nodes/LayoutGroup.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+LayoutGroup::LayoutGroup() noexcept
+    : _children{}, _layout{getDefaultLayout()},
+      _viewport{getDefaultViewport()} {}
 
 LayoutGroup::~LayoutGroup() {
   releaseNodeRefs(_children);
   releaseNodeRefs(_layout);
   releaseNodeRefs(_viewport);
 }
+
+std::string LayoutGroup::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &LayoutGroup::acceptableAddChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void LayoutGroup::onAddChildren(const MFNode &value) {
+  if (_onAddChildrenHandler)
+    _onAddChildrenHandler(value);
+}
+
+void LayoutGroup::setOnAddChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onAddChildrenHandler = std::move(handler);
+}
+
+const std::vector<std::string> &LayoutGroup::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void LayoutGroup::setChildren(const MFNode &value) { _children = value; }
+
+void LayoutGroup::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFNode LayoutGroup::getDefaultLayout() { return nullptr; }
+
+const std::vector<std::string> &LayoutGroup::acceptableLayoutNodeTypes() {
+  static const std::vector<std::string> types = {"X3DLayoutNode"};
+  return types;
+}
+
+void LayoutGroup::setLayout(const SFNode &value) { _layout = value; }
+
+void LayoutGroup::setLayout(SFNode &&value) { _layout = std::move(value); }
+
+const std::vector<std::string> &
+LayoutGroup::acceptableRemoveChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void LayoutGroup::onRemoveChildren(const MFNode &value) {
+  if (_onRemoveChildrenHandler)
+    _onRemoveChildrenHandler(value);
+}
+
+void LayoutGroup::setOnRemoveChildrenHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onRemoveChildrenHandler = std::move(handler);
+}
+
+SFNode LayoutGroup::getDefaultViewport() { return nullptr; }
+
+const std::vector<std::string> &LayoutGroup::acceptableViewportNodeTypes() {
+  static const std::vector<std::string> types = {"X3DViewportNode"};
+  return types;
+}
+
+void LayoutGroup::setViewport(const SFNode &value) { _viewport = value; }
+
+void LayoutGroup::setViewport(SFNode &&value) { _viewport = std::move(value); }
 
 std::string LayoutGroup::nodeTypeName() const { return "LayoutGroup"; }
 

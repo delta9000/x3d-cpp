@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,13 +22,13 @@ using x3d::core::X3DVersion;
  */
 class HAnimDisplacer : public virtual X3DGeometricPropertyNode {
 public:
-  HAnimDisplacer() = default;
+  HAnimDisplacer() noexcept;
 
-  ~HAnimDisplacer() = default;
+  ~HAnimDisplacer();
 
-  static SFFloat getDefaultWeight() { return 0.0f; }
+  static SFFloat getDefaultWeight();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "displacers"; }
 
@@ -58,9 +50,9 @@ public:
    * HAnimHumanoid coordinate array for the mesh of vertices affected by this
    * HAnimDisplacer.
    */
-  void setCoordIndex(const MFInt32 &value) { _coordIndex = value; }
+  void setCoordIndex(const MFInt32 &value);
 
-  void setCoordIndex(MFInt32 &&value) { _coordIndex = std::move(value); }
+  void setCoordIndex(MFInt32 &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -74,9 +66,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
@@ -92,9 +84,9 @@ public:
    * position of each of the corresponding HAnimSegment vertices (or
    * HAnimJoint/HAnimHumanoid vertices) referenced by coordIndex field.
    */
-  void setDisplacements(const MFVec3f &value) { _displacements = value; }
+  void setDisplacements(const MFVec3f &value);
 
-  void setDisplacements(MFVec3f &&value) { _displacements = std::move(value); }
+  void setDisplacements(MFVec3f &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -108,9 +100,9 @@ public:
    * @details Unique name attribute must be defined so that HAnimDisplacer node
    * can be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -148,15 +140,15 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFInt32 _coordIndex{};
+  MFInt32 _coordIndex;
 
-  SFString _description{};
+  SFString _description;
 
-  MFVec3f _displacements{};
+  MFVec3f _displacements;
 
-  SFString _name{};
+  SFString _name;
 
-  SFFloat _weight{0.0f};
+  SFFloat _weight;
 };
 
 } // namespace x3d::nodes

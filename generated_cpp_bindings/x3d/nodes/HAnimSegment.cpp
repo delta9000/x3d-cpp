@@ -1,14 +1,103 @@
 #include "x3d/nodes/HAnimSegment.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+HAnimSegment::HAnimSegment()
+    : _centerOfMass{getDefaultCenterOfMass()}, _coord{getDefaultCoord()},
+      _description{}, _displacers{}, _mass{getDefaultMass()},
+      _momentsOfInertia{getDefaultMomentsOfInertia()}, _name{} {}
 
 HAnimSegment::~HAnimSegment() {
   releaseNodeRefs(_coord);
   releaseNodeRefs(_displacers);
 }
+
+std::string HAnimSegment::getContainerFieldType() {
+  return "containerFieldChoicesHAnimSegment";
+}
+
+SFVec3f HAnimSegment::getDefaultCenterOfMass() { return SFVec3f{0, 0, 0}; }
+
+SFNode HAnimSegment::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &HAnimSegment::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"Coordinate",
+                                                 "CoordinateDouble"};
+  return types;
+}
+
+void HAnimSegment::setCoord(const SFNode &value) { _coord = value; }
+
+void HAnimSegment::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+void HAnimSegment::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void HAnimSegment::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+const std::vector<std::string> &HAnimSegment::acceptableDisplacersNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimDisplacer"};
+  return types;
+}
+
+void HAnimSegment::setDisplacers(const MFNode &value) { _displacers = value; }
+
+void HAnimSegment::setDisplacers(MFNode &&value) {
+  _displacers = std::move(value);
+}
+
+SFFloat HAnimSegment::getDefaultMass() { return 0; }
+
+void HAnimSegment::validateMass(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("mass below minimum of 0");
+}
+
+void HAnimSegment::setMass(const SFFloat &value) {
+  validateMass(value);
+  setMassUnchecked(value);
+}
+
+void HAnimSegment::setMassUnchecked(const SFFloat &value) { _mass = value; }
+
+MFFloat HAnimSegment::getDefaultMomentsOfInertia() {
+  return std::vector<float>{0, 0, 0, 0, 0, 0, 0, 0, 0};
+}
+
+void HAnimSegment::validateMomentsOfInertia(const MFFloat &value) {
+  for (const auto &v : value) {
+
+    if (v < 0.0f)
+      throw std::out_of_range("momentsOfInertia below minimum of 0");
+  }
+}
+
+void HAnimSegment::setMomentsOfInertia(const MFFloat &value) {
+  validateMomentsOfInertia(value);
+  setMomentsOfInertiaUnchecked(value);
+}
+
+void HAnimSegment::setMomentsOfInertiaUnchecked(const MFFloat &value) {
+  _momentsOfInertia = value;
+}
+
+void HAnimSegment::setMomentsOfInertia(MFFloat &&value) {
+  validateMomentsOfInertia(value);
+  _momentsOfInertia = std::move(value);
+}
+
+void HAnimSegment::setName(const SFString &value) { _name = value; }
+
+void HAnimSegment::setName(SFString &&value) { _name = std::move(value); }
 
 std::string HAnimSegment::nodeTypeName() const { return "HAnimSegment"; }
 

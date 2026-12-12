@@ -1,20 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,15 +21,13 @@ using x3d::core::X3DVersion;
  */
 class Switch : public virtual X3DGroupingNode {
 public:
-  Switch() = default;
+  Switch() noexcept;
 
-  ~Switch() = default;
+  ~Switch();
 
-  static SFInt32 getDefaultWhichChoice() { return -1; }
+  static SFInt32 getDefaultWhichChoice();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesGroupLODShapeTransformSwitch";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -58,18 +45,14 @@ public:
    * Access: inputOutput.
    * @details Index of active child choice, counting from 0.
    */
-  void setWhichChoice(const SFInt32 &value) {
-
-    validateWhichChoice(value);
-
-    _whichChoice = value;
-  }
+  void setWhichChoice(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWhichChoice() for range validation.
    */
-  void setWhichChoiceUnchecked(const SFInt32 &value) { _whichChoice = value; }
+
+  void setWhichChoiceUnchecked(const SFInt32 &value);
 
   std::string nodeTypeName() const override;
 
@@ -103,13 +86,9 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateWhichChoice(const SFInt32 &value) {
+  static void validateWhichChoice(const SFInt32 &value);
 
-    if (value < -1)
-      throw std::out_of_range("whichChoice below minimum of -1");
-  }
-
-  SFInt32 _whichChoice{-1};
+  SFInt32 _whichChoice;
 };
 
 } // namespace x3d::nodes

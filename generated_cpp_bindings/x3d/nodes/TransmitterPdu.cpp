@@ -1,9 +1,202 @@
 #include "x3d/nodes/TransmitterPdu.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+TransmitterPdu::TransmitterPdu()
+    : _address{getDefaultAddress()},
+      _antennaLocation{getDefaultAntennaLocation()},
+      _antennaPatternLength{getDefaultAntennaPatternLength()},
+      _antennaPatternType{getDefaultAntennaPatternType()},
+      _applicationID{getDefaultApplicationID()},
+      _cryptoKeyID{getDefaultCryptoKeyID()},
+      _cryptoSystem{getDefaultCryptoSystem()}, _entityID{getDefaultEntityID()},
+      _frequency{getDefaultFrequency()}, _geoCoords{getDefaultGeoCoords()},
+      _geoSystem{getDefaultGeoSystem()}, _inputSource{getDefaultInputSource()},
+      _isNetworkReader{}, _isNetworkWriter{}, _isRtpHeaderHeard{},
+      _isStandAlone{},
+      _lengthOfModulationParameters{getDefaultLengthOfModulationParameters()},
+      _modulationTypeDetail{getDefaultModulationTypeDetail()},
+      _modulationTypeMajor{getDefaultModulationTypeMajor()},
+      _modulationTypeSpreadSpectrum{getDefaultModulationTypeSpreadSpectrum()},
+      _modulationTypeSystem{getDefaultModulationTypeSystem()},
+      _multicastRelayHost{},
+      _multicastRelayPort{getDefaultMulticastRelayPort()},
+      _port{getDefaultPort()}, _power{getDefaultPower()},
+      _radioEntityTypeCategory{getDefaultRadioEntityTypeCategory()},
+      _radioEntityTypeCountry{getDefaultRadioEntityTypeCountry()},
+      _radioEntityTypeDomain{getDefaultRadioEntityTypeDomain()},
+      _radioEntityTypeKind{getDefaultRadioEntityTypeKind()},
+      _radioEntityTypeNomenclature{getDefaultRadioEntityTypeNomenclature()},
+      _radioEntityTypeNomenclatureVersion{
+          getDefaultRadioEntityTypeNomenclatureVersion()},
+      _radioID{getDefaultRadioID()}, _readInterval{getDefaultReadInterval()},
+      _relativeAntennaLocation{getDefaultRelativeAntennaLocation()},
+      _rtpHeaderExpected{getDefaultRtpHeaderExpected()},
+      _siteID{getDefaultSiteID()}, _timestamp{-1.0},
+      _transmitFrequencyBandwidth{getDefaultTransmitFrequencyBandwidth()},
+      _transmitState{getDefaultTransmitState()},
+      _whichGeometry{getDefaultWhichGeometry()},
+      _writeInterval{getDefaultWriteInterval()} {}
+
+TransmitterPdu::~TransmitterPdu() = default;
+
+std::string TransmitterPdu::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFString TransmitterPdu::getDefaultAddress() { return "localhost"; }
+
+void TransmitterPdu::setAddress(const SFString &value) { _address = value; }
+
+void TransmitterPdu::setAddress(SFString &&value) {
+  _address = std::move(value);
+}
+
+SFVec3f TransmitterPdu::getDefaultAntennaLocation() { return SFVec3f{0, 0, 0}; }
+
+SFInt32 TransmitterPdu::getDefaultAntennaPatternLength() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultAntennaPatternType() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultApplicationID() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultCryptoKeyID() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultCryptoSystem() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultEntityID() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultFrequency() { return 0; }
+
+void TransmitterPdu::validateFrequency(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("frequency below minimum of 0");
+}
+
+void TransmitterPdu::setFrequency(const SFInt32 &value) {
+  validateFrequency(value);
+  setFrequencyUnchecked(value);
+}
+
+void TransmitterPdu::setFrequencyUnchecked(const SFInt32 &value) {
+  _frequency = value;
+}
+
+SFVec3d TransmitterPdu::getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+
+MFString TransmitterPdu::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void TransmitterPdu::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+SFInt32 TransmitterPdu::getDefaultInputSource() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultLengthOfModulationParameters() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultModulationTypeDetail() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultModulationTypeMajor() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultModulationTypeSpreadSpectrum() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultModulationTypeSystem() { return 0; }
+
+void TransmitterPdu::setMulticastRelayHost(const SFString &value) {
+  _multicastRelayHost = value;
+}
+
+void TransmitterPdu::setMulticastRelayHost(SFString &&value) {
+  _multicastRelayHost = std::move(value);
+}
+
+SFInt32 TransmitterPdu::getDefaultMulticastRelayPort() { return 0; }
+
+NetworkModeChoices TransmitterPdu::getDefaultNetworkMode() {
+  return NetworkModeChoices::STANDALONE;
+}
+
+SFInt32 TransmitterPdu::getDefaultPort() { return 0; }
+
+SFFloat TransmitterPdu::getDefaultPower() { return 0.0f; }
+
+SFInt32 TransmitterPdu::getDefaultRadioEntityTypeCategory() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultRadioEntityTypeCountry() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultRadioEntityTypeDomain() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultRadioEntityTypeKind() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultRadioEntityTypeNomenclature() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultRadioEntityTypeNomenclatureVersion() {
+  return 0;
+}
+
+SFInt32 TransmitterPdu::getDefaultRadioID() { return 0; }
+
+SFTime TransmitterPdu::getDefaultReadInterval() { return 0.1; }
+
+void TransmitterPdu::validateReadInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("readInterval below minimum of 0");
+}
+
+void TransmitterPdu::setReadInterval(const SFTime &value) {
+  validateReadInterval(value);
+  setReadIntervalUnchecked(value);
+}
+
+void TransmitterPdu::setReadIntervalUnchecked(const SFTime &value) {
+  _readInterval = value;
+}
+
+void TransmitterPdu::setReadInterval(SFTime &&value) {
+  validateReadInterval(value);
+  _readInterval = std::move(value);
+}
+
+SFVec3f TransmitterPdu::getDefaultRelativeAntennaLocation() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFBool TransmitterPdu::getDefaultRtpHeaderExpected() { return false; }
+
+SFInt32 TransmitterPdu::getDefaultSiteID() { return 0; }
+
+SFFloat TransmitterPdu::getDefaultTransmitFrequencyBandwidth() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultTransmitState() { return 0; }
+
+SFInt32 TransmitterPdu::getDefaultWhichGeometry() { return 1; }
+
+SFTime TransmitterPdu::getDefaultWriteInterval() { return 1.0; }
+
+void TransmitterPdu::validateWriteInterval(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("writeInterval below minimum of 0");
+}
+
+void TransmitterPdu::setWriteInterval(const SFTime &value) {
+  validateWriteInterval(value);
+  setWriteIntervalUnchecked(value);
+}
+
+void TransmitterPdu::setWriteIntervalUnchecked(const SFTime &value) {
+  _writeInterval = value;
+}
+
+void TransmitterPdu::setWriteInterval(SFTime &&value) {
+  validateWriteInterval(value);
+  _writeInterval = std::move(value);
+}
 
 std::string TransmitterPdu::nodeTypeName() const { return "TransmitterPdu"; }
 

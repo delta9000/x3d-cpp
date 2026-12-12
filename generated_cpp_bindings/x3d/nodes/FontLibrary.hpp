@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,11 +21,11 @@ using x3d::core::X3DVersion;
  */
 class FontLibrary : public virtual X3DChildNode, public virtual X3DUrlObject {
 public:
-  FontLibrary() = default;
+  FontLibrary() noexcept;
 
-  ~FontLibrary() = default;
+  ~FontLibrary();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -56,9 +47,9 @@ public:
    * associated file, if that file only contains a single font family (possibly
    * with multiple styles).
    */
-  void setFamily(const SFString &value) { _family = value; }
+  void setFamily(const SFString &value);
 
-  void setFamily(SFString &&value) { _family = std::move(value); }
+  void setFamily(SFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -82,7 +73,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  SFString _family{};
+  SFString _family;
 };
 
 } // namespace x3d::nodes

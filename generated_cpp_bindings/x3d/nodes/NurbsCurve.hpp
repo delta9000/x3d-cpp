@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DParametricGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class NurbsCurve : public virtual X3DParametricGeometryNode {
 public:
-  NurbsCurve() = default;
+  NurbsCurve() noexcept;
 
   ~NurbsCurve();
 
-  static SFBool getDefaultClosed() { return false; }
+  static SFBool getDefaultClosed();
 
-  static SFNode getDefaultControlPoint() { return nullptr; }
+  static SFNode getDefaultControlPoint();
 
-  static SFInt32 getDefaultOrder() { return 3; }
+  static SFInt32 getDefaultOrder();
 
-  static SFInt32 getDefaultTessellation() { return 0; }
+  static SFInt32 getDefaultTessellation();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -57,10 +48,12 @@ public:
    * @details Whether or not the curve is closed (i.
    */
   const SFBool &getClosed() const { return _closed; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setClosedUnchecked(const SFBool &value) { _closed = value; }
 
   /**
@@ -71,22 +64,18 @@ public:
   const SFNode &getControlPoint() const { return _controlPoint; }
 
   /**
-   * @details Permitted X3D node types: Coordinate, CoordinateDouble
+   * @details Permitted X3D node types: "Coordinate", "CoordinateDouble"
    */
-  static const std::vector<std::string> &acceptableControlPointNodeTypes() {
-    static const std::vector<std::string> types = {"Coordinate",
-                                                   "CoordinateDouble"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableControlPointNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Optional single contained Coordinate or CoordinateDouble node that
    * can specify control points for NURBS geometry definitions.
    */
-  void setControlPoint(const SFNode &value) { _controlPoint = value; }
+  void setControlPoint(const SFNode &value);
 
-  void setControlPoint(SFNode &&value) { _controlPoint = std::move(value); }
+  void setControlPoint(SFNode &&value);
 
   /**
    * MFDouble; access: initializeOnly. Borrows the stored value.
@@ -94,21 +83,25 @@ public:
    * curve.
    */
   const MFDouble &getKnot() const { return _knot; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setKnotUnchecked(const MFDouble &value) { _knot = value; }
+
+  void setKnotUnchecked(const MFDouble &value);
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details define order of surface by polynomials of degree = order-1.
    */
   const SFInt32 &getOrder() const { return _order; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setOrderUnchecked(const SFInt32 &value) { _order = value; }
 
   /**
@@ -133,25 +126,16 @@ public:
    * Access: inputOutput.
    * @details Vector assigning relative weight value to each control point.
    */
-  void setWeight(const MFDouble &value) {
+  void setWeight(const MFDouble &value);
 
-    validateWeight(value);
-
-    _weight = value;
-  }
-
-  void setWeight(MFDouble &&value) {
-
-    validateWeight(value);
-
-    _weight = std::move(value);
-  }
+  void setWeight(MFDouble &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setWeight() for range validation.
    */
-  void setWeightUnchecked(const MFDouble &value) { _weight = value; }
+
+  void setWeightUnchecked(const MFDouble &value);
 
   std::string nodeTypeName() const override;
 
@@ -194,26 +178,19 @@ protected:
                                 std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateWeight(const MFDouble &value) {
+  static void validateWeight(const MFDouble &value);
 
-    for (const auto &v : value) {
+  SFBool _closed;
 
-      if (v <= 0)
-        throw std::out_of_range("weight not above exclusive minimum of 0");
-    }
-  }
+  SFNode _controlPoint;
 
-  SFBool _closed{false};
+  MFDouble _knot;
 
-  SFNode _controlPoint{nullptr};
+  SFInt32 _order;
 
-  MFDouble _knot{};
+  SFInt32 _tessellation;
 
-  SFInt32 _order{3};
-
-  SFInt32 _tessellation{0};
-
-  MFDouble _weight{};
+  MFDouble _weight;
 };
 
 } // namespace x3d::nodes

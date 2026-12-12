@@ -1,9 +1,45 @@
 #include "x3d/nodes/PositionChaser.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PositionChaser::PositionChaser() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+PositionChaser::~PositionChaser() = default;
+
+std::string PositionChaser::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f PositionChaser::getDefaultInitialDestination() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFVec3f PositionChaser::getDefaultInitialValue() { return SFVec3f{0, 0, 0}; }
+
+void PositionChaser::onSet_destination(const SFVec3f &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void PositionChaser::setOnSet_destinationHandler(
+    std::function<void(const SFVec3f &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void PositionChaser::onSet_value(const SFVec3f &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void PositionChaser::setOnSet_valueHandler(
+    std::function<void(const SFVec3f &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string PositionChaser::nodeTypeName() const { return "PositionChaser"; }
 

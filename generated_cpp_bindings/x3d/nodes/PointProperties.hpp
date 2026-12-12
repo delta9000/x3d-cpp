@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,19 +23,19 @@ using x3d::core::X3DVersion;
  */
 class PointProperties : public virtual X3DAppearanceChildNode {
 public:
-  PointProperties() = default;
+  PointProperties() noexcept;
 
-  ~PointProperties() = default;
+  ~PointProperties();
 
-  static SFVec3f getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultAttenuation();
 
-  static SFFloat getDefaultPointSizeMaxValue() { return 1; }
+  static SFFloat getDefaultPointSizeMaxValue();
 
-  static SFFloat getDefaultPointSizeMinValue() { return 1; }
+  static SFFloat getDefaultPointSizeMinValue();
 
-  static SFFloat getDefaultPointSizeScaleFactor() { return 1; }
+  static SFFloat getDefaultPointSizeScaleFactor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "pointProperties"; }
 
@@ -77,20 +71,14 @@ public:
    * @details pointSizeMaxValue is maximum allowed scaling factor on nominal
    * browser point scaling.
    */
-  void setPointSizeMaxValue(const SFFloat &value) {
-
-    validatePointSizeMaxValue(value);
-
-    _pointSizeMaxValue = value;
-  }
+  void setPointSizeMaxValue(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPointSizeMaxValue() for range validation.
    */
-  void setPointSizeMaxValueUnchecked(const SFFloat &value) {
-    _pointSizeMaxValue = value;
-  }
+
+  void setPointSizeMaxValueUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -104,20 +92,14 @@ public:
    * @details pointSizeMinValue is minimum allowed scaling factor on nominal
    * browser point scaling.
    */
-  void setPointSizeMinValue(const SFFloat &value) {
-
-    validatePointSizeMinValue(value);
-
-    _pointSizeMinValue = value;
-  }
+  void setPointSizeMinValue(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPointSizeMinValue() for range validation.
    */
-  void setPointSizeMinValueUnchecked(const SFFloat &value) {
-    _pointSizeMinValue = value;
-  }
+
+  void setPointSizeMinValueUnchecked(const SFFloat &value);
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -135,20 +117,14 @@ public:
    * renderable point size, which is then multiplied by an additional
    * pointSizeScaleFactor (which is greater than or equal to 1).
    */
-  void setPointSizeScaleFactor(const SFFloat &value) {
-
-    validatePointSizeScaleFactor(value);
-
-    _pointSizeScaleFactor = value;
-  }
+  void setPointSizeScaleFactor(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPointSizeScaleFactor() for range validation.
    */
-  void setPointSizeScaleFactorUnchecked(const SFFloat &value) {
-    _pointSizeScaleFactor = value;
-  }
+
+  void setPointSizeScaleFactorUnchecked(const SFFloat &value);
 
   std::string nodeTypeName() const override;
 
@@ -199,31 +175,19 @@ protected:
       const std::string &defName, std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validatePointSizeMaxValue(const SFFloat &value) {
+  static void validatePointSizeMaxValue(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("pointSizeMaxValue below minimum of 0");
-  }
+  static void validatePointSizeMinValue(const SFFloat &value);
 
-  static void validatePointSizeMinValue(const SFFloat &value) {
+  static void validatePointSizeScaleFactor(const SFFloat &value);
 
-    if (value < 0.0f)
-      throw std::out_of_range("pointSizeMinValue below minimum of 0");
-  }
+  SFVec3f _attenuation;
 
-  static void validatePointSizeScaleFactor(const SFFloat &value) {
+  SFFloat _pointSizeMaxValue;
 
-    if (value < 1.0f)
-      throw std::out_of_range("pointSizeScaleFactor below minimum of 1");
-  }
+  SFFloat _pointSizeMinValue;
 
-  SFVec3f _attenuation{SFVec3f{1, 0, 0}};
-
-  SFFloat _pointSizeMaxValue{1};
-
-  SFFloat _pointSizeMinValue{1};
-
-  SFFloat _pointSizeScaleFactor{1};
+  SFFloat _pointSizeScaleFactor;
 };
 
 } // namespace x3d::nodes

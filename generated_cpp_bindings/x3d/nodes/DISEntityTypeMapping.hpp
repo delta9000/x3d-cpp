@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInfoNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,27 +24,25 @@ using x3d::core::X3DVersion;
 class DISEntityTypeMapping : public virtual X3DInfoNode,
                              public virtual X3DUrlObject {
 public:
-  DISEntityTypeMapping() = default;
+  DISEntityTypeMapping() noexcept;
 
-  ~DISEntityTypeMapping() = default;
+  ~DISEntityTypeMapping();
 
-  static SFInt32 getDefaultCategory() { return 0; }
+  static SFInt32 getDefaultCategory();
 
-  static SFInt32 getDefaultCountry() { return 0; }
+  static SFInt32 getDefaultCountry();
 
-  static SFInt32 getDefaultDomain() { return 0; }
+  static SFInt32 getDefaultDomain();
 
-  static SFInt32 getDefaultExtra() { return 0; }
+  static SFInt32 getDefaultExtra();
 
-  static SFInt32 getDefaultKind() { return 0; }
+  static SFInt32 getDefaultKind();
 
-  static SFInt32 getDefaultSpecific() { return 0; }
+  static SFInt32 getDefaultSpecific();
 
-  static SFInt32 getDefaultSubcategory() { return 0; }
+  static SFInt32 getDefaultSubcategory();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesDISEntityTypeMapping";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -68,10 +56,12 @@ public:
    * entity, semantics of each code varies according to domain.
    */
   const SFInt32 &getCategory() const { return _category; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCategoryUnchecked(const SFInt32 &value) { _category = value; }
 
   /**
@@ -80,10 +70,12 @@ public:
    * entity or its design specification is attributed.
    */
   const SFInt32 &getCountry() const { return _country; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCountryUnchecked(const SFInt32 &value) { _country = value; }
 
   /**
@@ -92,10 +84,12 @@ public:
    * operates: LAND, AIR, SURFACE, SUBSURFACE, SPACE or OTHER.
    */
   const SFInt32 &getDomain() const { return _domain; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setDomainUnchecked(const SFInt32 &value) { _domain = value; }
 
   /**
@@ -103,10 +97,12 @@ public:
    * @details Any extra information required to describe a particular entity.
    */
   const SFInt32 &getExtra() const { return _extra; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setExtraUnchecked(const SFInt32 &value) { _extra = value; }
 
   /**
@@ -116,10 +112,12 @@ public:
    * EXPENDABLE, SENSOR_EMITTER or OTHER.
    */
   const SFInt32 &getKind() const { return _kind; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setKindUnchecked(const SFInt32 &value) { _kind = value; }
 
   /**
@@ -128,10 +126,12 @@ public:
    * field.
    */
   const SFInt32 &getSpecific() const { return _specific; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSpecificUnchecked(const SFInt32 &value) { _specific = value; }
 
   /**
@@ -140,10 +140,12 @@ public:
    * entity belongs based on the category field.
    */
   const SFInt32 &getSubcategory() const { return _subcategory; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSubcategoryUnchecked(const SFInt32 &value) { _subcategory = value; }
 
   std::string nodeTypeName() const override;
@@ -231,19 +233,19 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  SFInt32 _category{0};
+  SFInt32 _category;
 
-  SFInt32 _country{0};
+  SFInt32 _country;
 
-  SFInt32 _domain{0};
+  SFInt32 _domain;
 
-  SFInt32 _extra{0};
+  SFInt32 _extra;
 
-  SFInt32 _kind{0};
+  SFInt32 _kind;
 
-  SFInt32 _specific{0};
+  SFInt32 _specific;
 
-  SFInt32 _subcategory{0};
+  SFInt32 _subcategory;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,21 @@
 #include "x3d/nodes/Polypoint2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Polypoint2D::Polypoint2D() noexcept : _point{} {}
+
+Polypoint2D::~Polypoint2D() = default;
+
+std::string Polypoint2D::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void Polypoint2D::setPoint(const MFVec2f &value) { _point = value; }
+
+void Polypoint2D::setPoint(MFVec2f &&value) { _point = std::move(value); }
 
 std::string Polypoint2D::nodeTypeName() const { return "Polypoint2D"; }
 

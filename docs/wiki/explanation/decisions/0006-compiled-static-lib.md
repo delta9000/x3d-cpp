@@ -2,7 +2,7 @@
 title: "ADR-0006: Generated Layer as Compiled Static Library"
 summary: The generated bindings are compiled as a static library (x3d_cpp_nodes), yielding ~17x cold-build speedup; PCH was not pursued.
 tags: [adr, static-lib, build, compile-time]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/generated-bindings.md
@@ -39,8 +39,8 @@ We split each generated node into a header + a translation unit and compiled all
 
 Concretely:
 
-- `<Node>.hpp` retains the class definition, member declarations (brace-initialized to spec defaults), inline trivial accessors (`getX`/`setX`/`setXUnchecked`), small statics, and **declarations** (no bodies) of the heavy virtuals: `nodeTypeName()`, `defaultContainerField()`, `fields()`, `accept()`, `validateRanges()`, and the protected range-checker statics.
-- `<Node>.cpp` holds the **definitions** of those heavy members — principally the `FieldTable` construction with its four `std::function` thunks per field, `validateRanges()`, range checkers, and `accept()`. The function-local-static `FieldTable` and its thunks are therefore instantiated and codegen'd exactly once.
+- `<Node>.hpp` contains the class definition, member declarations, inline getters, simple assignments and small constant helpers.
+- `<Node>.cpp` defines field defaults, range validators, lists of permitted node types and reflection methods. Each `fields()` implementation builds its function-local static `FieldTable` and its thunks once.
 - `X3DNodeFactory` was split in parallel (the C2 fold): the header holds only the `create(const std::string&)` entry point; all 265 node `#include`s and the name-to-constructor table moved into a generated `X3DNodeFactory.cpp`, also compiled into the lib. This removes the 265-header parse from every factory-pulling consumer TU.
 - The existing `x3d_cpp` CMake `INTERFACE` target gained a link dependency on `x3d_cpp_nodes`, so all in-tree and `find_package` consumers link the lib and stop re-instantiating the definitions automatically.
 - The golden gate was extended to cover `*.cpp` alongside `*.hpp`; the hash changed once, by design.

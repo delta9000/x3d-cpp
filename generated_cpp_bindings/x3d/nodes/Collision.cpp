@@ -1,11 +1,26 @@
 #include "x3d/nodes/Collision.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Collision::Collision() noexcept
+    : _collideTime{-1.0}, _proxy{getDefaultProxy()} {}
+
 Collision::~Collision() { releaseNodeRefs(_proxy); }
+
+std::string Collision::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFNode Collision::getDefaultProxy() { return nullptr; }
+
+const std::vector<std::string> &Collision::acceptableProxyNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void Collision::setProxyUnchecked(const SFNode &value) { _proxy = value; }
 
 std::string Collision::nodeTypeName() const { return "Collision"; }
 

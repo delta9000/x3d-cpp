@@ -1,10 +1,90 @@
 #include "x3d/nodes/X3DTextureProjectorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <stdexcept>
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DTextureProjectorNode::X3DTextureProjectorNode() noexcept
+    : _aspectRatio{}, _description{}, _direction{getDefaultDirection()},
+      _farDistance{getDefaultFarDistance()}, _global{getDefaultGlobal()},
+      _location{getDefaultLocation()}, _nearDistance{getDefaultNearDistance()},
+      _texture{getDefaultTexture()}, _upVector{getDefaultUpVector()} {}
+
 X3DTextureProjectorNode::~X3DTextureProjectorNode() {
   releaseNodeRefs(_texture);
+}
+
+void X3DTextureProjectorNode::setDescription(const SFString &value) {
+  _description = value;
+}
+
+void X3DTextureProjectorNode::setDescription(SFString &&value) {
+  _description = std::move(value);
+}
+
+SFVec3f X3DTextureProjectorNode::getDefaultDirection() {
+  return SFVec3f{0, 0, 1};
+}
+
+SFFloat X3DTextureProjectorNode::getDefaultFarDistance() { return -1; }
+
+void X3DTextureProjectorNode::validateFarDistance(const SFFloat &value) {
+  if (value < -1.0f)
+    throw std::out_of_range("farDistance below minimum of -1");
+}
+
+void X3DTextureProjectorNode::setFarDistance(const SFFloat &value) {
+  validateFarDistance(value);
+  setFarDistanceUnchecked(value);
+}
+
+void X3DTextureProjectorNode::setFarDistanceUnchecked(const SFFloat &value) {
+  _farDistance = value;
+}
+
+SFBool X3DTextureProjectorNode::getDefaultGlobal() { return true; }
+
+SFVec3f X3DTextureProjectorNode::getDefaultLocation() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFFloat X3DTextureProjectorNode::getDefaultNearDistance() { return -1; }
+
+void X3DTextureProjectorNode::validateNearDistance(const SFFloat &value) {
+  if (value < -1.0f)
+    throw std::out_of_range("nearDistance below minimum of -1");
+}
+
+void X3DTextureProjectorNode::setNearDistance(const SFFloat &value) {
+  validateNearDistance(value);
+  setNearDistanceUnchecked(value);
+}
+
+void X3DTextureProjectorNode::setNearDistanceUnchecked(const SFFloat &value) {
+  _nearDistance = value;
+}
+
+SFNode X3DTextureProjectorNode::getDefaultTexture() { return nullptr; }
+
+const std::vector<std::string> &
+X3DTextureProjectorNode::acceptableTextureNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture2DNode"};
+  return types;
+}
+
+void X3DTextureProjectorNode::setTexture(const SFNode &value) {
+  _texture = value;
+}
+
+void X3DTextureProjectorNode::setTexture(SFNode &&value) {
+  _texture = std::move(value);
+}
+
+SFVec3f X3DTextureProjectorNode::getDefaultUpVector() {
+  return SFVec3f{0, 1, 0};
 }
 
 std::string X3DTextureProjectorNode::nodeTypeName() const {

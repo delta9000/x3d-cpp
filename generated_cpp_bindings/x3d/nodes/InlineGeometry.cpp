@@ -1,9 +1,21 @@
 #include "x3d/nodes/InlineGeometry.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+InlineGeometry::InlineGeometry() noexcept
+    : _smooth{getDefaultSmooth()}, _solid{getDefaultSolid()} {}
+
+InlineGeometry::~InlineGeometry() = default;
+
+std::string InlineGeometry::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool InlineGeometry::getDefaultSmooth() { return true; }
+
+SFBool InlineGeometry::getDefaultSolid() { return false; }
 
 std::string InlineGeometry::nodeTypeName() const { return "InlineGeometry"; }
 

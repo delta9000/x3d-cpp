@@ -1,14 +1,131 @@
 #include "x3d/nodes/RigidBodyCollection.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+RigidBodyCollection::RigidBodyCollection() noexcept
+    : _autoDisable{getDefaultAutoDisable()}, _bodies{},
+      _collider{getDefaultCollider()},
+      _constantForceMix{getDefaultConstantForceMix()},
+      _contactSurfaceThickness{getDefaultContactSurfaceThickness()},
+      _disableAngularSpeed{getDefaultDisableAngularSpeed()},
+      _disableLinearSpeed{getDefaultDisableLinearSpeed()},
+      _disableTime{getDefaultDisableTime()}, _enabled{getDefaultEnabled()},
+      _errorCorrection{getDefaultErrorCorrection()},
+      _gravity{getDefaultGravity()}, _iterations{getDefaultIterations()},
+      _joints{}, _maxCorrectionSpeed{getDefaultMaxCorrectionSpeed()},
+      _preferAccuracy{getDefaultPreferAccuracy()} {}
 
 RigidBodyCollection::~RigidBodyCollection() {
   releaseNodeRefs(_bodies);
   releaseNodeRefs(_collider);
   releaseNodeRefs(_joints);
+}
+
+std::string RigidBodyCollection::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFBool RigidBodyCollection::getDefaultAutoDisable() { return false; }
+
+const std::vector<std::string> &
+RigidBodyCollection::acceptableBodiesNodeTypes() {
+  static const std::vector<std::string> types = {"RigidBody"};
+  return types;
+}
+
+void RigidBodyCollection::setBodies(const MFNode &value) { _bodies = value; }
+
+void RigidBodyCollection::setBodies(MFNode &&value) {
+  _bodies = std::move(value);
+}
+
+SFNode RigidBodyCollection::getDefaultCollider() { return nullptr; }
+
+const std::vector<std::string> &
+RigidBodyCollection::acceptableColliderNodeTypes() {
+  static const std::vector<std::string> types = {"CollisionCollection"};
+  return types;
+}
+
+void RigidBodyCollection::setColliderUnchecked(const SFNode &value) {
+  _collider = value;
+}
+
+SFFloat RigidBodyCollection::getDefaultConstantForceMix() { return 0.0001f; }
+
+SFFloat RigidBodyCollection::getDefaultContactSurfaceThickness() { return 0; }
+
+SFFloat RigidBodyCollection::getDefaultDisableAngularSpeed() { return 0; }
+
+SFFloat RigidBodyCollection::getDefaultDisableLinearSpeed() { return 0; }
+
+SFTime RigidBodyCollection::getDefaultDisableTime() { return 0; }
+
+void RigidBodyCollection::validateDisableTime(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("disableTime below minimum of 0");
+}
+
+void RigidBodyCollection::setDisableTime(const SFTime &value) {
+  validateDisableTime(value);
+  setDisableTimeUnchecked(value);
+}
+
+void RigidBodyCollection::setDisableTimeUnchecked(const SFTime &value) {
+  _disableTime = value;
+}
+
+void RigidBodyCollection::setDisableTime(SFTime &&value) {
+  validateDisableTime(value);
+  _disableTime = std::move(value);
+}
+
+SFBool RigidBodyCollection::getDefaultEnabled() { return true; }
+
+SFFloat RigidBodyCollection::getDefaultErrorCorrection() { return 0.8f; }
+
+SFVec3f RigidBodyCollection::getDefaultGravity() {
+  return SFVec3f{0, -9.8f, 0};
+}
+
+SFInt32 RigidBodyCollection::getDefaultIterations() { return 10; }
+
+const std::vector<std::string> &
+RigidBodyCollection::acceptableJointsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DRigidJointNode"};
+  return types;
+}
+
+void RigidBodyCollection::setJoints(const MFNode &value) { _joints = value; }
+
+void RigidBodyCollection::setJoints(MFNode &&value) {
+  _joints = std::move(value);
+}
+
+SFFloat RigidBodyCollection::getDefaultMaxCorrectionSpeed() { return -1; }
+
+SFBool RigidBodyCollection::getDefaultPreferAccuracy() { return false; }
+
+const std::vector<std::string> &
+RigidBodyCollection::acceptableSet_contactsNodeTypes() {
+  static const std::vector<std::string> types = {"Contact"};
+  return types;
+}
+
+void RigidBodyCollection::onSet_contacts(const MFNode &value) {
+  if (_onSet_contactsHandler)
+    _onSet_contactsHandler(value);
+}
+
+void RigidBodyCollection::setOnSet_contactsHandler(
+    std::function<void(const MFNode &)> handler) {
+  _onSet_contactsHandler = std::move(handler);
 }
 
 std::string RigidBodyCollection::nodeTypeName() const {

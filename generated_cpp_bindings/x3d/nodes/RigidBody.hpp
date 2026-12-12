@@ -1,18 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -38,62 +31,55 @@ using x3d::core::X3DVersion;
  */
 class RigidBody : public virtual X3DChildNode, public virtual X3DBoundedObject {
 public:
-  RigidBody() = default;
+  RigidBody() noexcept;
 
   ~RigidBody();
 
-  static SFFloat getDefaultAngularDampingFactor() { return 0.001f; }
+  static SFFloat getDefaultAngularDampingFactor();
 
-  static SFVec3f getDefaultAngularVelocity() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultAngularVelocity();
 
-  static SFBool getDefaultAutoDamp() { return false; }
+  static SFBool getDefaultAutoDamp();
 
-  static SFBool getDefaultAutoDisable() { return false; }
+  static SFBool getDefaultAutoDisable();
 
-  static SFVec3f getDefaultCenterOfMass() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenterOfMass();
 
-  static SFFloat getDefaultDisableAngularSpeed() { return 0; }
+  static SFFloat getDefaultDisableAngularSpeed();
 
-  static SFFloat getDefaultDisableLinearSpeed() { return 0; }
+  static SFFloat getDefaultDisableLinearSpeed();
 
-  static SFTime getDefaultDisableTime() { return 0; }
+  static SFTime getDefaultDisableTime();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFVec3f getDefaultFiniteRotationAxis() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultFiniteRotationAxis();
 
-  static SFBool getDefaultFixed() { return false; }
+  static SFBool getDefaultFixed();
 
-  static SFMatrix3f getDefaultInertia() {
-    return SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
-  }
+  static SFMatrix3f getDefaultInertia();
 
-  static SFFloat getDefaultLinearDampingFactor() { return 0.001f; }
+  static SFFloat getDefaultLinearDampingFactor();
 
-  static SFVec3f getDefaultLinearVelocity() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultLinearVelocity();
 
-  static SFFloat getDefaultMass() { return 1; }
+  static SFFloat getDefaultMass();
 
-  static SFNode getDefaultMassDensityModel() { return nullptr; }
+  static SFNode getDefaultMassDensityModel();
 
-  static SFRotation getDefaultOrientation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultOrientation();
 
-  static SFVec3f getDefaultPosition() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultPosition();
 
-  static SFBool getDefaultUseFiniteRotation() { return false; }
+  static SFBool getDefaultUseFiniteRotation();
 
-  static SFBool getDefaultUseGlobalGravity() { return true; }
+  static SFBool getDefaultUseGlobalGravity();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "bodies"; }
 
-  static bool isValidContainerField(const std::string &value) {
-    static const std::vector<std::string> valid_values = {"body1", "body2",
-                                                          "bodies"};
-    return std::find(valid_values.begin(), valid_values.end(), value) !=
-           valid_values.end();
-  }
+  static bool isValidContainerField(const std::string &value);
 
   static std::string componentName() { return "RigidBodyPhysics"; }
 
@@ -114,7 +100,6 @@ public:
    * over time.
    */
   void setAngularDampingFactor(const SFFloat &value) {
-
     _angularDampingFactor = value;
   }
 
@@ -133,7 +118,6 @@ public:
   void setAngularVelocity(const SFVec3f &value) { _angularVelocity = value; }
 
   void setAngularVelocity(SFVec3f &&value) {
-
     _angularVelocity = std::move(value);
   }
 
@@ -196,7 +180,6 @@ public:
    * numeric instabilities.
    */
   void setDisableAngularSpeed(const SFFloat &value) {
-
     _disableAngularSpeed = value;
   }
 
@@ -215,7 +198,6 @@ public:
    * numeric instabilitiess.
    */
   void setDisableLinearSpeed(const SFFloat &value) {
-
     _disableLinearSpeed = value;
   }
 
@@ -231,25 +213,16 @@ public:
    * @details disableTime defines interval when body becomes at rest and not
    * part of rigid body calculations, reducing numeric instabilities.
    */
-  void setDisableTime(const SFTime &value) {
+  void setDisableTime(const SFTime &value);
 
-    validateDisableTime(value);
-
-    _disableTime = value;
-  }
-
-  void setDisableTime(SFTime &&value) {
-
-    validateDisableTime(value);
-
-    _disableTime = std::move(value);
-  }
+  void setDisableTime(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setDisableTime() for range validation.
    */
-  void setDisableTimeUnchecked(const SFTime &value) { _disableTime = value; }
+
+  void setDisableTimeUnchecked(const SFTime &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -276,12 +249,10 @@ public:
    * rotates.
    */
   void setFiniteRotationAxis(const SFVec3f &value) {
-
     _finiteRotationAxis = value;
   }
 
   void setFiniteRotationAxis(SFVec3f &&value) {
-
     _finiteRotationAxis = std::move(value);
   }
 
@@ -309,9 +280,9 @@ public:
    * @details forces defines linear force values applied to the object every
    * frame.
    */
-  void setForces(const MFVec3f &value) { _forces = value; }
+  void setForces(const MFVec3f &value);
 
-  void setForces(MFVec3f &&value) { _forces = std::move(value); }
+  void setForces(MFVec3f &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -322,12 +293,9 @@ public:
   const MFNode &getGeometry() const { return _geometry; }
 
   /**
-   * @details Permitted X3D node types: X3DNBodyCollidableNode
+   * @details Permitted X3D node types: "X3DNBodyCollidableNode"
    */
-  static const std::vector<std::string> &acceptableGeometryNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNBodyCollidableNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeometryNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -335,9 +303,9 @@ public:
    * physics engine implementation to the real geometry of the scene through the
    * use of collidable nodes.
    */
-  void setGeometry(const MFNode &value) { _geometry = value; }
+  void setGeometry(const MFNode &value);
 
-  void setGeometry(MFNode &&value) { _geometry = std::move(value); }
+  void setGeometry(MFNode &&value);
 
   /**
    * SFMatrix3f; access: inputOutput. Borrows the stored value.
@@ -366,7 +334,6 @@ public:
    * over time.
    */
   void setLinearDampingFactor(const SFFloat &value) {
-
     _linearDampingFactor = value;
   }
 
@@ -385,7 +352,6 @@ public:
   void setLinearVelocity(const SFVec3f &value) { _linearVelocity = value; }
 
   void setLinearVelocity(SFVec3f &&value) {
-
     _linearVelocity = std::move(value);
   }
 
@@ -409,24 +375,18 @@ public:
   const SFNode &getMassDensityModel() const { return _massDensityModel; }
 
   /**
-   * @details Permitted X3D node types: Sphere, Box, Cone
+   * @details Permitted X3D node types: "Sphere", "Box", "Cone"
    */
-  static const std::vector<std::string> &acceptableMassDensityModelNodeTypes() {
-    static const std::vector<std::string> types = {"Sphere", "Box", "Cone"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableMassDensityModelNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details The massDensityModel field is used to describe the geometry type
    * and dimensions used to calculate the mass density in the physics model.
    */
-  void setMassDensityModel(const SFNode &value) { _massDensityModel = value; }
+  void setMassDensityModel(const SFNode &value);
 
-  void setMassDensityModel(SFNode &&value) {
-
-    _massDensityModel = std::move(value);
-  }
+  void setMassDensityModel(SFNode &&value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -472,9 +432,9 @@ public:
    * @details torques defines rotational force values applied to the object
    * every frame.
    */
-  void setTorques(const MFVec3f &value) { _torques = value; }
+  void setTorques(const MFVec3f &value);
 
-  void setTorques(MFVec3f &&value) { _torques = std::move(value); }
+  void setTorques(MFVec3f &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -536,57 +496,53 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDisableTime(const SFTime &value) {
+  static void validateDisableTime(const SFTime &value);
 
-    if (value < 0)
-      throw std::out_of_range("disableTime below minimum of 0");
-  }
+  SFFloat _angularDampingFactor;
 
-  SFFloat _angularDampingFactor{0.001f};
+  SFVec3f _angularVelocity;
 
-  SFVec3f _angularVelocity{SFVec3f{0, 0, 0}};
+  SFBool _autoDamp;
 
-  SFBool _autoDamp{false};
+  SFBool _autoDisable;
 
-  SFBool _autoDisable{false};
+  SFVec3f _centerOfMass;
 
-  SFVec3f _centerOfMass{SFVec3f{0, 0, 0}};
+  SFFloat _disableAngularSpeed;
 
-  SFFloat _disableAngularSpeed{0};
+  SFFloat _disableLinearSpeed;
 
-  SFFloat _disableLinearSpeed{0};
+  SFTime _disableTime;
 
-  SFTime _disableTime{0};
+  SFBool _enabled;
 
-  SFBool _enabled{true};
+  SFVec3f _finiteRotationAxis;
 
-  SFVec3f _finiteRotationAxis{SFVec3f{0, 1, 0}};
+  SFBool _fixed;
 
-  SFBool _fixed{false};
+  MFVec3f _forces;
 
-  MFVec3f _forces{};
+  MFNode _geometry;
 
-  MFNode _geometry{};
+  SFMatrix3f _inertia;
 
-  SFMatrix3f _inertia{SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}};
+  SFFloat _linearDampingFactor;
 
-  SFFloat _linearDampingFactor{0.001f};
+  SFVec3f _linearVelocity;
 
-  SFVec3f _linearVelocity{SFVec3f{0, 0, 0}};
+  SFFloat _mass;
 
-  SFFloat _mass{1};
+  SFNode _massDensityModel;
 
-  SFNode _massDensityModel{nullptr};
+  SFRotation _orientation;
 
-  SFRotation _orientation{SFRotation{0, 0, 1, 0}};
+  SFVec3f _position;
 
-  SFVec3f _position{SFVec3f{0, 0, 0}};
+  MFVec3f _torques;
 
-  MFVec3f _torques{};
+  SFBool _useFiniteRotation;
 
-  SFBool _useFiniteRotation{false};
-
-  SFBool _useGlobalGravity{true};
+  SFBool _useGlobalGravity;
 };
 
 } // namespace x3d::nodes

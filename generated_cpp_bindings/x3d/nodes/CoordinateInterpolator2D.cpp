@@ -1,9 +1,32 @@
 #include "x3d/nodes/CoordinateInterpolator2D.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+CoordinateInterpolator2D::CoordinateInterpolator2D() noexcept
+    : _keyValue{}, _value_changed{} {}
+
+CoordinateInterpolator2D::~CoordinateInterpolator2D() = default;
+
+std::string CoordinateInterpolator2D::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+void CoordinateInterpolator2D::setKeyValue(const MFVec2f &value) {
+  _keyValue = value;
+}
+
+void CoordinateInterpolator2D::setKeyValue(MFVec2f &&value) {
+  _keyValue = std::move(value);
+}
+
+void CoordinateInterpolator2D::emitValue_changed(const MFVec2f &value) {
+  _value_changed = value;
+}
 
 std::string CoordinateInterpolator2D::nodeTypeName() const {
   return "CoordinateInterpolator2D";

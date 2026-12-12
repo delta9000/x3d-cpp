@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,9 +27,9 @@ using x3d::core::X3DVersion;
  */
 class HAnimMotion : public virtual X3DChildNode {
 public:
-  HAnimMotion() = default;
+  HAnimMotion() noexcept;
 
-  ~HAnimMotion() = default;
+  ~HAnimMotion();
 
   /// An omitted endFrame follows the last available frame (ISO/IEC 19774-2
   /// §6.3).
@@ -43,25 +37,23 @@ public:
   /// Playback begins at startFrame if no frameIndex value has been supplied.
   bool hasExplicitFrameIndex() const { return _hasExplicitFrameIndex; }
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFInt32 getDefaultEndFrame() { return 0; }
+  static SFInt32 getDefaultEndFrame();
 
-  static SFTime getDefaultFrameDuration() { return 0.1; }
+  static SFTime getDefaultFrameDuration();
 
-  static SFInt32 getDefaultFrameIncrement() { return 1; }
+  static SFInt32 getDefaultFrameIncrement();
 
-  static SFInt32 getDefaultFrameIndex() { return 0; }
+  static SFInt32 getDefaultFrameIndex();
 
-  static SFInt32 getDefaultLoa() { return -1; }
+  static SFInt32 getDefaultLoa();
 
-  static SFBool getDefaultLoop() { return false; }
+  static SFBool getDefaultLoop();
 
-  static SFInt32 getDefaultStartFrame() { return 0; }
+  static SFInt32 getDefaultStartFrame();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesHAnimMotion";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "motions"; }
 
@@ -81,9 +73,9 @@ public:
    * @details list of number of channels for transformation, followed by
    * transformation type of each channel of data.
    */
-  void setChannels(const SFString &value) { _channels = value; }
+  void setChannels(const SFString &value);
 
-  void setChannels(SFString &&value) { _channels = std::move(value); }
+  void setChannels(SFString &&value);
 
   /**
    * MFBool; access: inputOutput. Borrows the stored value.
@@ -95,12 +87,9 @@ public:
    * Access: inputOutput.
    * @details boolean values for each channel indicating whether enabled.
    */
-  void setChannelsEnabled(const MFBool &value) { _channelsEnabled = value; }
+  void setChannelsEnabled(const MFBool &value);
 
-  void setChannelsEnabled(MFBool &&value) {
-
-    _channelsEnabled = std::move(value);
-  }
+  void setChannelsEnabled(MFBool &&value);
 
   /**
    * SFTime; access: outputOnly. Borrows the stored value.
@@ -128,9 +117,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFTime; access: outputOnly. Borrows the stored value.
@@ -170,24 +159,14 @@ public:
    * Access: inputOutput.
    * @details endFrame indicates final index of animated frame.
    */
-  void setEndFrame(const SFInt32 &value) {
-
-    validateEndFrame(value);
-
-    _endFrame = value;
-
-    _hasExplicitEndFrame = true;
-  }
+  void setEndFrame(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setEndFrame() for range validation.
    */
-  void setEndFrameUnchecked(const SFInt32 &value) {
-    _endFrame = value;
 
-    _hasExplicitEndFrame = true;
-  }
+  void setEndFrameUnchecked(const SFInt32 &value);
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -203,12 +182,7 @@ public:
    * of frames present in the animation, equaling the number of sets of channel
    * data rows present in the values array.
    */
-  void emitFrameCount(const SFInt32 &value) {
-    _frameCount = value;
-
-    if (!_hasExplicitEndFrame)
-      _endFrame = value > 0 ? value - 1 : 0;
-  }
+  void emitFrameCount(const SFInt32 &value);
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -220,27 +194,16 @@ public:
    * Access: inputOutput.
    * @details frameDuration specifies the duration of each frame in seconds.
    */
-  void setFrameDuration(const SFTime &value) {
+  void setFrameDuration(const SFTime &value);
 
-    validateFrameDuration(value);
-
-    _frameDuration = value;
-  }
-
-  void setFrameDuration(SFTime &&value) {
-
-    validateFrameDuration(value);
-
-    _frameDuration = std::move(value);
-  }
+  void setFrameDuration(SFTime &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrameDuration() for range validation.
    */
-  void setFrameDurationUnchecked(const SFTime &value) {
-    _frameDuration = value;
-  }
+
+  void setFrameDurationUnchecked(const SFTime &value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -268,24 +231,14 @@ public:
    * Access: inputOutput.
    * @details frameIndex indicates index of current frame.
    */
-  void setFrameIndex(const SFInt32 &value) {
-
-    validateFrameIndex(value);
-
-    _frameIndex = value;
-
-    _hasExplicitFrameIndex = true;
-  }
+  void setFrameIndex(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setFrameIndex() for range validation.
    */
-  void setFrameIndexUnchecked(const SFInt32 &value) {
-    _frameIndex = value;
 
-    _hasExplicitFrameIndex = true;
-  }
+  void setFrameIndexUnchecked(const SFInt32 &value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -299,9 +252,9 @@ public:
    * @details joints field lists names of joints that raw motion data is to be
    * applied to.
    */
-  void setJoints(const SFString &value) { _joints = value; }
+  void setJoints(const SFString &value);
 
-  void setJoints(SFString &&value) { _joints = std::move(value); }
+  void setJoints(SFString &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -313,18 +266,14 @@ public:
    * Access: inputOutput.
    * @details Level Of Articulation 0.
    */
-  void setLoa(const SFInt32 &value) {
-
-    validateLoa(value);
-
-    _loa = value;
-  }
+  void setLoa(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setLoa() for range validation.
    */
-  void setLoaUnchecked(const SFInt32 &value) { _loa = value; }
+
+  void setLoaUnchecked(const SFInt32 &value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -352,9 +301,9 @@ public:
    * @details Unique name attribute must be defined so that HAnimMotion node can
    * be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFBool; access: inputOnly.
@@ -362,17 +311,12 @@ public:
    * frame values as appropriate. Dispatches to the handler registered via
    * setOnNextHandler(); a no-op if none is set.
    */
-  void onNext(const SFBool &value) {
-    if (_onNextHandler)
-      _onNextHandler(value);
-  }
+  void onNext(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnNextHandler(std::function<void(const SFBool &)> handler) {
-    _onNextHandler = std::move(handler);
-  }
+  void setOnNextHandler(std::function<void(const SFBool &)> handler);
 
   /**
    * SFBool; access: inputOnly.
@@ -380,17 +324,12 @@ public:
    * frame values as appropriate. Dispatches to the handler registered via
    * setOnPreviousHandler(); a no-op if none is set.
    */
-  void onPrevious(const SFBool &value) {
-    if (_onPreviousHandler)
-      _onPreviousHandler(value);
-  }
+  void onPrevious(const SFBool &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnPreviousHandler(std::function<void(const SFBool &)> handler) {
-    _onPreviousHandler = std::move(handler);
-  }
+  void setOnPreviousHandler(std::function<void(const SFBool &)> handler);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -402,18 +341,14 @@ public:
    * Access: inputOutput.
    * @details startFrame indicates initial index of animated frame.
    */
-  void setStartFrame(const SFInt32 &value) {
-
-    validateStartFrame(value);
-
-    _startFrame = value;
-  }
+  void setStartFrame(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStartFrame() for range validation.
    */
-  void setStartFrameUnchecked(const SFInt32 &value) { _startFrame = value; }
+
+  void setStartFrameUnchecked(const SFInt32 &value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -429,9 +364,9 @@ public:
    * frame, then by joint, and then by transformation Sets of floats in the
    * values array matching the order listed in joints and channels fields.
    */
-  void setValues(const MFFloat &value) { _values = value; }
+  void setValues(const MFFloat &value);
 
-  void setValues(MFFloat &&value) { _values = std::move(value); }
+  void setValues(MFFloat &&value);
 
   std::string nodeTypeName() const override;
 
@@ -503,81 +438,59 @@ private:
   bool _hasExplicitEndFrame{false};
   bool _hasExplicitFrameIndex{false};
 
-  static void validateEndFrame(const SFInt32 &value) {
+  static void validateEndFrame(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("endFrame below minimum of 0");
-  }
+  static void validateFrameDuration(const SFTime &value);
 
-  static void validateFrameDuration(const SFTime &value) {
+  static void validateFrameIndex(const SFInt32 &value);
 
-    if (value <= 0)
-      throw std::out_of_range("frameDuration not above exclusive minimum of 0");
-  }
+  static void validateLoa(const SFInt32 &value);
 
-  static void validateFrameIndex(const SFInt32 &value) {
+  static void validateStartFrame(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("frameIndex below minimum of 0");
-  }
+  SFString _channels;
 
-  static void validateLoa(const SFInt32 &value) {
+  MFBool _channelsEnabled;
 
-    if (value < -1)
-      throw std::out_of_range("loa below minimum of -1");
-    if (value > 5)
-      throw std::out_of_range("loa above maximum of 5");
-  }
+  SFTime _cycleTime;
 
-  static void validateStartFrame(const SFInt32 &value) {
+  SFString _description;
 
-    if (value < 0)
-      throw std::out_of_range("startFrame below minimum of 0");
-  }
+  SFTime _elapsedTime;
 
-  SFString _channels{};
+  SFBool _enabled;
 
-  MFBool _channelsEnabled{};
+  SFInt32 _endFrame;
 
-  SFTime _cycleTime{-1.0};
+  SFInt32 _frameCount;
 
-  SFString _description{};
+  SFTime _frameDuration;
 
-  SFTime _elapsedTime{-1.0};
+  SFInt32 _frameIncrement;
 
-  SFBool _enabled{true};
+  SFInt32 _frameIndex;
 
-  SFInt32 _endFrame{0};
+  SFString _joints;
 
-  SFInt32 _frameCount{};
+  SFInt32 _loa;
 
-  SFTime _frameDuration{0.1};
+  SFBool _loop;
 
-  SFInt32 _frameIncrement{1};
-
-  SFInt32 _frameIndex{0};
-
-  SFString _joints{};
-
-  SFInt32 _loa{-1};
-
-  SFBool _loop{false};
-
-  SFString _name{};
+  SFString _name;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onNextHandler{};
+  std::function<void(const SFBool &)> _onNextHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFBool &)> _onPreviousHandler{};
+  std::function<void(const SFBool &)> _onPreviousHandler;
 
-  SFInt32 _startFrame{0};
+  SFInt32 _startFrame;
 
-  MFFloat _values{};
+  MFFloat _values;
 };
 
 } // namespace x3d::nodes

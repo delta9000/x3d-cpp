@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::ClosureTypeChoices;
@@ -32,23 +26,21 @@ using x3d::core::X3DVersion;
  */
 class ArcClose2D : public virtual X3DGeometryNode {
 public:
-  ArcClose2D() = default;
+  ArcClose2D() noexcept;
 
-  ~ArcClose2D() = default;
+  ~ArcClose2D();
 
-  static ClosureTypeChoices getDefaultClosureType() {
-    return ClosureTypeChoices::PIE;
-  }
+  static ClosureTypeChoices getDefaultClosureType();
 
-  static SFFloat getDefaultEndAngle() { return 1.570796f; }
+  static SFFloat getDefaultEndAngle();
 
-  static SFFloat getDefaultRadius() { return 1; }
+  static SFFloat getDefaultRadius();
 
-  static SFBool getDefaultSolid() { return false; }
+  static SFBool getDefaultSolid();
 
-  static SFFloat getDefaultStartAngle() { return 0; }
+  static SFFloat getDefaultStartAngle();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -62,10 +54,12 @@ public:
    * single line-segment chord connects arc endpoints (CHORD).
    */
   const ClosureTypeChoices &getClosureType() const { return _closureType; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setClosureTypeUnchecked(const ClosureTypeChoices &value) {
     _closureType = value;
   }
@@ -76,10 +70,12 @@ public:
    * radians.
    */
   const SFFloat &getEndAngle() const { return _endAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setEndAngleUnchecked(const SFFloat &value) { _endAngle = value; }
 
   /**
@@ -87,10 +83,12 @@ public:
    * @details circle radius, of which the arc is a portion.
    */
   const SFFloat &getRadius() const { return _radius; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setRadiusUnchecked(const SFFloat &value) { _radius = value; }
 
   /**
@@ -100,10 +98,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -112,10 +112,12 @@ public:
    * radians.
    */
   const SFFloat &getStartAngle() const { return _startAngle; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setStartAngleUnchecked(const SFFloat &value) { _startAngle = value; }
 
   std::string nodeTypeName() const override;
@@ -170,13 +172,13 @@ protected:
 private:
   ClosureTypeChoices _closureType{ClosureTypeChoices::PIE};
 
-  SFFloat _endAngle{1.570796f};
+  SFFloat _endAngle;
 
-  SFFloat _radius{1};
+  SFFloat _radius;
 
-  SFBool _solid{false};
+  SFBool _solid;
 
-  SFFloat _startAngle{0};
+  SFFloat _startAngle;
 };
 
 } // namespace x3d::nodes

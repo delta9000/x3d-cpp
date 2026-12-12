@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DFollowerNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DFollowerNode::X3DFollowerNode() noexcept : _isActive{} {}
+
+X3DFollowerNode::~X3DFollowerNode() = default;
 
 std::string X3DFollowerNode::nodeTypeName() const { return "X3DFollowerNode"; }
 

@@ -1,22 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
-#include "x3d/nodes/X3DPointingDeviceSensorNode.hpp"
-
 #include "x3d/nodes/X3DTouchSensorNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,11 +20,11 @@ using x3d::core::X3DVersion;
  */
 class TouchSensor : public virtual X3DTouchSensorNode {
 public:
-  TouchSensor() = default;
+  TouchSensor() noexcept;
 
-  ~TouchSensor() = default;
+  ~TouchSensor();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -114,11 +100,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _hitNormal_changed{};
+  SFVec3f _hitNormal_changed;
 
-  SFVec3f _hitPoint_changed{};
+  SFVec3f _hitPoint_changed;
 
-  SFVec2f _hitTexCoord_changed{};
+  SFVec2f _hitTexCoord_changed;
 };
 
 } // namespace x3d::nodes

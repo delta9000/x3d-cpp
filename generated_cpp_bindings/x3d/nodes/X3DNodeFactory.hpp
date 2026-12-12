@@ -36,15 +36,8 @@ struct Remap {
     virtual void bind(const X3DNode& source, const core::SFNode& copy) = 0;
     virtual core::SFNode clone(const core::SFNode& node) = 0;
 
-    core::SFNode operator()(const core::SFNode& node) {
-        return node ? clone(node) : nullptr;
-    }
-    core::MFNode operator()(const core::MFNode& nodes) {
-        core::MFNode copies;
-        copies.reserve(nodes.size());
-        for (const auto& node : nodes) copies.push_back((*this)(node));
-        return copies;
-    }
+    core::SFNode operator()(const core::SFNode& node);
+    core::MFNode operator()(const core::MFNode& nodes);
 protected:
     ~Remap() = default;
 };

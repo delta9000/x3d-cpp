@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,19 +22,17 @@ using x3d::core::X3DVersion;
  */
 class GeoLocation : public virtual X3DGroupingNode {
 public:
-  GeoLocation() = default;
+  GeoLocation();
 
   ~GeoLocation();
 
-  static SFVec3d getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
+  static SFVec3d getDefaultGeoCoords();
 
-  static SFNode getDefaultGeoOrigin() { return nullptr; }
+  static SFNode getDefaultGeoOrigin();
 
-  static MFString getDefaultGeoSystem() {
-    return std::vector<std::string>{"GD", "WE"};
-  }
+  static MFString getDefaultGeoSystem();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -76,17 +64,16 @@ public:
   const SFNode &getGeoOrigin() const { return _geoOrigin; }
 
   /**
-   * @details Permitted X3D node types: GeoOrigin
+   * @details Permitted X3D node types: "GeoOrigin"
    */
-  static const std::vector<std::string> &acceptableGeoOriginNodeTypes() {
-    static const std::vector<std::string> types = {"GeoOrigin"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableGeoOriginNodeTypes();
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoOriginUnchecked(const SFNode &value) { _geoOrigin = value; }
+
+  void setGeoOriginUnchecked(const SFNode &value);
 
   /**
    * MFString; access: initializeOnly. Borrows the stored value.
@@ -94,11 +81,13 @@ public:
    * (GC), Universal Transverse Mercator (UTM).
    */
   const MFString &getGeoSystem() const { return _geoSystem; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
-  void setGeoSystemUnchecked(const MFString &value) { _geoSystem = value; }
+
+  void setGeoSystemUnchecked(const MFString &value);
 
   std::string nodeTypeName() const override;
 
@@ -120,11 +109,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3d _geoCoords{SFVec3d{0, 0, 0}};
+  SFVec3d _geoCoords;
 
-  SFNode _geoOrigin{nullptr};
+  SFNode _geoOrigin;
 
-  MFString _geoSystem{std::vector<std::string>{"GD", "WE"}};
+  MFString _geoSystem;
 };
 
 } // namespace x3d::nodes

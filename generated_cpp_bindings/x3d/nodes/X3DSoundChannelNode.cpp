@@ -1,7 +1,25 @@
 #include "x3d/nodes/X3DSoundChannelNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DSoundChannelNode::X3DSoundChannelNode() noexcept
+    : _channelCount{}, _gain{getDefaultGain()} {}
+
+X3DSoundChannelNode::~X3DSoundChannelNode() = default;
+
+ChannelCountModeChoices X3DSoundChannelNode::getDefaultChannelCountMode() {
+  return ChannelCountModeChoices::MAX;
+}
+
+ChannelInterpretationChoices
+X3DSoundChannelNode::getDefaultChannelInterpretation() {
+  return ChannelInterpretationChoices::SPEAKERS;
+}
+
+SFFloat X3DSoundChannelNode::getDefaultGain() { return 1; }
 
 std::string X3DSoundChannelNode::nodeTypeName() const {
   return "X3DSoundChannelNode";

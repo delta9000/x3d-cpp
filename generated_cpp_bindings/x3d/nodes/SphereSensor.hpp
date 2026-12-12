@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DSensorNode.hpp"
-
-#include "x3d/nodes/X3DPointingDeviceSensorNode.hpp"
-
 #include "x3d/nodes/X3DDragSensorNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class SphereSensor : public virtual X3DDragSensorNode {
 public:
-  SphereSensor() = default;
+  SphereSensor() noexcept;
 
-  ~SphereSensor() = default;
+  ~SphereSensor();
 
-  static SFRotation getDefaultOffset() { return SFRotation{0, 1, 0, 0}; }
+  static SFRotation getDefaultOffset();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -97,9 +84,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFRotation _offset{SFRotation{0, 1, 0, 0}};
+  SFRotation _offset;
 
-  SFRotation _rotation_changed{SFRotation{0, 0, 1, 0}};
+  SFRotation _rotation_changed;
 };
 
 } // namespace x3d::nodes

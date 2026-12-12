@@ -1,11 +1,36 @@
 #include "x3d/nodes/BoundedPhysicsModel.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+BoundedPhysicsModel::BoundedPhysicsModel() noexcept
+    : _geometry{getDefaultGeometry()} {}
+
 BoundedPhysicsModel::~BoundedPhysicsModel() { releaseNodeRefs(_geometry); }
+
+std::string BoundedPhysicsModel::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFNode BoundedPhysicsModel::getDefaultGeometry() { return nullptr; }
+
+const std::vector<std::string> &
+BoundedPhysicsModel::acceptableGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGeometryNode"};
+  return types;
+}
+
+void BoundedPhysicsModel::setGeometry(const SFNode &value) {
+  _geometry = value;
+}
+
+void BoundedPhysicsModel::setGeometry(SFNode &&value) {
+  _geometry = std::move(value);
+}
 
 std::string BoundedPhysicsModel::nodeTypeName() const {
   return "BoundedPhysicsModel";

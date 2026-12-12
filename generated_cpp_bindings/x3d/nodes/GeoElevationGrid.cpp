@@ -1,9 +1,24 @@
 #include "x3d/nodes/GeoElevationGrid.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+GeoElevationGrid::GeoElevationGrid()
+    : _ccw{getDefaultCcw()}, _color{getDefaultColor()},
+      _colorPerVertex{getDefaultColorPerVertex()},
+      _creaseAngle{getDefaultCreaseAngle()},
+      _geoGridOrigin{getDefaultGeoGridOrigin()},
+      _geoOrigin{getDefaultGeoOrigin()}, _geoSystem{getDefaultGeoSystem()},
+      _height{getDefaultHeight()}, _normal{getDefaultNormal()},
+      _normalPerVertex{getDefaultNormalPerVertex()}, _solid{getDefaultSolid()},
+      _texCoord{getDefaultTexCoord()}, _xDimension{getDefaultXDimension()},
+      _xSpacing{getDefaultXSpacing()}, _yScale{getDefaultYScale()},
+      _zDimension{getDefaultZDimension()}, _zSpacing{getDefaultZSpacing()} {}
 
 GeoElevationGrid::~GeoElevationGrid() {
   releaseNodeRefs(_color);
@@ -11,6 +26,119 @@ GeoElevationGrid::~GeoElevationGrid() {
   releaseNodeRefs(_normal);
   releaseNodeRefs(_texCoord);
 }
+
+std::string GeoElevationGrid::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool GeoElevationGrid::getDefaultCcw() { return true; }
+
+SFNode GeoElevationGrid::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &GeoElevationGrid::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void GeoElevationGrid::setColor(const SFNode &value) { _color = value; }
+
+void GeoElevationGrid::setColor(SFNode &&value) { _color = std::move(value); }
+
+SFBool GeoElevationGrid::getDefaultColorPerVertex() { return true; }
+
+SFDouble GeoElevationGrid::getDefaultCreaseAngle() { return 0; }
+
+SFVec3d GeoElevationGrid::getDefaultGeoGridOrigin() { return SFVec3d{0, 0, 0}; }
+
+SFNode GeoElevationGrid::getDefaultGeoOrigin() { return nullptr; }
+
+const std::vector<std::string> &
+GeoElevationGrid::acceptableGeoOriginNodeTypes() {
+  static const std::vector<std::string> types = {"GeoOrigin"};
+  return types;
+}
+
+void GeoElevationGrid::setGeoOriginUnchecked(const SFNode &value) {
+  _geoOrigin = value;
+}
+
+MFString GeoElevationGrid::getDefaultGeoSystem() {
+  return std::vector<std::string>{"GD", "WE"};
+}
+
+void GeoElevationGrid::setGeoSystemUnchecked(const MFString &value) {
+  _geoSystem = value;
+}
+
+MFDouble GeoElevationGrid::getDefaultHeight() {
+  return std::vector<double>{0, 0};
+}
+
+void GeoElevationGrid::setHeightUnchecked(const MFDouble &value) {
+  _height = value;
+}
+
+SFNode GeoElevationGrid::getDefaultNormal() { return nullptr; }
+
+const std::vector<std::string> &GeoElevationGrid::acceptableNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void GeoElevationGrid::setNormal(const SFNode &value) { _normal = value; }
+
+void GeoElevationGrid::setNormal(SFNode &&value) { _normal = std::move(value); }
+
+SFBool GeoElevationGrid::getDefaultNormalPerVertex() { return true; }
+
+void GeoElevationGrid::onSet_height(const MFDouble &value) {
+  if (_onSet_heightHandler)
+    _onSet_heightHandler(value);
+}
+
+void GeoElevationGrid::setOnSet_heightHandler(
+    std::function<void(const MFDouble &)> handler) {
+  _onSet_heightHandler = std::move(handler);
+}
+
+SFBool GeoElevationGrid::getDefaultSolid() { return true; }
+
+SFNode GeoElevationGrid::getDefaultTexCoord() { return nullptr; }
+
+const std::vector<std::string> &
+GeoElevationGrid::acceptableTexCoordNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSingleTextureCoordinateNode"};
+  return types;
+}
+
+void GeoElevationGrid::setTexCoord(const SFNode &value) { _texCoord = value; }
+
+void GeoElevationGrid::setTexCoord(SFNode &&value) {
+  _texCoord = std::move(value);
+}
+
+SFInt32 GeoElevationGrid::getDefaultXDimension() { return 0; }
+
+SFDouble GeoElevationGrid::getDefaultXSpacing() { return 1.0; }
+
+SFFloat GeoElevationGrid::getDefaultYScale() { return 1; }
+
+void GeoElevationGrid::validateYScale(const SFFloat &value) {
+  if (value < 0.0f)
+    throw std::out_of_range("yScale below minimum of 0");
+}
+
+void GeoElevationGrid::setYScale(const SFFloat &value) {
+  validateYScale(value);
+  setYScaleUnchecked(value);
+}
+
+void GeoElevationGrid::setYScaleUnchecked(const SFFloat &value) {
+  _yScale = value;
+}
+
+SFInt32 GeoElevationGrid::getDefaultZDimension() { return 0; }
+
+SFDouble GeoElevationGrid::getDefaultZSpacing() { return 1.0; }
 
 std::string GeoElevationGrid::nodeTypeName() const {
   return "GeoElevationGrid";

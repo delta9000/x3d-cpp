@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <functional>
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,9 +22,9 @@ using x3d::core::X3DVersion;
  */
 class X3DInterpolatorNode : public virtual X3DChildNode {
 public:
-  X3DInterpolatorNode() = default;
+  X3DInterpolatorNode() noexcept;
 
-  virtual ~X3DInterpolatorNode() = default;
+  virtual ~X3DInterpolatorNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -50,9 +43,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setKey(const MFFloat &value) { _key = value; }
+  void setKey(const MFFloat &value);
 
-  void setKey(MFFloat &&value) { _key = std::move(value); }
+  void setKey(MFFloat &&value);
 
   /**
    * SFFloat; access: inputOnly.
@@ -60,17 +53,12 @@ public:
    *          Dispatches to the handler registered via
    * setOnSet_fractionHandler(); a no-op if none is set.
    */
-  void onSet_fraction(const SFFloat &value) {
-    if (_onSet_fractionHandler)
-      _onSet_fractionHandler(value);
-  }
+  void onSet_fraction(const SFFloat &value);
 
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler) {
-    _onSet_fractionHandler = std::move(handler);
-  }
+  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler);
 
   std::string nodeTypeName() const override;
 
@@ -92,12 +80,12 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFFloat _key{};
+  MFFloat _key;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFFloat &)> _onSet_fractionHandler{};
+  std::function<void(const SFFloat &)> _onSet_fractionHandler;
 };
 
 } // namespace x3d::nodes

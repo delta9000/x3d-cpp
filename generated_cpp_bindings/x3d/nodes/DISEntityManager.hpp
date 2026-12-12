@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,21 +22,19 @@ using x3d::core::X3DVersion;
  */
 class DISEntityManager : public virtual X3DChildNode {
 public:
-  DISEntityManager() = default;
+  DISEntityManager();
 
   ~DISEntityManager();
 
-  static SFString getDefaultAddress() { return "localhost"; }
+  static SFString getDefaultAddress();
 
-  static SFInt32 getDefaultApplicationID() { return 0; }
+  static SFInt32 getDefaultApplicationID();
 
-  static SFInt32 getDefaultPort() { return 0; }
+  static SFInt32 getDefaultPort();
 
-  static SFInt32 getDefaultSiteID() { return 0; }
+  static SFInt32 getDefaultSiteID();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesDISEntityTypeMapping";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -63,15 +54,12 @@ public:
    * @details addedEntities array contains any new entities added during the
    * last frame.
    */
-  void emitAddedEntities(const MFNode &value) { _addedEntities = value; }
+  void emitAddedEntities(const MFNode &value);
 
   /**
-   * @details Permitted X3D node types: EspduTransform
+   * @details Permitted X3D node types: "EspduTransform"
    */
-  static const std::vector<std::string> &acceptableAddedEntitiesNodeTypes() {
-    static const std::vector<std::string> types = {"EspduTransform"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableAddedEntitiesNodeTypes();
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -83,9 +71,9 @@ public:
    * Access: inputOutput.
    * @details Multicast network address, or else 'localhost'.
    */
-  void setAddress(const SFString &value) { _address = value; }
+  void setAddress(const SFString &value);
 
-  void setAddress(SFString &&value) { _address = std::move(value); }
+  void setAddress(SFString &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -109,21 +97,18 @@ public:
   const MFNode &getChildren() const { return _children; }
 
   /**
-   * @details Permitted X3D node types: DISEntityTypeMapping
+   * @details Permitted X3D node types: "DISEntityTypeMapping"
    */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"DISEntityTypeMapping"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableChildrenNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details mapping field provides a mechanism for automatically creating an
    * X3D model when a new entity arrives over the network.
    */
-  void setChildren(const MFNode &value) { _children = value; }
+  void setChildren(const MFNode &value);
 
-  void setChildren(MFNode &&value) { _children = std::move(value); }
+  void setChildren(MFNode &&value);
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -151,15 +136,12 @@ public:
    * any entities removed during last frame, either due to a timeout or from an
    * explicit RemoveEntityPDU action.
    */
-  void emitRemovedEntities(const MFNode &value) { _removedEntities = value; }
+  void emitRemovedEntities(const MFNode &value);
 
   /**
-   * @details Permitted X3D node types: EspduTransform
+   * @details Permitted X3D node types: "EspduTransform"
    */
-  static const std::vector<std::string> &acceptableRemovedEntitiesNodeTypes() {
-    static const std::vector<std::string> types = {"EspduTransform"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableRemovedEntitiesNodeTypes();
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -195,19 +177,19 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _addedEntities{};
+  MFNode _addedEntities;
 
-  SFString _address{"localhost"};
+  SFString _address;
 
-  SFInt32 _applicationID{0};
+  SFInt32 _applicationID;
 
-  MFNode _children{};
+  MFNode _children;
 
-  SFInt32 _port{0};
+  SFInt32 _port;
 
-  MFNode _removedEntities{};
+  MFNode _removedEntities;
 
-  SFInt32 _siteID{0};
+  SFInt32 _siteID;
 };
 
 } // namespace x3d::nodes

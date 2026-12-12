@@ -1,22 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
-
 #include "x3d/nodes/X3DPickableObject.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -34,15 +21,13 @@ using x3d::core::X3DVersion;
 class PickableGroup : public virtual X3DGroupingNode,
                       public virtual X3DPickableObject {
 public:
-  PickableGroup() = default;
+  PickableGroup();
 
-  ~PickableGroup() = default;
+  ~PickableGroup();
 
-  static MFString getDefaultObjectType() {
-    return std::vector<std::string>{"ALL"};
-  }
+  static MFString getDefaultObjectType();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -60,9 +45,9 @@ public:
    * Access: inputOutput.
    * @details Author-provided prose that describes intended purpose of the node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -76,9 +61,9 @@ public:
    * @details The objectType field specifies a set of labels used in the picking
    * process.
    */
-  void setObjectType(const MFString &value) { _objectType = value; }
+  void setObjectType(const MFString &value);
 
-  void setObjectType(MFString &&value) { _objectType = std::move(value); }
+  void setObjectType(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -100,9 +85,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description{};
+  SFString _description;
 
-  MFString _objectType{std::vector<std::string>{"ALL"}};
+  MFString _objectType;
 };
 
 } // namespace x3d::nodes

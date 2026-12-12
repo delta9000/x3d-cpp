@@ -1,9 +1,43 @@
 #include "x3d/nodes/ScalarChaser.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ScalarChaser::ScalarChaser() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()}, _value_changed{} {}
+
+ScalarChaser::~ScalarChaser() = default;
+
+std::string ScalarChaser::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFFloat ScalarChaser::getDefaultInitialDestination() { return 0; }
+
+SFFloat ScalarChaser::getDefaultInitialValue() { return 0; }
+
+void ScalarChaser::onSet_destination(const SFFloat &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void ScalarChaser::setOnSet_destinationHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void ScalarChaser::onSet_value(const SFFloat &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void ScalarChaser::setOnSet_valueHandler(
+    std::function<void(const SFFloat &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string ScalarChaser::nodeTypeName() const { return "ScalarChaser"; }
 

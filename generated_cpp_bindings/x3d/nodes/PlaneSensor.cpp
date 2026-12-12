@@ -1,9 +1,30 @@
 #include "x3d/nodes/PlaneSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+PlaneSensor::PlaneSensor() noexcept
+    : _axisRotation{getDefaultAxisRotation()},
+      _maxPosition{getDefaultMaxPosition()},
+      _minPosition{getDefaultMinPosition()}, _offset{getDefaultOffset()},
+      _translation_changed{} {}
+
+PlaneSensor::~PlaneSensor() = default;
+
+std::string PlaneSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFRotation PlaneSensor::getDefaultAxisRotation() {
+  return SFRotation{0, 0, 1, 0};
+}
+
+SFVec2f PlaneSensor::getDefaultMaxPosition() { return SFVec2f{-1, -1}; }
+
+SFVec2f PlaneSensor::getDefaultMinPosition() { return SFVec2f{0, 0}; }
+
+SFVec3f PlaneSensor::getDefaultOffset() { return SFVec3f{0, 0, 0}; }
 
 std::string PlaneSensor::nodeTypeName() const { return "PlaneSensor"; }
 

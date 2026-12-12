@@ -1,12 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FogTypeChoices;
@@ -23,15 +20,15 @@ using x3d::core::SFFloat;
  */
 class X3DFogObject {
 public:
-  X3DFogObject() = default;
+  X3DFogObject() noexcept;
 
-  virtual ~X3DFogObject() = default;
+  virtual ~X3DFogObject();
 
-  static SFColor getDefaultColor() { return SFColor{1, 1, 1}; }
+  static SFColor getDefaultColor();
 
-  static FogTypeChoices getDefaultFogType() { return FogTypeChoices::LINEAR; }
+  static FogTypeChoices getDefaultFogType();
 
-  static SFFloat getDefaultVisibilityRange() { return 0; }
+  static SFFloat getDefaultVisibilityRange();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -50,25 +47,16 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setColor(const SFColor &value) {
+  void setColor(const SFColor &value);
 
-    validateColor(value);
-
-    _color = value;
-  }
-
-  void setColor(SFColor &&value) {
-
-    validateColor(value);
-
-    _color = std::move(value);
-  }
+  void setColor(SFColor &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setColor() for range validation.
    */
-  void setColorUnchecked(const SFColor &value) { _color = value; }
+
+  void setColorUnchecked(const SFColor &value);
 
   /**
    * FogTypeChoices; access: inputOutput. Borrows the stored value.
@@ -92,20 +80,14 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setVisibilityRange(const SFFloat &value) {
-
-    validateVisibilityRange(value);
-
-    _visibilityRange = value;
-  }
+  void setVisibilityRange(const SFFloat &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setVisibilityRange() for range validation.
    */
-  void setVisibilityRangeUnchecked(const SFFloat &value) {
-    _visibilityRange = value;
-  }
+
+  void setVisibilityRangeUnchecked(const SFFloat &value);
 
 protected:
   /**
@@ -127,35 +109,15 @@ protected:
                                          std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateColor(const SFColor &value) {
+  static void validateColor(const SFColor &value);
 
-    if (value.r < 0.0f)
-      throw std::out_of_range("color.r below minimum of 0");
-    if (value.r > 1.0f)
-      throw std::out_of_range("color.r above maximum of 1");
+  static void validateVisibilityRange(const SFFloat &value);
 
-    if (value.g < 0.0f)
-      throw std::out_of_range("color.g below minimum of 0");
-    if (value.g > 1.0f)
-      throw std::out_of_range("color.g above maximum of 1");
-
-    if (value.b < 0.0f)
-      throw std::out_of_range("color.b below minimum of 0");
-    if (value.b > 1.0f)
-      throw std::out_of_range("color.b above maximum of 1");
-  }
-
-  static void validateVisibilityRange(const SFFloat &value) {
-
-    if (value < 0.0f)
-      throw std::out_of_range("visibilityRange below minimum of 0");
-  }
-
-  SFColor _color{SFColor{1, 1, 1}};
+  SFColor _color;
 
   FogTypeChoices _fogType{FogTypeChoices::LINEAR};
 
-  SFFloat _visibilityRange{0};
+  SFFloat _visibilityRange;
 };
 
 } // namespace x3d::nodes

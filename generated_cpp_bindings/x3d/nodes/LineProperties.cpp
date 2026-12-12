@@ -1,9 +1,39 @@
 #include "x3d/nodes/LineProperties.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+LineProperties::LineProperties() noexcept
+    : _applied{getDefaultApplied()}, _linetype{getDefaultLinetype()},
+      _linewidthScaleFactor{getDefaultLinewidthScaleFactor()} {}
+
+LineProperties::~LineProperties() = default;
+
+std::string LineProperties::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool LineProperties::getDefaultApplied() { return true; }
+
+SFInt32 LineProperties::getDefaultLinetype() { return 1; }
+
+void LineProperties::validateLinetype(const SFInt32 &value) {
+  if (value < 0)
+    throw std::out_of_range("linetype below minimum of 0");
+}
+
+void LineProperties::setLinetype(const SFInt32 &value) {
+  validateLinetype(value);
+  setLinetypeUnchecked(value);
+}
+
+void LineProperties::setLinetypeUnchecked(const SFInt32 &value) {
+  _linetype = value;
+}
+
+SFFloat LineProperties::getDefaultLinewidthScaleFactor() { return 0; }
 
 std::string LineProperties::nodeTypeName() const { return "LineProperties"; }
 

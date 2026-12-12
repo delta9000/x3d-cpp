@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -28,15 +21,15 @@ using x3d::core::X3DVersion;
  */
 class ClipPlane : public virtual X3DChildNode {
 public:
-  ClipPlane() = default;
+  ClipPlane() noexcept;
 
-  ~ClipPlane() = default;
+  ~ClipPlane();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
-  static SFVec4f getDefaultPlane() { return SFVec4f{0, 1, 0, 0}; }
+  static SFVec4f getDefaultPlane();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -74,25 +67,16 @@ public:
    * visible to the user, with regards to the clipping plane, if a*x+b*y+c*z+d
    * is greater than 0.
    */
-  void setPlane(const SFVec4f &value) {
+  void setPlane(const SFVec4f &value);
 
-    validatePlane(value);
-
-    _plane = value;
-  }
-
-  void setPlane(SFVec4f &&value) {
-
-    validatePlane(value);
-
-    _plane = std::move(value);
-  }
+  void setPlane(SFVec4f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setPlane() for range validation.
    */
-  void setPlaneUnchecked(const SFVec4f &value) { _plane = value; }
+
+  void setPlaneUnchecked(const SFVec4f &value);
 
   std::string nodeTypeName() const override;
 
@@ -126,32 +110,11 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validatePlane(const SFVec4f &value) {
+  static void validatePlane(const SFVec4f &value);
 
-    if (value.x < -1.0f)
-      throw std::out_of_range("plane.x below minimum of -1");
-    if (value.x > 1.0f)
-      throw std::out_of_range("plane.x above maximum of 1");
+  SFBool _enabled;
 
-    if (value.y < -1.0f)
-      throw std::out_of_range("plane.y below minimum of -1");
-    if (value.y > 1.0f)
-      throw std::out_of_range("plane.y above maximum of 1");
-
-    if (value.z < -1.0f)
-      throw std::out_of_range("plane.z below minimum of -1");
-    if (value.z > 1.0f)
-      throw std::out_of_range("plane.z above maximum of 1");
-
-    if (value.w < -1.0f)
-      throw std::out_of_range("plane.w below minimum of -1");
-    if (value.w > 1.0f)
-      throw std::out_of_range("plane.w above maximum of 1");
-  }
-
-  SFBool _enabled{true};
-
-  SFVec4f _plane{SFVec4f{0, 1, 0, 0}};
+  SFVec4f _plane;
 };
 
 } // namespace x3d::nodes

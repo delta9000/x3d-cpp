@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DTangentNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DTangentNode::X3DTangentNode() noexcept = default;
+
+X3DTangentNode::~X3DTangentNode() = default;
 
 std::string X3DTangentNode::nodeTypeName() const { return "X3DTangentNode"; }
 

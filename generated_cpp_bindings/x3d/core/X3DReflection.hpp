@@ -2,9 +2,9 @@
 // Auto-generated runtime reflection support shared by every X3D node.
 #pragma once
 
+#include "x3d/core/X3Dtypes.hpp" // FieldTable, X3DVersion
 #include <any>
 #include <atomic>
-#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -13,14 +13,10 @@
 #include <string>
 #include <type_traits>
 #include <typeinfo>
+#include <utility>
 #include <vector>
 
-namespace x3d::nodes { class X3DNode; }
-
 namespace x3d::core {
-
-using nodes::X3DNode;
-class NodeVisitor;
 
 /**
  * @brief Runtime tag for an X3D field's value type.
@@ -85,25 +81,6 @@ enum class AccessType {
     InputOnly,       // "inputOnly"
     OutputOnly,      // "outputOnly"
     InputOutput,     // "inputOutput"
-};
-
-/**
- * @brief An X3D specification version, e.g. {4, 1}.
- * @details The bindings are generated from the newest UOM, so they hold
- *          every node and field of every version up to it. Each node
- *          type and field carries the earliest version that defines it
- *          (X3DNode::introducedIn(), FieldInfo::since) so readers and
- *          validators can tell when a document needs a newer version
- *          than it declares (ADR-0077).
- */
-struct X3DVersion {
-    int major = 3;
-    int minor = 0;
-    friend constexpr auto operator<=>(const X3DVersion&,
-                                      const X3DVersion&) = default;
-    std::string str() const {
-        return std::to_string(major) + "." + std::to_string(minor);
-    }
 };
 
 /**
@@ -233,11 +210,6 @@ struct FieldInfo {
 };
 
 /**
- * @brief A node's full field table (own + inherited fields, declaration order).
- */
-using FieldTable = std::vector<FieldInfo>;
-
-/**
  * @brief One out-of-range value kept by the lenient read path.
  * @details Range constraints (SFColor [0,1], numeric min/maxInclusive)
  *          are enforced by the typed set<Name>() but NOT by the lenient
@@ -250,11 +222,7 @@ struct RangeDiagnostic {
     std::string defName;    // DEF name if known, else ""
     std::string fieldName;  // e.g. "specularColor"
     std::string detail;     // e.g. "specularColor.r above maximum of 1"
-    std::string message() const {
-        std::string who = defName.empty() ? nodeType
-                                          : (nodeType + " DEF " + defName);
-        return who + "." + fieldName + ": " + detail;
-    }
+    std::string message() const;
 };
 
 /**
@@ -272,24 +240,8 @@ public:
     virtual void leave(const X3DNode& node) { (void)node; }
 };
 
-// Whitespace/comma-delimited token split for MFEnum wire values
-// (e.g. "OPAQUE MASK" or "OPAQUE,MASK"). Shared by every
-// generated node's MFEnum reflection set-thunk so the split logic
-// lives in exactly one place instead of once per generated .cpp.
-inline std::vector<std::string> parseEnumTokens(const std::string& s) {
-    std::vector<std::string> out;
-    std::size_t i = 0;
-    while (i < s.size()) {
-        while (i < s.size() && (s[i] == ' ' || s[i] == '\t' ||
-               s[i] == '\n' || s[i] == '\r' || s[i] == ',')) ++i;
-        std::size_t j = i;
-        while (j < s.size() && s[j] != ' ' && s[j] != '\t' &&
-               s[j] != '\n' && s[j] != '\r' && s[j] != ',') ++j;
-        if (j > i) out.push_back(s.substr(i, j - i));
-        i = j;
-    }
-    return out;
-}
+// Whitespace/comma-delimited token split for MFEnum wire values.
+std::vector<std::string> parseEnumTokens(const std::string& s);
 
 /**
  * @brief Drop a node's references to its child nodes without recursion.

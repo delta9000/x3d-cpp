@@ -1,16 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DRigidJointNode.hpp"
+#include <string>
+#include <utility>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,13 +20,13 @@ using x3d::core::X3DVersion;
  */
 class BallJoint : public virtual X3DRigidJointNode {
 public:
-  BallJoint() = default;
+  BallJoint();
 
-  ~BallJoint() = default;
+  ~BallJoint();
 
-  static SFVec3f getDefaultAnchorPoint() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultAnchorPoint();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "joints"; }
 
@@ -103,11 +96,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _anchorPoint{SFVec3f{0, 0, 0}};
+  SFVec3f _anchorPoint;
 
-  SFVec3f _body1AnchorPoint{};
+  SFVec3f _body1AnchorPoint;
 
-  SFVec3f _body2AnchorPoint{};
+  SFVec3f _body2AnchorPoint;
 };
 
 } // namespace x3d::nodes

@@ -1,9 +1,31 @@
 #include "x3d/nodes/IndexedTriangleSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IndexedTriangleSet::IndexedTriangleSet() noexcept : _index{} {}
+
+IndexedTriangleSet::~IndexedTriangleSet() = default;
+
+std::string IndexedTriangleSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+void IndexedTriangleSet::setIndexUnchecked(const MFInt32 &value) {
+  _index = value;
+}
+
+void IndexedTriangleSet::onSet_index(const MFInt32 &value) {
+  if (_onSet_indexHandler)
+    _onSet_indexHandler(value);
+}
+
+void IndexedTriangleSet::setOnSet_indexHandler(
+    std::function<void(const MFInt32 &)> handler) {
+  _onSet_indexHandler = std::move(handler);
+}
 
 std::string IndexedTriangleSet::nodeTypeName() const {
   return "IndexedTriangleSet";

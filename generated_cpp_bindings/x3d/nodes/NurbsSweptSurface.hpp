@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
 #include "x3d/nodes/X3DParametricGeometryNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,19 +21,19 @@ using x3d::core::X3DVersion;
  */
 class NurbsSweptSurface : public virtual X3DParametricGeometryNode {
 public:
-  NurbsSweptSurface() = default;
+  NurbsSweptSurface() noexcept;
 
   ~NurbsSweptSurface();
 
-  static SFBool getDefaultCcw() { return true; }
+  static SFBool getDefaultCcw();
 
-  static SFNode getDefaultCrossSectionCurve() { return nullptr; }
+  static SFNode getDefaultCrossSectionCurve();
 
-  static SFBool getDefaultSolid() { return true; }
+  static SFBool getDefaultSolid();
 
-  static SFNode getDefaultTrajectoryCurve() { return nullptr; }
+  static SFNode getDefaultTrajectoryCurve();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -57,10 +48,12 @@ public:
    * normals according to Right-Hand Rule (RHR).
    */
   const SFBool &getCcw() const { return _ccw; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setCcwUnchecked(const SFBool &value) { _ccw = value; }
 
   /**
@@ -71,25 +64,18 @@ public:
   const SFNode &getCrossSectionCurve() const { return _crossSectionCurve; }
 
   /**
-   * @details Permitted X3D node types: X3DNurbsControlCurveNode
+   * @details Permitted X3D node types: "X3DNurbsControlCurveNode"
    */
-  static const std::vector<std::string> &
-  acceptableCrossSectionCurveNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNurbsControlCurveNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCrossSectionCurveNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details defines cross-section of the surface traced about the
    * trajectoryCurve axis.
    */
-  void setCrossSectionCurve(const SFNode &value) { _crossSectionCurve = value; }
+  void setCrossSectionCurve(const SFNode &value);
 
-  void setCrossSectionCurve(SFNode &&value) {
-
-    _crossSectionCurve = std::move(value);
-  }
+  void setCrossSectionCurve(SFNode &&value);
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -98,10 +84,12 @@ public:
    * (backface culling off).
    */
   const SFBool &getSolid() const { return _solid; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setSolidUnchecked(const SFBool &value) { _solid = value; }
 
   /**
@@ -113,12 +101,9 @@ public:
   const SFNode &getTrajectoryCurve() const { return _trajectoryCurve; }
 
   /**
-   * @details Permitted X3D node types: NurbsCurve
+   * @details Permitted X3D node types: "NurbsCurve"
    */
-  static const std::vector<std::string> &acceptableTrajectoryCurveNodeTypes() {
-    static const std::vector<std::string> types = {"NurbsCurve"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTrajectoryCurveNodeTypes();
 
   /**
    * Access: inputOutput.
@@ -126,12 +111,9 @@ public:
    * so that it is defined counterclockwise when looking down the −Y axis, thus
    * defining a concept of inside and outside.
    */
-  void setTrajectoryCurve(const SFNode &value) { _trajectoryCurve = value; }
+  void setTrajectoryCurve(const SFNode &value);
 
-  void setTrajectoryCurve(SFNode &&value) {
-
-    _trajectoryCurve = std::move(value);
-  }
+  void setTrajectoryCurve(SFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -153,13 +135,13 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _ccw{true};
+  SFBool _ccw;
 
-  SFNode _crossSectionCurve{nullptr};
+  SFNode _crossSectionCurve;
 
-  SFBool _solid{true};
+  SFBool _solid;
 
-  SFNode _trajectoryCurve{nullptr};
+  SFNode _trajectoryCurve;
 };
 
 } // namespace x3d::nodes

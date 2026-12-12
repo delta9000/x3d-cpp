@@ -1,9 +1,52 @@
 #include "x3d/nodes/Normal.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Normal::Normal() noexcept : _vector{} {}
+
+Normal::~Normal() = default;
+
+std::string Normal::getContainerFieldType() {
+  return "containerFieldChoicesX3DNormalNode";
+}
+
+void Normal::validateVector(const MFVec3f &value) {
+  for (const auto &v : value) {
+
+    if (v.x < -1.0f)
+      throw std::out_of_range("vector.x below minimum of -1");
+    if (v.x > 1.0f)
+      throw std::out_of_range("vector.x above maximum of 1");
+
+    if (v.y < -1.0f)
+      throw std::out_of_range("vector.y below minimum of -1");
+    if (v.y > 1.0f)
+      throw std::out_of_range("vector.y above maximum of 1");
+
+    if (v.z < -1.0f)
+      throw std::out_of_range("vector.z below minimum of -1");
+    if (v.z > 1.0f)
+      throw std::out_of_range("vector.z above maximum of 1");
+  }
+}
+
+void Normal::setVector(const MFVec3f &value) {
+  validateVector(value);
+  setVectorUnchecked(value);
+}
+
+void Normal::setVectorUnchecked(const MFVec3f &value) { _vector = value; }
+
+void Normal::setVector(MFVec3f &&value) {
+  validateVector(value);
+  _vector = std::move(value);
+}
 
 std::string Normal::nodeTypeName() const { return "Normal"; }
 

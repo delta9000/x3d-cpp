@@ -237,8 +237,10 @@ def build_dependency_graph(nodes: Dict[str, X3DNode]) -> Dict[str, List[str]]:
     return graph
 
 def resolve_inheritance_chain(node_name: str, graph: Dict[str, List[str]], resolved: set) -> List[str]:
-    """Return the ordered, de-duplicated set of base classes (transitively) that
-    a node needs #include'd. Traverses both primary and additional bases."""
+    """Return the transitive, ordered set of bases for the interface registry.
+
+    Node headers include only the direct bases from build_dependency_graph.
+    """
     if node_name not in graph or node_name in resolved:
         return []
     resolved.add(node_name)

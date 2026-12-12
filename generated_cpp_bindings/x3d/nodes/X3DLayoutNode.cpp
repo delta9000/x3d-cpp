@@ -1,7 +1,13 @@
 #include "x3d/nodes/X3DLayoutNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DLayoutNode::X3DLayoutNode() noexcept = default;
+
+X3DLayoutNode::~X3DLayoutNode() = default;
 
 std::string X3DLayoutNode::nodeTypeName() const { return "X3DLayoutNode"; }
 

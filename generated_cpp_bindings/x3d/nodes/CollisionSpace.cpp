@@ -1,11 +1,35 @@
 #include "x3d/nodes/CollisionSpace.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollisionSpace::CollisionSpace() noexcept
+    : _collidables{}, _useGeometry{getDefaultUseGeometry()} {}
+
 CollisionSpace::~CollisionSpace() { releaseNodeRefs(_collidables); }
+
+std::string CollisionSpace::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &
+CollisionSpace::acceptableCollidablesNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNBodyCollisionSpaceNode",
+                                                 "X3DNBodyCollidableNode"};
+  return types;
+}
+
+void CollisionSpace::setCollidables(const MFNode &value) {
+  _collidables = value;
+}
+
+void CollisionSpace::setCollidables(MFNode &&value) {
+  _collidables = std::move(value);
+}
+
+SFBool CollisionSpace::getDefaultUseGeometry() { return false; }
 
 std::string CollisionSpace::nodeTypeName() const { return "CollisionSpace"; }
 

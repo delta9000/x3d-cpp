@@ -1,9 +1,48 @@
 #include "x3d/nodes/OrientationChaser.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+OrientationChaser::OrientationChaser() noexcept
+    : _initialDestination{getDefaultInitialDestination()},
+      _initialValue{getDefaultInitialValue()},
+      _value_changed{SFRotation{0, 0, 1, 0}} {}
+
+OrientationChaser::~OrientationChaser() = default;
+
+std::string OrientationChaser::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFRotation OrientationChaser::getDefaultInitialDestination() {
+  return SFRotation{0, 1, 0, 0};
+}
+
+SFRotation OrientationChaser::getDefaultInitialValue() {
+  return SFRotation{0, 1, 0, 0};
+}
+
+void OrientationChaser::onSet_destination(const SFRotation &value) {
+  if (_onSet_destinationHandler)
+    _onSet_destinationHandler(value);
+}
+
+void OrientationChaser::setOnSet_destinationHandler(
+    std::function<void(const SFRotation &)> handler) {
+  _onSet_destinationHandler = std::move(handler);
+}
+
+void OrientationChaser::onSet_value(const SFRotation &value) {
+  if (_onSet_valueHandler)
+    _onSet_valueHandler(value);
+}
+
+void OrientationChaser::setOnSet_valueHandler(
+    std::function<void(const SFRotation &)> handler) {
+  _onSet_valueHandler = std::move(handler);
+}
 
 std::string OrientationChaser::nodeTypeName() const {
   return "OrientationChaser";

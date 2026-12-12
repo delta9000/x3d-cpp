@@ -2,7 +2,7 @@
 title: "ADR-0003: Throw on Range Violation"
 summary: Typed field setters throw std::out_of_range; the reflection set thunk is non-validating (lenient) for read-path use.
 tags: [adr, range-validation, throw, reflection, lenient-read]
-updated: 2026-07-18
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/reflection.md
@@ -72,7 +72,7 @@ fields compare against unsuffixed literals, unchanged.
 
 - Programmatic callers get an immediate, unambiguous signal when they write a bad value. No silent data corruption, no magic clamping.
 - The read path never aborts on a marginal authored value in a corpus file. The SDK is usable against the full official X3D archive (17,719 files; 0 crashes).
-- The constraint is expressed once per field. `validate<Name>` is the single source of truth that both the throwing setter and `checkRanges<Name>` (the non-throwing diagnostic variant) derive from, eliminating duplicated bound expressions.
+- For constrained `inputOutput` fields, the generator uses the same bounds for the throwing `validate<Name>` helper and the non-throwing `checkRanges<Name>` helper.
 - `RangeDiagnostic` is structured, not a bare string. The M3 conformance validator (see [Conformance Infrastructure](../../reference/subsystems/conformance-infra.md)) can consume it directly without reparsing warning text.
 - `collectRangeWarnings` is reusable on any subtree — including a programmatically-built scene before serialization — not only on freshly-parsed documents.
 - The `rangeWarnings` channel is strictly additive: existing `set*/validate*` behavior is byte-identical; only the new method and struct are added to the generated headers.
@@ -82,7 +82,7 @@ fields compare against unsuffixed literals, unchanged.
 - The `set<Name>Unchecked` family is a generated footgun: calling it bypasses the safety check. It is deliberately not exposed in the public SDK façade (`include/x3d/sdk.hpp`), but it is visible in the generated headers that library-internal code includes. Convention alone, not access control, keeps it off the public API surface.
 - Out-of-range values are kept verbatim, never clamped or normalized. This is the correct policy for a data-layer ingest SDK, but a renderer consumer must be prepared to receive field values outside the nominal spec range and decide how to handle them.
 - `Vrml97Reader`'s `strict_` mode promotes reader `warnings()` to a throw at end-of-parse. Range diagnostics are kept on the separate structured channel and are NOT merged into `warnings()` in strict mode, so strict-mode fixtures that legitimately carry out-of-range values do not suddenly fail. This is the right call but requires maintainers to remember that the two channels are distinct.
-- The `validateRanges`/`checkRanges<Name>` split adds a second generated method per constrained field alongside the existing `set<Name>`/`set<Name>Unchecked` pair, increasing generated-header size for constrained nodes.
+- Each constrained `inputOutput` or `initializeOnly` field adds a `checkRanges<Name>` declaration to the declaring node's header. The node's `.cpp` defines the range checks and any throwing validators.
 
 ## Related
 

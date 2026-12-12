@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DGeometryNode.hpp"
-
-#include "x3d/nodes/X3DParametricGeometryNode.hpp"
-
 #include "x3d/nodes/X3DNurbsSurfaceGeometryNode.hpp"
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -32,11 +22,11 @@ using x3d::core::X3DVersion;
  */
 class NurbsTrimmedSurface : public virtual X3DNurbsSurfaceGeometryNode {
 public:
-  NurbsTrimmedSurface() = default;
+  NurbsTrimmedSurface() noexcept;
 
   ~NurbsTrimmedSurface();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "geometry"; }
 
@@ -45,13 +35,10 @@ public:
   static int componentLevel() { return 4; }
 
   /**
-   * @details Permitted X3D node types: Contour2D
+   * @details Permitted X3D node types: "Contour2D"
    */
   static const std::vector<std::string> &
-  acceptableAddTrimmingContourNodeTypes() {
-    static const std::vector<std::string> types = {"Contour2D"};
-    return types;
-  }
+  acceptableAddTrimmingContourNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -59,27 +46,19 @@ public:
    *          Dispatches to the handler registered via
    * setOnAddTrimmingContourHandler(); a no-op if none is set.
    */
-  void onAddTrimmingContour(const MFNode &value) {
-    if (_onAddTrimmingContourHandler)
-      _onAddTrimmingContourHandler(value);
-  }
+  void onAddTrimmingContour(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
   void
-  setOnAddTrimmingContourHandler(std::function<void(const MFNode &)> handler) {
-    _onAddTrimmingContourHandler = std::move(handler);
-  }
+  setOnAddTrimmingContourHandler(std::function<void(const MFNode &)> handler);
 
   /**
-   * @details Permitted X3D node types: Contour2D
+   * @details Permitted X3D node types: "Contour2D"
    */
   static const std::vector<std::string> &
-  acceptableRemoveTrimmingContourNodeTypes() {
-    static const std::vector<std::string> types = {"Contour2D"};
-    return types;
-  }
+  acceptableRemoveTrimmingContourNodeTypes();
 
   /**
    * MFNode; access: inputOnly.
@@ -87,18 +66,13 @@ public:
    *          Dispatches to the handler registered via
    * setOnRemoveTrimmingContourHandler(); a no-op if none is set.
    */
-  void onRemoveTrimmingContour(const MFNode &value) {
-    if (_onRemoveTrimmingContourHandler)
-      _onRemoveTrimmingContourHandler(value);
-  }
+  void onRemoveTrimmingContour(const MFNode &value);
 
   /**
    * Replaces the prior event callback.
    */
   void setOnRemoveTrimmingContourHandler(
-      std::function<void(const MFNode &)> handler) {
-    _onRemoveTrimmingContourHandler = std::move(handler);
-  }
+      std::function<void(const MFNode &)> handler);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -107,23 +81,17 @@ public:
   const MFNode &getTrimmingContour() const { return _trimmingContour; }
 
   /**
-   * @details Permitted X3D node types: Contour2D
+   * @details Permitted X3D node types: "Contour2D"
    */
-  static const std::vector<std::string> &acceptableTrimmingContourNodeTypes() {
-    static const std::vector<std::string> types = {"Contour2D"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableTrimmingContourNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details A set of Contour2D nodes are used as trimming loops.
    */
-  void setTrimmingContour(const MFNode &value) { _trimmingContour = value; }
+  void setTrimmingContour(const MFNode &value);
 
-  void setTrimmingContour(MFNode &&value) {
-
-    _trimmingContour = std::move(value);
-  }
+  void setTrimmingContour(MFNode &&value);
 
   std::string nodeTypeName() const override;
 
@@ -150,14 +118,14 @@ private:
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onAddTrimmingContourHandler{};
+  std::function<void(const MFNode &)> _onAddTrimmingContourHandler;
 
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const MFNode &)> _onRemoveTrimmingContourHandler{};
+  std::function<void(const MFNode &)> _onRemoveTrimmingContourHandler;
 
-  MFNode _trimmingContour{};
+  MFNode _trimmingContour;
 };
 
 } // namespace x3d::nodes

@@ -1,16 +1,8 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DChildNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -27,11 +19,11 @@ using x3d::core::X3DVersion;
  */
 class X3DSoundNode : public virtual X3DChildNode {
 public:
-  X3DSoundNode() = default;
+  X3DSoundNode() noexcept;
 
-  virtual ~X3DSoundNode() = default;
+  virtual ~X3DSoundNode();
 
-  static SFBool getDefaultEnabled() { return true; }
+  static SFBool getDefaultEnabled();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -50,9 +42,9 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -86,9 +78,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description{};
+  SFString _description;
 
-  SFBool _enabled{true};
+  SFBool _enabled;
 };
 
 } // namespace x3d::nodes

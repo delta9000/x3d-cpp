@@ -1,11 +1,52 @@
 #include "x3d/nodes/X3DRigidJointNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DRigidJointNode::X3DRigidJointNode()
+    : _body1{getDefaultBody1()}, _body2{getDefaultBody2()},
+      _forceOutput{getDefaultForceOutput()} {}
 
 X3DRigidJointNode::~X3DRigidJointNode() {
   releaseNodeRefs(_body1);
   releaseNodeRefs(_body2);
+}
+
+SFNode X3DRigidJointNode::getDefaultBody1() { return nullptr; }
+
+const std::vector<std::string> &X3DRigidJointNode::acceptableBody1NodeTypes() {
+  static const std::vector<std::string> types = {"RigidBody"};
+  return types;
+}
+
+void X3DRigidJointNode::setBody1(const SFNode &value) { _body1 = value; }
+
+void X3DRigidJointNode::setBody1(SFNode &&value) { _body1 = std::move(value); }
+
+SFNode X3DRigidJointNode::getDefaultBody2() { return nullptr; }
+
+const std::vector<std::string> &X3DRigidJointNode::acceptableBody2NodeTypes() {
+  static const std::vector<std::string> types = {"RigidBody"};
+  return types;
+}
+
+void X3DRigidJointNode::setBody2(const SFNode &value) { _body2 = value; }
+
+void X3DRigidJointNode::setBody2(SFNode &&value) { _body2 = std::move(value); }
+
+MFString X3DRigidJointNode::getDefaultForceOutput() {
+  return std::vector<std::string>{"NONE"};
+}
+
+void X3DRigidJointNode::setForceOutput(const MFString &value) {
+  _forceOutput = value;
+}
+
+void X3DRigidJointNode::setForceOutput(MFString &&value) {
+  _forceOutput = std::move(value);
 }
 
 std::string X3DRigidJointNode::nodeTypeName() const {

@@ -1,9 +1,16 @@
 #include "x3d/nodes/NurbsPatchSurface.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+NurbsPatchSurface::NurbsPatchSurface() noexcept = default;
+
+NurbsPatchSurface::~NurbsPatchSurface() = default;
+
+std::string NurbsPatchSurface::getContainerFieldType() { return "xs:NMTOKEN"; }
 
 std::string NurbsPatchSurface::nodeTypeName() const {
   return "NurbsPatchSurface";

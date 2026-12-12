@@ -1,20 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DInfoNode.hpp"
-
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -33,13 +23,11 @@ using x3d::core::X3DVersion;
  */
 class GeoMetadata : public virtual X3DInfoNode, public virtual X3DUrlObject {
 public:
-  GeoMetadata() = default;
+  GeoMetadata() noexcept;
 
   ~GeoMetadata();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesX3DUrlObject";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -54,20 +42,17 @@ public:
   const MFNode &getData() const { return _data; }
 
   /**
-   * @details Permitted X3D node types: X3DNode
+   * @details Permitted X3D node types: "X3DNode"
    */
-  static const std::vector<std::string> &acceptableDataNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDataNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details DEF list of all nodes that implement this data.
    */
-  void setData(const MFNode &value) { _data = value; }
+  void setData(const MFNode &value);
 
-  void setData(MFNode &&value) { _data = std::move(value); }
+  void setData(MFNode &&value);
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -81,9 +66,9 @@ public:
    * @details The summary string array contains a set of keyword/value pairs,
    * with each keyword and its subsequent value contained in separate strings.
    */
-  void setSummary(const MFString &value) { _summary = value; }
+  void setSummary(const MFString &value);
 
-  void setSummary(MFString &&value) { _summary = std::move(value); }
+  void setSummary(MFString &&value);
 
   std::string nodeTypeName() const override;
 
@@ -107,9 +92,9 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFNode _data{};
+  MFNode _data;
 
-  MFString _summary{};
+  MFString _summary;
 };
 
 } // namespace x3d::nodes

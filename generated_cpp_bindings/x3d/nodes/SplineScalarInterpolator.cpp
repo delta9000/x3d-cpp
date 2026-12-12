@@ -1,9 +1,41 @@
 #include "x3d/nodes/SplineScalarInterpolator.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+SplineScalarInterpolator::SplineScalarInterpolator() noexcept
+    : _closed{getDefaultClosed()}, _keyValue{}, _keyVelocity{},
+      _normalizeVelocity{getDefaultNormalizeVelocity()}, _value_changed{} {}
+
+SplineScalarInterpolator::~SplineScalarInterpolator() = default;
+
+std::string SplineScalarInterpolator::getContainerFieldType() {
+  return "xs:NMTOKEN";
+}
+
+SFBool SplineScalarInterpolator::getDefaultClosed() { return false; }
+
+void SplineScalarInterpolator::setKeyValue(const MFFloat &value) {
+  _keyValue = value;
+}
+
+void SplineScalarInterpolator::setKeyValue(MFFloat &&value) {
+  _keyValue = std::move(value);
+}
+
+void SplineScalarInterpolator::setKeyVelocity(const MFFloat &value) {
+  _keyVelocity = value;
+}
+
+void SplineScalarInterpolator::setKeyVelocity(MFFloat &&value) {
+  _keyVelocity = std::move(value);
+}
+
+SFBool SplineScalarInterpolator::getDefaultNormalizeVelocity() { return false; }
 
 std::string SplineScalarInterpolator::nodeTypeName() const {
   return "SplineScalarInterpolator";

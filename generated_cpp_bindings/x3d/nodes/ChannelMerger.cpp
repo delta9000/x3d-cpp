@@ -1,11 +1,50 @@
 #include "x3d/nodes/ChannelMerger.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ChannelMerger::ChannelMerger() noexcept : _children{} {}
+
 ChannelMerger::~ChannelMerger() { releaseNodeRefs(_children); }
+
+std::string ChannelMerger::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &ChannelMerger::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void ChannelMerger::setChildren(const MFNode &value) { _children = value; }
+
+void ChannelMerger::setChildren(MFNode &&value) {
+  _children = std::move(value);
+}
 
 std::string ChannelMerger::nodeTypeName() const { return "ChannelMerger"; }
 

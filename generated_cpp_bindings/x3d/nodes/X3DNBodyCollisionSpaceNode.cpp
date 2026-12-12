@@ -1,7 +1,30 @@
 #include "x3d/nodes/X3DNBodyCollisionSpaceNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNBodyCollisionSpaceNode::X3DNBodyCollisionSpaceNode() noexcept
+    : _bboxCenter{getDefaultBboxCenter()},
+      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
+      _enabled{getDefaultEnabled()}, _visible{getDefaultVisible()} {}
+
+X3DNBodyCollisionSpaceNode::~X3DNBodyCollisionSpaceNode() = default;
+
+SFVec3f X3DNBodyCollisionSpaceNode::getDefaultBboxCenter() {
+  return SFVec3f{0, 0, 0};
+}
+
+SFBool X3DNBodyCollisionSpaceNode::getDefaultBboxDisplay() { return false; }
+
+SFVec3f X3DNBodyCollisionSpaceNode::getDefaultBboxSize() {
+  return SFVec3f{-1, -1, -1};
+}
+
+SFBool X3DNBodyCollisionSpaceNode::getDefaultEnabled() { return true; }
+
+SFBool X3DNBodyCollisionSpaceNode::getDefaultVisible() { return true; }
 
 std::string X3DNBodyCollisionSpaceNode::nodeTypeName() const {
   return "X3DNBodyCollisionSpaceNode";

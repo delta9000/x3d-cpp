@@ -1,9 +1,84 @@
 #include "x3d/nodes/Layout.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Layout::Layout()
+    : _align{getDefaultAlign()}, _offset{getDefaultOffset()},
+      _offsetUnits{getDefaultOffsetUnits()}, _scaleMode{getDefaultScaleMode()},
+      _size{getDefaultSize()}, _sizeUnits{getDefaultSizeUnits()} {}
+
+Layout::~Layout() = default;
+
+std::string Layout::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+std::vector<LayoutAlignChoices> Layout::getDefaultAlign() {
+  return std::vector<LayoutAlignChoices>{LayoutAlignChoices::CENTER,
+                                         LayoutAlignChoices::CENTER};
+}
+
+void Layout::setAlign(const std::vector<LayoutAlignChoices> &value) {
+  _align = value;
+}
+
+void Layout::setAlign(std::vector<LayoutAlignChoices> &&value) {
+  _align = std::move(value);
+}
+
+MFFloat Layout::getDefaultOffset() { return std::vector<float>{0, 0}; }
+
+void Layout::setOffset(const MFFloat &value) { _offset = value; }
+
+void Layout::setOffset(MFFloat &&value) { _offset = std::move(value); }
+
+std::vector<LayoutUnitsChoices> Layout::getDefaultOffsetUnits() {
+  return std::vector<LayoutUnitsChoices>{LayoutUnitsChoices::WORLD,
+                                         LayoutUnitsChoices::WORLD};
+}
+
+void Layout::setOffsetUnits(const std::vector<LayoutUnitsChoices> &value) {
+  _offsetUnits = value;
+}
+
+void Layout::setOffsetUnits(std::vector<LayoutUnitsChoices> &&value) {
+  _offsetUnits = std::move(value);
+}
+
+std::vector<LayoutScaleModeChoices> Layout::getDefaultScaleMode() {
+  return std::vector<LayoutScaleModeChoices>{LayoutScaleModeChoices::NONE,
+                                             LayoutScaleModeChoices::NONE};
+}
+
+void Layout::setScaleMode(const std::vector<LayoutScaleModeChoices> &value) {
+  _scaleMode = value;
+}
+
+void Layout::setScaleMode(std::vector<LayoutScaleModeChoices> &&value) {
+  _scaleMode = std::move(value);
+}
+
+MFFloat Layout::getDefaultSize() { return std::vector<float>{1, 1}; }
+
+void Layout::setSize(const MFFloat &value) { _size = value; }
+
+void Layout::setSize(MFFloat &&value) { _size = std::move(value); }
+
+std::vector<LayoutUnitsChoices> Layout::getDefaultSizeUnits() {
+  return std::vector<LayoutUnitsChoices>{LayoutUnitsChoices::WORLD,
+                                         LayoutUnitsChoices::WORLD};
+}
+
+void Layout::setSizeUnits(const std::vector<LayoutUnitsChoices> &value) {
+  _sizeUnits = value;
+}
+
+void Layout::setSizeUnits(std::vector<LayoutUnitsChoices> &&value) {
+  _sizeUnits = std::move(value);
+}
 
 std::string Layout::nodeTypeName() const { return "Layout"; }
 

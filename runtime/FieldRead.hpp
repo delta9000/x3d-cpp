@@ -20,6 +20,7 @@
 #ifndef X3D_RUNTIME_FIELD_READ_HPP
 #define X3D_RUNTIME_FIELD_READ_HPP
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <any>

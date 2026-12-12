@@ -1,12 +1,55 @@
 #include "x3d/nodes/X3DShapeNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DShapeNode::X3DShapeNode() noexcept
+    : _appearance{getDefaultAppearance()}, _bboxCenter{getDefaultBboxCenter()},
+      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
+      _castShadow{getDefaultCastShadow()}, _geometry{getDefaultGeometry()},
+      _visible{getDefaultVisible()} {}
 
 X3DShapeNode::~X3DShapeNode() {
   releaseNodeRefs(_appearance);
   releaseNodeRefs(_geometry);
 }
+
+SFNode X3DShapeNode::getDefaultAppearance() { return nullptr; }
+
+const std::vector<std::string> &X3DShapeNode::acceptableAppearanceNodeTypes() {
+  static const std::vector<std::string> types = {"X3DAppearanceNode"};
+  return types;
+}
+
+void X3DShapeNode::setAppearance(const SFNode &value) { _appearance = value; }
+
+void X3DShapeNode::setAppearance(SFNode &&value) {
+  _appearance = std::move(value);
+}
+
+SFVec3f X3DShapeNode::getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
+
+SFBool X3DShapeNode::getDefaultBboxDisplay() { return false; }
+
+SFVec3f X3DShapeNode::getDefaultBboxSize() { return SFVec3f{-1, -1, -1}; }
+
+SFBool X3DShapeNode::getDefaultCastShadow() { return true; }
+
+SFNode X3DShapeNode::getDefaultGeometry() { return nullptr; }
+
+const std::vector<std::string> &X3DShapeNode::acceptableGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGeometryNode"};
+  return types;
+}
+
+void X3DShapeNode::setGeometry(const SFNode &value) { _geometry = value; }
+
+void X3DShapeNode::setGeometry(SFNode &&value) { _geometry = std::move(value); }
+
+SFBool X3DShapeNode::getDefaultVisible() { return true; }
 
 std::string X3DShapeNode::nodeTypeName() const { return "X3DShapeNode"; }
 

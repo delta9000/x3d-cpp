@@ -1,9 +1,17 @@
 #include "x3d/nodes/LineSet.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+LineSet::LineSet() noexcept
+    : _attrib{}, _color{getDefaultColor()}, _coord{getDefaultCoord()},
+      _fogCoord{getDefaultFogCoord()}, _normal{getDefaultNormal()},
+      _vertexCount{} {}
 
 LineSet::~LineSet() {
   releaseNodeRefs(_attrib);
@@ -11,6 +19,83 @@ LineSet::~LineSet() {
   releaseNodeRefs(_coord);
   releaseNodeRefs(_fogCoord);
   releaseNodeRefs(_normal);
+}
+
+std::string LineSet::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &LineSet::acceptableAttribNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
+  return types;
+}
+
+void LineSet::setAttrib(const MFNode &value) { _attrib = value; }
+
+void LineSet::setAttrib(MFNode &&value) { _attrib = std::move(value); }
+
+SFNode LineSet::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &LineSet::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void LineSet::setColor(const SFNode &value) { _color = value; }
+
+void LineSet::setColor(SFNode &&value) { _color = std::move(value); }
+
+SFNode LineSet::getDefaultCoord() { return nullptr; }
+
+const std::vector<std::string> &LineSet::acceptableCoordNodeTypes() {
+  static const std::vector<std::string> types = {"X3DCoordinateNode"};
+  return types;
+}
+
+void LineSet::setCoord(const SFNode &value) { _coord = value; }
+
+void LineSet::setCoord(SFNode &&value) { _coord = std::move(value); }
+
+SFNode LineSet::getDefaultFogCoord() { return nullptr; }
+
+const std::vector<std::string> &LineSet::acceptableFogCoordNodeTypes() {
+  static const std::vector<std::string> types = {"FogCoordinate"};
+  return types;
+}
+
+void LineSet::setFogCoord(const SFNode &value) { _fogCoord = value; }
+
+void LineSet::setFogCoord(SFNode &&value) { _fogCoord = std::move(value); }
+
+SFNode LineSet::getDefaultNormal() { return nullptr; }
+
+const std::vector<std::string> &LineSet::acceptableNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void LineSet::setNormal(const SFNode &value) { _normal = value; }
+
+void LineSet::setNormal(SFNode &&value) { _normal = std::move(value); }
+
+void LineSet::validateVertexCount(const MFInt32 &value) {
+  for (const auto &v : value) {
+
+    if (v < 2)
+      throw std::out_of_range("vertexCount below minimum of 2");
+  }
+}
+
+void LineSet::setVertexCount(const MFInt32 &value) {
+  validateVertexCount(value);
+  setVertexCountUnchecked(value);
+}
+
+void LineSet::setVertexCountUnchecked(const MFInt32 &value) {
+  _vertexCount = value;
+}
+
+void LineSet::setVertexCount(MFInt32 &&value) {
+  validateVertexCount(value);
+  _vertexCount = std::move(value);
 }
 
 std::string LineSet::nodeTypeName() const { return "LineSet"; }

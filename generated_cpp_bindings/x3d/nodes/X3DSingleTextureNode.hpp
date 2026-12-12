@@ -1,18 +1,7 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
-#include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DAppearanceChildNode.hpp"
-
 #include "x3d/nodes/X3DTextureNode.hpp"
+#include <string>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -29,9 +18,9 @@ using x3d::core::X3DVersion;
  */
 class X3DSingleTextureNode : public virtual X3DTextureNode {
 public:
-  X3DSingleTextureNode() = default;
+  X3DSingleTextureNode() noexcept;
 
-  virtual ~X3DSingleTextureNode() = default;
+  virtual ~X3DSingleTextureNode();
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }

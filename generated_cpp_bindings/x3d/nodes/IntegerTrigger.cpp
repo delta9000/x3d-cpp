@@ -1,9 +1,30 @@
 #include "x3d/nodes/IntegerTrigger.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+IntegerTrigger::IntegerTrigger() noexcept
+    : _integerKey{getDefaultIntegerKey()}, _triggerValue{} {}
+
+IntegerTrigger::~IntegerTrigger() = default;
+
+std::string IntegerTrigger::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFInt32 IntegerTrigger::getDefaultIntegerKey() { return -1; }
+
+void IntegerTrigger::onSet_boolean(const SFBool &value) {
+  if (_onSet_booleanHandler)
+    _onSet_booleanHandler(value);
+}
+
+void IntegerTrigger::setOnSet_booleanHandler(
+    std::function<void(const SFBool &)> handler) {
+  _onSet_booleanHandler = std::move(handler);
+}
 
 std::string IntegerTrigger::nodeTypeName() const { return "IntegerTrigger"; }
 

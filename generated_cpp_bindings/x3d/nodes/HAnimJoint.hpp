@@ -1,20 +1,11 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DChildNode.hpp"
-
 #include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DGroupingNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -37,35 +28,29 @@ using x3d::core::X3DVersion;
 class HAnimJoint : public virtual X3DGroupingNode,
                    public virtual X3DBoundedObject {
 public:
-  HAnimJoint() = default;
+  HAnimJoint();
 
   ~HAnimJoint();
 
-  static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultCenter();
 
-  static SFRotation getDefaultLimitOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultLimitOrientation();
 
-  static MFFloat getDefaultLlimit() { return std::vector<float>{0, 0, 0}; }
+  static MFFloat getDefaultLlimit();
 
-  static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
+  static SFRotation getDefaultRotation();
 
-  static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
+  static SFVec3f getDefaultScale();
 
-  static SFRotation getDefaultScaleOrientation() {
-    return SFRotation{0, 0, 1, 0};
-  }
+  static SFRotation getDefaultScaleOrientation();
 
-  static MFFloat getDefaultStiffness() { return std::vector<float>{0, 0, 0}; }
+  static MFFloat getDefaultStiffness();
 
-  static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
+  static SFVec3f getDefaultTranslation();
 
-  static MFFloat getDefaultUlimit() { return std::vector<float>{0, 0, 0}; }
+  static MFFloat getDefaultUlimit();
 
-  static std::string getContainerFieldType() {
-    return "containerFieldChoicesHAnimJoint";
-  }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -99,9 +84,9 @@ public:
    * @details Author-provided prose that describes intended purpose of this
    * node.
    */
-  void setDescription(const SFString &value) { _description = value; }
+  void setDescription(const SFString &value);
 
-  void setDescription(SFString &&value) { _description = std::move(value); }
+  void setDescription(SFString &&value);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -111,21 +96,18 @@ public:
   const MFNode &getDisplacers() const { return _displacers; }
 
   /**
-   * @details Permitted X3D node types: HAnimDisplacer
+   * @details Permitted X3D node types: "HAnimDisplacer"
    */
-  static const std::vector<std::string> &acceptableDisplacersNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimDisplacer"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableDisplacersNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details the displacers field stores HAnimDisplacer objects for a
    * particular HAnimJoint object.
    */
-  void setDisplacers(const MFNode &value) { _displacers = value; }
+  void setDisplacers(const MFNode &value);
 
-  void setDisplacers(MFNode &&value) { _displacers = std::move(value); }
+  void setDisplacers(MFNode &&value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -140,12 +122,10 @@ public:
    * center.
    */
   void setLimitOrientation(const SFRotation &value) {
-
     _limitOrientation = value;
   }
 
   void setLimitOrientation(SFRotation &&value) {
-
     _limitOrientation = std::move(value);
   }
 
@@ -159,9 +139,9 @@ public:
    * Access: inputOutput.
    * @details Lower limit for minimum joint rotation in radians.
    */
-  void setLlimit(const MFFloat &value) { _llimit = value; }
+  void setLlimit(const MFFloat &value);
 
-  void setLlimit(MFFloat &&value) { _llimit = std::move(value); }
+  void setLlimit(MFFloat &&value);
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -175,9 +155,9 @@ public:
    * @details Unique name attribute must be defined so that HAnimJoint node can
    * be identified at run time for animation purposes.
    */
-  void setName(const SFString &value) { _name = value; }
+  void setName(const SFString &value);
 
-  void setName(SFString &&value) { _name = std::move(value); }
+  void setName(SFString &&value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -205,25 +185,16 @@ public:
    * @details Non-uniform x-y-z scale of child coordinate system, adjusted by
    * center and scaleOrientation.
    */
-  void setScale(const SFVec3f &value) {
+  void setScale(const SFVec3f &value);
 
-    validateScale(value);
-
-    _scale = value;
-  }
-
-  void setScale(SFVec3f &&value) {
-
-    validateScale(value);
-
-    _scale = std::move(value);
-  }
+  void setScale(SFVec3f &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setScale() for range validation.
    */
-  void setScaleUnchecked(const SFVec3f &value) { _scale = value; }
+
+  void setScaleUnchecked(const SFVec3f &value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -238,12 +209,10 @@ public:
    * scaling around arbitrary orientations).
    */
   void setScaleOrientation(const SFRotation &value) {
-
     _scaleOrientation = value;
   }
 
   void setScaleOrientation(SFRotation &&value) {
-
     _scaleOrientation = std::move(value);
   }
 
@@ -259,27 +228,16 @@ public:
    * @details Coordinate index values referencing which vertices are influenced
    * by the HAnimJoint.
    */
-  void setSkinCoordIndex(const MFInt32 &value) {
+  void setSkinCoordIndex(const MFInt32 &value);
 
-    validateSkinCoordIndex(value);
-
-    _skinCoordIndex = value;
-  }
-
-  void setSkinCoordIndex(MFInt32 &&value) {
-
-    validateSkinCoordIndex(value);
-
-    _skinCoordIndex = std::move(value);
-  }
+  void setSkinCoordIndex(MFInt32 &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setSkinCoordIndex() for range validation.
    */
-  void setSkinCoordIndexUnchecked(const MFInt32 &value) {
-    _skinCoordIndex = value;
-  }
+
+  void setSkinCoordIndexUnchecked(const MFInt32 &value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -293,12 +251,9 @@ public:
    * @details Weight deformation values for the corresponding values in the
    * skinCoordIndex field.
    */
-  void setSkinCoordWeight(const MFFloat &value) { _skinCoordWeight = value; }
+  void setSkinCoordWeight(const MFFloat &value);
 
-  void setSkinCoordWeight(MFFloat &&value) {
-
-    _skinCoordWeight = std::move(value);
-  }
+  void setSkinCoordWeight(MFFloat &&value);
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.
@@ -314,25 +269,16 @@ public:
    * corresponding axis (X, Y, or Z for entries 0, 1 and 2 of the stiffness
    * field).
    */
-  void setStiffness(const MFFloat &value) {
+  void setStiffness(const MFFloat &value);
 
-    validateStiffness(value);
-
-    _stiffness = value;
-  }
-
-  void setStiffness(MFFloat &&value) {
-
-    validateStiffness(value);
-
-    _stiffness = std::move(value);
-  }
+  void setStiffness(MFFloat &&value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setStiffness() for range validation.
    */
-  void setStiffnessUnchecked(const MFFloat &value) { _stiffness = value; }
+
+  void setStiffnessUnchecked(const MFFloat &value);
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -358,9 +304,9 @@ public:
    * Access: inputOutput.
    * @details Upper limit for maximum joint rotation in radians.
    */
-  void setUlimit(const MFFloat &value) { _ulimit = value; }
+  void setUlimit(const MFFloat &value);
 
-  void setUlimit(MFFloat &&value) { _ulimit = std::move(value); }
+  void setUlimit(MFFloat &&value);
 
   std::string nodeTypeName() const override;
 
@@ -412,65 +358,39 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateScale(const SFVec3f &value) {
+  static void validateScale(const SFVec3f &value);
 
-    if (value.x <= 0.0f)
-      throw std::out_of_range("scale.x not above exclusive minimum of 0");
+  static void validateSkinCoordIndex(const MFInt32 &value);
 
-    if (value.y <= 0.0f)
-      throw std::out_of_range("scale.y not above exclusive minimum of 0");
+  static void validateStiffness(const MFFloat &value);
 
-    if (value.z <= 0.0f)
-      throw std::out_of_range("scale.z not above exclusive minimum of 0");
-  }
+  SFVec3f _center;
 
-  static void validateSkinCoordIndex(const MFInt32 &value) {
+  SFString _description;
 
-    for (const auto &v : value) {
+  MFNode _displacers;
 
-      if (v < 0)
-        throw std::out_of_range("skinCoordIndex below minimum of 0");
-    }
-  }
+  SFRotation _limitOrientation;
 
-  static void validateStiffness(const MFFloat &value) {
+  MFFloat _llimit;
 
-    for (const auto &v : value) {
+  SFString _name;
 
-      if (v < 0.0f)
-        throw std::out_of_range("stiffness below minimum of 0");
-      if (v > 1.0f)
-        throw std::out_of_range("stiffness above maximum of 1");
-    }
-  }
+  SFRotation _rotation;
 
-  SFVec3f _center{SFVec3f{0, 0, 0}};
+  SFVec3f _scale;
 
-  SFString _description{};
+  SFRotation _scaleOrientation;
 
-  MFNode _displacers{};
+  MFInt32 _skinCoordIndex;
 
-  SFRotation _limitOrientation{SFRotation{0, 0, 1, 0}};
+  MFFloat _skinCoordWeight;
 
-  MFFloat _llimit{std::vector<float>{0, 0, 0}};
+  MFFloat _stiffness;
 
-  SFString _name{};
+  SFVec3f _translation;
 
-  SFRotation _rotation{SFRotation{0, 0, 1, 0}};
-
-  SFVec3f _scale{SFVec3f{1, 1, 1}};
-
-  SFRotation _scaleOrientation{SFRotation{0, 0, 1, 0}};
-
-  MFInt32 _skinCoordIndex{};
-
-  MFFloat _skinCoordWeight{};
-
-  MFFloat _stiffness{std::vector<float>{0, 0, 0}};
-
-  SFVec3f _translation{SFVec3f{0, 0, 0}};
-
-  MFFloat _ulimit{std::vector<float>{0, 0, 0}};
+  MFFloat _ulimit;
 };
 
 } // namespace x3d::nodes

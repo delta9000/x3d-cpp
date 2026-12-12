@@ -1,9 +1,26 @@
 #include "x3d/nodes/StringSensor.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+StringSensor::StringSensor() noexcept
+    : _deletionAllowed{getDefaultDeletionAllowed()}, _enteredText{},
+      _finalText{} {}
+
+StringSensor::~StringSensor() = default;
+
+std::string StringSensor::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool StringSensor::getDefaultDeletionAllowed() { return true; }
+
+void StringSensor::emitEnteredText(const SFString &value) {
+  _enteredText = value;
+}
+
+void StringSensor::emitFinalText(const SFString &value) { _finalText = value; }
 
 std::string StringSensor::nodeTypeName() const { return "StringSensor"; }
 

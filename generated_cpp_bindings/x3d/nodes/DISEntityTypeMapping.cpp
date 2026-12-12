@@ -1,9 +1,36 @@
 #include "x3d/nodes/DISEntityTypeMapping.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+DISEntityTypeMapping::DISEntityTypeMapping() noexcept
+    : _category{getDefaultCategory()}, _country{getDefaultCountry()},
+      _domain{getDefaultDomain()}, _extra{getDefaultExtra()},
+      _kind{getDefaultKind()}, _specific{getDefaultSpecific()},
+      _subcategory{getDefaultSubcategory()} {}
+
+DISEntityTypeMapping::~DISEntityTypeMapping() = default;
+
+std::string DISEntityTypeMapping::getContainerFieldType() {
+  return "containerFieldChoicesDISEntityTypeMapping";
+}
+
+SFInt32 DISEntityTypeMapping::getDefaultCategory() { return 0; }
+
+SFInt32 DISEntityTypeMapping::getDefaultCountry() { return 0; }
+
+SFInt32 DISEntityTypeMapping::getDefaultDomain() { return 0; }
+
+SFInt32 DISEntityTypeMapping::getDefaultExtra() { return 0; }
+
+SFInt32 DISEntityTypeMapping::getDefaultKind() { return 0; }
+
+SFInt32 DISEntityTypeMapping::getDefaultSpecific() { return 0; }
+
+SFInt32 DISEntityTypeMapping::getDefaultSubcategory() { return 0; }
 
 std::string DISEntityTypeMapping::nodeTypeName() const {
   return "DISEntityTypeMapping";

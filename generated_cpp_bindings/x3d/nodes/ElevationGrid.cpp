@@ -1,9 +1,21 @@
 #include "x3d/nodes/ElevationGrid.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+ElevationGrid::ElevationGrid() noexcept
+    : _attrib{}, _ccw{getDefaultCcw()}, _color{getDefaultColor()},
+      _colorPerVertex{getDefaultColorPerVertex()},
+      _creaseAngle{getDefaultCreaseAngle()}, _fogCoord{getDefaultFogCoord()},
+      _height{}, _normal{getDefaultNormal()},
+      _normalPerVertex{getDefaultNormalPerVertex()}, _solid{getDefaultSolid()},
+      _texCoord{getDefaultTexCoord()}, _xDimension{getDefaultXDimension()},
+      _xSpacing{getDefaultXSpacing()}, _zDimension{getDefaultZDimension()},
+      _zSpacing{getDefaultZSpacing()} {}
 
 ElevationGrid::~ElevationGrid() {
   releaseNodeRefs(_attrib);
@@ -12,6 +24,98 @@ ElevationGrid::~ElevationGrid() {
   releaseNodeRefs(_normal);
   releaseNodeRefs(_texCoord);
 }
+
+std::string ElevationGrid::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+const std::vector<std::string> &ElevationGrid::acceptableAttribNodeTypes() {
+  static const std::vector<std::string> types = {"X3DVertexAttributeNode"};
+  return types;
+}
+
+void ElevationGrid::setAttrib(const MFNode &value) { _attrib = value; }
+
+void ElevationGrid::setAttrib(MFNode &&value) { _attrib = std::move(value); }
+
+SFBool ElevationGrid::getDefaultCcw() { return true; }
+
+SFNode ElevationGrid::getDefaultColor() { return nullptr; }
+
+const std::vector<std::string> &ElevationGrid::acceptableColorNodeTypes() {
+  static const std::vector<std::string> types = {"X3DColorNode"};
+  return types;
+}
+
+void ElevationGrid::setColor(const SFNode &value) { _color = value; }
+
+void ElevationGrid::setColor(SFNode &&value) { _color = std::move(value); }
+
+SFBool ElevationGrid::getDefaultColorPerVertex() { return true; }
+
+SFFloat ElevationGrid::getDefaultCreaseAngle() { return 0; }
+
+SFNode ElevationGrid::getDefaultFogCoord() { return nullptr; }
+
+const std::vector<std::string> &ElevationGrid::acceptableFogCoordNodeTypes() {
+  static const std::vector<std::string> types = {"FogCoordinate"};
+  return types;
+}
+
+void ElevationGrid::setFogCoord(const SFNode &value) { _fogCoord = value; }
+
+void ElevationGrid::setFogCoord(SFNode &&value) {
+  _fogCoord = std::move(value);
+}
+
+void ElevationGrid::setHeightUnchecked(const MFFloat &value) {
+  _height = value;
+}
+
+SFNode ElevationGrid::getDefaultNormal() { return nullptr; }
+
+const std::vector<std::string> &ElevationGrid::acceptableNormalNodeTypes() {
+  static const std::vector<std::string> types = {"X3DNormalNode"};
+  return types;
+}
+
+void ElevationGrid::setNormal(const SFNode &value) { _normal = value; }
+
+void ElevationGrid::setNormal(SFNode &&value) { _normal = std::move(value); }
+
+SFBool ElevationGrid::getDefaultNormalPerVertex() { return true; }
+
+void ElevationGrid::onSet_height(const MFFloat &value) {
+  if (_onSet_heightHandler)
+    _onSet_heightHandler(value);
+}
+
+void ElevationGrid::setOnSet_heightHandler(
+    std::function<void(const MFFloat &)> handler) {
+  _onSet_heightHandler = std::move(handler);
+}
+
+SFBool ElevationGrid::getDefaultSolid() { return true; }
+
+SFNode ElevationGrid::getDefaultTexCoord() { return nullptr; }
+
+const std::vector<std::string> &ElevationGrid::acceptableTexCoordNodeTypes() {
+  static const std::vector<std::string> types = {
+      "X3DSingleTextureCoordinateNode"};
+  return types;
+}
+
+void ElevationGrid::setTexCoord(const SFNode &value) { _texCoord = value; }
+
+void ElevationGrid::setTexCoord(SFNode &&value) {
+  _texCoord = std::move(value);
+}
+
+SFInt32 ElevationGrid::getDefaultXDimension() { return 0; }
+
+SFFloat ElevationGrid::getDefaultXSpacing() { return 1.0f; }
+
+SFInt32 ElevationGrid::getDefaultZDimension() { return 0; }
+
+SFFloat ElevationGrid::getDefaultZSpacing() { return 1.0f; }
 
 std::string ElevationGrid::nodeTypeName() const { return "ElevationGrid"; }
 

@@ -1,12 +1,90 @@
 #include "x3d/nodes/X3DPickSensorNode.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DPickSensorNode::X3DPickSensorNode()
+    : _intersectionType{getDefaultIntersectionType()},
+      _objectType{getDefaultObjectType()}, _pickedGeometry{},
+      _pickingGeometry{getDefaultPickingGeometry()}, _pickTarget{},
+      _sortOrder{getDefaultSortOrder()} {}
 
 X3DPickSensorNode::~X3DPickSensorNode() {
   releaseNodeRefs(_pickedGeometry);
   releaseNodeRefs(_pickingGeometry);
   releaseNodeRefs(_pickTarget);
+}
+
+SFString X3DPickSensorNode::getDefaultIntersectionType() { return "BOUNDS"; }
+
+void X3DPickSensorNode::setIntersectionTypeUnchecked(const SFString &value) {
+  _intersectionType = value;
+}
+
+PickSensorMatchCriterionChoices X3DPickSensorNode::getDefaultMatchCriterion() {
+  return PickSensorMatchCriterionChoices::MATCH_ANY;
+}
+
+MFString X3DPickSensorNode::getDefaultObjectType() {
+  return std::vector<std::string>{"ALL"};
+}
+
+void X3DPickSensorNode::setObjectType(const MFString &value) {
+  _objectType = value;
+}
+
+void X3DPickSensorNode::setObjectType(MFString &&value) {
+  _objectType = std::move(value);
+}
+
+const std::vector<std::string> &
+X3DPickSensorNode::acceptablePickedGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DChildNode"};
+  return types;
+}
+
+void X3DPickSensorNode::emitPickedGeometry(const MFNode &value) {
+  _pickedGeometry = value;
+}
+
+SFNode X3DPickSensorNode::getDefaultPickingGeometry() { return nullptr; }
+
+const std::vector<std::string> &
+X3DPickSensorNode::acceptablePickingGeometryNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGeometryNode"};
+  return types;
+}
+
+void X3DPickSensorNode::setPickingGeometry(const SFNode &value) {
+  _pickingGeometry = value;
+}
+
+void X3DPickSensorNode::setPickingGeometry(SFNode &&value) {
+  _pickingGeometry = std::move(value);
+}
+
+const std::vector<std::string> &
+X3DPickSensorNode::acceptablePickTargetNodeTypes() {
+  static const std::vector<std::string> types = {"X3DGroupingNode",
+                                                 "X3DShapeNode", "Inline"};
+  return types;
+}
+
+void X3DPickSensorNode::setPickTarget(const MFNode &value) {
+  _pickTarget = value;
+}
+
+void X3DPickSensorNode::setPickTarget(MFNode &&value) {
+  _pickTarget = std::move(value);
+}
+
+SFString X3DPickSensorNode::getDefaultSortOrder() { return "CLOSEST"; }
+
+void X3DPickSensorNode::setSortOrderUnchecked(const SFString &value) {
+  _sortOrder = value;
 }
 
 std::string X3DPickSensorNode::nodeTypeName() const {

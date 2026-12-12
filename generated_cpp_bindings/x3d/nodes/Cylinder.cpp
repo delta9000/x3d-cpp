@@ -1,9 +1,31 @@
 #include "x3d/nodes/Cylinder.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Cylinder::Cylinder() noexcept
+    : _bottom{getDefaultBottom()}, _height{getDefaultHeight()},
+      _radius{getDefaultRadius()}, _side{getDefaultSide()},
+      _solid{getDefaultSolid()}, _top{getDefaultTop()} {}
+
+Cylinder::~Cylinder() = default;
+
+std::string Cylinder::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFBool Cylinder::getDefaultBottom() { return true; }
+
+SFFloat Cylinder::getDefaultHeight() { return 2; }
+
+SFFloat Cylinder::getDefaultRadius() { return 1; }
+
+SFBool Cylinder::getDefaultSide() { return true; }
+
+SFBool Cylinder::getDefaultSolid() { return true; }
+
+SFBool Cylinder::getDefaultTop() { return true; }
 
 std::string Cylinder::nodeTypeName() const { return "Cylinder"; }
 

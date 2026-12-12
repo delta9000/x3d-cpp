@@ -1,11 +1,91 @@
 #include "x3d/nodes/Delay.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Delay::Delay() noexcept
+    : _children{}, _delayTime{getDefaultDelayTime()},
+      _maxDelayTime{getDefaultMaxDelayTime()} {}
+
 Delay::~Delay() { releaseNodeRefs(_children); }
+
+std::string Delay::getContainerFieldType() {
+  return "containerFieldChoicesAudioGraph";
+}
+
+const std::vector<std::string> &Delay::acceptableChildrenNodeTypes() {
+  static const std::vector<std::string> types = {"Analyser",
+                                                 "AudioClip",
+                                                 "AudioDestination",
+                                                 "BiquadFilter",
+                                                 "BufferAudioSource",
+                                                 "ChannelMerger",
+                                                 "ChannelSelector",
+                                                 "ChannelSplitter",
+                                                 "Convolver",
+                                                 "Delay",
+                                                 "DynamicsCompressor",
+                                                 "Gain",
+                                                 "ListenerPointSource",
+                                                 "MicrophoneSource",
+                                                 "MovieTexture",
+                                                 "OscillatorSource",
+                                                 "Sound",
+                                                 "SpatialSound",
+                                                 "StreamAudioDestination",
+                                                 "StreamAudioSource",
+                                                 "WaveShaper"};
+  return types;
+}
+
+void Delay::setChildren(const MFNode &value) { _children = value; }
+
+void Delay::setChildren(MFNode &&value) { _children = std::move(value); }
+
+SFTime Delay::getDefaultDelayTime() { return 0; }
+
+void Delay::validateDelayTime(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("delayTime below minimum of 0");
+}
+
+void Delay::setDelayTime(const SFTime &value) {
+  validateDelayTime(value);
+  setDelayTimeUnchecked(value);
+}
+
+void Delay::setDelayTimeUnchecked(const SFTime &value) { _delayTime = value; }
+
+void Delay::setDelayTime(SFTime &&value) {
+  validateDelayTime(value);
+  _delayTime = std::move(value);
+}
+
+SFTime Delay::getDefaultMaxDelayTime() { return 1; }
+
+void Delay::validateMaxDelayTime(const SFTime &value) {
+  if (value < 0)
+    throw std::out_of_range("maxDelayTime below minimum of 0");
+}
+
+void Delay::setMaxDelayTime(const SFTime &value) {
+  validateMaxDelayTime(value);
+  setMaxDelayTimeUnchecked(value);
+}
+
+void Delay::setMaxDelayTimeUnchecked(const SFTime &value) {
+  _maxDelayTime = value;
+}
+
+void Delay::setMaxDelayTime(SFTime &&value) {
+  validateMaxDelayTime(value);
+  _maxDelayTime = std::move(value);
+}
 
 std::string Delay::nodeTypeName() const { return "Delay"; }
 

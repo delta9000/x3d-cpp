@@ -1,16 +1,10 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
 #include "x3d/nodes/X3DRigidJointNode.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -31,45 +25,45 @@ using x3d::core::X3DVersion;
  */
 class MotorJoint : public virtual X3DRigidJointNode {
 public:
-  MotorJoint() = default;
+  MotorJoint();
 
-  ~MotorJoint() = default;
+  ~MotorJoint();
 
-  static SFBool getDefaultAutoCalc() { return false; }
+  static SFBool getDefaultAutoCalc();
 
-  static SFFloat getDefaultAxis1Angle() { return 0; }
+  static SFFloat getDefaultAxis1Angle();
 
-  static SFFloat getDefaultAxis1Torque() { return 0; }
+  static SFFloat getDefaultAxis1Torque();
 
-  static SFFloat getDefaultAxis2Angle() { return 0; }
+  static SFFloat getDefaultAxis2Angle();
 
-  static SFFloat getDefaultAxis2Torque() { return 0; }
+  static SFFloat getDefaultAxis2Torque();
 
-  static SFFloat getDefaultAxis3Angle() { return 0; }
+  static SFFloat getDefaultAxis3Angle();
 
-  static SFFloat getDefaultAxis3Torque() { return 0; }
+  static SFFloat getDefaultAxis3Torque();
 
-  static SFInt32 getDefaultEnabledAxes() { return 1; }
+  static SFInt32 getDefaultEnabledAxes();
 
-  static SFVec3f getDefaultMotor1Axis() { return SFVec3f{1, 0, 0}; }
+  static SFVec3f getDefaultMotor1Axis();
 
-  static SFVec3f getDefaultMotor2Axis() { return SFVec3f{0, 1, 0}; }
+  static SFVec3f getDefaultMotor2Axis();
 
-  static SFVec3f getDefaultMotor3Axis() { return SFVec3f{0, 0, 1}; }
+  static SFVec3f getDefaultMotor3Axis();
 
-  static SFFloat getDefaultStop1Bounce() { return 0; }
+  static SFFloat getDefaultStop1Bounce();
 
-  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStop1ErrorCorrection();
 
-  static SFFloat getDefaultStop2Bounce() { return 0; }
+  static SFFloat getDefaultStop2Bounce();
 
-  static SFFloat getDefaultStop2ErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStop2ErrorCorrection();
 
-  static SFFloat getDefaultStop3Bounce() { return 0; }
+  static SFFloat getDefaultStop3Bounce();
 
-  static SFFloat getDefaultStop3ErrorCorrection() { return 0.8f; }
+  static SFFloat getDefaultStop3ErrorCorrection();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "joints"; }
 
@@ -84,10 +78,12 @@ public:
    * calculated by motor implementations (true).
    */
   const SFBool &getAutoCalc() const { return _autoCalc; }
+
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
+
   void setAutoCalcUnchecked(const SFBool &value) { _autoCalc = value; }
 
   /**
@@ -184,18 +180,14 @@ public:
    * Access: inputOutput.
    * @details enabledAxes indicates which motor axes are active.
    */
-  void setEnabledAxes(const SFInt32 &value) {
-
-    validateEnabledAxes(value);
-
-    _enabledAxes = value;
-  }
+  void setEnabledAxes(const SFInt32 &value);
 
   /**
    * Preserves out-of-range authored values during reader ingest.
    * Programmatic callers use setEnabledAxes() for range validation.
    */
-  void setEnabledAxesUnchecked(const SFInt32 &value) { _enabledAxes = value; }
+
+  void setEnabledAxesUnchecked(const SFInt32 &value);
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -352,7 +344,6 @@ public:
    * during time step once stop point is reached.
    */
   void setStop1ErrorCorrection(const SFFloat &value) {
-
     _stop1ErrorCorrection = value;
   }
 
@@ -385,7 +376,6 @@ public:
    * during time step once stop point is reached.
    */
   void setStop2ErrorCorrection(const SFFloat &value) {
-
     _stop2ErrorCorrection = value;
   }
 
@@ -418,7 +408,6 @@ public:
    * during time step once stop point is reached.
    */
   void setStop3ErrorCorrection(const SFFloat &value) {
-
     _stop3ErrorCorrection = value;
   }
 
@@ -454,59 +443,53 @@ protected:
                                      std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateEnabledAxes(const SFInt32 &value) {
+  static void validateEnabledAxes(const SFInt32 &value);
 
-    if (value < 0)
-      throw std::out_of_range("enabledAxes below minimum of 0");
-    if (value > 3)
-      throw std::out_of_range("enabledAxes above maximum of 3");
-  }
+  SFBool _autoCalc;
 
-  SFBool _autoCalc{false};
+  SFFloat _axis1Angle;
 
-  SFFloat _axis1Angle{0};
+  SFFloat _axis1Torque;
 
-  SFFloat _axis1Torque{0};
+  SFFloat _axis2Angle;
 
-  SFFloat _axis2Angle{0};
+  SFFloat _axis2Torque;
 
-  SFFloat _axis2Torque{0};
+  SFFloat _axis3Angle;
 
-  SFFloat _axis3Angle{0};
+  SFFloat _axis3Torque;
 
-  SFFloat _axis3Torque{0};
+  SFInt32 _enabledAxes;
 
-  SFInt32 _enabledAxes{1};
+  SFFloat _motor1Angle;
 
-  SFFloat _motor1Angle{};
+  SFFloat _motor1AngleRate;
 
-  SFFloat _motor1AngleRate{};
+  SFVec3f _motor1Axis;
 
-  SFVec3f _motor1Axis{SFVec3f{1, 0, 0}};
+  SFFloat _motor2Angle;
 
-  SFFloat _motor2Angle{};
+  SFFloat _motor2AngleRate;
 
-  SFFloat _motor2AngleRate{};
+  SFVec3f _motor2Axis;
 
-  SFVec3f _motor2Axis{SFVec3f{0, 1, 0}};
+  SFFloat _motor3Angle;
 
-  SFFloat _motor3Angle{};
+  SFFloat _motor3AngleRate;
 
-  SFFloat _motor3AngleRate{};
+  SFVec3f _motor3Axis;
 
-  SFVec3f _motor3Axis{SFVec3f{0, 0, 1}};
+  SFFloat _stop1Bounce;
 
-  SFFloat _stop1Bounce{0};
+  SFFloat _stop1ErrorCorrection;
 
-  SFFloat _stop1ErrorCorrection{0.8f};
+  SFFloat _stop2Bounce;
 
-  SFFloat _stop2Bounce{0};
+  SFFloat _stop2ErrorCorrection;
 
-  SFFloat _stop2ErrorCorrection{0.8f};
+  SFFloat _stop3Bounce;
 
-  SFFloat _stop3Bounce{0};
-
-  SFFloat _stop3ErrorCorrection{0.8f};
+  SFFloat _stop3ErrorCorrection;
 };
 
 } // namespace x3d::nodes

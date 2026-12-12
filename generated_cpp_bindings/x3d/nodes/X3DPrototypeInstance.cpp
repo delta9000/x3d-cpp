@@ -1,11 +1,44 @@
 #include "x3d/nodes/X3DPrototypeInstance.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
+#include <utility>
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DPrototypeInstance::X3DPrototypeInstance() noexcept
+    : _IS{getDefaultIS()}, _metadata{getDefaultMetadata()} {}
 
 X3DPrototypeInstance::~X3DPrototypeInstance() {
   releaseNodeRefs(_IS);
   releaseNodeRefs(_metadata);
+}
+
+SFNode X3DPrototypeInstance::getDefaultIS() { return nullptr; }
+
+const std::vector<std::string> &X3DPrototypeInstance::acceptableISNodeTypes() {
+  static const std::vector<std::string> types = {"IS"};
+  return types;
+}
+
+void X3DPrototypeInstance::setIS(const SFNode &value) { _IS = value; }
+
+void X3DPrototypeInstance::setIS(SFNode &&value) { _IS = std::move(value); }
+
+SFNode X3DPrototypeInstance::getDefaultMetadata() { return nullptr; }
+
+const std::vector<std::string> &
+X3DPrototypeInstance::acceptableMetadataNodeTypes() {
+  static const std::vector<std::string> types = {"X3DMetadataObject"};
+  return types;
+}
+
+void X3DPrototypeInstance::setMetadata(const SFNode &value) {
+  _metadata = value;
+}
+
+void X3DPrototypeInstance::setMetadata(SFNode &&value) {
+  _metadata = std::move(value);
 }
 
 std::string X3DPrototypeInstance::nodeTypeName() const {

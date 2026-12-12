@@ -1,9 +1,18 @@
 #include "x3d/nodes/Billboard.hpp"
 
+#include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 namespace x3d::nodes {
 using namespace x3d::core;
+
+Billboard::Billboard() noexcept : _axisOfRotation{getDefaultAxisOfRotation()} {}
+
+Billboard::~Billboard() = default;
+
+std::string Billboard::getContainerFieldType() { return "xs:NMTOKEN"; }
+
+SFVec3f Billboard::getDefaultAxisOfRotation() { return SFVec3f{0, 1, 0}; }
 
 std::string Billboard::nodeTypeName() const { return "Billboard"; }
 

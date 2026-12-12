@@ -1,18 +1,9 @@
 #pragma once
 
-#include "x3d/core/X3DReflection.hpp"
-#include "x3d/core/X3Denums.hpp"
 #include "x3d/core/X3Dtypes.hpp"
-#include <algorithm>
-#include <any>
-#include <functional>
-#include <stdexcept>
-
-#include "x3d/nodes/X3DNode.hpp"
-
-#include "x3d/nodes/X3DBoundedObject.hpp"
-
 #include "x3d/nodes/X3DNBodyCollisionSpaceNode.hpp"
+#include <string>
+#include <vector>
 
 namespace x3d::nodes {
 using x3d::core::FieldTable;
@@ -30,13 +21,13 @@ using x3d::core::X3DVersion;
  */
 class CollisionSpace : public virtual X3DNBodyCollisionSpaceNode {
 public:
-  CollisionSpace() = default;
+  CollisionSpace() noexcept;
 
   ~CollisionSpace();
 
-  static SFBool getDefaultUseGeometry() { return false; }
+  static SFBool getDefaultUseGeometry();
 
-  static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
+  static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
 
@@ -52,23 +43,19 @@ public:
   const MFNode &getCollidables() const { return _collidables; }
 
   /**
-   * @details Permitted X3D node types: X3DNBodyCollisionSpaceNode,
-   * X3DNBodyCollidableNode
+   * @details Permitted X3D node types: "X3DNBodyCollisionSpaceNode",
+   * "X3DNBodyCollidableNode"
    */
-  static const std::vector<std::string> &acceptableCollidablesNodeTypes() {
-    static const std::vector<std::string> types = {"X3DNBodyCollisionSpaceNode",
-                                                   "X3DNBodyCollidableNode"};
-    return types;
-  }
+  static const std::vector<std::string> &acceptableCollidablesNodeTypes();
 
   /**
    * Access: inputOutput.
    * @details Collection of collidable objects as well as nested CollisionSpace
    * collections.
    */
-  void setCollidables(const MFNode &value) { _collidables = value; }
+  void setCollidables(const MFNode &value);
 
-  void setCollidables(MFNode &&value) { _collidables = std::move(value); }
+  void setCollidables(MFNode &&value);
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -104,9 +91,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFNode _collidables{};
+  MFNode _collidables;
 
-  SFBool _useGeometry{false};
+  SFBool _useGeometry;
 };
 
 } // namespace x3d::nodes
