@@ -238,10 +238,7 @@ had 0 differing cases at 20 seeds on 2026-12-10.
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
 | Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
-
-The `GaussianSplats` pixel model runs separately with
-`uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --models GaussianSplats`.
-It checks the filtered footprint and opacity at several viewing distances.
+| Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for
