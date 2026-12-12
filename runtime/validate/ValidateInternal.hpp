@@ -1,13 +1,21 @@
 #ifndef X3D_RUNTIME_VALIDATE_INTERNAL_HPP
 #define X3D_RUNTIME_VALIDATE_INTERNAL_HPP
 
+#include "FieldRead.hpp"
+#include "NodeTypeChecks.hpp"
 #include "Validate.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <any>
 #include <utility>
 
-namespace x3d::nodes { class IndexedFaceSet; }
+namespace x3d::nodes {
+class IndexedFaceSet;
+class X3DGeometricPropertyNode;
+class X3DGeometryNode;
+class X3DInterpolatorNode;
+class X3DMetadataObject;
+}
 
 namespace x3d::runtime::validation_detail {
 
@@ -37,7 +45,7 @@ void visitNodeField(const X3DNode &node, const core::FieldInfo &field, Visit &&v
 }
 
 template <class Visit> void forEachChild(const X3DNode &node, Visit &&visit) {
-  for (const auto &field : node.fields()) visitNodeField(node, field, visit);
+  forEachChildNode(node, [&](const auto &, const auto &child) { visit(child); });
 }
 
 void indexedGeometry(const X3DDocument &doc, Diagnostics &out);
@@ -45,7 +53,9 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out);
 void restrictedIndexedFaces(const nodes::IndexedFaceSet &mesh, Diagnostics &out);
 
 bool listedAnnexNode(Profile profile, std::string_view type);
-void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out);
+using ProfileFieldChecks = NodeTypeChecks<nodes::X3DMetadataObject, nodes::X3DGeometryNode,
+                                         nodes::X3DGeometricPropertyNode, nodes::X3DInterpolatorNode>;
+void profileFieldLimits(ProfileFieldChecks::Match match, Profile profile, Diagnostics &out);
 void checkProfileInitialValues(const Scene &scene, const core::SFNode &node, Profile profile,
                                const extract::ResourceResolver &resolver, Diagnostics &out);
 void profileExceedances(const X3DDocument &doc, const extract::ResourceResolver &resolver,

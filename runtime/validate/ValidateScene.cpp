@@ -10,6 +10,7 @@
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
 #include "NodeBuilder.hpp"
+#include "NodeTypeChecks.hpp"
 #include "PeriodicWaveCoefficients.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RouteDiagnostics.hpp"
@@ -84,6 +85,8 @@
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
+#include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DLayoutNode.hpp"
 #include "x3d/nodes/X3DMetadataObject.hpp"
@@ -381,13 +384,14 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
   for (const auto &[_, instance] : scene.expandedSources)
     if (instance.declaration) expanded.insert(instance.declaration.get());
 
+  ProfileFieldChecks fieldChecks;
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
                              const ProtoDeclaration *declaration,
                              const ProtoDeclaration *externalRoot) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
     if (!externalRoot && profileLimits)
-      profileFieldLimits(*node, *scene.sourceProfile, *profileLimits);
+      profileFieldLimits(fieldChecks(*node), *scene.sourceProfile, *profileLimits);
     if (!externalRoot && statements && x3d40) geoMetadataValues(*node, *statements);
     if (!externalRoot && statements && x3d40 && declaration) {
       const auto hasInput = [&](std::string_view field) {
@@ -708,6 +712,19 @@ bool exceedsAuthoredLightCapacity(const Scene &scene, Profile profile,
 // through a synthetic Group in the caller. Check those roots in their scope.
 void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                     std::optional<Profile> apiProfile, Diagnostics &out) {
+  NodeTypeChecks<
+      nodes::X3DMetadataObject, nodes::X3DLightNode, nodes::GeoMetadata, nodes::X3DSoundProcessingNode,
+      nodes::PeriodicWave, nodes::X3DInterpolatorNode, nodes::Anchor, nodes::Appearance,
+      nodes::IndexedFaceSet, nodes::Normal, nodes::MultiTextureCoordinate, nodes::Layout,
+      nodes::CoordinateDamper, nodes::TexCoordDamper2D, nodes::ComposedCubeMapTexture,
+      nodes::PixelTexture3D, nodes::ComposedTexture3D, nodes::FontStyle, nodes::ScreenFontStyle,
+      nodes::Disk2D, nodes::ElevationGrid, nodes::GeoElevationGrid, nodes::FloatVertexAttribute,
+      nodes::ConeEmitter, nodes::WindPhysicsModel, nodes::SliderJoint, nodes::PointProperties,
+      nodes::X3DViewpointNode, nodes::LOD, nodes::Sound, nodes::SpatialSound, nodes::LineSet,
+      nodes::TriangleFanSet, nodes::TriangleStripSet, nodes::HAnimJoint, nodes::HAnimSegment,
+      nodes::HAnimDisplacer, nodes::HAnimMotion, nodes::HAnimHumanoid, nodes::X3DBackgroundNode,
+      nodes::StaticGroup, nodes::X3DGroupingNode, nodes::LoadSensor, nodes::X3DChildNode> checks;
+  ProfileFieldChecks fieldChecks;
   const bool checkProfile = options.profile;
   std::vector<const Scene *> scopes{&rootScene};
   std::unordered_set<const Scene *> checked;
@@ -763,32 +780,35 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       const auto [peerFirst, peerLast] = prototypePeers.equal_range(node);
       for (auto peer = peerFirst; peer != peerLast; ++peer)
         children.emplace_back(peer->second, scope);
-      if (const auto *metadata = dynamic_cast<const nodes::X3DMetadataObject *>(node);
+      const auto match = checks(*node);
+      if (const auto *metadata = match.as<nodes::X3DMetadataObject>();
           metadata && metadata->getName().empty())
         add(out, Category::Value, Severity::Error, node->nodeTypeName() + ".name must be nonempty");
       if (!scene.unitFieldSources.empty()) validateExpandedSpotAngles(scene, ownedNode, out);
       if (profileLimits && !hasEnabledLights)
-        if (const auto *light = dynamic_cast<const nodes::X3DLightNode *>(node))
+        if (const auto *light = match.as<nodes::X3DLightNode>())
           hasEnabledLights = light->getOn() && listedAnnexNode(*profile, light->nodeTypeName());
-      if (profileLimits) profileFieldLimits(*node, *profile, out);
+      if (profileLimits) profileFieldLimits(fieldChecks(*node), *profile, out);
       if (checkProfile && !scene.protoInitialValueProfiles.empty()) {
         const auto source = scene.protoInitialValueProfiles.find(ownedNode);
         if (source != scene.protoInitialValueProfiles.end())
           checkProfileInitialValues(scene, ownedNode, source->second, options.resourceResolver, out);
       }
       if (x3d40) {
-        geoMetadataValues(*node, out);
-        if (const auto *processor = fixedZeroTailProcessor(*node);
-            processor && processor->getTailTime() != 0)
-          add(out, Category::Range, Severity::Error, node->nodeTypeName() + ".tailTime must be zero");
-        if (const auto *wave = dynamic_cast<const nodes::PeriodicWave *>(node);
+        if (match.is<nodes::GeoMetadata>()) geoMetadataValues(*node, out);
+        if (match.is<nodes::X3DSoundProcessingNode>())
+          if (const auto *processor = fixedZeroTailProcessor(*node);
+              processor && processor->getTailTime() != 0)
+            add(out, Category::Range, Severity::Error, node->nodeTypeName() + ".tailTime must be zero");
+        if (const auto *wave = match.as<nodes::PeriodicWave>();
             wave && wave->getType() == core::PeriodicWaveTypeChoices::CUSTOM &&
             !validPeriodicWaveLengths(wave->getOptionsReal().size(), wave->getOptionsImag().size()))
           add(out, Category::Range, Severity::Error,
               "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
-        interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
-          return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
-        }, out);
+        if (match.is<nodes::X3DInterpolatorNode>())
+          interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
+            return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
+          }, out);
         // A concrete node may store bboxSize separately from its abstract
         // interfaces. Read the same field that the document reader writes.
         const auto *field = findField(*node, "bboxSize");
@@ -799,7 +819,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             add(out, Category::Range, Severity::Error,
                 node->nodeTypeName() + ".bboxSize requires nonnegative dimensions or -1 -1 -1");
         }
-        if (const auto *anchor = dynamic_cast<const nodes::Anchor *>(node))
+        if (const auto *anchor = match.as<nodes::Anchor>())
           for (const auto &parameter : anchor->getParameter()) {
             const auto separator = parameter.find('=');
             if (separator == std::string::npos || separator == 0 ||
@@ -807,7 +827,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
               add(out, Category::Value, Severity::Error,
                   "Anchor.parameter requires keyword=value pairs");
           }
-        if (const auto *appearance = dynamic_cast<const nodes::Appearance *>(node)) {
+        if (const auto *appearance = match.as<nodes::Appearance>()) {
           const auto &front = appearance->getMaterial();
           const auto &back = appearance->getBackMaterial();
           const auto checkable = [](std::string_view field, const core::SFNode &child) {
@@ -822,14 +842,14 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
               add(out, Category::Value, Severity::Error, "Appearance.backMaterial " + issue);
           }
         }
-        if (const auto *mesh = dynamic_cast<const nodes::IndexedFaceSet *>(node))
+        if (const auto *mesh = match.as<nodes::IndexedFaceSet>())
           indexedFaceSetValues(*mesh, out);
-        if (const auto *normals = dynamic_cast<const nodes::Normal *>(node);
+        if (const auto *normals = match.as<nodes::Normal>();
             normals && hasNonUnitNormal(normals->getVector()))
           add(out, Category::Value, Severity::Error, "Normal.vector requires unit-length normals");
-        if (const auto *multi = dynamic_cast<const nodes::MultiTextureCoordinate *>(node))
+        if (const auto *multi = match.as<nodes::MultiTextureCoordinate>())
           textureCoordinateMappings(*multi, out);
-        if (const auto *layout = dynamic_cast<const nodes::Layout *>(node))
+        if (const auto *layout = match.as<nodes::Layout>())
           layoutValues(*layout, out);
         const auto checkDamperLengths = [&]<class Damper>(const Damper *damper) {
           if (!damper) return;
@@ -840,21 +860,21 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                 node->nodeTypeName() +
                     " initialValue and initialDestination must have equal lengths when both are nonempty");
         };
-        checkDamperLengths(dynamic_cast<const nodes::CoordinateDamper *>(node));
-        checkDamperLengths(dynamic_cast<const nodes::TexCoordDamper2D *>(node));
-        if (const auto *cube = dynamic_cast<const nodes::ComposedCubeMapTexture *>(node))
+        checkDamperLengths(match.as<nodes::CoordinateDamper>());
+        checkDamperLengths(match.as<nodes::TexCoordDamper2D>());
+        if (const auto *cube = match.as<nodes::ComposedCubeMapTexture>())
           cubePixelDimensions(*cube, out);
-        if (const auto *texture = dynamic_cast<const nodes::PixelTexture3D *>(node))
+        if (const auto *texture = match.as<nodes::PixelTexture3D>())
           pixelTexture3DImage(*texture, out);
-        if (const auto *texture = dynamic_cast<const nodes::ComposedTexture3D *>(node);
+        if (const auto *texture = match.as<nodes::ComposedTexture3D>();
             texture && !texture->getTexture().empty() && !std::has_single_bit(texture->getTexture().size()))
           add(out, Category::Value, Severity::Error,
               "ComposedTexture3D.texture requires a power-of-two number of slices");
-        if (const auto *font = dynamic_cast<const nodes::FontStyle *>(node))
+        if (const auto *font = match.as<nodes::FontStyle>())
           fontStyleValues(*font, out);
-        if (const auto *font = dynamic_cast<const nodes::ScreenFontStyle *>(node))
+        if (const auto *font = match.as<nodes::ScreenFontStyle>())
           fontStyleValues(*font, out);
-        if (const auto *disk = dynamic_cast<const nodes::Disk2D *>(node);
+        if (const auto *disk = match.as<nodes::Disk2D>();
             disk && disk->getInnerRadius() > disk->getOuterRadius())
           add(out, Category::Range, Severity::Error,
               "Disk2D.innerRadius must not exceed outerRadius");
@@ -868,28 +888,28 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".height requires xDimension × zDimension values");
         };
-        checkGridHeights(dynamic_cast<const nodes::ElevationGrid *>(node));
-        checkGridHeights(dynamic_cast<const nodes::GeoElevationGrid *>(node));
-        if (const auto *attribute = dynamic_cast<const nodes::FloatVertexAttribute *>(node)) {
+        checkGridHeights(match.as<nodes::ElevationGrid>());
+        checkGridHeights(match.as<nodes::GeoElevationGrid>());
+        if (const auto *attribute = match.as<nodes::FloatVertexAttribute>()) {
           const int components = attribute->getNumComponents();
           if (components >= 1 && components <= 4 && attribute->getValue().size() % components != 0)
             add(out, Category::Value, Severity::Error,
                 "FloatVertexAttribute.value length must be a multiple of numComponents");
         }
-        if (const auto *emitter = dynamic_cast<const nodes::ConeEmitter *>(node);
+        if (const auto *emitter = match.as<nodes::ConeEmitter>();
             emitter && emitter->getDirection() == core::SFVec3f{0, 0, 0})
           add(out, Category::Value, Severity::Error, "ConeEmitter.direction must be nonzero");
-        if (const auto *wind = dynamic_cast<const nodes::WindPhysicsModel *>(node);
+        if (const auto *wind = match.as<nodes::WindPhysicsModel>();
             wind && wind->getDirection() == core::SFVec3f{0, 0, 0})
           add(out, Category::Value, Severity::Error, "WindPhysicsModel.direction must be nonzero");
-        if (const auto *joint = dynamic_cast<const nodes::SliderJoint *>(node);
+        if (const auto *joint = match.as<nodes::SliderJoint>();
             joint && joint->getAxis() == core::SFVec3f{0, 0, 0})
           add(out, Category::Value, Severity::Error, "SliderJoint.axis must be nonzero");
-        if (const auto *points = dynamic_cast<const nodes::PointProperties *>(node);
+        if (const auto *points = match.as<nodes::PointProperties>();
             points && points->getPointSizeMinValue() > points->getPointSizeMaxValue())
           add(out, Category::Range, Severity::Error,
               "PointProperties.pointSizeMinValue must not exceed pointSizeMaxValue");
-        if (const auto *viewpoint = dynamic_cast<const nodes::X3DViewpointNode *>(node)) {
+        if (const auto *viewpoint = match.as<nodes::X3DViewpointNode>()) {
           const float near = viewpoint->getNearDistance();
           const float far = viewpoint->getFarDistance();
           if (near > 0.0f && far > 0.0f && std::isfinite(near) && std::isfinite(far) && near >= far)
@@ -903,7 +923,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                   node->nodeTypeName() + ".nearDistance must be less than its NavigationInfo.visibilityLimit");
           }
         }
-        if (const auto *lod = dynamic_cast<const nodes::LOD *>(node); lod && !lod->getRange().empty()) {
+        if (const auto *lod = match.as<nodes::LOD>(); lod && !lod->getRange().empty()) {
           const auto &ranges = lod->getRange();
           if (std::ranges::any_of(ranges, [](float distance) { return !(distance > 0); }) ||
               std::ranges::adjacent_find(ranges, std::greater_equal{}) != ranges.end())
@@ -911,7 +931,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           if (lod->getChildren().size() != ranges.size() + 1)
             add(out, Category::Value, Severity::Error, "LOD.children requires one more node than LOD.range values");
         }
-        if (const auto *sound = dynamic_cast<const nodes::Sound *>(node)) {
+        if (const auto *sound = match.as<nodes::Sound>()) {
           if (const auto &source = sound->getSource(); source && !isClassicSoundSource(*source))
             add(out, Category::Value, Severity::Error, "Sound.source must be an AudioClip or MovieTexture");
           if (sound->getMinFront() > sound->getMaxFront())
@@ -919,7 +939,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           if (sound->getMinBack() > sound->getMaxBack())
             add(out, Category::Range, Severity::Error, "Sound.minBack must not exceed maxBack");
         }
-        if (const auto *sound = dynamic_cast<const nodes::SpatialSound *>(node);
+        if (const auto *sound = match.as<nodes::SpatialSound>();
             sound && sound->getConeInnerAngle() > sound->getConeOuterAngle())
           add(out, Category::Range, Severity::Error,
               "SpatialSound.coneInnerAngle must not exceed coneOuterAngle");
@@ -929,13 +949,13 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                 node->nodeTypeName() + "." + std::string(field) +
                     " requires each count to be at least " + std::to_string(minimum));
         };
-        if (const auto *line = dynamic_cast<const nodes::LineSet *>(node))
+        if (const auto *line = match.as<nodes::LineSet>())
           checkCounts(line->getVertexCount(), "vertexCount", 2);
-        if (const auto *fan = dynamic_cast<const nodes::TriangleFanSet *>(node))
+        if (const auto *fan = match.as<nodes::TriangleFanSet>())
           checkCounts(fan->getFanCount(), "fanCount", 3);
-        if (const auto *strip = dynamic_cast<const nodes::TriangleStripSet *>(node))
+        if (const auto *strip = match.as<nodes::TriangleStripSet>())
           checkCounts(strip->getStripCount(), "stripCount", 3);
-        if (const auto *joint = dynamic_cast<const nodes::HAnimJoint *>(node)) {
+        if (const auto *joint = match.as<nodes::HAnimJoint>()) {
           const auto checkTriplet = [&](std::string_view field, const core::MFFloat &values) {
             if (!hanim::validJointHintLength(values))
               add(out, Category::Value, Severity::Error,
@@ -947,21 +967,21 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           if (!hanim::validJointUnitValues(joint->getSkinCoordWeight()))
             add(out, Category::Range, Severity::Error, "HAnimJoint.skinCoordWeight requires values in [0, 1]");
         }
-        if (const auto *segment = dynamic_cast<const nodes::HAnimSegment *>(node);
+        if (const auto *segment = match.as<nodes::HAnimSegment>();
             segment && !hanim::validSegmentInertiaSize(segment->getMomentsOfInertia()))
           add(out, Category::Value, Severity::Error, "HAnimSegment.momentsOfInertia requires nine values");
-        if (const auto *displacer = dynamic_cast<const nodes::HAnimDisplacer *>(node);
+        if (const auto *displacer = match.as<nodes::HAnimDisplacer>();
             displacer && !hanim::validCoordinateIndices(displacer->getCoordIndex()))
           add(out, Category::Range, Severity::Error, "HAnimDisplacer.coordIndex requires nonnegative indices");
-        if (const auto *motion = dynamic_cast<const nodes::HAnimMotion *>(node);
+        if (const auto *motion = match.as<nodes::HAnimMotion>();
             motion && motion->getLoa() > hanim::maxLoa40)
           add(out, Category::Range, Severity::Error, "HAnimMotion.loa exceeds the X3D 4.0 maximum of 4");
-        if (const auto *human = dynamic_cast<const nodes::HAnimHumanoid *>(node)) {
+        if (const auto *human = match.as<nodes::HAnimHumanoid>()) {
           if (human->getVersion() != core::HanimVersionChoices::_2_0)
             add(out, Category::Value, Severity::Error, "X3D 4.0 requires HAnimHumanoid.version 2.0");
           validateHumanoidBinding(*human, out);
         }
-        if (const auto *background = dynamic_cast<const nodes::X3DBackgroundNode *>(node)) {
+        if (const auto *background = match.as<nodes::X3DBackgroundNode>()) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".skyColor requires one more value than skyAngle");
@@ -972,15 +992,15 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                 node->nodeTypeName() + ".groundColor requires one more value than groundAngle");
         }
       }
-      const bool staticGroup = x3d40 && dynamic_cast<const nodes::StaticGroup *>(node);
-      const bool grouping = x3d40 && (dynamic_cast<const nodes::X3DGroupingNode *>(node) || staticGroup);
-      const bool loadSensor = x3d40 && dynamic_cast<const nodes::LoadSensor *>(node);
-      const bool humanoid = x3d40 && dynamic_cast<const nodes::HAnimHumanoid *>(node);
+      const bool staticGroup = x3d40 && match.is<nodes::StaticGroup>();
+      const bool grouping = x3d40 && (match.is<nodes::X3DGroupingNode>() || staticGroup);
+      const bool loadSensor = x3d40 && match.is<nodes::LoadSensor>();
+      const bool humanoid = x3d40 && match.is<nodes::HAnimHumanoid>();
       const bool layoutContainer = x3d40 &&
           (node->nodeTypeName() == "LayoutGroup" || node->nodeTypeName() == "LayoutLayer");
-      const bool appearance = x3d40 && dynamic_cast<const nodes::Appearance *>(node);
+      const bool appearance = x3d40 && match.is<nodes::Appearance>();
       std::unordered_set<const X3DNode *> childPlacements;
-      forEachChildNode(*node, [&](const auto &field, const auto &child) {
+      forEachChildNode(*node, [&](const auto &field, const core::SFNode &child) {
         if (field.access == core::AccessType::OutputOnly) return;
         if (appearance && field.x3dName != "metadata" &&
             !dynamic_cast<const UnknownNode *>(child.get()) &&
@@ -1030,10 +1050,10 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
               "Text.fontStyle requires X3DFontStyleNode, got " + child->nodeTypeName());
         if ((field.x3dName == "metadata" ||
              (field.x3dName == "value" && node->nodeTypeName() == "MetadataSet")) &&
-            !dynamic_cast<const nodes::X3DMetadataObject *>(child.get()))
+            !checks(*child).is<nodes::X3DMetadataObject>())
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
-        const bool jointChild = x3d40 && dynamic_cast<const nodes::HAnimJoint *>(child.get());
+        const bool jointChild = x3d40 && checks(*child).is<nodes::HAnimJoint>();
         if (humanoid && !hanim::validHumanoidReference(field.x3dName, *child) &&
             !dynamic_cast<const UnknownNode *>(child.get()) &&
             !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
@@ -1042,7 +1062,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         if (jointChild && !hanim::allowsJointInField(*node, field.x3dName))
           add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
         if (grouping && field.x3dName == "children") {
-          const auto *jointParent = dynamic_cast<const nodes::HAnimJoint *>(node);
+          const auto *jointParent = match.as<nodes::HAnimJoint>();
           if (jointParent && !jointChild &&
               !dynamic_cast<const nodes::HAnimSegment *>(child.get()) &&
               !dynamic_cast<const UnknownNode *>(child.get()) &&
@@ -1052,7 +1072,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           if (!childPlacements.insert(child.get()).second)
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".children repeats the same node");
-          if (!dynamic_cast<const nodes::X3DChildNode *>(child.get()) &&
+          if (!checks(*child).is<nodes::X3DChildNode>() &&
               !dynamic_cast<const UnknownNode *>(child.get()) &&
               !dynamic_cast<const ProtoInstanceTemplate *>(child.get()) &&
               !layering::isLayerSet(child.get()))
@@ -1075,7 +1095,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
     };
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
-      if (x3d40 && dynamic_cast<const nodes::HAnimJoint *>(root.get()))
+      if (x3d40 && checks(*root).is<nodes::HAnimJoint>())
         add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
       if (x3d40 && root->nodeTypeName() == "LayoutGroup")
         add(out, Category::Syntax, Severity::Error,
@@ -1083,8 +1103,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       // §4.3.2. Unknown nodes and unresolved PROTOs already have reader
       // diagnostics, and their eventual interfaces cannot be checked here.
       if (x3d40 &&
-          !dynamic_cast<const nodes::X3DChildNode *>(root.get()) &&
-          !dynamic_cast<const nodes::X3DMetadataObject *>(root.get()) &&
+          !checks(*root).is<nodes::X3DChildNode>() &&
+          !checks(*root).is<nodes::X3DMetadataObject>() &&
           !dynamic_cast<const UnknownNode *>(root.get()) &&
           !dynamic_cast<const ProtoInstanceTemplate *>(root.get()) &&
           !layering::isLayerSet(root.get()) && root->nodeTypeName() != "GeoOrigin")

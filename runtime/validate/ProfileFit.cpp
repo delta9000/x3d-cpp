@@ -14,12 +14,11 @@
 // profile conformance. A component missing from a profile table is disallowed;
 // a node type outside the table (an abstract base) is skipped.
 #include "ProfileFit.hpp"
+#include "FieldRead.hpp"
 
 #include <algorithm>
-#include <any>
 #include <iterator>
 #include <map>
-#include <memory>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -67,16 +66,7 @@ template <class Visit> void walk(const Scene &scene, Visit &&visit) {
     stack.pop_back();
     if (!seen.insert(node).second) continue;
     visit(*node);
-    for (const core::FieldInfo &f : node->fields()) {
-      if (!f.isNode() || !f.isReadable() || !f.get) continue;
-      std::any v = f.get(*node);
-      if (f.type == core::X3DFieldType::SFNode) {
-        if (auto child = std::any_cast<std::shared_ptr<X3DNode>>(v)) stack.push_back(child.get());
-      } else {
-        for (const auto &child : std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(v))
-          if (child) stack.push_back(child.get());
-      }
-    }
+    forEachChildNode(*node, [&](const auto &, const auto &child) { stack.push_back(child.get()); });
   }
 }
 
