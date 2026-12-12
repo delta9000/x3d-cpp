@@ -11,15 +11,22 @@ const version = execFileSync(naga, ['--version'], { encoding: 'utf8' }).trim();
 if (version !== '31.0.1') throw new Error(`Expected naga-cli 31.0.1, got ${version}`);
 
 const site = path.resolve(process.env.X3D_WEB_SITE || new URL('../build-web/site', import.meta.url).pathname);
-const renderer = fs.readFileSync(new URL('../examples/web/web/x3d-webgpu.js', import.meta.url), 'utf8');
-if (renderer !== fs.readFileSync(path.join(site, 'x3d-webgpu.js'), 'utf8'))
-  throw new Error('Stale x3d-webgpu.js, run mise run web');
+const web = new URL('../examples/web/web/', import.meta.url);
+const modules = new Set([...fs.readdirSync(new URL('webgpu/', web)), ...fs.readdirSync(path.join(site, 'webgpu'))]);
+const files = ['x3d-webgpu.js'];
+for (const name of modules) if (name.endsWith('.js')) files.push(`webgpu/${name}`);
+const renderer = files.map(file => {
+  const source = fs.readFileSync(new URL(file, web), 'utf8');
+  if (source !== fs.readFileSync(path.join(site, file), 'utf8'))
+    throw new Error(`Stale ${file}, run mise run web`);
+  return source;
+}).join('\n');
 
 // Use a fresh page and device. The persistent pixel server caches modules across scenes.
 const { chromium } = createRequire(import.meta.url)('playwright');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 const server = http.createServer((req, res) => {
-  const file = path.basename(req.url);
+  const file = new URL(req.url, 'http://localhost').pathname.slice(1);
   fs.readFile(path.join(site, file), (err, data) => {
     if (err) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': mime[path.extname(file)] || 'application/octet-stream' });
