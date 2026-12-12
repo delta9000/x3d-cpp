@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -87,28 +88,37 @@ inline MeshData particleMesh(const ParticleFrame &f, const ParticleView &view = 
   MeshData m;
   const bool colored = rampColors && f.colors.size() == f.size();
   const bool ramped = f.texCoords.size() == f.size();
-  const auto push = [&](const SFVec3f &p, const SFVec3f &n, SFVec2f uv, std::size_t i) {
-    m.indices.push_back(static_cast<std::uint32_t>(m.positions.size()));
+  // The expanded primitives have consecutive indices and one shared normal.
+  const auto prepare = [&](std::size_t vertices, const SFVec3f &normal) {
+    m.positions.reserve(vertices);
+    m.texcoords.reserve(vertices);
+    if (colored) m.colors.reserve(vertices);
+    m.normals.assign(vertices, normal);
+    m.indices.resize(vertices);
+    std::iota(m.indices.begin(), m.indices.end(), 0u);
+  };
+  const auto push = [&](const SFVec3f &p, SFVec2f uv, std::size_t i) {
     m.positions.push_back(p);
-    m.normals.push_back(n);
     m.texcoords.push_back(uv);
     if (colored) m.colors.push_back(f.colors[i]);
   };
   switch (f.type) {
   case ParticleGeometry::Point:
     m.topology = Topology::Points;
-    for (std::size_t i = 0; i < f.size(); ++i) push(f.positions[i], {0, 0, 1}, {0.5f, 0.5f}, i);
+    prepare(f.size(), {0, 0, 1});
+    for (std::size_t i = 0; i < f.size(); ++i) push(f.positions[i], {0.5f, 0.5f}, i);
     break;
   case ParticleGeometry::Line:
     m.topology = Topology::Lines;
+    prepare(2 * f.size(), {0, 0, 1});
     for (std::size_t i = 0; i < f.size(); ++i) {
       SFVec3f dir = vec3::normalizeOrZero(f.velocities[i]);
       if (vec3::dot(dir, dir) == 0.0f) dir = {0, 1, 0};
       const SFVec3f half = vec3::scale(dir, 0.5f * f.sizes[i].y);
       const SFVec2f t0 = ramped ? f.texCoords[i][0] : SFVec2f{0, 0};
       const SFVec2f t1 = ramped ? f.texCoords[i][1] : SFVec2f{1, 0};
-      push(vec3::sub(f.positions[i], half), {0, 0, 1}, t0, i);
-      push(vec3::add(f.positions[i], half), {0, 0, 1}, t1, i);
+      push(vec3::sub(f.positions[i], half), t0, i);
+      push(vec3::add(f.positions[i], half), t1, i);
     }
     break;
   case ParticleGeometry::Quad:
@@ -121,6 +131,7 @@ inline MeshData particleMesh(const ParticleFrame &f, const ParticleView &view = 
     m.solid = false;
     static constexpr std::array<SFVec2f, 4> kFull{{{0, 0}, {1, 0}, {1, 1}, {0, 1}}};
     static constexpr int kCorners[6] = {0, 1, 2, 0, 2, 3};
+    prepare(6 * f.size(), normal);
     for (std::size_t i = 0; i < f.size(); ++i) {
       const SFVec3f rx = vec3::scale(right, 0.5f * f.sizes[i].x);
       const SFVec3f uy = vec3::scale(up, 0.5f * f.sizes[i].y);
@@ -130,7 +141,7 @@ inline MeshData particleMesh(const ParticleFrame &f, const ParticleView &view = 
                                           vec3::add(vec3::add(c, rx), uy),
                                           vec3::add(vec3::sub(c, rx), uy)};
       const auto &uv = ramped && !sprite ? f.texCoords[i] : kFull;
-      for (int k : kCorners) push(corner[k], normal, uv[k], i);
+      for (int k : kCorners) push(corner[k], uv[k], i);
     }
     break;
   }
