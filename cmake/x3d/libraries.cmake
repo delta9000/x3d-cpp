@@ -55,6 +55,8 @@ target_compile_features(x3d_cpp_nodes PUBLIC cxx_std_20)
 # or entirely static. Mixing modes can absorb the same generated symbols into
 # multiple DSOs.
 add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DScene.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Utf8.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/ChildOrder.cpp"
@@ -150,6 +152,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/BodyShape.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/ContactSolver.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/PhysicsSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/AudioBackend.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemProcessing.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSources.cpp"

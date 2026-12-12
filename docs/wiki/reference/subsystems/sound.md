@@ -316,7 +316,8 @@ since the previous update.
 
 | Path or target | Role |
 |---|---|
-| `runtime/sound/AudioBackend.hpp` | Node kinds, initial params, scalar updates, rendering, and metering. |
+| `runtime/sound/AudioBackend.hpp` | Node kinds, initial parameters and the backend interface. |
+| `runtime/sound/AudioBackend.cpp` | Default methods mute detached nodes, report unavailable measurements and adapt mono or stereo rendering to multichannel and batch requests. |
 | `runtime/sound/SoundSystem.hpp`, `runtime/sound/SoundSystem.cpp` | Scene attachment, graph connections, tick updates and destination rendering. |
 | `runtime/sound/SoundSystemProcessing.cpp` | Node creation, parameter updates, channel counts and analyser readback. |
 | `runtime/sound/SoundSystemSources.cpp` | Oscillator waveforms, media loading, buffer playback and live inputs. |
