@@ -164,8 +164,10 @@ volumes read it. The option `samples: 4` turns on 4x multisampling as
 `x3d_cpu_raster --samples 4` does: `colorView` and `depthView` are then 4x
 multisampled and the frame resolves into `resolveView`. The GPU's standard
 sample positions, its 1/16 pixel vertex snapping and its top-left rule are the
-ones the CPU rasterizer uses. For 8-bit unorm readback, `renderToPixels`
-averages the four stored colour samples and rounds half steps up. The shaders evaluate the clauses as
+ones the CPU rasterizer uses. On 8-bit unorm targets, opaque triangles round
+half steps up after shading and any hatch overlay. Blended triangles keep
+their unrounded source colour. For 4× readback, `renderToPixels` averages the
+four stored bytes per channel and rounds half steps up. The shaders evaluate the clauses as
 [`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
 written without a transfer function and clamped at 1.
 
@@ -257,8 +259,8 @@ SwiftShader; no hardware adapter has been checked.
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
 96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. For particle
 scenes it uses frame zero of `x3d_cpu_raster --animate`, which runs the particle
-simulator. On 2026-12-11, 486 of 523 scenes were byte-identical at each
-sample count, including all five GaussianSplats scenes. The number of scenes
+simulator. On 2026-12-12, 491 of 523 scenes were byte-identical at 1 sample
+and 490 at 4 samples, including all five GaussianSplats scenes. The number of scenes
 within two colour steps was 502 at 1 sample and 500 at 4 samples.
 At both settings, two scenes exceeded that tolerance
 on at least 1 % of pixels. They draw coplanar surfaces in

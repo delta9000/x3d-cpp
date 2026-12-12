@@ -520,7 +520,11 @@ fn lightTerm(S : Surface, L : vec3f, direct : vec3f, amb : vec3f) -> vec3f {
     var r = S.diffColor * amb;
     let NdL = max(dot(S.N, L), 0.0);
     if (NdL <= 0.0 || S.NdV <= 0.0) { return r; }
-    let H = normalize(L + S.V);
+    // Match glsl::normalize's division. A rounded inverse length can
+    // move a GGX highlight across an 8-bit colour boundary.
+    let h = L + S.V;
+    let len = length(h);
+    let H = select(vec3f(0.0), h / len, len > 1e-12);
     let NdH = max(dot(S.N, H), 0.0); let VdH = max(dot(S.V, H), 0.0);
     let den = NdH * NdH * (S.alpha2 - 1.0) + 1.0;
     let D = S.alpha2 / (PI * den * den);
@@ -903,8 +907,9 @@ fn hatchAt(pos : vec2f, height : i32) -> bool {
 }
 
 // The CPU framebuffer rounds half steps up when storing opaque colour.
+override byteTarget : bool = true;
 fn primColor(c : vec4f) -> vec4f {
-  if (I.primitiveBlend != 0u) { return c; }
+  if (!byteTarget || I.primitiveBlend != 0u) { return c; }
   return floor(clamp(c, vec4f(0.0), vec4f(1.0)) * 255.0 + 0.5) / 255.0;
 }
 @fragment fn fsStamp(v : VOut) -> @location(0) vec4f {
@@ -923,7 +928,7 @@ fn triangleColor(v : VOut, front : bool) -> vec4f {
   return color;
 }
 @fragment fn fs(v : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {
-  return triangleColor(v, front);
+  return primColor(triangleColor(v, front));
 }
 @fragment fn fsShadow(v : VOut, @builtin(front_facing) front : bool) {
   if (I.filled == 0u && (I.hatched == 0u || !hatchAt(v.clip.xy, ${SHADOW_SIDE}))) { discard; }
@@ -2520,7 +2525,8 @@ export class X3DWebGPUView {
         { shaderLocation: 4, offset: 44, format: 'float32x4' }, { shaderLocation: 5, offset: 60, format: 'float32x4' },
         { shaderLocation: 6, offset: 76, format: 'float32x3' }] }] },
       fragment: { module: this.module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
-        constants: { environmentLighting, shadowPass, msaa: samples === 4 }, targets: shadowPass ? [] : [{ format, blend: blendState }] },
+        constants: { environmentLighting, shadowPass, msaa: samples === 4, byteTarget: format === 'rgba8unorm' || format === 'bgra8unorm' },
+        targets: shadowPass ? [] : [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less', depthBiasSlopeScale: shadowPass ? 1 : 0 },
@@ -4042,7 +4048,11 @@ export class X3DWebGPUView {
         const texGroup = samplesCapture ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
         const slot = used.items++;
         this._writeItem(slot, it, h, blend);
-        draws.push({ it, blend, slot, texGroup, samplesCapture });
+        // Specular highlights and fog depend on the eye position interpolated
+        // from unsnapped vertices. Flat unlit colours need only the hatch mask.
+        const preciseSurface = (it.backMaterial || it.material.hatched) &&
+          (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
+        draws.push({ it, blend, slot, texGroup, preciseCoordinates: samplesCapture || !!preciseSurface });
       }
       step.lighting = this._lighting(draws, view, cameraToWorld, used);
       const groups = new Map();
@@ -4080,12 +4090,12 @@ export class X3DWebGPUView {
       pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
       pass.setPipeline(this.shared.clearPipeline(format, n)); pass.draw(3);
       if (step.bg) { pass.setPipeline(this.shared.bgPipeline(format, n)); pass.setBindGroup(0, step.bg); pass.draw(3); }
-      for (const { it, blend, slot: i, texGroup, samplesCapture, frame, scissor, prim } of step.draws) {
+      for (const { it, blend, slot: i, texGroup, preciseCoordinates, frame, scissor, prim } of step.draws) {
         const g = it.mesh, r = frame.region;
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
         pass.setBindGroup(0, frame.group);
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const captureCoordinates = frame.splatDepth || capture || samplesCapture || it.envCount > 0 || step.lighting.faces.length > 0;
+        const captureCoordinates = frame.splatDepth || capture || preciseCoordinates || it.envCount > 0 || step.lighting.faces.length > 0;
         pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0));
         pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
         pass.setBindGroup(2, texGroup);
