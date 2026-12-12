@@ -1,7 +1,6 @@
 #pragma once
 // The rotational part of a §37 UniversalJoint or DoubleAxisHingeJoint for
-// the Jolt backend: a Hooke's (Cardan) joint. Internal to JoltBackend.cpp;
-// not installed.
+// the Jolt backend: a Hooke's (Cardan) joint. Private to the backend.
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Constraints/ConstraintPart/AngleConstraintPart.h>
 #include <Jolt/Physics/Constraints/SpringSettings.h>

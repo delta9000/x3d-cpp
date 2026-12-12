@@ -1,0 +1,560 @@
+#include "JoltBackendDetail.hpp"
+
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+
+JPH_SUPPRESS_WARNINGS
+
+using namespace JPH;
+
+namespace x3d::runtime {
+using namespace jolt;
+
+void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  const std::size_t i = static_cast<std::size_t>(body) - 1;
+  Body *ptr = w.bodyPtrs[i];
+  if (ptr == nullptr) return;
+  // A joint on the body goes with it; its handle stays allocated and empty.
+  for (std::size_t j = 0; j < w.constraints.size(); ++j) {
+    Ref<Constraint> &c = w.constraints[j];
+    // Every constraint createConstraint makes is six-DOF, a
+    // TwoBodyConstraint; Jolt is built without C++ RTTI.
+    auto *two = c != nullptr ? static_cast<TwoBodyConstraint *>(c.GetPtr()) : nullptr;
+    if (two && (two->GetBody1() == ptr || two->GetBody2() == ptr)) {
+      w.physics->RemoveConstraint(c.GetPtr());
+      c = nullptr;
+      if (w.hookes[j] != nullptr) w.physics->RemoveConstraint(w.hookes[j].GetPtr());
+      w.hookes[j] = nullptr;
+    }
+  }
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (bi.IsAdded(w.bodies[i])) bi.RemoveBody(w.bodies[i]);
+  bi.DestroyBody(w.bodies[i]);
+  // Handles are indices: the slot stays, invalid, so later handles keep their meaning.
+  w.bodies[i] = BodyID();
+  w.bodyPtrs[i] = nullptr;
+}
+
+namespace {
+
+// Convert an X3D axis-angle SFRotation to a Jolt quaternion.
+inline Quat toQuat(const SFRotation &r) {
+  float ax = r.x, ay = r.y, az = r.z;
+  float len = std::sqrt(ax * ax + ay * ay + az * az);
+  if (len < 1e-8f) return Quat::sIdentity();
+  ax /= len;
+  ay /= len;
+  az /= len;
+  return Quat::sRotation(Vec3(ax, ay, az), r.angle);
+}
+
+// Convert a Jolt quaternion to an X3D axis-angle SFRotation.
+inline SFRotation toRotation(const Quat &q) {
+  Quat n = q.Normalized();
+  Vec3 axis;
+  float angle = 0.0f;
+  n.GetAxisAngle(axis, angle);
+  if (axis.LengthSq() < 1e-12f) return SFRotation{0, 0, 1, 0};
+  return SFRotation{axis.GetX(), axis.GetY(), axis.GetZ(), angle};
+}
+
+// Largest point or triangle count a hull or mesh shape is built from; a
+// larger one fails the body (PhysicsSystem bounds it before this).
+constexpr std::size_t kMaxShapePoints = 1u << 20;
+
+// Build a Jolt shape. `part` is stored as the leaf's user data so a contact
+// can name the Compound part it touched.
+ShapeRefC buildShape(const ShapeDesc &shape, bool fixed, std::uint32_t part) {
+  ShapeRefC out;
+  auto take = [&out](const ShapeSettings::ShapeResult &res) {
+    if (!res.HasError()) out = res.Get();
+  };
+  switch (shape.kind) {
+  case ShapeDesc::Kind::Sphere: {
+    SphereShapeSettings ss(std::max(shape.sphereRadius, 1e-4f));
+    ss.SetEmbedded();
+    take(ss.Create());
+    break;
+  }
+  case ShapeDesc::Kind::Cylinder: {
+    // Jolt cylinders need a convex radius strictly less than radius/half-height;
+    // clamp it so thin/short cylinders still build.
+    const float r = std::max(shape.cylinderRadius, 1e-4f);
+    const float h = std::max(shape.cylinderHalfHeight, 1e-4f);
+    float cr = std::min(r, h) * 0.5f;
+    if (cr > 0.05f) cr = 0.05f;
+    CylinderShapeSettings cs(h, r, cr);
+    cs.SetEmbedded();
+    take(cs.Create());
+    break;
+  }
+  case ShapeDesc::Kind::Box: {
+    const Vec3 he(std::max(shape.boxHalfExtents.x, 1e-4f), std::max(shape.boxHalfExtents.y, 1e-4f),
+                  std::max(shape.boxHalfExtents.z, 1e-4f));
+    BoxShapeSettings bs(he, std::min(cDefaultConvexRadius, he.ReduceMin() * 0.5f));
+    bs.SetEmbedded();
+    take(bs.Create());
+    break;
+  }
+  case ShapeDesc::Kind::ConvexHull:
+  case ShapeDesc::Kind::TriangleMesh: {
+    if (shape.points.empty() || shape.points.size() > kMaxShapePoints ||
+        shape.triangles.size() > 3 * kMaxShapePoints)
+      return nullptr;
+    const bool exact = fixed && shape.kind == ShapeDesc::Kind::TriangleMesh;
+    if (exact) {
+      VertexList verts;
+      verts.reserve(shape.points.size());
+      for (const SFVec3f &p : shape.points) verts.push_back(Float3(p.x, p.y, p.z));
+      IndexedTriangleList tris;
+      tris.reserve(shape.triangles.size() / 3);
+      for (std::size_t i = 0; i + 2 < shape.triangles.size(); i += 3) {
+        const std::uint32_t a = shape.triangles[i], b = shape.triangles[i + 1],
+                            c = shape.triangles[i + 2];
+        if (a >= verts.size() || b >= verts.size() || c >= verts.size()) return nullptr;
+        if (a == b || b == c || a == c) continue;
+        tris.push_back(IndexedTriangle(a, b, c));
+      }
+      if (tris.empty()) return nullptr;
+      MeshShapeSettings ms(std::move(verts), std::move(tris));
+      ms.SetEmbedded();
+      take(ms.Create());
+    } else {
+      // A moving body collides through the convex hull of its points
+      // (Jolt collides triangle meshes only against convex shapes).
+      Array<Vec3> pts;
+      pts.reserve(shape.points.size());
+      for (const SFVec3f &p : shape.points) pts.push_back(Vec3(p.x, p.y, p.z));
+      ConvexHullShapeSettings hs(pts, 0.0f);
+      hs.SetEmbedded();
+      take(hs.Create());
+    }
+    break;
+  }
+  case ShapeDesc::Kind::Compound: {
+    if (shape.parts.empty() || shape.parts.size() > kMaxShapePoints) return nullptr;
+    StaticCompoundShapeSettings cs;
+    cs.SetEmbedded();
+    for (std::size_t i = 0; i < shape.parts.size(); ++i) {
+      const ShapePart &p = shape.parts[i];
+      if (p.shape.kind == ShapeDesc::Kind::Compound) return nullptr; // flat parts only
+      ShapeRefC leaf = buildShape(p.shape, fixed, static_cast<std::uint32_t>(i));
+      if (leaf == nullptr) return nullptr;
+      cs.AddShape(Vec3(p.translation.x, p.translation.y, p.translation.z), toQuat(p.rotation),
+                  leaf.GetPtr(), static_cast<uint32>(i));
+    }
+    take(cs.Create());
+    return out;
+  }
+  }
+  // ShapeRefC holds a const Shape; the user data lives on the freshly built,
+  // still unshared leaf.
+  if (out != nullptr) const_cast<Shape *>(out.GetPtr())->SetUserData(part);
+  return out;
+}
+
+// The settings a body is created from: its shape with the §37 centerOfMass
+// offset, motion type, object layer and mass properties. addBody creates the
+// body from them; rebuildBody gives an existing body their shape and mass.
+bool bodySettings(const ShapeDesc &shape, const MassProperties &mass, bool fixed,
+                  BodyCreationSettings &settings) {
+  ShapeRefC shapeRef = buildShape(shape, fixed, 0);
+  if (shapeRef == nullptr) return false;
+
+  // §37 centerOfMass: a non-zero value places the centre of mass at that
+  // body-local point; zero keeps the shape's own centroid (the origin for a
+  // primitive, the volume centroid for a hull or a compound).
+  if (mass.centerOfMass.x != 0.0f || mass.centerOfMass.y != 0.0f ||
+      mass.centerOfMass.z != 0.0f) {
+    const Vec3 offset = Vec3(mass.centerOfMass.x, mass.centerOfMass.y, mass.centerOfMass.z) -
+                        shapeRef->GetCenterOfMass();
+    OffsetCenterOfMassShapeSettings comSettings(offset, shapeRef);
+    comSettings.SetEmbedded();
+    ShapeSettings::ShapeResult comRes = comSettings.Create();
+    if (comRes.HasError()) return false;
+    shapeRef = comRes.Get();
+  }
+  settings.SetShape(shapeRef);
+  settings.mMotionType = fixed ? EMotionType::Static : EMotionType::Dynamic;
+  settings.mObjectLayer = !shape.collides ? Layers::GHOST
+                          : fixed         ? Layers::NON_MOVING
+                                          : Layers::MOVING;
+  // §37 sets no speed limit; Jolt's defaults (500 m/s, and a quarter turn per
+  // 60 Hz step, 47 rad/s) held back a fast spin. These bounds only keep a
+  // hostile scene's speeds finite.
+  settings.mMaxLinearVelocity = 1.0e5f;
+  settings.mMaxAngularVelocity = 1.0e4f;
+  if (!fixed) {
+    if (mass.mass > 0.0f) {
+      settings.mMassPropertiesOverride.mMass = mass.mass;
+      if (mass.overrideInertia) {
+        // §37 RigidBody.inertia: use the authored 3x3 tensor verbatim. SFMatrix3f
+        // is matrix[row][col]; build the Jolt Mat44 column-by-column (symmetric
+        // tensor → row/col convention is immaterial).
+        const SFMatrix3f &m = mass.inertia;
+        Mat44 inertia = Mat44::sZero();
+        inertia.SetColumn3(0, Vec3(m.matrix[0][0], m.matrix[1][0], m.matrix[2][0]));
+        inertia.SetColumn3(1, Vec3(m.matrix[0][1], m.matrix[1][1], m.matrix[2][1]));
+        inertia.SetColumn3(2, Vec3(m.matrix[0][2], m.matrix[1][2], m.matrix[2][2]));
+        inertia.SetColumn4(3, Vec4(0, 0, 0, 1));
+        settings.mMassPropertiesOverride.mInertia = inertia;
+        settings.mOverrideMassProperties =
+            EOverrideMassProperties::MassAndInertiaProvided;
+      } else {
+        settings.mOverrideMassProperties =
+            EOverrideMassProperties::CalculateInertia;
+      }
+    }
+  } else {
+    // A fixed body may later be driven kinematically (setKinematicTarget) or
+    // made free (rebuildBody), so it keeps motion properties. A triangle mesh
+    // has no volume to derive mass from; a fixed body only needs one to become
+    // kinematic, where it never moves by force.
+    settings.mAllowDynamicOrKinematic = true;
+    settings.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided;
+    settings.mMassPropertiesOverride.SetMassAndInertiaOfSolidBox(
+        Vec3::sReplicate(2.0f) * shapeRef->GetLocalBounds().GetExtent() + Vec3::sReplicate(1e-3f),
+        1000.0f);
+  }
+  return true;
+}
+
+} // namespace
+
+// Whether both bodies of a constraint are in the simulation (setBodyEnabled).
+bool jolt::bothAdded(const BodyInterface &bi, const TwoBodyConstraint &c) {
+  auto in = [&](const Body *b) {
+    return b == nullptr || b == &Body::sFixedToWorld || bi.IsAdded(b->GetID());
+  };
+  return in(c.GetBody1()) && in(c.GetBody2());
+}
+
+BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
+                                const MassProperties &mass, bool fixed,
+                                const SFVec3f &pos, const SFRotation &ori,
+                                const SFVec3f &linVel, const SFVec3f &angVel) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return kInvalidBodyHandle;
+  JoltWorld &w = it->second;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+
+  BodyCreationSettings settings;
+  if (!bodySettings(shape, mass, fixed, settings)) return kInvalidBodyHandle;
+  settings.mPosition = RVec3(pos.x, pos.y, pos.z);
+  settings.mRotation = toQuat(ori);
+  // §37.4.10: damping is only the autoDamp force PhysicsSystem applies;
+  // Jolt's own default per-body damping would slow every free body.
+  settings.mLinearDamping = 0.0f;
+  settings.mAngularDamping = 0.0f;
+  // §37 auto-disable is PhysicsSystem's (setBodyActive): Jolt never puts a
+  // body to sleep by itself.
+  settings.mAllowSleeping = false;
+  // Jolt merges coplanar contacts across sub-shapes; keep a compound's apart
+  // so each contact names the part it touched.
+  if (shape.kind == ShapeDesc::Kind::Compound) settings.mUseManifoldReduction = false;
+  if (!fixed) {
+    settings.mLinearVelocity = Vec3(linVel.x, linVel.y, linVel.z);
+    settings.mAngularVelocity = Vec3(angVel.x, angVel.y, angVel.z);
+  }
+
+  // Create the Body explicitly (returns Body*, which constraints need) and add
+  // it. CreateAndAddBody returns only a BodyID; constraints' Create() wants the
+  // Body&, so we retain the pointer per handle for addConstraint.
+  Body *body = bi.CreateBody(settings);
+  // Out of body capacity: the caller counts the dropped body.
+  if (body == nullptr) return kInvalidBodyHandle;
+  bi.AddBody(body->GetID(),
+             fixed ? EActivation::DontActivate : EActivation::Activate);
+
+  w.bodies.push_back(body->GetID());
+  w.bodyPtrs.push_back(body);
+  return static_cast<BodyHandle>(w.bodies.size()); // 1-based handle
+}
+
+// Map a 1-based BodyHandle to its Body* (nullptr if invalid/out of range).
+Body *jolt::bodyPtrForHandle(const JoltWorld &w, BodyHandle h) {
+  if (h == kInvalidBodyHandle || h > w.bodyPtrs.size()) return nullptr;
+  return w.bodyPtrs[static_cast<std::size_t>(h) - 1];
+}
+
+void JoltBackend::applyForce(WorldHandle world, BodyHandle body,
+                             const SFVec3f &force, const SFVec3f &torque) {
+  // Skip a pure no-op so a resting body isn't needlessly re-activated each frame.
+  if (force.x == 0 && force.y == 0 && force.z == 0 && torque.x == 0 &&
+      torque.y == 0 && torque.z == 0)
+    return;
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  // AddForce/AddTorque accumulate for the next Update and Jolt clears them after;
+  // the PhysicsSystem re-applies every step for §37's continuous-force semantics.
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
+  bi.AddForceAndTorque(id, Vec3(force.x, force.y, force.z),
+                       Vec3(torque.x, torque.y, torque.z), EActivation::Activate);
+}
+
+bool JoltBackend::rebuildBody(WorldHandle world, BodyHandle body, const ShapeDesc &shape,
+                              const MassProperties &mass, bool fixed) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return false;
+  BodyCreationSettings settings;
+  if (!bodySettings(shape, mass, fixed, settings)) return false;
+  // Every body has motion properties: a dynamic one by nature, a fixed one
+  // because bodySettings allows it to become dynamic or kinematic.
+  if (b->GetMotionPropertiesUnchecked() == nullptr) return false;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  const BodyID id = b->GetID();
+  // Making the body static deactivates it and zeroes its velocities; making
+  // it dynamic leaves it at rest until it is activated below.
+  bi.SetMotionType(id, settings.mMotionType, EActivation::DontActivate);
+  if (fixed) bi.SetLinearAndAngularVelocity(id, Vec3::sZero(), Vec3::sZero());
+  // SetShape keeps the body's origin where it is when the centre of mass moves.
+  bi.SetShape(id, settings.GetShape(), /*inUpdateMassProperties=*/false,
+              EActivation::DontActivate);
+  {
+    BodyLockWrite lock(w.physics->GetBodyLockInterface(), id);
+    // Unchecked: a static body keeps the motion properties it was given.
+    if (lock.Succeeded())
+      lock.GetBody().GetMotionPropertiesUnchecked()->SetMassProperties(
+          EAllowedDOFs::All, settings.GetMassProperties());
+  }
+  bi.SetObjectLayer(id, settings.mObjectLayer);
+  if (!fixed && bi.IsAdded(id)) bi.ActivateBody(id);
+  return true;
+}
+
+void JoltBackend::setBodyEnabled(WorldHandle world, BodyHandle body, bool enabled) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  const BodyID id = b->GetID();
+  if (bi.IsAdded(id) == enabled) return;
+  if (enabled) {
+    bi.AddBody(id, b->IsStatic() ? EActivation::DontActivate : EActivation::Activate);
+  } else {
+    // RemoveBody deactivates the body, which zeroes its velocities.
+    bi.RemoveBody(id);
+  }
+  // A constraint holds only while both its bodies are in the simulation.
+  for (Ref<Constraint> &c : w.constraints)
+    if (c != nullptr) c->SetEnabled(bothAdded(bi, static_cast<TwoBodyConstraint &>(*c)));
+  for (Ref<jolt::HookeConstraint> &c : w.hookes)
+    if (c != nullptr) c->SetEnabled(bothAdded(bi, *c));
+}
+
+void JoltBackend::setGravityFactor(WorldHandle world, BodyHandle body,
+                                   float factor) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  w.physics->GetBodyInterface().SetGravityFactor(id, factor);
+}
+
+void JoltBackend::setBodyActive(WorldHandle world, BodyHandle body, bool active) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr || !b->IsDynamic()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(b->GetID())) return; // out of the simulation (setBodyEnabled)
+  if (active) bi.ActivateBody(b->GetID());
+  else bi.DeactivateBody(b->GetID());
+}
+
+bool JoltBackend::isBodyActive(WorldHandle world, BodyHandle body) const {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return true;
+  const JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return true;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return true;
+  return w.physics->GetBodyInterface().IsActive(id);
+}
+
+void JoltBackend::setBodyTransform(WorldHandle world, BodyHandle body,
+                                   const SFVec3f &pos, const SFRotation &ori) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
+  bi.SetPositionAndRotation(id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
+}
+
+void JoltBackend::setKinematicTarget(WorldHandle world, BodyHandle body,
+                                     const SFVec3f &pos, const SFRotation &ori,
+                                     double dt) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
+  if (bi.GetMotionType(id) == EMotionType::Dynamic) return; // only fixed bodies
+  if (bi.GetMotionType(id) == EMotionType::Static) {
+    bi.SetMotionType(id, EMotionType::Kinematic, EActivation::Activate);
+    if (bi.GetObjectLayer(id) == Layers::NON_MOVING) bi.SetObjectLayer(id, Layers::MOVING);
+  }
+  if (dt <= 0.0) {
+    bi.SetPositionAndRotation(id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
+    return;
+  }
+  bi.MoveKinematic(id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), static_cast<float>(dt));
+}
+
+void JoltBackend::setBodyVelocity(WorldHandle world, BodyHandle body,
+                                  const SFVec3f &lin, const SFVec3f &ang) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(id)) return; // out of the simulation (setBodyEnabled)
+  if (bi.GetMotionType(id) == EMotionType::Static) return; // dynamic or kinematic
+  bi.SetLinearAndAngularVelocity(id, Vec3(lin.x, lin.y, lin.z), Vec3(ang.x, ang.y, ang.z));
+}
+
+void JoltBackend::getBodyVelocity(WorldHandle world, BodyHandle body,
+                                  SFVec3f &lin, SFVec3f &ang) const {
+  lin = SFVec3f{0, 0, 0};
+  ang = SFVec3f{0, 0, 0};
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  const JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  const BodyInterface &bi = w.physics->GetBodyInterface();
+  Vec3 lv = bi.GetLinearVelocity(id);
+  Vec3 av = bi.GetAngularVelocity(id);
+  lin = SFVec3f{lv.GetX(), lv.GetY(), lv.GetZ()};
+  ang = SFVec3f{av.GetX(), av.GetY(), av.GetZ()};
+}
+
+bool JoltBackend::getBodyDynamics(WorldHandle world, BodyHandle body, BodyDynamics &out) const {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  const JoltWorld &w = it->second;
+  const Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return false;
+  const RVec3 com = b->GetCenterOfMassPosition();
+  const Vec3 lin = b->GetLinearVelocity(), ang = b->GetAngularVelocity();
+  out = BodyDynamics{};
+  out.centerOfMass = SFVec3f{static_cast<float>(com.GetX()), static_cast<float>(com.GetY()),
+                             static_cast<float>(com.GetZ())};
+  out.linearVelocity = SFVec3f{lin.GetX(), lin.GetY(), lin.GetZ()};
+  out.angularVelocity = SFVec3f{ang.GetX(), ang.GetY(), ang.GetZ()};
+  if (b->IsDynamic()) {
+    out.inverseMass = b->GetMotionProperties()->GetInverseMass();
+    const Mat44 inv = b->GetInverseInertia();
+    for (int r = 0; r < 3; ++r)
+      for (int c = 0; c < 3; ++c) out.inverseInertia.matrix[r][c] = inv(r, c);
+    const MotionProperties *mp = b->GetMotionProperties();
+    const Vec3 a = w.physics->GetGravity() * mp->GetGravityFactor() +
+                   b->GetAccumulatedForce() * mp->GetInverseMass();
+    const Vec3 alpha = inv.Multiply3x3(b->GetAccumulatedTorque());
+    out.linearAcceleration = SFVec3f{a.GetX(), a.GetY(), a.GetZ()};
+    out.angularAcceleration = SFVec3f{alpha.GetX(), alpha.GetY(), alpha.GetZ()};
+  }
+  return true;
+}
+
+void JoltBackend::applyImpulse(WorldHandle world, BodyHandle body, const SFVec3f &linear,
+                               const SFVec3f &angular) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr || !b->IsDynamic()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bi.IsAdded(b->GetID())) return; // out of the simulation (setBodyEnabled)
+  // AddImpulse / AddAngularImpulse wake the body.
+  bi.AddImpulse(b->GetID(), Vec3(linear.x, linear.y, linear.z));
+  bi.AddAngularImpulse(b->GetID(), Vec3(angular.x, angular.y, angular.z));
+}
+
+bool JoltBackend::setBodyShape(WorldHandle world, BodyHandle body, const ShapeDesc &shape) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  JoltWorld &w = it->second;
+  Body *b = bodyPtrForHandle(w, body);
+  if (b == nullptr) return false;
+  ShapeRefC next = buildShape(shape, !b->IsDynamic(), 0);
+  if (next == nullptr) return false;
+  // Keep the centre of mass where it is, so the body neither jumps nor
+  // changes its balance.
+  const Vec3 offset = b->GetShape()->GetCenterOfMass() - next->GetCenterOfMass();
+  if (!offset.IsNearZero()) {
+    OffsetCenterOfMassShapeSettings com(offset, next);
+    com.SetEmbedded();
+    ShapeSettings::ShapeResult res = com.Create();
+    if (res.HasError()) return false;
+    next = res.Get();
+  }
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  bi.SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false,
+              bi.IsAdded(b->GetID()) ? EActivation::Activate : EActivation::DontActivate);
+  // A shape that no longer collides makes the body a ghost, and back.
+  bi.SetObjectLayer(b->GetID(), !shape.collides ? Layers::GHOST
+                                : b->IsDynamic() ? Layers::MOVING
+                                                 : Layers::NON_MOVING);
+  return true;
+}
+
+void JoltBackend::getBodyTransform(WorldHandle world, BodyHandle body,
+                                   SFVec3f &pos, SFRotation &ori) const {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  const JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  const BodyInterface &bi = w.physics->GetBodyInterface();
+  // §37 RigidBody.position is the body's origin (the authored reference point),
+  // not its center of mass — these differ when centerOfMass is offset. Report
+  // the origin so a routed Transform tracks the authored placement. For centered
+  // bodies the origin equals the center of mass.
+  RVec3 p = bi.GetPosition(id);
+  Quat q = bi.GetRotation(id);
+  pos = SFVec3f{static_cast<float>(p.GetX()), static_cast<float>(p.GetY()),
+                static_cast<float>(p.GetZ())};
+  ori = toRotation(q);
+}
+
+} // namespace x3d::runtime
