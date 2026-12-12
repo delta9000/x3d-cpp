@@ -28,7 +28,7 @@ and writes the glTF extension, and picks splats.
 |---|---|
 | `runtime/extract/Splats.hpp` | `SplatData`, `splatColor` (spherical harmonics along a direction), `splatCovariance`, `raySplat` |
 | `runtime/extract/SplatProjection.hpp` | `projectSplats`: sorted screen-space splats for a camera |
-| `runtime/extract/MeshBuilder.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
+| `runtime/extract/MeshBuilderLinesAndPoints.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per GaussianSplats placement |
 | `runtime/scene/GeometryBounds.hpp` | Bounds: each splat's 3-sigma extent |
 | `runtime/scene/PickSystem.cpp` | Pointer picking against splat ellipsoids |

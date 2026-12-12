@@ -74,6 +74,16 @@ target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes x3d_cpp_au
 target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
+set(_x3d_mesh_builder_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderAttributes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderComposed.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderElevationGrid.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderExtrusion.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderGeometry2D.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderLinesAndPoints.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderNurbs.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderPrimitives.cpp")
 add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/BrowserServices.cpp"
@@ -83,7 +93,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/JsonReader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/Vrml97Reader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+    ${_x3d_mesh_builder_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
@@ -128,7 +138,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
    AND NOT MSVC)
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
+        ${_x3d_mesh_builder_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
