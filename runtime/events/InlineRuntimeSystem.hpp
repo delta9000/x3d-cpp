@@ -162,8 +162,7 @@ public:
 
     wireInlineImports(scene_);
     scene_.resolveRoutes();
-    ctx.refreshSceneTopology(scene_);
-    ctx.markSceneTopologyChanged();
+    ctx.refreshInlineMounts(scene_);
     for (const auto &[geometryParent, mounted] : expansions) {
       if (!geometryParent) {
         auto *node = mounted.get();

@@ -1076,6 +1076,9 @@ private:
 
   struct InitialTree;
   friend class RuntimeSession;
+  friend class InlineRuntimeSystem;
+  void refreshInlineMounts(Scene &scene);
+  std::vector<X3DNode *> indexSceneTree(Scene &scene, InitialTree &tree);
   std::vector<X3DNode *> initializeSceneGraph(Scene &scene, std::string_view worldUrl,
                                              bool forSession);
   BridgeResult bridgeInitialTree(Scene &scene);

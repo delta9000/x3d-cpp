@@ -74,16 +74,22 @@ public:
   // Enrol every bindable node; wire its set_bind handler to post via `poster`.
   void enrollScene(const Scene &scene, Poster poster, Clock clock,
                    TransitionSink sink = {}, std::function<bool(const X3DNode *)> frozen = {},
-                   X3DNode *initialViewpoint = nullptr) {
+                   X3DNode *initialViewpoint = nullptr,
+                   const std::vector<X3DNode *> *bindables = nullptr) {
     poster_ = std::move(poster);
     clock_ = std::move(clock);
     sink_ = std::move(sink);
     frozen_ = std::move(frozen);
     std::unordered_set<const X3DNode *> seen;
-    for (const auto &root : scene.rootNodes)
-      walk(root.get(), seen, scene.expandedInlineScenes);
-    for (const auto &peer : scene.protoPeerNodes)
-      walk(peer.get(), seen, scene.expandedInlineScenes);
+    if (bindables && !initialViewpoint) {
+      for (auto *node : *bindables)
+        if (!frozen_ || !frozen_(node)) enroll(node);
+    } else {
+      for (const auto &root : scene.rootNodes)
+        walk(root.get(), seen, scene.expandedInlineScenes);
+      for (const auto &peer : scene.protoPeerNodes)
+        walk(peer.get(), seen, scene.expandedInlineScenes);
+    }
 
     initialFirst_.clear();
     if (scene.expandedInlineScenes.empty()) {

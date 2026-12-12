@@ -27,10 +27,13 @@
 #include "x3d/nodes/ShaderProgram.hpp"
 #include "x3d/nodes/X3DShaderNode.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -50,7 +53,8 @@ public:
     if (dynamic_cast<x3d::nodes::Appearance *>(node)) {
       appearances_.insert(node);
       dirty_ = true;
-      listen(node, ctx, {"shaders"});
+      static constexpr std::string_view appearanceFields[]{"shaders"};
+      listen(node, ctx, appearanceFields);
     } else if (auto *shader = dynamic_cast<x3d::nodes::X3DShaderNode *>(node)) {
       if (auto *composed = dynamic_cast<x3d::nodes::ComposedShader *>(node)) {
         composed_.try_emplace(composed);
@@ -69,10 +73,12 @@ public:
             }
             dirty_ = true;
           }));
-      listen(node, ctx, {"parts", "programs", "url", "load"});
+      static constexpr std::string_view shaderFields[]{"parts", "programs", "url", "load"};
+      listen(node, ctx, shaderFields);
     } else if (dynamic_cast<x3d::nodes::ShaderPart *>(node) ||
                dynamic_cast<x3d::nodes::ShaderProgram *>(node)) {
-      listen(node, ctx, {"url", "load", "sourceCode", "type"});
+      static constexpr std::string_view stageFields[]{"url", "load", "sourceCode", "type"};
+      listen(node, ctx, stageFields);
     }
   }
 
@@ -108,10 +114,10 @@ public:
 
 private:
   void listen(X3DNode *node, X3DExecutionContext &ctx,
-              std::unordered_set<std::string> fields) {
+              std::span<const std::string_view> fields) {
     ctx.addNodeFieldWriteListener(
-        node, ctx.guardCallback(*this, [this, fields = std::move(fields)](const FieldAddress &a) {
-          if (!fields.count(a.field)) return;
+        node, ctx.guardCallback(*this, [this, fields](const FieldAddress &a) {
+          if (std::find(fields.begin(), fields.end(), a.field) == fields.end()) return;
           stages_.erase(a.node);
           dirty_ = true;
         }));
