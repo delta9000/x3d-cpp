@@ -29,8 +29,8 @@ X3D Geospatial nodes (§25) author positions in a spatial reference frame named 
 | `runtime/scene/TransformSystem.cpp` | GeoLocation tangent placement and GeoTransform tangent-frame TRS, shared by scene walks. |
 | `runtime/events/X3DExecutionContext.cpp` and `runtime/events/NavigationSystem.cpp` | Geographic GeoViewpoint camera pose, center of rotation (including LOOKAT updates), and elevation-based speed. |
 | `runtime/events/GeoPositionInterpolatorSystem.hpp` | Interpolates in the authored geoSystem, then projects the result to world coordinates. |
-| `runtime/scene/ViewDependentSystem.cpp` and `runtime/events/InlineRuntimeSystem.hpp` | GeoProximitySensor's tangent box and geographic viewer output (in the sensor's local geo frame), GeoViewpoint centre-of-rotation output; GeoLOD range selection, URL tile loading, and children events. |
-| `runtime/events/PointingSensorSystem.hpp` | GeoTouchSensor pick events and geographic hit coordinates. |
+| `runtime/scene/ViewDependentSystem.cpp` and `runtime/events/InlineRuntimeSystem.cpp` | The view system handles the GeoProximitySensor tangent box, geographic viewer output in the sensor’s local frame and GeoViewpoint centre-of-rotation output. The Inline system handles GeoLOD range selection, URL tile loading and children events. |
+| `runtime/events/PointingSensorSystem.cpp` | GeoTouchSensor pick events and geographic hit coordinates. |
 | `runtime/io/tinygeoid/TinygeoidGeoid.hpp` | Optional WGS84 geoid for the built-in backend from a tinygeoid `.tng` grid (vendored tinygeoid, MIT): `makeGeoidFunction(grid)`, or `makeBuiltinWithGeoid(path)` to set in `SessionOptions::geoProjection`. Lives under `runtime/io/` because loading reads a file; the application supplies the grid (e.g. EGM2008 2.5′ converted with tinygeoid's `tng_pack`). |
 | `runtime/math/tests/geo_projection_test.cpp` | Reference values from PROJ 9.8 on WGS84, Clarke 1866, Airy and International ellipsoids; UTM north/south/zone edges; Web Mercator; parsing; the geoid hook; GeoOrigin frames; node glue. |
 

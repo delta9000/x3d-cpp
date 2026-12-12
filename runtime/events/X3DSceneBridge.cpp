@@ -12,6 +12,7 @@
 #include "FollowerRegistration.hpp"
 #include "GeneratedCubeMapSystem.hpp"
 #include "RenderedTextureSystem.hpp"
+#include "InlineExpand.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "validate/ProfileFit.hpp"
 #include "InterpolatorRegistration.hpp"

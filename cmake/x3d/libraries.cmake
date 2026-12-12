@@ -64,6 +64,7 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/VrmlWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Vrml97Writer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DynamicField.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ProfileFit.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
@@ -132,8 +133,10 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/TransformSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/ViewDependentSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DisSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/InlineRuntimeSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/NavigationSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/PickSensorSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/PointingSensorSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/UrlRefreshSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/BodyShape.cpp"

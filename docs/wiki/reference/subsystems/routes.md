@@ -32,8 +32,8 @@ A critical feature of the bridge is that field lookup always consults the node's
 | `runtime/X3DRoute.hpp` | `Route` struct: the encoding-neutral ROUTE data model |
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` struct: typed, hashable event endpoint `(node*, field)` |
 | `runtime/events/X3DEventGraph.hpp` | `EventGraph`: directed ROUTE table (source→sinks), including `resolveFieldAlias` for `set_xxx`/`xxx_changed` aliases |
-| `runtime/events/X3DSceneBridge.hpp` | `buildRoutes`, `BridgeResult`, `RouteError`: the Scene→EventGraph bridge and validation pipeline; its definitions, including the `effectiveFields()`-based endpoint lookup, are in `X3DSceneBridge.cpp` |
-| `runtime/events/DynamicField.hpp` | `DynamicFieldStore`, `AuthorFieldDecl`, `effectiveFields()`: the dynamic-field side-table that makes author Script fields visible to route resolution |
+| `runtime/events/X3DSceneBridge.hpp` | Declares `buildRoutes`, `BridgeResult` and `RouteError`. The bridge validates and wires routes in `X3DSceneBridge.cpp`. |
+| `runtime/events/DynamicField.hpp`, `runtime/events/DynamicField.cpp` | `DynamicFieldStore` holds author fields. `findEffectiveField()` looks up a ROUTE endpoint among generated and authored fields. |
 | `runtime/X3DScene.hpp` | `Scene::routes`, `Scene::resolvedProtoRoutes`, `Scene::resolvedInlineRoutes`, `Scene::protoRedirects`, `Scene::resolveRoutes()` |
 
 ## Interfaces and seams
@@ -111,7 +111,7 @@ std::optional<FieldInfo> findEffectiveField(const X3DNode &node, const DynamicFi
 
 - Inline expander → Scene::resolvedInlineRoutes — `InlineExpand` stores inlined-scene-internal ROUTEs in `Scene::resolvedInlineRoutes`. The bridge validates these physical endpoints with the same field checks. Routes installed later by `InlineRuntimeSystem` follow a separate path.
 
-- DynamicFieldStore → effectiveFields — the endpoint lookup in `X3DSceneBridge.cpp` calls `effectiveFields(node, ctx.authorFields())`, concatenating generated `fields()` with the explicit owner's author fields. This makes Script author `<field>` declarations first-class ROUTE endpoints (S1 dynamic-field seam).
+- `X3DSceneBridge.cpp` calls `findEffectiveField(node, store, x3dName)` with the context’s author fields so ROUTEs can use Script `<field>` declarations as endpoints.
 
 - EventGraph → X3DEventCascade — after `buildRoutes` populates the `EventGraph` inside `X3DExecutionContext`, the event cascade consults `EventGraph::sinks()` on each tick to propagate field changes across edges. The cascade holds the graph by reference; nodes are never owned.
 
@@ -127,7 +127,7 @@ std::optional<FieldInfo> findEffectiveField(const X3DNode &node, const DynamicFi
 4. Type — `fromField.type` must equal `toField.type`; X3D performs no implicit field-type coercion across a ROUTE (ISO/IEC 19775-1 §4.4.8.2): else rejected. A generated SFEnum or MFEnum field (a bounded SFString or MFString such as GeneratedCubeMapTexture.update) counts as SFString or MFString (`sameWireType` in `runtime/FieldTypeMatch.hpp`, also used by PROTO IS checks, Inline routes, `SaiContext::addRoute` and `SceneBuilder::route`). An enum field's event travels as its token string; an enum sink ignores a token outside its choice list.
 
 - The bridge checks declared PROTO interface direction and type, then checks
-  each physical target pair through `effectiveFields()`.
+  each physical target pair through `findEffectiveField()`.
 - Pre-resolved PROTO-body and Inline routes receive the physical checks
   without another PROTO redirect lookup.
 - `RouteError::scope` identifies `Scene`, `ProtoBody`, or `Inline`; `index` is

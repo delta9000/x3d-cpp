@@ -41,9 +41,9 @@ The old dated specs and plans are at
 | [parse-readers](subsystems/parse-readers.md) | `runtime/parse/`, `runtime/X3DAuthoredScalarFields.hpp` |
 | [asset-loader-policy](subsystems/asset-loader-policy.md) | `runtime/parse/` |
 | [proto-expand](subsystems/proto-expand.md) | `runtime/X3DProtoExpand.hpp`, `runtime/X3DProtoExpand.cpp`, `runtime/X3DProtoClone.hpp`, `runtime/X3DProto.hpp`, `runtime/parse/X3DProtoResolver.hpp` |
-| [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/InlineExpand.cpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/X3DImportExport.hpp` |
+| [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/InlineExpand.cpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/events/InlineRuntimeSystem.cpp`, `runtime/X3DImportExport.hpp` |
 | [event-cascade](subsystems/event-cascade.md) | `runtime/events/X3DEventCascade.hpp`, `runtime/events/X3DEventCascadeDecl.hpp`, `runtime/events/X3DEventCascade.cpp`, `runtime/events/X3DEventGraph.hpp`, `runtime/events/X3DFieldAddress.hpp` |
-| [ROUTEs](subsystems/routes.md) | `runtime/X3DRoute.hpp`, `runtime/events/DynamicField.hpp` |
+| [ROUTEs](subsystems/routes.md) | `runtime/X3DRoute.hpp`, `runtime/events/DynamicField.hpp`, `runtime/events/DynamicField.cpp` |
 | [system-time](subsystems/system-time.md) | `runtime/events/TimeSensorSystem.hpp`, `runtime/events/X3DTimeDependentSystem.hpp` |
 | [system-interpolators](subsystems/system-interpolators.md) | `runtime/events/InterpolatorSystem.hpp`, `runtime/events/Interpolation.hpp`, `runtime/events/SplineInterpolatorSystem.hpp`, `runtime/events/SplineInterpolation.hpp`, `runtime/events/InterpolatorRegistration.hpp` |
 | [system-followers](subsystems/system-followers.md) | `runtime/events/FollowerSystem.hpp`, `runtime/events/FollowerArith.hpp`, `runtime/events/FollowerRegistration.hpp` |
@@ -52,7 +52,7 @@ The old dated specs and plans are at
 | [system-viewdependent](subsystems/system-viewdependent.md) | `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/ViewDependentSystem.cpp`, `runtime/scene/Billboard.hpp`, `runtime/scene/LODSelection.hpp`, `runtime/extract/SceneExtractor.cpp` |
 | [system-viewpointbind](subsystems/system-viewpointbind.md) | `runtime/events/ViewpointBindSystem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/BindingStack.hpp`, `runtime/events/ViewpointOffset.hpp` |
 | [system-navigation](subsystems/system-navigation.md) | `runtime/events/NavigationSystem.hpp`, `runtime/events/HeadPose.hpp` |
-| [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/AnchorSystem.hpp`, `runtime/events/X3DSceneBridge.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
+| [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/PointingSensorSystem.cpp`, `runtime/events/AnchorSystem.hpp`, `runtime/events/X3DSceneBridge.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
 | [system-keydevice](subsystems/system-keydevice.md) | `runtime/events/KeyDeviceSensorSystem.hpp`, `runtime/events/KeyState.hpp` |
 | [system-loadsensor](subsystems/system-loadsensor.md) | `runtime/events/LoadSensorSystem.hpp`, `runtime/io/file/FileResolver.hpp` |
 | [system-script](subsystems/system-script.md) | `runtime/script/` |

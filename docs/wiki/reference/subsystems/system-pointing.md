@@ -35,7 +35,7 @@ The pure drag geometry lives in three header-only functions under `runtime/event
 
 | File / directory | Role |
 |---|---|
-| `runtime/events/PointingSensorSystem.hpp` | The stateful `System` subclass that runs each tick; owns grab bookkeeping and dispatch |
+| `runtime/events/PointingSensorSystem.hpp`, `runtime/events/PointingSensorSystem.cpp` | The system tracks hover and grabs across ticks and dispatches touch and drag events. |
 | `runtime/events/AnchorSystem.hpp` | Resolves the innermost Anchor on a pick path and tracks presses through release |
 | `runtime/events/X3DSceneBridge.hpp` / `.cpp` | Installs the selected interaction systems and exposes the shared sensor resolver |
 | `runtime/events/PointerState.hpp` | Plain-data snapshot of the pointer for one frame (`Ray`, `buttonDown`, `present`, Shift/Ctrl/Alt `modifiers`, monotonic `revision()`) |
