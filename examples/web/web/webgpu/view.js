@@ -65,7 +65,7 @@ export class X3DWebGPUView {
           let c = placed.get(key);
           if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model) });
           if (this.fitShadows && !it.splats) it.mesh.positions ??= view.browser.itemMesh(it.id, true).positions;
-          out.push({ ...it, model: c.matrix, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
+          out.push({ ...it, model: c.matrix, sourceBrowser: view.browser, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
         });
       }
     }
