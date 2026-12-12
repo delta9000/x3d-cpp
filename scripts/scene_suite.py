@@ -20,14 +20,16 @@ import math
 import os
 import re
 import selectors
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, nullcontext, suppress
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -85,8 +87,7 @@ def discover(paths: list[str]) -> list[Path]:
     scenes: list[Path] = []
     for root in roots:
         if root.is_dir():
-            # A dot file is the scratch copy of a scene that `mutate` or
-            # scene_relations.py is running beside the original.
+            # Hidden scene variants are scratch files.
             scenes += sorted(p for p in root.rglob("*.x3d") if not p.name.startswith("."))
         elif root.suffix == ".x3d":
             scenes.append(root)
@@ -288,6 +289,32 @@ def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
 
 
 # ---------------------------------------------------------------- running
+
+
+@contextmanager
+def scratch_scene_dirs(cases: list[Case]) -> Iterator[dict[Path, Path]]:
+    """Stage fixture directories so rewritten scenes can resolve relative URLs."""
+    parents = dict.fromkeys(case.scene.parent for case in cases)
+    with tempfile.TemporaryDirectory(prefix="x3d-scenes-") as directory:
+        scratch = {}
+        for index, parent in enumerate(parents):
+            staged = Path(directory) / str(index) / parent.name
+            shutil.copytree(parent, staged, symlinks=True)
+            # The copy may inherit a read-only mode from its source directory.
+            staged.chmod(0o700)
+            scratch[parent] = staged
+        yield scratch
+
+
+@contextmanager
+def scratch_scene_path(directory: Path, stem: str, suffix: str = ".x3d") -> Iterator[Path]:
+    with tempfile.NamedTemporaryFile(dir=directory, prefix=f".{stem}.", suffix=suffix,
+                                     delete=False) as f:
+        path = Path(f.name)
+    try:
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def scenario_lines(case: Case, inputs: list[dict]) -> list[str]:
@@ -813,46 +840,41 @@ def cmd_mutate(args) -> int:
     """Break each scene three ways; an assertion no break can fail is weak."""
     cases, bad = load_all(args.paths)
     insensitive = 0
-    for case in cases:
-        try:
-            runs = {}
-            text = case.scene.read_text()
-            stripped = re.sub(r"<ROUTE\b[^>]*/>", "", text)
-            if stripped != text:
-                # Beside the scene, so relative urls still resolve.
-                tmp = case.scene.with_name(f".{case.scene.stem}.noroutes.x3d")
-                tmp.write_text(stripped)
-                try:
-                    runs["no ROUTEs"] = run(case, args.runner, watch=watched(case), scene=tmp)
-                finally:
-                    tmp.unlink()
-            if case.doc.get("inputs"):
-                runs["no inputs"] = run(case, args.runner, watch=watched(case), inputs=False)
-            runs["frozen clock"] = run(case, args.runner, watch=watched(case), frozen=True)
-            if len(runs) == 1:
-                # A static scene: no ROUTE and no input to take away. Its
-                # assertions must depend on what the author wrote in the fields.
-                tmp = case.scene.with_name(f".{case.scene.stem}.defaults.x3d")
-                tmp.write_text(default_fields(text))
-                try:
-                    runs["default fields"] = run(case, args.runner, watch=watched(case), scene=tmp)
-                finally:
-                    tmp.unlink()
-            killed = [False] * len(case.doc["expect"])
-            for result in runs.values():
-                for i, failure in enumerate(evaluate(case, result)):
-                    killed[i] = killed[i] or failure is not None
-        except SceneError as e:
-            print(f"ERROR {case.name}: {e}")
-            bad += 1
-            continue
-        weak = [i for i, k in enumerate(killed) if not k]
-        if len(weak) == len(killed):
-            insensitive += 1
-            print(f"INERT {case.name}: every assertion holds with the scene broken "
-                  f"({', '.join(runs)})")
-        elif weak and args.verbose:
-            print(f"weak  {case.name}: expect{weak} hold under every mutation")
+    with scratch_scene_dirs(cases) as scratch:
+        for case in cases:
+            try:
+                directory = scratch[case.scene.parent]
+                runs = {}
+                text = case.scene.read_text()
+                stripped = re.sub(r"<ROUTE\b[^>]*/>", "", text)
+                if stripped != text:
+                    with scratch_scene_path(directory, f"{case.scene.stem}.noroutes") as tmp:
+                        tmp.write_text(stripped)
+                        runs["no ROUTEs"] = run(case, args.runner, watch=watched(case), scene=tmp)
+                if case.doc.get("inputs"):
+                    runs["no inputs"] = run(case, args.runner, watch=watched(case), inputs=False)
+                runs["frozen clock"] = run(case, args.runner, watch=watched(case), frozen=True)
+                if len(runs) == 1:
+                    # A static scene: no ROUTE and no input to take away. Its
+                    # assertions must depend on what the author wrote in the fields.
+                    with scratch_scene_path(directory, f"{case.scene.stem}.defaults") as tmp:
+                        tmp.write_text(default_fields(text))
+                        runs["default fields"] = run(case, args.runner, watch=watched(case), scene=tmp)
+                killed = [False] * len(case.doc["expect"])
+                for result in runs.values():
+                    for i, failure in enumerate(evaluate(case, result)):
+                        killed[i] = killed[i] or failure is not None
+            except SceneError as e:
+                print(f"ERROR {case.name}: {e}")
+                bad += 1
+                continue
+            weak = [i for i, k in enumerate(killed) if not k]
+            if len(weak) == len(killed):
+                insensitive += 1
+                print(f"INERT {case.name}: every assertion holds with the scene broken "
+                      f"({', '.join(runs)})")
+            elif weak and args.verbose:
+                print(f"weak  {case.name}: expect{weak} hold under every mutation")
     print(f"{len(cases)} scenes mutated, {insensitive} inert")
     return 1 if insensitive or bad else 0
 
