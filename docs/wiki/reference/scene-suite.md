@@ -34,7 +34,7 @@ claim of correctness.
 
 ## Commands
 
-`scripts/scene_suite.py` drives `x3d_scene_run` (`tools/scene_run.cpp`).
+`scripts/scene_suite.py` drives `x3d_scene_run` (also available as `x3d run`).
 
 | Command | Does | Needs a build |
 |---|---|---|

@@ -120,7 +120,7 @@ and the totals count it. With `--requires` such a model fails the run.
   bodies and joints of a RigidBodyCollection. Case `i` of seed `s` is drawn from `Random("<Model>:<s>:<i>")`, so
   a seed names the same case on every machine.
 - Inputs are events sent to the node's fields, or runner actions (pointer,
-  button, key, viewer and navigation lines of `tools/scene_run.cpp`) made with
+  button, key, viewer and navigation lines of `tools/scene_run_single.cpp`) made with
   `act(tick, text)`. `{name}` in an action stands for the instance's DEF name.
   A model with `navigation = True` has the runner install SDK navigation, so
   that `nav-move F R U` and `nav-key N down|up` travel under the bound

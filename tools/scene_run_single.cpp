@@ -1,0 +1,493 @@
+#include "scene_run_detail.hpp"
+
+#include "x3d/sdk.hpp"
+#include "x3d/nodes/Script.hpp"
+
+#include "BuiltinDspBackend.hpp"
+#include "FieldValueIO.hpp"
+#include "NavigationSystem.hpp"
+#include "SoundSystem.hpp"
+#include "WavDecoder.hpp"
+#include "io/file/FileResolver.hpp"
+#include "sim_tracer.hpp"
+#ifdef X3D_HAVE_PHYSICS
+#include "JoltBackend.hpp"
+#endif
+
+#include <algorithm>
+#include <any>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <ostream>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace sdk = x3d::sdk;
+using namespace x3d::core;
+using x3d::nodes::X3DNode;
+namespace extract = x3d::runtime::extract;
+
+namespace x3d::scene_run::detail {
+namespace {
+
+struct Action {
+  double t = 0;
+  std::vector<std::string> words; // verb and arguments
+  std::string rest;               // text after "send Node.field "
+  int line = 0;
+};
+
+struct Scenario {
+  double fps = 30;
+  long ticks = 61;
+  double t0 = 0;
+  bool frozen = false;
+  bool navigation = false;
+  bool audio = false;
+  std::optional<std::size_t> audioVoices;
+  std::vector<std::string> watch;
+  std::vector<Action> actions;
+};
+
+struct ScenarioError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+[[noreturn]] void scenarioError(int line, const std::string &what) {
+  throw ScenarioError("error: scenario line " + std::to_string(line) + ": " + what);
+}
+
+Scenario readScenario(const std::string &path) {
+  std::ifstream in(path);
+  if (!in) throw ScenarioError("error: cannot read scenario: " + path);
+  Scenario sc;
+  std::string text;
+  for (int line = 1; std::getline(in, text); ++line) {
+    std::istringstream ls(text);
+    std::string verb;
+    if (!(ls >> verb) || verb[0] == '#') continue;
+    try {
+      if (verb == "fps") {
+        ls >> sc.fps;
+        // 1/fps must be finite too: a subnormal fps makes every tick time inf.
+        if (!ls || !(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
+          scenarioError(line, "fps must be a finite number > 0");
+      } else if (verb == "ticks") {
+        ls >> sc.ticks;
+        if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
+      } else if (verb == "t0") {
+        ls >> sc.t0;
+        if (!ls || !std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
+      } else if (verb == "frozen") {
+        sc.frozen = true;
+      } else if (verb == "navigation") {
+        sc.navigation = true;
+      } else if (verb == "audio") {
+        sc.audio = true;
+        std::string limit;
+        if (ls >> limit) {
+          std::size_t parsed = 0;
+          const long long count = std::stoll(limit, &parsed);
+          if (parsed != limit.size() || count < 0)
+            scenarioError(line, "audio voice limit must be a nonnegative integer");
+          sc.audioVoices = static_cast<std::size_t>(count);
+        }
+      } else if (verb == "watch") {
+        std::string spec;
+        ls >> spec;
+        if (spec.find('.') == std::string::npos)
+          scenarioError(line, "watch needs Node.field");
+        sc.watch.push_back(spec);
+      } else if (verb == "at") {
+        Action a;
+        a.line = line;
+        ls >> a.t;
+        if (!ls || !std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
+        std::string word;
+        while (ls >> word) {
+          a.words.push_back(word);
+          if (a.words.size() == 2 && a.words[0] == "send") {
+            std::getline(ls, a.rest);
+            const auto first = a.rest.find_first_not_of(" \t");
+            a.rest = first == std::string::npos ? "" : a.rest.substr(first);
+            break;
+          }
+        }
+        if (a.words.empty()) scenarioError(line, "at needs an action");
+        sc.actions.push_back(std::move(a));
+      } else {
+        scenarioError(line, "unknown directive '" + verb + "'");
+      }
+    } catch (const ScenarioError &) {
+      throw;
+    } catch (const std::exception &e) {
+      scenarioError(line, e.what());
+    }
+  }
+  // Every tick time t0 + k/fps must be finite, so the trace stays valid JSON.
+  const double last = sc.t0 + static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
+  if (!std::isfinite(last))
+    throw ScenarioError("error: scenario: the last tick time is not finite");
+  std::stable_sort(sc.actions.begin(), sc.actions.end(),
+                   [](const Action &a, const Action &b) { return a.t < b.t; });
+  return sc;
+}
+
+bool onOff(const Action &a, std::size_t index) {
+  if (a.words.size() <= index) scenarioError(a.line, "missing down|up");
+  if (a.words[index] == "down" || a.words[index] == "1") return true;
+  if (a.words[index] == "up" || a.words[index] == "0") return false;
+  scenarioError(a.line, "expected down|up, got '" + a.words[index] + "'");
+}
+
+std::vector<float> numbers(const Action &a, std::size_t count) {
+  if (a.words.size() != count + 1)
+    scenarioError(a.line, a.words[0] + " needs " + std::to_string(count) + " numbers");
+  std::vector<float> out;
+  for (std::size_t i = 1; i <= count; ++i) {
+    float v = 0;
+    try {
+      v = std::stof(a.words[i]);
+    } catch (const std::exception &) {
+      scenarioError(a.line, "not a number: '" + a.words[i] + "'");
+    }
+    if (!std::isfinite(v)) scenarioError(a.line, "not a finite number: '" + a.words[i] + "'");
+    out.push_back(v);
+  }
+  return out;
+}
+
+int runScene(const std::string &scenePath, const std::string &scenarioPath,
+             std::string &out, std::ostream &errors) {
+  const Scenario sc = readScenario(scenarioPath);
+
+  std::shared_ptr<x3d::runtime::SoundSystem> sound;
+  std::unique_ptr<sdk::RuntimeSession> session;
+  std::size_t scripts = 0;
+  bool scriptEngine = false, physics = false;
+  try {
+    sdk::SessionOptions options;
+    options.interaction.pointingSensors = true;
+    options.interaction.anchors = true;
+    options.interaction.navigation = sc.navigation;
+    // Deferred Inline loads and LoadSensor read local files beside the scene.
+    {
+      const auto slash = scenePath.find_last_of('/');
+      options.baseUrl = slash == std::string::npos ? "." : scenePath.substr(0, slash);
+      options.inlineResolver = x3d::codec::localFileInlineResolver;
+      options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
+    }
+#ifdef X3D_HAVE_PHYSICS
+    options.physics.backend = std::make_shared<x3d::runtime::JoltBackend>();
+#endif
+#ifdef X3D_SIM_HAVE_SCRIPT
+    configureScripts(options);
+#endif
+    if (sc.audio) {
+      sound = std::make_shared<x3d::runtime::SoundSystem>(
+          std::make_shared<x3d::runtime::BuiltinDspBackend>());
+      sound->setAssetResolver(options.assetResolver);
+      sound->setAudioDecoder(x3d::runtime::io::wav::makeWavDecoder());
+      if (sc.audioVoices) sound->setMaxVoices(*sc.audioVoices);
+      options.systems.push_back(sound);
+    }
+    session = sdk::RuntimeSession::create(x3d::codec::parseFile(scenePath),
+                                          std::move(options));
+#ifdef X3D_SIM_HAVE_SCRIPT
+    scriptEngine = true;
+    sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {
+      if (dynamic_cast<const x3d::nodes::Script *>(n))
+        ++scripts;
+    });
+#endif
+#ifdef X3D_HAVE_PHYSICS
+    physics = true;
+#endif
+  } catch (const std::exception &e) {
+    errors << "error: cannot load '" << scenePath << "': " << e.what() << "\n";
+    return 2;
+  }
+
+  auto &ctx = session->context();
+  const auto &scene = session->document().scene;
+  std::set<std::string> defs;
+  for (const auto &[name, node] : scene.defs)
+    if (node) defs.insert(name);
+
+  x3d::sim::FieldTracer tracer(scene, sc.watch, &ctx.authorFields());
+  tracer.traceNodeFields(true);
+  for (const auto &spec : sc.watch) {
+    const std::string node = spec.substr(0, spec.find('.'));
+    if (!tracer.nodeNamed(node)) {
+      errors << "error: watch names no node: " << spec << "\n";
+      return 1;
+    }
+  }
+
+  // Every admitted delivery this tick, in order: "Node.field" and its value.
+  std::vector<std::pair<std::string, std::string>> events;
+  // Events whose payload formats as nothing (an enumeration posted as its C++
+  // type). Each takes the value the field changed to in the tick, if it did.
+  std::set<std::string> unformatted;
+  // A system that re-posts an output during the tick's quiescence loop is one
+  // event; a second arrival at an inputOnly field (fan-in) is a second event.
+  ctx.addDeliveryTap([&](const x3d::runtime::FieldAddress &addr, const std::any &value,
+                         bool first) {
+    if (!addr.node) return;
+    std::string name = tracer.nameOf(addr.node);
+    if (name.empty()) name = addr.node->nodeTypeName() + "#?";
+    std::string text;
+    bool inputOnly = false;
+    for (const auto &info : x3d::runtime::effectiveFields(*addr.node, ctx.authorFields()))
+      if (info.x3dName == addr.field) {
+        inputOnly = info.access == AccessType::InputOnly;
+        if (const auto *token = std::any_cast<std::string>(&value)) {
+          text = *token;
+        } else {
+          try {
+            text = x3d::codec::formatValue(info.type, value);
+          } catch (const std::exception &) {
+          }
+        }
+        if (text.empty()) unformatted.insert(name + "." + addr.field);
+        else unformatted.erase(name + "." + addr.field);
+        break;
+      }
+    const std::string key = name + "." + addr.field;
+    if (first || inputOnly) {
+      events.emplace_back(key, std::move(text));
+    } else {
+      // A re-post in the same timestamp stays one event; its value is the last.
+      for (auto it = events.rbegin(); it != events.rend(); ++it)
+        if (it->first == key) {
+          it->second = std::move(text);
+          break;
+        }
+    }
+  });
+
+  auto apply = [&](const Action &a) {
+    const std::string &verb = a.words[0];
+    if (verb == "viewer") {
+      const auto v = numbers(a, 7);
+      ctx.setHeadPose({v[0], v[1], v[2]}, SFRotation{v[3], v[4], v[5], v[6]});
+    } else if (verb == "pointer") {
+      const auto v = numbers(a, 6);
+      ctx.setPointerPresent(true);
+      ctx.setPointer(x3d::runtime::Ray{{v[0], v[1], v[2]}, {v[3], v[4], v[5]}});
+    } else if (verb == "pointer-away") {
+      ctx.setPointerPresent(false);
+    } else if (verb == "button") {
+      ctx.setPointerButton(onOff(a, 1));
+    } else if (verb == "key-char") {
+      if (a.words.size() != 3) scenarioError(a.line, "key-char needs C down|up");
+      ctx.pushKeyCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
+    } else if (verb == "key-action") {
+      if (a.words.size() != 3) scenarioError(a.line, "key-action needs N down|up");
+      ctx.pushActionKey(std::stoi(a.words[1]), onOff(a, 2));
+    } else if (verb == "key-modifier") {
+      if (a.words.size() != 3) scenarioError(a.line, "key-modifier needs N down|up");
+      ctx.pushModifierKey(std::stoi(a.words[1]), onOff(a, 2));
+    } else if (verb == "key-enter") {
+      ctx.pushStringTerminator();
+    } else if (verb == "key-delete") {
+      ctx.pushStringDeletion();
+    } else if (verb == "nav-key" || verb == "nav-move") {
+      if (!session->navigation()) scenarioError(a.line, verb + " needs the navigation directive");
+      if (verb == "nav-key") {
+        if (a.words.size() != 3) scenarioError(a.line, "nav-key needs N down|up");
+        ctx.setKey(std::stoi(a.words[1]), onOff(a, 2));
+      } else {
+        const auto v = numbers(a, 3);
+        session->navigation()->setMove(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                       static_cast<float>(v[2]));
+      }
+    } else if (verb == "send") {
+      const std::string &spec = a.words.size() > 1 ? a.words[1] : std::string();
+      const auto dot = spec.find('.');
+      if (dot == std::string::npos) scenarioError(a.line, "send needs Node.field VALUE");
+      auto *node = const_cast<X3DNode *>(tracer.nodeNamed(spec.substr(0, dot)));
+      if (!node) scenarioError(a.line, "send names no node: " + spec);
+      std::string field = spec.substr(dot + 1);
+      const X3DFieldType *type = nullptr;
+      const auto fields = x3d::runtime::effectiveFields(*node, ctx.authorFields());
+      // The declared name, or an inputOutput field's set_ / _changed alias
+      // (§4.4.2.2). An initializeOnly field takes no event.
+      field = x3d::runtime::resolveFieldAlias(fields, field);
+      for (const auto &info : fields) {
+        if (info.x3dName != field) continue;
+        if (info.access == AccessType::InitializeOnly)
+          scenarioError(a.line, "send to an initializeOnly field: " + spec);
+        type = &info.type;
+        break;
+      }
+      if (!type) scenarioError(a.line, "send names no field: " + spec);
+      // An enumerated field takes its token string.
+      std::any value;
+      if (*type == X3DFieldType::SFEnum || *type == X3DFieldType::MFEnum) {
+        value = x3d::codec::stripEnumQuotes(a.rest);
+      } else if (*type == X3DFieldType::SFNode || *type == X3DFieldType::MFNode) {
+        // A node value is written as DEF names; NULL is the empty SFNode.
+        std::vector<std::shared_ptr<X3DNode>> nodes;
+        std::istringstream names(a.rest);
+        for (std::string name; names >> name;) {
+          if (name == "NULL") continue;
+          const auto def = scene.defs.find(name);
+          if (def == scene.defs.end() || !def->second)
+            scenarioError(a.line, "send names no DEF: " + name);
+          nodes.push_back(def->second);
+        }
+        if (*type == X3DFieldType::MFNode) {
+          value = std::move(nodes);
+        } else {
+          if (nodes.size() > 1) scenarioError(a.line, "an SFNode takes one DEF name: " + spec);
+          value = nodes.empty() ? std::shared_ptr<X3DNode>() : nodes.front();
+        }
+      } else {
+        value = x3d::codec::parseValue(*type, a.rest);
+      }
+      if (ctx.postEvent(node, field, std::move(value)) != sdk::FieldWriteResult::Ok)
+        scenarioError(a.line, "send was refused: " + spec);
+    } else if (verb != "feed" && verb != "mesh") {
+      scenarioError(a.line, "unknown action '" + verb + "'");
+    }
+  };
+
+  out = "{\n";
+  out += std::string("  \"scriptEngine\": ") + (scriptEngine ? "true" : "false");
+  out += ", \"scripts\": " + std::to_string(scripts);
+  out += std::string(", \"physics\": ") + (physics ? "true" : "false") + ",\n";
+  out += "  \"routes\": {\"bound\": " + std::to_string(session->routes().routesAdded);
+  out += ", \"rejected\": " + std::to_string(session->routes().rejected.size()) + "},\n";
+
+  std::string feeds, meshes;
+  std::vector<float> audioBlock;
+  std::set<extract::RenderItemId> live;
+  try {
+    tracer.baseline();
+    out += "  \"initial\": {";
+    {
+      bool first = true;
+      // An unwatched trace would list every field of every node here.
+      if (!sc.watch.empty())
+        for (const auto &v : tracer.values()) {
+          out += (first ? "" : ", ") + jstr(v.node + "." + v.field) + ": " + jstr(v.value);
+          first = false;
+        }
+    }
+    out += "},\n  \"ticks\": [\n";
+
+    std::size_t next = 0;
+    const double dt = 1.0 / sc.fps;
+    for (long k = 0; k < sc.ticks; ++k) {
+      const double rel = static_cast<double>(k) * dt;
+      bool wantFeed = false, wantMesh = false;
+      for (; next < sc.actions.size() && sc.actions[next].t <= rel + 1e-9; ++next) {
+        apply(sc.actions[next]);
+        wantFeed = wantFeed || sc.actions[next].words[0] == "feed";
+        wantMesh = wantMesh || sc.actions[next].words[0] == "mesh";
+      }
+      events.clear();
+      unformatted.clear();
+      session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
+      std::string audioFeed;
+      if (sound) {
+        for (std::size_t i = 0; i < sound->destinationCount(); ++i) {
+          sound->renderStereo(64, 8000, audioBlock, i);
+          if (i != 0 || !wantFeed) continue;
+          double left = 0, right = 0;
+          const auto frames = audioBlock.size() / 2;
+          for (std::size_t frame = 0; frame < frames; ++frame) {
+            const double l = audioBlock[2 * frame], r = audioBlock[2 * frame + 1];
+            left += l * l;
+            right += r * r;
+          }
+          if (frames > 0) {
+            left = std::sqrt(left / static_cast<double>(frames));
+            right = std::sqrt(right / static_cast<double>(frames));
+          }
+          audioFeed = ", \"audio\": {\"leftRms\": " + num(left) +
+                      ", \"rightRms\": " + num(right) +
+                      ", \"rms\": " + num(std::hypot(left, right)) + "}";
+        }
+        if (wantFeed && audioFeed.empty())
+          audioFeed = ", \"audio\": {\"leftRms\": 0, \"rightRms\": 0, \"rms\": 0}";
+      }
+      const auto delta = session->delta();
+      // Removals first: an id can be in both lists of one delta.
+      for (auto id : delta.removed) live.erase(id);
+      for (auto id : delta.added) live.insert(id);
+      const auto trace = tracer.diff(static_cast<int>(k), rel);
+      for (auto &event : events)
+        if (event.second.empty() && unformatted.count(event.first))
+          for (const auto &c : trace.changes)
+            if (c.node + "." + c.field == event.first) event.second = c.value;
+
+      char tbuf[32];
+      std::snprintf(tbuf, sizeof tbuf, "%.6f", rel);
+      out += "    {\"tick\": " + std::to_string(k) + ", \"t\": " + tbuf + ", \"events\": [";
+      for (std::size_t i = 0; i < events.size(); ++i)
+        out += std::string(i ? ", " : "") + "[" + jstr(events[i].first) + ", " +
+               jstr(events[i].second) + "]";
+      out += "], \"changes\": [";
+      for (std::size_t i = 0; i < trace.changes.size(); ++i) {
+        const auto &c = trace.changes[i];
+        out += std::string(i ? ", " : "") + "[" + jstr(c.node + "." + c.field) + ", " +
+               jstr(c.value) + "]";
+      }
+      out += "], \"delta\": [" + std::to_string(delta.added.size()) + ", " +
+             std::to_string(delta.removed.size()) + ", " +
+             std::to_string(delta.updatedTransform.size()) + ", " +
+             std::to_string(delta.updatedGeometry.size()) + ", " +
+             std::to_string(delta.updatedMaterial.size()) + ", " +
+             std::to_string(delta.updatedSkinPose.size()) + "]}";
+      out += k + 1 < sc.ticks ? ",\n" : "\n";
+
+      if (wantFeed) {
+        auto snapshot = feedJson(*session, live, tracer, defs);
+        snapshot.pop_back();
+        feeds += std::string(feeds.empty() ? "" : ",\n") + "    {\"tick\": " +
+                 std::to_string(k) + ", \"t\": " + tbuf + ", \"feed\": " +
+                 snapshot + audioFeed + "}}";
+      }
+      if (wantMesh) {
+        meshes += std::string(meshes.empty() ? "" : ",\n") + "    {\"tick\": " +
+                  std::to_string(k) + ", \"t\": " + tbuf + ", \"items\": " +
+                  meshJson(*session, live, tracer, defs) + "}";
+      }
+    }
+    if (next < sc.actions.size())
+      scenarioError(sc.actions[next].line, "action is after the last tick");
+  } catch (const ScenarioError &) {
+    throw;
+  } catch (const std::exception &e) {
+    errors << "error: run failed: " << e.what() << "\n";
+    return 2;
+  }
+  out += "  ],\n  \"feeds\": [\n" + feeds + (feeds.empty() ? "" : "\n") + "  ]";
+  // Only a scenario that asks for meshes gets the key.
+  if (!meshes.empty()) out += ",\n  \"meshes\": [\n" + meshes + "\n  ]";
+  out += "\n}\n";
+  return 0;
+}
+
+} // namespace
+
+int runRequest(const std::string &scene, const std::string &scenario,
+               std::string &result, std::ostream &errors) {
+  try {
+    return runScene(scene, scenario, result, errors);
+  } catch (const ScenarioError &e) {
+    errors << e.what() << '\n';
+    return 1;
+  }
+}
+
+} // namespace x3d::scene_run::detail
