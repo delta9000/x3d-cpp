@@ -6,6 +6,7 @@
 #include "Validate.hpp"
 #include "XmlWriter.hpp"
 #include "../../physics/PhysicsSystem.hpp"
+#include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/DirectionalLight.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Group.hpp"
@@ -1161,11 +1162,11 @@ void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
         std::string(c.type) + " DEF='Geom'>" +
         "<Coordinate DEF='Coords'/></" + std::string(c.type) + "></Shape></Scene></X3D>";
     auto doc = x3d::codec::parseDocument(xml);
-    const auto geometry = doc.scene.resolve("Geom"), coord = doc.scene.resolve("Coords");
+    const auto geometry = doc.scene.resolve("Geom");
+    const auto coord = std::dynamic_pointer_cast<x3d::nodes::Coordinate>(doc.scene.resolve("Coords"));
     REQUIRE(geometry);
     REQUIRE(coord);
-    const auto *coordField = findField(*coord, "point");
-    REQUIRE(coordField);
+    REQUIRE(findField(*coord, "point"));
     if (const auto *normal = findField(*geometry, "normalPerVertex"))
       normal->set(*geometry, SFBool{false});
     const auto *field = c.field.empty() ? nullptr : findField(*geometry, c.field);
@@ -1201,15 +1202,16 @@ void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
       CHECK_FALSE(validate(doc).valid());
       field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount)});
     } else if (!c.browserFaceProbe) {
-      coordField->set(*coord, MFVec3f(c.coordinateCount + 3));
+      coord->setPoint(MFVec3f(c.coordinateCount + 3));
       CHECK_FALSE(validate(doc).valid());
     }
     constexpr std::array<SFVec3f, 3> triangle{{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}};
     constexpr std::array<SFVec3f, 4> quad{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}};
-    MFVec3f points(c.coordinateCount);
-    for (std::size_t i = 0; i < points.size(); ++i)
-      points[i] = c.groupSize == 3 ? triangle[i % 3] : quad[i % 4];
-    coordField->set(*coord, std::move(points));
+    MFVec3f points;
+    points.reserve(c.coordinateCount);
+    for (std::size_t i = 0; i < c.coordinateCount; ++i)
+      points.push_back(c.groupSize == 3 ? triangle[i % 3] : quad[i % 4]);
+    coord->setPoint(std::move(points));
     if (c.browserFaceProbe)
       CHECK_FALSE(validate(doc).valid());
     else
