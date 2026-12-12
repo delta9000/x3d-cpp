@@ -1854,7 +1854,7 @@ export class X3DWebGPUView {
           const key = `${it.id}:${k}`;
           let c = placed.get(key);
           if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model) });
-          out.push({ ...it, model: c.matrix, lights, localFog: -1, projectorMask: 0, layer });
+          out.push({ ...it, model: c.matrix, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
         });
       }
     }
