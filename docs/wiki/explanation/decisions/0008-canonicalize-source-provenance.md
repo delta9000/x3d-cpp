@@ -2,7 +2,7 @@
 title: "ADR-0008: Canonicalize Source-Provenance Handling"
 summary: x3d canonicalize uses parseFile (which derives baseUrl from the input path) and does not propagate any provenance metadata into the canonical output — the output is a pure content-hash-stable form.
 tags: [adr, canonicalize, source-provenance, base-url]
-updated: 2026-11-05
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/canonical-xml.md
@@ -35,7 +35,7 @@ We decided that `x3d canonicalize <in>` always parses using `parseFile(inPath)` 
 
 Concretely:
 
-- **Parse:** `sdk::parseFile(inPath)` (see `tools/x3d_cli.cpp`, `cmdCanonicalize`). This derives the `baseUrl` identically to the way the convert-roundtrip gate derives it (`fs::path(path).parent_path().string()`), ensuring Inline and EXTERNPROTO expansions are resolved before canonicalization.
+- **Parse:** `cmdCanonicalize` in `tools/x3d_cli/canonicalize.cpp` calls `parseInput(inPath)` in `tools/x3d_cli/detail.cpp`, which calls `x3d::codec::parseFile`. This derives the `baseUrl` identically to the way the convert-roundtrip gate derives it (`fs::path(path).parent_path().string()`), ensuring Inline and EXTERNPROTO expansions are resolved before canonicalization.
 - **Serialize:** `sdk::CanonicalXmlWriter::writeDocument(doc)` (`runtime/codecs/CanonicalXmlWriter.hpp`). The writer is a fully separate class from `XmlWriter`; the default writer path has zero risk of change (verified by golden zero-drift).
 - **Output content:** XML prolog + version-appropriate DOCTYPE + `<X3D>` with attributes sorted alphabetically, single-quoted, X3DC14N-escaped; 2-space indent; minimal number format via `canonFmtFloat` / `canonFmtDouble` (shortest round-trip representation, integers without `.0` for floats but always with `.0` for doubles to distinguish from `SFInt32` in MF contexts); DEF/USE, PROTO/EXTERNPROTO, ROUTEs, IMPORT/EXPORT, head meta — all preserved, none augmented with provenance.
 - **Gate:** tier-1 idempotence is a hard CI gate (`canon_gate.cpp --gate`). Tier-2 tolerant-diff agreement with committed X3DJSAIL golden fixtures is the baseline-locked regression gate. Tier-3 byte-exact match is informative only.
@@ -91,7 +91,7 @@ handling remain as decided above.
 - Design spec: [`docs/superpowers/specs/2026-06-20-x3d-canonicalize-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-20-x3d-canonicalize-design.md) — full de-risk findings, tiered-gate design, and X3DC14N observed form
 - `runtime/codecs/CanonicalXmlWriter.hpp` — the canonical serializer; `canonFmtFloat`, `canonFmtDouble`, `canonEscape`, `x3dDoctype`, `CanonicalXmlWriter::writeDocument`
 - `runtime/codecs/XmlWriter.hpp` — the default writer; shares graph construction with `CanonicalXmlWriter` under the amendment above
-- `tools/x3d_cli.cpp` (`cmdCanonicalize`) — CLI entry point; shows `parseFile` + `CanonicalXmlWriter` wiring
+- `tools/x3d_cli/canonicalize.cpp` — `cmdCanonicalize` reads the scene with `parseInput` and serializes it with `CanonicalXmlWriter`
 - `tools/x3d-cli/canon_gate.cpp` — three-tier differential gate (idempotence + tolerant-diff + byte-exact)
 - `tools/x3d-cli/gate_baseurl_roundtrip_test.cpp` — regression for the base-URL asymmetry bug that established the `parseFile`/`parseDocument(base)` seam contract
 - `tools/x3d-cli/cli_gate.cpp` — convert-roundtrip gate; shows the `base = fs::path(absPath).parent_path()` pattern that `parseFile` mirrors internally
