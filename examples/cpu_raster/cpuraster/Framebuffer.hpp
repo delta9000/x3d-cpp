@@ -53,10 +53,6 @@ public:
   int width() const { return w_; }
   int height() const { return h_; }
   int samples() const { return s_; }
-  unsigned allSamples() const { return (1u << s_) - 1u; }
-  // Sample k's position within its pixel (the centre for one sample).
-  float sampleX(int k) const { return s_ == 1 ? 0.5f : kOffsets4[k][0]; }
-  float sampleY(int k) const { return s_ == 1 ? 0.5f : kOffsets4[k][1]; }
 
   // Clear color is given linear; stored as 8-bit. Depth clears to +inf (far).
   void clear(glsl::vec3 rgb) {

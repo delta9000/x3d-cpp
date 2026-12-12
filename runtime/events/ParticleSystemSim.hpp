@@ -181,8 +181,6 @@ public:
     return mesh ? &mesh->mesh : nullptr;
   }
 
-  std::size_t systemCount() const { return states_.size(); }
-
   /** @brief Drop cached geometry meshes (a geometry node was written). */
   void invalidateMeshes() {
     meshes_.clear();
