@@ -611,13 +611,10 @@ if(X3D_CPP_BUILD_TESTS)
 
     # Immersive Sound (ADR-0050): Sound ellipsoid + AudioClip Buffer on the
     # built-in backend, the WAV decoder, and a Sound{AudioClip} scene.
-    add_executable(x3d_sound_immersive
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_immersive_test.cpp")
+    add_executable(x3d_sound_immersive ${_x3d_builtin_dsp_sources})
     target_link_libraries(x3d_sound_immersive PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     target_include_directories(x3d_sound_immersive PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav")
-    add_test(NAME x3d_sound_immersive COMMAND x3d_sound_immersive)
 
     # §16.2.2 voice selection: priority, startTime and listener level rank
     # Sound and SpatialSound voices; setMaxVoices silences the rest.
@@ -652,11 +649,39 @@ if(X3D_CPP_BUILD_TESTS)
 
     add_executable(x3d_sound_breadth
         ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_breadth_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_depth_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_streams_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_depth_test.cpp")
     target_link_libraries(x3d_sound_breadth PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_breadth COMMAND x3d_sound_breadth)
+
+    set(_x3d_sound_immersive_suites
+        sound_audio_clip
+        sound_buffer_audio_source
+        sound_classic
+        sound_movie_texture
+        sound_wav_decoder)
+    set(_x3d_sound_breadth_suites
+        sound_analyser
+        sound_channel_routing
+        sound_convolver
+        sound_listener_capture
+        sound_live_input
+        sound_processing
+        sound_spatial
+        sound_stream_output)
+    set(X3D_SOUND_THEME_TESTS)
+    foreach(_group IN ITEMS immersive breadth)
+        set(_target x3d_sound_${_group})
+        foreach(_suite IN LISTS _x3d_sound_${_group}_suites)
+            target_sources(${_target} PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/${_suite}_test.cpp")
+            string(REGEX REPLACE "^sound_" "" _theme "${_suite}")
+            set(_test ${_target}_${_theme})
+            add_test(NAME ${_test} COMMAND ${_target} "--test-suite=${_suite}")
+            list(APPEND X3D_SOUND_THEME_TESTS ${_test})
+        endforeach()
+    endforeach()
+    string(JOIN "," _x3d_sound_breadth_theme_suites ${_x3d_sound_breadth_suites})
+    add_test(NAME x3d_sound_breadth COMMAND x3d_sound_breadth
+        "--test-suite-exclude=${_x3d_sound_breadth_theme_suites}")
 
     if(X3D_CPP_BUILD_POC)
         add_test(NAME x3d_poc_layer_compositing_gl
