@@ -2,7 +2,7 @@
 title: Measure tick phases
 summary: Get per-phase tick timings from the profile tool or from your own host.
 tags: [how-to, execution, performance]
-updated: 2026-12-10
+updated: 2026-12-12
 related:
   - ../reference/native-host-contract.md
 ---
@@ -61,17 +61,49 @@ It prints one JSON object.
 
 | Key | Contents |
 |---|---|
-| `load` | Parse, session create, first snapshot and first tick milliseconds; item count; resident memory after parse and after load |
+| `load` | Parse, session create, first snapshot and first tick (with its delta) milliseconds; item count; `rss_parse_mb` and `rss_loaded_mb`, the process's peak resident set (`getrusage` high-water mark) after parse and after the first snapshot, not its current size |
 | `pose_push_us` | One `setViewerWorldPose` call, microseconds |
 | `tick_ms`, `delta_ms` | Per-frame `tick` and `delta`, milliseconds |
-| `tracker_to_feed_ms` | Last pose push through tick and delta: the SDK's part of tracker-to-photon latency |
+| `tracker_to_feed_ms` | The frame's whole batch of pose pushes (`--tracker-hz` / `--hz` synthetic head poses, each with a wand ray) plus tick and delta. It bounds the SDK's part of tracker-to-photon latency from above; the last pose alone costs `pose_push_us` |
 | `host_pick_ms` | Wand pick plus pointing-sensor dispatch |
 | `phases_ms` | `TickTimings` phases per frame |
 | `delta_totals` | Added, removed and updated placements over the run |
+| `rss_end_mb` | Peak resident set at the end of the run |
 
 Each timing has mean, p50, p95, p99 and max. Compare `tracker_to_feed_ms` p99
 with `frame_budget_ms`. Stereo eyes and CAVE walls are renderer views of the
 same delta: the SDK cost per frame does not grow with the number of views.
+
+## Reproduce the runtime benchmarks
+
+The runtime performance work is measured on five generated scenes.
+`scripts/gen_bench_scenes.py` writes them deterministically: the same
+arguments give byte-identical files.
+
+| Scene | Shape | Bench options |
+|---|---|---|
+| `city100` | 10,000 primitive Shapes on a 100 x 100 grid, no ROUTEs | `--frames 600 --no-wand --no-pick` |
+| `lodfield60` | 3,600 three-level LODs on a 60 x 60 grid along the walk | `--frames 600 --no-wand --no-pick --walk 180` |
+| `b10` | 2,500 Boxes, each animated by its own looping TimeSensor (cycle 2 + 0.01 i seconds) and five-key Position and Orientation interpolators | `--frames 600 --no-wand --no-pick` |
+| `cad300` | 300 IndexedFaceSets of 20k-60k triangles, creaseAngle 0.5, half with per-vertex colour indices, every third a USE, Groups six deep; about 240 MB | `--frames 60 --no-wand --no-pick` |
+| `inline80` | 80 Inlines over 20 child files of 50-200 Shapes, each child with Viewpoints and an animated ROUTE | `--frames 600 --no-wand --no-pick` |
+
+Build the `bench` preset (Release, frame pointers kept, tests off) at the
+revision to measure, write the scenes, and keep each run's JSON:
+
+```sh
+cmake --preset bench
+cmake --build --preset bench --target x3d_cave_bench
+python3 scripts/gen_bench_scenes.py bench-scenes
+for run in 1 2 3; do
+  ./build-bench/x3d_cave_bench bench-scenes/b10.x3d --frames 600 --no-wand --no-pick > b10-$run.json
+done
+```
+
+Report the median of the per-run values, with the revision, compiler and
+machine. To compare two revisions, build each in its own tree (for example a
+`git worktree`) and alternate their runs. The `dev` preset is unoptimized:
+use it to read the phase split, not to compare timings.
 
 ## In your own host
 
