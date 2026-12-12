@@ -32,8 +32,8 @@ expanded into an ordinary mesh (`particleMesh`).
 | `runtime/extract/Particles.hpp` | `ParticleGeometry`, `ParticleDesc`, `ParticleFrame`, `ParticleView`, `particleMesh` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachParticleSystems`, called by `attachStandardRuntime` |
 | `runtime/extract/SceneExtractor.hpp` | One RenderItem per ParticleSystem placement; `particleFrame`, `particleMesh` |
-| `runtime/scene/PickSystem.hpp` | Pointer picking and viewer collision against the live particle mesh (`setParticleSource`) |
-| `runtime/events/PickSensorSystem.hpp` | Pick sensor targets that hold a ParticleSystem |
+| `runtime/scene/PickSystem.cpp` | Pointer picking and viewer collision against the live particle mesh (`setParticleSource`) |
+| `runtime/events/PickSensorSystem.cpp` | Pick sensor targets that hold a ParticleSystem |
 | `runtime/scene/BoundsSystem.hpp` | Bounds of the live particles (`setParticleSource`) |
 | `examples/cpu_raster/cpuraster/SceneRender.hpp`, `examples/poc_renderer/main.cpp` | Drawing the expanded mesh each frame |
 

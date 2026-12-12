@@ -14,6 +14,10 @@
 #include "ViewpointBindSystem.hpp"
 #include "tests/dsp_metrics.hpp"
 
+#include "x3d/nodes/ListenerPointSource.hpp"
+#include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/SpatialSound.hpp"
+#include "x3d/nodes/X3DSoundSourceNode.hpp"
 #include "x3d/nodes/AudioDestination.hpp"
 #include "x3d/nodes/BufferAudioSource.hpp"
 #include "x3d/nodes/Gain.hpp"

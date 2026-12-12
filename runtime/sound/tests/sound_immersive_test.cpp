@@ -6,6 +6,7 @@
 // PCM -> the same Buffer node; MediaTimeSystem lifecycle, loop, gain, channels).
 
 #include "doctest/doctest.h"
+#include "Attenuation.hpp"
 #include "AudioBackend.hpp"
 #include "SoundSystem.hpp"
 #include "RecordingBackend.hpp"
