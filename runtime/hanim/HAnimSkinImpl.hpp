@@ -17,6 +17,7 @@
 #include <any>
 #include <cmath>
 #include <memory>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include "CoreTypes.hpp"
@@ -257,16 +258,29 @@ inline SkinPose evaluatePose(const SkinBinding &b,
   using detail::Ptr;
   SkinPose pose;
   std::unordered_map<const X3DNode *,Mat4> matrices;
-  std::unordered_set<const X3DNode *> visited;
+  matrices.reserve(b.joints.size());
   auto walk=[&](auto &&self,const Ptr &n,const Mat4 &parent)->void {
-    if (!n || !visited.insert(n.get()).second) return;
-    Mat4 m=TransformSystem::isTransform(n.get())
+    if (!n) return;
+    auto [it, first] = matrices.try_emplace(n.get());
+    if (!first) return; // First skeleton path wins, including for shared joints.
+    Mat4 &m = it->second;
+    // Only exact generated joints have fixed field accessors. Read the live
+    // transform and children directly without copying the child list.
+    if (typeid(*n) == typeid(HAnimJoint)) {
+      const auto &joint = x3d::core::nodeCast<const HAnimJoint>(*n);
+      m = parent * transformMatrix(joint.getTranslation(), joint.getRotation(), joint.getScale(),
+                                   joint.getCenter(), joint.getScaleOrientation());
+      for (const auto &c : joint.getChildren()) self(self, c, m);
+      return;
+    }
+    m=TransformSystem::isTransform(n.get())
         ? parent*TransformSystem::localMatrix(n.get(), projection) : parent;
-    matrices.emplace(n.get(),m);
     for (const auto &c : detail::fieldNodes(*n,"children")) self(self,c,m);
   };
   if (b.humanoid) for (const auto &n : detail::fieldNodes(*b.humanoid,"skeleton"))
     walk(walk,n,Mat4::identity()); // Humanoid's own TRS is excluded.
+  pose.jointMatrix.reserve(b.joints.size());
+  pose.palette.reserve(b.joints.size());
   for (size_t j=0;j<b.joints.size();++j) {
     auto it=matrices.find(b.joints[j]);
     Mat4 m=it==matrices.end()
@@ -281,10 +295,10 @@ inline SkinPose evaluatePose(const SkinBinding &b,
   return pose;
 }
 
-inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f> &positions,
-                   std::vector<SFVec3f> *normals) {
-  using detail::normalByInverse;
-  using detail::unit;
+namespace detail {
+// Normals, when requested, start with one bind normal per source coordinate.
+inline void deformSources(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f> &positions,
+                          std::vector<SFVec3f> *normals) {
   // Humanoid displacers reshape the bind mesh before skinning.
   positions=b.bindPositions;
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
@@ -297,23 +311,29 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
   }
   std::vector<Mat4> inverse;
   if (normals) {
-    *normals=b.bindNormals;
+    inverse.reserve(pose.palette.size());
     for (const auto &m : pose.palette) inverse.push_back(m.inverse());
   }
-  for (size_t i=0;i<positions.size() && i+1<b.influenceOffset.size();++i) {
-    auto first=b.influenceOffset[i], last=b.influenceOffset[i+1];
-    if (first==last) continue;
-    const SFVec3f source=positions[i];
-    SFVec3f p{0,0,0},n{0,0,0};
-    for (size_t k=first;k<last;++k) {
-      const auto &in=b.influences[k];
-      if (in.joint>=pose.palette.size()) continue;
-      p=vec3::add(p,vec3::scale(pose.palette[in.joint].transformPoint(source),in.weight));
-      if (normals && i<normals->size())
-        n=vec3::add(n,vec3::scale(normalByInverse(inverse[in.joint],b.bindNormals[i]),in.weight));
+  const auto *palette = pose.palette.data();
+  const auto *normalPalette = inverse.data();
+  const auto jointCount = pose.palette.size();
+  for (size_t i = 0; i < positions.size() && i + 1 < b.influenceOffset.size(); ++i) {
+    const auto first = b.influenceOffset[i], last = b.influenceOffset[i + 1];
+    if (first >= last || last > b.influences.size()) continue;
+    const SFVec3f source = positions[i];
+    const bool hasNormal = normals && i < normals->size();
+    const SFVec3f bindNormal = hasNormal ? (*normals)[i] : SFVec3f{};
+    SFVec3f p{}, n{};
+    const auto *end = b.influences.data() + last;
+    for (auto *in = b.influences.data() + first; in != end; ++in) {
+      if (in->joint >= jointCount) continue;
+      p = vec3::add(p, vec3::scale(palette[in->joint].transformPoint(source), in->weight));
+      if (hasNormal)
+        n = vec3::add(n, vec3::scale(normalByInverse(normalPalette[in->joint], bindNormal),
+                                     in->weight));
     }
-    positions[i]=p;
-    if (normals && i<normals->size()) (*normals)[i]=unit(n,b.bindNormals[i]);
+    positions[i] = p;
+    if (hasNormal) (*normals)[i] = unit(n, bindNormal);
   }
   // 19774-1 §6.6: Joint offsets follow skinning and use joint-local directions.
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
@@ -324,6 +344,13 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
         positions[item.index[k]]=vec3::add(positions[item.index[k]],
           vec3::scale(pose.jointMatrix[item.joint].transformDirection(item.displacement[k]),pose.displacerWeight[d]));
   }
+}
+} // namespace detail
+
+inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f> &positions,
+                   std::vector<SFVec3f> *normals) {
+  if (normals) *normals=b.bindNormals;
+  detail::deformSources(b,pose,positions,normals);
 }
 
 inline bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,

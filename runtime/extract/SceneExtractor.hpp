@@ -987,6 +987,8 @@ private:
     bool pendingGlyphs = false;
     // All USEs share the first copy or normal pass for this geometry.
     std::shared_ptr<MeshPublication> publication{};
+    // Generated bind normals by source coordinate, or empty for a split mesh.
+    mutable std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
   };
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a

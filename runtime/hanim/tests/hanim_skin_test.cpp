@@ -1,5 +1,6 @@
 #include "GeoFrame.hpp"
 #include "HAnimSkin.hpp"
+#include "SceneExtractor.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDouble.hpp"
 #include "x3d/nodes/Normal.hpp"
@@ -214,6 +215,50 @@ TEST_CASE("a negative skin weight is reported and left out") {
   CHECK(b.influences[0].joint==1);
   CHECK(near(b.influences[0].weight,1.0f));
   CHECK(b.diagnostics.size()==1);
+}
+
+TEST_CASE("generated skin normals follow pose changes and newly split corners") {
+  auto coord = std::make_shared<Coordinate>();
+  coord->setPoint({{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}});
+  auto faces = std::make_shared<IndexedFaceSet>();
+  faces->setCoord(coord);
+  faces->setCoordIndexUnchecked({0,1,2,-1,0,2,3,-1});
+  auto shape = std::make_shared<Shape>();
+  shape->setGeometry(faces);
+  auto joint = std::make_shared<HAnimJoint>();
+  joint->setSkinCoordIndex({0});
+  joint->setSkinCoordWeight({1});
+  auto skin = humanoid(coord, {joint});
+  skin->setSkin({shape});
+  x3d::runtime::Scene scene;
+  scene.addRootNode(skin);
+  x3d::runtime::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  x3d::runtime::extract::SceneExtractor extractor(ctx, scene);
+  const auto snapshot = extractor.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto id = snapshot.added.front();
+  const auto rest = extractor.deformedMesh(id);
+  REQUIRE(rest.normals.size() == 6);
+  CHECK(rest.normals[0] == rest.normals[3]);
+
+  ctx.postEvent(joint.get(), "rotation", SFRotation{0,1,0,std::numbers::pi_v<float>/2});
+  ctx.tick(1);
+  extractor.delta();
+  const auto posed = extractor.deformedMesh(id);
+  REQUIRE(posed.normals.size() == 6);
+  CHECK(near(posed.normals[0].x, 1));
+  CHECK(posed.normals[0] == posed.normals[3]);
+  CHECK(posed.normals[1] == rest.normals[1]);
+
+  // Bend only the second face. Coordinate 0 now has two distinct normals.
+  ctx.postEvent(coord.get(), "point", MFVec3f{{0,0,0}, {1,0,0}, {1,1,0}, {0,0,1}});
+  ctx.tick(2);
+  extractor.delta();
+  const auto bent = extractor.deformedMesh(id);
+  REQUIRE(bent.normals.size() == 6);
+  CHECK(bent.normals[0] == posed.normals[0]);
+  CHECK(near(bent.normals[3].z, -std::sqrt(0.5f)));
 }
 
 TEST_CASE("optional archive skin smoke and timing") {
