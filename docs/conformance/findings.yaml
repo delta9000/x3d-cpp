@@ -93,7 +93,7 @@
   severity: low
   status: fixed
   summary: LOD level selection stays correct for viewer distances whose float square overflows (past about 1.8e19).
-  note: "lodDistance() in runtime/scene/LODSelection.hpp squares in double; the extractor, ViewDependentSystem and PickSystem share it. Test: view_dependent_test.cpp \"LOD distance past the float-square range selects by real distance\"."
+  note: "lodDistance() in runtime/scene/LODSelection.hpp squares in double; the extractor, ViewDependentSystem and PickSystem share it. Test: view_dependent_billboard_lod_test.cpp \"LOD distance past the float-square range selects by real distance\"."
 
 # ── X3DTimeDependentNode (TimeSensor) ─────────────────────────────────────────
 - id: TDN-1
@@ -315,7 +315,7 @@
   severity: critical
   status: closed
   summary: TransformSensor has no System — node inert (no isActive/position/orientation_changed).
-  note: "Fixed — ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed in the sensor's local frame (region test and position frame revised by TS-REGION-FRAME). ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it — required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end)."
+  note: "Fixed — ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed in the sensor's local frame (region test and position frame revised by TS-REGION-FRAME). ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_proximity_sensor_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it — required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end)."
 - id: ENV-02
   nodes: [GeoProximitySensor]
   clause: "25.3.8"
@@ -1703,7 +1703,7 @@
   severity: major
   status: fixed
   summary: "glTF skin export and re-import preserve HAnim identity and joint count."
-  note: "The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves oriented joint binds and unweighted vertices. gltf_writer_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry."
+  note: "The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves oriented joint binds and unweighted vertices. gltf_writer_hanim_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry."
 - id: HANIM-NAMES
   nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, HAnimMotion]
   component: HAnim
@@ -2490,7 +2490,7 @@
     parseFloat/parseDouble read non-finite and out-of-range tokens as 0, checkValueSyntax reports a
     float-typed value beyond float range (so SceneBuilder::set rejects it), and writeGlb writes a node
     matrix with a non-finite cell as the identity with an affine bottom row. Tests: value_syntax_test.cpp,
-    gltf_writer_test.cpp, authoring_builder_test.cpp.
+    gltf_writer_geometry_test.cpp, authoring_builder_test.cpp.
 
 - id: ENC-UTF8-MALFORMED
   nodes: [WorldInfo]
@@ -2502,7 +2502,7 @@
   note: >-
     The writers' escapers replace each malformed byte with U+FFFD (codecs/Utf8.hpp), and parseDocument
     records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp,
-    gltf_writer_test.cpp, core_diagnostics_test.cpp.
+    gltf_writer_container_test.cpp, core_diagnostics_test.cpp.
 
 - id: ENC-NEGATIVE-ZERO
   nodes: [Transform]
@@ -2543,7 +2543,7 @@
   note: >-
     TransformSensor now orthonormalizes the relative matrix basis before extracting orientation;
     degenerate zero-scale bases retain the last valid rotation (identity initially). Covered by
-    testTransformSensorScaleRotation in view_dependent_test.cpp (uniform and non-uniform scale,
+    testTransformSensorScaleRotation in view_dependent_transform_sensor_test.cpp (uniform and non-uniform scale,
     plus zero scale).
 
 - id: IMPORT-EXPORT-WIRE
@@ -3371,7 +3371,7 @@
   severity: minor
   status: fixed
   summary: GLB scene extras carry the bound background's orientation, gradients, transparency, clear colour and panorama images.
-  note: "Import restores the background type and orients its sky and panorama in the world frame. Tests: gltf_writer_test.cpp, cgltf_source_test.cpp, roundtrip_test.cpp."
+  note: "Import restores the background type and orients its sky and panorama in the world frame. Tests: gltf_writer_environment_test.cpp, cgltf_source_test.cpp, roundtrip_test.cpp."
 
 - id: GLTF-FOG
   nodes: [Fog, LocalFog]
@@ -3380,7 +3380,7 @@
   severity: minor
   status: fixed
   summary: GLB extras carry the bound Fog and each enabled LocalFog placement with colour, type and world-space range.
-  note: "Import restores world ranges and the fog applied to each mesh, including rigid joint attachments and relocated skins. Tests: gltf_writer_test.cpp, emit_test.cpp, roundtrip_test.cpp."
+  note: "Import restores world ranges and the fog applied to each mesh, including rigid joint attachments and relocated skins. Tests: gltf_writer_environment_test.cpp, emit_test.cpp, roundtrip_test.cpp."
 
 - id: GLTF-GEOVIEWPOINT
   nodes: [GeoViewpoint]
@@ -3389,7 +3389,7 @@
   severity: minor
   status: fixed
   summary: GLB cameras carry a GeoViewpoint's Cartesian pose and perspective projection.
-  note: "The exporter uses the same geoSystem, GeoOrigin and tangent frame as the runtime camera. Import emits a Cartesian Viewpoint. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp."
+  note: "The exporter uses the same geoSystem, GeoOrigin and tangent frame as the runtime camera. Import emits a Cartesian Viewpoint. Evidence: gltf_writer_environment_test.cpp and roundtrip_test.cpp."
 
 - id: REQ-LAYER
   nodes: [Layer, LayerSet]
@@ -4606,7 +4606,7 @@
     The extractor does not walk a CollisionSensor's collider or a CollisionCollection, as it does not walk a
     RigidBodyCollection. MeshBuildOptions::emitCollisionProxies emits that geometry as
     RenderItem::Role::CollisionProxy items; a CollidableShape placed in the transformation hierarchy stays
-    visual (37.4.3). Test: runtime_session_test.cpp "collision geometry is not rendered unless proxies are
+    visual (37.4.3). Test: runtime_session_physics_test.cpp "collision geometry is not rendered unless proxies are
     asked for".
 
 - id: SENSOR-REMOVAL-DEACTIVATES
@@ -5047,7 +5047,7 @@
     Scene::protoRedirects (also inside retained Inline scenes); each host call then acts on the
     IS-connected body fields. observe watches the first body field only. A field the primary node
     has itself wins over an interface field of the same name. Tests: proto_interface_state_test.cpp
-    host access case, c_api_doctest.cpp IS-connected interface field case.
+    host access case, c_api_session_test.cpp IS-connected interface field case.
 
 - id: IMPORT-PROTO-ROUTE
   nodes: [IMPORT, Inline, ProtoInstance]
@@ -5406,7 +5406,7 @@
   status: fixed
   fields: [GeoProximitySensor.center]
   summary: "GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset."
-  note: "Fixed: center is the X3D 3.3 name of geoCenter (SFVec3d, geoSystem coordinates). ViewDependentSystem centres the tangent box at a non-zero center and falls back to geoCenter; UnitConversion no longer scales center as a length. Test: view_dependent_test.cpp GeoProximitySensor center places the box."
+  note: "Fixed: center is the X3D 3.3 name of geoCenter (SFVec3d, geoSystem coordinates). ViewDependentSystem centres the tangent box at a non-zero center and falls back to geoCenter; UnitConversion no longer scales center as a length. Test: view_dependent_proximity_sensor_test.cpp GeoProximitySensor center places the box."
 
 - id: DIS-PDU-GEOCOORDS
   nodes: [ReceiverPdu, SignalPdu, TransmitterPdu]
@@ -5506,7 +5506,7 @@
   fields: [Cylinder.top, Cylinder.bottom, Cone.bottom]
   summary: "Cylinder and Cone cap textures were upside down: the top cap put t=1 at its +Z rim, the bottoms at their -Z rim."
   note: >-
-    Found by the Cylinder and Cone spec models (tests/spec_models/geometry3d.py, rule cap-texcoord).
+    Found by the Cylinder and Cone spec models (tests/spec_models/geometry3d_primitives.py, rule cap-texcoord).
     Seen from +Z with +Y up, tilting the cylinder's top toward +Z swings the top cap's +Z rim down,
     so the cap reads upright with its -Z rim at t=1; tilting the top toward -Z shows the bottom (and
     a cone's base) with its +Z rim up, so +Z is t=1 there. mesh_builder_texture_seams_test.cpp had
@@ -5520,7 +5520,7 @@
   fields: [Extrusion.spine]
   summary: "A wholly collinear spine projected the model Z axis onto its SCPs; §13.3.5.4.3 gives every SCP as the rotation taking +Y to the first segment, so a spine along Z turned the cross-section 90 degrees."
   note: >-
-    Found by the Extrusion spec model (tests/spec_models/geometry3d.py, rule spine-collinear). Test: mesh_builder_extrusion_scp_test.cpp.
+    Found by the Extrusion spec model (tests/spec_models/geometry3d_extrusion.py, rule spine-collinear). Test: mesh_builder_extrusion_scp_test.cpp.
 - id: EXT-ORIENTATION-IN-SCP
   nodes: [Extrusion]
   component: Geometry3D
@@ -5669,7 +5669,7 @@
   fields: [IndexedFaceSet.creaseAngle]
   summary: "A generated smooth normal summed one normal per triangle a polygon was cut into at the vertex, so a face fanned from its first corner weighed n-2 times there and its smoothed normals depended on the triangulation."
   note: >-
-    Found by the IndexedFaceSet spec model (tests/spec_models/geometry3d.py, rule crease-normal). The
+    Found by the IndexedFaceSet spec model (tests/spec_models/geometry3d_indexed_faces.py, rule crease-normal). The
     crease pass now takes a face id per triangle and sums each polygon's unit normal once at a vertex;
     a sliver triangle on collinear corners does not stand for its polygon. A cube at creaseAngle pi
     now has its diagonals as corner normals. Test: mesh_builder_crease_normals_test.cpp.
@@ -5863,7 +5863,7 @@
   note: >-
     x3d_session_string_key sends X3D_STRING_KEY_TERMINATE (finalText) and X3D_STRING_KEY_DELETE
     (deletionAllowed) through the same key queue as the C++ pushStringTerminator and
-    pushStringDeletion. Test: c_api_doctest.cpp key and pointer input case.
+    pushStringDeletion. Test: c_api_interaction_test.cpp key and pointer input case.
 
 - id: C-ABI-TEXT-FONT
   nodes: [Text, FontStyle]
@@ -5876,7 +5876,7 @@
     family, style, code point and language in, em metrics and atlas texcoords out, READY, PENDING
     or FAILED. x3d_mesh_glyph_atlas gives a glyph mesh's atlas and revision, and
     x3d_session_invalidate_glyphs republishes Text after the host updates an atlas. Tests:
-    c_api_feed_doctest.cpp glyph handler cases.
+    c_api_feed_text_test.cpp glyph handler cases.
 
 - id: SCRIPT-REENTRY-LIFETIME
   nodes: [Script]
@@ -6226,7 +6226,7 @@
     backMaterial carries the Appearance's alphaMode and alphaCutoff, the C ABI reports
     X3D_ALPHA_AUTO, and both renderers' unlit shaders apply the MASK discard their lit shaders had.
     Tests: material_system_test.cpp alphaMode tokens and backMaterial alpha fields;
-    gltf_writer_test.cpp alphaMode follows the Appearance; c_api_feed_doctest.cpp alpha mode;
+    gltf_writer_materials_test.cpp alphaMode follows the Appearance; c_api_feed_materials_test.cpp alpha mode;
     examples/cpu_raster/tests/material_shader_test.cpp unlit MASK; pixel model rules opaque, mask,
     mask-cutoff and blend.
 
@@ -6262,7 +6262,7 @@
     colours set it. Both renderers and the glTF writer follow it. Tests:
     mesh_builder_attributes_test.cpp ColorRGBA carried vs Color promoted;
     examples/cpu_raster/tests/material_shader_test.cpp per-vertex colour alpha;
-    gltf_writer_test.cpp; c_api_feed_doctest.cpp; pixel model rules vertex-colour and vertex-alpha.
+    gltf_writer_materials_test.cpp; c_api_feed_materials_test.cpp; pixel model rules vertex-colour and vertex-alpha.
 
 - id: RASTER-PHONG-OCCLUSION
   nodes: [Material]
@@ -6383,7 +6383,7 @@
     example renderer (glScissor) intersect RenderItem.clip with the item's viewport region, and
     the C ABI exposes x3d_session_item_clip. Found by the LayoutRectangles pixel model. Tests:
     runtime/extract/tests/layout_test.cpp, examples/cpu_raster/tests/layer_compositing_test.cpp,
-    adapters/c_api/tests/c_api_feed_doctest.cpp, pixel model rule layer-clip.
+    adapters/c_api/tests/c_api_feed_layers_test.cpp, pixel model rule layer-clip.
 
 - id: LAYOUT-VIEWPORT-FRAME
   nodes: [Layout, LayoutGroup, LayoutLayer]
