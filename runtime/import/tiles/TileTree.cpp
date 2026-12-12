@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <unordered_map>
 
 namespace x3d::tiles::detail {
@@ -123,92 +124,313 @@ namespace {
 double dot(const SFVec3d &a, const SFVec3d &b) {
   return a.x*b.x + a.y*b.y + a.z*b.z;
 }
+
+SFVec3d cross(const SFVec3d &a, const SFVec3d &b) {
+  return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x};
 }
 
-double Bound::distance(const SFVec3d &eye) const {
-  const double x = std::abs(eye.x-center.x), y = std::abs(eye.y-center.y), z = std::abs(eye.z-center.z);
-  if (radius >= 0) return std::max(0., std::hypot(x,y,z)-radius);
-  if (orthogonal) {
-    SFVec3d delta{eye.x-center.x,eye.y-center.y,eye.z-center.z};
-    auto outside = [&](int axis) {
-      return std::max(0.,std::abs(dot(delta,axes[axis]))/lengths[axis]-lengths[axis]);
-    };
-    return std::hypot(outside(0),outside(1),outside(2));
+SFVec3d combine(double s, const SFVec3d &a, double t, const SFVec3d &b) {
+  return {s*a.x+t*b.x, s*a.y+t*b.y, s*a.z+t*b.z};
+}
+
+double length(const SFVec3d &v) {
+  return std::hypot(v.x,v.y,v.z);
+}
+
+SFVec3d unit(const SFVec3d &v, double n) {
+  if (n == 0) return {};
+  return {v.x/n,v.y/n,v.z/n};
+}
+
+// A request volume uses exact zero for membership. Projections onto a
+// boundary (in particular a collapsed axis) can leave a roundoff residual.
+double boundaryDistance(double distance, double scale) {
+  return std::isfinite(scale) && distance <= 4*std::numeric_limits<double>::epsilon()*scale
+      ? 0 : distance;
+}
+
+Bound box(const Matrix &axes) {
+  Box b;
+  b.center = {axes[12],axes[13],axes[14]};
+  for (int i = 0; i < 3; ++i) {
+    b.axes[i] = {axes[4*i],axes[4*i+1],axes[4*i+2]};
+    b.lengths[i] = length(b.axes[i]);
+    if (b.lengths[i] == 0) b.orthogonal = false;
+    for (int j = 0; j < i; ++j)
+      if (dot(unit(b.axes[i],b.lengths[i]),b.axes[j]) != 0) b.orthogonal = false;
   }
-  return std::hypot(std::max(0.,x-half.x), std::max(0.,y-half.y), std::max(0.,z-half.z));
+  return {b};
+}
+
+double distanceTo(const Box &box, const SFVec3d &eye) {
+  const auto p = combine(1,eye,-1,box.center);
+  const auto &axes = box.axes;
+  std::array<SFVec3d,3> direction;
+  for (int i=0; i<3; ++i) direction[i] = unit(axes[i],box.lengths[i]);
+  if (box.orthogonal) {
+    auto outside = [&](int i) {
+      return std::max(0.,std::abs(dot(p,direction[i]))-box.lengths[i]);
+    };
+    return boundaryDistance(std::hypot(outside(0),outside(1),outside(2)),length(p));
+  }
+
+  // A closest point outside a full-rank box lies on a face. For a singular
+  // map the faces cover the entire image: move along the kernel until a
+  // coefficient reaches +/-1. Test face interiors and all twelve closed edges.
+  bool inside = true;
+  // The centre is always feasible, including when all three axes coincide.
+  const double toCenter = length(p);
+  double best = toCenter;
+  for (int i=0; i<3; ++i) {
+    const int j = (i+1)%3;
+    const auto &a = direction[i], &b = direction[j], &c = axes[(i+2)%3];
+    const auto normal = cross(a,b);
+    const double sine = length(normal);
+    const auto n = unit(normal,sine);
+    const double thickness = std::abs(dot(n,c));
+    if (thickness == 0 || std::abs(dot(n,p)) > thickness) inside = false;
+    for (double sign : {-1.,1.}) {
+      const auto q = combine(1,p,-sign,c);
+      if (sine > 0) {
+        // The two in-plane dual vectors ignore the normal component of q.
+        if (std::abs(dot(q,cross(b,n))) <= sine*box.lengths[i] &&
+            std::abs(dot(q,cross(n,a))) <= sine*box.lengths[j])
+          best = std::min(best,std::abs(dot(q,n)));
+      }
+      for (double side : {-1.,1.}) {
+        const auto d = combine(1,q,-side,axes[j]);
+        // The cross product gives the perpendicular distance without
+        // subtracting nearly equal projections along a collapsed edge.
+        const double along = dot(d,a);
+        const double gap = std::abs(along) < box.lengths[i] ? length(cross(d,a))
+            : length(combine(1,d,-std::copysign(1.,along),axes[i]));
+        best = std::min(best,gap);
+      }
+    }
+  }
+  return inside ? 0 : boundaryDistance(best,toCenter);
+}
+
+double support(const Box &box, const SFVec3d &normal) {
+  return dot(normal,box.center) + std::abs(dot(normal,box.axes[0]))
+      + std::abs(dot(normal,box.axes[1])) + std::abs(dot(normal,box.axes[2]));
+}
+
+// One-sided Jacobi SVD. Orthogonalize the rows of the linear map with
+// plane rotations, retaining the world directions even for zero radii.
+// The row lengths are the semiaxes of the transformed unit ball.
+Ellipsoid principalAxes(const Matrix &m) {
+  Ellipsoid result;
+  auto &directions = result.directions;
+  directions = {{{1,0,0},{0,1,0},{0,0,1}}};
+  std::array<SFVec3d,3> rows;
+  double scale = 0;
+  for (int i=0; i<3; ++i) {
+    rows[i] = {m[i],m[i+4],m[i+8]};
+    scale = std::max({scale,std::abs(m[i]),std::abs(m[i+4]),std::abs(m[i+8])});
+  }
+  if (scale == 0) return result;
+  // Keep the pairwise dot products in range without changing directions.
+  for (auto &row : rows) row = {row.x/scale,row.y/scale,row.z/scale};
+  for (int sweep=0; sweep<12; ++sweep) {
+    bool changed = false;
+    for (int i=0; i<3; ++i) {
+      for (int j=i+1; j<3; ++j) {
+        const double a = dot(rows[i],rows[i]), b = dot(rows[j],rows[j]);
+        const double d = dot(rows[i],rows[j]);
+        if (std::abs(d) <= std::numeric_limits<double>::epsilon()*std::sqrt(a)*std::sqrt(b)) continue;
+        const double diff = (a-b)/2;
+        const double t = d/(diff+std::copysign(std::hypot(diff,d),diff));
+        const double c = 1/std::hypot(1.,t), s = t*c;
+        for (auto *basis : {&rows,&directions}) {
+          const auto x = (*basis)[i], y = (*basis)[j];
+          (*basis)[i] = combine(c,x,s,y);
+          (*basis)[j] = combine(c,y,-s,x);
+        }
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  for (int i=0; i<3; ++i) result.radii[i] = scale*length(rows[i]);
+  return result;
+}
+
+double scaleOf(const Matrix &m) {
+  return std::ranges::max(principalAxes(m).radii);
+}
+
+double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
+  const auto delta = combine(1,eye,-1,e.center);
+  const auto &r = e.radii;
+  if (r[0] == r[1] && r[1] == r[2]) return std::max(0.,length(delta)-r[0]);
+
+  // In principal coordinates project onto sum((x_i/r_i)^2) <= 1.
+  // Collapsed coordinates contribute their full distance even when the
+  // projection falls inside the remaining disk or segment.
+  std::array<double,3> p{}, ratio{};
+  double perpendicular = 0;
+  for (int i=0; i<3; ++i) {
+    p[i] = std::abs(dot(delta,e.directions[i]));
+    if (r[i] == 0) perpendicular = std::hypot(perpendicular,p[i]);
+    else ratio[i] = p[i]/r[i];
+  }
+  if (std::hypot(ratio[0],ratio[1],ratio[2]) <= 1)
+    return boundaryDistance(perpendicular,length(delta));
+
+  // Outside, x_i/r_i = r_i*p_i/(r_i^2 + lambda). Its norm decreases
+  // monotonically to one for lambda in [0, |r*p|]. Bisect geometrically
+  // across widely separated scales, then linearly down to roundoff.
+  // Scale before multiplying so that squared distances stay representable.
+  const double scale = std::max(std::ranges::max(r),std::ranges::max(p));
+  std::array<double,3> squared{}, product{};
+  double smallest = 1;
+  for (int i=0; i<3; ++i) {
+    const double radius = r[i]/scale;
+    squared[i] = radius*radius;
+    product[i] = radius*(p[i]/scale);
+    if (squared[i] > 0) smallest = std::min(smallest,squared[i]);
+  }
+  double low = 0, high = std::hypot(product[0],product[1],product[2]);
+  if (high == 0) return length(delta);
+  for (int step=0; step<80; ++step) {
+    const double base = std::max(smallest,low);
+    const double mid = high > 2*base ? std::sqrt(base)*std::sqrt(high) : std::midpoint(low,high);
+    if (mid == low || mid == high) break;
+    double norm2 = 0;
+    for (int i=0; i<3; ++i) {
+      const double t = product[i]/(squared[i]+mid);
+      norm2 += t*t;
+    }
+    if (norm2 > 1) low = mid;
+    else high = mid;
+  }
+  for (int i=0; i<3; ++i) p[i] *= high/(squared[i]+high);
+  return boundaryDistance(std::hypot(p[0],p[1],p[2]),length(delta));
+}
+
+double support(const Ellipsoid &e, const SFVec3d &normal) {
+  auto axis = [&](int i) { return e.radii[i]*dot(normal,e.directions[i]); };
+  return dot(normal,e.center) + std::hypot(axis(0),axis(1),axis(2));
+}
+
+// Regions are absolute ECEF coordinates, independent of the tile transform.
+SFVec3d unrotate(const runtime::geo::OriginFrame &origin, const SFVec3d &v) {
+  if (!origin.rotateYUp) return v;
+  const auto &b = origin.basis;
+  return combine(1,combine(v.x,b.east,v.y,b.up),v.z,b.south);
+}
+
+struct Meridian {
+  double along, across;
+};
+
+// Every point in the supported height range has nonnegative cylindrical
+// radius. Maximizing the horizontal dot product therefore chooses the same
+// longitude for every latitude and height, for both distance and support.
+Meridian nearestMeridian(const Region &region, const SFVec3d &p) {
+  const auto &r = region.limits;
+  const double w = r[0], e = r[2], lon = std::atan2(p.y,p.x);
+  if (w <= e ? (w <= lon && lon <= e) : (w <= lon || lon <= e))
+    return {std::hypot(p.x,p.y),0};
+  // Compare angles directly. For a narrow gap between the two meridians
+  // both cosines can round to one even when the eye is closer to the east.
+  auto gap = [&](double angle) { return std::abs(std::remainder(lon-angle,2*std::numbers::pi)); };
+  const double angle = gap(w) <= gap(e) ? w : e;
+  const double c = std::cos(angle), s = std::sin(angle);
+  return {p.x*c+p.y*s,p.y*c-p.x*s};
+}
+
+double distanceTo(const Region &region, const SFVec3d &eye) {
+  const auto p = combine(1,region.origin.origin,1,unrotate(region.origin,eye));
+  const auto [u,v] = nearestMeridian(region,p);
+  const double z = p.z;
+  const auto &r = region.limits;
+  const runtime::geo::Ellipsoid earth;
+  const double e2 = earth.e2(), k = earth.a*e2;
+
+  // At latitude phi, project onto the ellipsoid normal and clamp height.
+  // The other component is tangent to the meridian. The derivative of
+  // squared distance has the sign of -tangent, since the meridional radius
+  // of curvature plus any permitted height is positive.
+  auto tangent = [&](double phi) {
+    const double s = std::sin(phi);
+    return (z+k*s/std::sqrt(1-e2*s*s))*std::cos(phi)-u*s;
+  };
+  auto heightGap = [&](double phi) {
+    const double s = std::sin(phi);
+    const double height = u*std::cos(phi)+z*s-earth.a*std::sqrt(1-e2*s*s);
+    return height-std::clamp(height,r[4],r[5]);
+  };
+  double best = std::min(std::hypot(tangent(r[1]),heightGap(r[1])),
+                         std::hypot(tangent(r[3]),heightGap(r[3])));
+
+  // With t = tan(phi), -tangent/cos(phi) = u*t-z-k*t/sqrt(1+(1-e2)*t^2).
+  // Only increasing roots can minimize distance. Deep inside the ellipsoid
+  // there can be two, separated by a decreasing interval around the equator.
+  auto minimum = [&](double lo, double hi) {
+    if (lo >= hi || tangent(lo) <= 0 || tangent(hi) >= 0) return;
+    for (int step=0; step<64; ++step) {
+      const double mid = std::midpoint(lo,hi);
+      if (mid == lo || mid == hi) break;
+      if (tangent(mid) > 0) lo = mid;
+      else hi = mid;
+    }
+    best = std::min(best,std::abs(heightGap(std::midpoint(lo,hi))));
+  };
+  if (u >= k) minimum(r[1],r[3]);
+  else if (u > 0) {
+    const double t = std::cbrt(k/u);
+    const double turn = std::atan(std::sqrt((t*t-1)/(1-e2)));
+    minimum(r[1],std::min(r[3],-turn));
+    minimum(std::max(r[1],turn),r[3]);
+  }
+  return boundaryDistance(std::hypot(v,best),std::max({earth.a,std::abs(u),std::abs(z)}));
+}
+
+double support(const Region &region, const SFVec3d &normal) {
+  const auto n = unrotate(region.origin,normal);
+  const double u = nearestMeridian(region,n).along;
+  const auto &r = region.limits;
+  const runtime::geo::Ellipsoid earth;
+  auto at = [&](double phi) {
+    const double c = std::cos(phi), s = std::sin(phi);
+    const double radius = earth.a/std::sqrt(1-earth.e2()*s*s);
+    const double h = u*c+n.z*s > 0 ? r[5] : r[4];
+    return u*(radius+h)*c+n.z*(radius*(1-earth.e2())+h)*s;
+  };
+  // At either height an interior maximum has its normal parallel to n
+  // projected into this meridian. Otherwise it lies on a latitude limit.
+  const double phi = std::atan2(n.z,u);
+  double best = std::max(at(r[1]),at(r[3]));
+  if (r[1] < phi && phi < r[3]) best = std::max(best,at(phi));
+  return best-dot(n,region.origin.origin);
+}
+} // namespace
+
+double Bound::distance(const SFVec3d &eye) const {
+  return std::visit([&](const auto &v) { return distanceTo(v,eye); },shape);
 }
 
 bool Bound::visible(const runtime::Mat4 &clip) const {
   for (int axis = 0; axis < 3; ++axis) {
     for (int sign : {-1,1}) {
       auto plane = [&](int col) { return double(clip.m[col*4+3]) + sign*double(clip.m[col*4+axis]); };
-      const double x = plane(0), y = plane(1), z = plane(2);
-      const SFVec3d normal{x,y,z};
-      const double extent = radius >= 0 ? radius * std::hypot(x,y,z)
-          : std::abs(dot(normal,axes[0])) + std::abs(dot(normal,axes[1])) + std::abs(dot(normal,axes[2]));
-      if (x*center.x + y*center.y + z*center.z + plane(3) < -extent) return false;
+      const SFVec3d normal{plane(0),plane(1),plane(2)};
+      const double farthest = std::visit([&](const auto &v) { return support(v,normal); },shape);
+      if (farthest+plane(3) < 0) return false;
     }
   }
   return true;
 }
 
 namespace {
-// An upper bound on the largest singular value, exact for orthogonal columns.
-double scaleOf(const Matrix &m) {
-  double largest = 0;
-  for (int i = 0; i < 3; ++i) {
-    double row = 0;
-    for (int j = 0; j < 3; ++j)
-      row += std::abs(m[4*i]*m[4*j] + m[4*i+1]*m[4*j+1] + m[4*i+2]*m[4*j+2]);
-    largest = std::max(largest, row);
-  }
-  return std::sqrt(largest);
-}
-
-Bound box(const Matrix &axes) {
-  auto extent = [&](int i) { return std::abs(axes[i])+std::abs(axes[4+i])+std::abs(axes[8+i]); };
-  Bound b;
-  b.center = {axes[12],axes[13],axes[14]};
-  b.half = {extent(0),extent(1),extent(2)};
-  b.orthogonal = true;
-  for (int i = 0; i < 3; ++i) {
-    b.axes[i] = {axes[4*i],axes[4*i+1],axes[4*i+2]};
-    b.lengths[i] = std::hypot(axes[4*i],axes[4*i+1],axes[4*i+2]);
-    if (b.lengths[i] == 0) b.orthogonal = false;
-    for (int j = 0; j < i; ++j) {
-      if (std::abs(dot(b.axes[i],b.axes[j])) > 1e-12*b.lengths[i]*b.lengths[j])
-        b.orthogonal = false;
-    }
-  }
-  return b;
-}
-
 Bound region(std::array<double,6> value, const runtime::geo::OriginFrame &origin) {
   auto [w,s,e,n,h0,h1] = value;
   constexpr double pi = std::numbers::pi;
   if (std::abs(w)>pi || std::abs(e)>pi || std::abs(s)>pi/2 || std::abs(n)>pi/2 ||
       s>n || h0>h1 || h0 < -6300000) invalid("invalid geographic region");
-  if (e < w) e += 2*pi;
-  SFVec3d lo{}, hi{};
-  bool first = true;
-  // At fixed height the extrema in ECEF occur on an edge, the equator,
-  // or a quadrant meridian. Enclose the curved volume before rotating it.
-  for (double lon : {w,e,-pi,-pi/2,0.,pi/2,pi,1.5*pi,2*pi,2.5*pi,3*pi}) {
-    if (lon < w || lon > e) continue;
-    for (double lat : {s,n,0.}) {
-      if (lat < s || lat > n) continue;
-      for (double h : {h0,h1}) {
-        SFVec3d p;
-        runtime::geo::builtinProjection().geodeticToGeocentric({},lat,lon,h,p);
-        if (first) { lo = hi = p; first = false; }
-        lo = {std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
-        hi = {std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
-      }
-    }
-  }
-  Matrix m = translation({lo.x/2+hi.x/2,lo.y/2+hi.y/2,lo.z/2+hi.z/2});
-  m[0]=hi.x/2-lo.x/2; m[5]=hi.y/2-lo.y/2; m[10]=hi.z/2-lo.z/2;
-  return box(relative(m,origin));
+  return {Region{value,origin}};
 }
 
 Bound volume(const Value &v, const Matrix &local, const runtime::geo::OriginFrame &origin) {
@@ -218,12 +440,15 @@ Bound volume(const Value &v, const Matrix &local, const runtime::geo::OriginFram
   if (s) {
     auto [x,y,z,radius] = numbers<4>(*s);
     if (radius < 0) invalid("negative radius");
-    Bound result;
+    auto result = principalAxes(local);
     result.center = point(local,{x,y,z});
-    result.radius = radius*scaleOf(local);
-    if (!std::isfinite(result.radius) || !std::isfinite(result.center.x) ||
-        !std::isfinite(result.center.y) || !std::isfinite(result.center.z)) invalid("sphere overflow");
-    return result;
+    for (double &r : result.radii) {
+      r *= radius;
+      if (!std::isfinite(r)) invalid("sphere overflow");
+    }
+    if (!std::isfinite(result.center.x) || !std::isfinite(result.center.y) ||
+        !std::isfinite(result.center.z)) invalid("sphere overflow");
+    return {result};
   }
   auto a = numbers<12>(*b);
   Matrix axes = {a[3],a[4],a[5],0, a[6],a[7],a[8],0, a[9],a[10],a[11],0, a[0],a[1],a[2],1};
@@ -350,10 +575,11 @@ Bound implicitBound(const Implicit &spec, Address a, const runtime::geo::OriginF
     if (spec.branches==8) split(4,5,r[5],a.z);
     return region(r,origin);
   }
-  Matrix m = translation(spec.box.center);
+  const auto &root = std::get<Box>(spec.box.shape);
+  Matrix m = translation(root.center);
   const std::array indices{a.x,a.y,a.z};
   for (unsigned i=0;i<3;++i) {
-    const auto &axis = spec.box.axes[i];
+    const auto &axis = root.axes[i];
     const double scale = i==2 && spec.branches==4 ? 1 : 1/divisions;
     const double offset = (2*double(indices[i])+1)*scale-1;
     m[4*i]=axis.x*scale; m[4*i+1]=axis.y*scale; m[4*i+2]=axis.z*scale;

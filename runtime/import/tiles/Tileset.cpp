@@ -397,8 +397,8 @@ struct Tileset::Impl {
       for (const auto &v : views) {
         if (!visible(tile.bound,v) || (tile.requestVolume && tile.requestVolume->distance(v.eye)>0)) continue;
         seen = true;
-        const double distance = tile.bound.distance(v.eye);
-        if (tile.error > 0) {
+        if (!refine && tile.error > 0) {
+          const double distance = tile.bound.distance(v.eye);
           const double focalLength = v.heightPixels / (2*std::tan(v.verticalFov/2));
           // Rounding tan(pi/4) and projecting can move an exact threshold
           // outward by one representable pixel value.

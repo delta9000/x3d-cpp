@@ -8202,6 +8202,6 @@
   nodes: [LOD]
   clause: "OGC 22-025r4, bounding volumes and viewer request volumes"
   severity: minor
-  status: open
-  summary: "The tile controller uses enclosing volumes for geographic regions, transformed spheres and distance to sheared or degenerate boxes."
-  note: "The enclosure may request content sooner or select a finer level than the original curved region or sheared volume. WGS84 region conversion supports heights above -6300000 metres."
+  status: closed
+  summary: "Screen-space error and viewer requests use distance to the transformed box, ellipsoid or WGS84 region solid."
+  note: "x3d_tiles checks analytic distances, request boundaries and refinement thresholds for sheared and degenerate boxes, transformed spheres and geographic regions. The minimum supported ellipsoidal height is -6300000 metres."

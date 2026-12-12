@@ -329,6 +329,203 @@ TEST_CASE("tiles: the most demanding visible eye selects detail") {
   CHECK(urls(s)==std::vector<std::string>{"parent"});
 }
 
+detail::Bound testBound(const std::string &volume, const Matrix &transform=identity,
+                        const x3d::runtime::geo::OriginFrame &origin={}) {
+  Limits limits;
+  auto remaining=limits.tiles;
+  auto doc=detail::readJson(document(R"({"geometricError":0,"boundingVolume":)"+volume+"}"),limits);
+  return detail::readTree(*doc,limits,0,remaining,transform,origin).bound;
+}
+
+TEST_CASE("tiles: distance to sheared box faces, edges and collapsed axes") {
+  const auto skew=testBound(R"({"box":[0,0,0,1,0,0,1,1,0,0,0,1]})");
+  CHECK(skew.distance({0.5,0.75,0})==0);
+  CHECK(skew.distance({2,0,0})==doctest::Approx(std::sqrt(0.5))); // projects to (1.5,0.5,0)
+  CHECK(skew.distance({2,0,2})==doctest::Approx(std::sqrt(1.5)));
+  CHECK(skew.distance({4,2,3})==doctest::Approx(3));
+  const auto sheet=testBound(R"({"box":[0,0,0,1,1,0,0,0,1,0,0,0]})");
+  CHECK(sheet.distance({1,0,0})==doctest::Approx(std::sqrt(0.5)));
+  // All generators are nonzero but coplanar. Their sum spans a hexagon.
+  const auto hexagon=testBound(R"({"box":[0,0,0,1,0,0,0,1,0,1,1,0]})");
+  CHECK(hexagon.distance({1.5,1,0})==0);
+  CHECK(hexagon.distance({2,-2,0})==doctest::Approx(std::sqrt(2.)));
+  const auto line=testBound(R"({"box":[0,0,0,1,1,0,2,2,0,0,0,0]})");
+  CHECK(line.distance({2,-2,0})==doctest::Approx(std::sqrt(8.)));
+  CHECK(line.distance({4,4,0})==doctest::Approx(std::sqrt(2.)));
+  CHECK(testBound(R"({"box":[1,2,3,0,0,0,0,0,0,0,0,0]})").distance({1,5,7})==5);
+}
+
+TEST_CASE("tiles: affine sphere distance follows the ellipsoid normal") {
+  const auto ball=R"({"sphere":[0,0,0,1]})";
+  CHECK(testBound(ball).distance({3,4,0})==4);
+  Matrix m{3,0,0,0, 0,2,0,0, 0,0,1,0, 10,0,0,1};
+  const auto oval=testBound(ball,m);
+  CHECK(oval.distance({10,0,2})==doctest::Approx(1));
+  CHECK(oval.distance({11,1,0})==0);
+  // (1.8,1.6,0) is on the surface relative to the centre, with normal (1,2,0).
+  CHECK(oval.distance({12.8,3.6,0})==doctest::Approx(std::sqrt(5.)).epsilon(1e-12));
+  m[10]=0;
+  const auto disk=testBound(ball,m);
+  CHECK(disk.distance({11,1,2})==doctest::Approx(2));
+  CHECK(disk.distance({12.8,3.6,2})==doctest::Approx(3));
+  // Shear sends (1,0,0) to itself and its normal to (1,-1,0).
+  m={1,0,0,0, 1,1,0,0, 0,0,1,0, 0,0,0,1};
+  const auto shear=testBound(ball,m);
+  CHECK(shear.distance({2,-1,0})==doctest::Approx(std::sqrt(2.)).epsilon(1e-12));
+  CHECK(shear.distance({1,0,0})==0);
+  // The face of the sheared cube has the same normal here. Squaring the
+  // unscaled half axes would overflow or underflow at these scales.
+  for (double scale : {1e-180,1e180}) {
+    auto transform=m;
+    for (int i : {0,4,5,10}) transform[i]*=scale;
+    for (const auto *volume : {ball,R"({"box":[0,0,0,1,0,0,0,1,0,0,0,1]})"}) {
+      auto shape=testBound(volume,transform);
+      CHECK(shape.distance({scale,0,0})==0);
+      CHECK(shape.distance({2*scale,-scale,0})/scale==doctest::Approx(std::sqrt(2.)).epsilon(1e-12));
+    }
+  }
+  m[5]=m[10]=0;
+  CHECK(testBound(ball,m).distance({0,0,1})==doctest::Approx(1));
+  CHECK(testBound(ball,m).distance({2,0,0})==doctest::Approx(2-std::sqrt(2.)));
+}
+
+TEST_CASE("tiles: WGS84 solid uses longitude, latitude and height boundaries") {
+  namespace geo=x3d::runtime::geo;
+  const geo::Ellipsoid earth;
+  const double a=earth.a;
+  const auto patch=testBound(R"({"region":[0,0,0.5,0.5,0,100]})");
+  CHECK(patch.distance({a+50,-30,-40})==doctest::Approx(50));
+  CHECK(patch.distance({a+103,-4,-12})==doctest::Approx(13));
+  CHECK(patch.distance({a+50,20,-40})==doctest::Approx(40));
+  CHECK(patch.distance({a+50,-30,20})==doctest::Approx(30));
+  // An almost global interval leaves a narrow gap around longitude zero.
+  // The perpendicular foot lies on the eastern meridian, within the height range.
+  const auto wrapped=testBound(R"({"region":[1e-9,-0.5,-1e-9,0.5,0,100]})");
+  CHECK(wrapped.distance({a+50,-(a+50)*5e-10,0})==
+        doctest::Approx((a+50)*std::sin(5e-10)).epsilon(1e-12));
+  geo::OriginFrame origin;
+  REQUIRE(geo::builtinProjection().geodeticToGeocentric(earth,0.3,0.2,0,origin.origin));
+  origin.rotateYUp=true;
+  origin.basis=geo::localBasis(0.3,0.2);
+  const auto local=testBound(R"({"region":[0,0,0.5,0.5,0,100]})",identity,origin);
+  CHECK(local.distance({0,0,0})==0);
+  CHECK(local.distance({0,50,0})==0);
+  CHECK(local.distance({0,-25,0})==doctest::Approx(25).epsilon(1e-9));
+  CHECK(local.distance({0,145,0})==doctest::Approx(45).epsilon(1e-9));
+
+  const auto shell=testBound(R"({"region":[-3.141592653589793,-1.5707963267948966,
+                                          3.141592653589793,1.5707963267948966,0,100]})");
+  CHECK(shell.distance({0,0,0})==doctest::Approx(earth.b()).epsilon(1e-12));
+  CHECK(shell.distance({0,0,earth.b()+120})==doctest::Approx(20));
+  // The normals at +/-45 degrees meet on the equator inside the evolute.
+  const double n=a/std::sqrt(1-earth.e2()/2);
+  CHECK(shell.distance({earth.e2()*n/std::sqrt(2.),0,0})==
+        doctest::Approx(n*(1-earth.e2())).epsilon(1e-12));
+}
+
+TEST_CASE("tiles: exact viewer request volumes exclude eyes inside former enclosures") {
+  auto check=[](std::string volume, detail::SFVec3d outside, detail::SFVec3d boundary,
+                std::string transform="") {
+    unsigned calls=0;
+    auto assets=[&](const auto &,auto) { ++calls; return AssetResult::makeReady(cloud()); };
+    Tileset set(document(tile("leaf",0,R"(,"viewerRequestVolume":)"+volume+transform)),"root",assets,{});
+    View view;
+    view.eye=outside;
+    CHECK(settle(set,view).contents.empty());
+    CHECK(calls==0);
+    view.eye=boundary;
+    CHECK(urls(settle(set,view))==std::vector<std::string>{"leaf"});
+  };
+  check(R"({"box":[0,0,0,1,0,0,1,1,0,0,0,1]})",{2,0,0},{1,0,0});
+  check(R"({"box":[0,0,0,1,1,0,0,0,1,0,0,0]})",{1,0,0},{0.5,0.5,0});
+  check(R"({"sphere":[0,0,0,1]})",{0,2,0},{0,1,0},
+        R"(,"transform":[4,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])");
+  check(R"({"region":[-0.2,-0.2,0.2,0.2,0,100]})",{6378136,0,0},{6378137,0,0});
+}
+
+TEST_CASE("tiles: transformed radius and geometric error set the refinement threshold") {
+  auto assets=[](const auto &,auto){return AssetResult::makeReady(cloud());};
+  auto root=document(tile("parent",1,R"(,"transform":[4,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],"children":[)"+
+                          tile("child")+"]"));
+  Tileset set(root,"root",assets,{});
+  View v{{0,0,102},std::numbers::pi/2,1000,{}};
+  CHECK(urls(settle(set,v,20))==std::vector<std::string>{"parent"}); // D=100, f=500, error=4
+  v.eye.z=101;
+  CHECK(urls(settle(set,v,20))==std::vector<std::string>{"child"});
+
+  // Unit shear has maximum stretch (1+sqrt(5))/2. At D=50 this gives
+  // 16.18 pixels, below 17 even though the matrix row bound gave 17.32.
+  Tileset skew(document(tile("parent",1,R"(,"transform":[1,0,0,0,1,1,0,0,0,0,1,0,0,0,0,1],"children":[)"+
+                             tile("child")+"]")),"root",assets,{});
+  v.eye.z=52;
+  CHECK(urls(settle(skew,v,17))==std::vector<std::string>{"parent"});
+  CHECK(urls(settle(skew,v,16))==std::vector<std::string>{"child"});
+}
+
+TEST_CASE("tiles: exact refinement distance inside box and region enclosures") {
+  auto check=[](const std::string &volume, detail::SFVec3d eye, double threshold) {
+    auto root=document(R"({"geometricError":1,"boundingVolume":)"+volume+
+                       R"(,"content":{"uri":"parent"},"children":[)"+tile("child")+"]}");
+    Tileset set(root,"root",[](const auto &,auto){return AssetResult::makeReady(cloud());},{});
+    View v{eye,std::numbers::pi/2,1000,{}};
+    // At equality the parent covers the view. One pixel below, refine.
+    CHECK(urls(settle(set,v,threshold))==std::vector<std::string>{"parent"});
+    CHECK(urls(settle(set,v,threshold-1))==std::vector<std::string>{"child"});
+  };
+  // The closest points are on the sloped box faces and at (a,0,0)
+  // on the lower height surface at the equator.
+  check(R"({"box":[0,0,0,100,0,0,60,80,0,0,0,1]})",{140,-30,0},10);
+  check(R"({"region":[-0.2,-0.2,0.2,0.2,0,100]})",{6378137-50,0,0},10);
+  check(R"({"box":[0,0,0,50,0,0,40,30,0,0,0,1]})",{65,-20,0},20);
+  check(R"({"region":[-0.2,-0.2,0.2,0.2,0,100]})",{6378137-25,0,0},20);
+}
+
+TEST_CASE("tiles: exact request membership on a tilted line after a singular transform") {
+  // Both unit volumes collapse onto (1,2,3). The second eye is displaced
+  // perpendicular to that line, well within either former enclosure.
+  for (const auto *volume : {R"({"sphere":[0,0,0,1]})", R"({"box":[0,0,0,1,0,0,0,1,0,0,0,1]})"}) {
+    CAPTURE(volume);
+    auto json = document(tile("line",0,std::string(
+        R"(,"transform":[1,2,3,0,2,4,6,0,0,0,0,0,0,0,0,1],"viewerRequestVolume":)")+volume));
+    Limits limits;
+    auto left = limits.tiles;
+    auto doc = detail::readJson(json,limits);
+    auto root = detail::readTree(*doc,limits,0,left,identity,{});
+    REQUIRE(root.requestVolume);
+    View on, off;
+    on.eye = {0.25,0.5,0.75};
+    off.eye = {0.5,0.375,0.75};
+    CHECK(root.requestVolume->distance(on.eye) == 0);
+    CHECK(root.requestVolume->distance(off.eye) == doctest::Approx(std::sqrt(5.)/8));
+    int requests = 0;
+    Tileset set(json,"root",[&](const auto &,auto) {
+      ++requests;
+      return AssetResult::makeReady(cloud());
+    },{});
+    CHECK(settle(set,off).contents.empty());
+    CHECK(requests == 0);
+    CHECK(urls(settle(set,on)) == std::vector<std::string>{"line"});
+    CHECK(requests == 1);
+  }
+}
+
+TEST_CASE("tiles: clip planes use the directional extent of ellipsoids and regions") {
+  const auto clip=x3d::runtime::Mat4::identity();
+  Matrix m{5,0,0,0, 0,1,0,0, 0,0,1,0, 0,3,0,1};
+  CHECK_FALSE(testBound(R"({"sphere":[0,0,0,1]})",m).visible(clip));
+  m[13]=2;
+  CHECK(testBound(R"({"sphere":[0,0,0,1]})",m).visible(clip));
+  // The oblique plane x+y >= 9,100,000 misses the entire equatorial arc.
+  auto plane=x3d::runtime::Mat4{};
+  plane.m[0]=plane.m[4]=1;
+  plane.m[12]=-9100000;
+  plane.m[15]=1;
+  const auto arc=testBound(R"({"region":[0,0,1.5707963267948966,0,0,0]})");
+  CHECK_FALSE(arc.visible(plane));
+  plane.m[12]=-9000000;
+  CHECK(arc.visible(plane));
+}
+
 TEST_CASE("tiles: a geographic region crosses the antimeridian independently of tile translation") {
   auto json=document(R"({"geometricError":0,"boundingVolume":{"region":[3.13,-0.01,-3.13,0.01,0,100]},
       "transform":[1,0,0,0,0,1,0,0,0,0,1,0,10000000000,0,0,1]})");
@@ -465,8 +662,9 @@ TEST_CASE("tiles: implicit subdivision splits antimeridian regions and octree he
     auto doc=detail::readJson(explicitRegion,l);
     auto left=l.tiles;
     auto expected=detail::readTree(*doc,l,0,left,identity,{}).bound;
-    CHECK(derived.center==expected.center);
-    CHECK(derived.half==expected.half);
+    const auto &limits = std::get<detail::Region>(derived.shape).limits;
+    CHECK(limits==std::get<detail::Region>(expected.shape).limits);
+    CHECK(derived.distance({-6378187,0,0})==doctest::Approx(octree ? 10 : 0));
   }
 }
 
