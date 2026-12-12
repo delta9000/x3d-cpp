@@ -89,6 +89,87 @@ TEST_CASE("RuntimeSession keeps material dependencies local to each Inline insta
   CHECK(ex.item(snapshot.added[1]).material.phong.diffuse.r == 1);
 }
 
+TEST_CASE("RuntimeSession mounts independent Inline trees with live bindings and child routes") {
+  struct Observer : System {
+    void attach(X3DNode *node, X3DExecutionContext &) override {
+      if (node->getDEF() == "Leaf") ++leaves;
+    }
+    int leaves = 0;
+  };
+  for (bool deferred : {false, true}) {
+    CAPTURE(deferred);
+    bool ready = !deferred;
+    const InlineResolver resolve = [&](const auto &urls, const auto &) {
+      if (!ready) throw InlinePendingError(urls.at(0));
+      auto child = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+        <Viewpoint DEF="Eye"/>
+        <Transform DEF="Frame" translation="2 0 0"><Shape><Box DEF="Leaf"/></Shape></Transform>
+        <TimeSensor DEF="Clock" loop="true" cycleInterval="4"/>
+        <PositionInterpolator DEF="Move" key="0 1" keyValue="2 0 0 6 0 0"/>
+        <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Move" toField="set_fraction"/>
+        <ROUTE fromNode="Move" fromField="value_changed" toNode="Frame" toField="set_translation"/>
+        </Scene></X3D>)");
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+      <Transform translation="10 0 0"><Inline DEF="One" url='"child"'/></Transform>
+      <Inline DEF="Two" url='"child"'/><Viewpoint DEF="Home"/>
+      </Scene></X3D>)", x3d::codec::Encoding::XML, "", {}, resolve);
+    auto observer = std::make_shared<Observer>();
+    SessionOptions options;
+    options.inlineResolver = resolve;
+    options.systems.push_back(observer);
+    auto session = RuntimeSession::create(std::move(doc), std::move(options));
+    auto &scene = session->scene();
+    auto &ctx = session->context();
+    auto one = scene.resolve("One");
+    auto two = scene.resolve("Two");
+    auto home = scene.resolve("Home");
+    REQUIRE(one);
+    REQUIRE(two);
+    REQUIRE(home);
+    CHECK(ctx.boundViewpoint() == home.get());
+    CHECK(session->fullSnapshot().added.size() == (deferred ? 0 : 2));
+    ready = true;
+    session->tick(0);
+    CHECK(session->delta().added.size() == (deferred ? 2 : 0));
+    REQUIRE(scene.expandedInlineScenes.size() == 2);
+    auto first = scene.expandedInlineScenes.at(one);
+    auto second = scene.expandedInlineScenes.at(two);
+    REQUIRE(first != second);
+    auto frame = first->resolve("Frame");
+    auto eye = first->resolve("Eye");
+    REQUIRE(frame);
+    REQUIRE(eye);
+    CHECK_FALSE(scene.resolve("Frame"));
+    CHECK(first->normalizedUnitFields.contains(frame, "translation"));
+    CHECK_FALSE(scene.normalizedUnitFields.contains(frame, "translation"));
+    CHECK(ctx.layerIndex().contains(frame.get()));
+    CHECK(ctx.worldBounds(frame.get()).min.x == doctest::Approx(11));
+    CHECK(ctx.graph().routeCount() == 4);
+    CHECK(observer->leaves == 2);
+    CHECK(ctx.boundViewpoint() == home.get());
+    ctx.postEvent(eye.get(), "set_bind", SFBool(true));
+    session->tick(1);
+    CHECK(ctx.boundViewpoint() == eye.get());
+    CHECK(ctx.worldBounds(frame.get()).min.x == doctest::Approx(12));
+    ctx.postEvent(one.get(), "load", SFBool(false));
+    session->tick(2);
+    REQUIRE(scene.expandedInlineScenes.size() == 1);
+    CHECK(ctx.graph().routeCount() == 2);
+    CHECK(ctx.boundViewpoint() == home.get());
+    CHECK_FALSE(ctx.sceneNodes().contains(frame.get()));
+    ctx.postEvent(one.get(), "load", SFBool(true));
+    session->tick(3);
+    REQUIRE(scene.expandedInlineScenes.size() == 2);
+    CHECK(scene.expandedInlineScenes.at(two) == second);
+    CHECK(scene.expandedInlineScenes.at(one)->resolve("Frame") != frame);
+    CHECK(ctx.graph().routeCount() == 4);
+    CHECK(ctx.boundViewpoint() == home.get());
+    CHECK(observer->leaves == 3);
+  }
+}
+
 TEST_CASE("RuntimeSession initial membership ends at attachment, before live snapshot edits") {
   auto doc = x3d::codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
     <Viewpoint DEF="View"/>

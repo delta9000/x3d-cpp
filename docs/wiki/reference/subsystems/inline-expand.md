@@ -67,7 +67,11 @@ the other mesh formats.
 Child Scenes returned by the parsing front door retain their source UNIT
 declarations in `Scene::sourceUnits`, including when reached through
 `expandedInlineScenes`. An empty snapshot means that the child declared no
-units. Parsing retains authored units; runtime entry normalizes mapped authored fields through `normalizeRuntimeUnits`.
+units. Parsing retains authored units. Runtime entry normalizes mapped authored
+fields through `normalizeRuntimeUnits`. For a single level of mounts with
+implicit units throughout, the membership walk can record normalization
+directly in each source scene. It visits mounted roots after the Inline's
+own node fields.
 
 ## Fetched and runtime diagnostics
 
@@ -226,7 +230,7 @@ request from them. See [session options](../runtime-session.md#sessionoptions).
 
 1. Collect distinct Inline nodes from the scene roots and PROTO peers. A visited set handles shared USE references and cycles. The walk stops at `kMaxNestingDepth`.
 2. Resolve each Inline whose `load` field is TRUE and mount the returned child scene. Resolve its ROUTEs in its own DEF scope and hoist their concrete endpoints, including routes from nested scenes.
-3. On a runtime load, enroll the mounted nodes with the live systems and bind IMPORT routes. On unload, retire child routes, queued events, aliases and per-node state before releasing the child scene. A later URL write on the same Inline can load a fresh child.
+3. On runtime load, refresh the indexes once for the successful expansions in the pass, enroll the mounted nodes with the live systems and bind IMPORT routes. On unload, retire child routes, queued events, aliases and per-node state before releasing the child scene. A later URL write on the same Inline can load a fresh child.
 4. Extraction reports removed and added render items on topology changes. Every USE placement traverses the same child scene in its own spatial frame.
 
 ## Related

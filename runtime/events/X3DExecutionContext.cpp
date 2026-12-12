@@ -85,9 +85,11 @@ std::string viewpointFragment(std::string_view url) {
 
 struct X3DExecutionContext::InitialTree {
   bool spatialForest = true;
+  bool mounting = false;
   bool reusable = false;
+  std::size_t mounts = 0;
   std::vector<SceneTreeEntry> placements;
-  std::optional<Scene> bindingRoots;
+  std::optional<std::vector<X3DNode *>> bindables;
 };
 
 const char * fieldWriteResultName(FieldWriteResult r) {
@@ -203,26 +205,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
   cascade_.removed_.clear();
   InitialTree tree;
   tree.reusable = forSession;
-  captureSceneNodes(scene, &tree);
-  indexProtoInterfaces(scene);
-  const auto *placements = tree.placements.empty() ? nullptr : &tree.placements;
-  transforms_.buildInitialIndex(scene, placements);
-  bounds_.buildInitialBounds(scene, transforms_, placements);
-  layersValid_ = false;
-  // The session bridges and attaches immediately. Its ordinary tree has
-  // exactly the same preorder for membership, layer zero and system attach.
-  std::vector<X3DNode *> ordered;
-  if (placements && tree.reusable && scene.expandedSources.empty() &&
-      scene.expandedInlines.empty() && protoPeerPlacements_.empty()) {
-    ordered.reserve(placements->size());
-    for (const auto &entry : *placements) ordered.push_back(entry.node.get());
-    if (std::none_of(scene.rootNodes.begin(), scene.rootNodes.end(),
-                     [](const auto &root) { return layering::isLayerSet(root.get()); })) {
-      layers_.buildLayerZero(ordered);
-      layersTopology_ = sceneTopologyRevision_;
-      layersValid_ = true;
-    }
-  }
+  auto ordered = indexSceneTree(scene, tree);
   bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
                              [this] { return activeLayer(); });
   bindings_.setViewpointSelectionResolver(
@@ -232,7 +215,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
       });
   const auto name = viewpointFragment(worldUrl);
   const auto initialViewpoint = name.empty() ? nullptr : scene.resolve(name);
-  bindings_.enrollScene(tree.bindingRoots && !initialViewpoint ? *tree.bindingRoots : scene,
+  bindings_.enrollScene(scene,
       [this](X3DNode *n, const std::string &f, std::any v) {
         if (f != "isBound") {
           postPhysicalEvent(n, f, std::move(v));
@@ -258,11 +241,48 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
         lastVpTransition_ = transition;
       },
       [this](const X3DNode *n) { return isStaticDescendant(n); },
-      initialViewpoint.get());
+      initialViewpoint.get(), ordered.empty() || !tree.bindables ? nullptr : &*tree.bindables);
   bindings_.bindDefaults();
   pick_.build(scene);
   vpWorldValid_ = false;
   return ordered;
+}
+
+std::vector<X3DNode *> X3DExecutionContext::indexSceneTree(Scene &scene, InitialTree &tree) {
+  captureSceneNodes(scene, &tree);
+  indexProtoInterfaces(scene);
+  const auto *placements = tree.placements.empty() ? nullptr : &tree.placements;
+  transforms_.buildInitialIndex(scene, placements);
+  bounds_.buildInitialBounds(scene, transforms_, placements);
+  layersValid_ = false;
+  // Layer zero and session attachment use the same preorder as membership.
+  std::vector<X3DNode *> ordered;
+  if (placements && tree.reusable && scene.expandedSources.empty() &&
+      scene.expandedInlines.empty() && protoPeerPlacements_.empty()) {
+    ordered.reserve(placements->size());
+    for (const auto &entry : *placements) ordered.push_back(entry.node.get());
+    if (std::none_of(scene.rootNodes.begin(), scene.rootNodes.end(),
+                     [](const auto &root) { return layering::isLayerSet(root.get()); })) {
+      layers_.buildLayerZero(ordered);
+      layersTopology_ = sceneTopologyRevision_;
+      layersValid_ = true;
+    }
+  }
+  return ordered;
+}
+
+// A batch of successful loads changes the graph once. Reuse a fresh census
+// for the spatial indexes without disturbing live binding stacks or routes.
+void X3DExecutionContext::refreshInlineMounts(Scene &scene) {
+  bindSceneAuthorFields(scene);
+  InitialTree tree;
+  tree.mounting = true;
+  tree.reusable = true;
+  indexSceneTree(scene, tree);
+  pick_.build(scene);
+  vpWorldValid_ = false;
+  markSceneTopologyChanged();
+  layersTopology_ = sceneTopologyRevision_;
 }
 
 void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
@@ -431,7 +451,8 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
 void X3DExecutionContext::attachNewSubtree(X3DNode *root) {
   std::unordered_set<const X3DNode *> seen;
   collectSubtreeNodes(root, seen);
-  for (const auto *n : seen) freezeStaticChildren(n, cascade_.frozen_);
+  for (const auto *n : seen)
+    if (hasNodeKind(n, kKindStaticGroup)) freezeStaticChildren(n, cascade_.frozen_);
   for (const auto *n : seen) attachNode(const_cast<X3DNode *>(n));
 }
 
@@ -2162,8 +2183,11 @@ void X3DExecutionContext::attachNode(X3DNode *node) {
     return;
   }
   if (isStaticDescendant(node)) return;
-  for (const auto &system : systems_) system->attach(node, *this);
-  if (dynamic_cast<X3DBindableNode *>(node)) bindings_.enrollAdditional(node);
+  const auto kinds = nodeKind(node);
+  for (const auto &system : systems_)
+    if (!system->attachmentKinds_ || (kinds & system->attachmentKinds_))
+      system->attach(node, *this);
+  if (kinds & kKindBindable) bindings_.enrollAdditional(node);
 }
 
 void X3DExecutionContext::indexStaticInstancePeers(const Scene &scene) {
@@ -2260,6 +2284,19 @@ bool hasImplicitUnits(const Scene &scene) {
   return scene.sourceUnits.empty() && scene.unitFieldSources.empty() &&
          scene.expandedInlineScenes.empty();
 }
+
+// In a flat mount each implicit edge enters exactly one source document.
+// Nested indexes, substituted geometry and peers need the general source walk.
+bool canCaptureUnits(const Scene &scene) {
+  if (scene.expandedInlineScenes.empty()) return hasImplicitUnits(scene);
+  if (!scene.sourceUnits.empty() || !scene.unitFieldSources.empty() ||
+      !scene.expandedInlines.empty() || !scene.protoPeerNodes.empty()) return false;
+  for (const auto &[node, child] : scene.expandedInlineScenes)
+    if (!node || node->nodeTypeName() != "Inline" || !child || !hasImplicitUnits(*child) ||
+        !child->protoPeerNodes.empty() || !child->expandedSources.empty() ||
+        !child->expandedInlines.empty()) return false;
+  return true;
+}
 } // namespace
 
 void X3DExecutionContext::normalizeBridgeUnits(Scene &scene) {
@@ -2302,39 +2339,43 @@ bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &nod
         field.x3dName == "sites" || field.x3dName == "viewpoints") tree.spatialForest = false;
     if (acyclic) acyclic = captureUnitlessSubtree(scene, child, node.get(), depth + 1, tree);
   });
+  // Match forEachSceneChild order but record unit marks in the source Scene.
+  if (acyclic && !scene.expandedInlineScenes.empty()) {
+    auto mount = scene.expandedInlineScenes.find(node);
+    if (mount != scene.expandedInlineScenes.end()) {
+      ++tree.mounts;
+      Scene &source = *mount->second;
+      for (const auto &root : source.rootNodes)
+        if (!captureUnitlessSubtree(source, root, node.get(), depth + 1, tree)) return false;
+    }
+  }
   if (acyclic) nodeRefs_.emplace(node.get(), node);
   return acyclic;
 }
 
 // Install ownership in traversal order while the strong references are at hand.
-// Keep whole root subtrees for binding enrollment so its StaticGroup and
-// RenderedTexture exclusions still apply.
+// Bindables retain preorder. RenderedTexture scene fields require the
+// field-aware binding walk to exclude their private content.
 void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
-  struct Roles { bool bindable, staticGroup; };
-  std::unordered_map<const std::type_info *, Roles> roles;
+  std::unordered_set<const std::type_info *> checked;
   cascade_.frozen_.clear();
-  SFNode root;
-  for (const auto &[node, parent] : tree.placements) {
+  for (const auto &placement : tree.placements) {
+    const auto &node = placement.node;
     attachedOwners_.try_emplace(node.get(), node);
     const X3DNode &n = *node;
-    auto [it, inserted] = roles.try_emplace(&typeid(n));
-    if (inserted) {
-      it->second = {dynamic_cast<const X3DBindableNode *>(&n) != nullptr,
-                    dynamic_cast<const nodes::StaticGroup *>(&n) != nullptr};
-      // Custom fields, text measurement and geographic projections can
-      // call host code between membership capture and the route bridge.
-      if (tree.reusable) {
-        const auto name = n.nodeTypeName();
-        const auto builtin = nodes::createX3DNode(name);
-        const auto *generated = builtin.get();
-        tree.reusable = generated && typeid(*generated) == typeid(n) && name != "Text" &&
-                        name != "EspduTransform" && !name.starts_with("Geo");
-      }
+    // Custom fields, text measurement and geographic projections can
+    // call host code between membership capture and the route bridge.
+    if (tree.reusable && checked.insert(&typeid(n)).second) {
+      const auto name = n.nodeTypeName();
+      const auto builtin = nodes::createX3DNode(name);
+      const auto *generated = builtin.get();
+      tree.reusable = generated && typeid(*generated) == typeid(n) && name != "Text" &&
+                      name != "EspduTransform" && !name.starts_with("Geo");
     }
-    if (it->second.staticGroup) freezeStaticChildren(&n, cascade_.frozen_);
-    if (!parent) root = node;
-    if (tree.bindingRoots && root && it->second.bindable)
-      tree.bindingRoots->rootNodes.push_back(std::move(root));
+    const auto kinds = nodeKind(&n);
+    if (kinds & kKindStaticGroup) freezeStaticChildren(&n, cascade_.frozen_);
+    if (kinds & kKindRenderedTexture) tree.bindables.reset();
+    if (tree.bindables && (kinds & kKindBindable)) tree.bindables->push_back(node.get());
   }
 }
 
@@ -2344,23 +2385,30 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
   if (initialTree) {
     // Inline and PROTO sources can use different units. Dynamic fields can
     // contain live nodes outside the edges inspected by the cycle breaker.
-    if (sceneNodes_.empty() && nodeRefs_.empty() && hasImplicitUnits(scene) &&
-        authorFields_->entryCount() == 0) {
-      const auto roots = scene.rootNodes.size() + scene.protoPeerNodes.size();
-      sceneNodes_.reserve(roots);
-      nodeRefs_.reserve(roots);
+    if ((initialTree->mounting || (sceneNodes_.empty() && nodeRefs_.empty())) &&
+        retainedNodes_.empty() && authorFields_->entryCount() == 0 && canCaptureUnits(scene)) {
+      sceneNodes_.clear();
+      nodeRefs_.clear();
+      // URL provenance already has one entry per parsed node, including
+      // mounted content. It is a size hint only, never a membership test.
+      const auto hint = std::max(scene.rootNodes.size() + scene.protoPeerNodes.size(),
+                                 std::min(scene.nodeBaseUrls.size(), kMaxGraphWalkVisits));
+      sceneNodes_.reserve(hint);
+      nodeRefs_.reserve(hint);
       initialTree->spatialForest = scene.protoPeerNodes.empty();
-      if (initialTree->spatialForest) initialTree->placements.reserve(roots);
+      if (initialTree->spatialForest) initialTree->placements.reserve(hint);
       const auto capture = [&](const SFNode &root) {
         return captureUnitlessSubtree(scene, root, nullptr, 0, *initialTree);
       };
       captured = std::all_of(scene.rootNodes.begin(), scene.rootNodes.end(), capture) &&
-                 std::all_of(scene.protoPeerNodes.begin(), scene.protoPeerNodes.end(), capture);
+                 std::all_of(scene.protoPeerNodes.begin(), scene.protoPeerNodes.end(), capture) &&
+                 initialTree->mounts == scene.expandedInlineScenes.size() &&
+                 (initialTree->mounts == 0 || initialTree->spatialForest);
       if (!captured || !initialTree->spatialForest) initialTree->placements.clear();
     }
     if (!captured) {
       normalizeRuntimeUnits(scene);
-      breakContainmentCycles(scene);
+      if (!initialTree->mounting) breakContainmentCycles(scene);
     }
   }
   sceneGraphBuilt_ = true;
@@ -2375,10 +2423,10 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
       if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
   }
   for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
-  if (attachedOwners_.empty()) attachedOwners_.reserve(nodeRefs_.size());
+  if (attachedOwners_.size() < nodeRefs_.size()) attachedOwners_.reserve(nodeRefs_.size());
   indexStaticInstancePeers(scene);
   if (initialTree && !initialTree->placements.empty() && retainedNodes_.empty()) {
-    if (scene.expandedInlines.empty()) initialTree->bindingRoots.emplace();
+    if (!initialTree->mounting && initialTree->reusable) initialTree->bindables.emplace();
     attachTreeOwners(*initialTree);
   } else {
     for (const auto &[node, ref] : nodeRefs_)

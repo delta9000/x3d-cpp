@@ -78,10 +78,8 @@ public:
     // Postorder indices put a shared parent after every contributing child.
     // A pending entry combines all placements and all reasons to refresh it.
     std::map<std::size_t, bool> pending;
-    auto scheduleParents = [&](const X3DNode *n, bool fieldsChanged) {
-      auto it = parents_.find(n);
-      if (it == parents_.end()) return;
-      for (const X3DNode *p : it->second)
+    auto scheduleParents = [&](const Entry &entry, bool fieldsChanged) {
+      for (const X3DNode *p : entry.parents)
         pending[local_.at(p).order] |= fieldsChanged;
     };
     std::unordered_set<const X3DNode *> checkedParents;
@@ -102,11 +100,11 @@ public:
           pending[entry.order] = true;
         // A Coordinate or FontStyle can change the geometry that reads it
         // even though its own box stays empty.
-        if (entry.fieldsReadAbove) scheduleParents(n, true);
-      } else if (auto it = parents_.find(n); it != parents_.end()) {
+        if (entry.fieldsReadAbove) scheduleParents(entry, true);
+      } else {
         // Validate each containing node once: a field setter may have
         // detached another child before the transform write.
-        for (const auto *p : it->second) {
+        for (const auto *p : entry.parents) {
           if (checkedParents.insert(p).second && childrenChanged(local_.at(p))) {
             rebuildDirty(dirty, ts);
             return;
@@ -115,7 +113,7 @@ public:
       }
       // A matrix write moves a nonempty contribution in every parent's frame.
       // A simultaneous local-box change will also reach these parents below.
-      if (entry.transform && !entry.box.empty) scheduleParents(n, false);
+      if (entry.transform && !entry.box.empty) scheduleParents(entry, false);
     }
 
     bool changed = false;
@@ -135,7 +133,7 @@ public:
       }
       const bool forwardFields = fieldsChanged && entry.fieldsReadAbove;
       if (boxChanged || forwardFields || (fieldsChanged && entry.geoFrame && !entry.box.empty))
-        scheduleParents(n, forwardFields);
+        scheduleParents(entry, forwardFields);
     }
     if (changed) ++revision_;
   }
@@ -144,32 +142,29 @@ private:
   friend class X3DExecutionContext;
 
   // Most indexed nodes have one parent, and many have one child. Keep that
-  // edge in the map entry and allocate a vector only for a longer list.
+  // edge in the bounds entry and allocate a vector only for a longer list.
   class Edges {
     using Node = const X3DNode *;
     using View = std::span<const Node>;
     std::variant<Node, std::vector<Node>> nodes_;
     View view() const {
-      if (const auto *one = std::get_if<Node>(&nodes_)) return {one, 1};
+      if (const auto *one = std::get_if<Node>(&nodes_)) return {one, *one ? 1u : 0u};
       return std::get<std::vector<Node>>(nodes_);
     }
 
   public:
-    explicit Edges(Node first) : nodes_(first) {}
     void append(Node next) {
-      if (const auto *one = std::get_if<Node>(&nodes_)) nodes_ = std::vector<Node>{*one, next};
-      else std::get<std::vector<Node>>(nodes_).push_back(next);
+      if (auto *one = std::get_if<Node>(&nodes_)) {
+        if (*one) nodes_ = std::vector<Node>{*one, next};
+        else *one = next;
+      } else {
+        std::get<std::vector<Node>>(nodes_).push_back(next);
+      }
     }
     View::iterator begin() const { return view().begin(); }
     View::iterator end() const { return view().end(); }
     std::size_t size() const { return view().size(); }
   };
-  using Adjacency = std::unordered_map<const X3DNode *, Edges>;
-
-  static void appendEdge(Adjacency &index, const X3DNode *node, const X3DNode *other) {
-    auto [it, first] = index.try_emplace(node, other);
-    if (!first) it->second.append(other);
-  }
 
   struct BoundsKind {
     bool author;
@@ -182,15 +177,16 @@ private:
   static constexpr auto kInProgress = kUnvisited - 1;
   struct Entry {
     std::weak_ptr<X3DNode> lifetime;
-    Aabb box;
-    Aabb geometry;
-    BoundsKind kind{};
     std::size_t order = kUnvisited;
+    BoundsKind kind{};
     bool indexed = false;
     bool baseLeaf = false;
     bool transform = false;
     bool geoFrame = false;
     bool fieldsReadAbove = false;
+    Edges parents, children;
+    Aabb box;
+    Aabb geometry;
   };
 
   void buildInitialBounds(const Scene &scene, const TransformSystem &ts,
@@ -203,7 +199,6 @@ private:
       if (root) roots_.push_back(root);
     if (tree) {
       clearIndex();
-      if (tree->size() > roots_.size()) parents_.reserve(tree->size() - roots_.size());
       local_.reserve(tree->size());
       postorder_.reserve(tree->size());
       for (const auto &[node, parent] : *tree) {
@@ -211,8 +206,8 @@ private:
         entry.lifetime = node;
         entry.indexed = true;
         if (parent) {
-          parents_.try_emplace(node.get(), parent);
-          appendEdge(children_, parent, node.get());
+          entry.parents.append(parent);
+          local_.at(parent).children.append(node.get());
         }
       }
       computeRoots(ts);
@@ -249,18 +244,15 @@ private:
       auto it = local_.find(c.get());
       if (it == local_.end() || it->second.lifetime.expired()) expired = true;
     });
-    auto it = children_.find(&n);
-    if (expired) return true;
-    if (it == children_.end()) return !now.empty();
-    if (it->second.size() != now.size()) return true;
-    for (const X3DNode *c : it->second)
+    if (expired || entry.children.size() != now.size()) return true;
+    for (const X3DNode *c : entry.children)
       if (!now.count(c)) return true;
     return false;
   }
 
   void clearIndex() {
     hasCycle_ = false;
-    parents_.clear(); children_.clear(); local_.clear(); postorder_.clear();
+    local_.clear(); postorder_.clear();
   }
 
   void rebuild(const TransformSystem &ts) {
@@ -278,9 +270,7 @@ private:
     for (auto it = postorder_.rbegin(); it != postorder_.rend(); ++it) {
       const Entry &entry = local_.at(*it);
       if (!(entry.kind.geometry || entry.geoFrame || entry.fieldsReadAbove)) continue;
-      if (auto kids = children_.find(*it); kids != children_.end())
-        for (const auto *c : kids->second)
-          local_.at(c).fieldsReadAbove = true;
+      for (const auto *c : entry.children) local_.at(c).fieldsReadAbove = true;
     }
   }
 
@@ -297,8 +287,8 @@ private:
     std::unordered_set<const X3DNode *> seenChildren;
     forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       if (reportsOnly(f) || !seenChildren.insert(c.get()).second) return;
-      appendEdge(children_, n, c.get());
-      appendEdge(parents_, c.get(), n);
+      entry.children.append(c.get());
+      local_[c.get()].parents.append(n);
       index(c, depth + 1);
     });
   }
@@ -357,12 +347,11 @@ private:
       return;
     }
     entry.order = kInProgress;
-    if (auto kids = children_.find(n); kids != children_.end())
-      for (const X3DNode *c : kids->second) buildLocal(c, ts);
+    for (const X3DNode *c : entry.children) buildLocal(c, ts);
     entry.order = postorder_.size();
     postorder_.push_back(n);
     entry.kind = boundsKind(*n);
-    entry.baseLeaf = entry.kind.baseChildrenOnly && !children_.contains(n);
+    entry.baseLeaf = entry.kind.baseChildrenOnly && entry.children.size() == 0;
     const auto kind = nodeKind(n);
     entry.transform = kind & kKindTransform;
     entry.geoFrame = kind & (kKindGeoLocation | kKindGeoTransform | kKindEspduTransform);
@@ -379,8 +368,7 @@ private:
       entry.geometry = localGeometryBounds(n, ts.geoProjection(), fontMetrics_, fontShaper_);
 
     Aabb childUnion;
-    auto it = children_.find(n);
-    if (it != children_.end()) {
+    if (entry.children.size() != 0) {
       const X3DNode *proxyOnly = nullptr;
       if (const auto *collision = dynamic_cast<const x3d::nodes::Collision *>(n)) {
         const auto &children = collision->getChildren();
@@ -390,7 +378,7 @@ private:
         if (proxy && std::find(children.begin(), children.end(), proxy) == children.end())
           proxyOnly = proxy.get();
       }
-      for (const X3DNode *c : it->second) {
+      for (const X3DNode *c : entry.children) {
         const Entry &child = local_.at(c);
         // A DFS back edge contributed an empty box during the initial build.
         if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
@@ -416,10 +404,8 @@ private:
            f(a.max.x,b.max.x) && f(a.max.y,b.max.y) && f(a.max.z,b.max.z);
   }
 
-  Adjacency parents_;
   std::vector<std::weak_ptr<X3DNode>> roots_;
   Scene::InlineScenes inlineScenes_;
-  Adjacency children_;
   std::unordered_map<const X3DNode *, Entry> local_;
   std::vector<const X3DNode *> postorder_;
   bool hasCycle_ = false;

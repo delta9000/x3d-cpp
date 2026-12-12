@@ -390,11 +390,18 @@ void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
 
 } // namespace detail
 
+void setAttachmentKinds(System &system, std::uint64_t kinds) {
+  system.attachmentKinds_ = kinds;
+}
+
 namespace {
 
 void attachNodes(const Scene &scene, X3DExecutionContext &ctx, System &system,
                  std::uint64_t kinds) {
-  detail::forEachLiveNode(scene, ctx, kinds, [&](X3DNode *n) { system.attach(n, ctx); });
+  setAttachmentKinds(system, kinds);
+  detail::forEachLiveNode(scene, ctx, kinds, [&](X3DNode *n) {
+    if (hasNodeKind(n, kinds)) system.attach(n, ctx);
+  });
 }
 
 } // namespace
@@ -416,6 +423,7 @@ void attachSystemGroup(Scene &scene, X3DExecutionContext &ctx,
     if (hasNodeKind(node, kind)) candidates.push_back(node);
   });
   for (auto &system : systems) {
+    setAttachmentKinds(*system, kind);
     for (X3DNode *node : candidates) system->attach(node, ctx);
     ctx.addSystem(std::move(system));
   }
@@ -506,9 +514,7 @@ attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
 
 std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<UrlRefreshSystem>();
-  detail::forEachLiveNode(scene, ctx, kKindUrlObject, [&](X3DNode *n) {
-    if (hasNodeKind(n, kKindUrlObject)) sys->attach(n, ctx);
-  });
+  attachNodes(scene, ctx, *sys, kKindUrlObject);
   for (const auto &[_, original] : scene.expandedInlines) sys->attach(original.get(), ctx);
   ctx.addSystem(sys);
   return sys;
@@ -549,14 +555,10 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachNodes(scene, ctx, *soundTime, kKindSoundTime);
   ctx.addSystem(soundTime);
   auto motions = std::make_shared<hanim::HAnimMotionSystem>(); // §26 H-Anim motion
-  detail::forEachLiveNode(scene, ctx, kKindHAnimMotion | kKindHAnimHumanoid, [&](X3DNode *n) {
-    if (hasNodeKind(n, kKindHAnimMotion | kKindHAnimHumanoid)) motions->attach(n, ctx);
-  });
+  attachNodes(scene, ctx, *motions, kKindHAnimMotion | kKindHAnimHumanoid);
   ctx.addSystem(motions);
   auto poses = std::make_shared<hanim::HAnimPoseSystem>(); // X3D 4.1 HAnimPose
-  detail::forEachLiveNode(scene, ctx, kKindHAnimHumanoid, [&](X3DNode *n) {
-    if (hasNodeKind(n, kKindHAnimHumanoid)) poses->attach(n, ctx);
-  });
+  attachNodes(scene, ctx, *poses, kKindHAnimHumanoid);
   ctx.addSystem(poses);
   attachInterpolators(scene, ctx);    // §19 keyframe animation
   attachFollowers(scene, ctx);        // §39 damper/chaser smoothing
