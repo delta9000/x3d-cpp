@@ -96,6 +96,9 @@ public:
   // or TextureCoordinate4D coordinates (FragmentInput::texcoord3Authored).
   void setTexcoords3Authored(bool authored) { texcoords3Authored_ = authored; }
   void setTexcoords3BoxDefault(bool enabled) { texcoords3BoxDefault_ = enabled; }
+  // Untextured built-in materials need neither local-space inputs nor
+  // derivatives. Custom shaders receive all varyings by default.
+  void setTextureInputs(bool enabled) { textureInputs_ = enabled; }
 
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
@@ -122,11 +125,12 @@ public:
     const bool frontCCW = ccw != (det < 0.0f);
     const auto raster = fb_.samples() == 1 ? &Rasterizer::rasterTriangle<1>
                                            : &Rasterizer::rasterTriangle<4>;
+    const auto nearDistance = [](const auto &c) { return c.z + c.w; };
+    std::array<ClipVertex, 3> tri;
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
-      std::array<ClipVertex, 3> tri;
       for (int k = 0; k < 3; ++k) {
         const Vertex &v = verts[indices[i + k]];
-        ClipVertex cv;
+        ClipVertex &cv = tri[k];
         cv.clip = mvp * glsl::vec4(v.pos, 1.0f);
         cv.posLocal = v.pos;
         cv.normalLocal = v.normal;
@@ -138,11 +142,16 @@ public:
         cv.texcoord3 = v.texcoord3;
         cv.texcoordSets = v.texcoordSets;
         cv.texcoordSets3 = v.texcoordSets3;
-        tri[k] = cv;
       }
-      auto poly = blend == BlendMode::ShadowDepth
-                      ? clipShadow(tri)
-                      : clipPlane(tri, [](const auto &c) { return c.z + c.w; });
+      // Most triangles are wholly in front of the near plane. Keep their
+      // vertices in place instead of copying them through a polygon vector.
+      if (blend != BlendMode::ShadowDepth && nearDistance(tri[0].clip) >= 0 &&
+          nearDistance(tri[1].clip) >= 0 && nearDistance(tri[2].clip) >= 0) {
+        (this->*raster)(tri[0], tri[1], tri[2], frontCCW, solid, blend, fs, fill, clipPlanesEye);
+        continue;
+      }
+      auto poly = blend == BlendMode::ShadowDepth ? clipShadow(tri)
+                                                  : clipPlane(tri, nearDistance);
       for (std::size_t t = 0; t + 2 < poly.size(); ++t)
         (this->*raster)(poly[0], poly[t + 1], poly[t + 2], frontCCW, solid,
                         blend, fs, fill, clipPlanesEye);
@@ -421,6 +430,16 @@ private:
       toScreen(V[k]->clip, x[k], y[k], z[k]);
       invw[k] = 1.0f / V[k]->clip.w;
     }
+    // Twice the signed screen area. >0 == CCW in our bottom-left screen frame.
+    const float area2 = (x[1] - x[0]) * (y[2] - y[0]) -
+                        (x[2] - x[0]) * (y[1] - y[0]);
+    if (std::fabs(area2) < 1e-9f) return; // degenerate.
+
+    // Front-facing: CCW screen winding is front when ccw==true (GL default).
+    const bool frontIsPositive = ccw;
+    const bool frontFacing = (area2 > 0.0f) == frontIsPositive;
+    if (solid && !frontFacing) return; // back-face cull.
+
     // Coverage is tested as a GPU does: on positions snapped to 1/16 pixel (the subpixel
     // precision Vulkan guarantees), in exact integer arithmetic, with the top-left rule deciding a
     // sample that lies on an edge. Depth and varyings interpolate from the unsnapped positions.
@@ -450,16 +469,6 @@ private:
       }
       return true;
     };
-
-    // Twice the signed screen area. >0 == CCW in our bottom-left screen frame.
-    const float area2 = (x[1] - x[0]) * (y[2] - y[0]) -
-                        (x[2] - x[0]) * (y[1] - y[0]);
-    if (std::fabs(area2) < 1e-9f) return; // degenerate.
-
-    // Front-facing: CCW screen winding is front when ccw==true (GL default).
-    const bool frontIsPositive = ccw;
-    const bool frontFacing = (area2 > 0.0f) == frontIsPositive;
-    if (solid && !frontFacing) return; // back-face cull.
 
     const float invArea = 1.0f / area2;
     // Shadow depth bias slope scale 1. The depth plane uses unsnapped
@@ -522,6 +531,12 @@ private:
       stepY[k] = 32 * dx[k];
     }
 
+    const auto barycentric = [&](float sx, float sy) {
+      return glsl::vec3{edge(x[1], y[1], x[2], y[2], sx, sy) * invArea,
+                        edge(x[2], y[2], x[0], y[0], sx, sy) * invArea,
+                        edge(x[0], y[0], x[1], y[1], sx, sy) * invArea};
+    };
+
     // The varying layout and draw state are shared by every quad of this triangle.
     const auto sets = std::min({a.texcoordSets.size(), b.texcoordSets.size(), c.texcoordSets.size()});
     const auto sets3 = std::min({a.texcoordSets3.size(), b.texcoordSets3.size(), c.texcoordSets3.size()});
@@ -548,26 +563,27 @@ private:
                             maxEdge[2] >= span[2];
         std::array<unsigned, 4> covered{};
         std::array<std::array<float, samples>, 4> sampleDepth{};
+        std::array<glsl::vec3, 4> centre;
         bool anyCovered = false;
         for (int sub = 0; sub < 4; ++sub) {
           const int px = qx + (sub & 1);
           const int py = qy + (sub >> 1);
           if (!inViewport(px, py)) continue;
+          auto *storedDepth = fb_.depthSamples(px, py);
           for (int k = 0; k < samples; ++k) {
             const auto &offset = offsets[k];
             if (!inside && !covers(px * 16LL + offset.snappedX, py * 16LL + offset.snappedY))
               continue;
-            const float sx = px + offset.x, sy = py + offset.y;
-            const float s0 = edge(x[1], y[1], x[2], y[2], sx, sy) * invArea;
-            const float s1 = edge(x[2], y[2], x[0], y[0], sx, sy) * invArea;
-            const float s2 = edge(x[0], y[0], x[1], y[1], sx, sy) * invArea;
-            float depth = s0 * z[0] + s1 * z[1] + s2 * z[2];
+            const auto bc = barycentric(px + offset.x, py + offset.y);
+            float depth = bc.x * z[0] + bc.y * z[1] + bc.z * z[2];
             if (blend == BlendMode::ShadowDepth) depth = std::clamp(depth + slope, 0.0f, 1.0f);
             if (depthOnly) {
-              if (depth < fb_.sampleDepth(px, py, k)) fb_.setSampleDepth(px, py, k, depth);
+              if (depth < storedDepth[k]) storedDepth[k] = depth;
               continue;
             }
-            if (depth <= 1.0f) {
+            // Test before interpolation, but defer writes until after discard.
+            if (depth <= 1.0f && depth < storedDepth[k]) {
+              if constexpr (samples == 1) centre[sub] = bc;
               sampleDepth[sub][k] = depth;
               covered[sub] |= 1u << k;
               anyCovered = true;
@@ -576,69 +592,60 @@ private:
         }
         if (!anyCovered) continue;
 
-        // Interpolate helper lanes too, including those outside the scissor.
+        // Only lanes 0, 1 and 2 feed the coarse derivatives. A single
+        // sample is already at the centre, so reuse its unsnapped weights.
         for (int sub = 0; sub < 4; ++sub) {
-          const int px = qx + (sub & 1);
-          const int py = qy + (sub >> 1);
-          const float fx = px + 0.5f, fy = py + 0.5f;
-          // Barycentric via edge functions, normalized by the signed area.
-          float b0 = edge(x[1], y[1], x[2], y[2], fx, fy) * invArea;
-          float b1 = edge(x[2], y[2], x[0], y[0], fx, fy) * invArea;
-          float b2 = edge(x[0], y[0], x[1], y[1], fx, fy) * invArea;
-          // Perspective-correct varyings at the pixel centre (helper pixels and
-          // pixels covered only off-centre extrapolate, as a GPU does).
-          const float iw = b0 * invw[0] + b1 * invw[1] + b2 * invw[2];
+          if (!covered[sub] && (!textureInputs_ || sub == 3)) continue;
+          const auto bc = samples == 1 && covered[sub]
+                              ? centre[sub]
+                              : barycentric(qx + (sub & 1) + 0.5f, qy + (sub >> 1) + 0.5f);
+          const float w0 = bc.x * invw[0], w1 = bc.y * invw[1], w2 = bc.z * invw[2];
+          const float iw = w0 + w1 + w2;
           const float rw = (std::fabs(iw) > 1e-12f) ? 1.0f / iw : 0.0f;
-          auto pc3 = [&](glsl::vec3 A0, glsl::vec3 A1, glsl::vec3 A2) {
-            return (A0 * (b0 * invw[0]) + A1 * (b1 * invw[1]) +
-                    A2 * (b2 * invw[2])) * rw;
-          };
-          auto pc4 = [&](glsl::vec4 A0, glsl::vec4 A1, glsl::vec4 A2) {
-            return (A0 * (b0 * invw[0]) + A1 * (b1 * invw[1]) +
-                    A2 * (b2 * invw[2])) * rw;
-          };
-          auto pc2 = [&](glsl::vec2 A0, glsl::vec2 A1, glsl::vec2 A2) {
-            return (A0 * (b0 * invw[0]) + A1 * (b1 * invw[1]) +
-                    A2 * (b2 * invw[2])) * rw;
+          const auto interpolate = [=](auto v0, auto v1, auto v2) {
+            return (v0 * w0 + v1 * w1 + v2 * w2) * rw;
           };
           FragmentInput &f = q[sub];
-          f.posLocal = pc3(a.posLocal, b.posLocal, c.posLocal);
-          f.normalLocal = pc3(a.normalLocal, b.normalLocal, c.normalLocal);
-          f.posEye = pc3(a.posEye, b.posEye, c.posEye);
-          f.normalEye = pc3(a.normalEye, b.normalEye, c.normalEye);
-          f.color = pc4(a.color, b.color, c.color);
-          f.fogDepth = (a.fogDepth * (b0 * invw[0]) + b.fogDepth * (b1 * invw[1]) +
-                        c.fogDepth * (b2 * invw[2])) * rw;
-          f.texcoord = pc2(a.texcoord, b.texcoord, c.texcoord);
-          f.texcoord3 = pc3(a.texcoord3, b.texcoord3, c.texcoord3);
+          f.posEye = interpolate(a.posEye, b.posEye, c.posEye);
+          f.normalEye = interpolate(a.normalEye, b.normalEye, c.normalEye);
+          if (covered[sub]) {
+            f.color = interpolate(a.color, b.color, c.color);
+            f.fogDepth = interpolate(a.fogDepth, b.fogDepth, c.fogDepth);
+          }
+          if (!textureInputs_) continue;
+          f.posLocal = interpolate(a.posLocal, b.posLocal, c.posLocal);
+          f.normalLocal = interpolate(a.normalLocal, b.normalLocal, c.normalLocal);
+          f.texcoord = interpolate(a.texcoord, b.texcoord, c.texcoord);
+          f.texcoord3 = interpolate(a.texcoord3, b.texcoord3, c.texcoord3);
           for (std::size_t i = 0; i < sets; ++i)
-            f.texcoordSets[i] = pc2(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]);
+            f.texcoordSets[i] = interpolate(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]);
           for (std::size_t i = 0; i < sets3; ++i) {
             const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i],
                        &third = c.texcoordSets3[i];
-            if (first && second && third) f.texcoordSets3[i] = pc3(*first, *second, *third);
+            if (first && second && third) f.texcoordSets3[i] = interpolate(*first, *second, *third);
           }
         }
 
         // Coarse screen-space derivatives (one pair per quad, as GL coarse mode):
         // ddx = right - left (subpix 1 - 0); ddy = top - bottom (subpix 2 - 0).
-        const glsl::vec3 dPosX = q[1].posEye - q[0].posEye;
-        const glsl::vec3 dPosY = q[2].posEye - q[0].posEye;
-        const glsl::vec2 dTexX = q[1].texcoord - q[0].texcoord;
-        const glsl::vec2 dTexY = q[2].texcoord - q[0].texcoord;
-
         for (int sub = 0; sub < 4; ++sub) {
           if (!covered[sub]) continue;
           FragmentInput &f = q[sub];
-          f.dPosLocalDx = q[1].posLocal - q[0].posLocal;
-          f.dPosLocalDy = q[2].posLocal - q[0].posLocal;
-          f.dNormalLocalDx = q[1].normalLocal - q[0].normalLocal;
-          f.dNormalLocalDy = q[2].normalLocal - q[0].normalLocal;
-          f.dNormalEyeDx = q[1].normalEye - q[0].normalEye;
-          f.dNormalEyeDy = q[2].normalEye - q[0].normalEye;
-          for (std::size_t i = 0; i < sets; ++i) {
-            f.dTexSetsDx[i] = q[1].texcoordSets[i] - q[0].texcoordSets[i];
-            f.dTexSetsDy[i] = q[2].texcoordSets[i] - q[0].texcoordSets[i];
+          if (textureInputs_) {
+            f.dPosEyeDx = q[1].posEye - q[0].posEye;
+            f.dPosEyeDy = q[2].posEye - q[0].posEye;
+            f.dTexDx = q[1].texcoord - q[0].texcoord;
+            f.dTexDy = q[2].texcoord - q[0].texcoord;
+            f.dPosLocalDx = q[1].posLocal - q[0].posLocal;
+            f.dPosLocalDy = q[2].posLocal - q[0].posLocal;
+            f.dNormalLocalDx = q[1].normalLocal - q[0].normalLocal;
+            f.dNormalLocalDy = q[2].normalLocal - q[0].normalLocal;
+            f.dNormalEyeDx = q[1].normalEye - q[0].normalEye;
+            f.dNormalEyeDy = q[2].normalEye - q[0].normalEye;
+            for (std::size_t i = 0; i < sets; ++i) {
+              f.dTexSetsDx[i] = q[1].texcoordSets[i] - q[0].texcoordSets[i];
+              f.dTexSetsDy[i] = q[2].texcoordSets[i] - q[0].texcoordSets[i];
+            }
           }
           // (§11.4.1): a clip plane is satisfied where
           // a*x+b*y+c*z+d >= 0; discard the fragment in the clipped half-space.
@@ -652,23 +659,17 @@ private:
           const int py = qy + (sub >> 1);
           const bool hatch = fill.hatched && hatchAt(px, py, fill.hatchStyle);
           if (!fill.filled && !hatch) continue; // hole: no color or depth write.
-          // Depth test per sample (smaller == nearer); shaded once when any passes.
-          unsigned pass = 0;
-          for (int k = 0; k < samples; ++k)
-            if ((covered[sub] >> k & 1u) && sampleDepth[sub][k] < fb_.sampleDepth(px, py, k)) pass |= 1u << k;
-          if (!pass) continue;
           f.hatch = hatch;
-          f.dPosEyeDx = dPosX; f.dPosEyeDy = dPosY;
-          f.dTexDx = dTexX;   f.dTexDy = dTexY;
           glsl::vec4 out;
           if (fs && !fs(f, out)) continue; // discard.
+          if (blend == BlendMode::Opaque) {
+            fb_.writeOpaque(px, py, covered[sub], sampleDepth[sub], out);
+            continue;
+          }
           for (int k = 0; k < samples; ++k) {
-            if (!(pass >> k & 1u)) continue;
+            if (!(covered[sub] >> k & 1u)) continue;
             if (blend == BlendMode::ShadowDepth) {
               fb_.setSampleDepth(px, py, k, sampleDepth[sub][k]);
-            } else if (blend == BlendMode::Opaque) {
-              fb_.setSampleDepth(px, py, k, sampleDepth[sub][k]);
-              fb_.setSampleColor(px, py, k, out);
             } else {
               // Transparency: test against opaque depth, do not write depth.
               fb_.blendSample(px, py, k, out);
@@ -736,6 +737,7 @@ private:
   glsl::mat3 eyeToWorld_ = glsl::mat3::identity(); // of the current drawTriangles.
   bool texcoords3Authored_ = false;
   bool texcoords3BoxDefault_ = true;
+  bool textureInputs_ = true;
 };
 
 } // namespace x3d::cpuraster

@@ -16,7 +16,10 @@
 #include <functional>
 #include <memory>
 #include <initializer_list>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace x3d::cpuraster {
@@ -207,6 +210,7 @@ struct MaterialTextures {
     Texture tex;
     TextureCoordinates coordinates;
     std::string mode = "MODULATE"; // §18.4.3 mode; OpenGL TexEnv operator.
+    std::optional<std::string> alphaMode;
     std::string source;            // DEFAULT/DIFFUSE/SPECULAR/FACTOR.
     std::string function;          // COMPLEMENT/ALPHAREPLICATE.
     glsl::vec4 factor{1, 1, 1, 1}; // MultiTexture color.rgb + alpha.
@@ -259,17 +263,16 @@ inline glsl::vec3 texCoordGenVec(ex::TexCoordGenMode mode,
                                  const glsl::vec3 &normalLocal = {0, 0, 1},
                                  const std::vector<float> &parameters = {}) {
   using Mode = ex::TexCoordGenMode;
-  glsl::vec3 n = glsl::normalize(normalEye);
-  if (!frontFacing) n = -n;
+  const auto facingNormal = [frontFacing](glsl::vec3 normal) {
+    const auto n = glsl::normalize(normal);
+    return frontFacing ? n : -n;
+  };
   auto parameter = [&](std::size_t i, float fallback) {
     return i < parameters.size() ? parameters[i] : fallback;
   };
-  glsl::vec3 nl = glsl::normalize(normalLocal);
-  if (!frontFacing)
-    nl = -nl;
   switch (mode) {
   case Mode::SphereLocal:
-    return nl * 0.5f + glsl::vec3(0.5f);
+    return facingNormal(normalLocal) * 0.5f + glsl::vec3(0.5f);
   case Mode::Coord:
     return posLocal;
   case Mode::Noise:
@@ -286,23 +289,23 @@ inline glsl::vec3 texCoordGenVec(ex::TexCoordGenMode mode,
         local ? posLocal - glsl::vec3{parameter(1, 0), parameter(2, 0),
                                       parameter(3, 0)}
               : posEye);
-    glsl::vec3 normal = -(local ? nl : n);
+    glsl::vec3 normal = -facingNormal(local ? normalLocal : normalEye);
     float eta = parameter(0, 1), d = glsl::dot(normal, incident);
     float k = 1 - eta * eta * (1 - d * d);
     return k < 0 ? glsl::vec3{}
                  : incident * eta - normal * (eta * d + std::sqrt(k));
   }
   case Mode::CameraSpaceNormal:
-    return n;
+    return facingNormal(normalEye);
   case Mode::CameraSpacePosition:
   case Mode::CoordEye:
     return posEye;
   case Mode::CameraSpaceReflectionVector: {
     const glsl::vec3 E = glsl::normalize(-posEye);
-    return glsl::reflect(-E, n);
+    return glsl::reflect(-E, facingNormal(normalEye));
   }
   default:
-    return n * 0.5f + glsl::vec3(0.5f); // SPHERE, the default.
+    return facingNormal(normalEye) * 0.5f + glsl::vec3(0.5f); // SPHERE, the default.
   }
 }
 inline glsl::vec2 texCoordGenUv(ex::TexCoordGenMode mode,
@@ -346,7 +349,20 @@ inline MaterialTextures buildTextures(const ex::MaterialDesc &m, bool linearWork
     MaterialTextures::MultiStage st;
     st.tex = Texture::fromRef(*r, colour);
     st.coordinates = TextureCoordinates(*r);
-    st.mode = r->multiMode;
+    // Split independent RGB and alpha operators once per stage.
+    const auto comma = r->multiMode.find(',');
+    if (comma == std::string::npos) {
+      st.mode = r->multiMode;
+    } else {
+      const auto trim = [](std::string_view token) {
+        const auto begin = token.find_first_not_of(' ');
+        if (begin == std::string_view::npos) return std::string{};
+        return std::string(token.substr(begin, token.find_last_not_of(' ') - begin + 1));
+      };
+      const std::string_view mode = r->multiMode;
+      st.mode = trim(mode.substr(0, comma));
+      st.alphaMode = trim(mode.substr(comma + 1));
+    }
     st.source = r->multiSource;
     st.function = r->multiFunction;
     st.factor = {r->multiColor.r, r->multiColor.g, r->multiColor.b, r->multiAlpha};
@@ -385,11 +401,12 @@ inline glsl::vec4 clamp01(const glsl::vec4 &v) {
   return {glsl::clampf(v.x, 0.0f, 1.0f), glsl::clampf(v.y, 0.0f, 1.0f),
           glsl::clampf(v.z, 0.0f, 1.0f), glsl::clampf(v.w, 0.0f, 1.0f)};
 }
-inline glsl::vec4 multiCombine(const std::string &mode, const std::string &func,
+inline glsl::vec4 multiCombine(std::string_view mode, std::string_view func,
                                const glsl::vec4 &arg1, const glsl::vec4 &arg2,
                                float diffuseAlpha = 1, float factorAlpha = 1) {
   glsl::vec4 r;
-  if (mode == "OFF") r = arg2;                                    // texture disabled
+  if (mode == "MODULATE") r = arg1 * arg2;
+  else if (mode == "OFF") r = arg2;                              // texture disabled
   else if (mode == "REPLACE" || mode == "SELECTARG1") r = arg1;
   else if (mode == "SELECTARG2") r = arg2;
   else if (mode == "MODULATE2X") r = (arg1 * arg2) * 2.0f;
@@ -437,7 +454,8 @@ inline glsl::vec4 multiArg2(const MaterialTextures::MultiStage &st,
   return previous;
 }
 inline TextureSampleCoordinates
-textureCoordinates(const TextureCoordinates &source, const FragmentInput &f) {
+textureCoordinates(const TextureCoordinates &source, const FragmentInput &f,
+                   bool derivatives = true) {
   auto stageUv = f.texcoord, stageDx = f.dTexDx, stageDy = f.dTexDy;
   if (f.pointSprite) {
     const auto transform = [&](glsl::vec2 uv) {
@@ -466,6 +484,7 @@ textureCoordinates(const TextureCoordinates &source, const FragmentInput &f) {
       return glsl::vec2{t[0], t[1]};
     };
     stageUv = generated(f.posEye, f.normalEye, f.posLocal, f.normalLocal);
+    if (!derivatives) return {stageUv, {}, {}};
     stageDx = generated(f.posEye + f.dPosEyeDx, f.normalEye + f.dNormalEyeDx,
                         f.posLocal + f.dPosLocalDx,
                         f.normalLocal + f.dNormalLocalDx) -
@@ -491,7 +510,7 @@ inline glsl::vec3 volumeTextureCoordinate(const TextureCoordinates &source,
     return *authored;
   if (f.texcoord3BoxDefault && f.texcoordSets3.empty())
     return f.texcoord3;
-  const auto uv = textureCoordinates(source, f).uv;
+  const auto uv = textureCoordinates(source, f, false).uv;
   return {uv.x, uv.y, 0.0f};
 }
 
@@ -526,24 +545,19 @@ inline glsl::vec3 environmentDirection(const TextureCoordinates &source,
   return glsl::vec3(ex::cubeLookupDirection(ref, selected ? &authored : nullptr,
                                             v.toSF(), eyeToWorld));
 }
-inline TextureSampleCoordinates textureCoordinates(const MaterialTextures &tx,
-                                                   ex::TextureRef::Slot slot,
-                                                   const FragmentInput &f) {
-  return textureCoordinates(tx.coordinates[static_cast<std::size_t>(slot)], f);
+inline glsl::vec4 sampleTexture(const Texture &texture, const TextureCoordinates &source,
+                                const FragmentInput &f) {
+  // §34 a cube map and §33 a 3D texture may fill any material slot.
+  if (texture.isCube()) return texture.sampleCube(environmentDirection(source, f));
+  if (texture.isVolume()) return texture.sample3D(volumeTextureCoordinate(source, f));
+  const auto coordinates = textureCoordinates(source, f, texture.usesFootprint());
+  return texture.sample(coordinates.uv, coordinates.dx, coordinates.dy);
 }
 inline glsl::vec4 sampleTexture(const Texture &texture,
                                 const MaterialTextures &tx,
                                 ex::TextureRef::Slot slot,
                                 const FragmentInput &f) {
-  // §34 a cube map and §33 a 3D texture may fill any material slot.
-  if (texture.isCube())
-    return texture.sampleCube(
-        environmentDirection(tx.coordinates[static_cast<std::size_t>(slot)], f));
-  if (texture.isVolume())
-    return texture.sample3D(
-        volumeTextureCoordinate(tx.coordinates[static_cast<std::size_t>(slot)], f));
-  const auto coordinates = textureCoordinates(tx, slot, f);
-  return texture.sample(coordinates.uv, coordinates.dx, coordinates.dy);
+  return sampleTexture(texture, tx.coordinates[static_cast<std::size_t>(slot)], f);
 }
 
 // Fold every base-colour stage into `initial` (the surface base colour) and
@@ -556,34 +570,12 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
   glsl::vec4 acc = initial;
   for (const auto &st : tx.baseStages) {
     // An unresolved/multisource stage samples white, so MODULATE is a no-op.
-    glsl::vec4 texel;
-    if (st.tex.isCube()) {
-      texel = st.tex.sampleCube(environmentDirection(st.coordinates, f));
-    } else if (st.tex.isVolume()) {
-      texel = st.tex.sample3D(volumeTextureCoordinate(st.coordinates, f));
-    } else {
-      const auto coordinates = textureCoordinates(st.coordinates, f);
-      texel = st.tex.sample(coordinates.uv, coordinates.dx, coordinates.dy);
-    }
+    const auto texel = sampleTexture(st.tex, st.coordinates, f);
     const auto arg2 = multiArg2(st, acc, diffuse, specular, initial.w);
-    const auto comma = st.mode.find(',');
-    if (comma == std::string::npos)
-      acc = multiCombine(st.mode, st.function, texel, arg2, initial.w,
-                         st.factor.w);
-    else {
-      auto trim = [](std::string token) {
-        auto begin = token.find_first_not_of(" ");
-        return begin == std::string::npos
-                   ? std::string{}
-                   : token.substr(begin,
-                                  token.find_last_not_of(" ") - begin + 1);
-      };
-      auto rgb = multiCombine(trim(st.mode.substr(0, comma)), st.function,
-                              texel, arg2, initial.w, st.factor.w);
-      auto alpha = multiCombine(trim(st.mode.substr(comma + 1)), st.function,
-                                texel, arg2, initial.w, st.factor.w);
-      acc = {rgb.xyz(), alpha.w};
-    }
+    acc = multiCombine(st.mode, st.function, texel, arg2, initial.w, st.factor.w);
+    if (st.alphaMode)
+      acc.w = multiCombine(*st.alphaMode, st.function, texel, arg2, initial.w,
+                           st.factor.w).w;
   }
   return acc;
 }
@@ -594,7 +586,6 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
 inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
                                  const MaterialTextures &tx, float normalScale) {
   const Texture &normalTex = tx.normal;
-  if (!normalTex.bound()) return Ngeo;
   const auto &source = tx.coordinates[static_cast<std::size_t>(ex::TextureRef::Slot::Normal)];
   const auto coordinates = textureCoordinates(source, f);
   const glsl::vec4 texel =
@@ -669,8 +660,8 @@ inline FragmentShader makeUnlitShader(const ex::MaterialDesc &m, VertexColors co
   const glsl::vec4 baseColor = glsl::vec4(m.toRGBA());
   const bool maskMode = (m.alphaMode == ex::AlphaMode::Mask);
   const float alphaCutoff = m.alphaCutoff;
-  const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/false);
-  return [=](const FragmentInput &f, glsl::vec4 &out) -> bool {
+  return [=, tx = buildTextures(m, /*linearWorkflow=*/false)](
+             const FragmentInput &f, glsl::vec4 &out) -> bool {
     glsl::vec3 rgb = colors.present ? f.color.xyz() : baseColor.xyz();
     float a = colors.alpha ? f.color.w : baseColor.w;
     if (!tx.baseStages.empty()) { // §18.4.3 MultiTexture.
@@ -703,10 +694,20 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
   const float alphaCutoff = m.alphaCutoff;
   const float normalScale = m.normalScale;
   const float occlusionStrength = m.phong.occlusionStrength;
-  const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/false);
+  MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/false);
+  // Black specular contributes zero for ordinary lights. Keep the full
+  // calculation for maps and out-of-range inputs (e.g. pow(0, -1) is infinite).
+  const bool specular = uSpecular.x != 0 || uSpecular.y != 0 || uSpecular.z != 0 ||
+                        tx.specular.bound() || tx.shininess.bound() ||
+                        !(uShininess >= 0 && uShininess <= 1) ||
+                        std::any_of(lights.begin(), lights.end(), [](const EyeLight &l) {
+                          return l.environment || !(l.intensity >= 0 && l.intensity <= 1) ||
+                                 !std::isfinite(l.color.x) || !std::isfinite(l.color.y) ||
+                                 !std::isfinite(l.color.z);
+                        });
 
-  return [=, lights = std::move(lights)](const FragmentInput &f,
-                                        glsl::vec4 &out) -> bool {
+  return [=, lights = std::move(lights), tx = std::move(tx)](
+             const FragmentInput &f, glsl::vec4 &out) -> bool {
     glsl::vec3 base = colors.present ? f.color.xyz() : uDiffuse.xyz();
     float alpha = colors.alpha ? f.color.w : uDiffuse.w;
     if (!tx.baseStages.empty()) { // §18.4.3 MultiTexture (one stage == old path).
@@ -722,7 +723,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
     glsl::vec3 Ngeo = glsl::normalize(f.normalEye);
     if (!f.frontFacing)
       Ngeo = -Ngeo;
-    glsl::vec3 N = detail::applyNormalMap(f, Ngeo, tx, normalScale);
+    glsl::vec3 N = tx.normal.bound() ? detail::applyNormalMap(f, Ngeo, tx, normalScale) : Ngeo;
 
     glsl::vec3 emissive = uEmissive;
     if (tx.emissive.bound())
@@ -737,7 +738,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
                                           ex::TextureRef::Slot::Specular, f)
                         .xyz();
 
-    const glsl::vec3 V = glsl::normalize(-f.posEye);
+    const glsl::vec3 V = specular ? glsl::normalize(-f.posEye) : glsl::vec3{};
     const float textureShininess =
         tx.shininess.bound()
             ? detail::sampleTexture(tx.shininess, tx,
@@ -777,6 +778,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
                       (Lt.ambientIntensity * atten);
       float ndl = glsl::maxf(glsl::dot(N, L), 0.0f);
       lit = lit + base * lc * (Lt.intensity * ndl * atten);
+      if (!specular) continue;
       // §17.2.2.5 specular_i = intensity x specularParameter x (N . H)^shininess:
       // the equation has no N . L factor, so it is not gated by the diffuse term.
       const glsl::vec3 halfway = L + V;
@@ -817,10 +819,8 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
   const float occlusionStrength = m.physical.occlusionStrength;
   const bool maskMode = (m.alphaMode == ex::AlphaMode::Mask);
   const float alphaCutoff = m.alphaCutoff;
-  const MaterialTextures tx = buildTextures(m, /*linearWorkflow=*/true);
-
-  return [=, lights = std::move(lights)](const FragmentInput &f,
-                                        glsl::vec4 &out) -> bool {
+  return [=, lights = std::move(lights), tx = buildTextures(m, /*linearWorkflow=*/true)](
+             const FragmentInput &f, glsl::vec4 &out) -> bool {
     // Each texture slot selects its mapped/authored/generated coordinates.
     glsl::vec4 baseCol = uBaseColor;
     if (colors.present) {
@@ -864,7 +864,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
     glsl::vec3 Ngeo = glsl::normalize(f.normalEye);
     if (!f.frontFacing)
       Ngeo = -Ngeo;
-    glsl::vec3 N = detail::applyNormalMap(f, Ngeo, tx, normalScale);
+    glsl::vec3 N = tx.normal.bound() ? detail::applyNormalMap(f, Ngeo, tx, normalScale) : Ngeo;
 
     const glsl::vec3 V = glsl::normalize(-f.posEye);
     const float NdV = glsl::maxf(glsl::dot(N, V), 0.0f);
@@ -960,7 +960,8 @@ inline FragmentShader makeMaterialShader(const ex::MaterialDesc &m,
   if (m.backMaterial && m.backMaterialConstraintMet) {
     FragmentShader back =
         makeModelShader(*m.backMaterial, lights, colors, forceUnlit, fog);
-    return [front, back](const FragmentInput &f, glsl::vec4 &out) -> bool {
+    return [front = std::move(front), back = std::move(back)](
+               const FragmentInput &f, glsl::vec4 &out) -> bool {
       return f.frontFacing ? front(f, out) : back(f, out);
     };
   }
@@ -973,7 +974,7 @@ inline FragmentShader withFillProperties(FragmentShader shader,
                                          ex::FillPropertiesDesc fill,
                                          FogParams fog) {
   if (!fill.hatched) return shader;
-  return [shader, fill, fog](const FragmentInput &f, glsl::vec4 &out) -> bool {
+  return [shader = std::move(shader), fill, fog](const FragmentInput &f, glsl::vec4 &out) -> bool {
     if (!shader(f, out)) return false;
     if (f.hatch) {
       glsl::vec3 color{fill.hatchColor.r, fill.hatchColor.g, fill.hatchColor.b};
