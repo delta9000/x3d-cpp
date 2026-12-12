@@ -791,6 +791,77 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
   CHECK(checked == 2);
 }
 
+TEST_CASE("C feed: PointSet sprite flag and texture transform") {
+  for (bool sprite : {false, true}) {
+    CAPTURE(sprite);
+    const char *properties = sprite ? "<PointProperties/>" : "";
+    Session s(std::string{R"(<X3D profile='Full' version='4.0'><Scene>
+      <Shape><Appearance>)"} + properties + R"(
+        <PixelTexture image='1 1 3 0xFFFFFF'/>
+        <TextureTransform translation='0.25 -0.5' scale='2 3'/>
+      </Appearance><PointSet><Coordinate point='0 0 0'/></PointSet></Shape>
+    </Scene></X3D>)");
+    REQUIRE(s.items.size() == 1);
+    x3d_material *raw = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items.front(), &raw) == X3D_OK);
+    const std::unique_ptr<x3d_material, decltype(&x3d_material_free)>
+        material{raw, x3d_material_free};
+    x3d_material_data m{};
+    REQUIRE(x3d_material_view(material.get(), &m) == X3D_OK);
+    CHECK(m.point_sprite == sprite);
+
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material.get(), 0, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_PIXELS);
+    CHECK(t.has_tex_coord_gen == 0);
+    constexpr std::array<float, 9> transform{2, 0, 0.5f, 0, 3, -1.5f, 0, 0, 1};
+    constexpr std::array<float, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    const auto &expected = sprite ? transform : identity;
+    CHECK(std::equal(expected.begin(), expected.end(), t.generated_transform));
+  }
+}
+
+TEST_CASE("C feed: lights report their world-to-falloff transform") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <DirectionalLight direction='0 0 -1'/>
+    <Transform translation='1 0 0' scale='2 1 1'><PointLight location='0 0 0'/></Transform>
+    <Shape><Box/></Shape>
+  </Scene></X3D>)");
+  x3d_lights *raw = nullptr;
+  REQUIRE(x3d_session_lights(s.session, &raw) == X3D_OK);
+  const std::unique_ptr<x3d_lights, decltype(&x3d_lights_free)> lights{raw, x3d_lights_free};
+  size_t count = 0;
+  REQUIRE(x3d_lights_count(lights.get(), &count) == X3D_OK);
+  REQUIRE(count == 2);
+  // Column-major: out[row] = sum over col of m[col * 4 + row] * p[col].
+  const auto apply = [](const float *m, std::array<float, 3> p) {
+    std::array<float, 3> out{};
+    for (int row = 0; row < 3; ++row)
+      out[row] = m[row] * p[0] + m[4 + row] * p[1] + m[8 + row] * p[2] + m[12 + row];
+    return out;
+  };
+  int checked = 0;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_light_data light{};
+    REQUIRE(x3d_lights_get(lights.get(), i, &light) == X3D_OK);
+    if (light.type == X3D_LIGHT_DIRECTIONAL) {
+      for (int k = 0; k < 16; ++k) CHECK(light.world_to_falloff[k] == (k % 5 == 0 ? 1.0f : 0.0f));
+      ++checked;
+    } else if (light.type == X3D_LIGHT_POINT) {
+      // Offsets from the light: inverse of scale(2,1,1) without the
+      // translation, times the largest axis scale 2.
+      const auto x = apply(light.world_to_falloff, {2, 0, 0});
+      const auto y = apply(light.world_to_falloff, {0, 1, 0});
+      CHECK(x[0] == doctest::Approx(2)); CHECK(x[1] == doctest::Approx(0)); CHECK(x[2] == doctest::Approx(0));
+      CHECK(y[0] == doctest::Approx(0)); CHECK(y[1] == doctest::Approx(2)); CHECK(y[2] == doctest::Approx(0));
+      CHECK(light.world_to_falloff[12] == 0); CHECK(light.world_to_falloff[13] == 0);
+      CHECK(light.world_to_falloff[14] == 0);
+      ++checked;
+    }
+  }
+  CHECK(checked == 2);
+}
+
 TEST_CASE("C feed: 3D textures expose every texel format and the resolved sampler axes") {
   struct TexelCase {
     const char *image;

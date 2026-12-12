@@ -305,7 +305,7 @@ it. Local viewpoint fragments can still bind in the runtime.
 | `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |
 | `x3d_shader_view`, `x3d_shader_stage_get`, `x3d_shader_field`, `x3d_shader_field_texture`, `x3d_shader_field_texture_stage`, `x3d_shader_free` | Borrow the program's language and counts, a stage's type and source, an author field's uniform value, a node field's texture or its stage, or release the copy. |
 | `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
-| `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. |
+| `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. `world_to_falloff` maps a world offset from a point or spot light into the frame its attenuation, radius and cone are measured in (column-major, no translation; identity for directional lights). |
 | `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
 | `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. |
 | `x3d_session_item_info` | A placement's kind (mesh, particles, volume, splats), role (visual or collision proxy), layer ordinal, viewport, `castShadow`, far-cull hint, LocalFog index, and up to six world clip planes. |
@@ -368,13 +368,16 @@ for a generated cube map used by the light.
 
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
 filters, mipmaps, anisotropy, and the border width, priority and compression
-hints), a TextureCoordinateGenerator mode with its
-parameters and the TextureTransform to apply after generation, the 3D
+hints), a TextureCoordinateGenerator mode with its parameters,
+`generated_transform` (a row-major 3×3 matrix on `(s, t, 1)` for generated
+coordinates and point-sprite footprint coordinates), the 3D
 texture transform, `components` (the source image's channel count, which
 §41 volume normals and transfer functions depend on), and `refresh_generation`, the source node's
 [autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
 PointProperties and FillProperties, and `back_material_constraint_met` (the
 back material has the front's model and texture slots, §12.2.3).
+`point_sprite` is 1 for a PointSet with both PointProperties and
+`Appearance.texture`, and 0 otherwise.
 `alpha_mode` is `X3D_ALPHA_OPAQUE`, `X3D_ALPHA_MASK`, `X3D_ALPHA_BLEND` or
 `X3D_ALPHA_AUTO`, the X3D default, under which the host chooses: blend when
 `transparency` is above 0 and draw opaque otherwise is the X3D 3 behaviour;
@@ -657,6 +660,9 @@ Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
 `back_material_constraint_met` to `x3d_material_data`, `X3D_ALPHA_AUTO` to
 `x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls.
 Major 4 appended `layer` and `target` to `x3d_environment_light_data`.
-Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup.
+Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup,
+appended `point_sprite` to `x3d_material_data` and `world_to_falloff` to
+`x3d_light_data`, and exposed the point-sprite texture matrix through
+`x3d_texture_data.generated_transform`.
 See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

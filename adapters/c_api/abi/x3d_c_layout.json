@@ -395,6 +395,10 @@
     [
      "back_material_constraint_met",
      160
+    ],
+    [
+     "point_sprite",
+     161
     ]
    ]
   },
@@ -613,7 +617,7 @@
    ]
   },
   "x3d_light_data": {
-   "size": 80,
+   "size": 144,
    "align": 4,
    "members": [
     [
@@ -667,6 +671,10 @@
     [
      "shadow_intensity",
      76
+    ],
+    [
+     "world_to_falloff",
+     80
     ]
    ]
   },

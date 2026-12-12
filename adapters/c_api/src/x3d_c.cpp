@@ -749,8 +749,8 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   if (ref.hasTexCoordGen) {
     t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
     t.texCoordGenParameter = ref.texCoordGen.parameter;
-    t.generatedTransform = runtime::extract::makeTextureTransform3x3(ref.generatedTransform);
   }
+  t.generatedTransform = runtime::extract::makeTextureTransform3x3(ref.generatedTransform);
   for (int r = 0; r < 4; ++r)
     for (int c = 0; c < 4; ++c) t.texture3DMatrix[r * 4 + c] = ref.texture3DMatrix.matrix[r][c];
   const auto copyStages = [&](const std::vector<Ref> &stages) {
@@ -2547,6 +2547,7 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     copy3(result.hatch_color, d.fill.hatchColor);
     result.hatch_style = d.fill.hatchStyle;
     result.back_material_constraint_met = d.backMaterialConstraintMet;
+    result.point_sprite = d.point.sprite;
   });
 }
 
@@ -2720,6 +2721,7 @@ x3d_status x3d_lights_get(const x3d_lights *pointer, size_t index, x3d_light_dat
     result.global = l.global;
     result.shadows = l.shadows;
     result.shadow_intensity = l.shadowIntensity;
+    copyMatrix(result.world_to_falloff, l.worldToFalloff);
   });
 }
 
