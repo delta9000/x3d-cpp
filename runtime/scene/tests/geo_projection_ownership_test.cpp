@@ -5,6 +5,7 @@
 // optional PROJ swap test. Each world below owns a distinct native node graph.
 #include "RuntimeSession.hpp"
 #include "GeoPositionInterpolatorSystem.hpp"
+#include "GeometryFields.hpp"
 #include "HAnimSkin.hpp"
 #include "NavigationSystem.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"

@@ -18,7 +18,7 @@
 #define X3D_RUNTIME_EXTRACT_VOLUME_HPP
 
 #include "FieldRead.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "MaterialSystem.hpp"
 #include "RenderItem.hpp"
 #include "x3d/core/X3Dtypes.hpp"

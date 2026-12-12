@@ -7,7 +7,6 @@
 
 #include "../../LayerRender.hpp"
 #include "Framebuffer.hpp"
-#include "GeometryBounds.hpp"
 #include "Intersect.hpp"
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"

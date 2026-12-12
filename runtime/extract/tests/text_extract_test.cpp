@@ -1,5 +1,6 @@
 #include "TextExtract.hpp"
 
+#include "GeoFrame.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DDocument.hpp"

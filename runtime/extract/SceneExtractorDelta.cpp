@@ -2,6 +2,7 @@
 #include "MaterialSystem.hpp"
 #include "NodeKind.hpp"
 #include "TextSystem.hpp"
+#include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"

@@ -1,7 +1,8 @@
 #include "NavigationSystem.hpp"
 
 #include "AvatarSweep.hpp"
-#include "GeometryBounds.hpp"
+#include "GeoNodes.hpp"
+#include "GeometryFields.hpp"
 #include "Interpolation.hpp"
 #include "PointerState.hpp"
 #include "Ray.hpp"

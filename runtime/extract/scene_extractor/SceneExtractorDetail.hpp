@@ -3,12 +3,11 @@
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_DETAIL_HPP
 
 #include "SceneExtractor.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
-#include "TextureExtract.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
@@ -25,6 +24,8 @@
 namespace x3d::nodes { class Transform; }
 
 namespace x3d::runtime::extract {
+
+struct TextureCoordinateBake;
 
 struct SceneExtractor::Impl {
   Impl(const X3DExecutionContext &ctx, const Scene &scene, MeshBuildOptions &&meshOptions,

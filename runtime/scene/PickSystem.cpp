@@ -2,7 +2,9 @@
 
 #include "Billboard.hpp"
 #include "BoundsSystem.hpp"
+#include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "Intersect.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"

@@ -20,7 +20,7 @@
 #define X3D_RUNTIME_EXTRACT_LOCAL_FOG_SYSTEM_HPP
 
 #include "FieldRead.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "LODSelection.hpp"
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"

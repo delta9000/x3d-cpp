@@ -9,6 +9,7 @@
 #include "X3DProtoExpand.hpp"
 #include "XmlReader.hpp"
 #include "ext/ExtResolver.hpp"
+#include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Group.hpp"
 #include <algorithm>
 #include <any>

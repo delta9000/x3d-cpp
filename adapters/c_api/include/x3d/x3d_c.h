@@ -824,6 +824,11 @@ X3D_C_API x3d_status x3d_environment_lights_get(const x3d_environment_lights *li
 X3D_C_API x3d_status x3d_environment_lights_texture(const x3d_environment_lights *lights,
                                                    size_t index, int which,
                                                    x3d_texture_data *out);
+/* Same which as above. ComposedCubeMapTexture stages 0-5 are front, back,
+ * left, right, top, bottom. The view borrows from lights until it is freed. */
+X3D_C_API x3d_status x3d_environment_lights_texture_stage(const x3d_environment_lights *lights,
+                                                         size_t index, int which, size_t stage,
+                                                         x3d_texture_data *out);
 X3D_C_API void x3d_environment_lights_free(x3d_environment_lights *lights);
 /* Indices into `lights` of those reaching the live item `id`, as
  * x3d_projectors_for_item. */

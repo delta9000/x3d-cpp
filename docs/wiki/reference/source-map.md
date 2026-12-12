@@ -41,9 +41,9 @@ The old dated specs and plans are at
 | [parse-readers](subsystems/parse-readers.md) | `runtime/parse/`, `runtime/X3DAuthoredScalarFields.hpp` |
 | [asset-loader-policy](subsystems/asset-loader-policy.md) | `runtime/parse/` |
 | [proto-expand](subsystems/proto-expand.md) | `runtime/X3DProtoExpand.hpp`, `runtime/X3DProtoExpand.cpp`, `runtime/X3DProtoClone.hpp`, `runtime/X3DProto.hpp`, `runtime/parse/X3DProtoResolver.hpp` |
-| [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/InlineExpand.cpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/X3DImportExport.hpp` |
+| [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/InlineExpand.cpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/events/InlineRuntimeSystem.cpp`, `runtime/X3DImportExport.hpp` |
 | [event-cascade](subsystems/event-cascade.md) | `runtime/events/X3DEventCascade.hpp`, `runtime/events/X3DEventCascadeDecl.hpp`, `runtime/events/X3DEventCascade.cpp`, `runtime/events/X3DEventGraph.hpp`, `runtime/events/X3DFieldAddress.hpp` |
-| [ROUTEs](subsystems/routes.md) | `runtime/X3DRoute.hpp`, `runtime/events/DynamicField.hpp` |
+| [ROUTEs](subsystems/routes.md) | `runtime/X3DRoute.hpp`, `runtime/events/DynamicField.hpp`, `runtime/events/DynamicField.cpp` |
 | [system-time](subsystems/system-time.md) | `runtime/events/TimeSensorSystem.hpp`, `runtime/events/X3DTimeDependentSystem.hpp` |
 | [system-interpolators](subsystems/system-interpolators.md) | `runtime/events/InterpolatorSystem.hpp`, `runtime/events/Interpolation.hpp`, `runtime/events/SplineInterpolatorSystem.hpp`, `runtime/events/SplineInterpolation.hpp`, `runtime/events/InterpolatorRegistration.hpp` |
 | [system-followers](subsystems/system-followers.md) | `runtime/events/FollowerSystem.hpp`, `runtime/events/FollowerArith.hpp`, `runtime/events/FollowerRegistration.hpp` |
@@ -52,7 +52,7 @@ The old dated specs and plans are at
 | [system-viewdependent](subsystems/system-viewdependent.md) | `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/ViewDependentSystem.cpp`, `runtime/scene/Billboard.hpp`, `runtime/scene/LODSelection.hpp`, `runtime/extract/SceneExtractor.cpp` |
 | [system-viewpointbind](subsystems/system-viewpointbind.md) | `runtime/events/ViewpointBindSystem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/BindingStack.hpp`, `runtime/events/ViewpointOffset.hpp` |
 | [system-navigation](subsystems/system-navigation.md) | `runtime/events/NavigationSystem.hpp`, `runtime/events/HeadPose.hpp` |
-| [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/AnchorSystem.hpp`, `runtime/events/X3DSceneBridge.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
+| [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/PointingSensorSystem.cpp`, `runtime/events/AnchorSystem.hpp`, `runtime/events/X3DSceneBridge.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
 | [system-keydevice](subsystems/system-keydevice.md) | `runtime/events/KeyDeviceSensorSystem.hpp`, `runtime/events/KeyState.hpp` |
 | [system-loadsensor](subsystems/system-loadsensor.md) | `runtime/events/LoadSensorSystem.hpp`, `runtime/io/file/FileResolver.hpp` |
 | [system-script](subsystems/system-script.md) | `runtime/script/` |
@@ -64,12 +64,12 @@ The old dated specs and plans are at
 | [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorDelta.cpp`, `runtime/extract/SceneExtractorScopedUpdates.cpp`, `runtime/extract/scene_extractor/SceneExtractorDetail.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemRefs.hpp` |
 | [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/scene/PickSystem.cpp`, `runtime/events/X3DExecutionContext.hpp` |
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemView.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.cpp` |
-| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/MeshBuilder.cpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/ConstrainedTriangulation.hpp`, `runtime/extract/PackedMeshView.hpp` |
+| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/MeshBuilder.cpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/NurbsEval.cpp`, `runtime/extract/ConstrainedTriangulation.hpp`, `runtime/extract/PackedMeshView.hpp` |
 | [extract-volume](subsystems/extract-volume.md) | `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [particles](subsystems/particles.md) | `runtime/events/ParticleSystemSim.hpp`, `runtime/extract/Particles.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [dis](subsystems/dis.md) | `runtime/dis/`, `runtime/events/DisSystem.hpp`, `runtime/io/dis/` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
-| [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
+| [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp`, `runtime/extract/RenderItemMesh.hpp` |
 | [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
@@ -84,6 +84,6 @@ The old dated specs and plans are at
 | [physics](subsystems/physics.md) | `runtime/physics/` |
 | [sound](subsystems/sound.md) | `runtime/sound/` |
 | [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/extract/RenderItemShader.hpp` |
-| [shaders](subsystems/shaders.md) | `runtime/extract/ShaderExtract.hpp`, `runtime/events/ShaderSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemShader.hpp` |
+| [shaders](subsystems/shaders.md) | `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp`, `runtime/extract/ShaderDataUrl.cpp`, `runtime/events/ShaderSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemShader.hpp` |
 | [asset-import](subsystems/asset-import.md) | `runtime/import/`, `cmake/x3d/import.cmake` |
 | [authoring](subsystems/authoring.md) | `include/x3d/authoring.hpp`, `runtime/SceneBuilder.hpp`, `scripts/authoring-footprint.sh` |

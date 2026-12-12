@@ -21,9 +21,9 @@ This subsystem records which nodes changed during a tick, propagates world-space
 | File | Role |
 |---|---|
 | `runtime/scene/DirtyTracker.hpp` | Per-node dirty-category bit flags + ordered changed-node list; the central tap the event cascade and field-write seam write into each tick |
-| `runtime/scene/TransformSystem.hpp` | Transform-hierarchy index, world-matrix side table, and incremental `propagate()` pass driven by `DirtyLocalTransform` flags |
-| `runtime/scene/BoundsSystem.hpp` | Local-frame AABB side table, post-order build, and incremental bottom-up `propagate()` pass driven by any dirty flag |
-| `runtime/scene/GeometryBounds.hpp` | Type-dispatched local AABB computation for geometry leaves (Box, Sphere, Cone, Cylinder, IFS-via-coord, ElevationGrid, Extrusion, Text, …) |
+| `runtime/scene/TransformSystem.hpp`, `runtime/scene/TransformSystem.cpp` | Transform-hierarchy index, world-matrix side table, and incremental `propagate()` pass driven by `DirtyLocalTransform` flags |
+| `runtime/scene/BoundsSystem.hpp`, `runtime/scene/BoundsSystem.cpp` | Local-frame AABB side table, post-order build, and incremental bottom-up `propagate()` pass driven by any dirty flag |
+| `runtime/scene/GeometryBounds.hpp`, `runtime/scene/GeometryBounds.cpp` | Type-dispatched local AABB computation for geometry leaves (Box, Sphere, Cone, Cylinder, IFS-via-coord, ElevationGrid, Extrusion, Text, …) |
 | `runtime/scene/CycleBreaker.hpp` | One-shot DFS that severs containment back-edges so the graph is a DAG before any walker runs |
 
 ## Interfaces and seams
@@ -61,7 +61,7 @@ public:
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n's world through one parent edge (live); a DEF/USE node under two parents has a distinct world per parent
   void propagate(DirtyTracker &dirty);           // per-tick incremental pass (local transforms + DirtyChildren re-index)
   std::uint64_t revision() const;               // monotonic; bumps on any world-matrix or index change (cheap cache key)
-  static Mat4 localMatrix(const X3DNode *n);    // public: used by BoundsSystem, PickSystem
+  static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection);
   static bool isTransform(const X3DNode *n);    // shared predicate
 };
 
@@ -90,7 +90,7 @@ Key properties:
 - When scene capture produces a verified forest, `X3DExecutionContext::indexSceneTree` passes the same preorder to the transform and bounds indexes. `BoundsSystem::buildSubtree` visits each placement once. It passes field dependencies down from geometry and geographic frames, then computes each local box in child order and assigns its postorder position. Late Inline mounts sort just before their Inline without renumbering existing entries.
 - Incremental propagation — `TransformSystem::propagate` visits two kinds of change.
     - For a `DirtyLocalTransform` it finds the minimal set of subtree roots (dirtied, no dirtied ancestor) and re-accumulates world matrices down from each.
-    - For a `DirtyChildren` (any `SFNode`/`MFNode` field, including `Shape.geometry`, or `visible` changing active traversal) it re-walks only that node's changed direct children: new children (and their whole subtrees, across every DEF/USE edge) are indexed and their worlds computed, removed children are dropped when no other parent still reaches them, and unchanged children are left untouched — `reindexChildren` (`runtime/scene/TransformSystem.hpp`).
+    - For a `DirtyChildren` (any `SFNode`/`MFNode` field, including `Shape.geometry`, or `visible` changing active traversal) it re-walks only that node's changed direct children: new children (and their whole subtrees, across every DEF/USE edge) are indexed and their worlds computed, removed children are dropped when no other parent still reaches them, and unchanged children are left untouched — `reindexChildren` (`runtime/scene/TransformSystem.cpp`).
     - The render-item extractor separately takes a scoped walk or one replacement snapshot for structural dirtiness (see [structural deltas](extract-deltas.md#structural-deltas)).
     - Removing an edge to a still-shared subtree triggers one transform-index rebuild from live roots, so non-Transform descendants and flattened Transform edges also get current ancestor frames.
     - Switch/LOD selection changes are marked `DirtyActiveChild`, which leaves the transform and bounds indexes in place.
@@ -113,7 +113,7 @@ Key properties:
 - `ExecutionContext` / per-tick driver — After the event cascade settles, the per-tick driver calls `TransformSystem::propagate(dirty)` then `BoundsSystem::propagate(dirty, ts)`. The order is enforced: bounds need the already-updated world transforms. (`DirtyTracker::clear()` is not called here — `X3DExecutionContext::tick` drops the previous tick's changed-set at the *start* of the next tick, before re-evaluating.)
 - `TransformSystem::localMatrix(node, projection)` and `isTransform` are shared by bounds, picking, and extraction. Transform-bearing types include Transform, HAnimHumanoid, HAnimJoint, HAnimSite, CADPart, GeoLocation, GeoTransform, and EspduTransform (TRS in the geocentric frame of a non-zero `geoCoords`). Billboard rotation belongs to view-dependent walkers.
 - `BoundsSystem::refresh` combines the geometry's own box with its children's boxes in field order. A Collision proxy contributes only if it also appears among the children.
-- `BoundsSystem::geometryBounds` reads dimensions directly on generated Box, Sphere, Cone and Cylinder instances. Subclasses and other geometry use `localGeometryBounds` in `GeometryBounds.hpp`. Generated types share the field descriptor for `bboxSize` and read its current value on each refresh.
+- `BoundsSystem::geometryBounds` reads dimensions directly on generated Box, Sphere, Cone and Cylinder instances. Subclasses and other geometry use `localGeometryBounds` in `GeometryBounds.cpp`. Generated types share the field descriptor for `bboxSize` and read its current value on each refresh.
 - `localGeometryBounds(node, projection, fontMetrics)` shares the `Text` layout engine. See [Text extraction](extract-text.md#seam-points) for the extent and fallback rules.
 - Author `bboxSize` / `bboxCenter` override — If a node carries both `bboxSize` fields with all components ≥ 0, `BoundsSystem::authorBounds` uses that box and skips the child union for that node (children still get their own entries computed).
 - If initial scene capture fails or encounters a back edge, `X3DExecutionContext::captureSceneNodes` in `runtime/events/X3DExecutionContext.cpp` calls `breakContainmentCycles(scene)` before building the spatial indexes. The cycle breaker needs both `f.get` and `f.set` to remove a back edge. See [ADR-0016](../../explanation/decisions/0016-cycle-breaker.md).

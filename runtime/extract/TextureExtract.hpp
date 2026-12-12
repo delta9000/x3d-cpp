@@ -4,7 +4,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_TEXTURE_EXTRACT_HPP
 #define X3D_RUNTIME_EXTRACT_TEXTURE_EXTRACT_HPP
 
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "RenderItem.hpp"
 #include "Texture3D.hpp"
 #include "TextureResolver.hpp"

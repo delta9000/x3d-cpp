@@ -7,7 +7,7 @@ const EYE_TO_WORLD_OFF = PROJ_OFF + MAX_PROJECTORS * PROJ_BYTES;
 const SHADOW_OFF = EYE_TO_WORLD_OFF + 48;
 const FRAME_BYTES = SHADOW_OFF + MAX_SHADOW_FACES * 64;
 const ITEM_BYTES = 512;
-const ENV_BYTES = 240;                // EnvironmentLight: frame, colours, specular region, nine SH coefficients
+const ENV_BYTES = 288;                // EnvironmentLight: frame, colours, specular region and face sizes, nine SH coefficients
 const SH_BYTES = 9 * 16;
 const SLOTS = 10;                     // texture slots per placement (see WGSL)
 const TEX_BYTES = 352, TEXS_BYTES = SLOTS * TEX_BYTES + 16;

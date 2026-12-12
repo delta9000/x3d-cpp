@@ -64,6 +64,9 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/VrmlWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Vrml97Writer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DynamicField.cpp"
+    # Shader sources and imported buffers share the data URL decoder.
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderDataUrl.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ProfileFit.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
@@ -112,7 +115,10 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/NurbsEval.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RenderItem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderExtract.cpp"
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DEventCascade.cpp"
@@ -125,12 +131,17 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextSpatial.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoundsSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/GeometryBounds.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/TransformSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/ViewDependentSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DisSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/InlineRuntimeSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/NavigationSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/PickSensorSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/PointingSensorSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/UrlRefreshSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/BodyShape.cpp"

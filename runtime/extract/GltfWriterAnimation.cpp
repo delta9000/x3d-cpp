@@ -1,5 +1,5 @@
 #include "gltf/GltfWriterDetail.hpp"
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "HAnimSkin.hpp"
 #include "Interpolation.hpp"
 

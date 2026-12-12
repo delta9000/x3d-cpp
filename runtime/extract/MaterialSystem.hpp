@@ -4,7 +4,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_MATERIAL_SYSTEM_HPP
 #define X3D_RUNTIME_EXTRACT_MATERIAL_SYSTEM_HPP
 
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "RenderItem.hpp"
 #include "TextureExtract.hpp"
 #include "FieldRead.hpp"

@@ -374,7 +374,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 - `X3DSceneBridge.hpp` free functions — `buildRoutes(Scene&, X3DExecutionContext&)` resolves DEF-named ROUTEs to `FieldAddress` endpoints and calls `ctx.addRoute` after field, direction, and type checks.
     - For expanded PROTOs it consults the declared interface before the primary node's fields, follows `IS` targets on either endpoint, and retains inherited `metadata` through the primary's current storage.
-    - Pre-resolved PROTO-body and Inline-internal routes bypass DEF-name lookup but receive the same physical endpoint checks through `effectiveFields()`, without another PROTO redirect lookup.
+    - Pre-resolved PROTO-body and Inline-internal routes bypass DEF-name lookup but receive the same physical endpoint checks through `findEffectiveField()`, without another PROTO redirect lookup.
     - `BridgeResult` counts added edges; `RouteError::scope` identifies the Scene, PROTO-body, or Inline route collection for its relative `index`.
     - Dangling Scene DEFs are skipped silently.
     - During `RuntimeSession::create`, a tree of generated nodes with implicit units can supply the membership preorder to both spatial indexes, layer zero and system attachment. The route bridge uses the unit marks recorded during capture. A separate call to `buildFrom` checks the current fields again so edits made after `buildSceneGraph` take effect.

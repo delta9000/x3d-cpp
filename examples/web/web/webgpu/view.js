@@ -110,6 +110,27 @@ export class X3DWebGPUView {
     return i < 0 ? 0 : i;
   }
 
+  // Copy the image before freeing the material or light snapshot. A sibling
+  // face can still be waiting for a URL when the snapshot goes away.
+  _textureImage(t) {
+    const { b, M } = this.browser, n = t.width * t.height * 4;
+    return { urls: Array.from({ length: t.url_count }, (_, k) => b.xstr(b.read('x3d_string', t.urls + k * 8))),
+      base: b.str(t.base_url), width: t.width, height: t.height, mag: t.mag_filter, refresh: t.refresh_generation,
+      rgba: t.rgba && n && t.depth <= 1 ? M.HEAPU8.slice(t.rgba, t.rgba + n) : null };
+  }
+
+  // §34.4: the feed lists left before right. Texture.hpp CubeFace and the shaders use right before left.
+  _cubeFaces(t, td, stage) {
+    const { b, M } = this.browser, n = t.width * t.height * 4;
+    return [0, 1, 3, 2, 4, 5].map(k => {
+      if (t.depth === 6 && t.rgba && n)
+        return { width: t.width, height: t.height, mag: t.mag_filter, rgba: M.HEAPU8.slice(t.rgba + n * k, t.rgba + n * (k + 1)) };
+      if (k >= t.stage_count || stage(k) !== C.X3D_OK) return null;
+      const face = b.read('x3d_texture_data', td);
+      return face.rgba || face.source === C.X3D_TEXTURE_URL ? this._textureImage(face) : null;
+    });
+  }
+
   _readMaterial(id, includeBack) {
     const br = this.browser, b = br.b, M = br.M;
     return b.scoped(a => {
@@ -119,46 +140,28 @@ export class X3DWebGPUView {
       try {
         const md = a.struct('x3d_material_data'); br._check(b.fn.x3d_material_view(mp, md));
         const m = b.read('x3d_material_data', md), td = a.struct('x3d_texture_data'), list = [];
-        const image = t => {
-          const n = t.width * t.height * 4;
-          return { urls: Array.from({ length: t.url_count }, (_, k) => b.xstr(b.read('x3d_string', t.urls + k * 8))),
-            base: b.str(t.base_url), width: t.width, height: t.height,
-            rgba: t.rgba && n && t.depth <= 1 ? M.HEAPU8.slice(t.rgba, t.rgba + n) : null };
-        };
         for (let i = 0; i < m.texture_count; i++) {
           br._check(b.fn.x3d_material_texture(mp, i, td));
           const t = b.read('x3d_texture_data', td), n = t.width * t.height * 4;
-          // §34.4: cube faces arrive front, back, left, right, top, bottom; kept in Texture.hpp CubeFace order.
-          let faces = null;
-          if (t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count)) {
-            faces = new Array(6).fill(null);
-            const order = [0, 1, 3, 2, 4, 5];
-            if (t.depth === 6 && t.rgba && n) {
-              for (let k = 0; k < 6; k++) faces[order[k]] = { width: t.width, height: t.height, rgba: M.HEAPU8.slice(t.rgba + n * k, t.rgba + n * (k + 1)) };
-            } else {
-              const sd = a.struct('x3d_texture_data');
-              for (let k = 0; k < Math.min(6, t.stage_count); k++)
-                if (b.fn.x3d_material_texture_stage(mp, i, k, sd) === C.X3D_OK) faces[order[k]] = image(b.read('x3d_texture_data', sd));
-            }
-          }
+          const faces = t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count)
+            ? this._cubeFaces(t, td, k => b.fn.x3d_material_texture_stage(mp, i, k, td)) : null;
           let volume = null;
           if (t.source === C.X3D_TEXTURE_3D) {
             if (t.rgba && n && t.depth >= 1) volume = { width: t.width, height: t.height, depth: t.depth, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * t.depth) };
             else {
               const sd = a.struct('x3d_texture_data'), slices = [];
               for (let k = 0; k < t.stage_count; k++)
-                slices.push(b.fn.x3d_material_texture_stage(mp, i, k, sd) === C.X3D_OK ? image(b.read('x3d_texture_data', sd)) : null);
+                slices.push(b.fn.x3d_material_texture_stage(mp, i, k, sd) === C.X3D_OK ? this._textureImage(b.read('x3d_texture_data', sd)) : null);
               if (slices.length) volume = { slices };
             }
             if (volume) volume.repeat = [t.repeat_s, t.repeat_t, t.repeat_r];
           }
           const P = t.tex_coord_gen_parameter ? Array.from(M.HEAPF32.subarray(t.tex_coord_gen_parameter >> 2, (t.tex_coord_gen_parameter >> 2) + t.tex_coord_gen_parameter_count)) : [];
-          list.push({ slot: t.slot, source: t.source, target: t.target, channel: t.texcoord_set, ...image(t), components: t.components, faces, volume,
-            refresh: t.refresh_generation,
+          list.push({ slot: t.slot, source: t.source, target: t.target, channel: t.texcoord_set, ...this._textureImage(t), components: t.components, faces, volume,
             genMode: t.has_tex_coord_gen ? (t.tex_coord_gen_mode || 1) : 0, genParams: P,
             genXform: Array.from(t.generated_transform), m3d: Array.from(t.texture3d_matrix),
             wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)],
-            border: t.border_color, mag: t.mag_filter, min: t.min_filter, mipmaps: !!t.generate_mipmaps,
+            border: t.border_color, min: t.min_filter, mipmaps: !!t.generate_mipmaps,
             aniso: t.anisotropic_degree || 1, mode: b.str(t.multi_mode), sourceArg: b.str(t.multi_source),
             func: b.str(t.multi_function), factor: [...t.multi_color, t.multi_alpha] });
         }
@@ -243,19 +246,17 @@ export class X3DWebGPUView {
         return;
       }
       if (t.faces) {
-        const need = t.faces.map(fc => fc && !fc.rgba && fc.urls.length ? this._decodeURL(fc.urls, fc.base) : null);
-        if (!need.some(Boolean)) { entry.texViews[k] = this._uploadCube(t.faces); return; }
-        const p = Promise.all(need).then(imgs => {
-          const faces = t.faces.map((fc, i) => imgs[i] || (fc && fc.rgba ? fc : null));
-          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._uploadCube(faces); write(); }
-        }).finally(() => this.pending.delete(p));
-        this.pending.add(p);
+        this._whenCubeFaces(t.faces, faces => {
+          if (this.destroyed || entry.released) return;
+          entry.texViews[k] = this._uploadCube(faces);
+          if (entry.texGroup) write();
+        });
         return;
       }
       if (t.rgba && t.width && t.height) entry.texViews[k] = this._uploadTexture(t, mip);
       else if ((t.source === C.X3D_TEXTURE_URL || t.source === C.X3D_TEXTURE_CUBE) && t.urls.length) {
         const cube = t.source === C.X3D_TEXTURE_CUBE;
-        this._whenDecoded(this._decodeURL(t.urls, t.base, cube ? t.refresh : undefined), img => {
+        this._whenDecoded(this._decodeURL(t.urls, t.base, cube ? { cube, generation: t.refresh } : undefined), img => {
           if (!img || this.destroyed || entry.released) return;
           entry.texViews[k] = cube ? this._uploadImageCube(img) : this._uploadTexture(img, mip);
           if (cube) entry.imageCube = true;

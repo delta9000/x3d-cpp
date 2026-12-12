@@ -1,6 +1,6 @@
 ---
 title: "ADR-0040: NURBS Curve + Patch Tessellation is First-Party, Not a Seam"
-summary: NURBS curve and patch-surface tessellation ships as a first-party, I/O-free math unit (runtime/extract/NurbsEval.hpp) wired into MeshBuilder — the same species as Box/Sphere/Extrusion tessellation — rather than behind a swap-tested seam, because NURBS evaluation needs no outside world and the X3D §27 spec prescribes the result (no genericity payoff). The externalGeometryResolver stays the unrecognized-geometry fallback, now serving the deferred trimmed/swept/swung nodes. Control-point convex-hull AABB bounds; clamped-uniform default knots; full periodic closed/uClosed/vClosed handling. Closes NRB-1 for curve + patch (NRB-3 tracks the deferred surfaces).
+summary: NURBS curve and patch-surface tessellation ships as a first-party, I/O-free math unit (runtime/extract/NurbsEval.cpp) wired into MeshBuilder — the same species as Box/Sphere/Extrusion tessellation — rather than behind a swap-tested seam, because NURBS evaluation needs no outside world and the X3D §27 spec prescribes the result (no genericity payoff). The externalGeometryResolver stays the unrecognized-geometry fallback, now serving the deferred trimmed/swept/swung nodes. Control-point convex-hull AABB bounds; clamped-uniform default knots; full periodic closed/uClosed/vClosed handling. Closes NRB-1 for curve + patch (NRB-3 tracks the deferred surfaces).
 tags: [adr, nurbs, extract, mesh-builder, tessellation, geometry, seam]
 updated: 2026-06-27
 related:
@@ -35,7 +35,7 @@ Audio, ScriptEngine, and Physics.
 ## Decision
 
 **NURBS curve + patch tessellation is first-party.** A node-free math unit
-`runtime/extract/NurbsEval.hpp` (namespace `x3d::runtime::extract::nurbs`) implements
+`runtime/extract/NurbsEval.cpp` (namespace `x3d::runtime::extract::nurbs`) implements
 Cox–de Boor basis evaluation, rational (weighted) curves and surfaces, periodic/closed
 handling, and analytic surface normals (quotient rule) over plain arrays. Two thin arms
 in `MeshBuilderNurbs.cpp` read the X3D fields and call it. In `MeshBuilder.cpp`,
@@ -131,10 +131,10 @@ component (G2D-1).
 
 ## Related
 
-- [Extraction Pipeline subsystem](../../reference/subsystems/extract.md) — `NurbsEval.hpp` + the two MeshBuilder arms
+- [Extraction Pipeline subsystem](../../reference/subsystems/extract.md) — `NurbsEval.cpp` + the two MeshBuilder arms
 - [ADR-0001: Ext Firewall](0001-ext-firewall.md) — `externalGeometryResolver` is consulted only for unrecognized geometry
 - [ADR-0015: Extraction pull per path](0015-extraction-pull-per-path.md) — the MeshBuilder/SceneExtractor design this extends
 - [ADR-0022: Second-backend swap-test = genericity proof](0022-scriptengine-second-backend-swap-test.md) — the seam bar NURBS does not clear
-- Primary implementation: `runtime/extract/NurbsEval.hpp`, `runtime/extract/MeshBuilderNurbs.cpp`, `runtime/scene/GeometryBounds.hpp`
+- Primary implementation: `runtime/extract/NurbsEval.cpp`, `runtime/extract/MeshBuilderNurbs.cpp`, `runtime/scene/GeometryBounds.cpp`
 - Tests: `runtime/extract/tests/nurbs_eval_test.cpp`, `runtime/extract/tests/mesh_builder_nurbs_test.cpp`
 - Design record: [`docs/superpowers/specs/2026-06-27-nurbs-curve-patch-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-27-nurbs-curve-patch-design.md)

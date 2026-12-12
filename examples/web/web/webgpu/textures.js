@@ -165,14 +165,22 @@ export const textureMethods = {
     return t;
   },
 
-  // An image cube has equally sized faces. Use one array layer per face,
-  // as for a generated cube, so the six rows of faces need not fit an atlas.
   _uploadImageCube({ width, height, rgba }) {
+    return this._uploadCubeLayers(rgba.map(data => ({ width, height, rgba: data })));
+  },
+
+  // Like a generated cube, use one layer per face. A composed cube can
+  // have different image sizes, so preserve each face's actual extent.
+  _uploadCubeLayers(faces) {
+    const width = Math.max(1, ...faces.map(f => f?.width || 0));
+    const height = Math.max(1, ...faces.map(f => f?.height || 0));
+    if (Math.max(width, height) > this.device.limits.maxTextureDimension2D || width * height * 6 * 4 > 2 ** 30) return null;
     const t = this.device.createTexture({ size: [width, height, 6], format: 'rgba8unorm',
       usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING });
-    t.faces = rgba.map((face, i) => {
-      this.device.queue.writeTexture({ texture: t, origin: [0, 0, i] }, face, { bytesPerRow: width * 4 }, [width, height]);
-      return [0, width, height, i + 1];
+    t.faces = faces.map((f, i) => {
+      if (!f) return [0, 0, 0, 0];
+      this.device.queue.writeTexture({ texture: t, origin: [0, 0, i] }, f.rgba, { bytesPerRow: f.width * 4 }, [f.width, f.height]);
+      return [0, f.width, f.height, i + 1];
     });
     return t;
   },
@@ -198,16 +206,26 @@ export const textureMethods = {
 
   // Decode an ImageTexture url the SDK has no pixels for: RGBA8, bottom row first, no colour conversion.
   // Decoded images by url list and base, shared by every item and rebuild that names them.
-  _decodeURL(urls, base, cubeGeneration) {
-    const cube = cubeGeneration !== undefined;
+  _decodeURL(urls, base, { cube = false, generation = 0n } = {}) {
     const key = JSON.stringify([urls, base || '', cube]);
     let p = this.decoded.get(key);
-    if (!p || p.generation !== cubeGeneration) {
+    if (!p || p.generation !== generation) {
       this.decoded.set(key, p = this._fetchImage(urls, base, cube));
-      p.generation = cubeGeneration;
+      p.generation = generation;
       p.then(img => { p.image = img; });
     }
     return p;
+  },
+  // Install synchronously on subsequent ticks once all URL faces are cached.
+  _whenCubeFaces(faces, install) {
+    const images = faces.map(f => {
+      if (f?.rgba) return f;
+      if (!f?.urls.length) return null;
+      const p = this._decodeURL(f.urls, f.base, { generation: f.refresh });
+      return p.image === undefined ? p : p.image;
+    });
+    if (images.some(img => img instanceof Promise)) this._whenDecoded(Promise.all(images), install);
+    else install(images);
   },
   _whenDecoded(decoded, install) {
     if (decoded.image !== undefined) { install(decoded.image); return; }
