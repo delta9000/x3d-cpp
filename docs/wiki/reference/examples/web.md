@@ -56,6 +56,9 @@ activated (`source emsdk_env.sh`). It generates the bindings into
 loads three.js 0.170 from jsDelivr through the page's import map.
 `x3d view scene.x3d` serves the same folder with a scene and reloads it on save
 ([how-to](../../how-to/view-a-scene-live.md)).
+`mise run web-compile` compiles and links both viewers at `-O0` without LTO in
+`build-web/compile/`, without staging a site; the `wasm-compile` CI job runs it
+([gates](../gates.md)).
 
 The page API answers resource requests from the runtime by fetching Inline,
 EXTERNPROTO and Script urls relative to the world. The loader returns

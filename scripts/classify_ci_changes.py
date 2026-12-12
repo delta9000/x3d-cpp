@@ -8,7 +8,9 @@ import re
 import sys
 from collections.abc import Iterable
 
-CLASSES = ("audio", "quickjs", "assets", "fontmetrics", "examples", "physics", "cpp", "generator", "docs")
+CLASSES = (
+    "audio", "quickjs", "assets", "fontmetrics", "examples", "physics", "wasm", "cpp", "generator", "docs",
+)
 
 BUILD_SENSITIVE_PATTERNS = (
     r"^CMakeLists\.txt$",
@@ -17,6 +19,8 @@ BUILD_SENSITIVE_PATTERNS = (
     r"^mise\.toml$",
     r"^vcpkg\.json$",
     r"^\.github/workflows/ci\.yml$",
+    # The C ABI links every backend seam.
+    r"^adapters/c_api/",
 )
 
 CPP_PATTERNS = (
@@ -77,6 +81,14 @@ SEAM_PATTERNS = {
         r"^scripts/(?:spec_oracle|check_poc_fill_properties|check_screenshot_bg)\.py$",
         r"^scripts/(?:validate-examples|authoring-footprint)\.sh$",
         r"^tools/tests/check_scene_nonblank\.py$",
+    ),
+    # The wasm viewers compile the C ABI adapter with the importer (glTF,
+    # 3D Tiles) for Emscripten.
+    "wasm": (
+        r"^adapters/c_api/",
+        r"^runtime/import/",
+        r"^include/x3d/(?:x3d_c|tiles)\.h(?:pp)?$",
+        r"^examples/web/(?:CMakeLists\.txt|gen_bindings\.py)$",
     ),
     "physics": (
         r"^runtime/physics/",

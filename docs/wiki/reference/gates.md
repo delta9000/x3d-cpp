@@ -27,7 +27,8 @@ on manual dispatch. Pull requests and merges run the fast gate; the heavy jobs
 run only on the schedules and on dispatch. On pull requests, the change
 classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
 changes, `physics` for the physics backend and its scenes, `examples` for the
-renderers under `examples/` and their pixel models. Pushes, schedules and
+renderers under `examples/` and their pixel models, `wasm` for the C ABI
+adapter, the importer (glTF, 3D Tiles) and the web build. Pushes, schedules and
 dispatch select every class.
 
 | Job | Pull request | Push to `main` | Schedules and dispatch |
@@ -36,6 +37,7 @@ dispatch select every class.
 | `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 15 min per harness in the nightly run, 45 s otherwise) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
+| `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO) | on `wasm` | yes | dispatch only (schedules build it in `examples-webgpu-pixels`) |
 | `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
 | `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | no | yes |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
@@ -58,6 +60,7 @@ before merging a risky change.
 | `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`). A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The full 500-case GL pixel model tests (`-L gl_pixel_models`: `x3d_poc_spec_pixels_gl`, `x3d_poc_spec_texture_pixels_gl`, `x3d_poc_spec_layout_pixels_gl`) |
+| `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job |
 | `examples-webgpu-pixels` | `mise run web` and `mise run web-webgpu` at 4 seeds × 25 cases: the [WebGPU renderer](examples/web.md) against 21 pixel models in headless Chromium (emsdk and Playwright pinned in the job) |
 
 A new push to a pull request cancels that pull request's older run. Pushes to

@@ -200,6 +200,18 @@ cat adapters/x3drc/ecmascript/ecmascript_host.js examples/web/web/x3d-script-wor
 python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
 """
 
+[tasks.web-compile]
+shell = "bash -c"
+description = "Compile and link both wasm viewers (x3d_viewer, x3d_viewer_pagejs) at -O0 without LTO in build-web/compile/. Needs emsdk on PATH. The PR-path wasm compile check."
+run = """
+set -euo pipefail
+command -v emcmake >/dev/null || { echo "web-compile: emcmake not found (source emsdk_env.sh)"; exit 1; }
+python3 examples/web/gen_bindings.py adapters/c_api/include/x3d/x3d_c.h build-web/compile/gen
+emcmake cmake -S examples/web -B build-web/compile/wasm -G Ninja -DX3D_WEB_GEN_DIR="$PWD/build-web/compile/gen" \
+  -DX3D_WASM_OPT=-O0 -DX3D_WASM_LTO=OFF
+cmake --build build-web/compile/wasm --target x3d_viewer x3d_viewer_pagejs
+"""
+
 [tasks.web-wgsl]
 description = "Validate the WebGPU renderer's WGSL with naga. Needs `mise run web`, Node with playwright and naga-cli 31.0.1."
 run = "node scripts/check_wgsl.mjs"
