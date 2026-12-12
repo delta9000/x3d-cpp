@@ -65,7 +65,7 @@ struct Projector {
 };
 struct Frame {
   view : mat4x4f, proj : mat4x4f,
-  numLights : u32, headlight : u32, numProjectors : u32, pad1 : u32,
+  numLights : u32, headlight : u32, numProjectors : u32, splatDepth : u32,
   viewport : vec2f, origin : vec2f,          // viewport size and lower-left corner in pixels
   projectors : array<Projector, ${MAX_PROJECTORS}>,
   eyeToWorld : mat3x3f,
@@ -459,7 +459,7 @@ fn triangleVertex(p : vec3f, n : vec3f, c : vec4f, fd : f32, uv01 : vec4f, uv23 
   let world = I.model * vec4f(p, 1.0);
   o.posWorld = world.xyz;
   o.fogDepth = fd;
-  if (shadowPass) {
+  if (shadowPass || F.splatDepth != 0u) {
     let mv = F.view * I.model;
     o.clip = (F.proj * mv) * vec4f(p, 1.0);
     o.posEye = (mv * vec4f(p, 1.0)).xyz;
@@ -942,7 +942,9 @@ struct Triangle {
   let first = i - i % 3u;
   var ids = vec3u(first, first + 1u, first + 2u);
   if (I.indexed != 0u) { ids = vec3u(indices[ids.x], indices[ids.y], indices[ids.z]); }
-  return Triangle(primVertex(ids[i % 3u]).clip, ids, sampleIndex);
+  var clip = primVertex(ids[i % 3u]).clip;
+  if (F.splatDepth != 0u) { clip.z = (clip.z + clip.w) * 0.5; }
+  return Triangle(clip, ids, sampleIndex);
 }
 fn captureVertex(i : u32) -> VOut {
   let o = i * ${STRIDE}u;
@@ -984,7 +986,9 @@ override msaa : bool = false;
   // Framebuffer::kOffsets4 relative to the centre, in bottom-up coordinates.
   let offsets = array<vec2f, 4>(vec2f(-0.125, 0.375), vec2f(0.375, 0.125), vec2f(-0.375, -0.125), vec2f(0.125, -0.375));
   let s = edges(a.xy, b.xy, c.xy, p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)) * inv;
-  return Fragment(primColor(triangleColor(v, front)), dot(s, vec3f(a.z, b.z, c.z)), 1u << t.sampleIndex);
+  var depth = dot(s, vec3f(a.z, b.z, c.z));
+  if (F.splatDepth != 0u) { depth = depth * 0.5 + 0.5; }
+  return Fragment(primColor(triangleColor(v, front)), depth, 1u << t.sampleIndex);
 }
 `;
 
@@ -1622,34 +1626,38 @@ fn unproject(x : f32, y : f32, z : f32) -> vec3f {
 `;
 
 // X3D 4.1 GaussianSplats (cpu_raster SplatRender.hpp over runtime/extract/SplatProjection.hpp):
-// one instanced quad per splat, written back to front; the EWA projection, conic, 3-sigma radius
+// one quad per sorted index, written back to front; the EWA projection, conic, 3-sigma radius
 // and spherical-harmonic colour are evaluated here; depth tested, not written.
-const SPLAT_FLOATS = 72;
+const SPLAT_BATCH = 4096;
 const SPLAT_WGSL = /* wgsl */`
-struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec4u, viewport : vec2f };
+struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec3u, splatDepth : u32, viewport : vec2f };
 @group(0) @binding(0) var<uniform> F : Frame;
-struct Splat { c : vec4f, s0 : vec4f, s1 : vec4f, a0 : vec4f, a1 : vec4f, a2 : vec4f, sh : array<vec4f, 12> };
-@group(1) @binding(0) var<storage, read> S : array<Splat>;
+struct Shape { s0 : vec4f, s1 : vec2f, placement : u32, sh : u32 };
+struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
+@group(1) @binding(0) var<storage, read> order : array<vec2u>;
+@group(1) @binding(1) var<storage, read> centres : array<vec4f>;
+@group(1) @binding(2) var<storage, read> shapes : array<Shape>;
+@group(1) @binding(3) var<storage, read> placements : array<Placement>;
+@group(1) @binding(4) var<storage, read> sh : array<f32>;
 struct VOut { @builtin(position) pos : vec4f, @location(0) d : vec2f, @location(1) @interpolate(flat) conic : vec3f,
   @location(2) @interpolate(flat) color : vec4f };
 fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, 12.92 * x, x <= 0.0031308); }
-fn coef(sp : Splat, k : u32) -> vec3f {
-  let i = k * 3u;
-  return vec3f(sp.sh[i / 4u][i % 4u], sp.sh[(i + 1u) / 4u][(i + 1u) % 4u], sp.sh[(i + 2u) / 4u][(i + 2u) % 4u]);
-}
 @vertex fn vs(@builtin(vertex_index) vi : u32, @builtin(instance_index) ii : u32) -> VOut {
   var o : VOut; o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  let sp = S[ii];
+  let index = order[ii * ${SPLAT_BATCH}u + vi / 4u].y;
+  let centre = centres[index];
   let w = F.viewport.x; let h = F.viewport.y;
-  let t = (F.view * vec4f(sp.c.xyz, 1.0)).xyz;
+  let t = (F.view * vec4f(centre.xyz, 1.0)).xyz;
   let z = -t.z;
-  if (z <= 1e-4 || sp.c.w <= 0.0) { return o; }
+  if (z <= 1e-4 || centre.w <= 0.0) { return o; }
   let clip = F.proj * vec4f(t, 1.0);
   if (clip.w <= 1e-6) { return o; }
-  let ndc = clip.xyz / clip.w;
+  var ndc = clip.xyz / clip.w;
+  if (F.splatDepth != 0u) { ndc.z = ndc.z * 0.5 + 0.5; }
   if (ndc.z < 0.0 || ndc.z > 1.0) { return o; }
   let sx = (ndc.x * 0.5 + 0.5) * w; let sy = (ndc.y * 0.5 + 0.5) * h;
   let V = mat3x3f(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz);
+  let sp = shapes[index];
   let Sw = mat3x3f(vec3f(sp.s0.x, sp.s0.y, sp.s0.z), vec3f(sp.s0.y, sp.s0.w, sp.s1.x), vec3f(sp.s0.z, sp.s1.x, sp.s1.y));
   let E = V * Sw * transpose(V);
   let fx = F.proj[0][0] * w * 0.5; let fy = F.proj[1][1] * h * 0.5;
@@ -1662,12 +1670,13 @@ fn coef(sp : Splat, k : u32) -> vec3f {
   if (sx + r < 0.0 || sx - r > w || sy + r < 0.0 || sy - r > h) { return o; }
   // SplatProjection: the view direction in the splats' local frame (normalised model columns).
   let eye = -(transpose(V) * F.view[3].xyz);
-  var dir = vec3f(dot(sp.a0.xyz, sp.c.xyz - eye), dot(sp.a1.xyz, sp.c.xyz - eye), dot(sp.a2.xyz, sp.c.xyz - eye));
+  let placement = placements[sp.placement];
+  var dir = vec3f(dot(placement.a0.xyz, centre.xyz - eye), dot(placement.a1.xyz, centre.xyz - eye), dot(placement.a2.xyz, centre.xyz - eye));
   dir = select(vec3f(0.0, 0.0, -1.0), normalize(dir), length(dir) > 0.0);
   let x = dir.x; let y = dir.y; let zz = dir.z;
   var basis = array<f32, 16>();
   basis[0] = 0.2820947917738781;
-  let deg = u32(sp.s1.w);
+  let deg = u32(placement.a0.w);
   if (deg >= 1u) { basis[1] = -0.4886025119029199 * y; basis[2] = 0.4886025119029199 * zz; basis[3] = -0.4886025119029199 * x; }
   if (deg >= 2u) { basis[4] = 1.092548430592079 * x * y; basis[5] = -1.092548430592079 * y * zz;
     basis[6] = 0.3153915652525200 * (2.0 * zz * zz - x * x - y * y); basis[7] = -1.092548430592079 * x * zz;
@@ -1678,9 +1687,12 @@ fn coef(sp : Splat, k : u32) -> vec3f {
     basis[13] = -0.4570457994644657 * x * (4.0 * zz * zz - x * x - y * y); basis[14] = 1.445305721320277 * zz * (x * x - y * y);
     basis[15] = -0.5900435899266435 * x * (x * x - 3.0 * y * y); }
   var rgb = vec3f(0.5);
-  for (var k = 0u; k < (deg + 1u) * (deg + 1u); k++) { rgb += basis[k] * coef(sp, k); }
+  for (var k = 0u; k < (deg + 1u) * (deg + 1u); k++) {
+    let i = sp.sh + 3u * k;
+    rgb += basis[k] * vec3f(sh[i], sh[i+1u], sh[i+2u]);
+  }
   rgb = min(max(rgb, vec3f(0.0)), vec3f(1.0));
-  if (sp.s1.z > 0.0) { rgb = vec3f(srgb(rgb.x), srgb(rgb.y), srgb(rgb.z)); }
+  if (placement.a1.w > 0.0) { rgb = vec3f(srgb(rgb.x), srgb(rgb.y), srgb(rgb.z)); }
   // The quad spans pixels floor(s - r) .. ceil(s + r) inclusive.
   let corner = vec2f(f32(vi & 1u), f32((vi >> 1u) & 1u));
   let lo = floor(vec2f(sx, sy) - r); let hi = ceil(vec2f(sx, sy) + r) + 1.0;
@@ -1688,7 +1700,7 @@ fn coef(sp : Splat, k : u32) -> vec3f {
   o.pos = vec4f(px.x / w * 2.0 - 1.0, px.y / h * 2.0 - 1.0, ndc.z, 1.0);
   o.d = px - vec2f(sx, sy);
   o.conic = vec3f(c / det, -b / det, a / det);
-  o.color = vec4f(rgb, sp.c.w);
+  o.color = vec4f(rgb, centre.w);
   return o;
 }
 @fragment fn fs(v : VOut) -> @location(0) vec4f {
@@ -1853,11 +1865,418 @@ function imageAlpha(bytes, rgba) {
   return false;
 }
 
+// Stable LSD radix sort. Each lane owns a contiguous tile of pairs. A
+// digit-major exclusive scan gives every tile a disjoint output interval
+// for each digit, independent of workgroup execution order.
+const SPLAT_SORT_WGSL = /* wgsl */`
+struct Params { step : u32, tiles : u32, capacity : u32, depth : u32 };
+@group(0) @binding(0) var<uniform> params : Params;
+@group(0) @binding(1) var<uniform> eye : vec3f;
+@group(0) @binding(2) var<storage, read> centres : array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> src : array<vec2u>;
+@group(0) @binding(4) var<storage, read_write> dst : array<vec2u>;
+@group(0) @binding(5) var<storage, read_write> offsets : array<u32>;
+struct Stops { left : u32, right : u32 };
+@group(0) @binding(6) var<storage, read_write> scratch : array<Stops>;
+
+@compute @workgroup_size(256)
+fn keys(@builtin(global_invocation_id) gid : vec3u) {
+  let i = gid.x;
+  if (i >= arrayLength(&src)) { return; }
+  // Nonnegative binary32 distances are already monotone unsigned keys.
+  // Preserve the separate rounded squares and additions of projectSplats.
+  let d = centres[i].xyz - eye;
+  let square = abs(d * d);
+  let xy = abs(square.x + square.y);
+  src[i] = vec2u(bitcast<u32>(xy + square.z), i);
+}
+
+const TILE = 128u;
+fn digit(key : u32) -> u32 {
+  return 15u - ((key >> (4u * params.step)) & 15u);
+}
+
+@compute @workgroup_size(64)
+fn histogram(@builtin(global_invocation_id) gid : vec3u) {
+  let tile = gid.x;
+  if (tile >= params.tiles) { return; }
+  let end = min((tile + 1u) * TILE, arrayLength(&src));
+  var counts : array<u32, 16>;
+  for (var i = tile * TILE; i < end; i++) { counts[digit(src[i].x)]++; }
+  for (var d = 0u; d < 16u; d++) { offsets[d * params.tiles + tile] = counts[d]; }
+}
+
+// Inclusive scan of per-lane totals, also used by the tie partitions.
+var<workgroup> sums : array<vec2u, 256>;
+fn scan(lane : u32, value : vec2u) -> vec2u {
+  var sum = value;
+  for (var stride = 1u; stride < 256u; stride *= 2u) {
+    sums[lane] = sum;
+    workgroupBarrier();
+    if (lane >= stride) { sum += sums[lane - stride]; }
+    workgroupBarrier();
+  }
+  sums[lane] = sum;
+  workgroupBarrier();
+  return sum - value;
+}
+
+@compute @workgroup_size(256)
+fn prefix(@builtin(local_invocation_index) lane : u32) {
+  // Digit-major layout includes the bases of all preceding (larger) digits.
+  let n = 16u * params.tiles;
+  let begin = lane * n / 256u;
+  let end = (lane + 1u) * n / 256u;
+  var total = 0u;
+  for (var i = begin; i < end; i++) { total += offsets[i]; }
+  var pos = scan(lane, vec2u(total, 0u)).x;
+  for (var i = begin; i < end; i++) {
+    let count = offsets[i];
+    offsets[i] = pos;
+    pos += count;
+  }
+}
+
+@compute @workgroup_size(64)
+fn scatter(@builtin(global_invocation_id) gid : vec3u) {
+  let tile = gid.x;
+  if (tile >= params.tiles) { return; }
+  var pos : array<u32, 16>;
+  for (var d = 0u; d < 16u; d++) { pos[d] = offsets[d * params.tiles + tile]; }
+  let end = min((tile + 1u) * TILE, arrayLength(&src));
+  for (var i = tile * TILE; i < end; i++) {
+    let pair = src[i];
+    let d = digit(pair.x);
+    dst[pos[d]] = pair;
+    pos[d]++;
+  }
+}
+
+// Equal keys have no index comparator in SplatProjection.hpp. Recover just
+// their positions in libstdc++'s partition order. The radix result stays in
+// src, and dst is reused for the permutation in original placement order.
+const TIED = 0x80000000u;
+const SMALL = 1024u;
+struct Jobs { leaves : atomic<u32>, ranges : array<vec3u> };
+@group(0) @binding(7) var<storage, read_write> jobs : Jobs;
+
+// The next level's dispatch arguments are separate from the current
+// indirect buffer. Only the x count is incremented, y and z stay at one.
+@group(0) @binding(8) var<storage, read_write> nextLevel : array<atomic<u32>>;
+fn enqueue(lo : u32, hi : u32, depth : u32) {
+  var slot : u32;
+  if (hi - lo <= SMALL || depth == params.depth) {
+    slot = 2u * params.capacity + atomicAdd(&jobs.leaves, 1u);
+  } else {
+    slot = (depth % 2u) * params.capacity + atomicAdd(&nextLevel[3u * depth], 1u);
+  }
+  jobs.ranges[slot] = vec3u(lo, hi, depth);
+}
+
+@compute @workgroup_size(256)
+fn ties(@builtin(global_invocation_id) gid : vec3u) {
+  let i = gid.x;
+  let n = arrayLength(&src);
+  if (i >= n) { return; }
+  let pair = src[i];
+  let tied = (i > 0u && src[i-1u].x == pair.x) || (i+1u < n && src[i+1u].x == pair.x);
+  dst[pair.y] = vec2u(pair.x, pair.y | select(0u, TIED, tied));
+  if (i == 0u) { enqueue(0u, n, 0u); }
+}
+
+fn exchange(i : u32, j : u32) {
+  let t = dst[i];
+  dst[i] = dst[j];
+  dst[j] = t;
+}
+
+fn movePivot(lo : u32, hi : u32) -> u32 {
+  let a = lo+1u; let b = (lo+hi)/2u; let c = hi-1u;
+  let x = dst[a].x; let y = dst[b].x; let z = dst[c].x;
+  var p = b;
+  if (x > y) {
+    if (y <= z) { p = select(a, c, x > z); }
+  } else if (x > z) { p = a; }
+  else if (y > z) { p = c; }
+  exchange(lo, p);
+  return dst[lo].x;
+}
+
+// One workgroup per large range. List the positions at which each end's
+// scan would stop. Pair them in opposite order up to the crossing. The cut
+// is the first unmatched left stop or the last position swapped from the right.
+var<workgroup> pivot : u32;
+var<workgroup> cut : atomic<u32>;
+var<workgroup> marked : atomic<u32>;
+@compute @workgroup_size(256)
+fn partitionRange(@builtin(workgroup_id) group : vec3u, @builtin(local_invocation_index) lane : u32) {
+  let level = params.step;
+  let bounds = jobs.ranges[(level % 2u) * params.capacity + group.x];
+  let lo = bounds.x; let hi = bounds.y;
+  if (lane == 0u) {
+    pivot = movePivot(lo, hi);
+    atomicStore(&cut, hi);
+  }
+  storageBarrier();
+  workgroupBarrier();
+  let width = (hi - lo - 1u + 255u) / 256u;
+  let begin = lo + 1u + lane * width;
+  let end = min(hi, begin + width);
+  var counts = vec2u(0u);
+  var flags = 0u;
+  for (var i = begin; i < end; i++) {
+    let pair = dst[i];
+    counts += vec2u(u32(pair.x <= pivot), u32(pair.x >= pivot));
+    flags |= pair.y;
+  }
+  if (lane == 0u) { flags |= dst[lo].y; }
+  if ((flags & TIED) != 0u) { atomicOr(&marked, 1u); }
+  let pos = scan(lane, counts);
+  let total = sums[255];
+  var left = lo + pos.x;
+  var right = lo + total.y - pos.y;
+  for (var i = begin; i < end; i++) {
+    let key = dst[i].x;
+    if (key <= pivot) { scratch[left].left = i; left++; }
+    if (key >= pivot) { right--; scratch[right].right = i; }
+  }
+  storageBarrier();
+  var first = hi;
+  for (var j = lane; j < total.x; j += 256u) {
+    let a = scratch[lo+j].left;
+    var b = lo;
+    if (j < total.y) { b = scratch[lo+j].right; }
+    if (a < b) { exchange(a, b); }
+    first = min(first, max(a, b));
+  }
+  atomicMin(&cut, first);
+  workgroupBarrier();
+  if (lane == 0u && atomicLoad(&marked) != 0u) {
+    let mid = atomicLoad(&cut);
+    enqueue(lo, mid, level+1u);
+    enqueue(mid, hi, level+1u);
+  }
+}
+
+// The depth guard of the reference introsort switches to a min-heap.
+// Equal children select the right child, even when sifting an equal parent.
+fn sift(lo : u32, top : u32, end : u32) {
+  var i = top;
+  while (2u*i + 1u < end) {
+    var c = 2u*i + 1u;
+    if (c+1u < end && dst[lo+c+1u].x <= dst[lo+c].x) { c++; }
+    exchange(lo+i, lo+c);
+    i = c;
+  }
+  while (i > top) {
+    let p = (i-1u)/2u;
+    if (dst[lo+p].x <= dst[lo+i].x) { break; }
+    exchange(lo+p, lo+i);
+    i = p;
+  }
+}
+
+@compute @workgroup_size(64)
+fn finishTies(@builtin(global_invocation_id) gid : vec3u) {
+  if (gid.x >= atomicLoad(&jobs.leaves)) { return; }
+  var current = jobs.ranges[2u * params.capacity + gid.x];
+  // Process the smaller half first, so 1024 / 2^6 reaches the 16-key leaf.
+  var stack : array<vec3u, 6>;
+  var size = 0u;
+  loop {
+    let lo = current.x; let hi = current.y; let depth = current.z;
+    var i = lo;
+    while (i < hi && (dst[i].y & TIED) == 0u) { i++; }
+    if (i < hi) {
+      if (hi - lo <= 16u) {
+        // Stable insertion within a leaf: count predecessors of each tie.
+        for (var a = i; a < hi; a++) {
+          let pair = dst[a];
+          if ((pair.y & TIED) == 0u) { continue; }
+          var rank = lo;
+          for (var b = lo; b < hi; b++) {
+            let key = dst[b].x;
+            rank += u32(key > pair.x || (key == pair.x && b < a));
+          }
+          src[rank].y = pair.y & ~TIED;
+        }
+      } else if (depth == params.depth) {
+        let n = hi - lo;
+        for (var p = n/2u; p > 0u; p--) { sift(lo, p-1u, n); }
+        for (var p = n-1u; p > 0u; p--) { exchange(lo, lo+p); sift(lo, 0u, p); }
+        for (var p = lo; p < hi; p++) { src[p].y = dst[p].y & ~TIED; }
+      } else {
+        let key = movePivot(lo, hi);
+        var a = lo+1u; var b = hi-1u;
+        loop {
+          while (dst[a].x > key) { a++; }
+          while (dst[b].x < key) { b--; }
+          if (a >= b) { break; }
+          exchange(a, b);
+          a++; b--;
+        }
+        let l = vec3u(lo, a, depth+1u); let r = vec3u(a, hi, depth+1u);
+        let smaller = a-lo < hi-a;
+        stack[size] = select(l, r, smaller);
+        size++;
+        current = select(r, l, smaller);
+        continue;
+      }
+    }
+    if (size == 0u) { break; }
+    size--;
+    current = stack[size];
+  }
+}
+`;
+
+function splatSortPipelines(device) {
+  const module = device.createShaderModule({ code: SPLAT_SORT_WGSL });
+  const group = device.createBindGroupLayout({ entries:
+    ['uniform', 'uniform', 'read-only-storage', 'storage', 'storage', 'storage', 'storage', 'storage', 'storage'].map((type, binding) =>
+      ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset: binding === 0 } })) });
+  const layout = device.createPipelineLayout({ bindGroupLayouts: [group] });
+  const pipelines = { group };
+  for (const entryPoint of ['keys', 'histogram', 'prefix', 'scatter', 'ties', 'partitionRange', 'finishTies'])
+    pipelines[entryPoint] = device.createComputePipeline({ layout, compute: { module, entryPoint } });
+  return pipelines;
+}
+
+function gpuSplatSort(device, pipelines, count, buffers, storage) {
+  const tiles = Math.ceil(count / 128), capacity = Math.ceil(count / 1024), depth = 2 * (31 - Math.clz32(count));
+  // At most capacity disjoint large ranges at any depth, each producing
+  // at most two terminal jobs. Only adjacent levels need separate queues.
+  const leaves = Math.min(count, 1 + 2 * capacity * depth);
+  const [order, centres] = buffers;
+  const tmp = storage(8 * count), offsets = storage(16 * tiles * 4), scratch = storage(8 * count);
+  const jobs = storage((1 + 2 * capacity + leaves) * 16);
+  const init = new Uint32Array(3 * Math.max(1, depth));
+  for (let i = 0; i < depth; i++) init.set([0, 1, 1], 3 * i);
+  const dispatch = [0, 1].map(() => device.createBuffer({ size: init.byteLength,
+    usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+  buffers.push(...dispatch);
+  const stride = Math.max(16, device.limits.minUniformBufferOffsetAlignment);
+  const params = device.createBuffer({ size: Math.max(8, depth) * stride, usage: GPUBufferUsage.UNIFORM, mappedAtCreation: true });
+  const u = new Uint32Array(params.getMappedRange());
+  for (let i = 0; i < Math.max(8, depth); i++) u.set([i, tiles, capacity, depth], i * stride / 4);
+  params.unmap();
+  const camera = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  buffers.push(params, camera);
+  const groups = [[order, tmp, 0], [tmp, order, 0], [order, tmp, 1]].map(([a, b, out]) => device.createBindGroup({ layout: pipelines.group,
+    entries: [params, camera, centres, a, b, offsets, scratch, jobs, dispatch[out]].map((buffer, binding) =>
+      ({ binding, resource: { buffer, size: binding === 0 ? 16 : buffer.size } })) }));
+  return (encoder, eye) => {
+    device.queue.writeBuffer(camera, 0, eye);
+    encoder.clearBuffer(jobs, 0, 4);
+    for (const buf of dispatch) device.queue.writeBuffer(buf, 0, init);
+    const pass = encoder.beginComputePass();
+    const run = (pipeline, n) => { pass.setPipeline(pipeline); pass.dispatchWorkgroups(n); };
+    pass.setBindGroup(0, groups[0], [0]);
+    run(pipelines.keys, Math.ceil(count / 256));
+    for (let i = 0; i < 8; i++) {
+      pass.setBindGroup(0, groups[i % 2], [i * stride]);
+      run(pipelines.histogram, Math.ceil(tiles / 64));
+      run(pipelines.prefix, 1);
+      run(pipelines.scatter, Math.ceil(tiles / 64));
+    }
+    if (count > 16) {
+      pass.setBindGroup(0, groups[0], [0]);
+      run(pipelines.ties, Math.ceil(count / 256));
+      if (count > 1024) for (let i = 0; i < depth; i++) {
+        pass.setBindGroup(0, groups[i % 2 ? 0 : 2], [i * stride]);
+        pass.setPipeline(pipelines.partitionRange);
+        pass.dispatchWorkgroupsIndirect(dispatch[i % 2], 12 * i);
+      }
+      run(pipelines.finishTies, Math.ceil(leaves / 64));
+    }
+    pass.end();
+  };
+}
+
+// Mat4::inverse for an affine view. Keep the binary32 rounding of the cofactor
+// expansion, including the reciprocal: a last-bit change can break a tie.
+function splatEye(m) {
+  const term = (i, j, k) => f32(f32(m[i] * m[j]) * m[k]);
+  const minor = (a, b, c, d) => f32(f32(m[a] * m[b]) - f32(m[c] * m[d]));
+  const det = f32(f32(f32(m[0] * minor(5, 10, 9, 6)) + f32(m[1] * minor(8, 6, 4, 10))) +
+    f32(m[2] * minor(4, 9, 8, 5)));
+  const eye = new Float32Array(3);
+  if (det) for (let i = 0; i < 3; i++) {
+    const a = i === 0 ? 4 : 0, b = i === 2 ? 4 : 8;
+    let v = f32(term(a, b + 2, 13) - term(a, b + 1, 14));
+    v = f32(v + term(b, a + 1, 14));
+    v = f32(v - term(b, a + 2, 13));
+    v = f32(v - term(12, a + 1, b + 2));
+    v = f32(v + term(12, a + 2, b + 1));
+    eye[i] = v * f32((i === 1 ? -1 : 1) / det);
+  }
+  return eye;
+}
+
+// SplatProjection.hpp compares squared camera distances with std::sort.
+// libstdc++ partitions before the final stable insertion sort, so ties do
+// not in general follow mesh order. Mirror its pivot and heap tie choices.
+function cpuSplatOrder(centres, eye, pairs) {
+  const n = pairs.length / 2;
+  const distances = new Float32Array(pairs.buffer);
+  for (let i = 0; i < n; i++) {
+    const x = f32(centres[4*i] - eye[0]), y = f32(centres[4*i+1] - eye[1]), z = f32(centres[4*i+2] - eye[2]);
+    distances[2*i] = f32(f32(x*x) + f32(y*y)) + f32(z*z);
+    pairs[2*i+1] = i;
+  }
+  const key = i => pairs[2*i];
+  const swap = (i, j) => {
+    const k = pairs[2*i], v = pairs[2*i+1];
+    pairs[2*i] = pairs[2*j]; pairs[2*i+1] = pairs[2*j+1];
+    pairs[2*j] = k; pairs[2*j+1] = v;
+  };
+  function heap(lo, len) {
+    function sift(top, end) {
+      let i = top;
+      while (2*i + 1 < end) {
+        let c = 2*i + 1;
+        if (c + 1 < end && key(lo+c+1) <= key(lo+c)) c++;
+        swap(lo+i, lo+c); i = c;
+      }
+      while (i > top) {
+        const p = (i - 1) >> 1;
+        if (key(lo+p) <= key(lo+i)) break;
+        swap(lo+p, lo+i); i = p;
+      }
+    }
+    for (let i = len >> 1; i > 0; i--) sift(i-1, len);
+    while (--len) { swap(lo, lo+len); sift(0, len); }
+  }
+  function sort(lo, hi, depth) {
+    while (hi - lo > 16) {
+      if (!depth--) return heap(lo, hi-lo);
+      const a = lo+1, b = (lo+hi) >> 1, c = hi-1;
+      const x = key(a), y = key(b), z = key(c);
+      swap(lo, x > y ? (y > z ? b : x > z ? c : a) : (x > z ? a : y > z ? c : b));
+      const pivot = key(lo);
+      let i = a, j = c;
+      for (;;) {
+        while (key(i) > pivot) i++;
+        while (key(j) < pivot) j--;
+        if (i >= j) break;
+        swap(i++, j--);
+      }
+      sort(i, hi, depth);
+      hi = i;
+    }
+    for (let i = lo+1; i < hi; i++)
+      for (let j = i; j > lo && key(j) > key(j-1); j--) swap(j, j-1);
+  }
+  sort(0, n, 2 * (31 - Math.clz32(n)));
+}
+
 export async function requestDevice() {
   if (!navigator.gpu) throw new Error('WebGPU is not available');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('no WebGPU adapter');
-  return adapter.requestDevice();
+  // Large SH streams can exceed WebGPU's default 128 MiB per binding.
+  const size = Math.min(adapter.limits.maxStorageBufferBindingSize, adapter.limits.maxBufferSize);
+  return adapter.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: size, maxBufferSize: adapter.limits.maxBufferSize } });
 }
 
 export class X3DWebGPUView {
@@ -1917,7 +2336,8 @@ export class X3DWebGPUView {
         return p;
       };
       const splatModule = device.createShaderModule({ code: SPLAT_WGSL });
-      shared.splatLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }] });
+      shared.splatLayout = device.createBindGroupLayout({ entries: [0, 1, 2, 3, 4].map(binding =>
+        ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
       shared.splatPipelines = new Map();
       shared.splatPipeline = (fmt, n) => {
         let p = shared.splatPipelines.get(`${fmt}:${n}`);
@@ -1926,7 +2346,7 @@ export class X3DWebGPUView {
           vertex: { module: splatModule, entryPoint: 'vs' },
           fragment: { module: splatModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
             color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
-          primitive: { topology: 'triangle-strip' },
+          primitive: { topology: 'triangle-list' },
           depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' } }));
         return p;
       };
@@ -1957,7 +2377,7 @@ export class X3DWebGPUView {
     this.shared = shared;
     this.rendered = []; this.cubes = []; this.images = new Map(); this.captureTargets = new Map();
     this.capturePool = []; this.captureParams = []; this.volumePool = []; this.retiredCaptures = [];
-    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = []; this.dashPool = [];
+    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = new Map(); this.dashPool = [];
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
@@ -2023,6 +2443,8 @@ export class X3DWebGPUView {
   destroy() {
     this.destroyed = true;
     this.emptyEnvironment.destroy(); this.envIndices?.destroy();
+    this.splatQuads?.destroy();
+    for (const r of this.splatPool.values()) r.destroy();
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
     for (const b of this.lightPool) b.destroy();
     for (const r of [...this.envImages, ...this.frameResources]) r.destroy();
@@ -2030,7 +2452,7 @@ export class X3DWebGPUView {
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
     for (const L of [...this.layers, ...this.rendered]) if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
-    for (const b of [...this.framePool, ...this.bgPool, ...this.splatPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
+    for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); }
     this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
@@ -2134,8 +2556,7 @@ export class X3DWebGPUView {
       } finally { b.fn.x3d_mesh_free(mp); }
     });
   }
-  // A GaussianSplats item: centres (its mesh positions) and attributes, kept on the CPU for the
-  // per-frame back-to-front sort.
+  // A GaussianSplats item in mesh order, before placement and projection.
   _readSplats(id, info) {
     const br = this.browser, b = br.b, M = br.M;
     const centres = br.itemMesh(id).positions;
@@ -2302,33 +2723,92 @@ export class X3DWebGPUView {
     return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
   }
 
-  // Splat records for one layer, sorted far to near by distance from the eye (SplatProjection).
-  _splatRecords(items, view) {
-    const iv = invert(view), eye = [iv[12], iv[13], iv[14]], order = [];
-    for (const it of items) {
-      const s = it.splats, m = it.model;
-      // World covariance M R S S^T R^T M^T (Splats.hpp splatCovariance) and normalised model columns.
-      const cols = [0, 1, 2].map(c => { const v = [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]], l = Math.hypot(...v); return l > 0 ? v.map(x => x / l) : [0, 0, 0]; });
-      for (let i = 0; i < s.count; i++) {
-        const w = xformPoint(m, s.centres.subarray(i * 3, i * 3 + 3));
-        order.push({ d: (w[0] - eye[0]) ** 2 + (w[1] - eye[1]) ** 2 + (w[2] - eye[2]) ** 2, it, i, w, cols });
+  // Flatten one layer in placement and mesh order, including invisible splats.
+  // Only the order buffer changes as the eye moves.
+  _splatResources(encoder, items, count) {
+    const device = this.device, buffers = [];
+    const storage = (size, mappedAtCreation = false) => {
+      const buf = device.createBuffer({ size, mappedAtCreation, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      buffers.push(buf);
+      return buf;
+    };
+    const coefficients = items.reduce((n, it) => n + it.splats.sh.length, 0);
+    const sizes = [count * 16, count * 32, items.length * 48, coefficients * 4];
+    if (sizes.some(n => n > device.limits.maxStorageBufferBindingSize)) throw new RangeError('splat data exceeds storage binding limit');
+    const order = storage(count * 8);
+    const [centres, shapes, placements, sh] = sizes.map(size => new Float32Array(storage(size, true).getMappedRange()));
+    const ids = new Uint32Array(shapes.buffer);
+    let k = 0, offset = 0;
+    items.forEach(({ splats: s, model: m }, j) => {
+      for (let c = 0; c < 3; c++) {
+        const a = 4 * c, len = Math.hypot(m[a], m[a+1], m[a+2]);
+        for (let r = 0; r < 3; r++) placements[12*j + a+r] = len > 0 ? m[a+r] / len : 0;
       }
-    }
-    order.sort((a, b) => b.d - a.d);
-    const out = new Float32Array(Math.max(1, order.length) * SPLAT_FLOATS);
-    order.forEach(({ it, i, w, cols }, k) => {
-      const s = it.splats, m = it.model, o = k * SPLAT_FLOATS;
-      const [sx, sy, sz] = s.scales.subarray(i * 3, i * 3 + 3), [x, y, z, q] = s.rotations.subarray(i * 4, i * 4 + 4);
-      const R = [[sx * (1 - 2 * (y * y + z * z)), sy * 2 * (x * y - q * z), sz * 2 * (x * z + q * y)],
-        [sx * 2 * (x * y + q * z), sy * (1 - 2 * (x * x + z * z)), sz * 2 * (y * z - q * x)],
-        [sx * 2 * (x * z - q * y), sy * 2 * (y * z + q * x), sz * (1 - 2 * (x * x + y * y))]];
-      const MR = [0, 1, 2].map(r => [0, 1, 2].map(c => m[r] * R[0][c] + m[4 + r] * R[1][c] + m[8 + r] * R[2][c]));
-      const dt = (a, b) => MR[a][0] * MR[b][0] + MR[a][1] * MR[b][1] + MR[a][2] * MR[b][2];
-      out.set([...w, s.opacities[i], dt(0, 0), dt(0, 1), dt(0, 2), dt(1, 1), dt(1, 2), dt(2, 2), s.linear ? 1 : 0, s.degree,
-        ...cols[0], 0, ...cols[1], 0, ...cols[2], 0], o);
-      out.set(s.sh.subarray(i * 3 * s.per, (i + 1) * 3 * s.per), o + 24);
+      placements[12*j+3] = s.degree;
+      placements[12*j+7] = s.linear ? 1 : 0;
+      sh.set(s.sh, offset);
+      for (let i = 0; i < s.count; i++, k++) {
+        for (let r = 0; r < 3; r++) centres[k*4+r] = rowDot3(m, r, s.centres, 3*i) + m[12+r];
+        centres[k*4+3] = s.opacities[i];
+        // World covariance M R S S^T R^T M^T (Splats.hpp splatCovariance).
+        const sx = s.scales[3*i], sy = s.scales[3*i+1], sz = s.scales[3*i+2];
+        const x = s.rotations[4*i], y = s.rotations[4*i+1], z = s.rotations[4*i+2], q = s.rotations[4*i+3];
+        const R = [[sx * (1 - 2 * (y * y + z * z)), sy * 2 * (x * y - q * z), sz * 2 * (x * z + q * y)],
+          [sx * 2 * (x * y + q * z), sy * (1 - 2 * (x * x + z * z)), sz * 2 * (y * z - q * x)],
+          [sx * 2 * (x * z - q * y), sy * 2 * (y * z + q * x), sz * (1 - 2 * (x * x + y * y))]];
+        const MR = [0, 1, 2].map(r => [0, 1, 2].map(c => m[r] * R[0][c] + m[4+r] * R[1][c] + m[8+r] * R[2][c]));
+        const dt = (a, b) => MR[a][0] * MR[b][0] + MR[a][1] * MR[b][1] + MR[a][2] * MR[b][2];
+        shapes.set([dt(0, 0), dt(0, 1), dt(0, 2), dt(1, 1), dt(1, 2), dt(2, 2)], k*8);
+        ids[k*8+6] = j; ids[k*8+7] = offset + i * 3 * s.per;
+      }
+      offset += s.sh.length;
     });
-    return { data: out, count: order.length };
+    const group = device.createBindGroup({ layout: this.shared.splatLayout,
+      entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })) });
+    const limits = device.limits;
+    const compute = this.options.splatSort !== 'cpu' && device.createComputePipeline && encoder.beginComputePass &&
+      limits.maxComputeInvocationsPerWorkgroup >= 256 && limits.maxComputeWorkgroupSizeX >= 256 &&
+      limits.maxComputeWorkgroupStorageSize >= 4096 && limits.maxStorageBuffersPerShaderStage >= 7 &&
+      limits.maxComputeWorkgroupsPerDimension >= Math.ceil(count / 256);
+    const cpu = compute ? null : centres.slice();
+    for (const b of buffers.slice(1)) b.unmap();
+    let sort;
+    if (compute) {
+      this.shared.splatSort ??= splatSortPipelines(device);
+      sort = gpuSplatSort(device, this.shared.splatSort, count, buffers, storage);
+    } else {
+      const pairs = new Uint32Array(count * 2);
+      sort = (encoder, eye) => {
+        cpuSplatOrder(cpu, eye, pairs);
+        device.queue.writeBuffer(order, 0, pairs);
+      };
+    }
+    return { group, sort, items: items.map(({ splats, model }) => ({ splats, model })),
+      destroy() { for (const b of buffers) b.destroy(); } };
+  }
+
+  _splatGroup(encoder, slot, items, count, view) {
+    if (!this.splatQuads) {
+      // Batch consecutive quads, keeping the same diagonal and primitive order.
+      this.splatQuads = this.device.createBuffer({ size: SPLAT_BATCH * 12, usage: GPUBufferUsage.INDEX, mappedAtCreation: true });
+      const indices = new Uint16Array(this.splatQuads.getMappedRange());
+      for (let i = 0; i < SPLAT_BATCH; i++) indices.set([4*i, 4*i+1, 4*i+2, 4*i+2, 4*i+1, 4*i+3], i*6);
+      this.splatQuads.unmap();
+    }
+    let r = this.splatPool.get(slot);
+    if (!r || r.items.length !== items.length || items.some((it, i) =>
+        it.splats !== r.items[i].splats || it.model !== r.items[i].model)) {
+      r?.destroy();
+      this.splatPool.delete(slot);
+      r = this._splatResources(encoder, items, count);
+      this.splatPool.set(slot, r);
+    }
+    const eye = splatEye(view);
+    if (!r.eye || eye.some((x, i) => x !== r.eye[i])) {
+      r.sort(encoder, eye);
+      r.eye = eye;
+    }
+    return r.group;
   }
 
   _itemLights(id) {
@@ -3028,12 +3508,13 @@ export class X3DWebGPUView {
     for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseTextures(it.tex); this.items.delete(id); }
     const changedMeshes = new Set([...d.added, ...d.geometry, ...d.skin]);
     const touched = new Set([...changedMeshes, ...d.material]);
-    if (d.lights) for (const id of this.items.keys()) touched.add(id);
+    if (d.lights) for (const [id, it] of this.items) if (!it.splats) touched.add(id);
     // A moved mesh keeps its mesh, material and textures: re-read only its placement.
     for (const id of d.transform) {
       const it = this.items.get(id);
       if (touched.has(id)) continue;
-      if (!it || it.splats || it.volume || it.clipCount) { touched.add(id); continue; }
+      if (it?.splats) { it.model = br.itemTransform(id); continue; }
+      if (!it || it.volume || it.clipCount) { touched.add(id); continue; }
       it.model = br.itemTransform(id);
       it.clip = br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); });
     }
@@ -3088,7 +3569,7 @@ export class X3DWebGPUView {
     }
   }
 
-  _projection(aspect) {
+  _projection(aspect, splatDepth = false) {
     const c = this.camera;
     let near = c.near_plane > 0 ? c.near_plane : 0.1, far = c.far_plane > near ? c.far_plane : 1000;
     const p = new Float32Array(16);
@@ -3102,6 +3583,13 @@ export class X3DWebGPUView {
       const f = 1 / Math.tan((c.field_of_view > 0 ? c.field_of_view : Math.PI / 4) / 2);
       p[0] = aspect >= 1 ? f / aspect : f; p[5] = aspect >= 1 ? f : f * aspect;
       p[10] = far / (near - far); p[11] = -1; p[14] = near * far / (near - far);
+    }
+    // Mixed MSAA layers compare a constant splat depth to each covered
+    // triangle sample. Interpolate in cpu_raster's [-1, 1] depth range
+    // before mapping both to WebGPU depth, preserving near-equal depths.
+    if (splatDepth) {
+      p[10] = (c.ortho ? 2 : far + near) / (near - far);
+      p[14] = (c.ortho ? far + near : 2 * near * far) / (near - far);
     }
     return p;
   }
@@ -3238,10 +3726,11 @@ export class X3DWebGPUView {
     }
   }
 
-  _writeFrame(region, target, headlight, lighting) {
+  _writeFrame(region, target, headlight, lighting, splatDepth = false) {
     const view = new Float32Array(this.camera.view), buf = new ArrayBuffer(FRAME_BYTES);
     const f = new Float32Array(buf), u = new Uint32Array(buf);
-    f.set(view, 0); f.set(this._projection(region.width / region.height), 16);
+    f.set(view, 0); f.set(this._projection(region.width / region.height, splatDepth), 16);
+    u[35] = splatDepth ? 1 : 0;
     u[32] = this.lights.length; u[33] = headlight ? 1 : 0; u[34] = this.projectors.length; f.set([region.width, region.height, region.x, region.y], 36);
     lighting?.faces.forEach((face, i) => f.set(face.eyeToClip, SHADOW_OFF / 4 + i * 16));
     this.projectors.forEach((P, i) => {
@@ -3376,7 +3865,7 @@ export class X3DWebGPUView {
     this.retiredCaptures.length = 0;
     for (const r of this.frameResources) r.destroy();
     this.frameResources.length = 0;
-    const used = { items: 0, lights: 1, frames: 0, backgrounds: 0, splats: 0, volumes: 0, particles: 0, dashes: 0, textures: 0, params: 0 };
+    const used = { items: 0, lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, textures: 0, params: 0 };
     const items = [...this.items.values(), ...this._attachedItems()], main = items.filter(it => !it.target);
     this._writeLightIndices(items);
     const layers = [];
@@ -3423,7 +3912,8 @@ export class X3DWebGPUView {
       const color = target.color.createView(), depth = target.depth.createView();
       const region = { x: 0, y: 0, width: c.w, height: c.h };
       for (const [face, camera] of cameras.entries()) {
-        const layer = { ...c.layer, items: c.items, camera, region };
+        // All six faces of a generated cube share one eye and splat order.
+        const layer = { ...c.layer, items: c.items, camera, region, splatTarget: desc.target };
         this._drawLayers(encoder, [layer], color, depth, c.w, c.h, undefined, used, true, cube ? sky : [0, 0, 0, 0]);
         this._storeCapture(encoder, target.output, face, color, depth, camera, cube ? 3 : desc.depth_map ? 0 : desc.color_depth, used);
       }
@@ -3438,6 +3928,10 @@ export class X3DWebGPUView {
     if (cubes.length && this.environmentLights.some(e => e.diffuse?.target || e.specular?.target))
       this._prepareEnvironment(encoder);
     this._drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, false, sky);
+    for (const [key, r] of this.splatPool) if (!used.splats.has(key)) {
+      r.destroy();
+      this.splatPool.delete(key);
+    }
   }
 
   _drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, capture, sky) {
@@ -3473,19 +3967,14 @@ export class X3DWebGPUView {
         step.volumes.push({ res, rect });
       }
       if (splats.length) {
-        const rec = this._splatRecords(splats, view);
-        if (rec.count) {
-          const index = used.splats++;
-          let sb = this.splatPool[index];
-          if (!sb || sb.size < rec.data.byteLength) {
-            sb?.destroy();
-            sb = this.splatPool[index] = this.device.createBuffer({ size: rec.data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-          }
-          this.device.queue.writeBuffer(sb, 0, rec.data);
+        const count = splats.reduce((sum, it) => sum + it.splats.count, 0);
+        if (count) {
+          const key = capture ? L.splatTarget : L.ordinal; // bigint target or numeric layer ordinal
+          used.splats.add(key);
+          const group = this._splatGroup(encoder, key, splats, count, view);
           const fb = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
-          this._writeFrame(region, fb, L.headlight);
-          step.splats = { count: rec.count, frame: this._frameGroup(fb),
-            group: this.device.createBindGroup({ layout: this.shared.splatLayout, entries: [{ binding: 0, resource: { buffer: sb } }] }) };
+          this._writeFrame(region, fb, L.headlight, null, n === 4 && opaque.some(it => it.mesh.topology === C.X3D_TRIANGLES));
+          step.splats = { count, frame: this._frameGroup(fb), group };
         }
       }
       const depthOf = it => xformPoint(view, xformPoint(it.model, it.particles ? [0, 0, 0] : it.mesh.centroid))[2];
@@ -3514,12 +4003,13 @@ export class X3DWebGPUView {
         const it = draw.it;
         const r = capture ? region : viewportRegion(it.viewport, w, h);
         if (!r.width || !r.height) continue;
-        const key = `${r.x},${r.y},${r.width},${r.height}`;
+        const splatDepth = n === 4 && !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
+        const key = `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;
         let g = groups.get(key);
         if (!g) {
           const buf = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
-          this._writeFrame(r, buf, L.headlight, step.lighting);
-          groups.set(key, g = { region: r, group: this._frameGroup(buf, step.lighting) });
+          this._writeFrame(r, buf, L.headlight, step.lighting, splatDepth);
+          groups.set(key, g = { region: r, group: this._frameGroup(buf, step.lighting), splatDepth });
         }
         const c = capture ? region : viewportRegion(it.clip, w, h, true);
         const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y), x1 = Math.min(r.x + r.width, c.x + c.width), y1 = Math.min(r.y + r.height, c.y + c.height);
@@ -3548,7 +4038,7 @@ export class X3DWebGPUView {
         pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
         pass.setBindGroup(0, frame.group);
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const captureCoordinates = capture || samplesCapture || it.envCount > 0 || step.lighting.faces.length > 0;
+        const captureCoordinates = frame.splatDepth || capture || samplesCapture || it.envCount > 0 || step.lighting.faces.length > 0;
         pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0));
         pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
         pass.setBindGroup(2, texGroup);
@@ -3587,7 +4077,10 @@ export class X3DWebGPUView {
         pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
         pass.setPipeline(this.shared.splatPipeline(format, n));
         pass.setBindGroup(0, step.splats.frame); pass.setBindGroup(1, step.splats.group);
-        pass.draw(4, step.splats.count);
+        pass.setIndexBuffer(this.splatQuads, 'uint16');
+        const batches = Math.floor(step.splats.count / SPLAT_BATCH), tail = step.splats.count % SPLAT_BATCH;
+        if (batches) pass.drawIndexed(6 * SPLAT_BATCH, batches);
+        if (tail) pass.drawIndexed(6 * tail, 1, 0, 0, batches);
       }
       pass.end();
     }
