@@ -74,6 +74,12 @@ target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes x3d_cpp_au
 target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
+set(_x3d_scene_extractor_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorDelta.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorQueries.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorScopedUpdates.cpp")
+
 add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/BrowserServices.cpp"
@@ -85,7 +91,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+    ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
@@ -130,7 +136,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractor.cpp"
+        ${_x3d_scene_extractor_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"

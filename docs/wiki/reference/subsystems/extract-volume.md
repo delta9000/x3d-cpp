@@ -28,7 +28,8 @@ example renderers draw volumes with it.
 |---|---|
 | `runtime/extract/Volume.hpp` | `VolumeDesc`, `VolumeStyle`, `VolumeMaterial`, `volumeDescOf`, `isVolumeData`; iso value and style selection (`isoValues`, `isoStyleFor`), segment lookup (`segmentOn`, `segmentStyle`) |
 | `runtime/extract/VolumeTrace.hpp` | `prepareVolume` (decodes the textures), `traceVolume` (one ray through the volume), `volumeTexCoord` |
-| `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per volume data placement, resolves its textures and refreshes it on field changes |
+| `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per volume data placement and resolves its textures |
+| `runtime/extract/SceneExtractorDelta.cpp` | Refreshes the volume descriptor on field changes |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::volume` holds the placement's `VolumeDesc` |
 | `runtime/extract/MeshBuilder.cpp` | The box mesh of `dimensions` |
 | `runtime/scene/GeometryBounds.hpp`, `runtime/scene/PickSystem.cpp` | Bounds and pointer picking against the box |
