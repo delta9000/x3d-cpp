@@ -29,7 +29,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `tiles_frame.test.mjs` checks `tilesetFrame` |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-three.js` | three.js renderer and input mapping (pointer, touch, wheel, keyboard) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
@@ -83,8 +83,10 @@ world-to-clip matrix select content against `?error=` pixels (default 16). New
 content becomes a session of its own (`X3DBrowser.loadDocument`) with an
 `X3DWebGPUView` that the world's view draws at the content's placements, under the
 world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
-transform or bounding volume far from the earth's centre, or a region) at the
-origin, with its local east, up and south directions as X3D +X, +Y and +Z; any
+bounding volume centred far from the earth's centre, as a region always is) at the
+origin: its transform's translation when that is earth-fixed, otherwise its
+bounding volume's centre (a region whose west bound exceeds its east bound crosses the
+antimeridian). Its local east, up and south directions become X3D +X, +Y and +Z; any
 other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one; the
 frame's `local(p)` maps a tileset point (earth-fixed XYZ, e.g. from
 `geodeticToEcef(lon, lat, h)`) to X3D coordinates, for placing a Viewpoint. The wasm

@@ -26,9 +26,10 @@ export function geodeticToEcef(lon, lat, h) {
 }
 
 /** A frame for a tileset's root: `origin` and `basis` for the controller, and the root bounding
- *  volume's `center` and `radius` in X3D coordinates. An earth-fixed root (a transform far from
- *  the earth's centre, or a region) is centred on itself with its local east, up and south as
- *  X3D +X, +Y and +Z; any other root keeps its origin and maps its Z-up tile frame to Y-up.
+ *  volume's `center` and `radius` in X3D coordinates. An earth-fixed root (a bounding volume
+ *  centred far from the earth's centre, as a region always is) is centred on its transform's
+ *  translation when that is earth-fixed, otherwise on the bounding volume's centre, with its
+ *  local east, up and south as X3D +X, +Y and +Z; any other root keeps its origin and maps its Z-up tile frame to Y-up.
  *  `local(p)` maps a tileset-frame point (earth-fixed XYZ for an earth-fixed root) to X3D. */
 export function tilesetFrame(root = {}) {
   const t = root.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], bv = root.boundingVolume || {};
@@ -36,9 +37,11 @@ export function tilesetFrame(root = {}) {
   const place = l => [0, 1, 2].map(r => t[r] * l[0] + t[4 + r] * l[1] + t[8 + r] * l[2] + t[12 + r]);
   let centre, radius;
   if (bv.region) {
-    const [w, s, e, n, lo, hi] = bv.region;
-    centre = geodeticToEcef((w + e) / 2, (s + n) / 2, (lo + hi) / 2);
-    radius = Math.hypot((e - w) * 6378137 * Math.cos((s + n) / 2), (n - s) * 6378137, hi - lo) / 2;
+    // A region whose west exceeds its east crosses the antimeridian (3D Tiles 1.1, 10.4.2).
+    const [w, s, e, n, lo, hi] = bv.region, span = e >= w ? e - w : e - w + 2 * Math.PI;
+    const lon = w + span / 2 > Math.PI ? w + span / 2 - 2 * Math.PI : w + span / 2;
+    centre = geodeticToEcef(lon, (s + n) / 2, (lo + hi) / 2);
+    radius = Math.hypot(span * 6378137 * Math.cos((s + n) / 2), (n - s) * 6378137, hi - lo) / 2;
   } else if (bv.box) {
     centre = place(bv.box.slice(0, 3));
     radius = scale * [3, 6, 9].reduce((r, i) => r + Math.hypot(bv.box[i], bv.box[i + 1], bv.box[i + 2]), 0);
@@ -46,8 +49,8 @@ export function tilesetFrame(root = {}) {
     centre = place(bv.sphere ? bv.sphere.slice(0, 3) : [0, 0, 0]);
     radius = scale * (bv.sphere ? bv.sphere[3] : 1);
   }
-  const earthFixed = len(centre) > 1e6;
-  const origin = earthFixed ? (root.transform ? [t[12], t[13], t[14]] : centre) : [0, 0, 0];
+  const earthFixed = len(centre) > 1e6, translation = [t[12], t[13], t[14]];
+  const origin = earthFixed ? (len(translation) > 1e6 ? translation : centre) : [0, 0, 0];
   const basis = earthFixed ? (f => [...f.east, ...f.up, ...f.south])(eastUpSouth(origin)) : [1, 0, 0, 0, 0, 1, 0, -1, 0];
   const local = p => { const d = p.map((v, i) => v - origin[i]);
     return [0, 1, 2].map(k => basis[k * 3] * d[0] + basis[k * 3 + 1] * d[1] + basis[k * 3 + 2] * d[2]); };
