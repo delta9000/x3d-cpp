@@ -43,7 +43,8 @@ deepClone(const std::shared_ptr<x3d::nodes::X3DNode> &src,
 
   // An unknown node type copies its opaque content; its children clone too.
   std::shared_ptr<x3d::nodes::X3DNode> dst;
-  if (const auto *unknown = dynamic_cast<const UnknownNode *>(src.get())) {
+  if (typeid(*src) == typeid(UnknownNode)) { // final class: no cast walk
+    const auto *unknown = static_cast<const UnknownNode *>(src.get());
     auto copy = std::make_shared<UnknownNode>(unknown->typeName);
     copy->containerField = unknown->containerField;
     copy->attributes = unknown->attributes;

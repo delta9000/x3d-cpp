@@ -97,6 +97,50 @@ void inheritInlineSource(Scene &scene, const std::shared_ptr<X3DNode> &node,
 
 } // namespace inline_detail
 
+/// The Inline loads of one expandInlines pass, including the passes nested in
+/// the child documents it parses. A loader may parse a document once here and
+/// give each Inline that names it an independent clone; it still answers every
+/// request. The cache belongs to the outermost pass on this thread and ends
+/// with it, so it never crosses passes, ticks or sessions.
+class InlineLoadBatch {
+public:
+  struct Entry {
+    std::shared_ptr<const Scene> scene; ///< null: load every use afresh
+    bool metered = false;               ///< parsed inside an enclosing parse
+    std::size_t bytes = 0;              ///< input bytes that parse charged
+    std::size_t nodes = 0;              ///< nodes that parse charged
+  };
+  /// The open batch on this thread, or null outside expandInlines.
+  static InlineLoadBatch *active();
+  std::unordered_map<std::string, Entry> entries;
+};
+
+/// Opens a batch unless one is open; the scope that opened it closes it.
+class InlineLoadBatchScope {
+public:
+  InlineLoadBatchScope();
+  ~InlineLoadBatchScope();
+  InlineLoadBatchScope(const InlineLoadBatchScope &) = delete;
+  InlineLoadBatchScope &operator=(const InlineLoadBatchScope &) = delete;
+
+private:
+  std::unique_ptr<InlineLoadBatch> owned_;
+};
+
+/// An independent copy of a parsed Inline document: new nodes with the same
+/// fields and DEF/USE sharing, and the same DEF table, ROUTEs, declarations,
+/// warnings, URL provenance and authored-field marks. Clone nodes are charged
+/// to the active parse meter. `nodes`, when set, receives how many nodes a
+/// metered clone charges.
+/// Requires canCloneInlineScene(source).
+std::shared_ptr<Scene> cloneInlineScene(const Scene &source, std::size_t *nodes = nullptr);
+
+/// False when the scene holds content a reader leaves outside node fields or
+/// that depends on where it is loaded: PROTOs, nested Inlines, Scripts,
+/// shaders, H-Anim, author fields, opaque children, events set at read time or
+/// normalized units. Such a document is loaded afresh for every use.
+bool canCloneInlineScene(const Scene &source);
+
 /// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`, or
 /// only those `select` accepts when it is set. An Inline that stands in several
 /// places (USE) loads once. onExpanded receives (nullptr, Inline) on a mount

@@ -27,6 +27,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::codec {
@@ -594,6 +595,34 @@ localFileProtoResolver(const std::vector<std::string> &urls,
   return nullptr;
 }
 
+namespace {
+
+// The batch keeps a clone made with no meter, so the first use is not charged
+// twice. A copy that would charge more nodes than the parse did is not kept.
+std::shared_ptr<const runtime::Scene> keepInlineParse(const runtime::Scene &parsed,
+                                                      std::size_t parsedNodes) {
+  struct Unmetered {
+    parse_meter::Meter *meter = std::exchange(parse_meter::active(), nullptr);
+    ~Unmetered() { parse_meter::active() = meter; }
+  } unmetered;
+  if (!runtime::canCloneInlineScene(parsed)) return nullptr;
+  std::size_t nodes = 0;
+  auto kept = runtime::cloneInlineScene(parsed, &nodes);
+  return nodes <= parsedNodes ? std::move(kept) : nullptr;
+}
+
+// Charge what parsing the document again would charge, then copy it.
+std::shared_ptr<runtime::Scene> reuseInlineParse(const runtime::InlineLoadBatch::Entry &entry) {
+  ParseScope scope(ParseLimits{});
+  activeSession->spend(entry.bytes);
+  std::size_t nodes = 0;
+  auto copy = runtime::cloneInlineScene(*entry.scene, &nodes);
+  for (; nodes < entry.nodes; ++nodes) parse_meter::chargeNode();
+  return copy;
+}
+
+} // namespace
+
 static std::shared_ptr<runtime::Scene>
 loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl,
                 const std::string &confineRoot) {
@@ -614,8 +643,22 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
         activeFiles.end())
       continue; // cycle: this file is already being resolved up the stack
     ActiveFileGuard guard(activeFiles, path);
+    // Inlines of one pass that name this file share one parse (ADR-0115).
+    auto *batch = runtime::InlineLoadBatch::active();
+    const std::string key = batch ? confineRoot + '\n' + path : std::string();
+    const runtime::InlineLoadBatch::Entry *shared = nullptr;
+    if (batch)
+      if (const auto it = batch->entries.find(key); it != batch->entries.end() &&
+          it->second.scene && it->second.metered == (activeSession != nullptr))
+        shared = &it->second;
     std::shared_ptr<runtime::Scene> result;
     try {
+      if (shared) {
+        result = reuseInlineParse(*shared);
+        return result;
+      }
+      const std::size_t bytesBefore = activeSession ? activeSession->bytes : 0;
+      const std::size_t nodesBefore = activeSession ? activeSession->meter.counts.nodes : 0;
       runtime::X3DDocument sub =
           parseFile(path, confineRoot); // recurses (expands sub-Inlines)
       using Reason = runtime::extract::ResourceDiagnostic::Reason;
@@ -638,6 +681,15 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
             {kind, {}, std::move(warning.detail), std::move(warning.resource)});
       }
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
+      if (batch && !batch->entries.contains(key)) {
+        runtime::InlineLoadBatch::Entry entry;
+        entry.metered = activeSession != nullptr;
+        entry.bytes = activeSession ? activeSession->bytes - bytesBefore : 0;
+        entry.nodes = activeSession ? activeSession->meter.counts.nodes - nodesBefore
+                                    : sub.parseStats.nodes;
+        entry.scene = keepInlineParse(*result, entry.nodes);
+        batch->entries.emplace(key, std::move(entry));
+      }
     } catch (const ParseResourceLimitError &) {
       throw;
     } catch (const std::bad_alloc &) {

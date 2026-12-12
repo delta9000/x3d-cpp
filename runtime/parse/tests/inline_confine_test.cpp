@@ -19,6 +19,8 @@
 
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
+#include "InlineExpand.hpp"
+#include "PathConfine.hpp"
 
 #include <any>
 #include <filesystem>
@@ -30,6 +32,7 @@
 #include <vector>
 
 using namespace x3d::codec;
+namespace runtime = x3d::runtime;
 namespace fs = std::filesystem;
 
 namespace {
@@ -158,3 +161,126 @@ TEST_CASE("a backslash in a POSIX filename is not a path separator") {
   fs::remove_all(root, ec);
 }
 #endif
+
+namespace {
+const char *kSharedChild =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    "<X3D profile=\"Interchange\" version=\"4.0\"><head/><Scene>\n"
+    "  <Transform DEF=\"T\" translation=\"1 2 3\"><Shape DEF=\"S\"><Box/></Shape></Transform>\n"
+    "  <Shape USE=\"S\"/>\n"
+    "  <TimeSensor DEF=\"C\" loop=\"true\"/>\n"
+    "  <PositionInterpolator DEF=\"P\" key=\"0 1\" keyValue=\"0 0 0 1 0 0\"/>\n"
+    "  <ROUTE fromNode=\"C\" fromField=\"fraction_changed\" toNode=\"P\" toField=\"set_fraction\"/>\n"
+    "  <ROUTE fromNode=\"P\" fromField=\"value_changed\" toNode=\"T\" toField=\"set_translation\"/>\n"
+    "</Scene></X3D>\n";
+
+std::string parentNaming(const std::string &url, int count,
+                         const std::string &profile = "Interchange") {
+  std::string s = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                  "<X3D profile=\"" + profile + "\" version=\"4.0\"><head/><Scene>\n";
+  for (int i = 0; i < count; ++i) s += "  <Inline url=\"" + url + "\"/>\n";
+  return s + "</Scene></X3D>\n";
+}
+
+std::vector<std::shared_ptr<x3d::runtime::Scene>> mounted(const x3d::runtime::Scene &scene) {
+  std::vector<std::shared_ptr<x3d::runtime::Scene>> out;
+  for (const auto &root : scene.rootNodes)
+    if (const auto it = scene.expandedInlineScenes.find(root); it != scene.expandedInlineScenes.end())
+      out.push_back(it->second);
+  return out;
+}
+
+x3d::core::SFVec3f translationOf(const x3d::runtime::Scene &child) {
+  const auto &node = *child.defs.at("T");
+  return std::any_cast<x3d::core::SFVec3f>(x3d::runtime::findField(node, "translation")->get(node));
+}
+
+// Each mount is its own document: no node, DEF, ROUTE or edit is shared.
+void checkIndependent(const std::vector<std::shared_ptr<x3d::runtime::Scene>> &children) {
+  std::unordered_set<const x3d::nodes::X3DNode *> nodes;
+  for (const auto &child : children) {
+    REQUIRE(child);
+    REQUIRE(child->rootNodes.size() == 4);
+    CHECK(child->routes.size() == 2);
+    // DEF/USE sharing holds inside a mount.
+    const auto &t = *child->defs.at("T");
+    const auto kids = std::any_cast<x3d::runtime::MFNode>(x3d::runtime::findField(t, "children")->get(t));
+    REQUIRE(kids.size() == 1);
+    CHECK(kids.front() == child->defs.at("S"));
+    CHECK(child->rootNodes[1] == child->defs.at("S"));
+    for (const auto &[name, node] : child->defs) CHECK(nodes.insert(node.get()).second);
+    CHECK(translationOf(*child) == x3d::core::SFVec3f{1, 2, 3});
+  }
+  auto &first = *children.front()->defs.at("T");
+  x3d::runtime::findField(first, "translation")->set(first, std::any(x3d::core::SFVec3f{7, 7, 7}));
+  for (std::size_t i = 1; i < children.size(); ++i)
+    CHECK(translationOf(*children[i]) == x3d::core::SFVec3f{1, 2, 3});
+}
+} // namespace
+
+TEST_CASE("Inlines naming one file in a pass share its parse but not its nodes") {
+  const fs::path root = fs::temp_directory_path() / "x3d_inline_shared_parse_test";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+  write(root / "child.x3d", kSharedChild);
+  write(root / "parent.x3d", parentNaming("child.x3d", 3));
+  write(root / "single.x3d", parentNaming("child.x3d", 1));
+  write(root / "script.x3d",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<X3D profile=\"Immersive\" version=\"4.0\"><head/><Scene>\n"
+        "  <Script DEF=\"T\"><![CDATA[ecmascript: function initialize() {}]]></Script>\n"
+        "</Scene></X3D>\n");
+  write(root / "scripts.x3d", parentNaming("script.x3d", 2, "Immersive"));
+  const auto file = [&](const char *name) { return (root / name).string(); };
+
+  SUBCASE("eager load: every request still reaches the resolver") {
+    int calls = 0;
+    const auto local = makeLocalFileInlineResolver(root.string());
+    const runtime::InlineResolver counted = [&](const std::vector<std::string> &urls,
+                                                const std::string &base) {
+      ++calls;
+      return local(urls, base);
+    };
+    auto doc = parseFile(file("parent.x3d"), root.string(), {}, localFileProtoResolver, counted);
+    CHECK(calls == 3);
+    const auto children = mounted(doc.scene);
+    REQUIRE(children.size() == 3);
+    CHECK(doc.scene.resolvedInlineRoutes.size() == 6);
+    checkIndependent(children);
+  }
+
+  SUBCASE("eager load charges each use as a fresh parse would") {
+    const auto one = parseFile(file("single.x3d")).parseStats.nodes;
+    const auto three = parseFile(file("parent.x3d")).parseStats.nodes;
+    CHECK(three == 3 * one); // one Inline and one child document per use
+    ParseLimits limits;
+    limits.maxNodes = three;
+    CHECK_NOTHROW(parseFile(file("parent.x3d"), "", limits));
+    limits.maxNodes = three - 1;
+    CHECK_THROWS_AS(parseFile(file("parent.x3d"), "", limits), x3d::ParseResourceLimitError);
+  }
+
+  SUBCASE("deferred mounts in one pass are independent") {
+    auto doc = parseFile(file("parent.x3d"), root.string(), {}, localFileProtoResolver,
+                         [](const auto &urls, const auto &) -> std::shared_ptr<runtime::Scene> {
+                           throw runtime::InlinePendingError(urls.at(0));
+                         });
+    CHECK(mounted(doc.scene).empty());
+    std::vector<runtime::InlineWarning> warnings;
+    runtime::expandInlines(doc.scene, makeLocalFileInlineResolver(root.string()), root.string(),
+                           warnings);
+    const auto children = mounted(doc.scene);
+    REQUIRE(children.size() == 3);
+    checkIndependent(children);
+  }
+
+  SUBCASE("a document a clone cannot reproduce is parsed for every use") {
+    auto doc = parseFile(file("scripts.x3d"));
+    const auto children = mounted(doc.scene);
+    REQUIRE(children.size() == 2);
+    CHECK(children[0]->defs.at("T") != children[1]->defs.at("T"));
+    CHECK(children[0]->defs.at("T")->nodeTypeName() == "Script");
+  }
+
+  fs::remove_all(root, ec);
+}
