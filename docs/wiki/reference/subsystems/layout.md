@@ -57,7 +57,7 @@ nearest explicit unit on that field and axis, with FRACTION as the fallback.
 | `runtime/scene/LayoutFrames.hpp` | `Surface`, `LayoutParams`, `FrameWalker`, `outermostRectangle()`, `isLayoutFrame()`, `isScreenText()` |
 | `runtime/events/X3DExecutionContext.hpp` | `setSurface()`, `cameraOf(layer)`, the LayoutLayer default camera, `worldOf(node, path)` |
 | `runtime/extract/SceneExtractor.hpp` | Layout frames in the walk, `worldAlongPath` and `delta()` |
-| `runtime/scene/PickSystem.hpp` | Layout frames for view-dependent placements |
+| `runtime/scene/PickSystem.cpp` | Layout frames for view-dependent placements |
 | `src/x3d_cpp_gen/model/enums.py` | Tuple vocabularies (`align`, units, `scaleMode`) generate token enums |
 
 ## Interfaces and seams

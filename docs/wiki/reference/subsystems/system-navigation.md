@@ -38,9 +38,9 @@ handled by the embedding application reach its Anchor callback.
 
 | File | Role |
 |---|---|
-| `runtime/events/NavigationSystem.hpp` | The `System` subclass — the mode implementations, gestures, viewAll framing, collision + terrain following, Collision-node events, cross-tick state, vector helpers, LOOKAT transition state machine |
+| `runtime/events/NavigationSystem.hpp`, `runtime/events/NavigationSystem.cpp` | The `System` subclass — the mode implementations, gestures, viewAll framing, collision + terrain following, Collision-node events, cross-tick state, vector helpers, LOOKAT transition state machine |
 | `runtime/events/NavigationMode.hpp` | `NavigationMode`, the `kModifier*` pointer bits and `resolveNavigationMode`, shared with the pointer systems |
-| `runtime/scene/PickSystem.hpp` | `castCollidable` — the collision query (Collision gating, proxy, Switch/LOD selection), reusing the pick narrow phase |
+| `runtime/scene/PickSystem.cpp` | `castCollidable` — the collision query (Collision gating, proxy, Switch/LOD selection), reusing the pick narrow phase |
 | `runtime/events/HeadPose.hpp` | Pure-data struct: `position`, `orientation`, `revision`; set by the consumer for head-tracking |
 | `runtime/events/ViewpointOffset.hpp` | Per-viewpoint user offset (`Mat4 local`); navigation accumulates into this rather than the authored fields |
 | `runtime/events/tests/navigation_test.cpp` | Unit test (doctest case `navigation_test` in the `x3d_events_tests` target) covering the modes |
