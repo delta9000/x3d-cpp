@@ -50,6 +50,7 @@
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"
+#include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
@@ -1323,13 +1324,27 @@ FieldWriteResult X3DExecutionContext::postPhysicalEvent(
     X3DNode *node, const std::string &field, std::any value) {
   if (!node) return FieldWriteResult::NullNode;
   if (removedNode(node)) return FieldWriteResult::DetachedNode;
+  if (isStaticDescendant(node)) return FieldWriteResult::Filtered;
+  // Reuse a previous delivery's binding only for the same generated type
+  // at this address. Keep every occurrence as a seed so filters, observers
+  // and ROUTEs still run at delivery.
+  const auto *next = cascade_.endpoints_.nextPost(node, field);
+  if (next && next->binding != EventCascade::noIndex) {
+    const auto &binding = cascade_.generated_[next->binding];
+    if (binding.effects.animationValue && binding.builtin == &typeid(*node) &&
+        anyMatchesFieldType(value, binding.field->type)) {
+      cascade_.pending_.emplace_back(cascade_.endpoints_.takeNext(*next), std::move(value),
+                                     EventCascade::Origin::Seed);
+      return FieldWriteResult::Ok;
+    }
+  }
   // Check the value now: a wrong type queued here would throw out of the
   // cascade at the next tick.
   const auto *reflected = findField(*node, field);
   std::string resolved;
   if (!reflected) resolved = resolveFieldAlias(node, *authorFields_, field);
   const auto &canonical = reflected ? field : resolved;
-  if (isStaticDescendant(node) || isStaticGroupField(node, canonical)) return FieldWriteResult::Filtered;
+  if (isStaticGroupField(node, canonical)) return FieldWriteResult::Filtered;
   const auto *info = reflected;
   std::optional<FieldInfo> effective;
   if (!info || !isEffectiveReflectedField(*node, *info)) {
@@ -3623,7 +3638,11 @@ FieldWriteEffects prepareField(const X3DNode &node, const FieldInfo &info) {
     effects.animationValue =
         ((kind & kKindTimeSensor) && info.access == AccessType::OutputOnly) ||
         ((kind & kKindInterpolator) && (name == "set_fraction" || name == "value_changed")) ||
-        (typeid(node) == typeid(nodes::Transform) && effects.flags == DirtyLocalTransform);
+        (typeid(node) == typeid(nodes::Transform) && effects.flags == DirtyLocalTransform) ||
+        ((kind & kKindCollidable) && (name == "translation" || name == "rotation")) ||
+        (typeid(node) == typeid(nodes::RigidBody) &&
+         (name == "position" || name == "orientation" ||
+          name == "linearVelocity" || name == "angularVelocity"));
     using Slot = FieldWriteEffects::Slot;
     if (typeid(node) == typeid(nodes::TimeSensor)) {
       if (name == "elapsedTime") effects.slot = Slot::ElapsedTime;

@@ -526,6 +526,11 @@ private:
     FieldAddress address;
     std::size_t hash = 0;
     std::size_t nextPosted = noIndex;
+    std::size_t binding = noIndex;
+
+    bool matches(X3DNode *node, std::string_view field) const {
+      return address.node == node && address.field == field;
+    }
   };
 
   struct GeneratedField {
@@ -557,6 +562,13 @@ private:
     std::size_t size() const { return size_; }
     void rewind() { last_ = noIndex; next_ = first_; posted_ = 0; }
 
+    // Posting walks the addresses, typed delivery walks the dispatch records.
+    // Keep the same generated field index local to each traversal.
+    void bind(std::size_t index, std::size_t binding) {
+      (*this)[index].binding = binding;
+      dispatch(index).binding = binding;
+    }
+
     // Each producer slot names one field. Validate each recurring post
     // independently and bound the hints by the endpoint count. Occasional
     // cycle pulses are ordinary events and do not disturb this sequence.
@@ -578,28 +590,32 @@ private:
       return target;
     }
 
+    // Inspect a recurring endpoint's binding without advancing the sequence
+    // until the post passes validation.
+    const Endpoint *nextPost(X3DNode *node, std::string_view field) const {
+      if (next_ == noIndex) return nullptr;
+      const auto &entry = (*this)[next_];
+      return entry.matches(node, field) ? &entry : nullptr;
+    }
+
+    std::size_t takeNext(const Endpoint &entry) {
+      last_ = next_;
+      next_ = entry.nextPosted;
+      return last_;
+    }
+
     // Recurring producers usually enqueue in the same order. Remember the
     // last successor rather than relying on the order of first insertion:
     // an extra cycle-boundary output only disrupts its immediate neighbours.
     std::size_t intern(X3DNode *node, std::string_view field) {
-      const auto matches = [&](const Endpoint &e) {
-        return e.address.node == node && e.address.field == field;
-      };
-      if (next_ != noIndex) {
-        const auto &entry = (*this)[next_];
-        if (matches(entry)) {
-          last_ = next_;
-          next_ = entry.nextPosted;
-          return last_;
-        }
-      }
+      if (const auto *next = nextPost(node, field)) return takeNext(*next);
       const auto hash = std::hash<X3DNode *>{}(node) ^ std::hash<std::string_view>{}(field);
       if (slots_.empty()) slots_.resize(16);
       auto slot = slotFor(hash);
       while (slots_[slot]) {
         const auto i = slots_[slot] - 1;
         const auto &entry = (*this)[i];
-        if (entry.hash == hash && matches(entry)) return remember(i);
+        if (entry.hash == hash && entry.matches(node, field)) return remember(i);
         slot = (slot + 1) & (slots_.size() - 1);
       }
       if (size_ >= slots_.size() / 2) {
@@ -677,18 +693,18 @@ private:
     const auto &[node, name] = endpoints_[index].address;
     if (!node) return nullptr;
     const auto *type = &typeid(*node);
-    auto &binding = endpoints_.dispatch(index).binding;
+    const auto binding = endpoints_[index].binding;
     if (binding != noIndex && generated_[binding].builtin == type)
       return generated_[binding].field;
     // The same address may now hold an extension with per-instance fields.
-    binding = noIndex;
+    endpoints_.bind(index, noIndex);
     // Share only immutable, exact generated matches. Aliases still have to
     // intern the canonical endpoint to share its production stamp.
     if (prepareField_) {
       auto it = fieldIndexes_.find({type, name});
       if (it != fieldIndexes_.end()) {
-        binding = it->second;
-        return generated_[binding].field;
+        endpoints_.bind(index, it->second);
+        return generated_[it->second].field;
       }
     }
     const auto *field = resolveReflectedField(node->fields(), name);
@@ -702,8 +718,7 @@ private:
         field = findField(*node, canonical);
       }
     }
-    auto &canonical = endpoints_.dispatch(index).binding;
-    canonical = noIndex;
+    endpoints_.bind(index, noIndex);
     if (field && prepareField_ && isGeneratedType(*node) && isEffectiveReflectedField(*node, *field)) {
       const FieldKey key{type, field->x3dName};
       auto [it, inserted] = fieldIndexes_.try_emplace(key, generated_.size());
@@ -715,7 +730,7 @@ private:
           throw;
         }
       }
-      canonical = it->second;
+      endpoints_.bind(index, it->second);
     }
     return field;
   }

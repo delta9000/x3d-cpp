@@ -35,23 +35,26 @@ static SFVec3d triangleAreaVector(const SFVec3f &a, const SFVec3f &b,
   return {u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
 }
 
-SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
-  const auto n = triangleAreaVector(a, b, c);
+static SFVec3f unitNormal(const SFVec3d &n) {
   // Axis-aligned faces have just one nonzero component. Keep the signs of
   // the two zero components, as division by a positive length would.
-  if ((n.x == 0) + (n.y == 0) + (n.z == 0) >= 2) {
-    const double component = n.x + n.y + n.z;
-    if (component == 0) return {};
-    if (std::isfinite(component)) {
-      const float sign = std::copysign(1.0, component);
-      return {n.x == 0 ? float(n.x) : sign, n.y == 0 ? float(n.y) : sign,
-              n.z == 0 ? float(n.z) : sign};
-    }
+  const auto sign = [](double v) { return float(std::copysign(1.0, v)); };
+  if (n.x == 0 && n.y == 0 && std::isfinite(n.z)) {
+    if (n.z == 0) return {};
+    return {float(n.x), float(n.y), sign(n.z)};
   }
+  if (n.x == 0 && n.z == 0 && std::isfinite(n.y))
+    return {float(n.x), sign(n.y), float(n.z)};
+  if (n.y == 0 && n.z == 0 && std::isfinite(n.x))
+    return {sign(n.x), float(n.y), float(n.z)};
   const double len = std::hypot(n.x, n.y, n.z);
   if (len == 0)
     return {};
   return {float(n.x / len), float(n.y / len), float(n.z / len)};
+}
+
+SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
+  return unitNormal(triangleAreaVector(a, b, c));
 }
 
 std::vector<std::array<int, 3>>
@@ -374,20 +377,32 @@ void smoothHeightGrid(MeshData &m, int xDim, int zDim, float creaseAngle,
   }
 }
 
-void generateDefaultTexCoords(MeshData &m) {
+static void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> points) {
   if (m.positions.empty())
     return;
 
-  // Local bbox over the expanded positions (same set of distinct points as the
-  // coord array, just possibly repeated — min/max are identical either way).
   SFVec3f lo = m.positions[0], hi = m.positions[0];
-  for (const SFVec3f &p : m.positions) {
+  const auto include = [&](const SFVec3f &p) {
     lo.x = std::min(lo.x, p.x);
     hi.x = std::max(hi.x, p.x);
     lo.y = std::min(lo.y, p.y);
     hi.y = std::max(hi.y, p.y);
     lo.z = std::min(lo.z, p.z);
     hi.z = std::max(hi.z, p.z);
+  };
+  if (!points.empty()) {
+    // Only emitted coordinates contribute. Keep first-use order for ties
+    // (including signed zeros), and stop once all points have been used.
+    std::vector<bool> seen(points.size());
+    std::size_t remaining = points.size();
+    for (auto index : m.sourceCoordIndex) {
+      if (seen[index]) continue;
+      seen[index] = true;
+      include(points[index]);
+      if (--remaining == 0) break;
+    }
+  } else {
+    for (const auto &p : m.positions) include(p);
   }
   const float size[3] = {hi.x - lo.x, hi.y - lo.y, hi.z - lo.z};
   const float mn[3] = {lo.x, lo.y, lo.z};
@@ -419,11 +434,25 @@ void generateDefaultTexCoords(MeshData &m) {
   // Select the two components once for the whole stream.
   constexpr float SFVec3f::*axis[] = {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
   const auto s = axis[sDim], t = axis[tDim];
-  for (const SFVec3f &p : m.positions) {
-    const SFVec2f uv{(p.*s - mn[sDim]) * invS, (p.*t - mn[tDim]) * invS};
+  const auto project = [&](const SFVec3f &p) {
+    return SFVec2f{(p.*s - mn[sDim]) * invS, (p.*t - mn[tDim]) * invS};
+  };
+  const auto append = [&](SFVec2f uv) {
     m.texcoords.push_back(uv);
     first.push_back(uv);
+  };
+  if (!points.empty()) {
+    std::vector<SFVec2f> projected;
+    projected.reserve(points.size());
+    for (const auto &p : points) projected.push_back(project(p));
+    for (auto index : m.sourceCoordIndex) append(projected[index]);
+  } else {
+    for (const auto &p : m.positions) append(project(p));
   }
+}
+
+void generateDefaultTexCoords(MeshData &m) {
+  generateDefaultTexCoords(m, {});
 }
 
 void generateGridTexCoords(MeshData &m, int xDim, int zDim) {
@@ -2165,14 +2194,29 @@ SFColorRGBA cornerColor(const mesh_detail::AttrResolvers &attrs, const mesh_deta
   return index < 0 ? SFColorRGBA{1, 1, 1, 1} : attrs.colors[index];
 }
 
-void appendFlatNormals(MeshData &mesh, const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
+SFVec3f flatNormal(const MeshData &mesh, SFVec3f n) {
   // ccw=FALSE reverses generated normals without changing the authored winding.
-  auto n = mesh_detail::faceNormal(a, b, c);
-  if (!mesh.ccw) n = {-n.x, -n.y, -n.z};
-  mesh.normals.push_back(n);
-  mesh.normals.push_back(n);
-  mesh.normals.push_back(n);
+  return mesh.ccw ? n : SFVec3f{-n.x, -n.y, -n.z};
 }
+
+// Append whole runs of expanded corners. Reuse the source index buffer for
+// the identity indices once the original coordinates have been recorded.
+struct TriangleBatch {
+  static constexpr std::size_t capacity = 64 * 3;
+  std::array<SFVec3f, capacity> positions, normals;
+  std::array<std::uint32_t, capacity> source;
+  std::size_t count = 0;
+
+  void flush(MeshData &mesh) {
+    if (count == 0) return;
+    mesh.positions.insert(mesh.positions.end(), positions.begin(), positions.begin() + count);
+    mesh.normals.insert(mesh.normals.end(), normals.begin(), normals.begin() + count);
+    mesh.sourceCoordIndex.insert(mesh.sourceCoordIndex.end(), source.begin(), source.begin() + count);
+    std::iota(source.begin(), source.begin() + count, static_cast<std::uint32_t>(mesh.indices.size()));
+    mesh.indices.insert(mesh.indices.end(), source.begin(), source.begin() + count);
+    count = 0;
+  }
+};
 
 // Already triangulated IndexedFaceSets need no polygon scratch space.
 // Validate every face before reserving, including a possible unterminated
@@ -2206,7 +2250,10 @@ bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
     mesh.positions.push_back(a);
     mesh.positions.push_back(b);
     mesh.positions.push_back(c);
-    appendFlatNormals(mesh, a, b, c);
+    const auto n = flatNormal(mesh, faceNormal(a, b, c));
+    mesh.normals.push_back(n);
+    mesh.normals.push_back(n);
+    mesh.normals.push_back(n);
     for (std::size_t k = 0; k < 3; ++k)
       mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(idx[p + k]));
   }
@@ -2668,31 +2715,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     reserveTriangles(triangles);
   };
 
-  // General triangle path. Each Corner carries its coord index, its positional
-  // index within the index stream (for *Index / per-vertex order), and the face
-  // ordinal (for per-face attributes). Positions are pushed expanded; authored
-  // attributes resolved per corner; flat normal computed when no Normal node.
-  const auto addTriangle = [&](const Corner &ca, const Corner &cb,
-                               const Corner &cc) {
-    const SFVec3f &pa = pts[ca.coord];
-    const SFVec3f &pb = pts[cb.coord];
-    const SFVec3f &pc = pts[cc.coord];
-    auto base = static_cast<std::uint32_t>(mesh.positions.size());
-    mesh.positions.push_back(pa);
-    mesh.positions.push_back(pb);
-    mesh.positions.push_back(pc);
-    mesh.indices.push_back(base);
-    mesh.indices.push_back(base + 1);
-    mesh.indices.push_back(base + 2);
-    if (trackFaces)
-      triangleFace.push_back(static_cast<std::uint32_t>(ca.face));
-    mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(ca.coord));
-    mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cb.coord));
-    mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cc.coord));
-    if (!attrs.hasNormal)
-      appendFlatNormals(mesh, pa, pb, pc);
-    if (!hasCornerAttributes) return;
-
+  TriangleBatch batch;
+  const auto addAttributes = [&](const Corner &ca, const Corner &cb,
+                                 const Corner &cc, const SFVec3f &flat) {
     if (mesh.vertexAttributes.empty() && !attrs.vertexAttributes.empty()) {
       mesh.vertexAttributes = attrs.vertexAttributes;
       for (auto &attribute : mesh.vertexAttributes)
@@ -2712,20 +2737,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
     }
 
-    // Authored normals and their source indices.
     if (attrs.hasNormal) {
-      const SFVec3f flat = faceNormal(pa, pb, pc); // fallback for OOB corners.
-      const auto pickN = [&](const Corner &cr) {
-        int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                         authoredNormalsPerVertex, cr);
-        return s < 0 ? flat : attrs.normals[s];
-      };
-      mesh.normals.push_back(pickN(ca));
-      mesh.normals.push_back(pickN(cb));
-      mesh.normals.push_back(pickN(cc));
-      for (const Corner &cr : corners) {
-        int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                         authoredNormalsPerVertex, cr);
+      // Authored normals fall back to the unflipped face normal for missing corners.
+      for (std::size_t k = 0; k < 3; ++k) {
+        const int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
+                                                authoredNormalsPerVertex, corners[k]);
+        batch.normals[batch.count + k] = s < 0 ? flat : attrs.normals[s];
         mesh.sourceNormalIndex.push_back(s < 0 ? UINT32_MAX : static_cast<std::uint32_t>(s));
       }
     }
@@ -2774,6 +2791,34 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
           appendTriangle(mesh.texcoordSets3[i], attrs.texcoordSets3[i]);
     }
   };
+
+  // General triangle path. Each Corner carries its coord index, its positional
+  // index within the index stream (for *Index / per-vertex order), and the face
+  // ordinal (for per-face attributes). Positions are pushed expanded; authored
+  // attributes resolved per corner; flat normal computed when no Normal node.
+  const auto addTriangle = [&](const Corner &ca, const Corner &cb,
+                               const Corner &cc, const SFVec3d *area = nullptr) {
+    const SFVec3f &pa = pts[ca.coord];
+    const SFVec3f &pb = pts[cb.coord];
+    const SFVec3f &pc = pts[cc.coord];
+    const auto base = batch.count;
+    batch.positions[base] = pa;
+    batch.positions[base + 1] = pb;
+    batch.positions[base + 2] = pc;
+    batch.source[base] = static_cast<std::uint32_t>(ca.coord);
+    batch.source[base + 1] = static_cast<std::uint32_t>(cb.coord);
+    batch.source[base + 2] = static_cast<std::uint32_t>(cc.coord);
+    const auto flat = unitNormal(area ? *area : triangleAreaVector(pa, pb, pc));
+    if (hasCornerAttributes) addAttributes(ca, cb, cc, flat);
+    if (!attrs.hasNormal) {
+      const auto n = flatNormal(mesh, flat);
+      std::fill_n(batch.normals.begin() + base, 3, n);
+    }
+    batch.count += 3;
+    if (batch.count == batch.capacity) batch.flush(mesh);
+    if (trackFaces)
+      triangleFace.push_back(static_cast<std::uint32_t>(ca.face));
+  };
   // §32.4.5, §32.4.6: a planar quadrilateral, concave or not, drawn as two
   // triangles split along the diagonal that lies inside it.
   const auto addQuad = [&](const Corner &ca, const Corner &cb, const Corner &cc,
@@ -2789,11 +2834,11 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       return v.x * n.x + v.y * n.y + v.z * n.z;
     };
     if (std::min(along(abc), along(acd)) >= std::min(along(bcd), along(bda))) {
-      addTriangle(ca, cb, cc);
-      addTriangle(ca, cc, cd);
+      addTriangle(ca, cb, cc, &abc);
+      addTriangle(ca, cc, cd, &acd);
     } else {
-      addTriangle(cb, cc, cd);
-      addTriangle(cb, cd, ca);
+      addTriangle(cb, cc, cd, &bcd);
+      addTriangle(cb, cd, ca, &bda);
     }
   };
 
@@ -2845,6 +2890,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
       if (face.size() >= 3)
         flush();
+      batch.flush(mesh);
     }
     // creaseAngle smoothing — IFS is the only composed set with
     // creaseAngle. Runs only when no Normal node is authored, normalPerVertex
@@ -3034,6 +3080,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     }
   }
 
+  batch.flush(mesh);
+
   // vertex-averaged normals for the triangle/quad-set family. Unlike IFS
   // and ElevationGrid (which carry a creaseAngle field — default 0 = faceted —
   // and run their own creaseAngle pass above), these sets have no creaseAngle
@@ -3074,8 +3122,13 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // mesh.texcoords). Only for triangle topology: line/point sets carry no
   // texcoords by spec.
   if (!attrs.hasTexCoord && mesh.topology == Topology::Triangles &&
-      !mesh.positions.empty())
-    generateDefaultTexCoords(mesh);
+      !mesh.positions.empty()) {
+    // Amortize the projection table only on heavily shared coordinates.
+    if (pts.size() <= mesh.positions.size() / 4 && mesh.positions.size() <= opt.maxMeshVertices)
+      generateDefaultTexCoords(mesh, pts);
+    else
+      generateDefaultTexCoords(mesh);
+  }
 
   mesh.hasNormals = !mesh.normals.empty();
   mesh.hasColors = !mesh.colors.empty();
