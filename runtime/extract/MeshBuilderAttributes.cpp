@@ -91,18 +91,30 @@ void creaseSmoothNormals(MeshData &m,
                          const std::vector<std::uint32_t> &sourceId,
                          float creaseAngle,
                          const std::vector<std::uint32_t> *triangleFace) {
-  const std::size_t n = m.normals.size();
+  const bool pending = m.hasNormals && m.normals.empty() && !triangleFace;
+  const std::size_t n = pending ? m.positions.size() : m.normals.size();
   if (n == 0 || sourceId.size() != n || n % 3 != 0)
     return;
   const std::size_t triCount = n / 3;
   if (triangleFace && triangleFace->size() != triCount)
     triangleFace = nullptr;
 
-  // Per-triangle flat face normal == the (shared) normal of its first corner.
-  // Capture before we mutate, so accumulation reads the pristine flat normals.
+  // Allocate the persistent stream before the temporary adjacency buffers
+  // so consecutive publications can reuse their scratch space.
+  std::vector<SFVec3f> out(pending ? n : 0);
+
+  // Pending triangle lists need only the frozen positions. Other meshes
+  // already carry the flat face normal at the first corner of each triangle.
   std::vector<SFVec3f> faceN(triCount);
-  for (std::size_t t = 0; t < triCount; ++t)
-    faceN[t] = m.normals[t * 3];
+  for (std::size_t t = 0; t < triCount; ++t) {
+    const auto i = t * 3;
+    if (pending) {
+      const auto flat = faceNormal(m.positions[i], m.positions[i + 1], m.positions[i + 2]);
+      faceN[t] = m.ccw ? flat : SFVec3f{-flat.x, -flat.y, -flat.z};
+    } else {
+      faceN[t] = m.normals[i];
+    }
+  }
 
   const float threshold =
       std::cos(std::clamp(creaseAngle, 0.0f, 3.14159265358979323846f)) - 1e-6f;
@@ -127,10 +139,12 @@ void creaseSmoothNormals(MeshData &m,
       // corner ordinal so each vertex can write its own results in place.
       for (std::size_t c = n; c-- > 0;)
         triangles[--offsets[sourceId[c]]] = static_cast<std::uint32_t>(c);
+      auto &normals = pending ? out : m.normals;
       for (std::size_t id = 0; id + 1 < offsets.size(); ++id)
-        smoothCorners(m.normals, faceN,
+        smoothCorners(normals, faceN,
                       std::span(triangles).subspan(offsets[id], offsets[id + 1] - offsets[id]),
                       threshold);
+      if (pending) m.normals.swap(out);
       return;
     }
     for (std::size_t c = n; c-- > 0;)
@@ -174,7 +188,7 @@ void creaseSmoothNormals(MeshData &m,
     }
   }
 
-  std::vector<SFVec3f> out(n);
+  if (!pending) out.resize(n);
   for (std::size_t c = 0; c < n; ++c) {
     const std::size_t tri = c / 3;
     const SFVec3f &fn = faceN[tri];
@@ -254,7 +268,8 @@ void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> points) {
   m.texcoords.reserve(m.positions.size());
   // The primary coordinates are also UV set zero. Write both streams
   // while the projected value is in hand.
-  auto &first = m.texcoordSets.emplace_back();
+  auto &first = m.texcoordSets.size() == 1 && m.texcoordSets.front().empty()
+      ? m.texcoordSets.front() : m.texcoordSets.emplace_back();
   first.reserve(m.positions.size());
   // Select the two components once for the whole stream.
   constexpr float SFVec3f::*axis[] = {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};

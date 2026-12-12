@@ -108,8 +108,9 @@ struct MeshBuildOptions {
 
 namespace mesh_detail {
 
-// The extractor can finish triangle-list normals before publication. A
-// positive pendingCrease requires creaseSmoothNormals on sourceCoordIndex.
+// A positive pendingCrease leaves the triangle list's generated streams
+// unpublished. The extractor must call generateDefaultTexCoords and
+// creaseSmoothNormals on sourceCoordIndex before exposing the mesh.
 // A null output requests a complete mesh, as does buildLocalMesh.
 MeshData buildMesh(const X3DNode *geom, const geo::GeoProjection &projection,
                    const MeshBuildOptions &opt, bool *recognized, float *pendingCrease);
