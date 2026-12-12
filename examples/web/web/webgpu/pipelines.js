@@ -100,7 +100,13 @@ export function sharedPipelines(device) {
 
 export const pipelineMethods = {
   _frameGroup(buf, lighting) {
-    return this.device.createBindGroup({ layout: this.frameLayout, entries: [{ binding: 0, resource: { buffer: buf } },
+    // Pooled buffers can serve a different layer or shadow pass on the next frame.
+    const triangles = lighting?.occluders?.binding;
+    const resources = [this.projectorAtlas, this.glyphAtlas, this.envData, this.envIndices, this.specularAtlas,
+      lighting?.depth, lighting?.buffer, this.lightIndices, triangles?.buffer, triangles?.size];
+    const cached = this.frameGroups.get(buf);
+    if (cached && resources.every((r, i) => r === cached.resources[i])) return cached.group;
+    const group = this.device.createBindGroup({ layout: this.frameLayout, entries: [{ binding: 0, resource: { buffer: buf } },
       { binding: 1, resource: this.projectorAtlas.createView() }, { binding: 2, resource: this.glyphAtlas.createView() },
       { binding: 3, resource: { buffer: this.envData || this.emptyEnvironment } },
       { binding: 4, resource: { buffer: this.envIndices || this.emptyEnvironment } },
@@ -108,20 +114,33 @@ export const pipelineMethods = {
       { binding: 6, resource: (lighting?.depth || this.emptyDepth).createView({ dimension: '2d-array' }) },
       { binding: 7, resource: { buffer: lighting?.buffer || this.emptyEnvironment } },
       { binding: 8, resource: { buffer: this.lightIndices || this.emptyEnvironment } },
-      { binding: 9, resource: lighting?.occluders?.binding || { buffer: this.emptyEnvironment } }] });
+      { binding: 9, resource: triangles || { buffer: this.emptyEnvironment } }] });
+    this.frameGroups.set(buf, { resources, group });
+    return group;
   },
 
   _ensureItemBuffer(n) {
     if (n <= this.itemCap) return;
-    this.itemCap = Math.max(n, this.itemCap * 2);
+    const limit = Math.floor(this.device.limits.maxBufferSize / ITEM_BYTES);
+    if (n > limit) throw new RangeError('item uniforms exceed buffer limit');
+    const capacity = Math.min(limit, Math.max(n, this.itemCap * 2));
+    this.itemData = new ArrayBuffer(capacity * ITEM_BYTES);
+    this.itemSlots = [];
+    this.itemOffsets = new Uint32Array(capacity);
+    for (let i = 0; i < capacity; i++) this.itemOffsets[i] = i * ITEM_BYTES;
+    this.itemCap = capacity;
     this.itemBuf?.destroy();
     this.itemBuf = this.device.createBuffer({ size: this.itemCap * ITEM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.itemGroup = this.device.createBindGroup({ layout: this.itemLayout, entries: [{ binding: 0, resource: { buffer: this.itemBuf, size: ITEM_BYTES } }] });
   },
 
   _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates, environmentLighting) {
-    const key = `${topology}:${solid}:${ccw}:${blend}:${wideLine}:${format}:${samples}:${captureCoordinates}:${environmentLighting}`;
-    let p = this.pipelines.get(key);
+    let variants = this.pipelines.get(format);
+    if (!variants) this.pipelines.set(format, variants = new Map());
+    // The three primitive topologies occupy the low two bits. Avoid a string per draw.
+    const key = topology | (solid << 2) | (ccw << 3) | (blend << 4) | (wideLine << 5) |
+      ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8);
+    let p = variants.get(key);
     if (p) return p;
     const tris = topology === C.X3D_TRIANGLES;
     const blendState = blend ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
@@ -132,7 +151,7 @@ export const pipelineMethods = {
         fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting }, targets: [{ format, blend: blendState }] },
         primitive: { topology: topology === C.X3D_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less' } });
-      this.pipelines.set(key, p);
+      variants.set(key, p);
       return p;
     }
     const shadowPass = format === 'depth32float';
@@ -151,7 +170,7 @@ export const pipelineMethods = {
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less', depthBiasSlopeScale: shadowPass ? 1 : 0 },
     });
-    this.pipelines.set(key, p);
+    variants.set(key, p);
     return p;
   }
 };
