@@ -10,6 +10,7 @@
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/MetadataFloat.hpp"
 #include "x3d/nodes/MetadataString.hpp"
+#include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Text.hpp"
@@ -853,6 +854,26 @@ TEST_CASE("validate reports zero TimeSensor cycle intervals") {
   REQUIRE(diags.size() == 1);
   CHECK(diags.front().message.find("cycleInterval") != std::string::npos);
   CHECK(diags.front().message.find("cycle interval must be greater than zero") != std::string::npos);
+}
+
+TEST_CASE("validation checks each instance and all inherited rules on extension nodes") {
+  struct Camera : x3d::nodes::OrthoViewpoint {
+    std::string nodeTypeName() const override { return "Camera"; }
+  };
+  auto doc = parse(R"(<X3D version="4.0" profile="Full"><Scene/></X3D>)");
+  auto invalid = std::make_shared<Camera>();
+  invalid->setNearDistance(0);
+  invalid->setFieldOfView({1, 1, 0, 0});
+  auto reversed = std::make_shared<Camera>();
+  reversed->setNearDistance(5);
+  reversed->setFarDistance(4);
+  doc.scene.rootNodes = {std::make_shared<Camera>(), invalid, reversed, invalid};
+  sdk::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
+  const auto diags = only(doc, Category::Range);
+  REQUIRE(diags.size() == 3);
+  CHECK(diags[0].message == "Camera.nearDistance: VIEWPOINT_CLIP_DISTANCE: expected -1 or a positive finite distance");
+  CHECK(diags[1].message == "Camera.fieldOfView: FOV_EXTENT_ORDER: minimum extents must be less than maximum extents");
+  CHECK(diags[2].message == "Camera.nearDistance must be less than farDistance");
 }
 
 TEST_CASE("validate detects descending keys in both sequencer types") {
