@@ -2,6 +2,7 @@
 #include "HAnimSkin.hpp"
 
 #include "ConstrainedTriangulation.hpp"
+#include "FieldRead.hpp"
 #include "GeometryBounds.hpp"
 #include "NurbsEval.hpp"
 #include "TextExtract.hpp"
@@ -36,6 +37,17 @@ static SFVec3d triangleAreaVector(const SFVec3f &a, const SFVec3f &b,
 
 SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
   const auto n = triangleAreaVector(a, b, c);
+  // Axis-aligned faces have just one nonzero component. Keep the signs of
+  // the two zero components, as division by a positive length would.
+  if ((n.x == 0) + (n.y == 0) + (n.z == 0) >= 2) {
+    const double component = n.x + n.y + n.z;
+    if (component == 0) return {};
+    if (std::isfinite(component)) {
+      const float sign = std::copysign(1.0, component);
+      return {n.x == 0 ? float(n.x) : sign, n.y == 0 ? float(n.y) : sign,
+              n.z == 0 ? float(n.z) : sign};
+    }
+  }
   const double len = std::hypot(n.x, n.y, n.z);
   if (len == 0)
     return {};
@@ -400,11 +412,18 @@ void generateDefaultTexCoords(MeshData &m) {
 
   m.texcoords.clear();
   m.texcoords.reserve(m.positions.size());
+  // The primary coordinates are also UV set zero. Write both streams
+  // while the projected value is in hand.
+  auto &first = m.texcoordSets.emplace_back();
+  first.reserve(m.positions.size());
   // Select the two components once for the whole stream.
   constexpr float SFVec3f::*axis[] = {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
   const auto s = axis[sDim], t = axis[tDim];
-  for (const SFVec3f &p : m.positions)
-    m.texcoords.push_back({(p.*s - mn[sDim]) * invS, (p.*t - mn[tDim]) * invS});
+  for (const SFVec3f &p : m.positions) {
+    const SFVec2f uv{(p.*s - mn[sDim]) * invS, (p.*t - mn[tDim]) * invS};
+    m.texcoords.push_back(uv);
+    first.push_back(uv);
+  }
 }
 
 void generateGridTexCoords(MeshData &m, int xDim, int zDim) {
@@ -2547,10 +2566,20 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   auto coord = geombounds::getNode(*geom, "coord");
   if (!coord)
     return mesh;
-  auto pts = geombounds::getPointsLenient(*coord, "point", projection);
-  // ISO/IEC 19774-1 §6.6: Segment displacers act in Segment coordinates.
-  if (opt.hanimCoordOwner)
-    hanim::displaceCoordOwnerPoints(*opt.hanimCoordOwner, *coord, pts);
+  // Borrow ordinary float coordinates. Projection, narrowing and H-Anim
+  // displacement need a private buffer for the transformed points.
+  MFVec3f localPoints;
+  const auto *point = findField(*coord, "point");
+  const MFVec3f *stored = nullptr;
+  if (!opt.hanimCoordOwner && point && point->get && point->type == X3DFieldType::MFVec3f)
+    stored = fieldPtr<MFVec3f>(*coord, *point);
+  if (!stored) {
+    localPoints = geombounds::getPointsLenient(*coord, "point", projection);
+    // ISO/IEC 19774-1 §6.6: Segment displacers act in Segment coordinates.
+    if (opt.hanimCoordOwner)
+      hanim::displaceCoordOwnerPoints(*opt.hanimCoordOwner, *coord, localPoints);
+  }
+  const auto &pts = stored ? *stored : localPoints;
   if (pts.empty())
     return mesh;
 
@@ -2576,6 +2605,14 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   const auto ok = [&](int i) {
     return i >= 0 && i < static_cast<int>(pts.size());
   };
+  MFInt32 localIndices;
+  const auto indices = [&]() -> std::span<const int> {
+    if (const auto *field = findField(*geom, "index"); field && field->get)
+      if (const auto *values = fieldPtr<MFInt32>(*geom, *field))
+        return *values;
+    localIndices = geombounds::getField<MFInt32>(*geom, "index", {});
+    return localIndices;
+  };
   // fanCount / stripCount / vertexCount partition the implicit coord run.
   // Counts are untrusted: clamp each to the points left and stop at the end of
   // the run, so the running offset cannot overflow and a huge count cannot
@@ -2594,8 +2631,42 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
 
   // The emitted sourceCoordIndex is also the adjacency key for smoothing.
   std::vector<std::uint32_t> triangleFace; // polygon ordinal for split faces
-  const bool trackFaces = t == "IndexedFaceSet" || t == "IndexedQuadSet";
+  const bool trackFaces = !attrs.hasNormal && attrs.normalPerVertex &&
+                          (t == "IndexedFaceSet" || t == "IndexedQuadSet");
+  const bool hasCornerAttributes = attrs.hasNormal || attrs.hasTangent || attrs.hasColor ||
+                                   attrs.hasTexCoord || !attrs.vertexAttributes.empty();
   bool tangentGap = false; // a corner's tangent did not resolve.
+
+  // Each triangle expands to three independent corners. Reserve only for
+  // known counts within budget; malformed indices can skip whole triangles.
+  const auto reserveTriangles = [&](std::size_t triangles) {
+    if (triangles > opt.maxMeshVertices / 3) return;
+    const auto corners = triangles * 3;
+    mesh.positions.reserve(corners);
+    mesh.normals.reserve(corners);
+    mesh.indices.reserve(corners);
+    mesh.sourceCoordIndex.reserve(corners);
+    if (trackFaces) triangleFace.reserve(triangles);
+  };
+  const auto reserveRuns = [&](const std::vector<int> &counts) {
+    std::size_t triangles = 0;
+    forEachRun(counts, [&](int, int count, int) {
+      if (count > 2) triangles += count - 2;
+    });
+    reserveTriangles(triangles);
+  };
+  const auto reserveIndexedRuns = [&](std::span<const int> idx) {
+    std::size_t triangles = 0, run = 0;
+    for (int i : idx) {
+      if (i < 0)
+        run = 0;
+      else if (!ok(i))
+        return;
+      else if (++run > 2)
+        ++triangles;
+    }
+    reserveTriangles(triangles);
+  };
 
   // General triangle path. Each Corner carries its coord index, its positional
   // index within the index stream (for *Index / per-vertex order), and the face
@@ -2618,6 +2689,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(ca.coord));
     mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cb.coord));
     mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cc.coord));
+    if (!attrs.hasNormal)
+      appendFlatNormals(mesh, pa, pb, pc);
+    if (!hasCornerAttributes) return;
 
     if (mesh.vertexAttributes.empty() && !attrs.vertexAttributes.empty()) {
       mesh.vertexAttributes = attrs.vertexAttributes;
@@ -2638,7 +2712,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
     }
 
-    // Normals: authored Normal node honored per corner; else flat per-face.
+    // Authored normals and their source indices.
     if (attrs.hasNormal) {
       const SFVec3f flat = faceNormal(pa, pb, pc); // fallback for OOB corners.
       const auto pickN = [&](const Corner &cr) {
@@ -2654,8 +2728,6 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                                          authoredNormalsPerVertex, cr);
         mesh.sourceNormalIndex.push_back(s < 0 ? UINT32_MAX : static_cast<std::uint32_t>(s));
       }
-    } else {
-      appendFlatNormals(mesh, pa, pb, pc);
     }
 
     // Tangents (X3D 4.1): indexed like normals. A corner that does not
@@ -2791,7 +2863,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
     }
   } else if (t == "IndexedTriangleSet") {
-    const auto idx = geombounds::getField<std::vector<int>>(*geom, "index", {});
+    const auto idx = indices();
+    if (std::all_of(idx.begin(), idx.end(), ok))
+      reserveTriangles(idx.size() / 3);
     int faceNo = 0;
     for (std::size_t i = 0; i + 2 < idx.size(); i += 3, ++faceNo)
       if (ok(idx[i]) && ok(idx[i + 1]) && ok(idx[i + 2]))
@@ -2799,58 +2873,42 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                     Corner{idx[i + 1], static_cast<int>(i + 1), faceNo},
                     Corner{idx[i + 2], static_cast<int>(i + 2), faceNo});
   } else if (t == "TriangleSet") {
+    reserveTriangles(pts.size() / 3);
     int faceNo = 0;
     for (std::size_t i = 0; i + 2 < pts.size(); i += 3, ++faceNo)
       addTriangle(
           Corner{static_cast<int>(i), static_cast<int>(i), faceNo},
           Corner{static_cast<int>(i + 1), static_cast<int>(i + 1), faceNo},
           Corner{static_cast<int>(i + 2), static_cast<int>(i + 2), faceNo});
-  } else if (t == "IndexedTriangleFanSet") {
-    const auto idx = geombounds::getField<std::vector<int>>(*geom, "index", {});
-    std::vector<Corner> fan;
+  } else if (t == "IndexedTriangleFanSet" || t == "IndexedTriangleStripSet") {
+    const auto idx = indices();
+    reserveIndexedRuns(idx);
+    // Each new index after the first two completes a triangle. Keep the
+    // original stream offsets for attributes, including skipped triangles.
+    const bool fan = t == "IndexedTriangleFanSet";
+    std::size_t start = 0;
     int faceNo = 0;
-    const auto flush = [&] {
-      for (std::size_t k = 1; k + 1 < fan.size(); ++k)
-        if (ok(fan[0].coord) && ok(fan[k].coord) && ok(fan[k + 1].coord))
-          addTriangle(fan[0], fan[k], fan[k + 1]);
-      if (!fan.empty())
-        ++faceNo; // One color/normal per fan, not per triangle.
-      fan.clear();
+    const auto corner = [&](std::size_t p) {
+      return Corner{idx[p], static_cast<int>(p), faceNo};
     };
     for (std::size_t p = 0; p < idx.size(); ++p) {
-      if (idx[p] < 0)
-        flush();
-      else
-        fan.push_back(Corner{idx[p], static_cast<int>(p), faceNo});
-    }
-    if (fan.size() >= 3)
-      flush();
-  } else if (t == "IndexedTriangleStripSet") {
-    const auto idx = geombounds::getField<std::vector<int>>(*geom, "index", {});
-    std::vector<Corner> strip;
-    int faceNo = 0;
-    const auto flush = [&] {
-      for (std::size_t k = 0; k + 2 < strip.size(); ++k) {
-        Corner a = strip[k], b = strip[k + 1], c = strip[k + 2];
-        if (k & 1)
-          std::swap(b, c); // winding flip on odd triangles.
-        if (ok(a.coord) && ok(b.coord) && ok(c.coord))
-          addTriangle(a, b, c);
+      if (idx[p] < 0) {
+        if (p != start) ++faceNo; // One normal per nonempty run.
+        start = p + 1;
+        continue;
       }
-      if (!strip.empty())
-        ++faceNo; // One color/normal per strip.
-      strip.clear();
-    };
-    for (std::size_t p = 0; p < idx.size(); ++p) {
-      if (idx[p] < 0)
-        flush();
-      else
-        strip.push_back(Corner{idx[p], static_cast<int>(p), faceNo});
+      if (p - start < 2) continue;
+      const auto a = corner(fan ? start : p - 2);
+      auto b = corner(p - 1), c = corner(p);
+      if (!fan && ((p - start) & 1))
+        std::swap(b, c); // Winding flip on odd strip triangles.
+      if (ok(a.coord) && ok(b.coord) && ok(c.coord))
+        addTriangle(a, b, c);
     }
-    if (strip.size() >= 3)
-      flush();
   } else if (t == "IndexedQuadSet") {
-    const auto idx = geombounds::getField<std::vector<int>>(*geom, "index", {});
+    const auto idx = indices();
+    if (std::all_of(idx.begin(), idx.end(), ok))
+      reserveTriangles(idx.size() / 4 * 2);
     int faceNo = 0;
     for (std::size_t i = 0; i + 3 < idx.size(); i += 4, ++faceNo) {
       Corner a{idx[i], static_cast<int>(i), faceNo};
@@ -2869,6 +2927,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   } else if (t == "TriangleFanSet") {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "fanCount", {});
+    reserveRuns(counts);
     // One color/normal per fan, not per triangle.
     forEachRun(counts, [&](int v0, int c, int faceNo) {
       for (int k = 1; k + 1 < c; ++k)
@@ -2878,6 +2937,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   } else if (t == "TriangleStripSet") {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "stripCount", {});
+    reserveRuns(counts);
     // One color/normal per strip, not per triangle.
     forEachRun(counts, [&](int v0, int c, int faceNo) {
       for (int k = 0; k + 2 < c; ++k) {
@@ -2889,6 +2949,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       }
     });
   } else if (t == "QuadSet") {
+    reserveTriangles(pts.size() / 4 * 2);
     int faceNo = 0;
     for (std::size_t i = 0; i + 3 < pts.size(); i += 4, ++faceNo) {
       int a = static_cast<int>(i), b = static_cast<int>(i + 1);
@@ -3015,8 +3076,6 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   if (!attrs.hasTexCoord && mesh.topology == Topology::Triangles &&
       !mesh.positions.empty())
     generateDefaultTexCoords(mesh);
-  if (mesh.texcoordSets.empty() && !mesh.texcoords.empty())
-    mesh.texcoordSets.push_back(mesh.texcoords);
 
   mesh.hasNormals = !mesh.normals.empty();
   mesh.hasColors = !mesh.colors.empty();

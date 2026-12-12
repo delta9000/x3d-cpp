@@ -2,7 +2,7 @@
 title: Particle systems
 summary: How X3D §40 ParticleSystem nodes are simulated each tick and how renderers read the live particles.
 tags: [subsystem, events, extract, particle-systems]
-updated: 2026-12-03
+updated: 2026-12-12
 related:
   - extract.md
   - event-cascade.md
@@ -88,6 +88,12 @@ Every emitter's `speed`, `mass` and `surfaceArea` are scaled per particle by
 Massless particles (`mass` 0) feel neither force nor wind. VolumeEmitter keeps
 `internal` particles inside its volume by the same reflection.
 
+For a Box boundary, the simulation skips triangle tests when both endpoints
+of a step lie inside the box by a small margin. The margin accounts for
+rounding near a face. Very large boxes, where the intersection calculation
+could overflow, and all other boundary geometries always use the triangle
+mesh.
+
 | Choice §40 leaves open | Behaviour |
 |---|---|
 | Frame | Particles live in the ParticleSystem's local frame and move with it |
@@ -108,8 +114,10 @@ per path to it and does not walk its emitter, physics or geometry template.
 | `material`, textures | From the ParticleSystem's `appearance` |
 | `particles` | `ParticleDesc{node, type}`; empty on every other item |
 
-The particles change every tick, so the item does not carry them. Read them by
-render id:
+The particles change every tick, so the item does not carry them. The
+simulation reuses the frame arrays while particles are alive. Adjacent
+particles of the same age share a colour and texture ramp evaluation within
+that tick. Read the current frame or mesh by render id.
 
 | Call | Returns |
 |---|---|
@@ -117,7 +125,9 @@ render id:
 | `particleMesh(id, cameraRight, cameraUp)` | The frame expanded into a `MeshData` in the local frame; the camera axes are world-space and orient SPRITE quads. Ramp colours become per-vertex colours unless the appearance has a Material (§40.4.5) |
 
 `extract::particleMesh(frame, view, geometry, rampColors)` does the same
-expansion from a frame a renderer already holds.
+expansion from a frame a renderer already holds. For points, lines and quads
+it allocates space for one, two and six vertices per particle respectively,
+with consecutive indices and the same normal at every vertex.
 
 | `geometryType` | Mesh |
 |---|---|

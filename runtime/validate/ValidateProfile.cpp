@@ -373,15 +373,16 @@ void profileMetadataLimits(const X3DNode &node, Profile profile, Diagnostics &ou
   }
 }
 
-void profileFieldLimits(const X3DNode &node, Profile profile, Diagnostics &out) {
-  profileMetadataLimits(node, profile, out);
+void profileFieldLimits(ProfileFieldChecks::Match match, Profile profile, Diagnostics &out) {
+  const auto &node = match.node;
+  if (match.is<nodes::X3DMetadataObject>()) profileMetadataLimits(node, profile, out);
   if (profile == Profile::Core) return;
-  if (const auto *geometry = dynamic_cast<const nodes::X3DGeometryNode *>(&node)) {
+  if (const auto *geometry = match.as<nodes::X3DGeometryNode>()) {
     profilePrimitiveLimits(*geometry, profile, out);
     return;
   }
-  if (!dynamic_cast<const nodes::X3DGeometricPropertyNode *>(&node)) {
-    if (hasInterpolatorProfileLimits(profile))
+  if (!match.is<nodes::X3DGeometricPropertyNode>()) {
+    if (match.is<nodes::X3DInterpolatorNode>() && hasInterpolatorProfileLimits(profile))
       interpolatorProfileLimits(node, profile, out);
     return;
   }
@@ -528,6 +529,15 @@ bool listedAnnexNode(Profile profile, std::string_view type) {
   return table != nodes.end() && std::ranges::binary_search(table->second, type);
 }
 
+// DEF/USE and the representation of an inline Script have their own rules.
+// Exclude these before reading (and boxing) the string on every node.
+bool hasAnnexStringLimit(core::X3DFieldType type, std::string_view field, bool authorField) {
+  if (type == core::X3DFieldType::MFString) return true;
+  if (type != core::X3DFieldType::SFString) return false;
+  return authorField || (field != "DEF" && field != "USE" && field != "class" &&
+                         field != "id" && field != "style" && field != "sourceCode");
+}
+
 template <class Report>
 void visitAnnexStringLimits(Profile profile, const X3DNode &node, std::string_view field,
                            const std::any &value, bool authorField, Report &&report) {
@@ -535,10 +545,6 @@ void visitAnnexStringLimits(Profile profile, const X3DNode &node, std::string_vi
     if (actual > limit) report(profileArrayLimitMessage(node, profile, field, limit, item));
   };
   if (const auto *string = std::any_cast<core::SFString>(&value)) {
-    // DEF/USE and the representation of an inline Script have their own rules.
-    if (!authorField && (field == "DEF" || field == "USE" || field == "class" ||
-                         field == "id" || field == "style" || field == "sourceCode"))
-      return;
     check(string->size(), 30'000, "UTF-8 octets");
   } else if (const auto *strings = std::any_cast<core::MFString>(&value)) {
     const bool text = !authorField && node.nodeTypeName() == "Text" && field == "string";
@@ -709,13 +715,13 @@ void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
     if (!field.get || (field.access != core::AccessType::InitializeOnly &&
                        field.access != core::AccessType::InputOutput))
       return;
-    const auto name = field.x3dName;
+    const std::string_view name = field.x3dName;
     const auto checkSize = [&](std::size_t actual, AnnexArrayLimit limit) {
       if (limit.count && actual > limit.count)
         report(profileArrayLimitMessage(node, profile, name, limit.count, limit.unit));
     };
     using enum core::X3DFieldType;
-    if (field.type == SFString || field.type == MFString) {
+    if (hasAnnexStringLimit(field.type, name, authorField)) {
       visitAnnexStringLimits(profile, node, name, field.get(node), authorField, report);
       return;
     }
@@ -731,6 +737,8 @@ void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
       checkSize(count, {nurbsPointLimit, "points"});
       return;
     }
+    // The value codec excludes node fields, which also have array limits.
+    if (field.type != MFNode && !codec::isMF(field.type)) return;
     auto limit = annexArrayLimit(profile, node, name, field.type, authorField);
     if (!authorField && field.type == MFDouble && (nurbsCurve || nurbsSurface)) {
       // Dependent NURBS arrays follow the control net and its orders.
@@ -742,8 +750,12 @@ void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
         limit = {std::max<std::size_t>(1'000, axis + std::min(nurbsSize(u ? "uOrder" : "vOrder"), axis))};
       }
     }
-    if (limit.count)
+    if (limit.count && field.type == MFNode) {
+      const FieldRef<core::MFNode> children(node, field);
+      if (children) checkSize(children->size(), limit);
+    } else if (limit.count) {
       checkSize(annexArraySize(field.type, field.get(node)), limit);
+    }
   };
   for (const auto &field : node.fields()) check(field, false);
   for (const auto &field : fields.authorFields(node)) check(field, true);
@@ -879,6 +891,8 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
       nodes.insert(nodes.end(), value.nodeValue.begin(), value.nodeValue.end());
     }
   };
+  NodeTypeChecks<nodes::AudioClip, ProtoInstanceTemplate, nodes::PixelTexture,
+                 nodes::PixelTexture3D, nodes::Script> checks;
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNodes = [&](std::vector<core::SFNode> nodes, const DynamicFieldStore &fields,
                               Profile profile, bool expandedScene, const std::string &base = {}) {
@@ -899,13 +913,15 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
           continue;
         }
       }
-      if (const auto *clip = dynamic_cast<const nodes::AudioClip *>(node.get()); clip && resolver)
+      const auto match = checks(*node);
+      if (const auto *clip = match.as<nodes::AudioClip>(); clip && resolver)
         audioClipFileLimits(resolver, profile, *clip, clip->getUrl(), assetBase(scene, node, base), out);
       check(profile, "DEF", node->getDEF());
-      if (const auto *wrapper = dynamic_cast<const ProtoInstanceTemplate *>(node.get()))
+      if (const auto *wrapper = match.as<ProtoInstanceTemplate>())
         appendInstanceValues(wrapper->instance, profile, nodes);
-      if (auto issue = textureImageProfileIssue(profile, *node); !issue.empty())
-        oversizedValues.insert(std::move(issue));
+      if (match.is<nodes::PixelTexture>() || match.is<nodes::PixelTexture3D>())
+        if (auto issue = textureImageProfileIssue(profile, *node); !issue.empty())
+          oversizedValues.insert(std::move(issue));
       visitProfileUrlLists(profile, *node, [&](std::string issue) {
         oversizedValues.insert(std::move(issue));
       });
@@ -914,7 +930,7 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
       });
       forEachChild(*node, child);
       const auto interface = fields.authorFields(*node);
-      if (dynamic_cast<const nodes::Script *>(node.get()))
+      if (match.is<nodes::Script>())
         checkInterfaceCapacity(profile, "Script", interface, 25);
       for (const auto &field : interface) {
         check(profile, "field", field.x3dName);
@@ -956,7 +972,7 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
       const auto field = std::ranges::find(decl->interface, connection.protoField, &ProtoField::name);
       if (field == decl->interface.end()) continue;
       if (listedAnnexNode(profile, connection.node->nodeTypeName())) {
-        if (field->type == core::X3DFieldType::SFString || field->type == core::X3DFieldType::MFString)
+        if (hasAnnexStringLimit(field->type, connection.nodeField, false))
           visitAnnexStringLimits(profile, *connection.node, connection.nodeField, field->value, false,
                                 [&](std::string issue) { oversizedValues.insert(std::move(issue)); });
         const auto limit = annexArrayLimit(profile, *connection.node, connection.nodeField,

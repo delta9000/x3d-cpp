@@ -2,7 +2,7 @@
 title: 3D Tiles
 summary: "Load a tileset and select X3D content for one or more perspective views."
 tags: [reference, subsystem, geospatial, import]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/decisions/0112-3d-tiles.md
   - geospatial.md
@@ -83,7 +83,15 @@ An Inline resolver signals asynchronous model loading by throwing `InlinePending
 
 Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `ViewDependentSystem::setViewVolumes`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. Contentless tiles delegate to their children.
 
-Spheres and orthogonal boxes use surface distance. Sheared or degenerate boxes use their world-axis enclosure for distance. WGS84 geographic regions use an enclosing ECEF box, transformed into the host frame. Longitude intervals may cross the antimeridian. Regions retain absolute ellipsoidal coordinates under a tile transform. Scale applies to geometric error and sphere radius. Transforms, origin subtraction and RTC placement use doubles. glTF +Y maps to tile +Z. Point cloud coordinates are already tile-local.
+Projected error uses the shortest distance in metres from the eye to the tile volume. Distance is zero inside or on the boundary. A viewer request volume admits an eye at zero distance. The controller tests each clip plane against the farthest point of the volume along the plane normal.
+
+| Volume | Distance and transforms |
+|---|---|
+| Box | The transformed half axes define a parallelepiped. Shear and collapse to a plane, line or point are supported. |
+| Sphere | Non-uniform scale or shear can turn the sphere into an ellipsoid. A singular transform can collapse it to a disk, segment or point. |
+| Region | Longitude and latitude in radians and ellipsoidal heights in metres bound a WGS84 solid. Longitude may cross the antimeridian. The minimum supported height is −6,300,000 m. Tile transforms leave the region in absolute geodetic coordinates. |
+
+The maximum stretch of the cumulative tile transform scales geometric error. This factor is the largest singular value of the transform’s linear part. Transforms, origin subtraction and RTC placement use doubles. glTF +Y maps to tile +Z. Point cloud coordinates are already tile-local.
 
 | Default limit | Value |
 |---|---:|

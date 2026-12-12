@@ -2,7 +2,7 @@
 title: Validation
 summary: Look up sdk::validate, its diagnostic categories, the profile and version fit, and non-throwing document loads.
 tags: [subsystem, validate, diagnostics, profile, version, load]
-updated: 2026-12-04
+updated: 2026-12-12
 related:
   - cli-suite.md
   - parse-readers.md
@@ -28,7 +28,16 @@ X3DRC control protocol all call it.
 | `sdk::isValidDefName(name)` | Whether a name is an XML Name |
 | `sdk::loadFile(path)`, `sdk::loadDocument(text, encoding)` | `parseFile` and `parseDocument` returning a `LoadResult` instead of throwing |
 
-The profile and `coordIndex` checks visit each node once, however many USEs
+The parser calls `collectRangeWarnings` before PROTO and Inline expansion.
+It checks each node's generated ranges first, then the rules for its
+interfaces. `validate` reports the stored warnings before checking the
+expanded scene.
+
+The range, scene structure and profile walks reuse C++ interface checks for
+nodes of the same dynamic type. Each walk reads each node's own field values
+and discards the type information when it ends.
+
+The range, profile and `coordIndex` checks visit each node once, however many USEs
 reach it, so a node shared through USE is reported once. The `coordIndex` check
 also covers nodes of expanded PROTO bodies kept beside the scene
 (`protoPeerNodes`).
