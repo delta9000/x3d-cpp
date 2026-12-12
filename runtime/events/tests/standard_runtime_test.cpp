@@ -5,10 +5,16 @@
 #include "X3DSceneBridge.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/BooleanToggle.hpp"
+#include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <random>
+#include <string>
+#include <vector>
 
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -51,6 +57,100 @@ TEST_CASE("standard runtime: TimeSensor drives an interpolator into a Transform"
 
   const float x2 = t->getTranslation().x;
   CHECK_MESSAGE((x2 > 1.0f), ("standard runtime animates: TimeSensor→PositionInterpolator→Transform.translation"));
+}
+
+TEST_CASE("standard runtime: simultaneous TimeSensor writes follow attachment order") {
+  constexpr int count = 32;
+  std::string xml = "<X3D profile='Full' version='4.0'><Scene>";
+  for (int i = 0; i < count; ++i)
+    xml += "<TimeSensor DEF='A" + std::to_string(i) + "' loop='true'/>";
+  xml += "</Scene></X3D>";
+
+  std::vector<std::string> expected, departures;
+  const auto expectClock = [&](const std::string &name) {
+    for (const auto *field : {"elapsedTime", "time", "fraction_changed"})
+      expected.push_back(name + "." + field);
+  };
+  for (int i = 0; i < count; ++i)
+    if (i != 7) expectClock("A" + std::to_string(i));
+  for (int i = 0; i < count; ++i) {
+    expectClock("R" + std::to_string(i));
+    departures.push_back("R" + std::to_string(i) + ".isActive");
+  }
+  expectClock("A7"); // Removed and attached again after the runtime clocks.
+
+  for (unsigned seed = 0; seed < 20; ++seed) {
+    CAPTURE(seed);
+    auto doc = x3d::codec::parseDocument(xml);
+    Scene &scene = doc.getScene();
+    std::vector<std::string> writes;
+    std::vector<const X3DNode *> detached;
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    REQUIRE(ctx.buildFrom(scene).ok());
+    attachStandardRuntime(scene, ctx);
+
+    MFNode clocks;
+    for (int i = 0; i < count; ++i) clocks.push_back(std::make_shared<TimeSensor>());
+    std::shuffle(clocks.begin(), clocks.end(), std::mt19937(seed));
+    for (int i = 0; i < count; ++i) clocks[i]->setDEF("R" + std::to_string(i));
+    auto group = std::make_shared<Group>();
+    group->setChildren(clocks);
+    REQUIRE(ctx.addRootNode(scene, group));
+    auto again = scene.resolve("A7");
+    REQUIRE(ctx.removeRootNode(scene, again.get()));
+    REQUIRE(ctx.addRootNode(scene, again));
+
+    ctx.tick(0);
+    ctx.addFieldWriteListener([&](const FieldAddress &a) {
+      writes.push_back(a.node->getDEF() + "." + a.field);
+    });
+    ctx.tick(0.25);
+    REQUIRE(writes == expected);
+    writes.clear();
+    ctx.addNodeDetachListener([&](const X3DNode *node) { detached.push_back(node); });
+    REQUIRE(ctx.removeRootNode(scene, group.get()));
+    REQUIRE(writes == departures);
+    REQUIRE(detached.size() == 1 + clocks.size());
+    CHECK(detached.front() == group.get());
+    for (std::size_t i = 0; i < clocks.size(); ++i) CHECK(detached[i + 1] == clocks[i].get());
+  }
+}
+
+TEST_CASE("standard runtime: Inline clocks follow mount order and subtree order") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.0"><Scene>
+    <Inline DEF="Late" load="false" url='"L"'/>
+    <Inline DEF="Early" url='"E"'/>
+    <TimeSensor DEF="Parent" loop="true"/>
+  </Scene></X3D>)");
+  Scene &scene = doc.getScene();
+  const InlineResolver resolve = [](const MFString &urls, const std::string &) {
+    auto group = std::make_shared<Group>();
+    MFNode clocks;
+    for (const auto *suffix : {"1", "2", "3"}) {
+      auto clock = std::make_shared<TimeSensor>();
+      clock->setDEF(urls.front() + suffix);
+      clock->setLoop(true);
+      clocks.push_back(clock);
+    }
+    group->setChildren(clocks);
+    auto child = std::make_shared<Scene>();
+    child->addRootNode(group);
+    return child;
+  };
+  std::vector<std::string> writes;
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  REQUIRE(ctx.buildFrom(scene).ok());
+  attachStandardRuntime(scene, ctx, nullptr, resolve);
+  ctx.tick(0);
+  REQUIRE(ctx.postEvent(scene.resolve("Late").get(), "load", true) == FieldWriteResult::Ok);
+  ctx.tick(0.25);
+  ctx.addFieldWriteListener([&](const FieldAddress &a) {
+    if (a.field == "time") writes.push_back(a.node->getDEF());
+  });
+  ctx.tick(0.5);
+  CHECK(writes == std::vector<std::string>{"Parent", "E1", "E2", "E3", "L1", "L2", "L3"});
 }
 
 TEST_CASE("standard runtime attaches event utilities in the scene and on insertion") {

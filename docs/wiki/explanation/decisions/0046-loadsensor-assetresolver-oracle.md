@@ -36,7 +36,7 @@ the first place the SDK itself needs a byte oracle.
 
 Introduce a time-driven **`LoadSensorSystem`** (`runtime/events/LoadSensorSystem.hpp`)
 following the `ViewDependentSystem` pattern: per-sensor mutable state in an
-`unordered_map<LoadSensor*, SensorState>` owned by the system, never on the node;
+`OrderedNodeMap<LoadSensor, SensorState>` (attachment order) owned by the system, never on the node;
 events via `ctx.postEvent(node, field, value)` so ROUTEs fire in-timestamp.
 
 ### 1. Load-truth oracle: injected resolver + parse-time pre-seed

@@ -515,7 +515,9 @@ attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
 std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<UrlRefreshSystem>();
   attachNodes(scene, ctx, *sys, kKindUrlObject);
-  for (const auto &[_, original] : scene.expandedInlines) sys->attach(original.get(), ctx);
+  detail::forEachInlineGeometry(scene, [&](X3DNode *, const SFNode &original) {
+    sys->attach(original.get(), ctx);
+  });
   ctx.addSystem(sys);
   return sys;
 }
@@ -600,8 +602,9 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
     auto inlines = std::make_shared<InlineRuntimeSystem>(
         scene, std::move(inlineResolver), std::move(baseUrl));
     attachNodes(scene, ctx, *inlines, kKindInline | kKindGeoLOD);
-    for (const auto &[_, original] : scene.expandedInlines)
+    detail::forEachInlineGeometry(scene, [&](X3DNode *, const SFNode &original) {
       inlines->attach(original.get(), ctx);
+    });
     ctx.addSystem(inlines);
   }
 }
