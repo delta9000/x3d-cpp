@@ -2,7 +2,7 @@
 title: "Layering"
 summary: "How the runtime and render feed handle §35 layers: ordinals and render order, per-layer bindings and cameras, viewport regions, lights, view-dependent nodes, and picking."
 tags: [subsystem, layering, viewport, extract, render-feed, binding-stack, picking]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - extract.md
   - system-viewpointbind.md
@@ -65,7 +65,9 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 |---|---|
 | `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
 | `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `clipRegion()`, `intersect()`, `LayerDesc`, `cameraRay()` |
-| `runtime/extract/SceneExtractor.hpp` | `layers()`, `camera(layer)`, `background(layer)`, `fog(layer)`, `RenderItem.layer` and `RenderItem.viewport`, per-layer lights and view-dependent selection |
+| `runtime/extract/SceneExtractor.hpp` | Declares `layers()`, `camera(layer)`, `background(layer)` and `fog(layer)` |
+| `runtime/extract/SceneExtractor.cpp` | Resolves lights and view-dependent selections for each layer |
+| `runtime/extract/RenderPlacement.hpp` | `RenderItem::layer`, `RenderItem::viewport` and `RenderItem::clip` |
 | `runtime/scene/BindingSystem.hpp` | Binding stacks keyed by (layer, category) |
 | `runtime/events/X3DExecutionContext.hpp` | `layerOf()`, `activeLayer()`, `bound*(layer)`, `viewMatrix(layer)`, `pick(ray, layer)`, `pickPointer()` |
 | `runtime/scene/PickSystem.hpp` | Listed and `pickable` filtering, `PickResult.layer` |
@@ -87,7 +89,6 @@ Ray cameraRay(const CameraDesc &, const ViewportRegion &, float px, float py);
 
 // runtime/extract/SceneExtractor.hpp
 std::vector<LayerDesc> SceneExtractor::layers() const;  // render order
-// RenderItem::layer (ordinal), RenderItem::viewport (composed surface fractions)
 CameraDesc SceneExtractor::camera(const X3DNode *layer) const;  // also background(), fog()
 
 // runtime/events/X3DExecutionContext.hpp

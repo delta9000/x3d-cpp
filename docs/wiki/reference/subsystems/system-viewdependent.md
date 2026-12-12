@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD level selection, ProximitySensor/VisibilitySensor/TransformSensor events, and Billboard view-facing rotation — the subsystem that couples the scene graph to the bound viewer each tick.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-12-03
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
@@ -26,7 +26,7 @@ The View-Dependent System is the runtime subsystem that re-evaluates every scene
     - ProximitySensor `enterTime`/`exitTime` are the interpolated boundary-crossing times along the viewer's straight-line motion between ticks. With no motion to interpolate (enabling with the viewer inside, a box moved onto or off a still viewer, a segment that misses the box because the box or its frame changed) the time is the tick `now`; motion made while the sensor was disabled is not interpolated. VisibilitySensor uses the tick `now`.
 3. Billboard rotation math — a standalone, header-only helper that computes the local rotation matrix that faces a Billboard node toward the viewer; consumed directly by `SceneExtractor` and `PickSystem` during their per-path walks.
 
-The split between tick-time (LOD events, sensor edges) and render-time (Billboard rotation, LOD child selection for rendering) is intentional and documented: the `ViewDependentSystem` class owns the event side; the free function `billboardLocalMatrix` and the inline `lodSelectLevel` are used at extract/pick time. This avoids a dependency cycle between `SceneExtractor`, `PickSystem`, and the execution context.
+`ViewDependentSystem` emits LOD and sensor events during a tick. Extraction and picking compute Billboard rotations and select LOD children for each placement using the helpers in `Billboard.hpp` and `LODSelection.hpp`.
 
 Proximity sensor orientation uses `rotationFromMatrix` to convert the viewer's
 forward/up basis in sensor coordinates. X- and Z-axis half-turns preserve that
@@ -50,6 +50,7 @@ basis. A zero forward vector returns the identity orientation.
 |---|---|
 | `runtime/scene/ViewDependentSystem.hpp` | `ViewDependentSystem` class (a `System`): `attach`, `update`, sensor/LOD tracking, observer seams |
 | `runtime/scene/Billboard.hpp` | `billboardLocalMatrix` free function (§23.4.1), using `runtime/math/Vec3.hpp`; no `X3DExecutionContext` dependency |
+| `runtime/scene/LODSelection.hpp` | `traversedChild()` selects the active Switch child or LOD level for a path |
 | `runtime/events/X3DSceneBridge.hpp` | `attachViewDependent(Scene&, X3DExecutionContext&)` — production wiring: scene walk + per-node `attach` call |
 | `runtime/scene/tests/view_dependent_test.cpp` | Full unit test suite (31 test functions, one `main`); doctest case `view_dependent_test` in the `x3d_geometry_scene` target |
 
@@ -99,7 +100,7 @@ LOD level computation is also a free inline:
 ```cpp
 // §23.4.3 step function L(d): returns the zero-based level index.
 // Empty range -> 0 (browser choice: highest detail).
-int lodSelectLevel(const X3DNode &lod, float distToCenter);
+int lodSelectLevel(const X3DNode &lod, double distToCenter);
 ```
 
 ### Seam points
@@ -107,7 +108,7 @@ int lodSelectLevel(const X3DNode &lod, float distToCenter);
 - `X3DExecutionContext` (query side) — `update` reads `ctx.cameraWorldPosition()`, `ctx.viewMatrix()`, `ctx.worldTransform(node)`, `ctx.cameraWorldUp()`, and `ctx.boundViewpoint()` to obtain viewer pose and per-node world transforms. All of these are provided by [Execution context](execution-context.md).
 - `ctx.postEvent(node, field, value)` — all sensor and `level_changed` events are posted through the cascade; the cascade propagates them along any routes that consume them. See [Event cascade](event-cascade.md).
 - `attachViewDependent` (production wiring) — is declared in `runtime/events/X3DSceneBridge.hpp` and defined in `X3DSceneBridge.cpp`, so `ViewDependentSystem.hpp` stays out of the header chain (`X3DExecutionContext.hpp` → `PickSystem.hpp` → `Billboard.hpp`) and cannot close an include cycle. The caller invokes `attachViewDependent(scene, ctx)` after `ctx.buildSceneGraph(scene)`.
-- `SceneExtractor` (Billboard + LOD render-time) — `SceneExtractor` includes `Billboard.hpp` directly and calls `billboardLocalMatrix` during its per-path DFS walk (line ~497 of `runtime/extract/SceneExtractor.hpp`). It also calls `lodSelectLevel` during the LOD child-selection pass. These are render-time, per-path decisions; the `ViewDependentSystem` tick handles only the event side. See [Extract](extract.md).
+- In `runtime/extract/SceneExtractor.cpp`, `placementFrame()` and `worldAlongPath()` call `billboardLocalMatrix()` for the current path. `visitPlacementChildren()` calls `traversedChild()` to select the Switch child or LOD level. See [Extract](extract.md).
 - `PickSystem` (Billboard render-time) — `PickSystem` also includes `Billboard.hpp` and applies `billboardLocalMatrix` so ray-pick resolves against the view-rotated geometry, not the unrotated local frame.
 - Before ticking, an SDK host can call `session->context().setViewVolumes(worldToClip)` with up to 16 column-major world-to-clip matrices. Clip coordinates use `-w <= x,y,z <= w`. Each call replaces the stored list. If the count exceeds 16, the call returns `false` and keeps the previous volumes. Matrices containing NaN or infinity are ignored. With no usable matrices, each sensor uses its layer's symmetric bound-viewpoint frustum.
 - Each supplied matrix defines six planes. A VisibilitySensor box counts as visible if it may meet any supplied frustum. A frustum excludes a box when one plane has all eight world-space corners strictly outside it.

@@ -357,8 +357,7 @@ private:
     deactivateIfActive(node, last, now, ctx);
   }
 
-  // The `children` MFNode slot of a grouping node (empty if absent). Matches the
-  // extractor's child selection (SceneExtractor::childrenOf).
+  // The `children` MFNode slot of a grouping node (empty if absent).
   static const std::vector<std::shared_ptr<X3DNode>> &childrenOf(const X3DNode &n) {
     static const std::vector<std::shared_ptr<X3DNode>> kNone;
     for (const auto &f : n.fields())

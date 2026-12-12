@@ -2,7 +2,7 @@
 title: "ADR-0034: Environmental Sensor Activation Under Switch/LOD"
 summary: "An environmental sensor reachable only through a non-selected Switch child or inactive LOD level is treated as removed from the transformation hierarchy (deactivated); Script and time-dependent nodes are not gated."
 tags: [adr, sensors, switch, lod, traversal, conformance]
-updated: 2026-11-15
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/subsystems/system-viewdependent.md
@@ -28,8 +28,9 @@ x3d-cpp is currently branch-blind (Vivaty-like) for sensors while branch-aware f
 contradiction inside one engine. Enrolment is a flat full-graph walk (`X3DSceneBridge.hpp:305`
 `forEachNode` recurses *all* Switch children / LOD levels → `:338` `attach`), and
 `ViewDependentSystem::update` (`ViewDependentSystem.hpp:63-92`) ticks every enrolled sensor
-unconditionally, so a ProximitySensor in a hidden Switch child still fires. But the render path culls
-(`SceneExtractor.hpp:570-593` recurses only `children[whichChoice]` / the selected LOD level).
+unconditionally, so a ProximitySensor in a hidden Switch child still fires. The render walk
+in `runtime/extract/SceneExtractor.cpp` uses `traversedChild()` to visit only the selected
+Switch child or LOD level.
 
 ## Decision
 

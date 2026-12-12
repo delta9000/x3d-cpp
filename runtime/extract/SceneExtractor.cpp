@@ -2,30 +2,63 @@
 // Scene-to-RenderItem extraction.
 
 #include "SceneExtractor.hpp"
-#include "NodeKind.hpp"
+#include "SceneExtractorDetail.hpp"
+#include "Billboard.hpp"
+#include "FieldRead.hpp"
 #include "GeoMetadataSummary.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "Layering.hpp"
+#include "LayoutFrames.hpp"
+#include "LocalFogSystem.hpp"
+#include "MaterialSystem.hpp"
+#include "NodeKind.hpp"
+#include "PackedMeshView.hpp"
+#include "ParticleSystemSim.hpp"
+#include "RenderedTextureSystem.hpp"
+#include "ShaderExtract.hpp"
 #include "ShaderSystem.hpp"
+#include "TextExtract.hpp"
 #include "TextSystem.hpp"
+#include "TransformSystem.hpp"
 #include "UrlRefreshSystem.hpp"
+#include "Volume.hpp"
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/Box.hpp"
+#include "x3d/nodes/CollisionCollection.hpp"
 #include "x3d/nodes/Cone.hpp"
 #include "x3d/nodes/Cylinder.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoMetadata.hpp"
+#include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Material.hpp"
+#include "x3d/nodes/ParticleSystem.hpp"
+#include "x3d/nodes/RigidBodyCollection.hpp"
+#include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/SpatialSound.hpp"
 #include "x3d/nodes/Sphere.hpp"
+#include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/TextureBackground.hpp"
 #include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
+#include <algorithm>
+#include <any>
+#include <array>
 #include <bit>
+#include <cmath>
 #include <cstring>
+#include <iterator>
+#include <limits>
+#include <set>
 #include <span>
+#include <stdexcept>
+#include <string_view>
 
 namespace x3d::runtime::extract {
 namespace {
@@ -80,11 +113,32 @@ bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &it
          std::equal(L.scopePath.begin(), L.scopePath.end(), item.path.begin());
 }
 
+bool GeoMetadataDesc::appliesToScene() const { return data.empty(); }
+
 SceneExtractor::SceneExtractor(const X3DExecutionContext &ctx, const Scene &scene,
                                MeshBuildOptions meshOptions,
                                TextureResolver textureResolver,
                                TextureResolverWithBase textureResolverWithBase,
                                std::string baseUrl, ResourceResolver resourceResolver)
+  : SceneExtractor(std::make_unique<Impl>(ctx, scene, std::move(meshOptions),
+                                          std::move(textureResolver),
+                                          std::move(textureResolverWithBase),
+                                          std::move(baseUrl), std::move(resourceResolver))) {}
+
+SceneExtractor::SceneExtractor(std::unique_ptr<Impl> impl)
+  : impl_(std::move(impl)), index_(impl_->index_), liveIds_(impl_->liveIds_) {}
+
+SceneExtractor::SceneExtractor(const SceneExtractor &other)
+  : SceneExtractor(std::make_unique<Impl>(*other.impl_)) {}
+
+SceneExtractor::SceneExtractor(SceneExtractor &&) noexcept = default;
+SceneExtractor::~SceneExtractor() = default;
+
+SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
+                           MeshBuildOptions &&meshOptions,
+                           TextureResolver &&textureResolver,
+                           TextureResolverWithBase &&textureResolverWithBase,
+                           std::string &&baseUrl, ResourceResolver &&resourceResolver)
   : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
       textureResolver_(std::move(textureResolver)),
       textureResolverWithBase_(std::move(textureResolverWithBase)),
@@ -99,17 +153,150 @@ SceneExtractor::SceneExtractor(const X3DExecutionContext &ctx, const Scene &scen
 }
 
 void SceneExtractor::invalidateGlyphs(GlyphAtlasId atlas) {
-  ++glyphAtlasRevisions_[atlas];
-  invalidatedGlyphAtlases_.insert(atlas);
-  if (auto *text = ctx_.findSystem<TextSystem>()) text->invalidate();
+  ++impl_->glyphAtlasRevisions_[atlas];
+  impl_->invalidatedGlyphAtlases_.insert(atlas);
+  if (auto *text = context().findSystem<TextSystem>()) text->invalidate();
 }
 
 void SceneExtractor::invalidateText() {
-  textInvalidated_ = true;
-  if (auto *text = ctx_.findSystem<TextSystem>()) text->invalidate();
+  impl_->textInvalidated_ = true;
+  if (auto *text = context().findSystem<TextSystem>()) text->invalidate();
 }
 
-struct SceneExtractor::SnapshotMemo {
+RenderDelta SceneExtractor::fullSnapshot() { return impl_->fullSnapshot(); }
+
+RenderDelta SceneExtractor::delta() { return impl_->finished(impl_->deltaWalk()); }
+
+std::size_t SceneExtractor::itemCount() const { return impl_->items_.size(); }
+
+const MeshBuildOptions &SceneExtractor::meshOptions() const { return impl_->meshOptions_; }
+
+const std::vector<RenderItemId> &SceneExtractor::transformDepsOf(const X3DNode *n) const {
+  return Impl::depsOf(impl_->transformDeps_, n);
+}
+
+const std::vector<RenderItemId> &SceneExtractor::geomDepsOf(const X3DNode *n) const {
+  return Impl::depsOf(impl_->geomDeps_, n);
+}
+
+const std::vector<RenderItemId> &SceneExtractor::materialDepsOf(const X3DNode *n) const {
+  return Impl::depsOf(impl_->materialDeps_, n);
+}
+
+const std::vector<std::size_t> &SceneExtractor::lightsOf(RenderItemId id) const {
+  return impl_->items_.at(id).lights;
+}
+
+const std::vector<LightDesc> &SceneExtractor::snapshotLights() const { return impl_->lights_; }
+
+std::shared_ptr<const LightFrame> SceneExtractor::lightFrame() { return impl_->lightFrame(); }
+
+const std::vector<LocalFogDesc> &SceneExtractor::snapshotLocalFogs() const {
+  return impl_->localFogs_;
+}
+
+const X3DExecutionContext &SceneExtractor::context() const { return impl_->ctx_; }
+const Scene &SceneExtractor::scene() const { return impl_->scene_; }
+
+CameraDesc SceneExtractor::camera() const { return camera(context().activeLayer()); }
+CameraDesc SceneExtractor::camera(const X3DNode *layer) const {
+  return Impl::handOut(context().cameraOf(layer), impl_->handedCameras_[layer]);
+}
+
+std::vector<LightDesc> SceneExtractor::lights() const { return lights(nullptr); }
+std::vector<LightDesc> SceneExtractor::lights(const X3DNode *texture) const {
+  return impl_->lights(texture);
+}
+
+std::vector<ProjectorDesc> SceneExtractor::projectors() { return impl_->projectors(); }
+
+std::vector<EnvironmentLightDesc> SceneExtractor::environmentLights() {
+  return impl_->environmentLights();
+}
+
+FogDesc SceneExtractor::fog() const { return fog(context().activeLayer()); }
+FogDesc SceneExtractor::fog(const X3DNode *layer) const {
+  return Impl::handOut(impl_->currentFog(layer), impl_->handedFogs_[layer]);
+}
+
+std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
+  return impl_->renderedTextures();
+}
+
+std::vector<GeneratedCubeMapDesc> SceneExtractor::generatedCubeMaps() {
+  return impl_->generatedCubeMaps();
+}
+
+CameraDesc SceneExtractor::renderedCamera(const X3DNode *texture) const {
+  return impl_->renderedCamera(texture);
+}
+
+std::vector<BoundingBoxDisplayDesc> SceneExtractor::boundingBoxDisplays() const {
+  return impl_->boundingBoxDisplays();
+}
+
+const std::map<std::string, int> &SceneExtractor::skippedGeometryCounts() const {
+  return impl_->skippedGeometry_;
+}
+
+const std::map<std::string, int> &SceneExtractor::failedGeometryCounts() const {
+  return impl_->failedGeometry_;
+}
+
+const std::unordered_map<const X3DNode *, ResourceDiagnostic> &
+SceneExtractor::geometryDiagnostics() const {
+  return impl_->geometryDiagnostics_;
+}
+
+bool SceneExtractor::budgetExceeded() const { return impl_->budgetExceeded(); }
+
+std::size_t SceneExtractor::droppedForSize() const { return impl_->sizeDropped_.size(); }
+
+SceneExtractor::PathIndex::const_iterator
+SceneExtractor::findPath(const PathKey &path, std::size_t hash) const {
+  return impl_->findPath(path, hash);
+}
+
+void SceneExtractor::configureTextureRefresh() const { impl_->configureTextureRefresh(); }
+
+RenderDelta SceneExtractor::Impl::fullSnapshot() { return finished(snapshot(false)); }
+
+bool SceneExtractor::Impl::budgetExceeded() const {
+  return walkBudget_.tripped || collectTruncated_;
+}
+
+SceneExtractor::Impl::ViewScope::ViewScope(const Impl &s) : self(s) {
+  if (self.viewScopes_++ == 0) self.viewMemo_.clear();
+}
+
+SceneExtractor::Impl::ViewScope::~ViewScope() {
+  if (--self.viewScopes_ == 0) self.viewMemo_.clear();
+}
+
+SFVec3f SceneExtractor::Impl::eyeWorld() const { return eyeWorld(ctx_.activeLayer()); }
+SFVec3f SceneExtractor::Impl::upWorld() const { return upWorld(ctx_.activeLayer()); }
+
+SFVec3f SceneExtractor::Impl::eyeWorld(const X3DNode *layer) const {
+  return viewScopes_ ? passView(layer).first : viewOf(layer).first;
+}
+
+SFVec3f SceneExtractor::Impl::upWorld(const X3DNode *layer) const {
+  return viewScopes_ ? passView(layer).second : viewOf(layer).second;
+}
+
+SFVec3f SceneExtractor::Impl::eyeWorld(const PathKey &path) const {
+  return eyeWorld(viewScopeOf(path));
+}
+
+SFVec3f SceneExtractor::Impl::upWorld(const PathKey &path) const {
+  return upWorld(viewScopeOf(path));
+}
+
+void SceneExtractor::Impl::reaccumulateWorld(RenderItemId id, LocalXfCache &cache) {
+  items_[id].worldTransform = worldAlongPath(items_[id].path, cache);
+}
+
+struct SceneExtractor::Impl::SnapshotMemo {
   // Only these exact generated types have all their mesh inputs in the key.
   // The snapshot uses the same tessellation options and vertex cap throughout.
   // Use float bits so signed zeros keep their original mesh representation.
@@ -163,7 +350,7 @@ struct SceneExtractor::SnapshotMemo {
 // An exact primitive with just a fixed-function surface has no further
 // placements. Read its live inputs once for emission, dependency registration
 // and the remaining visits, including the no-Appearance case.
-struct SceneExtractor::PrimitiveShape {
+struct SceneExtractor::Impl::PrimitiveShape {
   const nodes::Appearance *appearance = nullptr;
   const nodes::Material *material = nullptr;
 
@@ -209,7 +396,7 @@ struct SceneExtractor::PrimitiveShape {
   }
 };
 
-RenderDelta SceneExtractor::snapshot(bool retainPaths) {
+RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   const ViewScope view(*this);
   syncSkinChanges();
   visibility_ = currentVisibilityInputs();
@@ -434,12 +621,12 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   return delta;
 }
 
-RenderDelta SceneExtractor::finished(RenderDelta d) const {
+RenderDelta SceneExtractor::Impl::finished(RenderDelta d) const {
   d.truncated = budgetExceeded() || !sizeDropped_.empty();
   return d;
 }
 
-void SceneExtractor::classifyDeltaSources(const std::vector<const X3DNode *> &nodes) {
+void SceneExtractor::Impl::classifyDeltaSources(const std::vector<const X3DNode *> &nodes) {
   deltaSources_.resize(nodes.size());
   for (std::size_t i = 0; i < nodes.size(); ++i) {
     const auto *n = nodes[i];
@@ -468,7 +655,7 @@ void SceneExtractor::classifyDeltaSources(const std::vector<const X3DNode *> &no
   }
 }
 
-void SceneExtractor::indexWorldSources() {
+void SceneExtractor::Impl::indexWorldSources() {
   worldSources_.clear();
   worldSourcesRevision_ = ctx_.transformStructureRevision();
   const auto &roots = ctx_.sceneRoots();
@@ -517,7 +704,7 @@ void SceneExtractor::indexWorldSources() {
   }
 }
 
-RenderDelta SceneExtractor::deltaWalk() {
+RenderDelta SceneExtractor::Impl::deltaWalk() {
   meshOptions_.budget.check("delta");
   // The live fields and paths can already differ from the last completed
   // tick. Wait for derived state before reading them through the baseline.
@@ -872,13 +1059,13 @@ RenderDelta SceneExtractor::deltaWalk() {
 
 std::vector<TextureLoad> SceneExtractor::takeTextureLoads() {
   std::vector<TextureLoad> out;
-  out.swap(textureLoads_);
+  out.swap(impl_->textureLoads_);
   return out;
 }
 
-const ParticleFrame * SceneExtractor::particleFrame(RenderItemId id) const {
+const ParticleFrame *SceneExtractor::particleFrame(RenderItemId id) const {
   const RenderItem &rec = item(id);
-  const auto *sim = ctx_.findSystem<ParticleSystemSim>();
+  const auto *sim = context().findSystem<ParticleSystemSim>();
   return rec.particles && sim ? sim->frame(rec.particles->node) : nullptr;
 }
 
@@ -920,7 +1107,7 @@ MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   if (!rec.skin) return out;
   const auto &binding = *rec.skin->binding;
   if (binding.empty()) return out;
-  const auto pose = hanim::evaluatePose(binding, ctx_.geoProjection());
+  const auto pose = hanim::evaluatePose(binding, context().geoProjection());
   const bool authored = !binding.bindNormals.empty() &&
                         mesh.sourceNormalIndex.size() == mesh.positions.size();
   const bool skinNormals = mesh.normals.size() == mesh.positions.size() &&
@@ -932,8 +1119,8 @@ MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
     if (authored) {
       if (binding.bindNormals.size() == count && mesh.sourceNormalIndex == mesh.sourceCoordIndex)
         sourceNormals = &binding.bindNormals;
-    } else if (auto raw = rawMeshCache_.find(rec.geometry.node);
-               raw != rawMeshCache_.end() && raw->second.mesh == rec.mesh) {
+    } else if (auto raw = impl_->rawMeshCache_.find(rec.geometry.node);
+               raw != impl_->rawMeshCache_.end() && raw->second.mesh == rec.mesh) {
       // Derived only from this immutable mesh. Eviction drops both together.
       auto &cached = raw->second.skinNormals;
       if (!cached)
@@ -979,11 +1166,11 @@ MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
 }
 
 Mat4 SceneExtractor::entryMatrixOf(const X3DNode *n) const {
-  auto it = entryMatrix_.find(n);
-  return it == entryMatrix_.end() ? Mat4::identity() : it->second;
+  auto it = impl_->entryMatrix_.find(n);
+  return it == impl_->entryMatrix_.end() ? Mat4::identity() : it->second;
 }
 
-std::shared_ptr<const LightFrame> SceneExtractor::lightFrame() {
+std::shared_ptr<const LightFrame> SceneExtractor::Impl::lightFrame() {
   if (lightFrame_ && !lightFrameDirty_) return lightFrame_;
   lightFrameDirty_ = false;
   auto frame = std::make_shared<LightFrame>();
@@ -1008,7 +1195,7 @@ std::shared_ptr<const LightFrame> SceneExtractor::lightFrame() {
   return lightFrame_;
 }
 
-std::vector<LightDesc> SceneExtractor::lights(const X3DNode *renderedTexture) const {
+std::vector<LightDesc> SceneExtractor::Impl::lights(const X3DNode *renderedTexture) const {
   LightSystem ls = lightSystem();
   std::vector<LightDesc> out = ls.collect(scene_, ctx_.geoProjection(), eyeWorld(),
                                           upWorld());
@@ -1018,7 +1205,7 @@ std::vector<LightDesc> SceneExtractor::lights(const X3DNode *renderedTexture) co
   return out;
 }
 
-std::vector<ProjectorDesc> SceneExtractor::projectors() {
+std::vector<ProjectorDesc> SceneExtractor::Impl::projectors() {
   LightSystem ls = lightSystem();
   WalkBudget budget(meshOptions_.maxWalkVisits);
   std::vector<ProjectorDesc> out = ls.collectProjectors(
@@ -1040,7 +1227,7 @@ std::vector<ProjectorDesc> SceneExtractor::projectors() {
   return out;
 }
 
-std::vector<EnvironmentLightDesc> SceneExtractor::environmentLights() {
+std::vector<EnvironmentLightDesc> SceneExtractor::Impl::environmentLights() {
   LightSystem ls = lightSystem();
   WalkBudget budget(meshOptions_.maxWalkVisits);
   std::vector<EnvironmentLightDesc> out = ls.collectEnvironmentLights(
@@ -1056,24 +1243,24 @@ std::vector<EnvironmentLightDesc> SceneExtractor::environmentLights() {
 
 BackgroundDesc SceneExtractor::background() const {
   BackgroundDesc out = currentBackground();
-  handedBackgroundRevision_ = out.revision;
+  impl_->handedBackgroundRevision_ = out.revision;
   return out;
 }
 
 BackgroundDesc SceneExtractor::currentBackground() const {
-  const std::uint64_t revision = refreshBackground();
-  BackgroundDesc out = publishedBackground_;
+  const std::uint64_t revision = impl_->refreshBackground();
+  BackgroundDesc out = impl_->publishedBackground_;
   out.revision = revision;
-  out.backgroundChanged = revision != handedBackgroundRevision_;
+  out.backgroundChanged = revision != impl_->handedBackgroundRevision_;
   return out;
 }
 
 BackgroundDesc SceneExtractor::background(const X3DNode *layer) const {
-  if (layer == ctx_.activeLayer()) return background();
-  return handOut(computeBackground(layer), handedBackgrounds_[layer]);
+  if (layer == context().activeLayer()) return background();
+  return Impl::handOut(impl_->computeBackground(layer), impl_->handedBackgrounds_[layer]);
 }
 
-std::uint64_t SceneExtractor::refreshBackground() const {
+std::uint64_t SceneExtractor::Impl::refreshBackground() const {
   BackgroundDesc bg = computeBackground(ctx_.activeLayer());
   if (backgroundRevision_ == 0 || !bg.sameValue(publishedBackground_)) {
     publishedBackground_ = std::move(bg);
@@ -1082,12 +1269,12 @@ std::uint64_t SceneExtractor::refreshBackground() const {
   return backgroundRevision_;
 }
 
-BackgroundDesc SceneExtractor::computeBackground(const X3DNode *layer) const {
+BackgroundDesc SceneExtractor::Impl::computeBackground(const X3DNode *layer) const {
   const X3DNode *b = ctx_.boundBackground(layer);
   return backgroundOf(b, b ? ctx_.worldTransformAny(b) : Mat4::identity());
 }
 
-BackgroundDesc SceneExtractor::backgroundOf(const X3DNode *b, Mat4 world) const {
+BackgroundDesc SceneExtractor::Impl::backgroundOf(const X3DNode *b, Mat4 world) const {
   BackgroundDesc bg;
   if (b) {
     bg.node = b;
@@ -1136,7 +1323,7 @@ BackgroundDesc SceneExtractor::backgroundOf(const X3DNode *b, Mat4 world) const 
   return bg;
 }
 
-std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
+std::vector<RenderedTextureDesc> SceneExtractor::Impl::renderedTextures() const {
   std::vector<RenderedTextureDesc> out;
   const auto *schedule = ctx_.findSystem<RenderedTextureSystem>();
   for (auto it = renderedTextureNodes_.rbegin(); it != renderedTextureNodes_.rend(); ++it) {
@@ -1185,7 +1372,7 @@ std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
   return out;
 }
 
-std::vector<GeneratedCubeMapDesc> SceneExtractor::generatedCubeMaps() {
+std::vector<GeneratedCubeMapDesc> SceneExtractor::Impl::generatedCubeMaps() {
   std::vector<GeneratedCubeMapDesc> out;
   const auto entry = [&](const TextureRef::GeneratedCube &g) -> GeneratedCubeMapDesc * {
     for (GeneratedCubeMapDesc &d : out)
@@ -1238,14 +1425,14 @@ std::vector<GeneratedCubeMapDesc> SceneExtractor::generatedCubeMaps() {
 
 std::vector<FontLibraryDesc> SceneExtractor::fontLibraries() const {
   std::vector<FontLibraryDesc> out;
-  for (const X3DNode *n : fontLibraryNodes_) {
+  for (const X3DNode *n : impl_->fontLibraryNodes_) {
     if (!geombounds::getField<bool>(*n, "load", true)) continue;
     FontLibraryDesc d;
     d.node = n;
     d.family = geombounds::getField<std::string>(*n, "family", {});
     d.urls = geombounds::getField<MFString>(*n, "url", {});
-    d.baseUrl = baseUrlOf(n);
-    if (const auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
+    d.baseUrl = impl_->baseUrlOf(n);
+    if (const auto *refresh = context().findSystem<UrlRefreshSystem>())
       d.refreshGeneration = refresh->generation(n);
     out.push_back(std::move(d));
   }
@@ -1254,7 +1441,7 @@ std::vector<FontLibraryDesc> SceneExtractor::fontLibraries() const {
 
 std::vector<GeoMetadataDesc> SceneExtractor::geoMetadata() const {
   std::vector<GeoMetadataDesc> result;
-  x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *node) {
+  x3d::runtime::detail::forEachNode(scene(), [&](X3DNode *node) {
     const auto *metadata = dynamic_cast<const nodes::GeoMetadata *>(node);
     if (!metadata) return;
     GeoMetadataDesc entry;
@@ -1262,7 +1449,7 @@ std::vector<GeoMetadataDesc> SceneExtractor::geoMetadata() const {
     entry.description = metadata->getDescription();
     entry.urls = metadata->getUrl();
     entry.load = metadata->getLoad();
-    entry.baseUrl = baseUrlOf(metadata);
+    entry.baseUrl = impl_->baseUrlOf(metadata);
     for (const auto &target : metadata->getData())
       if (target) entry.data.push_back(target.get());
 
@@ -1277,9 +1464,9 @@ AssetResult SceneExtractor::resolveGeoMetadata(const nodes::GeoMetadata &metadat
   const auto &urls = metadata.getUrl();
   if (chosen) *chosen = urls.size();
   if (urls.empty()) return AssetResult::makeFailed();
-  if (!metadata.getLoad() || !resourceResolver_) return AssetResult::makePending();
-  return resolveCandidates(*resourceResolver_, urls,
-                           {{}, baseUrlOf(&metadata), AssetKind::Metadata, &metadata, "url"},
+  if (!metadata.getLoad() || !impl_->resourceResolver_) return AssetResult::makePending();
+  return resolveCandidates(*impl_->resourceResolver_, urls,
+                           {{}, impl_->baseUrlOf(&metadata), AssetKind::Metadata, &metadata, "url"},
                            chosen);
 }
 
@@ -1291,7 +1478,7 @@ std::string SceneExtractor::numberedUrl(const std::string &url, int frame) {
   return url.substr(0, cut) + std::to_string(frame) + url.substr(cut);
 }
 
-CameraDesc SceneExtractor::renderedCamera(const X3DNode *texture) const {
+CameraDesc SceneExtractor::Impl::renderedCamera(const X3DNode *texture) const {
   auto found = findInRenderedScene(texture, [](const X3DNode &n) {
     return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
         &n, x3d::nodes::InterfaceId::X3DViewpointNode);
@@ -1306,7 +1493,7 @@ CameraDesc SceneExtractor::renderedCamera(const X3DNode *texture) const {
   return handOut(cam, handedCameras_[texture]);
 }
 
-Mat4 SceneExtractor::frameAlong(const PathKey &path) const {
+Mat4 SceneExtractor::Impl::frameAlong(const PathKey &path) const {
   Mat4 world = Mat4::identity();
   for (const X3DNode *n : path)
     if (TransformSystem::isTransform(n))
@@ -1314,7 +1501,7 @@ Mat4 SceneExtractor::frameAlong(const PathKey &path) const {
   return world;
 }
 
-LightSystem SceneExtractor::lightSystem() const {
+LightSystem SceneExtractor::Impl::lightSystem() const {
   LightSystem ls;
   ls.forcedLodLevels = &ctx_.forcedLodLevels();
   ls.renderedView = [this](const X3DNode *texture) {
@@ -1323,7 +1510,7 @@ LightSystem SceneExtractor::lightSystem() const {
   return ls;
 }
 
-FogDesc SceneExtractor::fogOf(const X3DNode *n, const Mat4 &world) const {
+FogDesc SceneExtractor::Impl::fogOf(const X3DNode *n, const Mat4 &world) const {
   FogDesc f;
   if (n) {
     f.color = geombounds::getField<SFColor>(*n, "color", SFColor{1.0f, 1.0f, 1.0f});
@@ -1339,24 +1526,24 @@ FogDesc SceneExtractor::fogOf(const X3DNode *n, const Mat4 &world) const {
   return f;
 }
 
-FogDesc SceneExtractor::currentFog(const X3DNode *layer) const {
+FogDesc SceneExtractor::Impl::currentFog(const X3DNode *layer) const {
   const X3DNode *n = ctx_.boundFog(layer);
   return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
 }
 
-CameraDesc SceneExtractor::handOut(CameraDesc value, std::optional<CameraDesc> &last) {
+CameraDesc SceneExtractor::Impl::handOut(CameraDesc value, std::optional<CameraDesc> &last) {
   value.cameraChanged = !last || !value.sameValue(*last);
   last = value;
   return value;
 }
 
-FogDesc SceneExtractor::handOut(FogDesc value, std::optional<FogDesc> &last) {
+FogDesc SceneExtractor::Impl::handOut(FogDesc value, std::optional<FogDesc> &last) {
   value.fogChanged = !last || !value.sameValue(*last);
   last = value;
   return value;
 }
 
-BackgroundDesc SceneExtractor::handOut(BackgroundDesc value, std::optional<BackgroundDesc> &last) {
+BackgroundDesc SceneExtractor::Impl::handOut(BackgroundDesc value, std::optional<BackgroundDesc> &last) {
   value.backgroundChanged = !last || !value.sameValue(*last);
   last = value;
   return value;
@@ -1365,7 +1552,7 @@ BackgroundDesc SceneExtractor::handOut(BackgroundDesc value, std::optional<Backg
 Aabb SceneExtractor::sceneWorldBounds() const {
   Aabb out; // empty == union identity.
   for (RenderItemId id : liveIds_) {
-    const RenderItem &it = items_[id];
+    const RenderItem &it = impl_->items_[id];
     if (it.renderedTexture) continue; // drawn into a texture, not the world
     Aabb local;
     if (it.geometry_ext.is_packed()) {
@@ -1381,11 +1568,11 @@ Aabb SceneExtractor::sceneWorldBounds() const {
 }
 
 bool SceneExtractor::visitVisiblePlacements(const VisiblePlacementVisitor &visit) const {
-  return visitVisiblePlacements(ctx_, visit, &scene_,
-                                WalkBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget));
+  return Impl::visitVisiblePlacements(context(), visit, &scene(),
+                                      WalkBudget(meshOptions().maxWalkVisits, &meshOptions().budget));
 }
 
-bool SceneExtractor::visitVisiblePlacements(const X3DExecutionContext &ctx,
+bool SceneExtractor::Impl::visitVisiblePlacements(const X3DExecutionContext &ctx,
                                             const VisiblePlacementVisitor &visit,
                                             const Scene *scene, WalkBudget budget) {
   PathKey path;
@@ -1460,7 +1647,7 @@ Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
   Aabb result;
   std::map<std::pair<const X3DNode *, const X3DNode *>, Aabb> boundsByGeometry;
   const auto boundsOf = [&](const X3DNode *geom, const PathKey &path) -> const Aabb & {
-    const auto *owner = displacingCoordOwner(geom, path);
+    const auto *owner = Impl::displacingCoordOwner(geom, path);
     auto [entry, inserted] = boundsByGeometry.try_emplace({geom, owner});
     Aabb &bounds = entry->second;
     if (!inserted) return bounds;
@@ -1477,7 +1664,7 @@ Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
     return bounds;
   };
 
-  visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *, bool inSkin) {
+  Impl::visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *, bool inSkin) {
     const auto *node = path.back();
     if (dynamic_cast<const x3d::nodes::ParticleSystem *>(node)) {
       result.unionWith(ctx.localBounds(node).transformed(here));
@@ -1499,7 +1686,7 @@ Aabb SceneExtractor::visibleGeometryBounds(const X3DExecutionContext &ctx) {
 
 X3DExecutionContext::SoundPlacements SceneExtractor::visibleSoundPlacements(const X3DExecutionContext &ctx) {
   X3DExecutionContext::SoundPlacements result;
-  visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *layer, bool) {
+  Impl::visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *layer, bool) {
     const auto *node = path.back();
     if (dynamic_cast<const x3d::nodes::Sound *>(node)) {
       result.try_emplace(node, X3DExecutionContext::SoundPlacement{here, layer});
@@ -1513,7 +1700,7 @@ X3DExecutionContext::SoundPlacements SceneExtractor::visibleSoundPlacements(cons
 std::vector<X3DExecutionContext::SoundInstance>
 SceneExtractor::visibleSoundInstances(const X3DExecutionContext &ctx) {
   std::vector<X3DExecutionContext::SoundInstance> result;
-  visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *layer, bool) {
+  Impl::visitVisiblePlacements(ctx, [&](const PathKey &path, const Mat4 &here, const X3DNode *layer, bool) {
     const auto *node = path.back();
     if (dynamic_cast<const x3d::nodes::Sound *>(node) ||
         dynamic_cast<const x3d::nodes::SpatialSound *>(node)) {
@@ -1525,7 +1712,7 @@ SceneExtractor::visibleSoundInstances(const X3DExecutionContext &ctx) {
   return result;
 }
 
-std::vector<BoundingBoxDisplayDesc> SceneExtractor::boundingBoxDisplays() const {
+std::vector<BoundingBoxDisplayDesc> SceneExtractor::Impl::boundingBoxDisplays() const {
   struct Entry {
     BoundingBoxDisplayDesc desc;
     Aabb computed;
@@ -1666,20 +1853,20 @@ std::vector<BoundingBoxDisplayDesc> SceneExtractor::boundingBoxDisplays() const 
 
 std::vector<DisPduVisualDesc> SceneExtractor::disPduVisuals() const {
   std::vector<DisPduVisualDesc> out;
-  for (const PathKey &path : disPduPaths_) {
+  for (const PathKey &path : impl_->disPduPaths_) {
     const X3DNode *n = path.back();
     const int which = geombounds::getField<int>(*n, "whichGeometry", 1);
     if (which < 0) continue; // -1: no geometry
     DisPduVisualDesc d;
     d.node = n;
     d.path = path;
-    d.world = frameAlong(path);
+    d.world = impl_->frameAlong(path);
     // §28.4.4-28.4.6: non-zero geoCoords place the radio on the globe in its
     // geoSystem, as for EspduTransform; the box is in that tangent frame.
     const SFVec3d coords = geo::fieldOf<SFVec3d>(*n, "geoCoords", {0, 0, 0});
     Mat4 tangent;
     if ((coords.x != 0 || coords.y != 0 || coords.z != 0) &&
-        geo::tangentFrameOf(*n, coords, tangent, ctx_.geoProjection()))
+        geo::tangentFrameOf(*n, coords, tangent, context().geoProjection()))
       d.world = d.world * tangent;
     d.whichGeometry = which;
     d.bboxCenter = geombounds::getField<SFVec3f>(*n, "bboxCenter", SFVec3f{0.0f, 0.0f, 0.0f});
@@ -1691,8 +1878,8 @@ std::vector<DisPduVisualDesc> SceneExtractor::disPduVisuals() const {
 
 std::vector<LayerDesc> SceneExtractor::layers() const {
   std::vector<LayerDesc> out;
-  const X3DNode *set = rootLayerSet();
-  const X3DNode *active = ctx_.activeLayer();
+  const X3DNode *set = impl_->rootLayerSet();
+  const X3DNode *active = context().activeLayer();
   auto describe = [&](const X3DNode *layer, int ordinal) {
     LayerDesc d;
     d.node = layer;
@@ -1700,11 +1887,11 @@ std::vector<LayerDesc> SceneExtractor::layers() const {
     d.active = layer == active;
     d.pickable = layering::pickable(layer);
     if (layer)
-      if (auto vp = geombounds::getNode(*layer, "viewport")) d.viewport = viewportFractionsOf(*vp);
+      if (auto vp = geombounds::getNode(*layer, "viewport")) d.viewport = Impl::viewportFractionsOf(*vp);
     d.camera = camera(layer);
     d.background = background(layer);
     d.fog = fog(layer);
-    d.navigationInfo = ctx_.boundNavigationInfo(layer);
+    d.navigationInfo = context().boundNavigationInfo(layer);
     d.headlight = !d.navigationInfo ||
                   geombounds::getField<bool>(*d.navigationInfo, "headlight", true);
     return d;
@@ -1722,31 +1909,31 @@ std::vector<LayerDesc> SceneExtractor::layers() const {
   return out;
 }
 
-void SceneExtractor::updateLiveGeometry(const RenderDelta &delta) {
+void SceneExtractor::Impl::updateLiveGeometry(const RenderDelta &delta) {
   for (RenderItemId id : delta.removed) liveIds_.erase(id);
   liveIds_.insert(delta.added.begin(), delta.added.end());
   if (!delta.added.empty() || !delta.removed.empty()) lightFrameDirty_ = true;
 }
 
-const X3DNode * SceneExtractor::rootLayerSet() const {
+const X3DNode * SceneExtractor::Impl::rootLayerSet() const {
   for (const auto &root : scene_.rootNodes)
     if (layering::isLayerSet(root.get())) return root.get();
   return nullptr;
 }
 
-bool SceneExtractor::layerSetOrderLists(const X3DNode &set, int ordinal) {
+bool SceneExtractor::Impl::layerSetOrderLists(const X3DNode &set, int ordinal) {
   const auto order = geombounds::getField<std::vector<int>>(set, "order", {0});
   return std::find(order.begin(), order.end(), ordinal) != order.end();
 }
 
-ViewportFractions SceneExtractor::viewportFractionsOf(const X3DNode &viewport) {
+ViewportFractions SceneExtractor::Impl::viewportFractionsOf(const X3DNode &viewport) {
   if (!x3d::nodes::X3DInterfaceRegistry::nodeImplements(&viewport, x3d::nodes::InterfaceId::X3DViewportNode))
     return {};
   return ViewportFractions::fromClipBoundary(
       geombounds::getField<std::vector<float>>(viewport, "clipBoundary", {0, 1, 0, 1}));
 }
 
-int SceneExtractor::layerOrdinalOf(const PathKey &path) {
+int SceneExtractor::Impl::layerOrdinalOf(const PathKey &path) {
   int ordinal = 0;
   for (std::size_t i = 0; i + 1 < path.size(); ++i) {
     if (!layering::isLayerSet(path[i])) continue;
@@ -1760,7 +1947,7 @@ int SceneExtractor::layerOrdinalOf(const PathKey &path) {
   return ordinal;
 }
 
-void SceneExtractor::assignLayerScope(RenderItem &rec, const PathKey &path) {
+void SceneExtractor::Impl::assignLayerScope(RenderItem &rec, const PathKey &path) {
   rec.renderedTexture = rendered::sceneOfPath(path);
   rec.layer = layerOrdinalOf(path);
   rec.viewport = ViewportFractions{};
@@ -1786,7 +1973,7 @@ void SceneExtractor::assignLayerScope(RenderItem &rec, const PathKey &path) {
   }
 }
 
-ViewportFractions SceneExtractor::layoutLayerClip(const X3DNode &layer,
+ViewportFractions SceneExtractor::Impl::layoutLayerClip(const X3DNode &layer,
                                                   const ViewportFractions &region) const {
   const auto layout = layout::layoutOf(layer);
   if (!layout) return {};
@@ -1798,7 +1985,7 @@ ViewportFractions SceneExtractor::layoutLayerClip(const X3DNode &layer,
   return region.nested({unit(rect.left), unit(rect.right), unit(rect.bottom), unit(rect.top)});
 }
 
-void SceneExtractor::refreshSelection(RenderDelta &delta) {
+void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
   // Keep the post-incremental records: concurrent scalar edits have already
   // refreshed their payloads. Rebuild active dependencies, including empty
   // selections, using the same scoped traversal as a full snapshot.
@@ -1908,7 +2095,7 @@ void SceneExtractor::refreshSelection(RenderDelta &delta) {
   for (auto *ids : {&delta.added, &delta.removed}) std::sort(ids->begin(), ids->end());
 }
 
-bool SceneExtractor::refreshStructureScoped(RenderDelta &delta) {
+bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   const auto &edit = ctx_.placementEdit_;
   if (edit.before != topologyRevision_ || edit.after != ctx_.sceneTopologyRevision() ||
       ctx_.scene_ != &scene_ || !ctx_.sceneNodes().contains(edit.parent) ||
@@ -1990,7 +2177,7 @@ bool SceneExtractor::refreshStructureScoped(RenderDelta &delta) {
 // The context verified that none of the departing nodes remain reachable.
 // Drop their keys before an arriving node can reuse an address, including
 // geometry from inactive choices which has no live placement to retire.
-void SceneExtractor::forgetInlineNodes() {
+void SceneExtractor::Impl::forgetInlineNodes() {
   scopedPaths_.erase(ctx_.placementEdit_.parent);
   for (const auto *node : ctx_.placementEdit_.retired) {
     scopedPaths_.erase(node);
@@ -2016,7 +2203,7 @@ void SceneExtractor::forgetInlineNodes() {
   }
 }
 
-bool SceneExtractor::refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
+bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
                                             std::optional<std::span<const SFNode>> children) {
   deltaSources_.clear();
   // A subtree walk leaves records outside the switched placements alone.
@@ -2232,7 +2419,7 @@ bool SceneExtractor::refreshSelectionScoped(RenderDelta &delta, std::vector<Path
   return true;
 }
 
-const std::string & SceneExtractor::baseUrlOf(const X3DNode *n) const {
+const std::string & SceneExtractor::Impl::baseUrlOf(const X3DNode *n) const {
   const auto revision = ctx_.sceneTopologyRevision();
   if (baseLookup_.node != n || baseLookup_.revision != revision) {
     baseLookup_ = {n, revision, baseUrl_};
@@ -2242,7 +2429,7 @@ const std::string & SceneExtractor::baseUrlOf(const X3DNode *n) const {
   return baseLookup_.base;
 }
 
-void SceneExtractor::Census::include(const X3DNode *n) {
+void SceneExtractor::Impl::Census::include(const X3DNode *n) {
   const auto kind = nodeKind(n);
   if (kind & kKindGeometry) ++geometries;
   lights = lights || (kind & kKindLight);
@@ -2263,12 +2450,12 @@ void SceneExtractor::Census::include(const X3DNode *n) {
       type == "Fog";
 }
 
-bool SceneExtractor::Census::canEditStructure() const {
+bool SceneExtractor::Impl::Census::canEditStructure() const {
   return !structuralScope && !scopedSelectionBlocked && !lights && !localFogs &&
          !renderedTextures && !fontLibraries && nurbsSets.empty();
 }
 
-void SceneExtractor::refreshCensus(bool force) {
+void SceneExtractor::Impl::refreshCensus(bool force) {
   const auto revision = ctx_.sceneTopologyRevision();
   if (!force && census_.valid && census_.revision == revision) return;
   census_ = {};
@@ -2300,7 +2487,7 @@ void SceneExtractor::refreshCensus(bool force) {
   census_.revision = revision;
 }
 
-std::vector<LightDesc> SceneExtractor::collectTrackedLights() {
+std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights() {
   lightDeps_.clear();
   if (!census_.lights) {
     lightDeps_.eye = eyeWorld();
@@ -2316,14 +2503,14 @@ std::vector<LightDesc> SceneExtractor::collectTrackedLights() {
   return out;
 }
 
-void SceneExtractor::dropCoveredLightSelections() {
+void SceneExtractor::Impl::dropCoveredLightSelections() {
   auto &sels = lightDeps_.lodSelections;
   sels.erase(std::remove_if(sels.begin(), sels.end(), [&](const auto &sel) {
     return selectionPlacements_.count(sel.path) > 0;
   }), sels.end());
 }
 
-RenderDelta SceneExtractor::replacementSnapshot() {
+RenderDelta SceneExtractor::Impl::replacementSnapshot() {
   const auto oldIds = liveIds_;
   const auto oldLights = publishedLights_;
   const auto oldCamera = deltaCamera_;
@@ -2344,7 +2531,7 @@ RenderDelta SceneExtractor::replacementSnapshot() {
   return changed;
 }
 
-void SceneExtractor::appendAtlasInvalidations(
+void SceneExtractor::Impl::appendAtlasInvalidations(
     std::unordered_map<const X3DNode *, GeometryChange> &changes) {
   if (invalidatedGlyphAtlases_.empty()) return;
   for (const auto &[geom, atlases] : glyphAtlasDeps_) {
@@ -2361,7 +2548,7 @@ void SceneExtractor::appendAtlasInvalidations(
   invalidatedGlyphAtlases_.clear();
 }
 
-void SceneExtractor::appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
+void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
   if (!textInvalidated_) return;
   textInvalidated_ = false;
   std::unordered_set<const X3DNode *> texts;
@@ -2387,7 +2574,7 @@ void SceneExtractor::appendTextInvalidation(std::unordered_map<const X3DNode *, 
   }
 }
 
-void SceneExtractor::pruneDeadNodeKeys() {
+void SceneExtractor::Impl::pruneDeadNodeKeys() {
   const auto &live = ctx_.sceneNodes();
   auto prune = [&](auto &map) {
     for (auto it = map.begin(); it != map.end();)
@@ -2400,7 +2587,7 @@ void SceneExtractor::pruneDeadNodeKeys() {
   prune(textureRefreshSeen_);
 }
 
-std::shared_ptr<const hanim::SkinBinding> SceneExtractor::skinBinding(const X3DNode *humanoid) {
+std::shared_ptr<const hanim::SkinBinding> SceneExtractor::Impl::skinBinding(const X3DNode *humanoid) {
   auto &binding = skinBindings_[humanoid];
   if (!binding) binding = std::make_shared<const hanim::SkinBinding>(
       hanim::compileBinding(*humanoid, ctx_.geoProjection()));
@@ -2418,7 +2605,7 @@ static std::pair<SFVec3f, SFRotation> skinBindFrame(const X3DNode &node) {
           geombounds::getField<SFRotation>(node, "scaleOrientation", {0,0,1,0})};
 }
 
-void SceneExtractor::registerSkinDeps(const X3DNode *humanoid) {
+void SceneExtractor::Impl::registerSkinDeps(const X3DNode *humanoid) {
   auto add = [&](auto &deps, const X3DNode *node) {
     if (!node) return;
     auto &owners = deps[node];
@@ -2461,7 +2648,7 @@ void SceneExtractor::registerSkinDeps(const X3DNode *humanoid) {
     if (d) addSkinDisplacer(d.get());
 }
 
-std::unordered_set<const X3DNode *> SceneExtractor::syncSkinChanges() {
+std::unordered_set<const X3DNode *> SceneExtractor::Impl::syncSkinChanges() {
   std::unordered_set<const X3DNode *> changed;
   const auto gen = ctx_.tickGeneration();
   if (skinSyncGen_ == gen) return changed;
@@ -2499,20 +2686,20 @@ std::unordered_set<const X3DNode *> SceneExtractor::syncSkinChanges() {
   return changed;
 }
 
-const std::vector<RenderItemId> & SceneExtractor::depsOf(const DepMap &m,
+const std::vector<RenderItemId> & SceneExtractor::Impl::depsOf(const DepMap &m,
                                                          const X3DNode *n) {
   static const std::vector<RenderItemId> kEmpty;
   auto it = m.find(n);
   return it == m.end() ? kEmpty : it->second;
 }
 
-const std::pair<SFVec3f, SFVec3f> & SceneExtractor::passView(const X3DNode *layer) const {
+const std::pair<SFVec3f, SFVec3f> & SceneExtractor::Impl::passView(const X3DNode *layer) const {
   auto it = viewMemo_.find(layer);
   if (it == viewMemo_.end()) it = viewMemo_.emplace(layer, viewOf(layer)).first;
   return it->second;
 }
 
-std::pair<SFVec3f, SFVec3f> SceneExtractor::viewOf(const X3DNode *scope) const {
+std::pair<SFVec3f, SFVec3f> SceneExtractor::Impl::viewOf(const X3DNode *scope) const {
   if (rendered::isRenderedTexture(scope)) {
     const Mat4 toWorld = renderedCamera(scope).viewMatrix.inverse();
     return {toWorld.transformPoint(SFVec3f{0, 0, 0}),
@@ -2521,25 +2708,25 @@ std::pair<SFVec3f, SFVec3f> SceneExtractor::viewOf(const X3DNode *scope) const {
   return {ctx_.cameraWorldPosition(scope), ctx_.cameraWorldUp(scope)};
 }
 
-const X3DNode * SceneExtractor::viewScopeOf(const PathKey &path) {
+const X3DNode * SceneExtractor::Impl::viewScopeOf(const PathKey &path) {
   if (const X3DNode *texture = rendered::sceneOfPath(path)) return texture;
   return layering::layerOfPath(path);
 }
 
-auto SceneExtractor::VisibilityInputs::of(const X3DNode *layer) const -> const View & {
+auto SceneExtractor::Impl::VisibilityInputs::of(const X3DNode *layer) const -> const View & {
   static const View kNone{};
   for (const auto &[l, v] : layers)
     if (l == layer) return v;
   return kNone;
 }
 
-bool SceneExtractor::VisibilityInputs::anyLimit() const {
+bool SceneExtractor::Impl::VisibilityInputs::anyLimit() const {
   for (const auto &entry : layers)
     if (entry.second.limit > 0) return true;
   return false;
 }
 
-auto SceneExtractor::currentVisibilityInputs() const -> VisibilityInputs {
+auto SceneExtractor::Impl::currentVisibilityInputs() const -> VisibilityInputs {
   VisibilityInputs inputs;
   const X3DNode *active = ctx_.activeLayer();
   for (const X3DNode *layer : ctx_.layerIndex().layers()) {
@@ -2566,7 +2753,7 @@ auto SceneExtractor::currentVisibilityInputs() const -> VisibilityInputs {
   return inputs;
 }
 
-bool SceneExtractor::isBeyondVisibilityLimit(const Mat4 &world, const VisibilityInputs &inputs,
+bool SceneExtractor::Impl::isBeyondVisibilityLimit(const Mat4 &world, const VisibilityInputs &inputs,
                                              const PathKey &path) {
   // §23.4.4 visibilityLimit belongs to a layer's NavigationInfo; it does not
   // reach a RenderedTexture's scene.
@@ -2579,7 +2766,7 @@ bool SceneExtractor::isBeyondVisibilityLimit(const Mat4 &world, const Visibility
   return std::hypot(offset.x, offset.y, offset.z) > view.limit;
 }
 
-bool SceneExtractor::visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache) {
+bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache) {
   // No per-item work for the common unlimited case, even during head motion.
   // A finite -> unlimited transition clears out-of-range hints.
   if (!inputs.anyLimit() && !visibility_.anyLimit()) return false;
@@ -2616,7 +2803,7 @@ bool SceneExtractor::visibilityHintsChanged(const VisibilityInputs &inputs, Loca
   return false;
 }
 
-auto SceneExtractor::localXfOf(const X3DNode *n, LocalXfCache &cache) const -> const LocalXf & {
+auto SceneExtractor::Impl::localXfOf(const X3DNode *n, LocalXfCache &cache) const -> const LocalXf & {
   auto [it, inserted] = cache.try_emplace(n);
   auto &v = it->second;
   if (!inserted && v.valid) return v;
@@ -2632,7 +2819,7 @@ auto SceneExtractor::localXfOf(const X3DNode *n, LocalXfCache &cache) const -> c
   return v;
 }
 
-Mat4 SceneExtractor::worldAlongPath(const PathKey &path, LocalXfCache &cache) const {
+Mat4 SceneExtractor::Impl::worldAlongPath(const PathKey &path, LocalXfCache &cache) const {
   Mat4 world = Mat4::identity();
   std::optional<std::pair<SFVec3f, SFVec3f>> view;
   // §36 layout frames are formed in the eye space of the path's layer.
@@ -2654,12 +2841,12 @@ Mat4 SceneExtractor::worldAlongPath(const PathKey &path, LocalXfCache &cache) co
   return world;
 }
 
-bool SceneExtractor::hasExternalGeometryResolver() const {
+bool SceneExtractor::Impl::hasExternalGeometryResolver() const {
   return meshOptions_.externalGeometryResolverWithContext ||
          meshOptions_.externalGeometryResolver;
 }
 
-ExternalGeometryResult SceneExtractor::resolveExternalGeometry(const X3DNode *geom) {
+ExternalGeometryResult SceneExtractor::Impl::resolveExternalGeometry(const X3DNode *geom) {
   ExternalGeometryRequest request{geom, baseUrlOf(geom), {}};
   if (resourceResolver_)
     request.resourceResolver = [resolver = resourceResolver_](const ResourceRequest &r) {
@@ -2723,14 +2910,14 @@ ExternalGeometryResult SceneExtractor::resolveExternalGeometry(const X3DNode *ge
   return result;
 }
 
-void SceneExtractor::countGeometryRefusal(const X3DNode *geom, ExternalGeometryStatus status) {
+void SceneExtractor::Impl::countGeometryRefusal(const X3DNode *geom, ExternalGeometryStatus status) {
   if (status == ExternalGeometryStatus::Unsupported)
     ++skippedGeometry_[geom->nodeTypeName()];
   else if (status == ExternalGeometryStatus::Failed)
     ++failedGeometry_[geom->nodeTypeName()];
 }
 
-void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &change,
+void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryChange &change,
                                      RenderDelta &delta, LocalXfCache &localXf) {
   evictMeshCache(geom);
   const auto version = advanceGeometryVersion(geom);
@@ -2832,7 +3019,7 @@ void SceneExtractor::refreshGeometry(const X3DNode *geom, const GeometryChange &
   if (placements.empty()) unplacedGeometry_.erase(pending);
 }
 
-std::optional<ShaderProgramDesc> SceneExtractor::shaderFor(const X3DNode *appearance) {
+std::optional<ShaderProgramDesc> SceneExtractor::Impl::shaderFor(const X3DNode *appearance) {
   if (!appearance) return std::nullopt;
   auto &memo = shaderMemo_[appearance];
   if (memo.epoch != shaderEpoch_) {
@@ -2852,7 +3039,7 @@ std::optional<ShaderProgramDesc> SceneExtractor::shaderFor(const X3DNode *appear
   return program;
 }
 
-void SceneExtractor::rememberPendingMaterial(RenderItemId id) {
+void SceneExtractor::Impl::rememberPendingMaterial(RenderItemId id) {
   const auto &rec = items_[id];
   auto pending = [](auto &&self, const std::vector<TextureRef> &textures) -> bool {
     return std::any_of(textures.begin(), textures.end(), [&](const TextureRef &texture) {
@@ -2873,7 +3060,7 @@ void SceneExtractor::rememberPendingMaterial(RenderItemId id) {
   else pendingMaterials_.erase(id);
 }
 
-void SceneExtractor::refreshMaterial(RenderItemId id, RenderDelta &delta,
+void SceneExtractor::Impl::refreshMaterial(RenderItemId id, RenderDelta &delta,
                                       std::unordered_set<RenderItemId> &geometrySeen) {
   RenderItem &rec = items_[id];
   if (rec.path.empty()) return;
@@ -2907,7 +3094,7 @@ void SceneExtractor::refreshMaterial(RenderItemId id, RenderDelta &delta,
   rememberPendingMaterial(id);
 }
 
-bool SceneExtractor::maybeClipPlane(const X3DNode *n, const Mat4 &worldM, const PathKey &path) {
+bool SceneExtractor::Impl::maybeClipPlane(const X3DNode *n, const Mat4 &worldM, const PathKey &path) {
   if (!n || n->nodeTypeName() != "ClipPlane") return false;
   // Record even disabled planes and scopes without any renderable geometry.
   // Every USE path contributes its ancestor frames, never a first-path cache.
@@ -2934,7 +3121,7 @@ bool SceneExtractor::maybeClipPlane(const X3DNode *n, const Mat4 &worldM, const 
   return true;
 }
 
-void SceneExtractor::walkExternalGeometry(const X3DNode &shape, const X3DNode *geom,
+void SceneExtractor::Impl::walkExternalGeometry(const X3DNode &shape, const X3DNode *geom,
                                           const PathKey &path, const Mat4 &world,
                                           RenderDelta &delta, ExternalGeometryAnswers &answers) {
   if (!hasExternalGeometryResolver()) {
@@ -2962,14 +3149,14 @@ void SceneExtractor::walkExternalGeometry(const X3DNode &shape, const X3DNode *g
   countGeometryRefusal(geom, answer.status);
 }
 
-bool SceneExtractor::zeroScale(const X3DNode *n) {
+bool SceneExtractor::Impl::zeroScale(const X3DNode *n) {
   if (const auto *t = plainTransform(n)) return hasZeroScale(*t);
   if (!TransformSystem::isTransform(n) || !geombounds::hasField(*n, "scale")) return false;
   const SFVec3f s = geombounds::getField<SFVec3f>(*n, "scale", SFVec3f{1.0f, 1.0f, 1.0f});
   return s.x == 0.0f || s.y == 0.0f || s.z == 0.0f;
 }
 
-void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
+void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
                           RenderDelta &delta, ExternalGeometryAnswers &externalAnswers,
                           SnapshotMemo *memo) {
   if (!n) return;
@@ -3110,7 +3297,7 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
   path.pop_back();
 }
 
-Mat4 SceneExtractor::placementFrame(const X3DNode *n, const Mat4 &worldM,
+Mat4 SceneExtractor::Impl::placementFrame(const X3DNode *n, const Mat4 &worldM,
                                     const PathKey &path, Mat4 &local) const {
   const bool transform = TransformSystem::isTransform(n);
   const bool billboard = dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr;
@@ -3133,7 +3320,7 @@ Mat4 SceneExtractor::placementFrame(const X3DNode *n, const Mat4 &worldM,
   return transform || billboard ? worldM * local : worldM;
 }
 
-void SceneExtractor::visitPlacementChildren(
+void SceneExtractor::Impl::visitPlacementChildren(
     const X3DNode &n, const Mat4 &here, const PathKey &path,
     const PlacementVisitor &visit) const {
   const SFVec3f eye = hasNodeKind(&n, kKindLOD) ? eyeWorld(path) : SFVec3f{};
@@ -3141,7 +3328,7 @@ void SceneExtractor::visitPlacementChildren(
                          meshOptions_.emitCollisionProxies, scene_.expandedInlineScenes, visit);
 }
 
-void SceneExtractor::visitPlacementChildren(
+void SceneExtractor::Impl::visitPlacementChildren(
     const X3DNode &n, const Mat4 &here, const PathKey &path, const SFVec3f &eye,
     const ForcedLodLevels &levels, bool emitCollisionProxies, const Scene::InlineScenes &inlines,
     const PlacementVisitor &visit) {
@@ -3268,14 +3455,14 @@ void SceneExtractor::visitPlacementChildren(
 }
 
 SceneExtractor::PathIndex::const_iterator
-SceneExtractor::findPath(const PathKey &path, std::size_t hash) const {
+SceneExtractor::Impl::findPath(const PathKey &path, std::size_t hash) const {
   const auto [first, last] = index_.equal_range(hash);
   for (auto it = first; it != last; ++it)
     if (items_[it->second].path == path) return it;
   return index_.end();
 }
 
-RenderItemId SceneExtractor::internPath(const PathKey &path) {
+RenderItemId SceneExtractor::Impl::internPath(const PathKey &path) {
   const auto hash = PathKeyHash{}(path);
   if (const auto it = findPath(path, hash); it != index_.end()) return it->second;
   const bool reuse = !freeIds_.empty();
@@ -3295,7 +3482,7 @@ RenderItemId SceneExtractor::internPath(const PathKey &path) {
   return id;
 }
 
-void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
+void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
                           const X3DNode *geom, MeshRef mesh, RenderDelta &delta,
                           SnapshotMemo *memo, const PrimitiveShape *primitive) {
   // Resolve the real material from the Shape's Appearance. A Shape with no
@@ -3383,14 +3570,14 @@ void SceneExtractor::emit(const X3DNode &shape, const PathKey &path, const Mat4 
   delta.added.push_back(id);
 }
 
-std::shared_ptr<const VolumeDesc> SceneExtractor::volumeFor(const X3DNode &n) {
+std::shared_ptr<const VolumeDesc> SceneExtractor::Impl::volumeFor(const X3DNode &n) {
   auto desc = volumeDescOf(n);
   if (!desc) return nullptr;
   resolveTextures(desc->textures);
   return std::make_shared<const VolumeDesc>(std::move(*desc));
 }
 
-RenderItem::Role SceneExtractor::roleAlong(const PathKey &path) {
+RenderItem::Role SceneExtractor::Impl::roleAlong(const PathKey &path) {
   for (const X3DNode *n : path)
     if (n && (dynamic_cast<const x3d::nodes::RigidBodyCollection *>(n) ||
               dynamic_cast<const x3d::nodes::CollisionCollection *>(n)))
@@ -3398,7 +3585,7 @@ RenderItem::Role SceneExtractor::roleAlong(const PathKey &path) {
   return RenderItem::Role::Visual;
 }
 
-RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
+RenderItemId SceneExtractor::Impl::emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
                                         const X3DNode *geom, PackedMeshRef packed, RenderDelta &delta) {
   auto appearance = geombounds::getNode(shape, "appearance");
   MaterialDesc material = materialOf(appearance.get(), geom);
@@ -3434,23 +3621,23 @@ RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &pat
   return id;
 }
 
-void SceneExtractor::tagLights(RenderItem &rec, const PathKey &path) {
+void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
   if (selectionTags_) rec.lights = selectionTags_->lights;
   else lightsAlong(path, rec.lights);
 }
 
-void SceneExtractor::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
+void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
   indices.clear();
   for (std::size_t i = 0; i < lights_.size(); ++i)
     if (lightApplies(lights_[i], path)) indices.push_back(i);
 }
 
-void SceneExtractor::tagLocalFog(RenderItem &rec, const PathKey &path) {
+void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {
   rec.localFog = selectionTags_ ? selectionTags_->localFog
                                 : localFogAlong(path, rec.renderedTexture != nullptr);
 }
 
-int SceneExtractor::localFogAlong(const PathKey &path, bool inRenderedScene) const {
+int SceneExtractor::Impl::localFogAlong(const PathKey &path, bool inRenderedScene) const {
   int localFog = -1;
   std::size_t bestDepth = 0; // length of the winning scopePath.
   for (std::size_t i = 0; i < localFogs_.size(); ++i) {
@@ -3471,19 +3658,19 @@ int SceneExtractor::localFogAlong(const PathKey &path, bool inRenderedScene) con
   return localFog;
 }
 
-void SceneExtractor::registerGeometryOwners(const X3DNode *geom, const PathKey &path) {
+void SceneExtractor::Impl::registerGeometryOwners(const X3DNode *geom, const PathKey &path) {
   forEachGeometrySource(geom, path, [&](const X3DNode *source) {
     geomOwners_[source].insert(geom);
   });
 }
 
-void SceneExtractor::rememberUnplacedGeometry(const X3DNode *geom, const PathKey &path) {
+void SceneExtractor::Impl::rememberUnplacedGeometry(const X3DNode *geom, const PathKey &path) {
   registerGeometryOwners(geom, path);
   if (unplacedPaths_.insert(path).second)
     unplacedGeometry_[geom].push_back({path, activeClips_, activeSkinHumanoid_});
 }
 
-void SceneExtractor::buildReverseIndices(RenderItemId id, const PathKey &path,
+void SceneExtractor::Impl::buildReverseIndices(RenderItemId id, const PathKey &path,
                                          const X3DNode *geom, const X3DNode *appearance) {
   deltaSources_.clear();
   // transformDeps: every Transform ANCESTOR on this item's path. A change on any
@@ -3537,7 +3724,7 @@ void SceneExtractor::buildReverseIndices(RenderItemId id, const PathKey &path,
   }
 }
 
-void SceneExtractor::appendDep(DepMap &m, const X3DNode *n, RenderItemId id) {
+void SceneExtractor::Impl::appendDep(DepMap &m, const X3DNode *n, RenderItemId id) {
   auto [it, inserted] = m.try_emplace(n, 1, id);
   auto &v = it->second;
   // Avoid duplicate ids for the same node (e.g. a Transform appearing twice
@@ -3546,12 +3733,12 @@ void SceneExtractor::appendDep(DepMap &m, const X3DNode *n, RenderItemId id) {
     v.push_back(id);
 }
 
-void SceneExtractor::recordDep(DepMap &m, const X3DNode *n, RenderItemId id) {
+void SceneExtractor::Impl::recordDep(DepMap &m, const X3DNode *n, RenderItemId id) {
   if (depRetire_) (*depRetire_)[&m][n].insert(id);
   else appendDep(m, n, id);
 }
 
-void SceneExtractor::retireReverseIndices(RenderItemId id) {
+void SceneExtractor::Impl::retireReverseIndices(RenderItemId id) {
   const RenderItem &rec = items_[id];
   if (rec.path.empty()) return;
   const X3DNode *shape = rec.path.back();
@@ -3562,7 +3749,7 @@ void SceneExtractor::retireReverseIndices(RenderItemId id) {
                       rec.volume ? shape : appearance.get());
 }
 
-void SceneExtractor::applyDepRetire() {
+void SceneExtractor::Impl::applyDepRetire() {
   if (!depRetire_) return;
   for (auto &[map, byNode] : *depRetire_)
     for (const auto &entry : byNode) { // not bound: clang 14 lambda capture
@@ -3575,7 +3762,7 @@ void SceneExtractor::applyDepRetire() {
   depRetire_.reset();
 }
 
-void SceneExtractor::collectMaterialSubtree(const X3DNode *n, RenderItemId id,
+void SceneExtractor::Impl::collectMaterialSubtree(const X3DNode *n, RenderItemId id,
                                             std::unordered_set<const X3DNode *> &seen) {
   if (!n || !seen.insert(n).second)
     return;
@@ -3601,7 +3788,7 @@ void SceneExtractor::collectMaterialSubtree(const X3DNode *n, RenderItemId id,
     }
 }
 
-const X3DNode * SceneExtractor::displacingCoordOwner(const X3DNode *geom, const PathKey &path) {
+const X3DNode * SceneExtractor::Impl::displacingCoordOwner(const X3DNode *geom, const PathKey &path) {
   for (auto it = path.rbegin(); it != path.rend(); ++it) {
     const std::string type = (*it)->nodeTypeName();
     if (type != "HAnimSegment" && type != "HAnimSite") continue;
@@ -3611,7 +3798,7 @@ const X3DNode * SceneExtractor::displacingCoordOwner(const X3DNode *geom, const 
   return nullptr;
 }
 
-std::string SceneExtractor::textureBakeKey(const std::vector<TextureCoordinateBake> &plan) {
+std::string SceneExtractor::Impl::textureBakeKey(const std::vector<TextureCoordinateBake> &plan) {
   std::string k;
   k.reserve(plan.size() * (sizeof(std::size_t) + 7 * sizeof(float) + 1));
   const auto put = [&k](const auto &value) {
@@ -3631,7 +3818,7 @@ std::string SceneExtractor::textureBakeKey(const std::vector<TextureCoordinateBa
 
 // The raw mesh identity stays fixed for versioning and texture bakes. An
 // unfinished mesh is private to the extractor until its first publication.
-struct SceneExtractor::MeshPublication {
+struct SceneExtractor::Impl::MeshPublication {
   MeshRef published;
   std::shared_ptr<MeshData> pendingNormals;
   float crease = 0.0f;
@@ -3649,7 +3836,7 @@ struct SceneExtractor::MeshPublication {
   }
 };
 
-MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
+MeshRef SceneExtractor::Impl::cachedRawMesh(const X3DNode *geom, bool *recognized,
                                       const X3DNode *segment, SnapshotMemo *memo) {
   auto build = [&](const X3DNode *owner) -> RawMeshEntry {
     if (dynamic_cast<const x3d::nodes::Text *>(geom)) {
@@ -3717,7 +3904,7 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
   return it->second.mesh;
 }
 
-bool SceneExtractor::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh) {
+bool SceneExtractor::Impl::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh) {
   auto &rec = items_[id];
   // Version and bake keys always refer to the internal mesh. Reading an
   // item must never cause a later refresh to advertise a geometry change.
@@ -3736,7 +3923,7 @@ bool SceneExtractor::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef m
 }
 
 const RenderItem &SceneExtractor::item(RenderItemId id) const {
-  auto &rec = items_.at(id);
+  auto &rec = impl_->items_.at(id);
   if (rec.publication) {
     // The source node may have changed or its cache entry been evicted.
     rec.mesh = rec.publication->finish(rec.mesh);
@@ -3745,7 +3932,7 @@ const RenderItem &SceneExtractor::item(RenderItemId id) const {
   return rec;
 }
 
-MeshRef SceneExtractor::bakedMesh(const X3DNode *geom, MeshRef raw,
+MeshRef SceneExtractor::Impl::bakedMesh(const X3DNode *geom, MeshRef raw,
                                   const std::vector<TextureCoordinateBake> &plan) {
   if (plan.empty()) return raw;
   auto &variants = bakedMeshCache_[geom][raw.get()];
@@ -3765,7 +3952,7 @@ MeshRef SceneExtractor::bakedMesh(const X3DNode *geom, MeshRef raw,
   return it->second;
 }
 
-void SceneExtractor::evictMeshCache(const X3DNode *geom) {
+void SceneExtractor::Impl::evictMeshCache(const X3DNode *geom) {
   rawMeshCache_.erase(geom);
   glyphAtlasDeps_.erase(geom);
   pendingGeometry_.erase(geom);
@@ -3779,18 +3966,18 @@ void SceneExtractor::evictMeshCache(const X3DNode *geom) {
   meshContentVersions_.erase(geom);
 }
 
-std::uint32_t SceneExtractor::geometryVersion(const X3DNode *geom) {
+std::uint32_t SceneExtractor::Impl::geometryVersion(const X3DNode *geom) {
   return geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
 }
 
-std::uint32_t SceneExtractor::advanceGeometryVersion(const X3DNode *geom) {
+std::uint32_t SceneExtractor::Impl::advanceGeometryVersion(const X3DNode *geom) {
   auto &version = geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
   if (version == std::numeric_limits<std::uint32_t>::max())
     throw std::overflow_error("geometry content identity exhausted; take a full snapshot");
   return ++version;
 }
 
-std::uint32_t SceneExtractor::meshContentVersion(const X3DNode *geom, const MeshRef &mesh) {
+std::uint32_t SceneExtractor::Impl::meshContentVersion(const X3DNode *geom, const MeshRef &mesh) {
   auto &versions = meshContentVersions_[geom];
   auto found = versions.find(mesh.get());
   if (found != versions.end()) return found->second;
@@ -3800,7 +3987,7 @@ std::uint32_t SceneExtractor::meshContentVersion(const X3DNode *geom, const Mesh
   return version;
 }
 
-void SceneExtractor::setTextureBase(TextureRef &ref) const {
+void SceneExtractor::Impl::setTextureBase(TextureRef &ref) const {
   const auto origin = scene_.nodeBaseUrls.find(ref.sourceNode);
   ref.baseUrl = origin == scene_.nodeBaseUrls.end() ? baseUrl_ : origin->second;
   for (auto &stage : ref.multiStages) setTextureBase(stage);
@@ -3808,7 +3995,7 @@ void SceneExtractor::setTextureBase(TextureRef &ref) const {
   for (auto &slice : ref.tex3dSlices) setTextureBase(slice);
 }
 
-void SceneExtractor::prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
+void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                              const X3DNode *appearance) {
   for (auto *side = &material; side; side = side->backMaterial.get()) {
     if (side->textures.empty()) continue;
@@ -3817,7 +4004,7 @@ void SceneExtractor::prepareMaterialTextures(MaterialDesc &material, const X3DNo
   }
 }
 
-void SceneExtractor::resolveTextures(std::vector<TextureRef> &refs) {
+void SceneExtractor::Impl::resolveTextures(std::vector<TextureRef> &refs) {
   if (refs.empty()) return;
   configureTextureRefresh();
   for (auto &ref : refs) setTextureBase(ref);
@@ -3827,14 +4014,14 @@ void SceneExtractor::resolveTextures(std::vector<TextureRef> &refs) {
   recordTextureLoads(refs);
 }
 
-void SceneExtractor::configureTextureRefresh() const {
+void SceneExtractor::Impl::configureTextureRefresh() const {
   if (textureResolverWithBase_ ||
       (textureResolver_ && !textureResolver_.target<NullTextureDecoder>()))
     if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
       refresh->enableTextureDecodeFeedback();
 }
 
-void SceneExtractor::applyTextureRefresh(std::vector<TextureRef> &refs) const {
+void SceneExtractor::Impl::applyTextureRefresh(std::vector<TextureRef> &refs) const {
   const auto *refresh = ctx_.findSystem<UrlRefreshSystem>();
   if (!refresh || refresh->revision() == 0) return;
   for (TextureRef &ref : refs) {
@@ -3861,7 +4048,7 @@ void SceneExtractor::applyTextureRefresh(std::vector<TextureRef> &refs) const {
   }
 }
 
-void SceneExtractor::recordTextureLoads(const std::vector<TextureRef> &refs) const {
+void SceneExtractor::Impl::recordTextureLoads(const std::vector<TextureRef> &refs) const {
   for (const TextureRef &ref : refs) {
     recordTextureLoads(ref.multiStages);
     recordTextureLoads(ref.cubeFaces);

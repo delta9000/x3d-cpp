@@ -2,7 +2,7 @@
 // §35.4.3 viewport regions in the render feed (SceneExtractor::layers(),
 // RenderItem.layer / RenderItem.viewport, viewportRegion()).
 #include "RuntimeSession.hpp"
-#include "SceneExtractor.hpp"
+#include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"

@@ -8,6 +8,7 @@
 #include "NavigationSystem.hpp"
 #include "SoundSystem.hpp"
 #include "ViewDependentSystem.hpp"
+#include "Volume.hpp"
 #include "X3DProtoClone.hpp"
 #include "dsp/BuiltinDspBackend.hpp"
 #include "x3d/nodes/MetadataSet.hpp"

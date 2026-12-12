@@ -4,7 +4,7 @@
 // (tests/fixtures/layering/hud-layers.x3d): a navigable 3D layer under a HUD
 // layer, each with its own Viewpoint and NavigationInfo.
 #include "RuntimeSession.hpp"
-#include "SceneExtractor.hpp"
+#include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"

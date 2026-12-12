@@ -86,7 +86,8 @@
 #ifndef X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 #define X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 
-#include "SceneExtractor.hpp"
+#include "RecursionLimits.hpp"
+#include "RenderPlacement.hpp"
 
 #include <any>
 #include <cstddef>

@@ -2,7 +2,7 @@
 title: Texture, material and light extraction
 summary: Texture descriptor extraction, material system, light extraction, and the asset-resolver seam used by rendering consumers.
 tags: [subsystem, extract, textures, materials, lights, asset-resolver]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -20,7 +20,7 @@ This subsystem converts the scene graph's Appearance, material, and light nodes 
 - Texture: `MaterialSystem` fills sampler state with `extendedSamplerOf()`.
   `TextureExtract.hpp` adds §18.4.8 procedural coordinate generation descriptors
   (`texCoordGenOf()`), bakes §18.4.10 UV transforms across coordinate sets
-  (`applyTextureTransformsToMesh()`), and resolves decoded pixels through the
+  (`planTextureCoordinateBake()` and `bakeTextureCoordinates()`), and resolves decoded pixels through the
   consumer's `TextureResolver` callback.
 - Lights: `LightSystem::collect(scene)` walks the scene graph, accumulates the world transform fresh along every path (never reads the shared `world_` table, which is first-path-only), and returns a `std::vector<LightDesc>` with all active lights world-resolved. `LightSystem::collectProjectors` runs the same walk for TextureProjector/TextureProjectorParallel and returns `ProjectorDesc` values (`SceneExtractor::projectors()` resolves their textures); `collectEnvironmentLights` does the same for X3D 4.1 EnvironmentLight (`SceneExtractor::environmentLights()`).
 
@@ -124,8 +124,11 @@ Texture enrichment
 ```cpp
 std::vector<TextureTransform2DParams>
 textureTransformParamsListOf(const X3DNode *appearance);
-std::vector<TextureTransform2DParams>
-textureTransformsForGeometry(const X3DNode *appearance, const X3DNode *geom);
+std::vector<TextureCoordinateBake>
+planTextureCoordinateBake(const MeshData &mesh, MaterialDesc &material,
+                          const X3DNode *appearance);
+void bakeTextureCoordinates(MeshData &mesh,
+                            const std::vector<TextureCoordinateBake> &plan);
 void applyTextureTransformsToMesh(
     MeshData &mesh, const std::vector<TextureTransform2DParams> &params);
 ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<X3DNode> &texNode);
@@ -435,7 +438,8 @@ everywhere, alpha when any A is below 255).
 - `TextureResolver` seam — the consumer supplies a `TextureResolver` (for example the [stb, Wuffs or KTX2 decoder](system-texture-decode.md)) and calls `resolveTextureRefs()` after `materialOf()`; the SDK provides the stub `makeNullTextureResolver()` (always-failed, white-fallback rendering).
 - `AssetResolver` seam — one callback for both render-time URL bytes and parse-time Inline/EXTERNPROTO bytes. `AssetKind` lets one resolver branch by intent and pick the appropriate async/sync policy.
 - `geombounds` reflection helpers — all field reads in `MaterialSystem`, `TextureExtract`, and `LightSystem` go through `geombounds::getField` / `geombounds::getNode` / `geombounds::hasField` so no generated node type is directly named; the subsystem stays valid across regeneration.
-- `SceneExtractor` integration — `SceneExtractor.hpp` includes `MaterialSystem.hpp` and `LightSystem.hpp`. It calls `materialOf(appearance)` for each Shape's Appearance, calls `LightSystem::collect(scene)` on full snapshots and deltas with active or changed lights, and calls `TextureExtract` helpers (via `textureTransformsForGeometry` + `applyTextureTransformsToMesh()` + `enrichTextureRefs()`) on extracted mesh data. `SceneExtractor` is the only caller in the production path; the free functions are also exercised directly by tests.
+- `runtime/extract/SceneExtractor.cpp` builds materials with `materialOf()`, enriches and resolves their texture references, and bakes texture coordinates for each distinct mesh variant. It calls `LightSystem::collect()` on snapshots with lights and when a delta requires a light refresh.
+- `runtime/extract/SceneExtractorDetail.hpp` defines the extractor's texture and mesh caches. `runtime/extract/RenderPlacement.hpp` declares `lightApplies()`, `environmentLightApplies()` and `projectorApplies()` for testing placement scope.
 
 ## Related
 
