@@ -73,4 +73,4 @@ coverage, blending and byte conversion.
 - [Browser viewer and WebGPU renderer](../../reference/examples/web.md)
 - [C ABI](../../reference/c-api.md)
 - [Reference shadow maps](0113-reference-shadow-maps.md)
-- [Mip-Splatting for GaussianSplats](0115-mip-splatting.md)
+- [Mip-Splatting for GaussianSplats](0116-mip-splatting.md)
