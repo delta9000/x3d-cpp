@@ -23,7 +23,7 @@
 // Cycle safety: a visited-on-path set prevents infinite loops on USE graphs.
 #pragma once
 
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 #include "RecursionLimits.hpp"
 
 #include <any>

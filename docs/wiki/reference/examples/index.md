@@ -18,7 +18,8 @@ not part of it.
 
 ## SDK façade programs
 
-These headless programs link `x3d_cpp::sdk` and use the API in `x3d/sdk.hpp`.
+These headless programs link `x3d_cpp::sdk`. The first includes
+`x3d/document.hpp` and the other two include `x3d/extract.hpp`.
 Set `X3D_CPP_BUILD_EXAMPLES=ON` to build them. With
 `X3D_CPP_BUILD_TESTS=ON`, CTest runs each program with its built-in scene.
 Both options default to ON in a top-level build.

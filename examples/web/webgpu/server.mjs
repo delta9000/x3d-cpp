@@ -1,5 +1,6 @@
 // Persistent WebGPU render server: one headless Chromium page with the wasm
-// runtime loaded; POST /render?w=W&h=H&base=URL with the scene text answers a P6 PPM.
+// runtime loaded; POST /render?w=W&h=H&base=URL with the scene text answers a P6 PPM,
+// GET /info the adapter (vendor architecture) and the browser version.
 // Serves the staged site (X3D_WEB_SITE, default build-web/site that `mise run web`
 // writes); /fs/<absolute path> serves scene resources from disk.
 import http from 'node:http';
@@ -22,7 +23,10 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));
 const page = await browser.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.error('[page]', m.text()); });
 page.on('pageerror', e => console.error('[page]', e.message));
-let queue = Promise.resolve();
+// Renders wait until the page has loaded the runtime: the port opens first.
+let markReady;
+let queue = new Promise(resolve => { markReady = resolve; });
+let adapter = '';
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -42,6 +46,11 @@ const server = http.createServer(async (req, res) => {
     } catch (e) { res.writeHead(500); res.end(String(e.message || e)); }
     return;
   }
+  if (url.pathname === '/info') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ adapter, browser: browser.version() }));
+    return;
+  }
   let file = url.pathname.startsWith('/fs/') ? decodeURIComponent(url.pathname.slice(3))
     : path.join(WEB, decodeURIComponent(url.pathname === '/' ? '/render.html' : url.pathname));
   fs.readFile(file, (err, data) => {
@@ -53,6 +62,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', async () => {
   await page.goto(`http://localhost:${PORT}/render.html`);
   await page.waitForFunction(() => window.rendererReady === true, null, { timeout: 60000 });
-  const info = await page.evaluate(async () => { const a = await navigator.gpu.requestAdapter(); return `${a.info.vendor} ${a.info.architecture}`; });
-  console.log(`ready on ${PORT} (${info})`);
+  adapter = await page.evaluate(async () => { const a = await navigator.gpu.requestAdapter(); return `${a.info.vendor} ${a.info.architecture}`; });
+  markReady();
+  console.log(`ready on ${PORT} (${adapter})`);
 });

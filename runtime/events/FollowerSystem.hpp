@@ -5,12 +5,34 @@
 #include "X3DSystem.hpp"
 #include <algorithm>
 #include <any>
-#include <cmath>
 #include <memory>
-#include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
+
+namespace x3d::nodes {
+class ColorChaser;
+class ColorDamper;
+class CoordinateChaser;
+class CoordinateDamper;
+class OrientationChaser;
+class OrientationDamper;
+class PositionChaser;
+class PositionChaser2D;
+class PositionDamper;
+class PositionDamper2D;
+class ScalarChaser;
+class ScalarDamper;
+class TexCoordChaser2D;
+class TexCoordDamper2D;
+} // namespace x3d::nodes
+
 namespace x3d::runtime {
+
+namespace detail {
+float damperCoefficient(double dt, double tau);
+float chaserResponse(double now, double start, double duration);
+} // namespace detail
 
 /// DamperSystem<NodeT, ValueT> — §39.3.2 IIR damper cascade.
 ///
@@ -208,7 +230,7 @@ public:
       }
 
       // IIR cascade: each filter lerps toward the previous with α=e^(-dt/τ).
-      float a = static_cast<float>(std::exp(-dt / tau));
+      const float a = detail::damperCoefficient(dt, tau);
       for (int i = 1; i <= order; ++i)
         e->filters[i] = FollowerArith<ValueT>::lerp(e->filters[i - 1], e->filters[i], a);
 
@@ -389,8 +411,7 @@ public:
       if (e->taps.empty() && !e->active) continue;
       out = e->baseline;
       for (const auto &tap : e->taps) {
-        float x = D <= 0.0 ? 1.0f : static_cast<float>(std::clamp((now - tap.startTime) / D, 0.0, 1.0));
-        float response = (1.0f - std::cos(std::numbers::pi_v<float> * x)) * 0.5f;
+        const float response = detail::chaserResponse(now, tap.startTime, D);
         out = Arith::applyTap(out, tap.delta, response);
       }
       c->emitValue_changed(out);
@@ -403,6 +424,22 @@ public:
     }
   }
 };
+
+// Compile the registered node/value pairs once for the bridge and its clients.
+extern template class DamperSystem<x3d::nodes::ScalarDamper, float>;
+extern template class ChaserSystem<x3d::nodes::ScalarChaser, float>;
+extern template class DamperSystem<x3d::nodes::PositionDamper, SFVec3f>;
+extern template class ChaserSystem<x3d::nodes::PositionChaser, SFVec3f>;
+extern template class DamperSystem<x3d::nodes::PositionDamper2D, SFVec2f>;
+extern template class ChaserSystem<x3d::nodes::PositionChaser2D, SFVec2f>;
+extern template class DamperSystem<x3d::nodes::ColorDamper, SFColor>;
+extern template class ChaserSystem<x3d::nodes::ColorChaser, SFColor>;
+extern template class DamperSystem<x3d::nodes::OrientationDamper, SFRotation>;
+extern template class ChaserSystem<x3d::nodes::OrientationChaser, SFRotation>;
+extern template class DamperSystem<x3d::nodes::CoordinateDamper, MFVec3f>;
+extern template class ChaserSystem<x3d::nodes::CoordinateChaser, MFVec3f>;
+extern template class DamperSystem<x3d::nodes::TexCoordDamper2D, MFVec2f>;
+extern template class ChaserSystem<x3d::nodes::TexCoordChaser2D, MFVec2f>;
 
 } // namespace x3d::runtime
 #endif // X3D_RUNTIME_FOLLOWER_SYSTEM_HPP

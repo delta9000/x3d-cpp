@@ -13,7 +13,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -25,6 +24,16 @@ SERVE = os.environ["X3DRC_SERVE"]
 CLASSES = Path(os.environ["X3DRC_SCENE_CLASSES"])
 JAVA = [1.0, 0.0, 0.0]
 ECMASCRIPT = [10.0, 0.0, 0.0]
+
+
+def read_output(c: Client, field: str, initial: list[float] | None) -> list[float]:
+    # Subscribe first to catch output published between the read and the wait.
+    changes = c.subscribe([field])
+    value = c.read([field])["fields"][0].get("value")
+    if value == initial:
+        changes.next(timeout=30)
+        value = c.read([field])["fields"][0].get("value")
+    return value
 
 
 class JavaHosts(unittest.TestCase):
@@ -51,12 +60,7 @@ class JavaHosts(unittest.TestCase):
         c = Client.stdio([SERVE, str(self.dir / "world.x3d"), "--policy", str(HERE / "policy.json"), "--stdio",
                           "--rate", "100", *flags])
         try:
-            deadline = time.monotonic() + 30
-            while True:
-                value = c.read(["Out#translation"])["fields"][0].get("value")
-                if value != [0.0, 0.0, 0.0] or time.monotonic() > deadline:
-                    return value
-                time.sleep(0.05)
+            return read_output(c, "Out#translation", [0.0, 0.0, 0.0])
         finally:
             c.close()
 
@@ -83,11 +87,7 @@ class JavaHosts(unittest.TestCase):
         c = Client.stdio([SERVE, str(self.dir / "world.x3d"), "--stdio", "--stdio-role", "admin", "--rate", "100",
                           "--java"])
         try:
-            deadline = time.monotonic() + 30
-            value = None
-            while value is None and time.monotonic() < deadline:
-                value = c.read(["S#out"])["fields"][0].get("value")
-                time.sleep(0.05)
+            value = read_output(c, "S#out", None)
             self.assertEqual(value, JAVA)
         finally:
             c.close()

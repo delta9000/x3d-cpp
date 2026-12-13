@@ -1351,7 +1351,7 @@ echo '<!doctype html><title>stub</title>' > "$TD/view_site/x3d-view.html"
 echo 'secret' > "$TD/view_secret.txt"
 cp "$FIXTURE_XML" "$TD/view_scene/world.x3d"
 view_out=$(python3 - "$CLI" "$TD" <<'PY' 2>&1
-import http.client, json, os, socket, subprocess, sys, time
+import http.client, json, os, socket, subprocess, sys
 cli, td = sys.argv[1], sys.argv[2]
 scene = os.path.join(td, "view_scene", "world.x3d")
 proc = subprocess.Popen([cli, "view", scene, "--site", os.path.join(td, "view_site"), "--port", "0"],
@@ -1389,7 +1389,8 @@ try:
               headers={"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "X3D-View-Save": "1"})
     print("save without --edit", c.getresponse().status)
     c.close()
-    time.sleep(0.4)
+    # The first world event follows the initial snapshot. Appending changes
+    # the file size even if the two modification times are identical.
     with open(scene, "a") as f:
         f.write("\n")
     w = event()

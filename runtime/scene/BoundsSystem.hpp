@@ -128,8 +128,9 @@ private:
     bool matches(const X3DNode *n, bool matrix) const {
       if (n != node || matrix != matrixOnly) return false;
       if (matrix) return true;
-      auto live = leaf.lock();
-      return live && !live->getIS() && !live->getMetadata();
+      // These two base field reads cannot call back into the owner. Check
+      // the indexed lifetime without acquiring a shared owner per sample.
+      return !leaf.expired() && !n->getIS() && !n->getMetadata();
     }
   };
   std::vector<Independent> independent_;

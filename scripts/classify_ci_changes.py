@@ -9,7 +9,8 @@ import sys
 from collections.abc import Iterable
 
 CLASSES = (
-    "audio", "quickjs", "assets", "fontmetrics", "examples", "physics", "wasm", "cpp", "generator", "docs",
+    "audio", "quickjs", "assets", "fontmetrics", "examples", "webgpu", "physics", "wasm", "cpp", "generator",
+    "docs",
 )
 
 BUILD_SENSITIVE_PATTERNS = (
@@ -81,6 +82,18 @@ SEAM_PATTERNS = {
         r"^scripts/(?:spec_oracle|check_poc_fill_properties|check_screenshot_bg)\.py$",
         r"^scripts/(?:validate-examples|authoring-footprint)\.sh$",
         r"^tools/tests/check_scene_nonblank\.py$",
+    ),
+    # The WebGPU renderer against cpu_raster: the scene suite and the pixel
+    # models it covers. Besides both renderers, the extraction they draw from,
+    # the public headers, the suite scenes and the gate's own files.
+    "webgpu": (
+        r"^examples/(?:web|cpu_raster)/",
+        r"^runtime/extract/",
+        r"^include/x3d/",
+        r"^tests/scenes/",
+        r"^tests/spec_models/(?:pixels|lighting|texturing|layout|shadows|splats|curved_shading|volume_pixels|pbr"
+        r"|texture_descriptors)\.py$",
+        r"^scripts/spec_oracle\.py$",
     ),
     # The wasm viewers compile the C ABI adapter with the importer (glTF,
     # 3D Tiles) for Emscripten; the page-module tests, including the Learn

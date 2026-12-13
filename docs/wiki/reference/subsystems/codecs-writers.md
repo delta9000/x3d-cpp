@@ -2,7 +2,7 @@
 title: Codec writers
 summary: Look up the XML, ClassicVRML, VRML97, JSON and canonical XML writers.
 tags: [subsystem, codecs, writers, xml, vrml, json, serialization]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - canonical-xml.md
@@ -127,6 +127,7 @@ throw `std::runtime_error` naming the field type when a value holds one.
 | `runtime/codecs/CanonicalXmlWriter.{hpp,cpp}` | X3DC14N entry point, renderer, and value-formatting helpers |
 | `runtime/codecs/XmlGraphBuilder.{hpp,cpp}` | Shared XML graph construction; explicit value-format/default-comparison and child/attribute-order policies |
 | `runtime/FieldValue.hpp` | Declares the typed field value, its scalar views and conversions, `readFieldValue` and `sameFieldValue`. |
+| `runtime/FieldValue.cpp` | The authoring runtime defines copy, move and destruction for `FieldValue`. |
 | `runtime/codecs/FieldValueIO.cpp` | The authoring runtime compiles the field visitors here once for all callers, alongside the wire codec. |
 | `runtime/codecs/FieldValueIO.hpp` | Bidirectional field-value IO: `formatValue` (`std::any` → wire string) and `parseValue` (wire string → `std::any`), all type-switched on `X3DFieldType`; also low-level helpers (`fmtFloat`, `parseFloat`, `tokenize`, `parseMFString`, …). Floats/doubles serialize in shortest round-trip form (`std::to_chars`): authored digits like `0.9` survive a round-trip verbatim instead of expanding to `0.899999976`, and `parse(format(v)) == v` bit-exactly, negative zero included (`-0`; pinned by `fval_extended_test`). `parseFloat`/`parseDouble` read `inf`, `nan` and out-of-range tokens as 0, the value the `value` diagnostic reports. `CanonicalXmlWriter`'s `canonFmtFloat` is deliberately separate — X3DC14N owns its own pinned formatting contract. |
 | `runtime/codecs/JsonString.hpp` | Shared JSON string escaping for JsonWriter and the two metadata strings in ClassicVRML comments; control characters never create extra comment lines |

@@ -54,9 +54,10 @@ runtime, and NSN-7 still needs the resolver path).
 
 The SDK is IO-free (it ships seam interfaces + core systems, never a concrete
 backend — the `io/` reference backends are excluded from the install and gated by
-`scripts/verify_install_embed.sh`). `LoadSensorSystem` is a **public** SDK header
-(reached through `sdk.hpp` → `X3DSceneBridge.hpp`), so it cannot bake in a
-concrete resolver. A local-file resolver *is* a concrete backend, exactly like the
+`scripts/verify_install_embed.sh`). The SDK exposes
+`attachLoadSensors` through `x3d/extract.hpp` and `x3d/sdk.hpp`. Its declaration
+in `X3DSceneBridge.hpp` must be independent of any concrete resolver.
+A local-file resolver *is* a concrete backend, exactly like the
 HTTP/S3 backends — so the system's default is the **IO-free null stub**
 (`extract::makeNullAssetResolver()`, `Failed`), mirroring the sibling
 `makeNullTextureResolver()` seam default.

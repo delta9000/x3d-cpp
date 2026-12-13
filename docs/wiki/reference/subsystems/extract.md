@@ -76,8 +76,8 @@ replacement delta resets are in
 | `runtime/extract/RenderItemShader.hpp` | Shader stages and the program descriptor used by stage validation |
 | `runtime/extract/RenderItem.cpp` | Path hashing, material copying, descriptor comparisons, lighting, projection and viewport calculations |
 | `runtime/extract/CameraFit.hpp` | Projection and framing over `CameraDesc`: `verticalFov`, `perspective`, `projection`, `lookAt`, `fitClipPlanes`, `fitCamera` (see [Camera data](#camera-data)) |
-| `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
-| `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
+| `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp` | Texture references, sampler state, coordinate transforms and pixel resolution (see [Texture extraction](extract-textures.md)) |
+| `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp` | [Shader selection and program assembly](shaders.md) |
 | `runtime/extract/ShaderDataUrl.cpp` | Data URL decoding shared by shaders and mesh import |
@@ -85,8 +85,8 @@ replacement delta resets are in
 | `runtime/extract/Topology.hpp` | `Topology` enum: `Triangles`, `Lines`, `Points` (see [Topology](extract-topology.md)) |
 | `runtime/extract/ConstrainedTriangulation.hpp` | 2D constrained mesh over a boundary, oriented contours, and a sampling grid (see [NURBS](extract-geometry.md#nurbs)) |
 | `runtime/extract/Splats.hpp`, `SplatProjection.hpp` | X3D 4.1 GaussianSplats: `SplatData` on a placement's point mesh, and `projectSplats` for renderers (see [Gaussian splats](extract-splats.md)) |
-| `runtime/extract/Particles.hpp` | §40 particles: `ParticleDesc` on a ParticleSystem placement, `ParticleFrame`, and `particleMesh` (see [Particle systems](particles.md)) |
-| `runtime/extract/Volume.hpp`, `VolumeTrace.hpp` | §41 volume rendering: `VolumeDesc` on a volume placement, and the reference evaluator `traceVolume` (see [Volume rendering](extract-volume.md)) |
+| `runtime/extract/Particles.hpp`, `runtime/extract/Particles.cpp` | §40 particles: `ParticleDesc` on a ParticleSystem placement, `ParticleFrame`, and `particleMesh` (see [Particle systems](particles.md)) |
+| `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/VolumeTrace.cpp` | §41 volume placements carry a `VolumeDesc` that `traceVolume` evaluates (see [Volume rendering](extract-volume.md)) |
 | `runtime/extract/NurbsEval.hpp`, `runtime/extract/NurbsEval.cpp` | Node-free NURBS math unit (`x3d::runtime::extract::nurbs`): Cox–de Boor basis, rational (weighted) curve/surface eval, periodic/closed handling, analytic curve tangents and surface normals — plain arrays, no X3D-node dependency (see [NURBS](extract-geometry.md#nurbs)) |
 
 ## Interfaces and seams
@@ -352,7 +352,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 `RenderItem` (stored inside `SceneExtractor`, accessed via `item(id)`) carries:
 
 - `path` (`PathKey`) — full root-to-leaf node pointer chain; the per-path identity.
-- `worldTransform` (`Mat4`) — re-accumulated fresh per path, never from `TransformSystem::world_`.
+- `worldTransform` (`Mat4`) — the world matrix for this placement's path.
 - `geometry` (`GeomId`) — `{node*, contentVersion}`; equal GeomIds share identical GPU geometry. `contentVersion` is opaque: baked/deformed variants of the same node receive distinct values, as do revised payloads. It is not a field-write counter. Versions never repeat for the extractor's lifetime; a full baseline moves every geometry to a new one ([geometry content identity](extract-deltas.md#geometry-content-identity)).
 - `geometry_ext` (`Geometry`) selects the mesh representation. Test
   `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`
@@ -412,19 +412,20 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 
 - `X3DExecutionContext` (runtime dependency) — provides `dirtyTracker()` (the `DirtyTracker` read by `delta()`), `tickGeneration()` (the monotonic advance count the one-delta-per-tick guard keys on — deliberately not `now()`, which an embedder may pause or replay), `boundViewpoint()`, `boundBackground()`, `boundNavigationInfo()`, `viewMatrix()`, and `cameraWorldPosition()`. See [Execution context](execution-context.md).
 
-- `DirtyTracker` supplies the current tick's `changedNodes()` and `flags(n)`. Local and world transform flags update placement matrices. `DirtyField` refreshes geometry or material dependencies. `DirtyChildren` takes a scoped walk for an eligible Inline edit or append and otherwise replaces the baseline ([structural deltas](extract-deltas.md#structural-deltas)). See [Dirty/bounds/transform](dirty-bounds-transform.md).
+- `DirtyTracker` supplies the current tick's nodes and flags in first-write order. Local and world transform flags update placement matrices. `DirtyField` refreshes geometry or material dependencies. `DirtyChildren` takes a scoped walk for an eligible Inline edit or append and otherwise replaces the baseline ([structural deltas](extract-deltas.md#structural-deltas)). See [Dirty/bounds/transform](dirty-bounds-transform.md).
 
-> Per-`delta()` transform memoization. The transform re-accumulation walks each
-> dirty item's full root→leaf `PathKey`, but `TransformSystem::localMatrix` (five
-> reflective field reads + a quaternion compose) and `isTransform` are memoized in
-> a per-`delta()` node cache, and each item is re-accumulated only once even when
-> several dirty ancestors flag it. A shared ancestor of *N* dirty items is therefore
-> recomposed once, not *N* times — the re-accumulation stays O(distinct transforms),
-> not O(items × depth). The memo is path-independent (a node's local matrix depends
-> only on its own fields), so the per-path product — and thus DEF/USE instancing —
-> stays exact. Regression: `runtime/extract/tests/scene_extractor_delta_perf_test.cpp`.
-
-- `TransformSystem::localMatrix` (runtime dependency) — called per path-ancestor during transform re-accumulation in `reaccumulateWorld()` and during the DFS `walk()`. The extractor never reads `TransformSystem::world_` (the first-path-only table); every world matrix is re-accumulated path-by-path. See [Dirty/bounds/transform](dirty-bounds-transform.md).
+- A transform source with one dependent placement records its ID directly.
+  Other sources use the reverse index. Each affected item gets one transform
+  update per tick even when several dirty ancestors reach it.
+- For a Shape under a verified, unshared chain of plain Transform and Group
+  nodes, `delta()` can copy the last Transform's world matrix when propagation
+  marked it `DirtyWorldTransform`. The sharing check includes inactive paths.
+  A hierarchy revision invalidates this index.
+- Shared or unverified paths accumulate their own products. Consecutive
+  placements can reuse the product of their common path prefix, and
+  `TransformSystem::localMatrix` results are shared across paths until a
+  relevant field changes. View-dependent placements account for the current
+  viewer pose. See `runtime/extract/tests/scene_extractor_delta_perf_test.cpp`.
 
 ### Threading contract
 

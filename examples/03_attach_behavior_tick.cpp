@@ -12,7 +12,7 @@
 // ScriptEngine integration: ADR-0022.
 //
 // Run: 03_attach_behavior_tick
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 
 #include <any>
 #include <cmath>

@@ -12,6 +12,7 @@
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/CollisionCollection.hpp"
+#include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/Shape.hpp"

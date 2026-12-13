@@ -21,7 +21,7 @@
 #include "stl_write.hpp"   // x3d::cli::writeStlBinary
 #include "StlReader.hpp"   // x3d::runtime::ext::parseStlBinary
 
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 
 #include <algorithm>
 #include <cassert>

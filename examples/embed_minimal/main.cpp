@@ -3,7 +3,7 @@
 // half writes (scene path overridable via argv[1]), "uploads" by printing, and
 // runs three fixed ticks in place of a real frame loop. Exit code asserts the
 // authored sphere actually came out as extracted mesh data.
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 
 #include <cstddef>
 #include <iostream>

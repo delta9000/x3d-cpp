@@ -2,7 +2,7 @@
 title: "ADR-0023: Second AssetResolver/IO Backend (S3 SDK) + Behavioral Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — applied to the AssetResolver/IO seam by adding an S3 SDK backend alongside the libcurl HTTP backend and a CI-gated swap-test. The pattern from ADR-0022; the highest-leverage IO seam because it unblocks LoadSensor, http/urn EXTERNPROTO, Script external-URL, and autoRefresh.
 tags: [adr, seam, genericity, assetresolver, io, libcurl, s3, swap-test, ci-gate, thesis]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -75,7 +75,7 @@ Concretely, for the `AssetResolver` pilot:
   `.github/workflows/ci.yml`, flag-gated `-DX3D_CPP_BUILD_CURL=ON -DX3D_CPP_BUILD_S3=ON`,
   docker S3 fixture (`adobe/s3mock`), `ctest -R 'x3d_assetresolver(_backend|_swap)'`.
 - Because the interface carried two backends with no signature change, it is promoted
-  `[EXPERIMENTAL]` → `[STABLE]` in `include/x3d/sdk.hpp:131` — the whole `AssetResolver` /
+  `[EXPERIMENTAL]` → `[STABLE]` in the [seam matrix](../../reference/seam-matrix.md#assetresolver) — the whole `AssetResolver` /
   `AssetResult` / `AssetKind` surface as one frozen seam.
 
 ## Consequences

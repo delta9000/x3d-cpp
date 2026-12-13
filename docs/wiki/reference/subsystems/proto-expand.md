@@ -2,7 +2,7 @@
 title: PROTO and EXTERNPROTO expansion
 summary: Clones and splices PROTO/EXTERNPROTO instances into the live scene graph after parsing, forwarding field values and wiring IS-connections.
 tags: [subsystem, proto, externproto, expansion, is-connection]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -50,6 +50,7 @@ the instance.
 | `runtime/X3DProtoExpand.cpp` | Implements expansion using the clone, field ordering, reflection and codec helpers. |
 | `runtime/X3DProtoClone.hpp` | `deepClone` remaps node references and author fields, dispatches to generated copies and handles unknown and extension nodes |
 | `runtime/X3DProto.hpp` | Data model: `ProtoDeclaration`, `ExternProtoDeclaration`, `ProtoBody`, `ProtoField`, `ProtoFieldValue`, `ProtoInstance`, `IsConnection`, `ResolvedProtoRoute`, `ProtoRedirect`, `ProtoWarning` |
+| `runtime/X3DScene.cpp` | Records `ProtoBody` statements and restores their order in `orderedStatements()`. |
 | `runtime/parse/X3DProtoResolver.hpp` | `ProtoDeclarationResolver` function type + `noopProtoResolver` default |
 | `runtime/parse/AssetProtoResolver.hpp` | `protoResolverFrom(AssetResolver)` — EXTERNPROTO resolution over the AssetResolver seam |
 | `runtime/parse/X3DParse.hpp` | Front door `parseDocument` — invokes `expandScene` after the reader and range-warning passes; defines `localFileProtoResolver` (file-local default) |

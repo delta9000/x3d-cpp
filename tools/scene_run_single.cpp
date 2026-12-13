@@ -1,6 +1,6 @@
 #include "scene_run_detail.hpp"
 
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 #include "x3d/nodes/Script.hpp"
 
 #include "BuiltinDspBackend.hpp"

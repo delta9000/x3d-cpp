@@ -1,7 +1,7 @@
 // Shared option normalization, scene loading, and CLI output.
 #include "detail.hpp"
 
-#include "x3d/sdk.hpp"
+#include "x3d/import.hpp"
 #ifdef X3D_IMPORT_HAVE_ASSIMP
 #include "AssimpSource.hpp"
 #endif

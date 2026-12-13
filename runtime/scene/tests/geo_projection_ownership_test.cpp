@@ -8,6 +8,7 @@
 #include "GeometryFields.hpp"
 #include "HAnimSkin.hpp"
 #include "NavigationSystem.hpp"
+#include "TransformSystem.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/nodes/GeoPositionInterpolator.hpp"
 #include "doctest/doctest.h"

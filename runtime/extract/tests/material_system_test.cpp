@@ -9,6 +9,7 @@
 // Plus texturesOf: Appearance.texture against the material's own slots (12.2.5),
 // PixelTexture->Inline, MultiTexture channel expansion.
 #include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 
 #include "x3d/nodes/X3DNodeFactory.hpp"
 

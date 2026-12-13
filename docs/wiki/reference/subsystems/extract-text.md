@@ -2,7 +2,7 @@
 title: Text extraction
 summary: How to prepare glyph requests and consume X3D Text layout outputs and glyph meshes.
 tags: [subsystem, extract, text, font-metrics, text-layout]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -25,7 +25,7 @@ uploads, and antialiasing.
 
 ## Glyph preparation
 
-With `x3d/sdk.hpp`, use `sdk::textGlyphRequests(scene, fontMetrics)` for all
+With `x3d/extract.hpp` or `x3d/sdk.hpp`, use `sdk::textGlyphRequests(scene, fontMetrics)` for all
 reachable `Text` nodes, or `sdk::textGlyphRequest(node, fontMetrics)` to
 refresh one node after `string` or `fontStyle` changes. The single-node
 query returns `std::nullopt` for other node types. The scene walk follows
@@ -62,6 +62,7 @@ range checks.
 |---|---|
 | `runtime/extract/FontMetrics.hpp` | Defines the [FontMetrics seam](system-font-metrics.md), including Ready, Pending, and Failed glyph results. |
 | `runtime/extract/TextLayout.hpp` | Pure §15 layout engine. No node or IO dependencies. Implements `computeTextLayout(FontStyleParams, TextParams, FontMetricsCallback) -> TextLayoutResult`: baseline-step, justify, per-line `length[]` stretch/compress, `maxExtent` compress-to-fit, and `lineBounds`/`textBounds`/`origin` output computation per ISO/IEC 19775-1:2023 §15.2.2.3, §15.4.1, §15.4.2. |
+| `runtime/extract/TextGlyphRequest.cpp` | Implements `sdk::textGlyphRequest` and `sdk::textGlyphRequests` for one node or a scene. |
 | `runtime/extract/TextExtract.hpp` | Integration layer. Reuses the text readers and UTF-8 decoder in `runtime/scene/GeometryBounds.cpp`, calls `computeTextLayout`, walks each line glyph-by-glyph through the `FontMetrics` seam, and emits quads into `MeshData`. |
 | `runtime/events/TextSystem.hpp` | §15.4.2 outputs. Lays each `Text` out with the session's `FontMetrics` when it first attaches and when its `string`, `fontStyle`, `length`, `maxExtent` or any field of its `FontStyle` changes, and sends `origin`, `lineBounds` and `textBounds` as events at that timestamp, so ROUTEs from them run in the same tick (§4.4.8.3). Several Text nodes send in the order they were attached, which is scene order. When the fonts change (`SceneExtractor::invalidateText`, `invalidateGlyphs`, or a glyph that was still loading), it lays the text out again and sends the outputs that changed. Attached by `attachStandardRuntime` (or `attachText(scene, ctx, metrics)`); a `SceneExtractor` constructed after it, and `RuntimeSession`, hand it `MeshBuildOptions::fontMetrics`. |
 | `runtime/extract/tests/text_layout_test.cpp` | Unit tests for `computeTextLayout` covering justification against Tables 15.4/15.5, vertical text, spacing, `length[]`, and `maxExtent`. |

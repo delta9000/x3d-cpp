@@ -1,7 +1,7 @@
 // ShaderOptions.hpp — embedder seams for §31 programmable shaders. namespace
 // x3d::runtime::extract. A leaf (RenderItem + AssetResolver only) so the
 // extractor's option bag (MeshBuildOptions) can carry it without pulling node
-// headers; the selection logic lives in ShaderExtract.hpp.
+// headers. ShaderExtract.cpp implements shader selection and validation.
 #ifndef X3D_RUNTIME_EXTRACT_SHADER_OPTIONS_HPP
 #define X3D_RUNTIME_EXTRACT_SHADER_OPTIONS_HPP
 
@@ -35,17 +35,7 @@ struct ShaderOptions {
 };
 
 /// The default validator: one VERTEX and one FRAGMENT stage, no duplicates.
-inline ShaderValidation structuralShaderValidation(const ShaderProgramDesc &p) {
-  int counts[5] = {};
-  for (const auto &s : p.stages) ++counts[static_cast<int>(s.stage)];
-  for (int c : counts)
-    if (c > 1) return {false, "more than one part of the same type"};
-  if (counts[static_cast<int>(ShaderStageDesc::Stage::Vertex)] != 1)
-    return {false, "no VERTEX part"};
-  if (counts[static_cast<int>(ShaderStageDesc::Stage::Fragment)] != 1)
-    return {false, "no FRAGMENT part"};
-  return {true, {}};
-}
+ShaderValidation structuralShaderValidation(const ShaderProgramDesc &p);
 
 } // namespace x3d::runtime::extract
 
