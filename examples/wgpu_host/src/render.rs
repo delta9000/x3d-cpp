@@ -1,3 +1,4 @@
+use crate::cave::{Times, cpu};
 use crate::{
     camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
     mesh::Mesh, splats::Batch,
@@ -35,6 +36,7 @@ pub struct Draw<'a> {
     pub blend: bool,
     pub item: BindGroup,
     pub textures: BindGroup,
+    viewport: Option<(Rect, Rect)>,
 }
 fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
     put(f, 0, if physical { &m.base_color } else { &m.diffuse });
@@ -186,12 +188,39 @@ impl View<'_> {
         illum: &Illumination,
         (color_view, depth_view): (&TextureView, &TextureView),
         clear: Option<Color>,
+        mut times: Option<&mut Times>,
     ) -> Result<()> {
+        let start = times.as_ref().map(|t| (cpu(), t.visible));
+        let mut visibility = std::collections::HashMap::new();
         let (mut draws, mut volumes, mut splats) = (Vec::new(), Vec::new(), Vec::new());
         let lights = &self.scene.lights;
         let view = self.camera.view;
         let inv = inverse(view);
         let headlight = self.layer.data.headlight != 0;
+        // Shadow fitting and casting can depend on offscreen surfaces.
+        let shadows_enabled = lights
+            .list
+            .iter()
+            .any(|l| l.shadows != 0 && l.shadow_intensity > 0.);
+        let full = Rect::full(self.width, self.height);
+        let mut visible = |r: Rect, id: u32| -> Result<bool> {
+            let masks = match visibility.entry((r.w, r.h)) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    let start = times.as_ref().map(|_| cpu());
+                    let masks = entry.insert(self.scene.session.visibility(
+                        &[self.camera.projection(r) * view],
+                        r.w,
+                        r.h,
+                    )?);
+                    if let Some(stats) = times.as_deref_mut() {
+                        stats.visible += cpu() - start.unwrap();
+                    }
+                    masks
+                }
+            };
+            Ok(masks[id as usize] != 0)
+        };
         let mut particles = std::collections::HashMap::new();
         for &it in &self.items {
             if it.info.kind == X3D_ITEM_PARTICLES {
@@ -211,6 +240,16 @@ impl View<'_> {
                     {
                         continue;
                     }
+                    let (r, clip) = if self.capture {
+                        (self.region, self.region)
+                    } else {
+                        let r = full.region(it.info.viewport, false);
+                        (r, r.intersect(full.region(it.clip, true)))
+                    };
+                    let viewport = (clip.valid() && visible(r, it.id)?).then_some((r, clip));
+                    if viewport.is_none() && !shadows_enabled {
+                        continue;
+                    }
                     let blend = mat.blended(base);
                     let item = self.item(g, it, mesh, mat, blend);
                     let textures = mat.group(g, images);
@@ -221,9 +260,26 @@ impl View<'_> {
                         blend,
                         item,
                         textures,
+                        viewport,
                     });
                 }
             }
+        }
+        // One composite draw. Its tie order depends on the full input.
+        let mut any_visible = false;
+        for (it, _) in &splats {
+            if visible(self.region, it.id)? {
+                any_visible = true;
+                break;
+            }
+        }
+        if !any_visible {
+            splats.clear();
+        }
+        if let Some(stats) = times.as_deref_mut() {
+            let (begin, previous) = start.unwrap();
+            stats.groups += cpu() - begin - (stats.visible - previous);
+            stats.prepared += draws.len();
         }
         let z = |it: &Item, p| point(view, point(it.model, p)).z;
         let sort_key = |d: &Draw| {
@@ -242,19 +298,7 @@ impl View<'_> {
         };
         draws.sort_by(|a, b| sort_key(a).total_cmp(&sort_key(b)));
         volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
-        let mut visibility = std::collections::HashMap::new();
-        if !splats.is_empty() {
-            let r = self.region;
-            let masks =
-                self.scene
-                    .session
-                    .visibility(&[self.camera.projection(r) * view], r.w, r.h)?;
-            // One composite draw. Its tie order depends on the full input.
-            if splats.iter().all(|(it, _)| masks[it.id as usize] == 0) {
-                splats.clear();
-            }
-            visibility.insert((r.w, r.h), masks);
-        }
+
         let splats = Batch::new(g, enc, &splats, view)?;
         let (triangles, scale) = lights.projector_triangles(
             g,
@@ -309,30 +353,11 @@ impl View<'_> {
             let it = d.it;
             let mesh = d.mesh;
             let m = d.mat.front;
-            let full = Rect::full(self.width, self.height);
-            let r = if self.capture {
-                self.region
-            } else {
-                full.region(it.info.viewport, false)
-            };
-            let clip = if self.capture {
-                r
-            } else {
-                r.intersect(full.region(it.clip, true))
-            };
-            if !clip.valid() {
+            let Some((r, clip)) = d.viewport else {
                 continue;
-            }
-            let masks = match visibility.entry((r.w, r.h)) {
-                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                std::collections::hash_map::Entry::Vacant(entry) => entry.insert(
-                    self.scene
-                        .session
-                        .visibility(&[self.camera.projection(r) * view], r.w, r.h)?,
-                ),
             };
-            if masks[it.id as usize] == 0 {
-                continue;
+            if let Some(stats) = times.as_deref_mut() {
+                stats.drawn += 1;
             }
             if d.blend && blended {
                 // Each source-over operation reads the previous byte result.
@@ -447,6 +472,7 @@ impl Scene<'_> {
         n: u32,
         host: Option<(Mat4, Mat4)>,
         images: &mut Captures,
+        mut times: Option<&mut Times>,
     ) -> Result<Vec<u8>> {
         let full = Rect::full(w, h);
         let mut enc = g.device.create_command_encoder(&Default::default());
@@ -589,6 +615,7 @@ impl Scene<'_> {
                 &illum,
                 (&color_view, &depth_view),
                 (i == 0).then_some(SKY),
+                times.as_deref_mut(),
             )?;
         }
         let resolved = texture(&g.device, [w, h, 1], COLOR, 1, 1);
@@ -598,6 +625,13 @@ impl Scene<'_> {
             &level(&resolved, 0, 0),
             &[Tex(&color_view)],
         );
+        if let Some(stats) = times {
+            let cmd = enc.finish();
+            let start = cpu();
+            g.queue.submit([cmd]);
+            stats.submit += cpu() - start;
+            return Ok(Vec::new());
+        }
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let size = row as u64 * h as u64;
         ensure!(
@@ -667,6 +701,7 @@ impl View<'_> {
             } else {
                 Color::TRANSPARENT
             }),
+            None,
         )?;
         let params = g.uniform(&[
             self.camera.near as _,
