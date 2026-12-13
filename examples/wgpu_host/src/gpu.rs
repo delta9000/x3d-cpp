@@ -43,12 +43,11 @@ pub struct Gpu {
     pub queue: Queue,
     modules: HashMap<&'static str, ShaderModule>,
     render: RefCell<HashMap<(Kind, u32), RenderPipeline>>,
-    compute: RefCell<HashMap<&'static str, ComputePipeline>>,
+    compute: RefCell<HashMap<(&'static str, &'static str), ComputePipeline>>,
     pub frame: BindGroupLayout,
     pub item: BindGroupLayout,
     pub material: BindGroupLayout,
     pub prim: BindGroupLayout,
-    pub splats: BindGroupLayout,
     pub sort: BindGroupLayout,
     pub white: Texture,
     pub glyphs: Texture,
@@ -151,7 +150,6 @@ impl Gpu {
             "primitive",
             &[(v | f, read), (v, read), (v | f, read)],
         );
-        let splats = layout(&device, "splats", &[(v, read); 5]);
         let sort = layout(
             &device,
             "sort",
@@ -195,7 +193,6 @@ impl Gpu {
             item,
             material,
             prim,
-            splats,
             sort,
             white,
             glyphs,
@@ -334,9 +331,11 @@ impl Gpu {
                 }
             }
             Splat => {
-                blend = Some(BlendState::ALPHA_BLENDING);
-                groups.extend([Some(&self.frame), Some(&self.splats)]);
-                "splat"
+                if n == 4 {
+                    "splat-composite-msaa"
+                } else {
+                    "splat-composite"
+                }
             }
             Resolve => "resolve",
             Encode | Quantize => {
@@ -367,7 +366,7 @@ impl Gpu {
             attributes: &attributes[..attrs],
         })];
         let targets = [Some(ColorTargetState {
-            format: if matches!(kind, Resolve | Encode | Store | Mip) {
+            format: if matches!(kind, Splat | Resolve | Encode | Store | Mip) {
                 COLOR
             } else {
                 TARGET
@@ -404,7 +403,7 @@ impl Gpu {
                     count: n,
                     ..Default::default()
                 },
-                depth_stencil: (!matches!(kind, Resolve | Encode | Store | Mip | Quantize))
+                depth_stencil: (!matches!(kind, Splat | Resolve | Encode | Store | Mip | Quantize))
                     .then_some(DepthStencilState {
                         format: DEPTH,
                         depth_write_enabled: Some(blend.is_none() && kind != Volume),
@@ -425,12 +424,12 @@ impl Gpu {
                 cache: None,
             })
     }
-    pub fn compute(&self, entry: &'static str) -> ComputePipeline {
+    pub fn compute(&self, module: &'static str, entry: &'static str) -> ComputePipeline {
         self.compute
             .borrow_mut()
-            .entry(entry)
+            .entry((module, entry))
             .or_insert_with(|| {
-                let sort = !matches!(entry, "project" | "convolve");
+                let sort = module == "splat-sort";
                 let layout = sort.then(|| {
                     self.device
                         .create_pipeline_layout(&PipelineLayoutDescriptor {
@@ -442,7 +441,7 @@ impl Gpu {
                     .create_compute_pipeline(&ComputePipelineDescriptor {
                         label: Some(entry),
                         layout: layout.as_ref(),
-                        module: &self.modules[if sort { "splat-sort" } else { "irradiance" }],
+                        module: &self.modules[module],
                         entry_point: Some(entry),
                         compilation_options: Default::default(),
                         cache: None,

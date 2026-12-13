@@ -399,8 +399,8 @@ impl Lights {
             if let Some(t) = e.diffuse.get(images) {
                 let columns = g.storage(&vec![0u32; 6 * t.width() as usize * SH_BYTES / 4]);
                 let sh = g.buffer(&[0u32; SH_BYTES / 4], Usage::STORAGE | Usage::COPY_SRC);
-                let project = g.compute("project");
-                let convolve = g.compute("convolve");
+                let project = g.compute("irradiance", "project");
+                let convolve = g.compute("irradiance", "convolve");
                 let sizes = e.diffuse.face_sizes(t).map(|[w, h]| [0, w, h, 0]);
                 let faces = g.buffer(&sizes, Usage::UNIFORM);
                 let a = g.device.create_bind_group(&wgpu::BindGroupDescriptor {

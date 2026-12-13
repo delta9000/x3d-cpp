@@ -25,11 +25,13 @@ globalThis.GPUBufferUsage = { COPY_DST: 8, MAP_READ: 1 };
 const modules = new Map();
 const captured = Symbol('captured');
 let lazy = false;
+let samples = 1;
 const device = {
   createShaderModule({ label, code }) {
+    if (label === 'splat-composite' && samples === 4) label += '-msaa';
     if (modules.has(label)) throw Error('duplicate shader: ' + label);
     modules.set(label, code);
-    if (lazy) throw captured;
+    if (lazy && label !== 'splat-project') throw captured;
   },
   createBindGroupLayout() {}, createPipelineLayout() {},
   createTexture() { return { createView() {} }; },
@@ -48,11 +50,34 @@ for (const run of [
   throw Error('lazy shader was not reached');
 }
 
+// Reach both composite variants through the real projection setup.
+const { splatMethods } = await load('webgpu/splats.js');
+const encoder = { beginComputePass: () => ({
+  setPipeline() {}, setBindGroup() {}, dispatchWorkgroups() {}, end() {},
+}) };
+Object.assign(device, {
+  limits: { maxStorageBufferBindingSize: 128 },
+  createComputePipeline: () => ({ getBindGroupLayout() {} }),
+  createBindGroup() {},
+});
+const step = { region: { width: 1, height: 1 }, splats: { inputs: [], count: 1, tile: 16 } };
+for (samples of [1, 4]) {
+  try {
+    splatMethods._compositeSplats.call({ ...view, frameResources: [] }, encoder, step,
+      null, null, null, null, view.format, samples);
+  } catch (e) { if (e === captured) continue; throw e; }
+  throw Error('splat composite was not reached');
+}
+
 // Same coverage guard as scripts/check_wgsl.mjs.
 const files = ['x3d-webgpu.js', ...readdirSync(join(source, 'webgpu')).filter(f => f.endsWith('.js')).map(f => 'webgpu/' + f)];
 const sites = files.reduce((n, f) => n + (readFileSync(join(source, f), 'utf8').match(/\.createShaderModule\s*\(/g) || []).length, 0);
+// The shared and lazy projection sites use identical WGSL. One composite
+// site supplies two different sources.
+if (modules.get('splat') !== modules.get('splat-project')) throw Error('projection sources disagree');
+modules.delete('splat');
 if (sites !== new Set(modules.values()).size) throw Error('shader creation sites and captured sources disagree');
-for (const name of ['surface', 'background', 'clear', 'splat', 'volume', 'volume-msaa',
+for (const name of ['surface', 'background', 'clear', 'splat-project', 'splat-composite', 'splat-composite-msaa', 'volume', 'volume-msaa',
   'splat-sort', 'capture', 'irradiance', 'resolve']) {
   if (!modules.has(name)) throw Error('missing shader: ' + name);
 }
@@ -61,7 +86,6 @@ console.log([...modules.keys()].join(' '));
 
 const layout = await load('webgpu/layout.js');
 const { BG_BYTES } = await load('webgpu/background.js');
-const { SPLAT_BATCH } = await load('webgpu/splats.js');
-writeFileSync(join(out, 'layout.rs'), Object.entries({ ...layout, BG_BYTES, SPLAT_BATCH })
+writeFileSync(join(out, 'layout.rs'), Object.entries({ ...layout, BG_BYTES })
   .map(([name, n]) => `pub const ${name}: usize = ${n};\n`).join(''));
 writeFileSync(join(out, 'modes.rs'), `const MODES: &[&str] = &${JSON.stringify(X3DWebGPUView.MODES)};\n`);
