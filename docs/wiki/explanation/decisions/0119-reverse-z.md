@@ -2,7 +2,7 @@
 title: "ADR-0119: Reverse Z for reference cameras"
 summary: "CPU and WebGPU camera passes share a zero-to-one reverse depth range and an infinite perspective projection for unlimited views."
 tags: [adr, rendering, webgpu]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - 0113-reference-shadow-maps.md
   - ../../reference/examples/cpu-raster.md
@@ -26,8 +26,8 @@ one centimetre apart can map to the same depth.
 
 ## Decision
 
-The CPU rasterizer defines the camera depth convention for both reference
-renderers. Each layer, RenderedTexture and generated cube face uses its own
+The CPU rasterizer defines the camera depth convention for the browser WebGPU
+and native wgpu hosts. Each layer, RenderedTexture and generated cube face uses its own
 camera. Take positive Viewpoint distances first, then half the avatar radius
 and a positive visibility limit. The extracted camera resolves those choices.
 `farLimited` (C ABI `far_limited`) distinguishes a finite limit from the

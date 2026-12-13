@@ -89,7 +89,7 @@ Selection deltas are decided in
 - The node-level `level_changed` event alone cannot represent all USE
   placements.
 - Billboard descendants recompute their per-path transforms from the current
-  tracked eye/up and authored ancestor transforms.
+  selected eye, up vector and authored ancestor transforms.
 - A camera-only change emits `updatedTransform` only when the resulting matrix
   changes and retains immutable mesh payloads.
 - No-motion ticks do not add Billboard transform updates.
@@ -164,8 +164,8 @@ walk under [View-dependent placements](#view-dependent-placements). Design:
   already been destroyed.
 
 `fullSnapshot()` called directly is also authoritative replacement, but returns
-only `added`; the caller clears its previous state. `delta()` twice without a
-new tick is empty. The extractor keeps no history of missed ticks: when a tick
+only `added`. The caller clears its previous state. For repeated pulls within a tick, see
+[delta timing](extract.md#one-delta-per-tick-contract). The extractor keeps no history of missed ticks: when a tick
 that changed the scene was cleared before any `delta()` or `fullSnapshot()`
 read it (`X3DExecutionContext::droppedDirtyGeneration()`), the next `delta()`
 is a replacement delta, so the host and the extractor's own records (`item()`,
@@ -219,8 +219,8 @@ branch that has no emitted item or reverse item dependency yet.
 - For ClipPlanes below a Billboard, the extractor also retains the
   per-placement scope frame (including disabled planes and scopes without
   items).
-- Each tick compares only those stored paths against the current tracked
-  eye/up; a changed frame replaces the baseline.
+- Each tick compares only those stored paths against the selected
+  eye and up vector; a changed frame replaces the baseline.
 - Billboard scalar edits participate in the scoped node dependencies too.
 - This adds O(recorded view-dependent clip-scope paths × path depth) checking;
   stable views and scenes without those scopes do not gain replacement walks.
@@ -253,7 +253,7 @@ branch that has no emitted item or reverse item dependency yet.
 ## Optional visibility-limit hints
 
 - `RenderItem::beyondVisibilityLimit` is an origin-distance hint, for both AoS
-  and packed placements: distance from the current world origin to the tracked
+  and packed placements: distance from the placement’s world-space origin to the selected
   eye is strictly greater than positive `Viewpoint.farDistance`, or, if that
   is not positive, positive `NavigationInfo.visibilityLimit`.
 - Nonpositive effective limits leave the hint false; equality is false.

@@ -2,7 +2,7 @@
 title: "ADR-0120: Linear-light blending for GaussianSplats"
 summary: "The CPU and WebGPU renderers accumulate splats in linear f32 colour per sample and encode once per layer."
 tags: [adr, rendering, gaussian-splats]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - 0116-mip-splatting.md
   - 0119-reverse-z.md
@@ -25,7 +25,7 @@ operation also loses contributions from faint splats.
 
 In each layer, draw the background, opaque surfaces, blended surfaces and
 volumes before splats. For each sample initialise `D` by decoding its stored
-sRGB colour and take `A` from its stored alpha. Both renderers accumulate
+sRGB colour and take `A` from its stored alpha. The CPU, browser WebGPU and native wgpu renderers accumulate
 RGB and alpha in f32.
 
 Visit splats in decreasing squared eye distance across placements. Clamp

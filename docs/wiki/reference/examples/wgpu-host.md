@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - index.md
   - web.md
@@ -51,7 +51,9 @@ path as a library search path. The host checks the ABI version at startup.
 ## Render path
 
 The host sets the surface dimensions, ticks at time zero and takes a full
-snapshot. It uses the built-in 8×8 glyphs, disables interactive navigation
+snapshot. With `--camera` it registers the combined matrix, eye, up vector
+and pixel size before ticking and calls `x3d_session_snapshot_view` for view zero.
+It uses the built-in 8×8 glyphs, disables interactive navigation
 and fits an unbound camera for scenes without a LayerSet. Each layer draws
 its background, opaque geometry and back-to-front transparency. Volumes read
 the resulting depth. Splats share a distance order across placements.
@@ -124,7 +126,8 @@ the following adaptations in `OUT_DIR`. Both versions remain there for inspectio
 `VK_DRIVER_FILES` to the lavapipe ICD manifest if it lives outside
 `/usr/share/vulkan/icd.d`. The check rejects a different adapter. The default
 is eight seeds of 25 cases per model, selected by `X3D_WEBGPU_SEEDS`.
-The comparison writes JSON and scene images under `build-wgpu/pixels/`.
+The gate also compares off-axis renders with the CPU using
+`examples/web/webgpu/off_axis.py`. The comparison writes JSON and scene images under `build-wgpu/pixels/`.
 `X3D_WGPU_OUT` overrides that directory.
 
 The 23 [browser gate models](web.md#headless-rendering) render at 64 × 64.

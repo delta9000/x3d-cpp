@@ -346,7 +346,7 @@
   severity: minor
   status: closed
   summary: Cone (not frustum) test → false isActive=FALSE in wide-aspect periphery.
-  note: Six view-frustum planes from Viewpoint.fieldOfView (smaller angle) + ViewVolume aspect; per-axis so wide aspect widens only the horizontal half-angle.
+  note: Host matrices supply the frustum planes. Without them the layer fallback uses the same fieldOfView on both axes and a plane through the eye. It does not widen the horizontal angle for a wide viewport.
 - id: ENV-06
   nodes: [ProximitySensor, VisibilitySensor]
   clause: "22.4.1, 22.4.3"
@@ -373,7 +373,7 @@
   severity: minor
   status: closed
   summary: Visibility radius uses local (unscaled) size, ignoring ancestor scale.
-  note: The sensor box is transformed to world by worldTransformAny (full ancestor matrix, scale included) before the frustum test.
+  note: Each active placement transforms the eight sensor box corners with its full world matrix, including ancestor scale, before the frustum test.
 - id: ENV-MULTIVIEW-FRUSTA
   nodes: [VisibilitySensor, ProximitySensor, GeoProximitySensor, TransformSensor, LOD, Billboard]
   clause: "22.4.1–22.4.3, 23.4.1, 23.4.3, 25.3.8"
@@ -381,7 +381,7 @@
   status: fixed
   summary: VisibilitySensor tests the union of view frusta. Indexed draws and picks use each eye while events follow one viewer.
   note: >-
-    ADR-0117 defines the host convention. Covered by "multiview: stereo LOD has one tracked event stream and two picked children",
+    ADR-0118 defines the host convention. Covered by "multiview: stereo LOD has one tracked event stream and two picked children",
     "multiview: CAVE Billboards use the wall eye and up in snapshots, deltas and picks",
     "multiview: proximity and transform sensors use the canonical hierarchy",
     "C API indexed view round trip shares one live feed with picks",
@@ -1286,7 +1286,7 @@
   clause: "23.4.3"
   severity: minor
   status: closed
-  summary: When children.size() < range.size()+1, level_changed must report the index of the child actually rendered (clamp), not the raw range bin.
+  summary: level_changed reports the tracked viewer’s selected child, clamped to the available children. Indexed draws can select other children.
 - id: LOD-DELTA-1
   nodes: [LOD]
   component: Navigation
@@ -4387,9 +4387,9 @@
     orientations, opacities and the spherical harmonics of every complete
     degree; projectSplats() gives renderers sorted screen-space splats. Bounds,
     pointer picking (pointerEvents) and glTF KHR_gaussian_splatting export and
-    import are wired, and the CPU and OpenGL example renderers draw the
-    ellipse kernel. LIN_REC709_DISPLAY colours are encoded to sRGB per splat in
-    those renderers rather than after blending.
+    import are wired. The CPU, browser WebGPU and native wgpu renderers blend
+    in linear light (ADR-0120). The OpenGL example encodes LIN_REC709_DISPLAY
+    colours to sRGB before blending.
 
 - id: SCRIPT-FIELD-TYPE-OBJECTS
   nodes: [Script]
