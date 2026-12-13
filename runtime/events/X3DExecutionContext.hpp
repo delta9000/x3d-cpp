@@ -61,6 +61,8 @@ struct AnchorActivation;
 struct InteractionOptions;
 class NavigationSystem;
 
+struct ViewPixels { int width, height; };
+
 /// World-space inputs for distance selection and viewer-aligned Billboards.
 struct ViewEye {
   SFVec3f position{};
@@ -472,7 +474,8 @@ public:
   /// Update when the drawing surface size or pixel density changes.
   void setSurface(const layout::Surface &surface);
   const layout::Surface &surface() const;
-  layout::FrameSource frameSource() const;
+  layout::Surface viewSurface(std::optional<std::size_t> index) const;
+  layout::FrameSource frameSource(std::optional<std::size_t> index = {}) const;
 
   /// The active layer uses the host pose. Other layers use their own bound viewpoints.
   Mat4 viewMatrix(const X3DNode *layer) const;
@@ -494,7 +497,9 @@ public:
   void clearViewerWorldPose();
   /// Up to 16 world-to-clip matrices. Supply one eye per matrix or let perspective
   /// matrices define the eyes. An empty list restores the viewpoint frustum.
-  bool setViewVolumes(std::span<const Mat4> worldToClip, std::span<const ViewEye> eyes = {});
+  bool setViewVolumes(std::span<const Mat4> worldToClip, std::span<const ViewEye> eyes = {},
+                      ClipDepth depth = ClipDepth::MinusOneToOne,
+                      std::span<const ViewPixels> pixels = {});
   /// Null for an absent index or a matrix without a usable eye.
   const ViewEye *viewEye(std::size_t index) const;
   /// Pick the navigation layer with an indexed eye. Throws if the index has no eye.
@@ -551,6 +556,8 @@ private:
   friend class ViewDependentSystem;
   struct IndexedView {
     std::optional<ViewEye> eye;
+    Mat4 clip;
+    ViewPixels pixels{};
     std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels;
   };
   std::vector<IndexedView> views_;

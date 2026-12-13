@@ -41,7 +41,10 @@ pointing-sensor outputs agree. See [ADR-0081](../../explanation/decisions/0081-l
 
 Frames are formed in eye space: the node's eye-space origin and orientation are kept
 and its scale and offset replaced. A perspective camera's metres per pixel are taken at
-the node's depth; an orthographic camera's from its widened `fieldOfView` box.
+the node's depth. An orthographic camera uses its widened `fieldOfView` box.
+For [indexed host views](system-viewdependent.md#multiple-views) with pixel
+dimensions, both axes use the wall projection and the current viewport size.
+Indexed picks use the same frames.
 
 ProximitySensor, VisibilitySensor, TransformSensor and LOD under a layout measure the
 viewer in the same screen-relative frame (`X3DExecutionContext::frameOf`).

@@ -1,6 +1,6 @@
 import { C } from '../x3d_c.js';
 import { ENV_BYTES, SLOTS, TEX_BYTES, TEXS_BYTES } from './layout.js';
-import { mul } from './math.js';
+import { mul, mul32, invert } from './math.js';
 import { sharedPipelines, pipelineMethods } from './pipelines.js';
 import { meshMethods } from './meshes.js';
 import { textureMethods } from './textures.js';
@@ -19,6 +19,7 @@ export class X3DWebGPUView {
   constructor(device, browser, format = 'rgba8unorm', options = {}) {
     this.device = device; this.browser = browser; this.format = format;
     this.options = { clearColor: [0.10, 0.12, 0.18], fitCamera: true, ...options };
+    if (options.hostCamera) this.setHostCamera(options.hostCamera);
     // options.samples 4: 4x MSAA at the standard sample positions, as cpu_raster --samples 4.
     this.samples = this.options.samples === 4 ? 4 : 1;
     const shared = sharedPipelines(device);
@@ -311,9 +312,32 @@ export class X3DWebGPUView {
   /** Resolves when every texture image started so far has been decoded. */
   async texturesReady() { while (this.pending.size) await Promise.all([...this.pending]); }
 
+  /** Before tick, select one reverse-Z camera for extraction and drawing. */
+  setHostCamera(camera) {
+    const br = this.browser, b = br.b;
+    if (!camera) {
+      br._check(b.fn.x3d_session_set_view_volumes(br.session, 0, 0));
+      this.hostCamera = null;
+      return;
+    }
+    const { width, height } = camera;
+    const view = new Float32Array(camera.view), projection = new Float32Array(camera.projection);
+    if ([view, projection].some(m => m.length !== 16 || !m.every(Number.isFinite)))
+      throw new TypeError('expected two finite 4x4 matrices');
+    const pose = invert(view);
+    b.scoped(a => {
+      const clip = a.bytes(64), size = a.bytes(8), eye = a.bytes(24);
+      br.M.HEAPF32.set(mul32(projection, view), clip >> 2);
+      br.M.HEAP32.set([width, height], size >> 2);
+      br.M.HEAPF32.set([...pose.slice(12, 15), ...pose.slice(4, 7)], eye >> 2);
+      br._check(b.fn.x3d_session_set_view_volumes_ex(br.session, clip, eye, size, 1, 1));
+    });
+    this.hostCamera = { view, hostProjection: projection, ortho: projection[15] !== 0 };
+  }
+
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
-    const br = this.browser, d = br.delta(full);
+    const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : null);
     if (d.lights || full) {
       this.lights = br.lights();
       this.fitShadows = this.lights.some(l => l.type === C.X3D_LIGHT_DIRECTIONAL && shadowEnabled(l));
@@ -378,7 +402,7 @@ export class X3DWebGPUView {
     if (envChanged) for (const L of this.layers) { L.dropped = true; if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy(); }
     this.layers = layers.map((ld, i) => {
       const L = envChanged ? { env: br.environment(i) } : this.layers[i];
-      Object.assign(L, { ordinal: ld.ordinal, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });
+      Object.assign(L, { ordinal: ld.ordinal, active: !!ld.active, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });
       if (envChanged) this._backgroundFaces(L);
       return L;
     });

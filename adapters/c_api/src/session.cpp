@@ -260,7 +260,8 @@ x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_
 }
 
 static x3d_status setViewVolumes(x3d_session *pointer, const float *matrices16,
-                                 const x3d_view_eye *eyes, uint32_t count, bool explicitEyes) {
+                                 const x3d_view_eye *eyes, uint32_t count, bool explicitEyes,
+                                 const int32_t *pixels = nullptr, uint32_t depth = X3D_CLIP_GL) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
     require(count <= runtime::ViewDependentSystem::kMaxViewVolumes, X3D_ERR_ARGUMENT,
@@ -268,6 +269,14 @@ static x3d_status setViewVolumes(x3d_session *pointer, const float *matrices16,
     require(count == 0 || matrices16, X3D_ERR_ARGUMENT, "view volume matrices are required");
     require(!explicitEyes || !count || eyes, X3D_ERR_ARGUMENT, "view eyes are required");
     std::array<sdk::Mat4, runtime::ViewDependentSystem::kMaxViewVolumes> matrices;
+    require(depth <= X3D_CLIP_ZERO_TO_ONE, X3D_ERR_ARGUMENT, "invalid clip depth");
+    const auto convention = depth ? runtime::ClipDepth::ZeroToOne : runtime::ClipDepth::MinusOneToOne;
+    std::array<runtime::ViewPixels, runtime::ViewDependentSystem::kMaxViewVolumes> sizes;
+    if (pixels) for (uint32_t i = 0; i < count; ++i) {
+      require(pixels[2*i] > 0 && pixels[2*i+1] > 0, X3D_ERR_ARGUMENT, "invalid view size");
+      sizes[i] = {pixels[2*i], pixels[2*i+1]};
+    }
+    const auto dimensions = std::span{sizes}.first(pixels ? count : 0);
     std::array<sdk::ViewEye, runtime::ViewDependentSystem::kMaxViewVolumes> poses;
     for (uint32_t i = 0; i < count; ++i) {
       std::copy_n(matrices16 + i * matrices[i].m.size(), matrices[i].m.size(), matrices[i].m.begin());
@@ -279,12 +288,17 @@ static x3d_status setViewVolumes(x3d_session *pointer, const float *matrices16,
     }
     const auto volumes = std::span{matrices}.first(count);
     if (explicitEyes)
-      require(session.runtime->setViewVolumes(volumes, std::span{poses}.first(count)),
+      require(session.runtime->setViewVolumes(volumes, std::span{poses}.first(count), convention, dimensions),
               X3D_ERR_ARGUMENT, "view eyes must be finite with nonzero up");
     else
-      require(session.runtime->setViewVolumes(volumes),
+      require(session.runtime->setViewVolumes(volumes, {}, convention, dimensions),
               X3D_ERR_UNSUPPORTED, "the session has no view-dependent system");
   });
+}
+
+x3d_status x3d_session_set_view_volumes_ex(x3d_session *session, const float *matrices16,
+    const x3d_view_eye *eyes, const int32_t *pixels2, uint32_t count, uint32_t depth) {
+  return setViewVolumes(session, matrices16, eyes, count, eyes != nullptr, pixels2, depth);
 }
 
 x3d_status x3d_session_set_view_volumes(x3d_session *session, const float *matrices16,

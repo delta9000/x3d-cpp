@@ -59,7 +59,7 @@ struct Region {
 struct Bound {
   std::variant<Box,Ellipsoid,Region> shape;
   double distance(const SFVec3d &eye) const;
-  bool visible(const runtime::Mat4 &clip) const;
+  bool visible(const runtime::Mat4 &clip, runtime::ClipDepth depth = runtime::ClipDepth::MinusOneToOne) const;
 };
 
 struct Resident;

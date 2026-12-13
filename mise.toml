@@ -244,6 +244,7 @@ run = """
 set -euo pipefail
 cpu="${X3D_CPU_RASTER:-build-cpuraster/examples/cpu_raster/x3d_cpu_raster}"
 status=0
+python3 examples/web/webgpu/off_axis.py "$cpu" examples/web/webgpu/x3d_webgpu_render || status=1
 for n in 1 4; do
   python3 examples/web/webgpu/suite_diff.py tests/scenes "build-web/suite-$n" "$cpu" --samples "$n" \
     --baseline examples/web/webgpu/suite_baseline.json || status=1

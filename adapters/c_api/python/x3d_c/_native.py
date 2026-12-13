@@ -47,6 +47,9 @@ def open_library(path):
         "x3d_session_destroy": (status, ptr),
         "x3d_session_tick": (status, ptr, C.c_double),
         "x3d_session_set_view_volumes": (status, ptr, C.POINTER(C.c_float), C.c_uint32),
+        "x3d_session_set_view_volumes_ex":
+            (status, ptr, C.POINTER(C.c_float), C.POINTER(abi.x3d_view_eye),
+             C.POINTER(C.c_int32), C.c_uint32, C.c_uint32),
         "x3d_session_set_view_volumes_with_eyes":
             (status, ptr, C.POINTER(C.c_float), C.POINTER(abi.x3d_view_eye), C.c_uint32),
         "x3d_session_snapshot": (status, ptr, out),

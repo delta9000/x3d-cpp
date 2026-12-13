@@ -75,6 +75,8 @@ using x3d::runtime::DirtyTracker; ///< per-tick change set
 using x3d::runtime::PickResult;
 using x3d::runtime::Ray;
 using x3d::runtime::Mat4; ///< column-major 4×4
+using x3d::runtime::ClipDepth;
+using x3d::runtime::ViewPixels;
 using x3d::runtime::ViewEye; ///< Position and up for RuntimeSession::setViewVolumes
 using x3d::runtime::Aabb;
 

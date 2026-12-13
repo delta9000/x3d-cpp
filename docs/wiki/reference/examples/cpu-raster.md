@@ -277,3 +277,19 @@ tests/                        ctest unit + end-to-end render tests
 ## Related
 
 - [Examples](index.md)
+
+## Host camera
+
+`--camera FILE` takes 32 whitespace-separated floats. Supply a right-handed
+world-to-eye matrix followed by the eye-to-clip projection, both column-major.
+Use reverse Z with near at W and far at zero. A finite or infinite far plane
+works. Render one eye per call with its own image dimensions. The CPU option
+in code is `RenderOptions::hostCamera`.
+
+The host matrices control the navigation layer, including indexed layout,
+background rays and depth clipping. Other layers and texture captures keep
+their cameras. Each directional map fits the light's receiver bounds against
+the eye's six clip inequalities and retains depth for off-screen casters.
+Point and spot maps retain the light's radius and cone.
+`examples/web/webgpu/off_axis.py` builds test matrices and requires identical
+CPU and GPU RGB bytes at one and four samples.

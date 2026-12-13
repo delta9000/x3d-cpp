@@ -217,7 +217,9 @@ public:
 
   /// Supply world-to-clip matrices before ticking, optionally with explicit
   /// world eyes and up vectors. See X3DExecutionContext::setViewVolumes.
-  bool setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes = {});
+  bool setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes = {},
+                      ClipDepth depth = ClipDepth::MinusOneToOne,
+                      std::span<const ViewPixels> pixels = {});
 
   /// Every item, all in `added` — the frame-0 upload. Also re-baselines the
   /// incremental channel, so a later delta() diffs against this walk.

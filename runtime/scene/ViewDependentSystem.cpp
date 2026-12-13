@@ -82,19 +82,20 @@ void ViewDependentSystem::setLevelChangedHook(std::function<void(X3DNode *, int)
 
 void ViewDependentSystem::setSensorHook(std::function<void(X3DNode *, bool, double)> h) { sensorHook_ = std::move(h); }
 
-bool ViewDependentSystem::setViewVolumes(std::span<const Mat4> worldToClip) {
+bool ViewDependentSystem::setViewVolumes(std::span<const Mat4> worldToClip, ClipDepth depth) {
   if (worldToClip.size() > kMaxViewVolumes) return false;
   frustumCount_ = 0;
   for (const Mat4 &matrix : worldToClip) {
     if (!std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); })) continue;
     auto &frustum = frusta_[frustumCount_++];
     // Gribb-Hartmann: the clip inequalities -w <= x,y,z <= w give
-    // inward-facing planes as row 3 +/- rows 0, 1, 2.
+    // row 3 +/- rows 0, 1, 2. For z >= 0 use row 2 alone.
+    // Infinite far gives a constant nonnegative inequality.
     for (std::size_t axis = 0; axis < 3; ++axis) {
       for (std::size_t col = 0; col < 4; ++col) {
         const double w = matrix.m[col * 4 + 3];
         const double value = matrix.m[col * 4 + axis];
-        frustum[axis * 2][col] = w + value;
+        frustum[axis * 2][col] = axis == 2 && depth == ClipDepth::ZeroToOne ? value : w + value;
         frustum[axis * 2 + 1][col] = w - value;
       }
     }

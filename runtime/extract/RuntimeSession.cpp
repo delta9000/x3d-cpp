@@ -148,8 +148,9 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
     for (auto &request : scripts_->takeBrowserRequests()) browserHandler_(std::move(request));
 }
 
-bool RuntimeSession::setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes) {
-  return ctx_.setViewVolumes(matrices, eyes);
+bool RuntimeSession::setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes, ClipDepth depth,
+                                         std::span<const ViewPixels> pixels) {
+  return ctx_.setViewVolumes(matrices, eyes, depth, pixels);
 }
 
 extract::RenderDelta RuntimeSession::fullSnapshot(std::optional<std::size_t> view) {
@@ -219,7 +220,7 @@ PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity,
     return a.hit.distance != b.hit.distance ? a.hit.distance < b.hit.distance : a.order < b.order;
   };
   std::vector<Match> matches;
-  const auto frames = ctx_.frameSource();
+  const auto frames = ctx_.frameSource(view);
   const auto collect = [&](const Ray &bearing, PickLayer layer, float limit) {
     if (!(limit > 0)) return;
     if (selected) {

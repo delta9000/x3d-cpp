@@ -49,7 +49,7 @@ basis. A zero forward vector returns the identity orientation.
 
 Call `RuntimeSession::setViewVolumes` or `X3DExecutionContext::setViewVolumes`
 before the tick. Both accept up to 16 column-major world-to-clip matrices
-with `-w <= x,y,z <= w`. An optional second span supplies one `sdk::ViewEye`
+with `-w <= x,y,z <= w` by default. An optional second span supplies one `sdk::ViewEye`
 per matrix, with a world position and a nonzero world up vector (default
 `0 1 0`). A successful call copies and replaces the list. An empty list
 clears it. A count above 16, mismatched nonempty spans, non-finite eye data,
@@ -61,7 +61,8 @@ list intact.
 std::array matrices{leftClip, rightClip};
 std::array eyes{x3d::sdk::ViewEye{{-0.032f, 0, 5}},
                 x3d::sdk::ViewEye{{ 0.032f, 0, 5}}};
-if (session->setViewVolumes(matrices, eyes)) {
+std::array sizes{x3d::sdk::ViewPixels{1920, 1080}, x3d::sdk::ViewPixels{1600, 900}};
+if (session->setViewVolumes(matrices, eyes, x3d::sdk::ClipDepth::ZeroToOne, sizes)) {
   session->tick(now);
   for (std::size_t i = 0; i < matrices.size(); ++i) {
     auto frame = session->fullSnapshot(i);
@@ -70,6 +71,17 @@ if (session->setViewVolumes(matrices, eyes)) {
   }
 }
 ```
+
+The third argument selects `ClipDepth::MinusOneToOne` (GL) or
+`ClipDepth::ZeroToOne` (`0 <= z <= w`). Each accepts forward and reversed depth.
+An infinite far matrix produces a constant half-space, so no far distance is needed.
+The optional fourth span gives positive pixel widths and heights, one per matrix.
+On indexed navigation-layer draws and picks, Layout, ScreenGroup and ScreenFontStyle
+use the wall axes from inverse clip X and Y. Each axis spans `2w / scale` metres at
+the placement depth, divided by the viewport's pixel count on that axis.
+The outer layout centres on the wall's projected centre. Omitting sizes preserves
+the layer camera and surface for layout. Changing the indexed projection or
+pixel dimensions replaces the feed on the next delta.
 
 With matrices alone, a perspective eye is the homogeneous point
 `inverse(worldToClip) * (0,0,1,0)` divided by its W. Clip +Y gives the up
@@ -95,7 +107,8 @@ same slot order across ticks. Clearing a slot discards its history.
 
 The [C API](../c-api.md#multiple-views) uses the same indices. In Python,
 call `session.set_view_volumes(matrices, eyes)` with an optional sequence
-of `ViewEye` values. Pass `view=i` to `snapshot`, `delta` or
+of `ViewEye` values. Use keyword arguments `zero_to_one=True` and
+`pixels=[(width, height), ...]` for zero-to-one depth and per-view sizing. Pass `view=i` to `snapshot`, `delta` or
 `pick(origin, direction)`. Read each placement's column-major world matrix
 with `session.item_transform(item_id)` while that feed is live.
 
@@ -142,7 +155,8 @@ public:
   // Test/observer seam: fired on each sensor active/inactive edge.
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h);
 
-  bool setViewVolumes(std::span<const Mat4> worldToClip);
+  bool setViewVolumes(std::span<const Mat4> worldToClip,
+                      ClipDepth depth = ClipDepth::MinusOneToOne);
 };
 ```
 

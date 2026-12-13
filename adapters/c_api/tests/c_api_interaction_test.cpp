@@ -31,6 +31,10 @@ TEST_CASE("C API sets and clears VisibilitySensor view volumes") {
                       1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -6, 0, 0, 1};
   CHECK(x3d_session_set_view_volumes(nullptr, nullptr, 0) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_set_view_volumes(session, matrices, 2) == X3D_OK);
+  const int32_t sizes[]{800, 600, 640, 480};
+  REQUIRE(x3d_session_set_view_volumes_ex(session, matrices, nullptr, sizes, 2,
+                                          X3D_CLIP_ZERO_TO_ONE) == X3D_OK);
+  CHECK(x3d_session_set_view_volumes_ex(session, matrices, nullptr, sizes, 2, 9) == X3D_ERR_ARGUMENT);
   matrices[28] = 0; // The call copies the input.
   CHECK(x3d_session_set_view_volumes(session, nullptr, 1) == X3D_ERR_ARGUMENT);
   const float tooMany[17 * 16] = {};

@@ -49,8 +49,9 @@ Billboard as a group (§23.4.2).
 Lights, projectors, clip planes and local fog below an indexed LOD or
 Billboard follow the geometry's selection and orientation. Other layers
 and RenderedTexture scenes keep their own cameras. The host
-projects each indexed draw. Bound camera descriptors and screen layout
-continue to describe the layer and its surface. The host also supplies the
+projects each indexed draw. Bound camera descriptors continue to describe the layer.
+With per-view pixel sizes, indexed layout follows the navigation layer's host
+projection. Otherwise it uses the layer camera and surface. The host also supplies the
 camera axes for particle sprites and the projection for Gaussian splats.
 
 ## Consequences

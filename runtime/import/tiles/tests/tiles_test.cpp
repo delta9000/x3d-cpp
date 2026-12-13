@@ -203,6 +203,18 @@ TEST_CASE("tiles: external document base, cycles, scaled bounds and request fair
   CHECK(urls(settle(ext,v,20))==std::vector<std::string>{"large"});
   v.eye.z=203;
   CHECK(urls(settle(ext,v,20))==std::vector<std::string>{"small"});
+  // The Y row includes a principal-point offset. Its focal scale is 0.9.
+  x3d::runtime::Mat4 p{{1,0,0,0, 0,0.9f,0,0, 0,0.8f,0,-1, 0,0,1,0}};
+  v.depth = x3d::runtime::ClipDepth::ZeroToOne;
+  v.worldToClip = p * x3d::runtime::Mat4::translation({-8,0,-203});
+  CHECK(urls(settle(ext,v,20))==std::vector<std::string>{"large"});
+  p.m[5] = 2;
+  v.worldToClip = p * x3d::runtime::Mat4::translation({-8,0,-203});
+  CHECK(urls(settle(ext,v,20))==std::vector<std::string>{"small"});
+  p.m[10] = 0.125f;
+  p.m[14] = 1.125f;
+  v.worldToClip = p * x3d::runtime::Mat4::translation({-8,0,-203});
+  CHECK(settle(ext,v,20).contents.empty());
   v.worldToClip=x3d::runtime::Mat4::identity();
   CHECK(settle(ext,v,20).contents.empty());
 }

@@ -412,10 +412,13 @@ double Bound::distance(const SFVec3d &eye) const {
   return std::visit([&](const auto &v) { return distanceTo(v,eye); },shape);
 }
 
-bool Bound::visible(const runtime::Mat4 &clip) const {
+bool Bound::visible(const runtime::Mat4 &clip, runtime::ClipDepth depth) const {
   for (int axis = 0; axis < 3; ++axis) {
     for (int sign : {-1,1}) {
-      auto plane = [&](int col) { return double(clip.m[col*4+3]) + sign*double(clip.m[col*4+axis]); };
+      const bool lowerZ = axis == 2 && sign == 1 && depth == runtime::ClipDepth::ZeroToOne;
+      auto plane = [&](int col) {
+        return (lowerZ ? 0.0 : double(clip.m[col*4+3])) + sign*double(clip.m[col*4+axis]);
+      };
       const SFVec3d normal{plane(0),plane(1),plane(2)};
       const double farthest = std::visit([&](const auto &v) { return support(v,normal); },shape);
       if (farthest+plane(3) < 0) return false;

@@ -210,7 +210,7 @@ PickResult X3DExecutionContext::pickForView(const Ray &worldRay, std::size_t ind
   const auto *eye = viewEye(index);
   if (!eye) throw std::out_of_range("view has no eye");
   pickCalls_.fetch_add(1, std::memory_order_relaxed);
-  const auto frames = frameSource();
+  const auto frames = frameSource(index);
   return pick_.pickClosest(worldRay, bounds_, eye->position, eye->up,
                            kMaxGraphWalkVisits, &transforms_,
                            PickLayer{true, activeLayer(), &forcedLodLevels(index)}, &frames);

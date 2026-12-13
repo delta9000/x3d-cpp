@@ -45,6 +45,7 @@ path as a library search path. The host checks the ABI version at startup.
 | `-o FILE` | Required output path. Rows run from top to bottom. |
 | `-w W -H H` | Width and height in pixels. Both default to 96. The image must fit the device limits and 16,777,216 pixels. |
 | `--samples 1\|4` | One sample by default. At four samples the resolve averages the stored bytes and rounds ties up. |
+| `--camera FILE` | Supply a [host view and projection](cpu-raster.md#host-camera) for a single render. |
 | `--batch` | Read one tab-separated line per request with scene, output, width, height and samples. Print `ok` after each file. A batch shares the device and pipelines. Each request starts a fresh session. |
 
 ## Render path
