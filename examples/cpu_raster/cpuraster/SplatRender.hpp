@@ -103,10 +103,11 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
       if (data.opacities[i] <= 0) continue;
       const vec3 t = view.transformPoint(world);
       const auto clip = glsl::mat4(proj) * glsl::vec4(t, 1);
-      if (t.z >= -1e-4f || clip.w <= 1e-6f) continue;
+      if (t.z >= 0 || clip.w <= 0) continue;
       ex::ProjectedSplat s;
-      s.depth = clip.z / clip.w;
-      if (s.depth < -1 || s.depth > 1) continue;
+      // Match Rasterizer::toScreen even when rounding 1/w changes a tie.
+      s.depth = clip.z * (1.0f / clip.w);
+      if (!(s.depth > 0 && s.depth <= 1)) continue;
       s.x = (clip.x / clip.w * 0.5f + 0.5f) * w;
       s.y = (clip.y / clip.w * 0.5f + 0.5f) * h;
       // For an orthographic camera w=1 and its derivative is zero.

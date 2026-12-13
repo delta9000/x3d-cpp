@@ -90,9 +90,10 @@ Inline and EXTERNPROTO document and every PROTO expansion.
 nothing, so queued events stay queued. It also stops snapshot and delta
 walks. Each of these returns `X3D_ERR_CANCELLED`. A cancel requested from
 another thread while a tick starts also leaves that tick without effect. After
-a cancelled snapshot or delta, no item is live and `x3d_session_delta` returns
-`X3D_ERR_CANCELLED` until `x3d_session_snapshot` succeeds. `x3d_cancel_reset` lets the governed
-operations run again. A typical host requests the cancel from a watchdog
+a cancelled snapshot or delta, no item is live. Both delta functions return
+`X3D_ERR_CANCELLED` until a snapshot succeeds, indexed or unindexed.
+`x3d_cancel_reset` lets the governed operations run again.
+A typical host requests the cancel from a watchdog
 thread when a frame budget passes.
 
 Validation success means the diagnostics are available. Inspect their severity
@@ -190,7 +191,7 @@ returns `X3D_ERR_NOT_FOUND`. A table of the wrong node type returns
 | `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `disable_physics` opts out of [rigid-body physics](#rigid-body-physics). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](#audio). |
-| `x3d_session_set_view_volumes` | Sets the view volumes for VisibilitySensor. Call before ticking. |
+| `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes` | Supply [view volumes and optional eyes](#multiple-views) before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
@@ -199,6 +200,8 @@ returns `X3D_ERR_NOT_FOUND`. A table of the wrong node type returns
 | `x3d_session_post_event` | Queues a value for an `inputOnly` or `inputOutput` field. |
 | `x3d_session_add_field_listener` | Registers a callback for observed writes to a readable `inputOutput` or `outputOnly` field. Returns a session-local ID. |
 | `x3d_session_remove_field_listener` | Removes the registration identified by the ID. |
+
+### Multiple views
 
 `x3d_session_set_view_volumes(session, matrices16, count)` takes up to 16
 consecutive column-major world-to-clip matrices of 16 floats each. Clip
@@ -209,6 +212,31 @@ ignored. A zero count clears the list and permits `NULL`. If the list has no
 usable matrices, the sensor uses its layer's bound-viewpoint frustum. A count
 above 16 or a positive count with `NULL` returns `X3D_ERR_ARGUMENT` and keeps
 the previous volumes.
+
+The runtime derives a position and up direction from each usable perspective
+matrix. For a parallel projection or an explicit eye, use
+`x3d_session_set_view_volumes_with_eyes(session, matrices16, eyes, count)`.
+Each copied `x3d_view_eye` has world-space `position[3]` and `up[3]` arrays.
+A missing array with positive count, a non-finite eye component or a zero up
+vector returns `X3D_ERR_ARGUMENT` and preserves the previous list.
+
+Pass a zero-based index to `x3d_session_snapshot_view(session, i, &delta)`,
+`x3d_session_delta_view(session, i, &delta)` or
+`x3d_session_pick_view(session, i, ray, hits, capacity, &count)`.
+An ignored matrix leaves a gap at its original index. A missing index or
+unavailable eye returns `X3D_ERR_ARGUMENT` and leaves the feed intact.
+Each indexed draw and pick uses that eye for LOD and Billboard on the
+navigation layer. The host projects the draw with its matrix. Unindexed
+draws, picks and LOD events use the tracked viewer. VisibilitySensor
+tests the union of frusta. See
+[multiple views](subsystems/system-viewdependent.md#multiple-views).
+
+There is one live feed. Read items before extracting the next view. A
+change of view in a delta, including a return to the unindexed viewer,
+removes the previous live set and adds the new one. An indexed pick leaves
+the feed intact. Its item IDs refer to the last extraction.
+
+### Fields
 
 Field functions accept generated and author-declared reflected names. For an
 expanded PROTO instance, field lookup uses the expanded primary node; a name
@@ -260,7 +288,7 @@ apply on the next tick.
 |---|---|
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
-| `x3d_session_pick` | [Select placements](#selecting-placements) under the pointer or along a world ray. Works without installed sensors and leaves pointer, hover and grab state unchanged. |
+| `x3d_session_pick`, `x3d_session_pick_view` | [Select placements](#selecting-placements) under the pointer or along a world ray. An [indexed pick](#multiple-views) tests the navigation layer. Both work without installed sensors and leave pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
 | `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
@@ -327,16 +355,26 @@ in their own scopes. An editor can follow `field` and `index` with
 `x3d_doc_child` in a matching document up to the Inline or PROTO instance.
 The document API treats a PROTO instance as one node.
 
-Paths and their strings last until the next `x3d_session_pick`, tick or
+Paths and their strings last until the next pick (indexed or unindexed), tick or
 session destruction. Node handles remain allocated until session destruction
 and report `X3D_ERR_DETACHED` after detachment.
 
 ### Render feed
 
+ABI 5 exposes `x3d_camera_data.far_limited` for `x3d_session_camera`,
+each `x3d_layer_data.camera` and each `x3d_rendered_texture_data.camera`.
+Use the camera's own `near_plane` and check `far_limited` before using
+`far_plane` as a clipping distance. A value of 1 means a positive
+Viewpoint `farDistance` or, in its absence, a positive NavigationInfo
+`visibilityLimit`. Zero means unlimited even though `far_plane` contains a
+finite hint. The [reference cameras](../explanation/decisions/0119-reverse-z.md)
+use an infinite perspective projection in this case.
+
 | Function | Behavior |
 |---|---|
 | `x3d_session_snapshot` | Starts a fresh baseline and returns all live placement IDs in `added`. |
-| `x3d_session_delta` | Returns changes from the latest tick. The first call returns a baseline. Repeated calls without a tick return an empty delta. |
+| `x3d_session_snapshot_view`, `x3d_session_delta_view` | Snapshot or delta for a [specified view](#multiple-views). |
+| `x3d_session_delta` | Returns changes from the latest tick. The first call returns a baseline. Repeating the call with no changes returns an empty delta. Switching back from an indexed view replaces the live set. |
 | `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
 | `x3d_delta_truncated` | 1 when the walk behind the delta stopped at the graph-walk or mesh-vertex budget, so the delta is a partial view ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)); 0 otherwise. The delta still applies. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |

@@ -201,13 +201,23 @@ X3D_C_API void x3d_diagnostics_free(x3d_diagnostics *diagnostics);
 /* After argument checks, consumes *doc and clears it even if construction fails.
  * All session calls belong to the creating thread. */
 X3D_C_API x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out);
-/* Set VisibilitySensor volumes from count consecutive column-major world-to-clip
+/* Set view volumes from count consecutive column-major world-to-clip
  * matrices (16 floats each, clip depth -w to +w). Non-finite matrices are ignored.
  * If no usable matrices remain, the bound-viewpoint frustum is used. Count 0
  * clears the list and permits NULL. Count above 16 or NULL with a positive
- * count returns X3D_ERR_ARGUMENT. The matrix data is copied before return. */
+ * count returns X3D_ERR_ARGUMENT. The matrix data is copied before return.
+ * Perspective matrices supply the projection centre and up for indexed
+ * snapshots, deltas and picks. Ignored entries do not renumber later views. */
 X3D_C_API x3d_status x3d_session_set_view_volumes(x3d_session *session, const float *matrices16,
                                                  uint32_t count);
+typedef struct x3d_view_eye {
+  float position[3], up[3]; /* In world coordinates. */
+} x3d_view_eye;
+/* Supply one explicit eye per matrix, including for parallel projections.
+ * Non-finite eye components or zero up return X3D_ERR_ARGUMENT without
+ * changing any views. Both arrays are copied. Call before ticking. */
+X3D_C_API x3d_status x3d_session_set_view_volumes_with_eyes(
+    x3d_session *session, const float *matrices16, const x3d_view_eye *eyes, uint32_t count);
 X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
 /* Pull from the first audio destination into caller-owned storage for
  * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
@@ -307,6 +317,11 @@ typedef struct x3d_render_changes {
  * Apply removals before additions within a delta. */
 X3D_C_API x3d_status x3d_session_snapshot(x3d_session *session, x3d_delta **out);
 X3D_C_API x3d_status x3d_session_delta(x3d_session *session, x3d_delta **out);
+/* Zero-based view for LOD and Billboard placements on the navigation layer.
+ * One feed per session. Changing views (including back to the unindexed
+ * camera) in a delta replaces the live set. Missing eyes return X3D_ERR_ARGUMENT. */
+X3D_C_API x3d_status x3d_session_snapshot_view(x3d_session *session, uint32_t view, x3d_delta **out);
+X3D_C_API x3d_status x3d_session_delta_view(x3d_session *session, uint32_t view, x3d_delta **out);
 /* Arrays remain valid until the delta is freed. */
 X3D_C_API x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *out);
 /* *out is 1 when the walk that produced the delta stopped at a budget (graph
@@ -612,6 +627,8 @@ typedef struct x3d_camera_data {
   float near_plane, far_plane;
   uint8_t ortho;
   float ortho_extent[4];      /* OrthoViewpoint left, bottom, right, top. */
+  uint8_t far_limited;        /* far_plane is a scene limit (farDistance or
+                                 visibilityLimit). If zero, it is only a hint. */
 } x3d_camera_data;
 
 /* The bound viewpoint of the navigation layer in the last extraction. */
@@ -1607,6 +1624,11 @@ typedef struct x3d_pick_hit {
  * StaticGroup descendants have NULL handles. */
 X3D_C_API x3d_status x3d_session_pick(const x3d_session *session, const x3d_ray *ray,
                                      x3d_pick_hit *hits, size_t capacity, size_t *count);
+/* Same query on the navigation layer with the indexed eye, independent of
+ * the last extraction. A missing eye returns X3D_ERR_ARGUMENT. */
+X3D_C_API x3d_status x3d_session_pick_view(const x3d_session *session, uint32_t view,
+                                         const x3d_ray *ray, x3d_pick_hit *hits,
+                                         size_t capacity, size_t *count);
 
 /* OGC 3D Tiles. Both handlers use the resource contract above. The asset
  * handler supplies original tile bytes. The Inline handler, or the asset

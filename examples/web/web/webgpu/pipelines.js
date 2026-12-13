@@ -68,7 +68,7 @@ export function sharedPipelines(device) {
         fragment: { module: splatModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
           color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
         primitive: { topology: 'triangle-list' },
-        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' } }));
+        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater' } }));
       return p;
     };
     // Volumes read the depth buffer; with MSAA they read sample 0 of the multisampled depth.
@@ -150,7 +150,7 @@ export const pipelineMethods = {
         vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
         fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting }, targets: [{ format, blend: blendState }] },
         primitive: { topology: topology === C.X3D_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
-        depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less' } });
+        depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'greater' } });
       variants.set(key, p);
       return p;
     }
@@ -168,7 +168,7 @@ export const pipelineMethods = {
         targets: shadowPass ? [] : [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'less', depthBiasSlopeScale: shadowPass ? 1 : 0 },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: shadowPass ? 'less' : 'greater', depthBiasSlopeScale: shadowPass ? 1 : 0 },
     });
     variants.set(key, p);
     return p;

@@ -1,0 +1,21 @@
+<X3D profile="Full" version="4.1">
+  <Scene>
+    <Viewpoint position="0 0 0" nearDistance="0.1" fieldOfView="1.5707963"/>
+    <NavigationInfo visibilityLimit="50000"/>
+    <Background skyColor="0 0 0"/>
+    <!-- Both faces fit in the old frustum. The second is one centimetre
+         closer and must cover the red face. -->
+    <Transform translation="0 0 -10000.01">
+      <Shape>
+        <Appearance><UnlitMaterial emissiveColor="1 0 0"/></Appearance>
+        <Rectangle2D size="10000 10000"/>
+      </Shape>
+    </Transform>
+    <Transform translation="0 0 -10000">
+      <Shape>
+        <Appearance><UnlitMaterial emissiveColor="0 1 0"/></Appearance>
+        <Rectangle2D size="10000 10000"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

@@ -375,13 +375,17 @@
   summary: Visibility radius uses local (unscaled) size, ignoring ancestor scale.
   note: The sensor box is transformed to world by worldTransformAny (full ancestor matrix, scale included) before the frustum test.
 - id: ENV-MULTIVIEW-FRUSTA
-  nodes: [VisibilitySensor]
-  clause: "22.4.3"
+  nodes: [VisibilitySensor, ProximitySensor, GeoProximitySensor, TransformSensor, LOD, Billboard]
+  clause: "22.4.1–22.4.3, 23.4.1, 23.4.3, 25.3.8"
   severity: minor
   status: fixed
-  summary: VisibilitySensor tests the union of host-supplied view frusta.
+  summary: VisibilitySensor tests the union of view frusta. Indexed draws and picks use each eye while events follow one viewer.
   note: >-
-    Covered by the doctests "view dependent: visibility uses either off-axis CAVE wall",
+    ADR-0117 defines the host convention. Covered by "multiview: stereo LOD has one tracked event stream and two picked children",
+    "multiview: CAVE Billboards use the wall eye and up in snapshots, deltas and picks",
+    "multiview: proximity and transform sensors use the canonical hierarchy",
+    "C API indexed view round trip shares one live feed with picks",
+    "view dependent: visibility uses either off-axis CAVE wall",
     "view dependent: visibility at the edge of one stereo eye",
     "view dependent: empty view volumes preserve visibility events", and
     "C API sets and clears VisibilitySensor view volumes".

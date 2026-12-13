@@ -5,6 +5,7 @@
 // browser's resource fetcher; glTF and embedded GLB models are imported in the runtime.
 import { C, STRUCTS } from './x3d_c.js';
 import { X3DWebGPUView } from './x3d-webgpu.js';
+import { tileWorldToClip } from './webgpu/math.js';
 
 const len = v => Math.hypot(v[0], v[1], v[2]);
 const norm = v => { const l = len(v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -103,17 +104,11 @@ export class X3DTileset extends EventTarget {
     // x3d_camera_data.field_of_view spans the smaller side; the tileset wants the vertical one.
     const vfov = aspect >= 1 ? cam.field_of_view : 2 * Math.atan(Math.tan(cam.field_of_view / 2) / aspect);
     const eye = invertRigid(cam.view);
-    const near = cam.near_plane > 0 ? cam.near_plane : 0.1, far = cam.far_plane > near ? cam.far_plane : 1e7;
-    const f = 1 / Math.tan(vfov / 2), proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
-    const clip = new Float32Array(16);
-    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-      let s = 0; for (let k = 0; k < 4; k++) s += proj[k * 4 + r] * cam.view[c * 4 + k];
-      clip[c * 4 + r] = s;
-    }
     const sel = b.scoped(a => {
-      const wtc = a.bytes(64); M.HEAPF32.set(clip, wtc >> 2);
+      const wtc = cam.ortho ? 0 : a.bytes(64);
+      if (wtc) M.HEAPF32.set(tileWorldToClip(cam, aspect), wtc >> 2);
       const v = a.struct('x3d_tile_view', { struct_size: STRUCTS.x3d_tile_view.size, eye, vertical_fov: vfov,
-        height_pixels: height, world_to_clip: cam.ortho ? 0 : wtc });
+        height_pixels: height, world_to_clip: wtc });
       const out = a.out();
       this.browser._check(b.fn.x3d_tileset_tick(this.handle, v, 1, this.maximumError, out));
       return b.u32(out);

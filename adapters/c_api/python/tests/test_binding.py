@@ -15,7 +15,9 @@ from unittest.mock import patch
 PYTHON = Path(__file__).resolve().parents[1]
 ROOT = PYTHON.parents[2]
 sys.path.insert(0, str(PYTHON))
-from x3d_c import (Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView,
+sys.path.insert(0, str(ROOT))
+from tests.spec_models.multiview import stereo_cases, wall_cases
+from x3d_c import (Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView, ViewEye,
                    X3D_C_API_VERSION, X3DError)
 
 FIXTURES = PYTHON.parent / "tests/fixtures"
@@ -25,6 +27,39 @@ INLINE = """<X3D profile="Full" version="4.0"><Scene>
 
 
 class BindingTests(unittest.TestCase):
+    def test_stereo_levels(self):
+        for xml, eyes, expected, canonical in stereo_cases():
+            with self.subTest(eyes=eyes), LIB.load_string(xml) as scene:
+                # Off-axis perspective, translated along the camera's Z axis.
+                matrices = [(1,0,0,0, 0,1,0,0, .25,0,-1.25,-1, -.25*z,0,1.25*z-2.25,z)
+                            for z in eyes]
+                scene.set_view_volumes(matrices)
+                scene.tick(0)
+                for i in (1, 0, 1):
+                    item, = scene.snapshot(view=i).added
+                    self.assertEqual(scene.item_transform(item)[12], expected[i])
+                    hit = scene.pick((expected[i], 0, 10), (0, 0, -1), view=i)
+                    self.assertEqual(hit.item_id, item)
+                    self.assertEqual(scene.get_field("L", "level_changed"), canonical)
+                scene.set_view_volumes([])
+                with self.assertRaises(X3DError):
+                    scene.delta(view=0)
+                item, = scene.delta().added
+                self.assertEqual(scene.item_transform(item)[12], canonical)
+
+    def test_cave_wall_billboards(self):
+        identity = (1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)
+        for xml, eyes, boxes in wall_cases():
+            with self.subTest(eyes=eyes), LIB.load_string(xml) as scene:
+                scene.set_view_volumes([identity]*2, [ViewEye(eye) for eye in eyes])
+                scene.tick(0)
+                for i, box in enumerate(boxes):
+                    item, = scene.delta(view=i).added
+                    for observed, expected in zip(scene.item_transform(item)[12:15], box):
+                        self.assertAlmostEqual(observed, expected, delta=1e-5)
+                    hit = scene.pick(eyes[i], tuple(b-e for b, e in zip(box, eyes[i])), view=i)
+                    self.assertEqual(hit.item_id, item)
+
     def test_layout_drift(self):
         subprocess.run([sys.executable, PYTHON / "generate.py", "--check"], check=True)
 
