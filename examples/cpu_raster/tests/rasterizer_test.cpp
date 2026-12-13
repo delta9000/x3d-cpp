@@ -1,5 +1,6 @@
 // rasterizer_test.cpp — triangle coverage, perspective-correct varyings via the
 // 2x2-quad path, z-buffer occlusion, and back-face culling.
+#include "CameraFit.hpp"
 #include "cpuraster/Framebuffer.hpp"
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/Rasterizer.hpp"
@@ -104,6 +105,28 @@ int main() {
     r.drawTriangles(quad(0.5f), quadIdx(), mirror, I, I, I3,
                     true, true, BlendMode::Opaque, red);
     CHECK(near(fb.colorAt(8, 8).y, 1.0f));
+  }
+
+  // The third vertex lies behind the eye. Dividing it by w before clipping
+  // reverses the apparent winding. Both triangles of the clipped fan face us.
+  for (int samples : {1, 4}) {
+    Framebuffer fb(32, 32, samples);
+    Rasterizer r(fb);
+    const g::mat4 proj(x3d::runtime::extract::perspective(1.5707963f, 1, 1, 10));
+    const std::vector<Vertex> tri = {{{-1, -1, -2}}, {{1, -1, -2}}, {{0, 2, 1}}};
+    auto facing = [](const FragmentInput &f, g::vec4 &o) {
+      o = f.frontFacing ? g::vec4{1, 0, 0, 1} : g::vec4{0, 1, 0, 1};
+      return true;
+    };
+    fb.clear({0, 0, 0});
+    r.drawTriangles(tri, {0, 1, 2}, I, I, proj, I3, true, true, BlendMode::Opaque, facing);
+    CHECK(near(fb.colorAt(10, 12).x, 1));
+    CHECK(near(fb.colorAt(21, 12).x, 1));
+    fb.clear({0, 0, 0});
+    r.drawTriangles(tri, {0, 1, 2}, I, I, proj, I3, false, true, BlendMode::Opaque, facing);
+    CHECK(std::isinf(fb.depth(10, 12)));
+    r.drawTriangles(tri, {0, 1, 2}, I, I, proj, I3, false, false, BlendMode::Opaque, facing);
+    CHECK(near(fb.colorAt(10, 12).y, 1));
   }
 
   // Perspective-correct varying: interpolate texcoord across the quad

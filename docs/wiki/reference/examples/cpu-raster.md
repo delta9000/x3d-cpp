@@ -84,6 +84,27 @@ sees the point directly below the light and receives (1, 0.5, 0.25).
 | Shadows | DirectionalLight, PointLight and SpotLight with `shadows TRUE` use [single-sample depth maps](../../explanation/decisions/0113-reference-shadow-maps.md) at both sample counts. In-scope opaque and alpha-tested triangles with `castShadow TRUE` cast. Lit surfaces receive even when blended or when `castShadow` is FALSE. A blocked light contributes `1 − shadowIntensity` of its usual amount. The headlight and EnvironmentLight cast no shadows. Texture projectors use a separate ray test. |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, each applied only to the placements in its scope (§17.2.1.2, `lightApplies`), plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
 
+### Visibility
+
+Each layer, `RenderedTexture`, generated cube face and shadow map tests
+placements against its own projection. The renderer bounds the mesh positions
+from the current snapshot and applies each placement's world transform.
+Placements that share a mesh reuse its local bounds for the frame. Skins and
+particles use the positions after deformation or expansion.
+
+For triangles, the renderer also checks each enabled `ClipPlane` in scope.
+Coverage uses snapped positions, while depth and clip-plane tests interpolate
+from unsnapped positions. A sample can therefore pass even when all vertices
+are beyond the far plane or a `ClipPlane`. The renderer checks the possible
+interpolation range before skipping these placements. Lines and points only
+use frustum clipping. Volumes and Gaussian splats have separate draw paths.
+
+For `solid TRUE` meshes, the renderer tests screen winding before shading the
+vertices of an unclipped triangle. The test accounts for `ccw` and reflected
+placements. Triangles cut by the near plane use the winding of each resulting
+triangle. Shadow maps draw both faces of casters, including those outside the
+camera view.
+
 ## Build & run
 
 ```sh
