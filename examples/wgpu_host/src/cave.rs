@@ -1,6 +1,8 @@
-//! Linux host-thread CPU benchmark for gen_bench_scenes' transform-only workloads.
+//! Linux host-thread CPU benchmark for the twelve off-axis wall views.
+mod cache;
 use crate::{camera::inverse, feed::*, ffi::*, gpu::Gpu, material::Captures};
 use anyhow::{Result, ensure};
+use cache::Cache;
 use glam::{Mat4, Vec3};
 use std::path::Path;
 
@@ -91,7 +93,13 @@ fn views(s: &Session, room: Mat4, t: f64) -> Result<Vec<(Mat4, Mat4)>> {
     Ok(cameras)
 }
 
-fn advance(scene: &mut Scene, t: f64) -> Result<()> {
+fn advance(
+    g: &Gpu,
+    scene: &mut Scene,
+    cache: &mut Option<Cache>,
+    images: &Captures,
+    t: f64,
+) -> Result<()> {
     let s = scene.session.raw;
     unsafe {
         check(x3d_session_tick(s, t))?;
@@ -99,28 +107,80 @@ fn advance(scene: &mut Scene, t: f64) -> Result<()> {
         let d = out(|p| x3d_delta_view(delta.0, p))?;
         ensure!(
             out(|p| x3d_delta_truncated(delta.0, p))? == 0
-                && [
-                    d.added,
-                    d.removed,
-                    d.updated_geometry,
-                    d.updated_skin_pose,
-                    d.updated_material
-                ]
-                .iter()
-                .all(|ids| ids.count == 0)
                 && d.lights_changed == 0
                 && d.background_changed == 0
                 && d.fog_changed == 0,
-            "expected transform-only benchmark scene"
+            "truncated delta or changed scene-wide lighting"
         );
-        for &id in slice(&delta, d.updated_transform.data, d.updated_transform.count) {
-            let i = scene
-                .items
-                .binary_search_by_key(&id, |it| it.id)
-                .map_err(|_| anyhow::anyhow!("unknown item {id}"))?;
+        let ids = |list: x3d_item_ids| slice(&delta, list.data, list.count);
+        let mut changed = std::collections::BTreeSet::new();
+        for list in [d.added, d.updated_geometry, d.updated_skin_pose] {
+            changed.extend(ids(list).iter().copied());
+        }
+        // A material-only update keeps the mesh, projection slot and item
+        // binding. A simultaneous geometry update reads both descriptors.
+        for &id in ids(d.updated_material) {
+            if changed.contains(&id) {
+                continue;
+            }
+            if let Some(c) = cache.as_mut()
+                && let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id)
+                && let Content::Surface(surface) = &mut scene.items[i].content
+            {
+                surface.1 =
+                    crate::material::Material::read(g, scene.session, id, &surface.0, false)?;
+                if !c.material(g, scene, &scene.items[i], images) {
+                    *cache = None;
+                }
+            } else {
+                changed.insert(id);
+            }
+        }
+        if d.removed.count != 0 || !changed.is_empty() {
+            // A removed ID can be reused by an addition in the same delta.
+            let mut discard = changed.clone();
+            discard.extend(ids(d.removed));
+            scene.items.retain(|it| {
+                if !discard.contains(&it.id) {
+                    return true;
+                }
+                if let Some(c) = cache.as_mut() {
+                    c.remove(it.id);
+                }
+                false
+            });
+            for &id in &changed {
+                if let Some(item) = scene.session.read_item(g, id)? {
+                    if let Some(c) = cache.as_mut()
+                        && !c.insert(g, scene, &item, images)
+                    {
+                        *cache = None;
+                    }
+                    scene.items.push(item);
+                }
+            }
+            scene.items.sort_unstable_by_key(|it| it.id);
+        }
+        if cache.is_none() && (!changed.is_empty() || d.removed.count != 0) {
+            scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
+        }
+        if let Some(c) = cache.as_mut() {
+            c.begin_updates(g, scene.items.len());
+        }
+        for &id in ids(d.updated_transform) {
+            if changed.contains(&id) {
+                continue;
+            }
+            let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id) else {
+                continue;
+            };
             let mut m = [0.; 16];
             check(x3d_session_item_transform(s, id, m.as_mut_ptr()))?;
-            scene.items[i].model = Mat4::from_cols_array(&m);
+            let it = &mut scene.items[i];
+            it.model = Mat4::from_cols_array(&m);
+            if let Some(c) = cache.as_mut() {
+                c.transform(it);
+            }
         }
     }
     Ok(())
@@ -145,30 +205,40 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         "expected one active layer and ordered items"
     );
     let mut images = Captures::new();
-    println!("feed,visible,groups,encode,submit,total,prepared,drawn");
+    let mut cache = Cache::new(g, &scene, &images)?;
+    println!("feed,visible,groups,encode,submit,total,prepared,drawn,objects");
     for f in 1..=frames + 2 {
+        let before = crate::gpu::created();
         let t = f as f64 / 90.;
         let start = cpu();
         let cameras = views(scene.session, room, t)?;
-        advance(&mut scene, t)?;
+        advance(g, &mut scene, &mut cache, &images, t)?;
         let feed = cpu() - start;
         let mut times = Times::default();
         let mut total = feed;
-        for camera in cameras {
+        for (index, camera) in cameras.into_iter().enumerate() {
             let begin = cpu();
-            scene.pixels(
-                g,
-                SIDE,
-                SIDE,
-                1,
-                Some(camera),
-                &mut images,
-                Some(&mut times),
-            )?;
+            let cached = if let Some(c) = cache.as_mut() {
+                c.draw(g, &scene, index, camera, &mut times)?
+            } else {
+                false
+            };
+            if !cached {
+                scene.pixels(
+                    g,
+                    SIDE,
+                    SIDE,
+                    1,
+                    Some(camera),
+                    &mut images,
+                    Some(&mut times),
+                )?;
+            }
             total += cpu() - begin;
             g.device.poll(wgpu::PollType::wait_indefinitely())?;
         }
         if f > 2 {
+            let objects = crate::gpu::created() - before;
             let Times {
                 visible,
                 groups,
@@ -178,7 +248,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
             } = times;
             let encode = total - feed - visible - groups - submit;
             println!(
-                "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn}"
+                "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn},{objects}"
             );
         }
     }
