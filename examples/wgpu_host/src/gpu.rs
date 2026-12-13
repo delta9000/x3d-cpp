@@ -1,0 +1,567 @@
+// Device-wide shader modules and pipelines. The explicit surface layouts are
+// shared across vertex entry points, including the depth-only shadow pass.
+use anyhow::{Result, ensure};
+use std::{cell::RefCell, collections::HashMap};
+use wgpu::{util::DeviceExt, *};
+
+include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
+include!(concat!(env!("OUT_DIR"), "/layout.rs"));
+pub const COLOR: TextureFormat = TextureFormat::Rgba8Unorm;
+pub const TARGET: TextureFormat = TextureFormat::Rgba32Float;
+pub const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Surface {
+        shape: Shape,
+        solid: bool,
+        ccw: bool,
+        blend: bool,
+        env: bool,
+    },
+    Background,
+    Clear,
+    Volume,
+    Splat,
+    Resolve,
+    Quantize,
+    Encode,
+    Store,
+    Mip,
+}
+#[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
+pub enum Shape {
+    Capture,
+    Lines(bool),
+    Points,
+    Shadow,
+    Depth,
+}
+
+pub struct Gpu {
+    pub device: Device,
+    pub queue: Queue,
+    modules: HashMap<&'static str, ShaderModule>,
+    render: RefCell<HashMap<(Kind, u32), RenderPipeline>>,
+    compute: RefCell<HashMap<&'static str, ComputePipeline>>,
+    pub frame: BindGroupLayout,
+    pub item: BindGroupLayout,
+    pub material: BindGroupLayout,
+    pub prim: BindGroupLayout,
+    pub splats: BindGroupLayout,
+    pub sort: BindGroupLayout,
+    pub white: Texture,
+    pub glyphs: Texture,
+    pub empty_depth: Texture,
+    pub empty: Buffer,
+}
+
+fn layout(device: &Device, name: &str, entries: &[(ShaderStages, BindingType)]) -> BindGroupLayout {
+    device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+        label: Some(name),
+        entries: &entries
+            .iter()
+            .enumerate()
+            .map(|(i, &(visibility, ty))| BindGroupLayoutEntry {
+                binding: i as _,
+                visibility,
+                ty,
+                count: None,
+            })
+            .collect::<Vec<_>>(),
+    })
+}
+
+impl Gpu {
+    pub fn new() -> Result<Self> {
+        let instance = Instance::new(InstanceDescriptor {
+            backends: Backends::VULKAN,
+            ..InstanceDescriptor::new_without_display_handle()
+        });
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
+        let info = adapter.get_info();
+        eprintln!("Vulkan: {} ({})", info.name, info.driver_info);
+        if std::env::var_os("X3D_REQUIRE_LAVAPIPE").is_some() {
+            ensure!(
+                info.device_type == DeviceType::Cpu
+                    && info.name.to_lowercase().contains("llvmpipe"),
+                "expected Mesa lavapipe"
+            );
+        }
+        let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
+            required_limits: adapter.limits(),
+            required_features: Features::FLOAT32_BLENDABLE
+                | Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
+            ..Default::default()
+        }))?;
+        let modules = SHADERS
+            .iter()
+            .map(|&(name, code)| {
+                (
+                    name,
+                    device.create_shader_module(ShaderModuleDescriptor {
+                        label: Some(name),
+                        source: ShaderSource::Wgsl(code.into()),
+                    }),
+                )
+            })
+            .collect();
+        let v = ShaderStages::VERTEX;
+        let f = ShaderStages::FRAGMENT;
+        let c = ShaderStages::COMPUTE;
+        let buf = |ty| BindingType::Buffer {
+            ty,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        };
+        let uniform = buf(BufferBindingType::Uniform);
+        let read = buf(BufferBindingType::Storage { read_only: true });
+        let writable = buf(BufferBindingType::Storage { read_only: false });
+        let tex = |view_dimension, sample_type| BindingType::Texture {
+            view_dimension,
+            sample_type,
+            multisampled: false,
+        };
+        let float = TextureSampleType::Float { filterable: false };
+        let image = tex(TextureViewDimension::D2, float);
+        let array = tex(TextureViewDimension::D2Array, float);
+        let depth = tex(TextureViewDimension::D2Array, TextureSampleType::Depth);
+        let frame = layout(
+            &device,
+            "frame",
+            &[
+                (v | f, uniform),
+                (f, image),
+                (f, image),
+                (f, read),
+                (f, read),
+                (f, array),
+                (f, depth),
+                (f, read),
+                (f, read),
+                (f, read),
+            ],
+        );
+        let item = layout(&device, "item", &[(v | f, uniform)]);
+        let mut slots = [(f, array); SLOTS + 1];
+        slots[0] = (f, uniform);
+        let material = layout(&device, "material", &slots);
+        let prim = layout(
+            &device,
+            "primitive",
+            &[(v | f, read), (v, read), (v | f, read)],
+        );
+        let splats = layout(&device, "splats", &[(v, read); 5]);
+        let sort = layout(
+            &device,
+            "sort",
+            &[
+                (c, uniform),
+                (c, uniform),
+                (c, read),
+                (c, writable),
+                (c, writable),
+                (c, writable),
+                (c, writable),
+                (c, writable),
+                (c, writable),
+            ],
+        );
+        let upload = |w, h, data: &[u8]| {
+            let tex = texture(&device, [w, h, 1], COLOR, 1, 1);
+            write(&queue, &tex, [0, 0, 0], [w, h, 1], data);
+            tex
+        };
+        let white = upload(1, 1, &[255; 4]);
+        let glyphs = upload(
+            128,
+            64,
+            include_bytes!(concat!(env!("OUT_DIR"), "/atlas.rgba")),
+        );
+        let empty_depth = texture(&device, [1; 3], DEPTH, 1, 1);
+        let empty = device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: ENV_BYTES as _,
+            usage: BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        Ok(Self {
+            device,
+            queue,
+            modules,
+            render: RefCell::default(),
+            compute: RefCell::default(),
+            frame,
+            item,
+            material,
+            prim,
+            splats,
+            sort,
+            white,
+            glyphs,
+            empty_depth,
+            empty,
+        })
+    }
+
+    pub fn buffer<T: bytemuck::NoUninit>(&self, data: &[T], usage: BufferUsages) -> Buffer {
+        self.device.create_buffer_init(&util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(data),
+            usage,
+        })
+    }
+    pub fn storage<T: bytemuck::NoUninit>(&self, data: &[T]) -> Buffer {
+        if data.is_empty() {
+            return self.empty.clone();
+        }
+        self.buffer(data, BufferUsages::STORAGE)
+    }
+    pub fn uniform(&self, data: &[f32]) -> Buffer {
+        self.buffer(data, BufferUsages::UNIFORM)
+    }
+    pub fn group(&self, layout: &BindGroupLayout, resources: &[BindingResource]) -> BindGroup {
+        self.group_from(layout, 0, resources)
+    }
+    pub fn group_from(
+        &self,
+        layout: &BindGroupLayout,
+        first: u32,
+        resources: &[BindingResource],
+    ) -> BindGroup {
+        self.device.create_bind_group(&BindGroupDescriptor {
+            label: None,
+            layout,
+            entries: &resources
+                .iter()
+                .enumerate()
+                .map(|(i, r)| BindGroupEntry {
+                    binding: first + i as u32,
+                    resource: r.clone(),
+                })
+                .collect::<Vec<_>>(),
+        })
+    }
+    pub fn pipeline(&self, kind: Kind, samples: u32) -> RenderPipeline {
+        self.render
+            .borrow_mut()
+            .entry((kind, samples))
+            .or_insert_with(|| self.make_pipeline(kind, samples))
+            .clone()
+    }
+    fn make_pipeline(&self, kind: Kind, n: u32) -> RenderPipeline {
+        use Kind::*;
+        use Shape::*;
+        let mut vert = "vs";
+        let mut frag = "fs";
+        let mut primitive = PrimitiveState::default();
+        let mut attrs = 0;
+        let mut groups = Vec::new();
+        let mut constants = Vec::new();
+        let mut blend = None;
+        let mut shadow = false;
+        let module = match kind {
+            Kind::Surface {
+                shape,
+                solid,
+                ccw,
+                blend: alpha,
+                env,
+            } => {
+                shadow = matches!(shape, Depth | Shadow);
+                groups.extend([Some(&self.frame), Some(&self.item)]);
+                if shape != Depth {
+                    groups.push(Some(&self.material));
+                }
+                if matches!(shape, Capture | Lines(_) | Points) {
+                    groups.push(Some(&self.prim));
+                }
+                if alpha {
+                    blend = Some(BlendState::ALPHA_BLENDING);
+                }
+                if solid {
+                    primitive.cull_mode = Some(Face::Back);
+                }
+                if !ccw {
+                    primitive.front_face = FrontFace::Cw;
+                }
+                match shape {
+                    Capture => {
+                        vert = "vsCapture";
+                        frag = "fsCapture";
+                    }
+                    Lines(wide) => {
+                        vert = "vsLine";
+                        frag = "fsStamp";
+                        if !wide {
+                            primitive.topology = PrimitiveTopology::PointList;
+                        }
+                        constants.push(("wideLine", wide as u8 as f64));
+                    }
+                    Points => {
+                        vert = "vsPoint";
+                        frag = "fsStamp";
+                        primitive.topology = PrimitiveTopology::TriangleStrip;
+                    }
+                    Shadow => {
+                        attrs = 7;
+                        frag = "fsShadow";
+                    }
+                    Depth => {
+                        attrs = 1;
+                        vert = "vsDepth";
+                        frag = "";
+                    }
+                }
+                constants.extend([
+                    ("environmentLighting", env as u8 as f64),
+                    ("msaa", (n == 4) as u8 as f64),
+                    ("shadowPass", shadow as u8 as f64),
+                    ("byteTarget", (!shadow) as u8 as f64),
+                ]);
+                "surface"
+            }
+            Clear => "clear",
+            Background => {
+                blend = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+                "background"
+            }
+            Volume => {
+                if n == 4 {
+                    "volume-msaa"
+                } else {
+                    "volume"
+                }
+            }
+            Splat => {
+                blend = Some(BlendState::ALPHA_BLENDING);
+                groups.extend([Some(&self.frame), Some(&self.splats)]);
+                "splat"
+            }
+            Resolve => "resolve",
+            Encode | Quantize => {
+                frag = "quantize";
+                if n == 4 { "resolve" } else { "capture" }
+            }
+            Store => {
+                frag = "store";
+                "capture"
+            }
+            Mip => {
+                frag = "mip";
+                "capture"
+            }
+        };
+        let module = &self.modules[module];
+        let layout = (!groups.is_empty()).then(|| {
+            self.device
+                .create_pipeline_layout(&PipelineLayoutDescriptor {
+                    bind_group_layouts: &groups,
+                    ..Default::default()
+                })
+        });
+        let attributes = vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x4,3=>Float32,4=>Float32x4,5=>Float32x4,6=>Float32x3];
+        let buffers = [Some(VertexBufferLayout {
+            array_stride: (STRIDE * 4) as _,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &attributes[..attrs],
+        })];
+        let targets = [Some(ColorTargetState {
+            format: if matches!(kind, Resolve | Encode | Store | Mip) {
+                COLOR
+            } else {
+                TARGET
+            },
+            blend,
+            write_mask: if kind == Clear {
+                ColorWrites::empty()
+            } else {
+                ColorWrites::ALL
+            },
+        })];
+        let options = || PipelineCompilationOptions {
+            constants: &constants,
+            ..Default::default()
+        };
+        self.device
+            .create_render_pipeline(&RenderPipelineDescriptor {
+                label: Some(vert),
+                layout: layout.as_ref(),
+                vertex: VertexState {
+                    module,
+                    entry_point: Some(vert),
+                    compilation_options: options(),
+                    buffers: if attrs > 0 { &buffers } else { &[] },
+                },
+                fragment: (!frag.is_empty()).then(|| FragmentState {
+                    module,
+                    entry_point: Some(frag),
+                    compilation_options: options(),
+                    targets: if shadow { &[] } else { &targets },
+                }),
+                primitive,
+                multisample: MultisampleState {
+                    count: n,
+                    ..Default::default()
+                },
+                depth_stencil: (!matches!(kind, Resolve | Encode | Store | Mip | Quantize))
+                    .then_some(DepthStencilState {
+                        format: DEPTH,
+                        depth_write_enabled: Some(blend.is_none() && kind != Volume),
+                        depth_compare: Some(if matches!(kind, Clear | Volume | Background) {
+                            CompareFunction::Always
+                        } else if shadow {
+                            CompareFunction::Less
+                        } else {
+                            CompareFunction::Greater
+                        }),
+                        stencil: Default::default(),
+                        bias: DepthBiasState {
+                            slope_scale: if shadow { 1. } else { 0. },
+                            ..Default::default()
+                        },
+                    }),
+                multiview_mask: None,
+                cache: None,
+            })
+    }
+    pub fn compute(&self, entry: &'static str) -> ComputePipeline {
+        self.compute
+            .borrow_mut()
+            .entry(entry)
+            .or_insert_with(|| {
+                let sort = !matches!(entry, "project" | "convolve");
+                let layout = sort.then(|| {
+                    self.device
+                        .create_pipeline_layout(&PipelineLayoutDescriptor {
+                            bind_group_layouts: &[Some(&self.sort)],
+                            ..Default::default()
+                        })
+                });
+                self.device
+                    .create_compute_pipeline(&ComputePipelineDescriptor {
+                        label: Some(entry),
+                        layout: layout.as_ref(),
+                        module: &self.modules[if sort { "splat-sort" } else { "irradiance" }],
+                        entry_point: Some(entry),
+                        compilation_options: Default::default(),
+                        cache: None,
+                    })
+            })
+            .clone()
+    }
+    pub fn fullscreen(
+        &self,
+        enc: &mut CommandEncoder,
+        kind: Kind,
+        target: &TextureView,
+        bindings: &[BindingResource],
+    ) {
+        let pipe = self.pipeline(kind, target.texture().sample_count());
+        let group = self.group(&pipe.get_bind_group_layout(0), bindings);
+        let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
+            color_attachments: &[Some(color(target, Some(Color::TRANSPARENT)))],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipe);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+pub fn color(view: &TextureView, clear: Option<Color>) -> RenderPassColorAttachment<'_> {
+    RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: Operations {
+            load: clear.map_or(LoadOp::Load, LoadOp::Clear),
+            store: StoreOp::Store,
+        },
+    }
+}
+pub fn depth(
+    view: &TextureView,
+    clear: Option<f32>,
+    read_only: bool,
+) -> RenderPassDepthStencilAttachment<'_> {
+    RenderPassDepthStencilAttachment {
+        view,
+        stencil_ops: None,
+        depth_ops: (!read_only).then_some(Operations {
+            load: clear.map_or(LoadOp::Load, LoadOp::Clear),
+            store: StoreOp::Store,
+        }),
+    }
+}
+pub fn texture(
+    device: &Device,
+    size: [u32; 3],
+    format: TextureFormat,
+    samples: u32,
+    levels: u32,
+) -> Texture {
+    let mut usage = TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT;
+    if samples == 1 && format != DEPTH {
+        usage |= TextureUsages::COPY_DST | TextureUsages::COPY_SRC;
+    }
+    device.create_texture(&TextureDescriptor {
+        label: None,
+        size: extent(size),
+        mip_level_count: levels,
+        sample_count: samples,
+        dimension: TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    })
+}
+pub fn write(queue: &Queue, tex: &Texture, origin: [u32; 3], size: [u32; 3], data: &[u8]) {
+    queue.write_texture(
+        TexelCopyTextureInfo {
+            origin: origin3d(origin),
+            ..tex.as_image_copy()
+        },
+        data,
+        TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(size[0] * 4),
+            rows_per_image: Some(size[1]),
+        },
+        extent(size),
+    );
+}
+pub fn array_view(tex: &Texture) -> TextureView {
+    tex.create_view(&TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+pub fn level(tex: &Texture, layer: u32, mip: u32) -> TextureView {
+    tex.create_view(&TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::D2),
+        base_array_layer: layer,
+        array_layer_count: Some(1),
+        base_mip_level: mip,
+        mip_level_count: Some(1),
+        ..Default::default()
+    })
+}
+pub fn put(buf: &mut [f32], offset: usize, data: &[f32]) {
+    buf[offset..offset + data.len()].copy_from_slice(data);
+}
+pub fn uint(buf: &mut [f32], offset: usize, data: &[u32]) {
+    put(buf, offset, bytemuck::cast_slice(data));
+}
+
+fn extent([width, height, depth_or_array_layers]: [u32; 3]) -> Extent3d {
+    Extent3d {
+        width,
+        height,
+        depth_or_array_layers,
+    }
+}
+pub fn origin3d([x, y, z]: [u32; 3]) -> Origin3d {
+    Origin3d { x, y, z }
+}

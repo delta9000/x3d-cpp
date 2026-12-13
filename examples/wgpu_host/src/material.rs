@@ -1,0 +1,283 @@
+use crate::{feed::*, ffi::*, gpu::*, images::*, mesh::Mesh};
+use anyhow::Result;
+use std::collections::HashMap;
+use wgpu::{BindGroup, BindingResource, Texture};
+include!(concat!(env!("OUT_DIR"), "/modes.rs"));
+pub type Captures = HashMap<u64, Texture>;
+pub struct Material {
+    pub front: x3d_material_data,
+    pub back: Option<x3d_material_data>,
+    pub box_default: bool,
+    pub alpha: bool,
+    slots: [Option<Slot>; SLOTS],
+    stages: u32,
+}
+struct Slot {
+    texture: Option<Texture>,
+    target: u64,
+    mip: bool,
+    words: [f32; TEX_BYTES / 4],
+}
+fn mode(s: &str) -> u32 {
+    if s.trim() == "SELECTARG1" {
+        2
+    } else {
+        MODES.iter().position(|&v| v == s.trim()).unwrap_or(0) as u32
+    }
+}
+pub fn wrap(t: &x3d_texture_data) -> [u32; 2] {
+    std::array::from_fn(|i| match t.boundary_mode[i] {
+        0 => {
+            if [t.repeat_s, t.repeat_t][i] != 0 {
+                1
+            } else {
+                3
+            }
+        }
+        n => n,
+    })
+}
+impl Material {
+    pub fn read(g: &Gpu, s: &Session, id: u32, mesh: &Mesh, particles: bool) -> Result<Self> {
+        unsafe {
+            let handle = Owned(
+                out(|p| x3d_session_item_material(s.raw, id, p))?,
+                x3d_material_free,
+            );
+            let m = handle.0;
+            let front = out(|p| x3d_material_view(m, p))?;
+            let back = if (particles || (!mesh.solid && mesh.topology == X3D_TRIANGLES))
+                && front.has_back_material != 0
+                && front.back_material_constraint_met != 0
+            {
+                let b = out(|p| x3d_material_back(m, p))?;
+                Some(out(|p| x3d_material_view(b, p))?)
+            } else {
+                None
+            };
+            let unlit =
+                front.model == X3D_MATERIAL_UNLIT || (front.point_sprite != 0 && !mesh.normals);
+            let physical = front.model == X3D_MATERIAL_PHYSICAL && !unlit;
+            let mut mat = Self {
+                front,
+                back,
+                slots: Default::default(),
+                stages: 0,
+                alpha: false,
+                box_default: out(|p| x3d_material_volume_box_default(m, p))? != 0,
+            };
+            let limit = g.device.limits().max_texture_dimension_2d;
+            for i in 0..front.texture_count {
+                let t = out(|p| x3d_material_texture(m, i, p))?;
+                let base = matches!(t.slot, X3D_TEXTURE_DIFFUSE | X3D_TEXTURE_BASE_COLOR)
+                    || (unlit && t.slot == X3D_TEXTURE_EMISSIVE);
+                let k = if base {
+                    if mat.stages >= 4 {
+                        continue;
+                    }
+                    mat.stages += 1;
+                    mat.stages as usize - 1
+                } else {
+                    match t.slot {
+                        X3D_TEXTURE_NORMAL => 4,
+                        X3D_TEXTURE_EMISSIVE => 5,
+                        X3D_TEXTURE_METALLIC_ROUGHNESS if physical => 6,
+                        X3D_TEXTURE_SPECULAR if !physical => 6,
+                        X3D_TEXTURE_OCCLUSION => 7,
+                        X3D_TEXTURE_AMBIENT => 8,
+                        X3D_TEXTURE_SHININESS => 9,
+                        _ => continue,
+                    }
+                };
+                if mat.slots[k].is_some() {
+                    continue;
+                }
+                let cube = matches!(t.source, X3D_TEXTURE_CUBE | X3D_TEXTURE_GENERATED_CUBE);
+                let volume = t.source == X3D_TEXTURE_3D;
+                let mip = t.generate_mipmaps != 0
+                    && matches!(t.min_filter, 3 | 4 | 6 | 7)
+                    && !volume
+                    && !cube;
+                let mut slot = Slot {
+                    target: t.target,
+                    texture: None,
+                    mip,
+                    words: [0.; TEX_BYTES / 4],
+                };
+                let f = &mut slot.words;
+                let [u, v] = wrap(&t);
+                uint(f, 4, &[u, v, t.mag_filter, t.min_filter]);
+                put(f, 8, &t.border_color);
+                let modes = string(t.multi_mode);
+                let (mr, ma) = modes.split_once(',').unwrap_or((&modes, &modes));
+                let src = match string(t.multi_source).as_str() {
+                    "DIFFUSE" => 1,
+                    "SPECULAR" => 2,
+                    "FACTOR" => 3,
+                    _ => 0,
+                };
+                let fun = match string(t.multi_function).as_str() {
+                    "COMPLEMENT" => 1,
+                    "ALPHAREPLICATE" => 2,
+                    _ => 0,
+                };
+                let generator = if t.has_tex_coord_gen != 0 {
+                    t.tex_coord_gen_mode.max(1)
+                } else {
+                    0
+                };
+                uint(
+                    f,
+                    12,
+                    &[
+                        t.texcoord_set,
+                        0,
+                        mode(mr),
+                        mode(ma),
+                        src,
+                        fun,
+                        generator,
+                        if cube {
+                            1
+                        } else if volume {
+                            2
+                        } else {
+                            0
+                        },
+                    ],
+                );
+                f[13] = t.anisotropic_degree.max(1.);
+                put(f, 20, &t.multi_color);
+                f[23] = t.multi_alpha;
+                let params = slice(
+                    &handle,
+                    t.tex_coord_gen_parameter,
+                    t.tex_coord_gen_parameter_count,
+                );
+                let count = match generator {
+                    8 | 9 => {
+                        f[24..27].fill(1.);
+                        6
+                    }
+                    10 | 11 => {
+                        f[24] = 1.;
+                        4
+                    }
+                    _ => 0,
+                };
+                put(f, 24, &params[..params.len().min(count)]);
+                for r in 0..3 {
+                    put(f, 32 + r * 4, &t.generated_transform[r * 3..r * 3 + 3]);
+                }
+                put(
+                    f,
+                    44,
+                    &glam::Mat4::from_cols_array(&t.texture3d_matrix)
+                        .transpose()
+                        .to_cols_array(),
+                );
+                uint(f, 84, &[(physical && (k < 4 || k == 5)) as u32]);
+                let stage = |j| {
+                    out(|p| x3d_material_texture_stage(m, i, j, p))
+                        .ok()
+                        .and_then(|x| image(s, &x, limit))
+                };
+                if cube && t.stage_count > 0 && t.rgba.is_null() {
+                    let faces = FACES.map(stage);
+                    if faces.iter().any(Option::is_some) {
+                        let (tex, rects) = atlas(g, &faces)?;
+                        put(f, 60, rects.as_flattened());
+                        slot.texture = Some(tex);
+                    }
+                } else {
+                    let im = if volume && t.rgba.is_null() && t.stage_count > 0 {
+                        stacked(&(0..t.stage_count).map(stage).collect::<Vec<_>>(), limit)
+                    } else {
+                        image(s, &t, limit)
+                    };
+                    if let Some(im) = im.filter(|im| !cube || im.d == 6) {
+                        if base && !cube && !volume {
+                            mat.alpha |= im.alpha;
+                        }
+                        if volume {
+                            put(
+                                f,
+                                60,
+                                &[
+                                    im.w as _,
+                                    im.h as _,
+                                    im.d as _,
+                                    1.,
+                                    t.repeat_s as _,
+                                    t.repeat_t as _,
+                                    t.repeat_r as _,
+                                    matches!(t.mag_filter, 3 | 4) as u8 as f32,
+                                ],
+                            );
+                        }
+                        slot.texture = Some(upload(g, &im, mip, volume)?);
+                    }
+                }
+                mat.slots[k] = Some(slot);
+            }
+            Ok(mat)
+        }
+    }
+    pub fn textured(&self) -> bool {
+        self.slots.iter().any(Option::is_some)
+    }
+    pub fn uses_mips(&self, target: u64) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|s| s.target == target && s.mip)
+    }
+    pub fn blended(&self, mesh: &Mesh) -> bool {
+        self.front.alpha_mode == X3D_ALPHA_BLEND
+            || (self.front.alpha_mode == X3D_ALPHA_AUTO
+                && (self.front.transparency > 0. || mesh.colors == 2 || self.alpha))
+    }
+    pub fn group(&self, g: &Gpu, images: &Captures) -> BindGroup {
+        let mut data = [0.; TEXS_BYTES / 4];
+        let mut views = Vec::new();
+        for (k, slot) in self.slots.iter().enumerate() {
+            let mut texture = &g.white;
+            if let Some(s) = slot {
+                let o = k * TEX_BYTES / 4;
+                put(&mut data, o, &s.words);
+                let target = images.get(&s.target);
+                let bound = target.or(s.texture.as_ref());
+                texture = bound.unwrap_or(&g.white);
+                put(&mut data, o, &[texture.width() as _, texture.height() as _]);
+                uint(
+                    &mut data,
+                    o + 2,
+                    &[
+                        if s.mip { texture.mip_level_count() } else { 1 },
+                        bound.is_some() as u32,
+                    ],
+                );
+                if texture.depth_or_array_layers() == 6 {
+                    for j in 0..6 {
+                        put(
+                            &mut data,
+                            o + 60 + j * 4,
+                            &[
+                                0.,
+                                texture.width() as _,
+                                texture.height() as _,
+                                (j + 1) as _,
+                            ],
+                        );
+                    }
+                }
+            }
+            views.push(array_view(texture));
+        }
+        uint(&mut data, SLOTS * TEX_BYTES / 4, &[self.stages]);
+        let buffer = g.uniform(&data);
+        let mut entries = vec![buffer.as_entire_binding()];
+        entries.extend(views.iter().map(BindingResource::TextureView));
+        g.group(&g.material, &entries)
+    }
+}

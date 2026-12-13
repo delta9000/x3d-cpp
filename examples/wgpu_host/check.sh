@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# From the repository root. The native executable can also use a hardware ICD.
+set -euo pipefail
+build="build-wgpu"
+cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DX3D_CPP_WERROR=OFF \
+  -DX3D_CPP_BUILD_TESTS=OFF -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_C_API=ON
+cmake --build "$build" --target x3d_c x3d_cpu_raster
+export CARGO_TARGET_DIR="$PWD/$build/cargo"
+cargo build --locked --release --manifest-path examples/wgpu_host/Cargo.toml
+if [[ -z ${VK_DRIVER_FILES:-} ]]; then
+  for icd in /usr/share/vulkan/icd.d/lvp_icd*.json; do
+    if [[ -f $icd ]]; then export VK_DRIVER_FILES="$icd"; break; fi
+  done
+fi
+export X3D_REQUIRE_LAVAPIPE=1
+export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
+check=(python3 examples/wgpu_host/pixels.py "$CARGO_TARGET_DIR/release/x3d-wgpu"
+       "$build/examples/cpu_raster/x3d_cpu_raster" "${X3D_WGPU_OUT:-$build/pixels}")
+status=0
+"${check[@]}" || status=1
+"${check[@]}" --suite tests/scenes || status=1
+exit "$status"

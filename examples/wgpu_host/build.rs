@@ -1,0 +1,283 @@
+use std::{env, fs, path::PathBuf, process::Command};
+
+fn validate(name: &str, code: &str) {
+    let module = naga::front::wgsl::parse_str(code)
+        .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(code)));
+    naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::default(),
+    )
+    .validate(&module)
+    .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(code)));
+}
+
+fn main() {
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let header = "../../adapters/c_api/include/x3d/x3d_c.h";
+    for path in [
+        header,
+        "extract.mjs",
+        "../web/gen_bindings.py",
+        "../web/gen_font8x8.py",
+        "../web/web/builtin-font.js",
+        "../web/web/x3d-webgpu.js",
+        "../web/web/webgpu",
+        "../cpu_raster/cpuraster/font8x8.hpp",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    println!("cargo:rerun-if-env-changed=X3D_C_LIB_DIR");
+    let lib = env::var_os("X3D_C_LIB_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("../../build-wgpu/adapters/c_api"));
+    let lib = lib
+        .canonicalize()
+        .expect("build the x3d_c target first or set X3D_C_LIB_DIR");
+    println!("cargo:rustc-link-search=native={}", lib.display());
+    println!("cargo:rustc-link-lib=dylib=x3d_c");
+    println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
+    bindgen::Builder::default()
+        .header(header)
+        .rust_edition(bindgen::RustEdition::Edition2024)
+        .allowlist_function("x3d_.*")
+        .allowlist_var("X3D_.*")
+        .derive_default(true)
+        .layout_tests(false)
+        .generate()
+        .unwrap()
+        .write_to_file(out.join("ffi.rs"))
+        .unwrap();
+
+    let site = out.join("web");
+    fs::create_dir_all(&site).unwrap();
+    for (script, input, output) in [
+        ("../web/gen_bindings.py", header, site.clone()),
+        (
+            "../web/gen_font8x8.py",
+            "../cpu_raster/cpuraster/font8x8.hpp",
+            site.join("font8x8.js"),
+        ),
+    ] {
+        let status = Command::new("python3")
+            .args([script, input])
+            .arg(output)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{script} failed");
+    }
+    let capture = Command::new("node")
+        .arg("extract.mjs")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        capture.status.success(),
+        "{}",
+        String::from_utf8_lossy(&capture.stderr)
+    );
+    let names = String::from_utf8(capture.stdout).unwrap();
+    let mut shaders = String::from("pub const SHADERS: &[(&str, &str)] = &[\n");
+    let mut validated = Vec::new();
+    for name in names.split_whitespace() {
+        validated.push(name.to_owned());
+        let path = out.join(format!("{name}.wgsl"));
+        let code = fs::read_to_string(&path).unwrap();
+        validate(name, &code);
+        let mut native = vulkan_source(name, &code);
+        if matches!(name, "volume" | "volume-msaa") {
+            native = volume_blend(&native, name == "volume-msaa");
+        }
+        if matches!(name, "surface" | "volume" | "volume-msaa") {
+            // Mesa folds the two float multiplies into bytes * (1/255).
+            // Keep the browser's split reciprocal, forming the exact high
+            // term by shifting the integer byte. In particular 204/255
+            // must round to 0x3f4ccccd, not the next larger float.
+            native = replace_once(
+                &native,
+                "bytes * (1.0 / 256.0) + bytes * (1.0 / 65280.0)",
+                "(vec4f(vec4u(bytes) << vec4u(8u)) + bytes * (256.0 / 255.0)) * (1.0 / 65536.0)",
+            );
+        }
+        let source = if native == code {
+            name.to_string()
+        } else {
+            let variant = format!("{name}-vulkan");
+            validate(&variant, &native);
+            validated.push(variant.clone());
+            fs::write(out.join(format!("{variant}.wgsl")), native).unwrap();
+            variant
+        };
+        shaders.push_str(&format!("({name:?}, include_str!(\"{source}.wgsl\")),\n"));
+    }
+    fs::write(out.join("shaders.rs"), shaders + "];\n").unwrap();
+    println!(
+        "cargo:warning=naga validated {} modules: {}",
+        validated.len(),
+        validated.join(" ")
+    );
+}
+
+// Specialize the captured modules for the Vulkan render attachments. Preserve
+// the raw WGSL beside each variant, and validate both before embedding.
+fn vulkan_source(name: &str, code: &str) -> String {
+    match name {
+        // Naga 31's SPIR-V writer cannot pass a dynamically indexed
+        // function-local pointer to a call. The callee only updates this
+        // element, so use a local copy and store it back after the call.
+        "volume" | "volume-msaa" => replace_once(
+            code,
+            "projectSample(style, &projected[id], voxel);",
+            "var entry = projected[id]; projectSample(style, &entry, voxel); projected[id] = entry;",
+        ),
+        "surface" => surface(code),
+        // RGBA32Float retains the source precision through blending. Round
+        // individual samples before a second blend or the final byte resolve.
+        "capture" => format!(
+            "{code}
+            @fragment fn quantize(@builtin(position) p : vec4f) -> @location(0) vec4f {{
+                return floor(saturate(textureLoad(color, vec2i(p.xy), 0)) * 255.0 + 0.5) / 255.0;
+            }}"
+        ),
+        "resolve" => {
+            let resolve = replace_once(
+                code,
+                "round(textureLoad(samples, vec2i(p.xy), i) * 255.0)",
+                "floor(saturate(textureLoad(samples, vec2i(p.xy), i)) * 255.0 + 0.5)",
+            );
+            format!("{resolve}
+                @fragment fn quantize(@builtin(position) p : vec4f, @builtin(sample_index) i : u32) -> @location(0) vec4f {{
+                    return floor(saturate(textureLoad(samples, vec2i(p.xy), i)) * 255.0 + 0.5) / 255.0;
+                }}")
+        }
+        _ => code.to_owned(),
+    }
+}
+
+// Refuse to silently ignore an interface change in a browser module.
+fn replace_once(code: &str, from: &str, to: &str) -> String {
+    assert_eq!(
+        code.matches(from).count(),
+        1,
+        "expected one WGSL fragment: {from}"
+    );
+    code.replacen(from, to, 1)
+}
+
+fn surface(code: &str) -> String {
+    // For float targets the upper clamp belongs at byte storage. The
+    // opaque path already clamps in primColor. A source-over operation
+    // can bring a bright light contribution back into range.
+    let code = replace_once(
+        code,
+        "clamp(applyFog(lit, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0))",
+        "applyFog(lit, v.posEye, v.fogDepth)",
+    );
+    // Both entry points use the native host's projected positions. The
+    // capture fragment continues to evaluate the original triangle.
+    let start = code.find("fn captureScreen(").unwrap();
+    let end = code[start..].find('}').unwrap() + start + 1;
+    let mut snapped = replace_once(
+        &code,
+        &code[start..end],
+        "fn vertexScreen(o : u32) -> vec4f {
+            return vec4f(dash[o], dash[o + 1u], dash[o + 2u], dash[o + 3u]);
+        }",
+    );
+    for (from, to) in [
+        (
+            "captureVertex(ids[i % 3u]).clip",
+            "vertexScreen(8u * ids[i % 3u] + 4u)",
+        ),
+        ("captureScreen(A.clip)", "vertexScreen(8u * t.ids.x)"),
+        ("captureScreen(B.clip)", "vertexScreen(8u * t.ids.y)"),
+        ("captureScreen(C.clip)", "vertexScreen(8u * t.ids.z)"),
+    ] {
+        snapped = replace_once(&snapped, from, to);
+    }
+    // Interpolate equal neighbouring texels exactly. The mix intrinsic
+    // may lower to a * (1-t) + b * t on Vulkan, moving half-byte ties.
+    let begin = snapped.find("fn bilinear(").unwrap();
+    let end = snapped[begin..].find('}').unwrap() + begin + 1;
+    let bilinear = &snapped[begin..end];
+    assert_eq!(bilinear.matches("mix(").count(), 3);
+    let sampled = bilinear.replace("mix(", "lerpTexel(");
+    snapped = replace_once(
+        &snapped,
+        bilinear,
+        &format!(
+            "fn lerpTexel(a : vec4f, b : vec4f, t : f32) -> vec4f {{ return a + (b - a) * t; }}
+        {sampled}"
+        ),
+    );
+    // Match the coverage grid of the main pass for shadow texels, too.
+    snapped = replace_once(
+        &snapped,
+        "return (F.proj * (F.view * I.model)) * vec4f(p, 1.0);",
+        "return shadowPosition((F.proj * (F.view * I.model)) * vec4f(p, 1.0));",
+    );
+    snapped = replace_once(
+        &snapped,
+        "o.clip = (F.proj * mv) * vec4f(p, 1.0);",
+        "o.clip = (F.proj * mv) * vec4f(p, 1.0);
+        if (shadowPass) { o.clip = shadowPosition(o.clip); }",
+    );
+    snapped.push_str(
+        "
+        fn shadowPosition(c : vec4f) -> vec4f {
+            if (c.w <= 0.) { return c; }
+            let grid = 8.0 * F.viewport;
+            let snapped = floor((c.xy / c.w + 1.) * grid + 0.5);
+            return vec4f((snapped / grid - 1.) * c.w, c.zw);
+        }",
+    );
+    // On Mesa 26.0.8 a partial discard in the clip loop before derivatives
+    // faults inside llvmpipe. Run the same test after evaluating the colour.
+    let start = snapped.find("for (var k = 0u; k < I.clipCount;").unwrap();
+    let end = snapped.find("if (I.glyph != 0u && glyphCoverage").unwrap();
+    let test = &snapped[start..end];
+    let signature = "fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {";
+    replace_once(
+        &replace_once(&snapped, test, ""),
+        signature,
+        &format!(
+            "{signature}
+            let value = shadeImpl(v, front, sprite);
+            {test}
+            return value;
+        }}
+        {}",
+            signature.replace("shade(", "shadeImpl("),
+        ),
+    )
+}
+
+// Each volume reads the stored colour at each covered sample. Evaluate the
+// same source-over as the CPU framebuffer, preserving its operation order.
+fn volume_blend(code: &str, msaa: bool) -> String {
+    let (tex, arg, index) = if msaa {
+        (
+            "texture_multisampled_2d",
+            ", @builtin(sample_index) i : u32",
+            "i",
+        )
+    } else {
+        ("texture_2d", "", "0")
+    };
+    let frame = replace_once(
+        code,
+        "@fragment fn fs(@builtin(position) pos : vec4f) -> @location(0) vec4f {",
+        &format!(
+            "@group(0) @binding(7) var previous : {tex}<f32>;
+            @fragment fn fs(@builtin(position) pixel : vec4f{arg}) -> @location(0) vec4f {{
+            let pos = vec4f(floor(pixel.xy) + 0.5, pixel.zw);
+            let dst = textureLoad(previous, vec2i(pos.xy), {index});"
+        ),
+    );
+    replace_once(
+        &frame,
+        "if (byteTarget && c.a == 1.0) { return floor(c * 255.0 + 0.5) / 255.0; }\n  return c;\n}",
+        "let rgb = dst.rgb + (c.rgb - dst.rgb) * c.a;
+         return vec4f(rgb, dst.a + c.a * (1.0 - dst.a));
+}",
+    )
+}
