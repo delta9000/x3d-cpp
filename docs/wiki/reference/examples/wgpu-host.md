@@ -1,0 +1,186 @@
+---
+title: Native wgpu host
+summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
+tags: [reference, examples, rendering, webgpu, c-api]
+updated: 2026-12-12
+related:
+  - index.md
+  - web.md
+  - cpu-raster.md
+  - ../c-api.md
+  - ../../explanation/decisions/0117-native-wgpu-host.md
+---
+
+# Native wgpu host
+
+`examples/wgpu_host/` renders a local X3D scene into a binary RGB PPM with
+wgpu on Vulkan. It links the [C ABI](../c-api.md) and uses the WGSL of the
+[browser renderer](web.md#webgpu-renderer). The SDK has no wgpu dependency.
+
+## Build and render
+
+The Linux build needs CMake, Ninja, a C++20 compiler, Rust with Cargo,
+libclang for bindgen, Python 3 and Node. Rendering needs the Vulkan loader
+and a driver that supports blending into RGBA32Float attachments and, for
+four samples, multisampling that format. Run from the repository root.
+
+```sh
+cmake -S . -B build-wgpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DX3D_CPP_BUILD_C_API=ON -DX3D_CPP_BUILD_CPURASTER=ON \
+  -DX3D_CPP_WERROR=OFF -DX3D_CPP_BUILD_TESTS=OFF
+cmake --build build-wgpu --target x3d_c x3d_cpu_raster
+cargo build --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
+  --target-dir build-wgpu/cargo
+build-wgpu/cargo/release/x3d-wgpu examples/web/web/worlds/scripts.x3d \
+  -o build-wgpu/frame.ppm -w 512 -H 384 --samples 4
+```
+
+`X3D_C_LIB_DIR` selects a directory containing the matching shared library.
+The default is `build-wgpu/adapters/c_api`. The build embeds its absolute
+path as a library search path. The host checks the ABI version at startup.
+
+| Argument | Meaning |
+|---|---|
+| Scene path | Local input document. Relative image files resolve under the scene directory. |
+| `-o FILE` | Required output path. Rows run from top to bottom. |
+| `-w W -H H` | Width and height in pixels. Both default to 96. The image must fit the device limits and 16,777,216 pixels. |
+| `--samples 1\|4` | One sample by default. At four samples the resolve averages the stored bytes and rounds ties up. |
+| `--batch` | Read one tab-separated line per request with scene, output, width, height and samples. Print `ok` after each file. A batch shares the device and pipelines. Each request starts a fresh session. |
+
+## Render path
+
+The host sets the surface dimensions, ticks at time zero and takes a full
+snapshot. It uses the built-in 8×8 glyphs, disables interactive navigation
+and fits an unbound camera for scenes without a LayerSet. Each layer draws
+its background, opaque geometry and back-to-front transparency. Volumes read
+the resulting depth. Splats share a distance order across placements.
+
+| Source | Responsibility |
+|---|---|
+| `build.rs`, `extract.mjs` | Generate native FFI declarations, capture WGSL and layout sizes, validate the modules and build the glyph atlas in Cargo’s output directory |
+| `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
+| `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
+| `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
+| `src/lighting.rs`, `src/shadow.rs` | Background and fog, scoped lights, projectors, shadow depth layers, environment maps and irradiance projection |
+| `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics and compute sorting |
+
+Local resources resolve through a synchronous C callback. The host confines
+file reads to the scene directory and accepts data URLs. It decodes PNG,
+JPEG, GIF, BMP and WebP images and reads the top mip of DDS cube maps.
+Material cube faces use the stage accessor. The C environment-light feed
+exposes a texture and no separate accessor for its composed faces. As in the
+browser, an environment map needs decoded layers, a DDS cube or a generated
+cube. Author GLSL programs are outside the WebGPU material model.
+
+The shader constructors for capture, irradiance, splat sorting and byte resolve
+run lazily. The extractor supplies WebGPU constants and a device that records
+`createShaderModule` calls. It stops each lazy path at shader creation, before
+any command submission. The frame pipelines supply the two volume depth
+variants. The extractor also reads the renderer’s layout constants and
+MultiTexture mode order. See [ADR-0117](../../explanation/decisions/0117-native-wgpu-host.md).
+
+### Vulkan modules
+
+Naga 31.0.1 parses and validates all ten captured modules and five derived
+modules. Cargo embeds the original background, clear, splat, splat-sort and
+irradiance modules. The other five use the following adaptations in
+`OUT_DIR`. Both versions remain there for inspection.
+
+| Modules | Native behaviour |
+|---|---|
+| `surface` | The host clips triangles against the near plane and uploads both unsnapped positions for interpolation and positions snapped to 1/16 pixel for coverage. Triangles use the capture entry points. Shadow coverage uses the same grid. The clip-plane test runs after shading to avoid a lavapipe fault when a discard precedes derivatives. Bilinear sampling uses the CPU’s interpolation order. |
+| `surface`, `volume`, `volume-msaa` | An integer shift preserves the high part of the renderer’s split division by 255. This prevents folding to a single rounded reciprocal, which moves some texels across a half-byte boundary. |
+| `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
+| `surface`, `capture`, `resolve` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
+
+## Pixel comparisons
+
+`mise run wgpu-pixels` builds both programs and selects Mesa lavapipe. Set
+`VK_DRIVER_FILES` to the lavapipe ICD manifest if it lives outside
+`/usr/share/vulkan/icd.d`. The check rejects a different adapter. The default
+is eight seeds of 25 cases per model, selected by `X3D_WEBGPU_SEEDS`.
+The comparison writes JSON and scene images under `build-wgpu/pixels/`.
+`X3D_WGPU_OUT` overrides that directory.
+
+The 22 [browser gate models](web.md#headless-rendering) render at 64 × 64.
+The report counts mismatches against each model’s predicted colours with
+the spec oracle’s 1.02-step tolerance. It separately counts exact RGB
+differences against `x3d_cpu_raster` at the checked pixels and across the
+whole image. The [scene suite](../scene-suite.md) uses 96 × 96 images and
+the first animation frame for particle scenes. A scene is identical only
+when all RGB bytes match. The two-step count is a separate diagnostic.
+
+### Model results
+
+On 2026-12-12 the Release build ran on Mesa 26.0.8 lavapipe with llvmpipe
+and LLVM 21.1.8. Each sample setting covered 4,400 images, 200 per model.
+All 22 models matched the CPU at every one of the 186,891 checked pixels
+at both settings. The complete images contain 18,022,400 pixels per setting.
+Of those, 48 differed across 35 images at 1× and 63 across 46 images at 4×.
+All these differences are outside the model checks.
+
+The table gives the number of differing pixels in the complete images and
+the number of affected images in parentheses. A checked pixel is one for
+which the model supplies a colour.
+
+| Model | Checked per setting | 1× pixels (images) | 4× pixels (images) | Where the difference occurs |
+|---|---:|---:|---:|---|
+| `LitFace` | 4,544 | 25 (16) | 29 (18) | Phong lighting rounds differently at byte boundaries. The larger changes occur at clipped face edges. |
+| `ShadowedFace` | 400 | 0 (0) | 0 (0) | — |
+| `ClipPlanes` | 51,200 | 0 (0) | 0 (0) | — |
+| `ScopedFog` | 7,506 | 0 (0) | 0 (0) | — |
+| `AuthoredFogDepth` | 7,200 | 0 (0) | 0 (0) | — |
+| `CreasePixels` | 2,400 | 0 (0) | 0 (0) | — |
+| `PhysicallyLitFace` | 4,375 | 5 (5) | 5 (5) | The physical lighting and sRGB calculations differ by one step at highlight boundaries. |
+| `SpherePixels` | 22,737 | 0 (0) | 2 (1) | Two pixels differ at the textured sphere’s multisample edges. |
+| `CylinderPixels` | 22,387 | 0 (0) | 0 (0) | — |
+| `ConePixels` | 23,957 | 0 (0) | 1 (1) | A single multisample edge crosses a texel boundary. |
+| `TexturedFace` | 3,801 | 18 (14) | 26 (21) | Texture filtering and lighting round differently near half steps. Coverage and texel selection change at edges. |
+| `LayeredTransparency` | 6,400 | 0 (0) | 0 (0) | — |
+| `MultiTextureStages` | 400 | 0 (0) | 0 (0) | — |
+| `GeneratedTextureCoordinates` | 3,200 | 0 (0) | 0 (0) | — |
+| `CubeMapOrientation` | 400 | 0 (0) | 0 (0) | — |
+| `PngTextureFormats` | 400 | 0 (0) | 0 (0) | — |
+| `ProjectedTexture` | 7,200 | 0 (0) | 0 (0) | — |
+| `LayoutRectangles` | 15,984 | 0 (0) | 0 (0) | The 4× footprint crosses layout edges. Both renderers agree. |
+| `VolumeOpacity` | 600 | 0 (0) | 0 (0) | — |
+| `VolumeSegments` | 600 | 0 (0) | 0 (0) | — |
+| `IsoContour` | 600 | 0 (0) | 0 (0) | — |
+| `VolumeNormals` | 600 | 0 (0) | 0 (0) | — |
+
+The equation check found zero mismatches at 1×. At 4× the
+`LayoutRectangles` equation missed 65 of 15,984 checked pixels. All 65
+also miss in the CPU render. For example, seed 0, case 0 predicts
+(63.75, 63.75, 63.75) at (28, 37). Both renderers resolve the four samples
+to (112, 112, 48). The task exits unsuccessfully on any full-image
+difference or equation mismatch. Both comparisons run to completion.
+
+The separate `GaussianSplats` model matched all 6,000 checked pixels and
+all 200 images at each setting. The four additional browser fixtures under
+`examples/web/webgpu/scenes/` for skinning, morphs and DDS cubes also
+matched at both settings.
+
+### Scene results
+
+| Samples | Native identical | [Browser identical](web.md#headless-rendering) | Native within two steps | Browser within two steps |
+|---|---:|---:|---:|---:|
+| 1× | 517/523 | 491/523 | 518/523 | 502/523 |
+| 4× | 514/523 | 490/523 | 516/523 | 500/523 |
+
+The following table includes every scene with a difference in either
+setting. Parentheses give the largest absolute channel difference in
+8-bit steps. Only the two NURBS scenes have differences greater than two
+steps on at least 1% of pixels.
+
+| Scene under `tests/scenes/` | 1× pixels (max) | 4× pixels (max) | Source of differences |
+|---|---:|---:|---|
+| `GaussianSplats/radiance-color-space-is-isolated.x3d` | 1 (13) | 0 | At (40, 55) the depth test selects the box colour without the overlapping splat. |
+| `Geospatial/geo-elevation-grid.x3d` | 0 | 2 (57) | Two pixels pick up a covered sample from the nearly edge-on grid. |
+| `Layering/viewport.x3d` | 0 | 1 (45) | One sample at the edge of the sphere in the right viewport. |
+| `NURBS/contour-2d.x3d` | 918 (155) | 1,618 (155) | Coplanar surfaces compete for the same depth. |
+| `NURBS/nurbs-trimmed-surface.x3d` | 328 (133) | 876 (133) | Overlapping coplanar trimmed and untrimmed surfaces change depth order. |
+| `PointingDeviceSensor/trackball-inside-the-transform-it-rotates.x3d` | 0 | 1 (34) | One sample at the sphere silhouette. |
+| `Rendering/color-rgba.x3d` | 0 | 9 (1) | Interpolated vertex alpha and source-over rounding shift one channel by one step. |
+| `Text/font-style.x3d` | 3 (102) | 10 (51) | Coplanar text blocks overlap. Depth ties select different glyph colours. |
+| `Text/text.x3d` | 20 (179) | 46 (90) | Overlapping text runs share a plane. Depth ties select different glyph colours. |
+| `VolumeRendering/tone-mapped-volume-style.x3d` | 78 (1) | 78 (1) | The tone-mapped gradient rounds red and green to 127 or 128 at half intensity. |

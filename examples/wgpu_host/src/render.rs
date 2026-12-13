@@ -1,0 +1,622 @@
+use crate::{
+    camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
+    mesh::Mesh, splats::Batch,
+};
+use anyhow::{Result, ensure};
+use glam::Vec3;
+use wgpu::{
+    BindGroup, BindingResource::TextureView as Tex, BufferUsages, Color, CommandEncoder,
+    RenderPassDescriptor, TextureView,
+};
+
+const SKY: Color = Color {
+    r: 26. / 255.,
+    g: 31. / 255.,
+    b: 46. / 255.,
+    a: 1.,
+};
+
+pub struct View<'a> {
+    pub scene: &'a Scene<'a>,
+    pub layer: &'a Layer,
+    pub region: Rect,
+    pub height: u32,
+    pub camera: Camera,
+    pub samples: u32,
+    items: Vec<&'a Item>,
+    capture: bool,
+    width: u32,
+}
+pub struct Draw<'a> {
+    pub it: &'a Item,
+    pub mesh: &'a Mesh,
+    pub mat: &'a Material,
+    pub blend: bool,
+    pub item: BindGroup,
+    pub textures: BindGroup,
+}
+fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
+    put(f, 0, if physical { &m.base_color } else { &m.diffuse });
+    f[3] = 1. - m.transparency;
+    put(f, 4, &m.emissive);
+    if !physical {
+        f[7] = m.ambient_intensity;
+        put(f, 8, &m.specular);
+    }
+    put(
+        f,
+        11,
+        &[
+            m.shininess,
+            m.metallic,
+            m.roughness,
+            m.normal_scale,
+            m.occlusion_strength,
+        ],
+    );
+}
+impl View<'_> {
+    fn item(&self, g: &Gpu, it: &Item, mesh: &Mesh, mat: &Material, blend: bool) -> BindGroup {
+        let mut f = [0.; ITEM_BYTES / 4];
+        let m = &mat.front;
+        let unlit = m.model == X3D_MATERIAL_UNLIT;
+        let phys = m.model == X3D_MATERIAL_PHYSICAL;
+        let tris = mesh.topology == X3D_TRIANGLES;
+        put(&mut f, 0, &it.model.to_cols_array());
+        put(&mut f, 16, &inverse(it.model).transpose().to_cols_array());
+        pack_surface(&mut f[32..], m, phys);
+        if let Some(back) = &mat.back {
+            pack_surface(&mut f[48..], back, phys);
+        }
+        let model = if unlit || (!tris && !mesh.normals) {
+            1
+        } else if phys {
+            2
+        } else {
+            0
+        };
+        uint(
+            &mut f,
+            64,
+            &[model, mesh.colors, it.light_start, mesh.normals as _],
+        );
+        let fog = self
+            .scene
+            .fogs
+            .get(it.info.local_fog as usize)
+            .unwrap_or(&self.layer.env.fog);
+        if fog.visibility_range > 0. {
+            put(&mut f, 68, &fog.color);
+            f[71] = if fog.fog_type == X3D_FOG_EXPONENTIAL {
+                2.
+            } else {
+                1.
+            };
+            f[72] = fog.visibility_range;
+        }
+        uint(
+            &mut f,
+            73,
+            &[
+                if tris {
+                    it.info.clip_plane_count.min(6)
+                } else {
+                    0
+                },
+                if m.alpha_mode == X3D_ALPHA_MASK { 2 } else { 0 },
+            ],
+        );
+        f[75] = m.alpha_cutoff;
+        uint(
+            &mut f,
+            76,
+            &[
+                if mesh.tc3 {
+                    1
+                } else if mat.box_default {
+                    2
+                } else {
+                    0
+                },
+                it.projectors,
+                mesh.glyph as _,
+                mat.textured() as _,
+            ],
+        );
+        put(&mut f, 80, &it.info.clip_planes);
+        put(
+            &mut f,
+            104,
+            if unlit {
+                &m.emissive
+            } else if phys {
+                &m.base_color
+            } else {
+                &m.diffuse
+            },
+        );
+        f[107] = 1. - m.transparency;
+        put(&mut f, 108, &m.hatch_color);
+        uint(
+            &mut f,
+            111,
+            &[
+                m.hatch_style as _,
+                (!tris || m.filled != 0) as _,
+                (tris && m.hatched != 0) as _,
+                (mat.back.is_some() && !mesh.solid) as _,
+                self.height,
+            ],
+        );
+        put(&mut f, 116, &m.point_attenuation);
+        put(
+            &mut f,
+            119,
+            &[
+                if m.line_applied != 0 {
+                    m.linewidth_scale
+                } else {
+                    1.
+                },
+                m.point_size_scale,
+                m.point_size_min,
+                m.point_size_max,
+            ],
+        );
+        uint(
+            &mut f,
+            123,
+            &[
+                m.point_sprite as _,
+                blend as _,
+                it.env_range[0],
+                it.env_range[1],
+                mesh.ib.is_some() as _,
+            ],
+        );
+        g.group(&g.item, &[g.uniform(&f).as_entire_binding()])
+    }
+
+    fn draw(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        images: &Captures,
+        illum: &Illumination,
+        (color_view, depth_view): (&TextureView, &TextureView),
+        clear: Option<Color>,
+    ) -> Result<()> {
+        let (mut draws, mut volumes, mut splats) = (Vec::new(), Vec::new(), Vec::new());
+        let lights = &self.scene.lights;
+        let view = self.camera.view;
+        let inv = inverse(view);
+        let headlight = self.layer.data.headlight != 0;
+        let mut particles = std::collections::HashMap::new();
+        for &it in &self.items {
+            if it.info.kind == X3D_ITEM_PARTICLES {
+                particles.insert(it.id, Mesh::read(g, self.scene.session, it.id, Some(inv))?);
+            }
+        }
+        for &it in &self.items {
+            match &it.content {
+                Content::Splats(s) => splats.push((it, s)),
+                Content::Volume(v) => volumes.push((it, v)),
+                Content::Surface(surface) => {
+                    let (base, mat) = surface.as_ref();
+                    let mesh = particles.get(&it.id).unwrap_or(base);
+                    if mesh.count() == 0
+                        || ((it.info.kind == X3D_ITEM_PARTICLES || mesh.topology != X3D_TRIANGLES)
+                            && mesh.ib.is_none())
+                    {
+                        continue;
+                    }
+                    let blend = mat.blended(base);
+                    let item = self.item(g, it, mesh, mat, blend);
+                    let textures = mat.group(g, images);
+                    draws.push(Draw {
+                        it,
+                        mesh,
+                        mat,
+                        blend,
+                        item,
+                        textures,
+                    });
+                }
+            }
+        }
+        let z = |it: &Item, p| point(view, point(it.model, p)).z;
+        let sort_key = |d: &Draw| {
+            if d.blend {
+                z(
+                    d.it,
+                    if d.it.info.kind == X3D_ITEM_PARTICLES {
+                        Vec3::ZERO
+                    } else {
+                        d.it.center
+                    },
+                )
+            } else {
+                f32::NEG_INFINITY
+            }
+        };
+        draws.sort_by(|a, b| sort_key(a).total_cmp(&sort_key(b)));
+        volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
+        let splats = Batch::new(g, enc, &splats, view)?;
+        let shadows = lights.shadows(g, enc, illum, view, &draws);
+        let n = self.samples;
+        let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
+            color_attachments: &[Some(color(color_view, clear))],
+            depth_stencil_attachment: Some(depth(depth_view, clear.is_some(), false)),
+            ..Default::default()
+        });
+        self.region.set(self.region, &mut pass, self.height);
+        pass.set_pipeline(&g.pipeline(Kind::Clear, n));
+        pass.draw(0..3, 0..1);
+        {
+            let pipe = g.pipeline(Kind::Background, n);
+            if let Some(bg) = self.layer.env.group(
+                g,
+                &pipe.get_bind_group_layout(0),
+                self.camera,
+                self.region,
+                self.capture,
+            ) {
+                pass.set_pipeline(&pipe);
+                pass.set_bind_group(0, &bg, &[]);
+                pass.draw(0..3, 0..1);
+            }
+        }
+        let mut frames = std::collections::HashMap::new();
+        let mut splat_depth = false;
+        let mut blended = false;
+        let mut intermediate = None;
+        let make_intermediate = || {
+            level(
+                &texture(&g.device, [self.width, self.height, 1], TARGET, n, 1),
+                0,
+                0,
+            )
+        };
+        for d in draws {
+            let it = d.it;
+            let mesh = d.mesh;
+            let m = d.mat.front;
+            let full = Rect::full(self.width, self.height);
+            let r = if self.capture {
+                self.region
+            } else {
+                full.region(it.info.viewport, false)
+            };
+            let clip = if self.capture {
+                r
+            } else {
+                r.intersect(full.region(it.clip, true))
+            };
+            if !clip.valid() {
+                continue;
+            }
+            if d.blend && blended {
+                // Each source-over operation reads the previous byte result.
+                // Preserve each MSAA sample, including partially covered edges.
+                drop(pass);
+                let temp = intermediate.get_or_insert_with(make_intermediate);
+                g.fullscreen(enc, Kind::Quantize, temp, &[Tex(color_view)]);
+                g.fullscreen(enc, Kind::Quantize, color_view, &[Tex(temp)]);
+                pass = enc.begin_render_pass(&RenderPassDescriptor {
+                    color_attachments: &[Some(color(color_view, None))],
+                    depth_stencil_attachment: Some(depth(depth_view, false, false)),
+                    ..Default::default()
+                });
+            }
+            blended |= d.blend;
+            r.set(clip, &mut pass, self.height);
+            // On the capture path WGSL computes each sample depth in
+            // [-1, 1] and maps it back into WebGPU's [0, 1] range.
+            let per_sample = mesh.topology == X3D_TRIANGLES;
+            splat_depth |= per_sample;
+            let frame = frames.entry((r, per_sample)).or_insert_with(|| {
+                let mut f = lights.camera(self.camera, r, headlight, per_sample);
+                put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
+                lights.frame(g, illum, &f, &shadows.lights, &shadows.depth)
+            });
+            let env = it.env_range[1] > 0;
+            let shape = match mesh.topology {
+                X3D_LINES => Shape::Lines(m.line_applied != 0 && m.linewidth_scale >= 1.5),
+                X3D_POINTS => Shape::Points,
+                _ => Shape::Capture,
+            };
+            pass.set_pipeline(&g.pipeline(
+                Kind::Surface {
+                    shape,
+                    solid: per_sample && mesh.solid,
+                    ccw: !per_sample || (mesh.ccw != (it.model.determinant() < 0.)),
+                    blend: d.blend,
+                    env,
+                },
+                n,
+            ));
+            pass.set_bind_group(0, &*frame, &[]);
+            pass.set_bind_group(1, &d.item, &[]);
+            pass.set_bind_group(2, &d.textures, &[]);
+            let (prim, count) = mesh.primitive(
+                g,
+                &m,
+                self.camera.projection(r, per_sample) * (view * it.model),
+                r,
+            )?;
+            pass.set_bind_group(3, &prim, &[]);
+            match shape {
+                Shape::Lines(wide) => pass.draw(
+                    0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
+                    0..count / 2,
+                ),
+                Shape::Points => pass.draw(0..4, 0..count),
+                _ => pass.draw(0..count, 0..n),
+            }
+        }
+        for (it, vol) in volumes {
+            drop(pass);
+            let temp = intermediate.get_or_insert_with(make_intermediate);
+            g.fullscreen(enc, Kind::Quantize, temp, &[Tex(color_view)]);
+            pass = enc.begin_render_pass(&RenderPassDescriptor {
+                color_attachments: &[Some(color(color_view, None))],
+                depth_stencil_attachment: Some(depth(depth_view, false, true)),
+                ..Default::default()
+            });
+            self.region.set(self.region, &mut pass, self.height);
+            vol.draw(g, &mut pass, self, it, depth_view, temp);
+        }
+        if let Some(batch) = splats {
+            self.region.set(self.region, &mut pass, self.height);
+            let f = lights.camera(
+                self.camera,
+                self.region.flip(self.height),
+                headlight,
+                splat_depth,
+            );
+            batch.draw(
+                g,
+                &mut pass,
+                &lights.frame(g, illum, &f, &g.empty, &g.empty_depth),
+                n,
+            );
+        }
+        Ok(())
+    }
+}
+impl Scene<'_> {
+    pub fn pixels(
+        &self,
+        g: &Gpu,
+        w: u32,
+        h: u32,
+        n: u32,
+        images: &mut Captures,
+    ) -> Result<Vec<u8>> {
+        let full = Rect::full(w, h);
+        let mut enc = g.device.create_command_encoder(&Default::default());
+        let mut layers = Vec::new();
+        for layer in &self.layers {
+            let region = full.region(layer.data.viewport, false);
+            if !region.valid() {
+                continue;
+            }
+            let mut camera = Camera::from(layer.data.camera);
+            let items = self
+                .items
+                .iter()
+                .filter(|it| it.target == 0 && it.info.layer == layer.data.ordinal)
+                .collect::<Vec<_>>();
+            if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
+                camera.fit(&items, true);
+            }
+            layers.push(View {
+                scene: self,
+                layer,
+                region,
+                width: w,
+                height: h,
+                camera,
+                samples: n,
+                items,
+                capture: false,
+            });
+        }
+        let mut illum = self.lights.prepare(g, &mut enc, images)?;
+        // RenderedTexture descriptors already arrive in dependency order.
+        for t in &self.rendered {
+            let [width, height] = t.size;
+            let mut camera = Camera::from(t.layer.data.camera);
+            let items = self
+                .items
+                .iter()
+                .filter(|it| it.target == t.target)
+                .collect::<Vec<_>>();
+            camera.fit(&items, false);
+            let view = View {
+                scene: self,
+                layer: &t.layer,
+                region: Rect::full(width, height),
+                width,
+                height,
+                camera,
+                samples: 1,
+                items,
+                capture: true,
+            };
+            let mip = self
+                .items
+                .iter()
+                .any(|it| matches!(&it.content, Content::Surface(s) if s.1.uses_mips(t.target)));
+            let levels = if mip {
+                width.max(height).ilog2() + 1
+            } else {
+                1
+            };
+            let target = texture(&g.device, [width, height, 1], COLOR, 1, levels);
+            view.capture(
+                g,
+                &mut enc,
+                images,
+                &illum,
+                &level(&target, 0, 0),
+                t.channels,
+            )?;
+            mipmaps(g, &mut enc, &target);
+            images.insert(t.target, target);
+        }
+        // All generated cubes see the previous set of cube images.
+        let mut cubes = Vec::new();
+        for c in &self.cubes {
+            let Some(base) = layers
+                .iter()
+                .find(|l| self.lights.uses(c.target, l.layer.data.ordinal))
+                .or_else(|| {
+                    layers
+                        .iter()
+                        .find(|l| l.items.iter().any(|it| Some(&it.id) == c.users.first()))
+                })
+                .or_else(|| layers.first())
+            else {
+                continue;
+            };
+            let side = c.side;
+            let target = texture(&g.device, [side, side, 6], COLOR, 1, 1);
+            let mut view = View {
+                scene: self,
+                layer: base.layer,
+                region: Rect::full(side, side),
+                width: side,
+                height: side,
+                camera: base.camera,
+                samples: 1,
+                items: base
+                    .items
+                    .iter()
+                    .copied()
+                    .filter(|it| !c.users.contains(&it.id))
+                    .collect(),
+                capture: true,
+            };
+            for (i, m) in cube_views(c.origin).into_iter().enumerate() {
+                view.camera = base.camera.cube(m);
+                view.capture(g, &mut enc, images, &illum, &level(&target, i as _, 0), 3)?;
+            }
+            cubes.push((c.target, target));
+        }
+        if !cubes.is_empty() {
+            images.extend(cubes);
+            illum = self.lights.prepare(g, &mut enc, images)?;
+        }
+        let color_tex = texture(&g.device, [w, h, 1], TARGET, n, 1);
+        let depth_tex = texture(&g.device, [w, h, 1], DEPTH, n, 1);
+        let color_view = level(&color_tex, 0, 0);
+        let depth_view = level(&depth_tex, 0, 0);
+        if layers.is_empty() {
+            enc.begin_render_pass(&RenderPassDescriptor {
+                color_attachments: &[Some(color(&color_view, Some(SKY)))],
+                ..Default::default()
+            });
+        }
+        for (i, layer) in layers.iter().enumerate() {
+            layer.draw(
+                g,
+                &mut enc,
+                images,
+                &illum,
+                (&color_view, &depth_view),
+                (i == 0).then_some(SKY),
+            )?;
+        }
+        let resolved = texture(&g.device, [w, h, 1], COLOR, 1, 1);
+        g.fullscreen(
+            &mut enc,
+            if n == 4 { Kind::Resolve } else { Kind::Encode },
+            &level(&resolved, 0, 0),
+            &[Tex(&color_view)],
+        );
+        let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let size = row as u64 * h as u64;
+        ensure!(
+            size <= g.device.limits().max_buffer_size,
+            "readback too large"
+        );
+        let readback = g.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        enc.copy_texture_to_buffer(
+            resolved.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            resolved.size(),
+        );
+        g.queue.submit([enc.finish()]);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        g.device.poll(wgpu::PollType::wait_indefinitely())?;
+        rx.recv()??;
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        for line in readback
+            .slice(..)
+            .get_mapped_range()?
+            .chunks_exact(row as usize)
+        {
+            for p in line.as_chunks::<4>().0.iter().take(w as usize) {
+                rgb.extend_from_slice(&p[..3]);
+            }
+        }
+        readback.unmap();
+        Ok(rgb)
+    }
+}
+impl View<'_> {
+    fn capture(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        images: &Captures,
+        illum: &Illumination,
+        target: &TextureView,
+        channels: u32,
+    ) -> Result<()> {
+        let size = [self.width, self.height, 1];
+        let color = level(&texture(&g.device, size, TARGET, 1, 1), 0, 0);
+        let depth = level(&texture(&g.device, size, DEPTH, 1, 1), 0, 0);
+        self.draw(
+            g,
+            enc,
+            images,
+            illum,
+            (&color, &depth),
+            Some(if target.texture().depth_or_array_layers() == 6 {
+                SKY
+            } else {
+                Color::TRANSPARENT
+            }),
+        )?;
+        let params = g.uniform(&[
+            self.camera.near as _,
+            self.camera.far as _,
+            channels as _,
+            self.camera.ortho as u8 as _,
+        ]);
+        g.fullscreen(
+            enc,
+            Kind::Store,
+            target,
+            &[Tex(&color), Tex(&depth), params.as_entire_binding()],
+        );
+        Ok(())
+    }
+}

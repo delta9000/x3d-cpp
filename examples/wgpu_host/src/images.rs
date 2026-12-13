@@ -1,0 +1,229 @@
+// The feed supplies bottom-up RGBA or URL candidates. Confine external
+// reads to the scene directory, including after symlink resolution.
+use crate::{feed::*, ffi::*, gpu::*};
+use anyhow::{Result, ensure};
+use std::{ffi::CStr, io::Cursor, path::Path};
+use wgpu::{BindingResource::TextureView, CommandEncoder, Texture};
+pub const FACES: [usize; 6] = [0, 1, 3, 2, 4, 5];
+pub struct Image {
+    pub w: u32,
+    pub h: u32,
+    pub d: u32,
+    pub data: Vec<u8>,
+    pub alpha: bool,
+    pub components: u32,
+}
+
+fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(limit);
+    limits.max_image_height = Some(limit);
+    reader.limits(limits);
+    let im = reader.decode().ok()?;
+    let (w, h) = (im.width(), im.height());
+    if w == 0 || h == 0 || w as u64 * h as u64 > 1 << 28 {
+        return None;
+    }
+    let alpha = im.color().has_alpha();
+    let mut im = im.into_rgba8();
+    image::imageops::flip_vertical_in_place(&mut im);
+    Some(Image {
+        w,
+        h,
+        d: 1,
+        data: im.into_raw(),
+        alpha,
+        components: 4,
+    })
+}
+
+fn dds_cube(bytes: &[u8], limit: u32) -> Option<Image> {
+    let mut decoder = dds::Decoder::new(Cursor::new(bytes)).ok()?;
+    let faces = match decoder.layout().texture_array()?.kind() {
+        dds::TextureArrayKind::Textures => return None,
+        dds::TextureArrayKind::CubeMaps => dds::CubeMapFaces::ALL,
+        dds::TextureArrayKind::PartialCubeMap(mask) => mask,
+    }
+    .bits();
+    let size = decoder.main_size();
+    let (w, h) = (size.width, size.height);
+    if w > limit || h > limit || size.pixels() * 24 > 1 << 30 || faces == 0 {
+        return None;
+    }
+    let n = (w * h * 4) as usize;
+    let mut data = vec![255; 6 * n];
+    // DDS +X,-X,+Y,-Y,+Z,-Z -> front,back,right,left,top,bottom.
+    for (i, k) in [2, 3, 4, 5, 0, 1].into_iter().enumerate() {
+        if faces & (1 << i) == 0 {
+            continue;
+        }
+        let layer = &mut data[k * n..(k + 1) * n];
+        decoder
+            .read_surface(dds::ImageViewMut::new(
+                layer,
+                size,
+                dds::ColorFormat::RGBA_U8,
+            )?)
+            .ok()?;
+        decoder.skip_mipmaps().ok()?;
+        flip(layer, w, h);
+    }
+    Some(Image {
+        w,
+        h,
+        d: 6,
+        data,
+        alpha: false,
+        components: 4,
+    })
+}
+fn flip(data: &mut [u8], w: u32, h: u32) {
+    let row = w as usize * 4;
+    let (a, b) = data.split_at_mut(h as usize / 2 * row);
+    for (x, y) in a.chunks_exact_mut(row).zip(b.rchunks_exact_mut(row)) {
+        x.swap_with_slice(y);
+    }
+}
+pub unsafe fn string(p: *const std::ffi::c_char) -> String {
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
+}
+// SAFETY: t and its borrowed streams belong to a live material,
+// environment, projector, or volume handle.
+pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Image> {
+    let (w, h, d) = (t.width, t.height, t.depth.max(1));
+    let cube = t.source == X3D_TEXTURE_CUBE;
+    if !t.rgba.is_null() && w != 0 && h != 0 {
+        if w > limit || h > limit || (w as u64 * h as u64).checked_mul(d as u64)? > 1 << 28 {
+            return None;
+        }
+        let mut data = unsafe { slice(t, t.rgba, (w * h * d * 4) as usize) }.to_vec();
+        let alpha = match t.components {
+            2 | 4 => true,
+            1 | 3 => false,
+            _ => data.as_chunks::<4>().0.iter().any(|p| p[3] < 255),
+        };
+        if cube && d == 6 {
+            let n = (w * h * 4) as usize;
+            let (a, b) = data.split_at_mut(n * 3);
+            a[n * 2..].swap_with_slice(&mut b[..n]);
+        }
+        return Some(Image {
+            w,
+            h,
+            d,
+            data,
+            alpha,
+            components: if t.components == 0 { 4 } else { t.components },
+        });
+    }
+    let base = unsafe { string(t.base_url) };
+    let base = Path::new(&base);
+    for url in unsafe { slice(t, t.urls, t.url_count) } {
+        let Ok(name) = std::str::from_utf8(unsafe { slice(t, url.data.cast::<u8>(), url.size) })
+        else {
+            continue;
+        };
+        let Some(bytes) = s.resources.read(base, name) else {
+            continue;
+        };
+        if cube && bytes.starts_with(b"DDS ") {
+            if let Some(im) = dds_cube(&bytes, limit) {
+                return Some(im);
+            }
+            if dds::Decoder::new(Cursor::new(&bytes)).is_ok_and(|d| !d.layout().is_cube_map()) {
+                return None;
+            }
+        } else if let Some(im) = decode(&bytes, limit) {
+            return (!cube).then_some(im);
+        }
+    }
+    None
+}
+pub fn mipmaps(g: &Gpu, enc: &mut CommandEncoder, tex: &Texture) {
+    for i in 1..tex.mip_level_count() {
+        g.fullscreen(
+            enc,
+            Kind::Mip,
+            &level(tex, 0, i),
+            &[TextureView(&level(tex, 0, i - 1))],
+        );
+    }
+}
+pub fn upload(g: &Gpu, im: &Image, mip: bool, volume: bool) -> Result<Texture> {
+    let (w, h, d) = if volume {
+        (im.w, im.h * im.d, 1)
+    } else {
+        (im.w, im.h, im.d)
+    };
+    ensure!(
+        h <= g.device.limits().max_texture_dimension_2d
+            && d <= g.device.limits().max_texture_array_layers,
+        "texture exceeds device limits"
+    );
+    let levels = if mip { w.max(h).ilog2() + 1 } else { 1 };
+    let t = texture(&g.device, [w, h, d], COLOR, 1, levels);
+    write(&g.queue, &t, [0; 3], [w, h, d], &im.data);
+    if levels > 1 {
+        let mut enc = g.device.create_command_encoder(&Default::default());
+        mipmaps(g, &mut enc, &t);
+        g.queue.submit([enc.finish()]);
+    }
+    Ok(t)
+}
+pub fn atlas(g: &Gpu, images: &[Option<Image>]) -> Result<(Texture, Vec<[f32; 4]>)> {
+    let width = images.iter().flatten().map(|im| im.w).max().unwrap_or(1);
+    let height = images.iter().flatten().map(|im| im.h as u64).sum::<u64>();
+    ensure!(
+        height <= g.device.limits().max_texture_dimension_2d as u64,
+        "texture atlas too tall"
+    );
+    let tex = if height > 0 {
+        texture(&g.device, [width, height as u32, 1], COLOR, 1, 1)
+    } else {
+        g.white.clone()
+    };
+    let mut row = 0;
+    let mut rects = Vec::new();
+    for im in images {
+        if let Some(im) = im {
+            write(&g.queue, &tex, [0, row, 0], [im.w, im.h, 1], &im.data);
+            rects.push([row as f32, im.w as f32, im.h as f32, 1.]);
+            row += im.h;
+        } else {
+            rects.push([0., 1., 1., 0.]);
+        }
+    }
+    Ok((tex, rects))
+}
+pub fn stacked(slices: &[Option<Image>], limit: u32) -> Option<Image> {
+    let first = slices.first()?.as_ref()?;
+    let (w, h, d) = (first.w, first.h, slices.len() as u32);
+    if h.checked_mul(d)? > limit || w as u64 * h as u64 * d as u64 > 1 << 28 {
+        return None;
+    }
+    let mut data = Vec::with_capacity((w * h * d * 4) as usize);
+    for slice in slices {
+        let im = slice.as_ref()?;
+        for y in 0..h {
+            for x in 0..w {
+                let off = ((y * im.h / h) * im.w + x * im.w / w) as usize * 4;
+                data.extend_from_slice(&im.data[off..off + 4]);
+            }
+        }
+    }
+    Some(Image {
+        w,
+        h,
+        d,
+        data,
+        alpha: false,
+        components: 4,
+    })
+}

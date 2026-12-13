@@ -129,6 +129,16 @@ binaries you distribute that link it.
   quickjs-ng        github.com/quickjs-ng/quickjs           MIT          (-DX3D_CPP_BUILD_QUICKJS=ON)
   Emscripten        emscripten.org                           MIT / UIUC   (examples/web, `mise run web`;
                     its JavaScript runtime is emitted into x3d_viewer.js)
+  Native wgpu host (examples/wgpu_host, crates.io, versions in Cargo.lock)
+    wgpu, naga      github.com/gfx-rs/wgpu                    MIT OR Apache-2.0
+    bindgen         github.com/rust-lang/rust-bindgen         BSD-3-Clause
+    anyhow          github.com/dtolnay/anyhow                 MIT OR Apache-2.0
+    bytemuck        github.com/Lokathor/bytemuck              Zlib OR Apache-2.0 OR MIT
+    data-url        github.com/servo/rust-url                 MIT OR Apache-2.0
+    dds             crates.io/crates/dds                      MIT OR Apache-2.0
+    glam            crates.io/crates/glam                     MIT OR Apache-2.0
+    image           github.com/image-rs/image                 MIT OR Apache-2.0
+    pollster        crates.io/crates/pollster                 MIT OR Apache-2.0
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)
                     (IEEE 1278.1 v6 PDU codec for the DIS UDP backend,
                      runtime/io/dis/; fetched v1.2.0, OpenDIS6 only.)
