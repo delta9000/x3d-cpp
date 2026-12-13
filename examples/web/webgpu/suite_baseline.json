@@ -322,14 +322,14 @@
     "maxd": 1
    },
    "NURBS/contour-2d.x3d": {
-    "bad": 887,
-    "bad0": 887,
+    "bad": 1118,
+    "bad0": 1118,
     "maxd": 155,
     "reason": "coplanar surfaces: depth ties resolve differently"
    },
    "NURBS/nurbs-trimmed-surface.x3d": {
-    "bad": 245,
-    "bad0": 245,
+    "bad": 192,
+    "bad0": 192,
     "maxd": 133,
     "reason": "coplanar surfaces: depth ties resolve differently"
    },
@@ -374,8 +374,8 @@
     "maxd": 229
    },
    "Text/font-style.x3d": {
-    "bad": 4,
-    "bad0": 4,
+    "bad": 1,
+    "bad0": 1,
     "maxd": 158
    },
    "Text/routed-string-cascade.x3d": {
@@ -384,8 +384,8 @@
     "maxd": 229
    },
    "Text/text.x3d": {
-    "bad": 44,
-    "bad0": 44,
+    "bad": 3,
+    "bad0": 3,
     "maxd": 179
    },
    "Text/vertical-direction-anchors.x3d": {
@@ -418,14 +418,9 @@
     "bad0": 227,
     "maxd": 3
    },
-   "VolumeRendering/shared-volume-follows-each-parent.x3d": {
-    "bad": 1,
-    "bad0": 1,
-    "maxd": 229
-   },
    "VolumeRendering/tone-mapped-volume-style.x3d": {
     "bad": 0,
-    "bad0": 122,
+    "bad0": 123,
     "maxd": 1
    }
   }
@@ -735,8 +730,8 @@
     "maxd": 42
    },
    "Layout/layout-group.x3d": {
-    "bad": 53,
-    "bad0": 250,
+    "bad": 50,
+    "bad0": 248,
     "maxd": 75
    },
    "Layout/screen-font-style.x3d": {
@@ -760,14 +755,14 @@
     "maxd": 1
    },
    "NURBS/contour-2d.x3d": {
-    "bad": 1595,
-    "bad0": 1595,
+    "bad": 1727,
+    "bad0": 1727,
     "maxd": 155,
     "reason": "coplanar surfaces: depth ties resolve differently"
    },
    "NURBS/nurbs-trimmed-surface.x3d": {
-    "bad": 703,
-    "bad0": 703,
+    "bad": 673,
+    "bad0": 673,
     "maxd": 133,
     "reason": "coplanar surfaces: depth ties resolve differently"
    },
@@ -807,8 +802,8 @@
     "maxd": 229
    },
    "Text/font-style.x3d": {
-    "bad": 17,
-    "bad0": 17,
+    "bad": 1,
+    "bad0": 1,
     "maxd": 158
    },
    "Text/routed-string-cascade.x3d": {
@@ -817,8 +812,8 @@
     "maxd": 229
    },
    "Text/text.x3d": {
-    "bad": 68,
-    "bad0": 68,
+    "bad": 4,
+    "bad0": 4,
     "maxd": 179
    },
    "Text/vertical-direction-anchors.x3d": {
@@ -851,14 +846,9 @@
     "bad0": 229,
     "maxd": 3
    },
-   "VolumeRendering/shared-volume-follows-each-parent.x3d": {
-    "bad": 1,
-    "bad0": 1,
-    "maxd": 229
-   },
    "VolumeRendering/tone-mapped-volume-style.x3d": {
     "bad": 0,
-    "bad0": 122,
+    "bad0": 123,
     "maxd": 1
    }
   }

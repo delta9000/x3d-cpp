@@ -384,13 +384,13 @@ A failing scene is rendered again; a different image is reported as
 at both sample counts and commits the baseline; `--update` keeps the optional
 `reason` of each entry. `--shard I/N` renders a stable subset.
 
-On 2026-12-13 (Chromium 158.0.8127.88), 491 of 523 scenes were byte-identical
-at 1 sample and 490 at 4; 502 and 500 were within two colour steps. Two
-scenes exceeded that on at least 1 % of pixels: they draw coplanar surfaces in
-`NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`. 260 scenes draw
+On 2026-12-13 (Chromium 158.0.8127.88, after reverse Z), 492 of 523 scenes
+were byte-identical at 1 sample and 491 at 4; 503 and 501 were within two
+colour steps. Two scenes exceeded that on at least 1 % of pixels: they draw
+coplanar surfaces in `NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`. 260 scenes draw
 one flat colour at 1 sample; most are behaviour scenes with nothing to draw.
 Two runs, one in a fresh browser, gave identical images for every scene, and
-CI's Chromium 153.0.8010.12 on a GitHub runner matched the baseline on every
+CI's Chromium 153.0.8010.12 on a GitHub runner matched the pre-reverse-Z baseline on every
 scene at both sample counts. The
 whole suite takes under a minute once the pipelines are compiled.
 
