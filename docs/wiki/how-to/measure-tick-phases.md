@@ -49,6 +49,7 @@ cmake --build --preset dev --target x3d_cave_bench
 
 | Option | Default | Effect |
 |---|---|---|
+| `--cave` | off | Run the [12-view CAVE frame](#12-view-cave-frame) |
 | `--frames N` | 600 | Measured frames, after 30 warm-up frames |
 | `--hz F` | 90 | Frame rate; scene time advances by 1/F per frame |
 | `--tracker-hz T` | 1000 | Head poses pushed per second (`setViewerWorldPose`) |
@@ -71,8 +72,42 @@ It prints one JSON object.
 | `rss_end_mb` | Peak resident set at the end of the run |
 
 Each timing has mean, p50, p95, p99 and max. Compare `tracker_to_feed_ms` p99
-with `frame_budget_ms`. Stereo eyes and CAVE walls are renderer views of the
-same delta: the SDK cost per frame does not grow with the number of views.
+with `frame_budget_ms` for the default loop.
+
+### 12-view CAVE frame
+
+Use `--cave` to measure the host CPU work for six walls and two eyes.
+The benchmark advances simulated time at 90 Hz without sleeping. It pushes
+one scripted head pose per frame, disables the wand and always picks one
+pixel. These settings override the rate, wand and pick options. The walk
+moves the whole room while sway and yaw move the eyes inside it.
+
+```sh
+cmake --preset bench
+cmake --build --preset bench --target x3d_cave_bench
+python3 scripts/gen_bench_scenes.py bench-scenes city100 cad300 lodfield60 animated50
+for scene in city100 cad300 lodfield60 animated50; do
+  walk=0
+  if [ "$scene" = lodfield60 ]; then walk=180; fi
+  ./build-bench/x3d_cave_bench "bench-scenes/$scene.x3d" --cave --frames 600 --walk "$walk" > "$scene.json"
+done
+```
+
+`animated50` generates the same scene as `b10`. Read the following JSON
+fields in frame order. Each includes p50 and p99 over the measured frames.
+
+| Field | Work per frame |
+|---|---|
+| `pose_push_us` | Generate the head pose and call `setViewerWorldPose` (microseconds) |
+| `view_volumes_ms` | Build 12 world-to-clip matrices with `offAxisProjection * offAxisView` and submit them with eye poses and 1024 × 1024 surfaces via `setViewVolumes` using `ClipDepth::ZeroToOne`. The cube is 2 m across and the eyes are 64 mm apart |
+| `tick_ms`, `delta_ms` | One shared tick and delta |
+| `visible_placements_ms` | Size the reusable mask buffer and call `visiblePlacements` once for all 12 views |
+| `host_pick_ms` | One `pickPixel` sweeping the front wall for the left eye |
+
+`tracker_to_feed_ms` includes view submission and ends at delta. Compare
+`cave_frame_ms` p99 (the sum of the timed phases per frame, including
+visibility and picking) with the 11.11 ms budget. GPU drawing and display
+latency are outside this measurement.
 
 ## Reproduce the runtime benchmarks
 

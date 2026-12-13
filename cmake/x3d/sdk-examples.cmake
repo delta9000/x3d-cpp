@@ -22,6 +22,9 @@ if(X3D_CPP_BUILD_EXAMPLES)
     target_link_libraries(x3d_runtime_tick_profile PRIVATE x3d_cpp::sdk)
     add_executable(x3d_cave_bench "${CMAKE_CURRENT_SOURCE_DIR}/tools/cave_bench.cpp")
     target_link_libraries(x3d_cave_bench PRIVATE x3d_cpp::sdk)
+    add_test(NAME x3d_cave_bench_smoke COMMAND x3d_cave_bench
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/Geometry3D/box.x3d" --cave --frames 3)
+    set_tests_properties(x3d_cave_bench_smoke PROPERTIES PASS_REGULAR_EXPRESSION "\"views\":12.*\"picks\":3")
     add_executable(x3d_corpus_sweep
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/corpus_sweep.cpp")
     target_link_libraries(x3d_corpus_sweep PRIVATE x3d_cpp::sdk)
