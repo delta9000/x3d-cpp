@@ -18,8 +18,9 @@ WebAssembly with Emscripten, a page-script API over it, and a WebGPU renderer
 of the render feed that writes WGSL for the X3D lighting model. Every page draws
 with it; where the browser has no WebGPU, WebGPU fails to start or its device
 is lost, the page shows a "WebGPU required" message with the reason in place of
-the world. The renderer is not part of `mise run ci`; CI runs the WebGPU pixel
-models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
+the world. The renderer is not part of `mise run ci`. CI gates it against
+`x3d_cpu_raster` on pull requests in the `webgpu` class, on the schedules and on
+dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 
 ## Files
 
@@ -49,7 +50,8 @@ models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [gates](
 | `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
-| `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer, at 1 sample or at the sample count given, and counts pixels more than 2 steps apart |
+| `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
+| `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
 | `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, and a composed cube on an EnvironmentLight |
 
 ## Build and run
@@ -325,7 +327,7 @@ scene's relative urls resolve. It needs Node and the `playwright` package.
 
 After `mise run web`, `mise run web-wgsl` captures the WGSL modules submitted to `createShaderModule` in headless Chromium at 1 and 4 samples and validates each distinct source with `naga-cli` 31.0.1.
 
-`mise run web-webgpu` runs the pixel models the renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). On
+`mise run web-webgpu` runs the pixel models the renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). IsoContour compiles a pipeline per case (about 10 s each on SwiftShader), so it runs on a second browser on port 8791 beside the others. On
 2026-12-11, at 8 seeds × 25 cases each, every model below had 0 differing
 cases. LitFace, ClipPlanes, ScopedFog, AuthoredFogDepth and CreasePixels also
 had 0 differing cases at 20 seeds on 2026-12-10.
@@ -343,13 +345,37 @@ ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for
 SwiftShader; no hardware adapter has been checked.
 
-`python3 examples/web/webgpu/suite_diff.py tests/scenes OUT build-cpuraster/examples/cpu_raster/x3d_cpu_raster [4]`
-compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
-96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. For particle
-scenes it uses frame zero of `x3d_cpu_raster --animate`, which runs the particle
-simulator. On 2026-12-12, 491 of 523 scenes were byte-identical at 1 sample
-and 490 at 4 samples, including all five GaussianSplats scenes. The number of scenes
-within two colour steps was 502 at 1 sample and 500 at 4 samples.
-At both settings, two scenes exceeded that tolerance
-on at least 1 % of pixels. They draw coplanar surfaces in
-`NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`.
+### Suite gate
+
+`mise run web-webgpu-suite` renders the [scene suite](../scene-suite.md) with
+`x3d_cpu_raster` (`X3D_CPU_RASTER`, default
+`build-cpuraster/examples/cpu_raster/x3d_cpu_raster`) and with this renderer at
+96 × 96, at 1 sample and at 4, and checks each scene against
+`webgpu/suite_baseline.json`. For particle scenes it uses frame zero of
+`x3d_cpu_raster --animate`, which runs the particle simulator.
+
+| Per scene | Rule |
+|---|---|
+| `bad`, `bad0`, `maxd` (pixels more than 2 steps apart, pixels that differ at all, largest channel difference) | Equal to the baseline entry; a scene with no entry is byte-identical. A rise fails, and so does a fall (the baseline is stale) |
+| Flat colour (one colour in the CPU image) | Matches the baseline's `blank` list, so a scene that stops or starts drawing fails |
+| Render failure (`cpu-fail`, `gpu-fail`, `timeout`, `error`) | Fails unless the baseline's `fail` list names the scene with that status |
+| Adapter and Chromium version | Equal to the baseline's; the adapter must be SwiftShader |
+| Scene list | A baseline entry for a scene that no longer exists fails |
+
+A failing scene is rendered again; a different image is reported as
+`NONDETERMINISTIC`. A change that moves pixels on purpose reruns
+`python3 examples/web/webgpu/suite_diff.py tests/scenes OUT CPU [--samples 4] --baseline examples/web/webgpu/suite_baseline.json --update`
+at both sample counts and commits the baseline; `--update` keeps the optional
+`reason` of each entry. `--shard I/N` renders a stable subset.
+
+On 2026-12-13 (Chromium 158.0.8127.88), 491 of 523 scenes were byte-identical
+at 1 sample and 490 at 4; 502 and 500 were within two colour steps. Two
+scenes exceeded that on at least 1 % of pixels: they draw coplanar surfaces in
+`NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`. 260 scenes draw
+one flat colour at 1 sample; most are behaviour scenes with nothing to draw.
+Two runs, one in a fresh browser, gave identical images for every scene. The
+whole suite takes under a minute once the pipelines are compiled.
+
+The gate compares the two renderers, which draw from the same extraction, so
+it does not check the spec; the pixel models do. It renders time zero only:
+animation, interaction and particles after their first tick are not compared.
