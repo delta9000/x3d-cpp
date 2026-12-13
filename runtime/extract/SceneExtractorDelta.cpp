@@ -8,6 +8,7 @@
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -69,8 +70,7 @@ void SceneExtractor::Impl::indexWorldSources() {
   worldSourcesRevision_ = ctx_.transformStructureRevision();
   const auto &roots = ctx_.sceneRoots();
   if (ctx_.sceneNodes().size() > meshOptions_.maxWalkVisits ||
-      !scene_.protoPeerNodes.empty() || !scene_.expandedInlineScenes.empty() ||
-      !ctx_.inlineScenes().empty() ||
+      !scene_.protoPeerNodes.empty() || scene_.expandedInlineScenes != ctx_.inlineScenes() ||
       !std::equal(roots.begin(), roots.end(), scene_.rootNodes.begin(), scene_.rootNodes.end(),
                   [](const auto *a, const auto &b) { return a == b.get(); }))
     return;
@@ -78,14 +78,15 @@ void SceneExtractor::Impl::indexWorldSources() {
   // The context stores only the first world frame for each transform. Count
   // *all* incoming references, including inactive, invisible and non-visual
   // paths which the geometry walk never entered. Only a chain of unique
-  // plain Transform/Group placements can borrow its last Transform's frame.
+  // plain Transform/Group/Inline placements can borrow its last Transform's frame.
   std::unordered_set<const X3DNode *> seen, shared;
   seen.insert(roots.begin(), roots.end());
   if (seen.size() != roots.size()) return;
   for (const auto *parent : ctx_.sceneNodes()) {
     bool complete = true;
     meshOptions_.budget.check("delta");
-    forEachChildNode(*parent, [&](const FieldInfo &, const SFNode &child) {
+    // Mounted roots are implicit edges, including when two mounts share a root.
+    forEachSceneChild(ctx_.inlineScenes(), *parent, [&](const FieldInfo &, const SFNode &child) {
       // The membership walk can stop at the nesting limit. A partial
       // census cannot rule out a second edge from outside the index.
       if (!ctx_.sceneNodes().contains(child.get())) complete = false;
@@ -104,7 +105,8 @@ void SceneExtractor::Impl::indexWorldSources() {
     for (const auto *ancestor : std::span(path).first(path.size() - 1)) {
       const auto &type = typeid(*ancestor);
       if (!ctx_.sceneNodes().contains(ancestor) || shared.contains(ancestor) ||
-          (type != typeid(nodes::Transform) && type != typeid(nodes::Group))) {
+          (type != typeid(nodes::Transform) && type != typeid(nodes::Group) &&
+           type != typeid(nodes::Inline))) {
         frame = nullptr;
         break;
       }
