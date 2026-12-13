@@ -7,6 +7,7 @@
 #include "Aabb.hpp"
 #include "AssetResolver.hpp"
 #include "CameraFit.hpp"
+#include "Visibility.hpp"
 #include "DirtyTracker.hpp"
 #include "FontMetrics.hpp"
 #include "GltfWriter.hpp"
@@ -106,6 +107,11 @@ using x3d::runtime::extract::LightDesc;
 using x3d::runtime::extract::CameraDesc;
 using x3d::runtime::ViewpointDesc;            ///< X3DExecutionContext::viewpoints()
 using x3d::runtime::extract::verticalFov;     ///< X3D min-dimension FOV as a vertical angle
+using x3d::runtime::extract::Frustum;
+using x3d::runtime::extract::offAxisView;
+using x3d::runtime::extract::offAxisProjection;
+using x3d::runtime::extract::reverseOffAxisProjection;
+using x3d::runtime::extract::reverseProjection;
 using x3d::runtime::extract::projection;      ///< GL projection matrix for a CameraDesc
 using x3d::runtime::extract::lookAt;          ///< world->camera matrix from eye and target
 using x3d::runtime::extract::fitClipPlanes;   ///< near/far that cover a bounding box

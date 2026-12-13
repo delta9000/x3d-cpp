@@ -105,7 +105,9 @@ bound for white. Shadow maps keep their own forward depth test.
 ### Visibility
 
 Each layer, `RenderedTexture`, generated cube face and shadow map tests
-placements against its own projection. The renderer bounds the mesh positions
+placements against its own projection with the SDK's
+[frustum test](../../explanation/decisions/0123-placement-visibility.md).
+Camera passes use `reverseProjection`. The renderer bounds the mesh positions
 from the current snapshot and applies each placement's world transform.
 Placements that share a mesh reuse its local bounds for the frame. Skins and
 particles use the positions after deformation or expansion.

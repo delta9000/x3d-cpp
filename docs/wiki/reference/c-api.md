@@ -251,6 +251,28 @@ change of view in a delta, including a return to the unindexed viewer,
 removes the previous live set and adds the new one. An indexed pick leaves
 the feed intact. Its item IDs refer to the last extraction.
 
+### Placement visibility
+
+`x3d_session_visible_items(session, matrices16, views, flags, width, height,
+masks, capacity, count)` reads the last extraction. Pass 1 to 16 consecutive
+column-major world-to-clip matrices. Flags zero selects depth 0 through w
+for forward and reverse Z. `X3D_VISIBILITY_GL_DEPTH` selects −w through w
+for matrices supplied to `x3d_session_set_view_volumes`. The calls are independent.
+Pass viewport dimensions in pixels, or zero for unknown dimensions.
+
+The required count includes dormant slots. Pass null and zero capacity to
+measure it. Short capacity returns `X3D_OK` with the required count and
+leaves the buffer untouched. Otherwise bit i of `uint16_t masks[id]` is set
+when view i may see that placement. Dormant slots are zero. Invalid pointers,
+flags or view counts return `X3D_ERR_ARGUMENT`.
+
+`x3d_reverse_projection` writes a symmetric projection for a camera and
+positive aspect. `x3d_off_axis_projection` takes four world-space triples
+(eye, lower left, lower right, upper left), near and far distances,
+`far_limited` and `reverse_z`. It writes separate projection and view
+matrices for a rectangular wall facing the eye. Both helpers use depth 0
+through w. See [ADR-0123](../explanation/decisions/0123-placement-visibility.md).
+
 ### Fields
 
 Field functions accept generated and author-declared reflected names. For an

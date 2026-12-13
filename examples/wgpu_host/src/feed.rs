@@ -189,6 +189,30 @@ pub struct Scene<'s> {
     pub cubes: Vec<Cube>,
 }
 impl Session {
+    pub fn visibility(&self, views: &[Mat4], w: u32, h: u32) -> Result<Vec<u16>> {
+        let matrices: Vec<_> = views.iter().map(Mat4::to_cols_array).collect();
+        let mut masks = Vec::new();
+        loop {
+            let count = out(|count| unsafe {
+                x3d_session_visible_items(
+                    self.raw,
+                    matrices.as_ptr().cast(),
+                    views.len() as _,
+                    0,
+                    w,
+                    h,
+                    masks.as_mut_ptr(),
+                    masks.len(),
+                    count,
+                )
+            })?;
+            if count <= masks.len() {
+                return Ok(masks);
+            }
+            masks.resize(count, 0);
+        }
+    }
+
     pub fn load(path: &Path, w: u32, h: u32) -> Result<Self> {
         let path = fs::canonicalize(path)?;
         ensure!(

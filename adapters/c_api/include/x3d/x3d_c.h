@@ -641,6 +641,26 @@ typedef struct x3d_camera_data {
 /* The bound viewpoint of the navigation layer in the last extraction. */
 X3D_C_API x3d_status x3d_session_camera(const x3d_session *session, x3d_camera_data *out);
 
+/* Column-major reverse-Z projection, depth 0..w. */
+X3D_C_API x3d_status x3d_reverse_projection(const x3d_camera_data *camera, float aspect, float *out16);
+/* Rectangular wall seen from the front. Writes separate projection and view
+ * matrices. reverse_z selects near=1 instead of near=0. Both use depth 0..w. */
+X3D_C_API x3d_status x3d_off_axis_projection(const float *eye, const float *lower_left,
+    const float *lower_right, const float *upper_left, float near_plane, float far_plane,
+    uint32_t far_limited, uint32_t reverse_z, float *projection16, float *view16);
+
+enum { X3D_VISIBILITY_GL_DEPTH = 1 };
+/* Query the last extraction independently of the stored view volumes.
+ * Pass 1..16 consecutive column-major world-to-clip matrices. Depth is 0..w
+ * unless GL_DEPTH selects -w..w as in set_view_volumes. Width and height
+ * describe each viewport in pixels (zero if unknown). Bit i of masks[id]
+ * means potentially visible in view i. Dormant slots are zero. On short
+ * capacity only count is written (required slots including gaps, X3D_OK).
+ * masks may be NULL for capacity zero. */
+X3D_C_API x3d_status x3d_session_visible_items(const x3d_session *session, const float *matrices16,
+    uint32_t views, uint32_t flags, uint32_t width, uint32_t height,
+    uint16_t *masks, size_t capacity, size_t *count);
+
 typedef struct x3d_lights x3d_lights;
 
 typedef uint32_t x3d_light_type;

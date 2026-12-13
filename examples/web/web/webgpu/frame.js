@@ -11,6 +11,25 @@ function viewportRegion(f, W, H, round = false) {
 }
 
 export const frameMethods = {
+  // Copy out of wasm before the next allocation can grow its memory. IDs can
+  // have gaps after deltas, so the live count is only an initial estimate.
+  _visibility(matrices, width, height) {
+    const br = this.browser, { b, M } = br;
+    return b.scoped(a => {
+      const data = a.bytes(64 * matrices.length), count = a.out();
+      matrices.forEach((m, i) => M.HEAPF32.set(m, (data >> 2) + 16 * i));
+      let capacity = Math.max(1, this.items.size);
+      for (;;) {
+        const out = a.bytes(capacity * 2);
+        br._check(b.fn.x3d_session_visible_items(br.session, data, matrices.length, 0,
+          width, height, out, capacity, count));
+        const n = b.u32(count);
+        if (n <= capacity) return new Uint16Array(M.HEAPU8.buffer, out, n).slice();
+        capacity = n;
+      }
+    });
+  },
+
   // ADR-0119. Eye distance is -z. The C feed resolves the scene's
   // clip distances independently for each layer and capture.
   _projection(aspect) {
@@ -266,6 +285,15 @@ export const frameMethods = {
       const step = { region, bg: null, draws: [] };
       if (L.env.hasBackground && L.bgAtlas)
         step.bg = this._writeBackground(L, cameraToWorld, proj, this._pooled(this.bgPool, used.backgrounds++, BG_BYTES), capture);
+      const visibility = new Map();
+      const visible = r => {
+        const key = r.width + ',' + r.height;
+        if (!visibility.has(key)) {
+          const clip = mul(this._projection(r.width / r.height), view);
+          visibility.set(key, this._visibility([clip], r.width, r.height));
+        }
+        return visibility.get(key);
+      };
       const mine = L.items;
       const opaque = [], blended = [], splats = [], volumes = [];
       for (const it of mine) (it.splats ? splats : it.volume ? volumes : this._blended(it) ? blended : opaque).push(it);
@@ -283,7 +311,9 @@ export const frameMethods = {
         const buf = this._writeVolume(it, used.volumes++, view, proj, [region.x, h - region.y - region.height, region.width, region.height], L.headlight);
         step.volumes.push({ ...resources, buf, rect });
       }
-      if (splats.length) {
+      // The group is one draw. Preserve every input to the LOD budget and
+      // equal-distance tie sort, including across faces sharing a cube eye.
+      if (splats.some(it => it.sourceBrowser || visible(region)[it.id])) {
         const count = splats.reduce((sum, it) => sum + it.splats.count, 0);
         if (count) {
           const key = capture ? L.splatTarget : L.ordinal; // bigint target or numeric layer ordinal
@@ -342,6 +372,8 @@ export const frameMethods = {
         const it = draw.it;
         const r = capture ? region : viewportRegion(it.viewport, w, h);
         if (!r.width || !r.height) continue;
+        // Attached scenes have their own ID space and a host-side transform.
+        if (!it.sourceBrowser && !visible(r)[it.id]) continue;
         // A coplanar splat must tie the opaque face at either sample count.
         const splatDepth = !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
         const key = `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;

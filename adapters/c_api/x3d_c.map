@@ -86,6 +86,9 @@ X3D_C_5 {
     x3d_session_bbox_display_count;
     x3d_session_bind_viewpoint;
     x3d_session_camera;
+    x3d_session_visible_items;
+    x3d_reverse_projection;
+    x3d_off_axis_projection;
     x3d_session_check_anchor_world;
     x3d_session_create;
     x3d_session_create_with_options;

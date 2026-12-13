@@ -350,6 +350,14 @@ still applies. `render.html` turns fitting off for a scene with a LayerSet,
 as the CPU rasterizer does. Without a Background, `clearColor` (default
 0.10 0.12 0.18) clears the frame.
 
+### Draw visibility
+
+WebGPU reads [placement masks](../c-api.md#placement-visibility) for each
+layer viewport, RenderedTexture, generated cube face and shadow face.
+Light fitting, projector tests and transparency sorting see the full input.
+Attached tile sessions use host transforms and bypass the parent mask.
+Splat LOD selection retains its shared budget across placements.
+
 ### Headless rendering
 
 Playwright's Chromium exposes WebGPU in headless mode with

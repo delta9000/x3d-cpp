@@ -242,6 +242,19 @@ impl View<'_> {
         };
         draws.sort_by(|a, b| sort_key(a).total_cmp(&sort_key(b)));
         volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
+        let mut visibility = std::collections::HashMap::new();
+        if !splats.is_empty() {
+            let r = self.region;
+            let masks =
+                self.scene
+                    .session
+                    .visibility(&[self.camera.projection(r) * view], r.w, r.h)?;
+            // One composite draw. Its tie order depends on the full input.
+            if splats.iter().all(|(it, _)| masks[it.id as usize] == 0) {
+                splats.clear();
+            }
+            visibility.insert((r.w, r.h), masks);
+        }
         let splats = Batch::new(g, enc, &splats, view)?;
         let (triangles, scale) = lights.projector_triangles(
             g,
@@ -257,7 +270,8 @@ impl View<'_> {
             view,
             &draws,
             self.camera.host_projection.map(|p| p * view),
-        );
+            self.scene.session,
+        )?;
         let n = self.samples;
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
             color_attachments: &[Some(color(color_view, clear))],
@@ -307,6 +321,17 @@ impl View<'_> {
                 r.intersect(full.region(it.clip, true))
             };
             if !clip.valid() {
+                continue;
+            }
+            let masks = match visibility.entry((r.w, r.h)) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => entry.insert(
+                    self.scene
+                        .session
+                        .visibility(&[self.camera.projection(r) * view], r.w, r.h)?,
+                ),
+            };
+            if masks[it.id as usize] == 0 {
                 continue;
             }
             if d.blend && blended {

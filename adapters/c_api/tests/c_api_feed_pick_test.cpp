@@ -263,4 +263,139 @@ TEST_CASE("C pick: the active LOD and view-facing Billboard match the feed") {
   x3d_delta_free(delta);
 }
 
+TEST_CASE("C feed visibility: asymmetric stereo, capacity and arguments") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='-2.3 0 -4'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+    <Transform translation='-2.6 0 -4'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+    <Transform translation='2.3 0 -4'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+    <Transform translation='-2.5 0 -4'><Shape><Box size='.2 .2 .2'/></Shape></Transform>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 4);
+  float matrices[32]{};
+  const float ll[]{-1, -1, -2}, lr[]{1, -1, -2}, ul[]{-1, 1, -2};
+  for (int i = 0; i < 2; ++i) {
+    float eye[]{i ? -.5f : .5f, 0, 0}, p[16], v[16];
+    REQUIRE(x3d_off_axis_projection(eye, ll, lr, ul, 1, 0, 0, 1, p, v) == X3D_OK);
+    CHECK(p[8] == -eye[0]);
+    for (int c = 0; c < 4; ++c)
+      for (int r = 0; r < 4; ++r)
+        for (int k = 0; k < 4; ++k)
+          matrices[16 * i + 4 * c + r] += p[4 * k + r] * v[4 * c + k];
+  }
+  uint16_t mask[4]{};
+  size_t n = 0;
+  auto query = [&](const x3d_session *session, const float *m, unsigned views, unsigned flags,
+                   uint16_t *out, size_t cap, size_t *count) {
+    return x3d_session_visible_items(session, m, views, flags, 100, 100, out, cap, count);
+  };
+  CHECK(query(nullptr, matrices, 2, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, nullptr, 2, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 2, 0, mask, 4, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 2, 0, nullptr, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 0, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 17, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 2, 2, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  REQUIRE(query(s.session, matrices, 2, 0, mask, 3, &n) == X3D_OK);
+  CHECK(n == 4);
+  CHECK(mask[0] == 0);
+  REQUIRE(query(s.session, matrices, 2, 0, mask, 4, &n) == X3D_OK);
+  CHECK(mask[0] == 1);
+  CHECK(mask[1] == 0);
+  CHECK(mask[2] == 2);
+  CHECK(mask[3] == 1);
+}
+
+TEST_CASE("C feed visibility: reverse infinite, finite, orthographic and forward light depth") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='0 0 -100'><Shape><Box/></Shape></Transform>
+    <Transform translation='0 0 -3'><Shape><Box/></Shape></Transform>
+    <Transform translation='0 0 -.2'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+  </Scene></X3D>)");
+  x3d_camera_data c{};
+  c.field_of_view = 1;
+  c.near_plane = 1;
+  c.far_plane = 10;
+  float m[64]{};
+  REQUIRE(x3d_reverse_projection(&c, 1, m) == X3D_OK);
+  c.far_limited = 1;
+  REQUIRE(x3d_reverse_projection(&c, 1, m + 16) == X3D_OK);
+  c.ortho = 1;
+  c.ortho_extent[0] = c.ortho_extent[1] = -1;
+  c.ortho_extent[2] = c.ortho_extent[3] = 1;
+  REQUIRE(x3d_reverse_projection(&c, 1, m + 32) == X3D_OK);
+  const float eye[]{0, 0, 0}, ll[]{-1, -1, -2}, lr[]{1, -1, -2}, ul[]{-1, 1, -2};
+  float view[16];
+  REQUIRE(x3d_off_axis_projection(eye, ll, lr, ul, 1, 10, 1, 0, m + 48, view) == X3D_OK);
+  uint16_t mask[3]{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 4, 0, 0, 0, mask, 3, &n) == X3D_OK);
+  REQUIRE(n == 3);
+  CHECK(mask[0] == 1);
+  CHECK(mask[1] == 15);
+  CHECK(mask[2] == 0);
+}
+
+TEST_CASE("C feed visibility: wide footprints and displacing shaders") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><PointProperties pointSizeScaleFactor='12' pointSizeMaxValue='12'/></Appearance>
+      <PointSet><Coordinate point='1.05 0 .5'/></PointSet></Shape>
+    <GaussianSplats positions='1.1 0 .5' orientations='0 0 0 1' scales='.1 .1 .1'
+      opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+    <Transform translation='50 0 0'><Shape><Appearance><ComposedShader language='GLSL'>
+      <ShaderPart type='VERTEX'><![CDATA[void main(){ gl_Position = vec4(0.0); }]]></ShaderPart>
+      <ShaderPart type='FRAGMENT'><![CDATA[void main(){ gl_FragColor = vec4(1.0); }]]></ShaderPart>
+    </ComposedShader></Appearance><Box/></Shape></Transform>
+  </Scene></X3D>)");
+  float m[16]{};
+  m[0] = m[5] = m[10] = m[15] = 1;
+  uint16_t mask[3]{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 1, 0, 100, 100, mask, 3, &n) == X3D_OK);
+  REQUIRE(n == 3);
+  for (auto bits : mask) CHECK(bits == 1);
+}
+
+TEST_CASE("C feed visibility: signed depth, 16 views and uncertain transforms") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='0 0 -.5'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+  </Scene></X3D>)");
+  float m[16 * 16]{};
+  for (int i = 0; i < 16; ++i)
+    for (int j = 0; j < 4; ++j) m[16 * i + 5 * j] = 1;
+  m[15 * 16] = std::numeric_limits<float>::quiet_NaN();
+  uint16_t mask{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 16, 0, 0, 0, nullptr, 0, &n) == X3D_OK);
+  REQUIRE(n == 1);
+  REQUIRE(x3d_session_visible_items(s.session, m, 16, 0, 0, 0, &mask, 1, &n) == X3D_OK);
+  CHECK(mask == 0x8000);
+  REQUIRE(x3d_session_visible_items(s.session, m, 16, X3D_VISIBILITY_GL_DEPTH,
+                                    0, 0, &mask, 1, &n) == X3D_OK);
+  CHECK(mask == 0xffff);
+}
+
+TEST_CASE("C feed visibility: wide line, filtered splat and distant cloud") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><LineProperties linewidthScaleFactor='10'/></Appearance>
+      <LineSet vertexCount='2'><Coordinate point='1.08 0 .5 1.08 .5 .5'/></LineSet></Shape>
+    <GaussianSplats positions='1.02 0 .5' orientations='0 0 0 1' scales='.005 .005 .005'
+      opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+    <GaussianSplats positions='5 0 .5' orientations='0 0 0 1' scales='.1 .1 .1'
+      opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+    <GaussianSplats positions='1.1 0 .5 2.1 0 .5' orientations='0 0 0 1 0 0 0 1'
+      scales='.01 .01 .01 .01 .01 .01' opacities='1 1'
+      sphericalHarmonicsDegree0Coef0='1 1 1 1 1 1'/>
+  </Scene></X3D>)");
+  float m[16]{};
+  m[0] = m[5] = m[10] = m[15] = 1;
+  uint16_t mask[4]{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 1, 0, 100, 100, mask, 4, &n) == X3D_OK);
+  REQUIRE(n == 4);
+  CHECK(mask[0] == 1);
+  CHECK(mask[1] == 1);
+  CHECK(mask[2] == 0);
+  CHECK(mask[3] == 1);
+}
+
 TEST_SUITE_END();
