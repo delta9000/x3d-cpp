@@ -10,6 +10,11 @@ if(TARGET x3d_ecmascript_backend)
     list(APPEND _x3d_scene_run_sources "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_script_host.cpp")
 endif()
 
+if(_x3d_ci_batches)
+    add_library(x3d_scene_runner OBJECT ${_x3d_scene_run_sources})
+    set(_x3d_scene_run_sources "$<TARGET_OBJECTS:x3d_scene_runner>")
+endif()
+
 add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/canonicalize.cpp"
@@ -110,22 +115,30 @@ add_executable(x3d_scene_run
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_main.cpp"
     ${_x3d_scene_run_sources}
     ${_x3d_builtin_dsp_sources})
-target_include_directories(x3d_scene_run PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
-target_link_libraries(x3d_scene_run PRIVATE x3d_cpp::sdk)
-if(TARGET x3d_ecmascript_backend)
-    target_link_libraries(x3d_scene_run PRIVATE x3d_ecmascript_backend)
-    target_compile_definitions(x3d_scene_run PRIVATE X3D_SIM_HAVE_SCRIPT=1)
+# Keep the scene runner's feature flags identical in both executables.
+function(_x3d_configure_scene_runner target)
+    target_include_directories(${target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
+    target_link_libraries(${target} PRIVATE x3d_cpp::sdk)
+    if(TARGET x3d_ecmascript_backend)
+        target_link_libraries(${target} PRIVATE x3d_ecmascript_backend)
+        target_compile_definitions(${target} PRIVATE X3D_SIM_HAVE_SCRIPT=1)
+    endif()
+    if(TARGET x3d_physics_jolt)
+        target_link_libraries(${target} PRIVATE x3d_physics_jolt)
+    endif()
+    if(TARGET x3drc_script_host)
+        target_link_libraries(${target} PRIVATE x3drc_script_host)
+        target_compile_definitions(${target} PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
+    endif()
+endfunction()
+_x3d_configure_scene_runner(x3d_scene_run)
+if(_x3d_ci_batches)
+    _x3d_configure_scene_runner(x3d_scene_runner)
 endif()
-if(TARGET x3d_physics_jolt)
-    target_link_libraries(x3d_scene_run PRIVATE x3d_physics_jolt)
-endif()
-if(TARGET x3drc_script_host)
-    target_link_libraries(x3d_scene_run PRIVATE x3drc_script_host)
-    target_compile_definitions(x3d_scene_run PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
-endif()
+
 if(X3D_CPP_BUILD_TESTS)
     # Assertions and recorded baselines of every scene under tests/scenes/.
     # The script needs PyYAML: the project environment through uv, else python3.
