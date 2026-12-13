@@ -147,7 +147,7 @@ placement's set as one immutable, revisioned value; see
 
 | Thing | Rule |
 |---|---|
-| `RenderItemId`, pointer-based `PathKey`, `GeomId` | Local identities. Not persistent IDs and not a transport format |
+| `RenderItemId`, pointer-based `PathKey`, `GeomId` | Local identities. [Placement IDs](subsystems/extract-deltas.md#placement-identity) repeat for identical replays. Keep handles within their baseline |
 | ID-indexed host state | Clear it on unload. Use a host-owned session or baseline epoch when buffering frames |
 | `MeshRef`, `TexturePixelsRef` | Retain immutable CPU payloads |
 | A copied descriptor | Its raw node, path, light and skin identities stay non-owning |

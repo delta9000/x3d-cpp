@@ -1,0 +1,6 @@
+foreach(run RANGE 1 2)
+    execute_process(COMMAND "${PROBE}" OUTPUT_VARIABLE ids${run} COMMAND_ERROR_IS_FATAL ANY)
+endforeach()
+if(NOT ids1 STREQUAL ids2)
+    message(FATAL_ERROR "Placement IDs or their paths differed between processes")
+endif()

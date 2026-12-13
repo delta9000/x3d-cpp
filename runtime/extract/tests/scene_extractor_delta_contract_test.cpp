@@ -381,7 +381,17 @@ TEST_CASE("geometry delta: empty transitions remove and restore all shared place
       const auto delta = ex.delta();
       CHECK(buildLocalMeshCallCount() - builds == 2);
       CHECK(delta.removed.size() == (empty && previousSize == 4 ? 3 : 0));
-      CHECK(delta.added.size() == (!empty && previousSize == 1 ? 3 : 0));
+      if (!empty && previousSize == 1) {
+        REQUIRE(delta.added.size() == 3);
+        if (initiallyEmpty) {
+          // Later geometry group first, then the shared Shape in walk order.
+          CHECK(ex.item(delta.added[0]).geometry.node == f.lines.get());
+          CHECK(ex.item(delta.added[1]).path.front() == f.left.get());
+          CHECK(ex.item(delta.added[2]).path.front() == f.right.get());
+        }
+      } else {
+        CHECK(delta.added.empty());
+      }
       CHECK(delta.updatedGeometry.size() == (!empty && previousSize == 4 ? 3 : 0));
       mirror.apply(delta, ex, ctx, f.scene);
       CHECK(mirror.items.size() == (empty ? 1 : 4));

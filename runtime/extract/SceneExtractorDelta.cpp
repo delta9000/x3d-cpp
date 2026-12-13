@@ -158,8 +158,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     appendAtlasInvalidations(changes);
     appendTextInvalidation(changes);
     LocalXfCache localXf;
-    for (const auto &[geom, change] : changes)
-      refreshGeometry(geom, change, delta, localXf);
+    refreshGeometries(changes, delta, localXf);
     updateLiveGeometry(delta);
     return delta;
   }
@@ -217,7 +216,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     for (const auto &[path, previous] : selectionPlacements_) {
       auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
                                      eyeWorld(path), &levels, path);
-      if (selected.get() != previous) changedSelections.push_back(path);
+      if (selected.get() != previous.child) changedSelections.push_back(path);
     }
   } else {
     const auto eye = eyeWorld(nullptr);
@@ -231,7 +230,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
         const int choice = lodChildAtLocalEye(lod, frame.inverse.transformPoint(eye));
         if (choice >= 0) selected = lod.getChildren()[choice].get();
       }
-      if (selected != previous) changedSelections.push_back(path);
+      if (selected != previous.child) changedSelections.push_back(path);
     }
   }
   const bool selectionChanged = !changedSelections.empty();
@@ -305,8 +304,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   }
   appendAtlasInvalidations(dirtyGeometry);
   appendTextInvalidation(dirtyGeometry);
-  for (const auto &[geom, change] : dirtyGeometry)
-    refreshGeometry(geom, change, delta, localXf);
+  refreshGeometries(dirtyGeometry, delta, localXf);
   std::unordered_set<RenderItemId> geometrySeen(delta.updatedGeometry.begin(),
                                                 delta.updatedGeometry.end());
 
@@ -721,6 +719,31 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
       if (changed(id)) return true;
   }
   return false;
+}
+
+void SceneExtractor::Impl::refreshGeometries(
+    const std::unordered_map<const X3DNode *, GeometryChange> &changes,
+    RenderDelta &delta, LocalXfCache &localXf) {
+  // Only previously empty paths can allocate IDs. Group their first emissions
+  // in reverse discovery order to preserve the feed order of routed chains
+  // (Geometry2D/repeated-events-traverse-a-chain). Within a group the walk
+  // already stored USE placements in traversal order.
+  std::vector<std::pair<std::uint64_t, const X3DNode *>> pending;
+  for (const auto &[geom, change] : changes) {
+    if (auto it = unplacedGeometry_.find(geom); it != unplacedGeometry_.end())
+      pending.emplace_back(it->second.front().order, geom);
+    else
+      refreshGeometry(geom, change, delta, localXf);
+  }
+  std::sort(pending.begin(), pending.end(),
+            [](const auto &a, const auto &b) { return a.first > b.first; });
+  for (const auto &[order, geom] : pending)
+    refreshGeometry(geom, changes.at(geom), delta, localXf);
+
+  // Existing owners may still have been visited in hash order.
+  if (changes.size() > 1)
+    for (auto *ids : {&delta.added, &delta.removed, &delta.updatedGeometry})
+      std::sort(ids->begin(), ids->end());
 }
 
 void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryChange &change,
