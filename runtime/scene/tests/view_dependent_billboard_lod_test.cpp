@@ -10,6 +10,11 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "doctest/doctest.h"
+#include "x3d/sdk.hpp"
+
+#include <array>
+#include <limits>
+#include <stdexcept>
 
 using namespace x3d::runtime;
 using namespace x3d::core;
@@ -20,6 +25,316 @@ using x3d::test::view_dependent_detail::getF;
 using x3d::test::view_dependent_detail::localGeoOrigin;
 
 TEST_SUITE_BEGIN("view_dependent_billboard_lod");
+
+TEST_CASE("multiview: invalid eyes and slots cannot silently select another view") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(
+      "<X3D><Scene><Shape><Box/></Shape></Scene></X3D>"));
+  auto &ctx = session->context();
+  const auto inf = std::numeric_limits<float>::infinity();
+  Mat4 invalid = Mat4::identity();
+  invalid.m[12] = inf;
+  std::array volumes{invalid, Mat4::identity()};
+  REQUIRE(session->setViewVolumes(volumes));
+  CHECK_FALSE(ctx.viewEye(0));
+  CHECK_FALSE(ctx.viewEye(1)); // parallel projection
+  CHECK_THROWS_AS(session->fullSnapshot(1), std::out_of_range);
+  std::array eyes{ViewEye{{-2,0,0}}, ViewEye{{2,0,0}}};
+  REQUIRE(session->setViewVolumes(volumes, eyes));
+  CHECK_FALSE(ctx.viewEye(0));
+  REQUIRE(ctx.viewEye(1));
+  CHECK(ctx.viewEye(1)->position.x == 2);
+  eyes[1].position.x = inf;
+  CHECK_FALSE(session->setViewVolumes(volumes, eyes));
+  CHECK_FALSE(session->setViewVolumes(volumes, std::span(eyes).first(1)));
+  eyes[1] = {{3,0,0}, {0,0,0}};
+  CHECK_FALSE(session->setViewVolumes(volumes, eyes));
+  REQUIRE(ctx.viewEye(1));
+  CHECK(ctx.viewEye(1)->position.x == 2);
+  REQUIRE(session->setViewVolumes({}));
+  CHECK_THROWS_AS(session->delta(1), std::out_of_range);
+  CHECK_THROWS_AS(session->pickAll(std::nullopt, 1, 1), std::out_of_range);
+}
+
+TEST_CASE("multiview: the same single eye retains the LOD path and Billboard matrix") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Transform translation='1 2 0'>
+        <LOD range='8'><Shape><Sphere/></Shape>
+          <Billboard axisOfRotation='0 0 0'><Shape><Box/></Shape></Billboard>
+        </LOD>
+      </Transform>
+    </Scene></X3D>)"));
+  session->tick(0);
+  const auto first = session->fullSnapshot();
+  REQUIRE(first.added.size() == 1);
+  auto &ex = session->extractor();
+  const auto path = ex.item(first.added[0]).path;
+  const auto matrix = ex.item(first.added[0]).worldTransform.m;
+  const Mat4 projection{{1,0,0,0, 0,1,0,0, 0,0,-2,-1, 0,0,-4,0}};
+  const auto clip = projection * Mat4::translation({0,0,-10});
+  REQUIRE(session->setViewVolumes(std::array{clip}));
+  session->tick(1);
+  const auto indexed = session->fullSnapshot(0);
+  REQUIRE(indexed.added.size() == 1);
+  CHECK(ex.item(indexed.added[0]).path == path);
+  CHECK(ex.item(indexed.added[0]).worldTransform.m == matrix);
+  // A quarter-turn of the wall around the optical axis changes up alone.
+  const Mat4 roll{{0,-1,0,0, 1,0,0,0, 0,0,1,0, 0,0,0,1}};
+  REQUIRE(session->setViewVolumes(std::array{clip * roll}));
+  const auto *eye = session->context().viewEye(0);
+  REQUIRE(eye);
+  CHECK(eye->position == SFVec3f{0,0,10});
+  CHECK(eye->up == SFVec3f{-1,0,0});
+}
+
+TEST_CASE("multiview: proximity and transform sensors use the canonical hierarchy") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Transform DEF='Target'/>
+      <LOD range='5'>
+        <Group>
+          <ProximitySensor DEF='P' size='4 4 4'/>
+          <TransformSensor DEF='T' size='4 4 4'>
+            <Transform USE='Target' containerField='targetObject'/>
+          </TransformSensor>
+        </Group>
+        <Group/>
+      </LOD>
+      <ProximitySensor DEF='Outside' size='4 4 4'/>
+      <VisibilitySensor DEF='Visible' size='1 1 1'/>
+    </Scene></X3D>)"));
+  const std::array volumes{Mat4::translation({0,0,-8}), Mat4::identity()};
+  const std::array eyes{ViewEye{{0,0,8}}, ViewEye{{0,0,0}}};
+  REQUIRE(session->setViewVolumes(volumes, eyes));
+  const auto active = [&](const char *name) {
+    return getF<bool>(session->scene().resolve(name), "isActive");
+  };
+  session->tick(0);
+  CHECK_FALSE(active("P"));
+  CHECK_FALSE(active("T"));
+  CHECK_FALSE(active("Outside"));
+  CHECK(active("Visible"));
+  REQUIRE(session->context().setViewerWorldPose(Mat4::translation({0,0,1})));
+  session->tick(1);
+  session->fullSnapshot(0);
+  CHECK(active("P"));
+  CHECK(active("T"));
+  CHECK(active("Outside"));
+  CHECK(getF<SFVec3f>(session->scene().resolve("P"), "position_changed").z == 1);
+}
+
+TEST_CASE("multiview: stereo LOD has one tracked event stream and two picked children") {
+  namespace sdk = x3d::sdk;
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LOD DEF='Levels' range='5'>
+        <Shape DEF='Near'><Box/></Shape>
+        <Shape DEF='Far'><Sphere/></Shape>
+      </LOD>
+    </Scene></X3D>)"));
+  auto &ctx = session->context();
+  auto &ex = session->extractor();
+  const auto lod = session->scene().resolve("Levels");
+  std::vector<int> levels;
+  ctx.observe(lod.get(), "level_changed", [&](const X3DExecutionContext::FieldEvent &event) {
+    levels.push_back(std::any_cast<SFInt32>(event.value));
+  });
+  // The clip centre of this asymmetric frustum is not the projection centre.
+  const Mat4 projection{{1,0,0,0, 0,1,0,0, 0.25f,-0.5f,-1.25f,-1, 0,0,-2.25f,0}};
+  std::array volumes{projection * Mat4::translation({0,0,-4.97f}),
+                     projection * Mat4::translation({0,0,-5.03f})};
+  REQUIRE(session->setViewVolumes(volumes));
+  REQUIRE(ctx.setViewerWorldPose(Mat4::translation({0,0,5})));
+  session->tick(0);
+  CHECK(levels == std::vector<int>{1});
+  const Ray ray{{0,0,10}, {0,0,-1}};
+  const auto check = [&](std::size_t view, const char *name) {
+    const auto shape = session->scene().resolve(name);
+    const auto frame = session->fullSnapshot(view);
+    REQUIRE(frame.added.size() == 1);
+    CHECK(ex.item(frame.added.front()).path.back() == shape.get());
+    const auto hits = session->pickAll(ray, 1, view);
+    REQUIRE(hits.total == 1);
+    CHECK(hits.hits.front().node == shape.get());
+    CHECK(hits.hits.front().itemId == frame.added.front());
+    CHECK(ctx.pickForView(ray, view).node == shape.get());
+    CHECK(session->delta(view).added.empty());
+  };
+  check(1, "Far");
+  check(0, "Near");
+  CHECK(ctx.pick(ray).node == session->scene().resolve("Far").get());
+  const auto canonical = session->delta();
+  REQUIRE(canonical.added.size() == 1);
+  CHECK(ex.item(canonical.added.front()).path.back() == session->scene().resolve("Far").get());
+  std::swap(volumes[0], volumes[1]);
+  REQUIRE(session->setViewVolumes(volumes));
+  session->tick(1);
+  check(0, "Far");
+  check(1, "Near");
+  CHECK(levels == std::vector<int>{1});
+  REQUIRE(ctx.setViewerWorldPose(Mat4::translation({0,0,4})));
+  session->tick(2);
+  CHECK(levels == std::vector<int>{1, 0});
+}
+
+TEST_CASE("multiview: CAVE Billboards use the wall eye and up in snapshots, deltas and picks") {
+  namespace sdk = x3d::sdk;
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Billboard axisOfRotation='0 0 0'>
+        <Transform translation='0 0 2'>
+          <Shape><Box size='0.5 0.5 0.5'/></Shape>
+          <PointLight location='0 0 0'/>
+        </Transform>
+      </Billboard>
+    </Scene></X3D>)"));
+  const std::array matrices{Mat4::identity(), Mat4::identity()};
+  std::array eyes{sdk::ViewEye{{0,0,4}}, sdk::ViewEye{{4,0,0}, {0,0,1}}};
+  REQUIRE(session->setViewVolumes(matrices, eyes));
+  session->tick(0);
+  const auto &ex = session->extractor();
+  const Ray ray{{2,0,10}, {0,0,-1}};
+  auto first = session->fullSnapshot(0);
+  REQUIRE(first.added.size() == 1);
+  CHECK(ex.item(first.added.front()).worldTransform.m[14] == doctest::Approx(2));
+  CHECK(session->pickAll(ray, 1, 0).total == 0);
+  auto second = session->delta(1);
+  REQUIRE(second.added.size() == 1);
+  CHECK(second.removed == first.added);
+  const auto &world = ex.item(second.added.front()).worldTransform;
+  CHECK(world.m[12] == doctest::Approx(2));
+  CHECK(world.m[6] == doctest::Approx(1));
+  REQUIRE(ex.snapshotLights().size() == 1);
+  CHECK(ex.snapshotLights().front().worldLocation.x == doctest::Approx(2));
+  CHECK(session->pickAll(ray, 1, 1).total == 1);
+  CHECK(session->pickAll(ray, 1).total == 0);
+  eyes[1].position = {-4,0,0};
+  REQUIRE(session->setViewVolumes(matrices, eyes));
+  session->tick(1);
+  const auto moved = session->delta(1);
+  CHECK(moved.updatedTransform == second.added);
+  CHECK(ex.item(second.added.front()).worldTransform.m[12] == doctest::Approx(-2));
+  CHECK(session->pickAll(ray, 1, 1).total == 0);
+}
+
+TEST_CASE("multiview: forced LOD steps once per tick independently of view read order") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LOD DEF='L' range='5 10' forceTransitions='true'>
+        <Shape DEF='Near'><Box/></Shape>
+        <Shape DEF='Mid'><Sphere/></Shape>
+        <Shape DEF='Far'><Cone/></Shape>
+      </LOD>
+    </Scene></X3D>)"));
+  const std::array matrices{Mat4::identity(), Mat4::identity()};
+  std::array eyes{ViewEye{{0,0,3}}, ViewEye{{0,0,12}}};
+  std::vector<int> levels;
+  auto &ctx = session->context();
+  ctx.observe(session->scene().resolve("L").get(), "level_changed",
+              [&](const auto &e) { levels.push_back(std::any_cast<SFInt32>(e.value)); });
+  const auto check = [&](std::size_t i, const char *def) {
+    const auto frame = session->fullSnapshot(i);
+    REQUIRE(frame.added.size() == 1);
+    const auto *shape = session->scene().resolve(def).get();
+    CHECK(session->extractor().item(frame.added.front()).path.back() == shape);
+    CHECK(ctx.pickForView({{0,0,20}, {0,0,-1}}, i).node == shape);
+  };
+  REQUIRE(session->setViewVolumes(matrices, eyes));
+  session->tick(0);
+  check(0, "Near");
+  check(1, "Far");
+  std::swap(eyes[0], eyes[1]);
+  REQUIRE(session->setViewVolumes(matrices, eyes));
+  session->tick(1);
+  check(1, "Mid");
+  check(0, "Mid");
+  check(1, "Mid");
+  session->tick(1);
+  check(1, "Near");
+  check(0, "Far");
+  CHECK(levels == std::vector<int>{2});
+}
+
+TEST_CASE("multiview: a new eye joins an independent layer mid-transition") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LayerSet order='1 2' activeLayer='1'>
+        <Layer/>
+        <Layer>
+          <Viewpoint position='0 0 12'/>
+          <Transform DEF='Parent'>
+            <LOD range='5 10' forceTransitions='true'>
+              <Shape DEF='Near'><Box/></Shape>
+              <Shape DEF='Mid'><Sphere/></Shape>
+              <Shape DEF='Far'><Cone/></Shape>
+            </LOD>
+          </Transform>
+        </Layer>
+      </LayerSet>
+    </Scene></X3D>)"));
+  session->tick(0);
+  session->context().postEvent(session->scene().resolve("Parent").get(), "translation",
+                               std::any(SFVec3f{0,0,11}));
+  REQUIRE(session->setViewVolumes(std::array{Mat4::identity()}, std::array{ViewEye{{0,0,12}}}));
+  session->tick(1);
+  const auto frame = session->fullSnapshot(0);
+  REQUIRE(frame.added.size() == 1);
+  CHECK(session->extractor().item(frame.added[0]).path.back()->getDEF() == "Mid");
+}
+
+TEST_CASE("multiview: a navigation eye selects nested light and fog scopes only on its layer") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LayerSet order='1 2' activeLayer='1'>
+        <Layer>
+          <Billboard>
+            <Transform translation='0 0 2'>
+              <LOD range='3'>
+                <Group>
+                  <LocalFog visibilityRange='4'/>
+                  <PointLight location='0 0 0'/>
+                  <Shape DEF='Near'><Box/></Shape>
+                </Group>
+                <Shape DEF='Far'><Sphere/></Shape>
+              </LOD>
+            </Transform>
+          </Billboard>
+        </Layer>
+        <Layer>
+          <Viewpoint position='0 0 10'/>
+          <LOD range='5'>
+            <Group><PointLight/><Shape DEF='Hidden'><Box/></Shape></Group>
+            <Shape DEF='HUD'><Box/></Shape>
+          </LOD>
+        </Layer>
+      </LayerSet>
+    </Scene></X3D>)"));
+  const std::array volumes{Mat4::identity()};
+  std::array eyes{ViewEye{{4,0,0}}};
+  REQUIRE(session->setViewVolumes(volumes, eyes));
+  session->tick(0);
+  auto &ex = session->extractor();
+  auto frame = ex.fullSnapshot(0);
+  REQUIRE(frame.added.size() == 2);
+  CHECK(ex.item(frame.added[0]).path.back()->getDEF() == "Near");
+  CHECK(ex.item(frame.added[0]).localFog == 0);
+  CHECK(ex.item(frame.added[1]).path.back()->getDEF() == "HUD");
+  CHECK(ex.item(frame.added[1]).localFog == -1);
+  REQUIRE(ex.snapshotLights().size() == 1);
+  CHECK(ex.snapshotLights()[0].worldLocation.x == doctest::Approx(2));
+  const Ray ray{{8,0,0}, {-1,0,0}};
+  const auto hits = session->pickAll(ray, 2, 0);
+  REQUIRE(hits.total == 1);
+  CHECK(hits.hits[0].node->getDEF() == "Near");
+  eyes[0].position.x = 8;
+  REQUIRE(session->setViewVolumes(volumes, eyes));
+  session->tick(1);
+  const auto delta = ex.delta(0);
+  REQUIRE(delta.added.size() == 1);
+  CHECK(ex.item(delta.added.front()).path.back()->getDEF() == "Far");
+  CHECK(ex.snapshotLocalFogs().empty());
+  CHECK(ex.snapshotLights().empty());
+}
 
 TEST_CASE("view dependent: camera pose") {
   auto vp = createX3DNode("Viewpoint");

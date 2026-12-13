@@ -186,6 +186,7 @@ using x3d::runtime::PickHits;
 using x3d::runtime::PickPathStep;
 using x3d::runtime::Ray;
 using x3d::runtime::Mat4; ///< column-major 4×4
+using x3d::runtime::ViewEye; ///< Position and up for RuntimeSession::setViewVolumes
 using x3d::runtime::Aabb;
 
 // Session — the recommended entry point

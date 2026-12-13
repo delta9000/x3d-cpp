@@ -371,9 +371,52 @@ bool X3DExecutionContext::setViewerWorldPose(const Mat4 &pose) {
   return true;
 }
 
-bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip) {
+namespace {
+
+bool finiteVector(const SFVec3f &v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+std::optional<ViewEye> perspectiveEye(const Mat4 &clip) {
+  // At the projection centre clip x, y and w vanish. Unproject (0,0,1,0),
+  // not the centre of the near plane. Parallel projections have no finite eye.
+  const auto inverse = clip.tryInverse();
+  if (!inverse || inverse->m[11] == 0) return std::nullopt;
+  const auto &m = inverse->m;
+  const SFVec3f eye{m[8] / m[11], m[9] / m[11], m[10] / m[11]};
+  // Remove any homogeneous point component from the clip +Y direction.
+  const SFVec3f up{m[4] - m[7]*eye.x, m[5] - m[7]*eye.y, m[6] - m[7]*eye.z};
+  if (!finiteVector(eye) || !finiteVector(up) || up == SFVec3f{}) return std::nullopt;
+  return ViewEye{eye, up};
+}
+
+} // namespace
+
+bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
+                                         std::span<const ViewEye> eyes) {
   auto *system = findSystem<ViewDependentSystem>();
-  return system && system->setViewVolumes(worldToClip);
+  if (!system || worldToClip.size() > ViewDependentSystem::kMaxViewVolumes ||
+      (!eyes.empty() && eyes.size() != worldToClip.size())) return false;
+  for (const auto &eye : eyes)
+    if (!finiteVector(eye.position) || !finiteVector(eye.up) || eye.up == SFVec3f{})
+      return false;
+  // Keep the caller's indices even when a non-finite matrix is skipped by
+  // visibility. A continuing slot retains its forceTransitions history.
+  views_.resize(worldToClip.size());
+  for (std::size_t i = 0; i < views_.size(); ++i) {
+    auto &view = views_[i];
+    const auto &matrix = worldToClip[i];
+    if (!std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); }))
+      view.eye.reset();
+    else
+      view.eye = eyes.empty() ? perspectiveEye(matrix) : eyes[i];
+    if (!view.eye) view.levels.clear();
+  }
+  return system->setViewVolumes(worldToClip);
+}
+
+const ViewEye *X3DExecutionContext::viewEye(std::size_t index) const {
+  return index < views_.size() && views_[index].eye ? &*views_[index].eye : nullptr;
 }
 
 std::optional<Mat4> X3DExecutionContext::rigidViewerPose(const Mat4 &pose) {

@@ -19,6 +19,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -106,7 +107,9 @@ public:
   // `added` (so frame 0 and frame N share one upload path).
   // A set MeshBuildOptions::budget cancel flag or a passed deadline throws
   // OperationCancelled; call fullSnapshot() again afterwards to re-baseline.
-  RenderDelta fullSnapshot();
+  // An optional zero-based view selects the navigation layer's LOD and
+  // Billboard eye. A missing/unusable view throws std::out_of_range.
+  RenderDelta fullSnapshot(std::optional<std::size_t> view = std::nullopt);
 
   // Publish a change to a host atlas after its new glyph data is available.
   // Call on the extractor thread. The next delta refreshes affected Text
@@ -129,7 +132,8 @@ public:
   // coordinates can affect both. Switch and LOD changes retain placement IDs
   // and meshes. A verified Inline edit or addChildren can refresh one subtree.
   // A replacement removes all old live IDs and adds the new live set.
-  RenderDelta delta();
+  // One baseline per extractor. Changing the view replaces that baseline.
+  RenderDelta delta(std::optional<std::size_t> view = std::nullopt);
 
   // Dense-id accessors (the consumer keys arrays on RenderItemId).
   const RenderItem &item(RenderItemId id) const;

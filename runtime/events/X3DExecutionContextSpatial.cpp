@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <stdexcept>
 
 namespace x3d::runtime {
 
@@ -107,7 +108,8 @@ Aabb X3DExecutionContext::worldBounds(const X3DNode *n) const {
   return bounds_.localBounds(n).transformed(transforms_.worldTransformAny(n));
 }
 
-const ForcedLodLevels &X3DExecutionContext::forcedLodLevels() const {
+const ForcedLodLevels &X3DExecutionContext::forcedLodLevels(std::optional<std::size_t> view) const {
+  if (view && *view < views_.size()) return views_[*view].levels;
   return state_->forcedLodLevels_;
 }
 
@@ -164,10 +166,12 @@ X3DExecutionContext::visibleSoundInstances() const {
   return extract::SceneExtractor::visibleSoundInstances(*this);
 }
 
-Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const {
+Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3DNode *node,
+                                         const ViewEye *eye) const {
   const X3DNode *layer = layering::layerOfPath(path);
   const layout::FrameSource frames = frameSource();
-  Mat4 m = pick_.liveWorld(path, cameraWorldPosition(layer), cameraWorldUp(layer), &frames);
+  Mat4 m = pick_.liveWorld(path, eye ? eye->position : cameraWorldPosition(layer),
+                          eye ? eye->up : cameraWorldUp(layer), &frames);
   if (TransformSystem::isTransform(node)) m = m * TransformSystem::localMatrix(node, geoProjection());
   return m;
 }
@@ -200,6 +204,16 @@ PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer) 
   return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
                            cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
                            PickLayer{true, layer}, &frames);
+}
+
+PickResult X3DExecutionContext::pickForView(const Ray &worldRay, std::size_t index) const {
+  const auto *eye = viewEye(index);
+  if (!eye) throw std::out_of_range("view has no eye");
+  pickCalls_.fetch_add(1, std::memory_order_relaxed);
+  const auto frames = frameSource();
+  return pick_.pickClosest(worldRay, bounds_, eye->position, eye->up,
+                           kMaxGraphWalkVisits, &transforms_,
+                           PickLayer{true, activeLayer(), &forcedLodLevels(index)}, &frames);
 }
 
 PickResult X3DExecutionContext::pickPointer() const {

@@ -148,14 +148,18 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
     for (auto &request : scripts_->takeBrowserRequests()) browserHandler_(std::move(request));
 }
 
-extract::RenderDelta RuntimeSession::fullSnapshot() {
-  auto out = extractor_.fullSnapshot();
+bool RuntimeSession::setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes) {
+  return ctx_.setViewVolumes(matrices, eyes);
+}
+
+extract::RenderDelta RuntimeSession::fullSnapshot(std::optional<std::size_t> view) {
+  auto out = extractor_.fullSnapshot(view);
   reportTextureLoads();
   return out;
 }
 
-extract::RenderDelta RuntimeSession::delta() {
-  auto out = extractor_.delta();
+extract::RenderDelta RuntimeSession::delta(std::optional<std::size_t> view) {
+  auto out = extractor_.delta(view);
   reportTextureLoads();
   return out;
 }
@@ -196,7 +200,10 @@ void indexPickSlots(ChildSlots &slots, const Scene &scene, const X3DNode *parent
 
 } // namespace
 
-PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity) const {
+PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity,
+                                 std::optional<std::size_t> view) const {
+  const auto *selected = view ? ctx_.viewEye(*view) : nullptr;
+  if (view && !selected) throw std::out_of_range("view has no eye");
   PickHits result;
   const auto &pointer = ctx_.pointerState();
   if (!ray && !pointer.present) return result;
@@ -215,8 +222,13 @@ PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity) c
   const auto frames = ctx_.frameSource();
   const auto collect = [&](const Ray &bearing, PickLayer layer, float limit) {
     if (!(limit > 0)) return;
-    const auto eye = layer.restrict ? ctx_.cameraWorldPosition(layer.layer) : ctx_.cameraWorldPosition();
-    const auto up = layer.restrict ? ctx_.cameraWorldUp(layer.layer) : ctx_.cameraWorldUp();
+    if (selected) {
+      if (layer.restrict && layer.layer != ctx_.activeLayer()) return;
+      layer = {true, ctx_.activeLayer(), &ctx_.forcedLodLevels(view)};
+    }
+    const auto *scope = layer.restrict ? layer.layer : ctx_.activeLayer();
+    const auto eye = selected ? selected->position : ctx_.cameraWorldPosition(scope);
+    const auto up = selected ? selected->up : ctx_.cameraWorldUp(scope);
     result.budgetExceeded |= ctx_.pick_.visitHits(bearing, ctx_.bounds_, eye, up,
         kMaxGraphWalkVisits, &ctx_.transforms_, layer, &frames,
         [&](PickResult hit, const extract::PathKey &path, std::size_t order) {

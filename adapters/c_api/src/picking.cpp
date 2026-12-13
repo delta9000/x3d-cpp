@@ -33,12 +33,13 @@ x3d_status x3d_session_pointer_target(const x3d_session *pointer, x3d_pointer_ta
   });
 }
 
-x3d_status x3d_session_pick(const x3d_session *pointer, const x3d_ray *ray,
-                            x3d_pick_hit *hits, size_t capacity, size_t *count) {
+static x3d_status pick(const x3d_session *pointer, std::optional<std::size_t> view,
+                       const x3d_ray *ray, x3d_pick_hit *hits, size_t capacity, size_t *count) {
   return boundary([&] {
     auto &total = output(count);
     require(hits || !capacity, X3D_ERR_ARGUMENT, "hit buffer is null");
     const auto &session = checkedSession(pointer);
+    require(!view || session.runtime->context().viewEye(*view), X3D_ERR_ARGUMENT, "view has no eye");
     std::optional<sdk::Ray> bearing;
     if (ray) {
       const auto vector = [](const float v[3]) {
@@ -50,7 +51,7 @@ x3d_status x3d_session_pick(const x3d_session *pointer, const x3d_ray *ray,
       const auto &d = bearing->direction;
       require(d.x != 0 || d.y != 0 || d.z != 0, X3D_ERR_ARGUMENT, "ray direction is zero");
     }
-    const auto picks = session.runtime->pickAll(bearing, capacity);
+    const auto picks = session.runtime->pickAll(bearing, capacity, view);
     require(!picks.budgetExceeded, X3D_ERR_LIMIT, "pick traversal exceeded its visit limit");
     const auto &ctx = session.runtime->context();
     const auto handle = [&](const sdk::X3DNode *node) -> const x3d_node * {
@@ -90,6 +91,16 @@ x3d_status x3d_session_pick(const x3d_session *pointer, const x3d_ray *ray,
     }
     total = picks.total;
   });
+}
+
+x3d_status x3d_session_pick(const x3d_session *session, const x3d_ray *ray,
+                            x3d_pick_hit *hits, size_t capacity, size_t *count) {
+  return pick(session, std::nullopt, ray, hits, capacity, count);
+}
+
+x3d_status x3d_session_pick_view(const x3d_session *session, uint32_t view, const x3d_ray *ray,
+                                 x3d_pick_hit *hits, size_t capacity, size_t *count) {
+  return pick(session, view, ray, hits, capacity, count);
 }
 
 } // extern "C"
