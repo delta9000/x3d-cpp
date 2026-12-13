@@ -76,9 +76,18 @@ if(X3D_CPP_BUILD_TESTS)
         endif()
     endif()
 
-    add_executable(x3d_structural_lifetime
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/events_misc_test.cpp"
+    # These sources also register cases in the events and extraction suites.
+    set(_x3d_events_misc "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/events_misc_test.cpp")
+    set(_x3d_callback_retirement
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_callback_retirement_test.cpp")
+    if(_x3d_ci_batches)
+        foreach(_case IN ITEMS events_misc callback_retirement)
+            add_library(x3d_${_case} OBJECT "${_x3d_${_case}}")
+            target_link_libraries(x3d_${_case} PRIVATE x3d_cpp::sdk x3d_doctest_main)
+            set(_x3d_${_case} "$<TARGET_OBJECTS:x3d_${_case}>")
+        endforeach()
+    endif()
+    add_executable(x3d_structural_lifetime ${_x3d_events_misc} ${_x3d_callback_retirement})
     target_link_libraries(x3d_structural_lifetime PRIVATE x3d_cpp::sdk x3d_doctest_main)
     add_test(NAME x3d_structural_lifetime
         COMMAND x3d_structural_lifetime
@@ -195,11 +204,16 @@ if(X3D_CPP_BUILD_TESTS)
         # Share only the literal include prefix of the generated nodes. Recheck
         # membership on edits so deleting or reordering an include cannot be
         # hidden by a forced include. All other headers compile without a PCH.
-        set(_x3d_node_includes
-            [["x3d/core/X3DReflection.hpp"]]
-            [["x3d/core/X3Denums.hpp"]]
-            [["x3d/core/X3Dtypes.hpp"]]
-            <algorithm> <any> <functional> <stdexcept>)
+        if(_x3d_ci_batches)
+            # Most generated node declarations now start with just the type header.
+            set(_x3d_node_includes [["x3d/core/X3Dtypes.hpp"]])
+        else()
+            set(_x3d_node_includes
+                [["x3d/core/X3DReflection.hpp"]]
+                [["x3d/core/X3Denums.hpp"]]
+                [["x3d/core/X3Dtypes.hpp"]]
+                <algorithm> <any> <functional> <stdexcept>)
+        endif()
         set(_x3d_node_prefix "#pragma once\n\n")
         foreach(_include IN LISTS _x3d_node_includes)
             string(APPEND _x3d_node_prefix "#include ${_include}\n")
@@ -618,26 +632,41 @@ if(X3D_CPP_BUILD_TESTS)
                 "-DFIXTURE_GENERATOR=${CMAKE_GENERATOR}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/no_tests_build/check.cmake")
 
+    # Tests and command-line tools use the same DSP implementation. The C
+    # adapter has already taken its own sources with hidden visibility and PIC.
+    if(_x3d_ci_batches)
+        add_library(x3d_builtin_dsp OBJECT ${_x3d_builtin_dsp_sources})
+        target_link_libraries(x3d_builtin_dsp PRIVATE x3d_cpp::x3d_cpp)
+        set(_x3d_builtin_dsp_sources "$<TARGET_OBJECTS:x3d_builtin_dsp>")
+    endif()
+
+    # Keep a separate CTest invocation per source, including when the PR
+    # gate links these single-file suites into one executable.
+    set(_x3d_sound_targets)
+    function(_x3d_sound_test name source)
+        set(_target ${name})
+        set(_filter)
+        if(_x3d_ci_batches)
+            set(_target x3d_sound_tests)
+            set(_filter "--source-file=*/${source}")
+        endif()
+        if(NOT TARGET ${_target})
+            add_executable(${_target} ${_x3d_builtin_dsp_sources})
+            target_link_libraries(${_target} PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
+            set(_x3d_sound_targets ${_x3d_sound_targets} ${_target} PARENT_SCOPE)
+        endif()
+        target_sources(${_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/${source}")
+        add_test(NAME ${name} COMMAND ${_target} ${_filter})
+    endfunction()
+
     # §16 sound graph wiring and DSP samples run without an external backend.
-    add_executable(x3d_sound_system
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_system_test.cpp")
-    target_link_libraries(x3d_sound_system PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_system COMMAND x3d_sound_system)
+    _x3d_sound_test(x3d_sound_system sound_system_test.cpp)
 
     # Delay (§16.4.6): the ring-buffer delay node on the built-in backend.
-    add_executable(x3d_sound_delay
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_delay_test.cpp")
-    target_link_libraries(x3d_sound_delay PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_delay COMMAND x3d_sound_delay)
+    _x3d_sound_test(x3d_sound_delay sound_delay_test.cpp)
 
     # WaveShaper (§16.4.21): the transfer-curve node on the built-in backend.
-    add_executable(x3d_sound_waveshaper
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_waveshaper_test.cpp")
-    target_link_libraries(x3d_sound_waveshaper PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_waveshaper COMMAND x3d_sound_waveshaper)
+    _x3d_sound_test(x3d_sound_waveshaper sound_waveshaper_test.cpp)
 
     # Immersive Sound (ADR-0050): Sound ellipsoid + AudioClip Buffer on the
     # built-in backend, the WAV decoder, and a Sound{AudioClip} scene.
@@ -648,34 +677,18 @@ if(X3D_CPP_BUILD_TESTS)
 
     # §16.2.2 voice selection: priority, startTime and listener level rank
     # Sound and SpatialSound voices; setMaxVoices silences the rest.
-    add_executable(x3d_sound_priority
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_priority_test.cpp")
-    target_link_libraries(x3d_sound_priority PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_priority COMMAND x3d_sound_priority)
+    _x3d_sound_test(x3d_sound_priority sound_priority_test.cpp)
 
     # §16.3 enabled on Sound, SpatialSound, channel nodes and PeriodicWave;
     # §18.4.2 MovieTexture gain and pitch on its sound track.
-    add_executable(x3d_sound_enabled
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_enabled_test.cpp")
-    target_link_libraries(x3d_sound_enabled PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_enabled COMMAND x3d_sound_enabled)
+    _x3d_sound_test(x3d_sound_enabled sound_enabled_test.cpp)
 
     # §16.4.9 DynamicsCompressor: SoundSystem graph wiring (recording
     # tier) + feed-forward compressor DSP on the built-in backend (DSP tier).
-    add_executable(x3d_sound_dynamics
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_dynamics_compressor_test.cpp")
-    target_link_libraries(x3d_sound_dynamics PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_dynamics COMMAND x3d_sound_dynamics)
+    _x3d_sound_test(x3d_sound_dynamics sound_dynamics_compressor_test.cpp)
     # PeriodicWave custom oscillator waveform (§16.4.18) — backend
     # synthesis, SoundSystem registration, and the 4.0 parse-path evidence.
-    add_executable(x3d_sound_periodicwave
-        ${_x3d_builtin_dsp_sources}
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_periodicwave_test.cpp")
-    target_link_libraries(x3d_sound_periodicwave PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_sound_periodicwave COMMAND x3d_sound_periodicwave)
+    _x3d_sound_test(x3d_sound_periodicwave sound_periodicwave_test.cpp)
 
     add_executable(x3d_sound_breadth
         ${_x3d_builtin_dsp_sources}

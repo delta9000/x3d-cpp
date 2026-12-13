@@ -3,6 +3,16 @@
 # Tests: compile every generated header.
 option(X3D_CPP_BUILD_TESTS "Build header-compilation tests for x3d_cpp" ${PROJECT_IS_TOP_LEVEL})
 
+option(X3D_CPP_CI_BATCHES "Batch compilation and share objects in the GCC ci-backends build" ON)
+
+# ci and ci-backends share a build tree. Keep the configure preset name
+# across Ninja regenerations and batch only the GCC PR gate.
+if(X3D_CPP_CI_BATCHES AND _x3d_ci_preset STREQUAL "ci-backends"
+   AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+   AND X3D_CPP_BUILD_TESTS AND NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ)
+    set(_x3d_ci_batches ON)
+endif()
+
 # All doctest suites use the same implementation-providing entry point. Compile
 # it once per configuration instead of once in every grouped test executable.
 if(X3D_CPP_BUILD_TESTS)
