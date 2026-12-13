@@ -86,7 +86,9 @@ Both paths check node lifetime and static membership, share production and
 edge stamps, and snapshot destinations before calling handlers. Consecutive
 plain setters on one node can reuse the same dirty mark until a handler or
 listener runs. Typed delivery checks for listeners again after either call.
-Dirty flags are visible to field listeners. Listeners and
+An endpoint remembers a failed node-listener lookup until the next
+listener registration. Global listeners, field observers and PROTO outputs
+still take the notification path. Dirty flags are visible to field listeners. Listeners and
 PROTO interface forwarding receive the admitted value through the normal
 notification path. When a generated animation field takes the reflected
 path, its unchanged inline value can still travel to every destination.

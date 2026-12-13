@@ -60,7 +60,25 @@ struct EventCascade::EndpointTable::Page {
   Page();
   std::vector<Dispatch> dispatch;
   std::vector<Endpoint> entries;
+  std::uint64_t listenerGeneration = 0;
+  std::uint64_t unobserved = 0;
 };
+
+template<class Listeners>
+inline bool EventCascade::EndpointTable::listens(std::size_t index, std::uint64_t generation,
+                                                const Listeners &listeners, const X3DNode *node) {
+  static_assert(pageSize <= 64);
+  auto &page = pages_[index / pageSize];
+  if (page.listenerGeneration != generation) {
+    page.listenerGeneration = generation;
+    page.unobserved = 0;
+  }
+  const auto bit = std::uint64_t{1} << (index % pageSize);
+  if (page.unobserved & bit) return false;
+  if (listeners.contains(node)) return true;
+  page.unobserved |= bit;
+  return false;
+}
 
 // Both arrays stay live across callbacks. A typed drain only walks
 // dispatch records, without bringing field names into the working set.
