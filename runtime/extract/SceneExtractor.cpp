@@ -271,6 +271,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   viewDependentItems_.clear();
   lodFrames_.clear();
   selectionPlacements_.clear();
+  nextDiscoveryOrder_ = 0;
   deltaLocalXf_.clear();
   deltaSources_.clear();
   worldSources_.clear();
@@ -1057,7 +1058,8 @@ void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &p
   // Scope ClipPlanes to subsequent siblings of an ordinary grouping node.
   const std::size_t clipMark = activeClips_.size();
   const auto visit = [&](const X3DNode *child, PlacementBranch branch) {
-    if (branch == PlacementBranch::Selection) selectionPlacements_[path] = child;
+    if (branch == PlacementBranch::Selection)
+      selectionPlacements_[path] = {child, nextDiscoveryOrder_++};
     if (branch == PlacementBranch::Child && maybeClipPlane(child, here, path)) return;
     const X3DNode *previousSkin = activeSkinHumanoid_;
     if (branch == PlacementBranch::Skin) activeSkinHumanoid_ = n;
@@ -1439,7 +1441,7 @@ void SceneExtractor::Impl::registerGeometryOwners(const X3DNode *geom, const Pat
 void SceneExtractor::Impl::rememberUnplacedGeometry(const X3DNode *geom, const PathKey &path) {
   registerGeometryOwners(geom, path);
   if (unplacedPaths_.insert(path).second)
-    unplacedGeometry_[geom].push_back({path, activeClips_, activeSkinHumanoid_});
+    unplacedGeometry_[geom].push_back({nextDiscoveryOrder_++, path, activeClips_, activeSkinHumanoid_});
 }
 
 void SceneExtractor::Impl::buildReverseIndices(RenderItemId id, const PathKey &path,

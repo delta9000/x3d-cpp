@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - extract.md
   - ../native-host-contract.md
@@ -173,6 +173,25 @@ is a replacement delta, so the host and the extractor's own records (`item()`,
 keep deltas incremental.
 
 ## Placement identity
+
+With the same scene, view, input sequence and extraction calls, separate
+processes assign the same dense `RenderItemId` values. A fresh snapshot
+allocates slots in traversal order. Incremental walks process changed
+selectors by depth and break ties by discovery order. When several empty
+geometries first produce content together, the extractor processes groups
+in reverse order of their first pending path to preserve legacy feed order.
+Placements within each group follow traversal order. A structural edit
+reuses newly freed slots in ascending order.
+
+The pointer hash of a `PathKey` only selects candidates in the local index.
+The extractor compares every node in the full path for equality, so two
+different paths in the same hash bucket keep separate IDs. Neither the hash
+nor the bucket order determines a slot. IDs remain local to the baseline.
+Apply removals before additions and discard old slots on a fresh snapshot.
+A different edit or selection history can allocate different slots.
+
+The `x3d_placement_ids` CTest compares the ID lists and their placements
+across two processes, including a simultaneous LOD change and return.
 
 - A placement is one distinct PathKey. A node listed twice under the same
   parent (DEF and USE siblings, or a repeated root node) has one path, so it

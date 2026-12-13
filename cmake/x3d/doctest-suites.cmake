@@ -360,6 +360,12 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         SHARDS
             x3d_extract_tests_spine 2 "untrusted input: a long coincident spine is checked in one pass"
             x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*")
+    add_executable(x3d_placement_ids runtime/extract/tests/placement_ids.cpp)
+    target_link_libraries(x3d_placement_ids PRIVATE x3d_cpp::sdk)
+    add_test(NAME x3d_placement_ids COMMAND "${CMAKE_COMMAND}"
+        "-DPROBE=$<TARGET_FILE:x3d_placement_ids>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/placement_ids.cmake")
+
     add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests ${_extract_filters})
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
     set(X3D_EXTRACT_THEME_TESTS)

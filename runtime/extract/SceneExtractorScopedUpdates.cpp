@@ -246,8 +246,14 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     return false;
 
   // A switched placement below another switched one is re-walked with it.
-  std::sort(changed.begin(), changed.end(),
-            [](const PathKey &a, const PathKey &b) { return a.size() < b.size(); });
+  // Equal-depth roots allocate new dense IDs in discovery order, independent
+  // of the pointer hash buckets that reported the changes. A structural edit
+  // supplies just one root, which need not be a selector.
+  if (!children)
+    std::sort(changed.begin(), changed.end(), [&](const PathKey &a, const PathKey &b) {
+      if (a.size() != b.size()) return a.size() < b.size();
+      return selectionPlacements_.at(a).order < selectionPlacements_.at(b).order;
+    });
   const auto under = [](const PathKey &path, const PathKey &prefix) {
     return path.size() > prefix.size() &&
            std::equal(prefix.begin(), prefix.end(), path.begin());
@@ -274,7 +280,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     }
     auto child = traversedChild(*root.back(), here, eyeWorld(root),
                                 &ctx_.forcedLodLevels(viewIndex_), root);
-    if (stateSubtrees.contains(selectionPlacements_.at(root)) ||
+    if (stateSubtrees.contains(selectionPlacements_.at(root).child) ||
         stateSubtrees.contains(child.get()))
       return false;
     choices.push_back({here, std::move(child)});
@@ -336,6 +342,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   std::erase_if(delta.added, [&](RenderItemId id) { return retired.count(id) != 0; });
   std::unordered_set<const X3DNode *> retiredGeometry;
   depRetire_.emplace();
+  const auto freeStart = freeIds_.size();
   for (RenderItemId id : retired) {
     if (liveIds_.count(id) && !alreadyRemoved.count(id)) delta.removed.push_back(id);
     pendingMaterials_.erase(id);
@@ -354,6 +361,8 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     if (items_[id].geometry.node) retiredGeometry.insert(items_[id].geometry.node);
     retireReverseIndices(id);
   }
+  // Reuse the lowest newly released slot first, regardless of retirement order.
+  std::sort(freeIds_.begin() + freeStart, freeIds_.end(), std::greater<>{});
   applyDepRetire();
 
   if (retirePaths) {
@@ -418,7 +427,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
       if (budgetExceeded() || !sizeDropped_.empty()) return false;
       continue;
     }
-    selectionPlacements_[root] = child.get();
+    selectionPlacements_.at(root).child = child.get();
     if (!child) continue;
     // Every applicable scope is already on this path. Extending a selection
     // path also preserves its layer, which is decided at the root LayerSet.

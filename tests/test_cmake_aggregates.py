@@ -113,7 +113,7 @@ def normal_ctest_executable_targets(build_dir: Path) -> set[str]:
         targets.add(target)
     # Shell-driven tests still need their owning binaries in both aggregates.
     targets.update({"x3d_cli", "x3d_canon_gate_fixture", "x3d_cli_gate_fixture", "x3d_scene_run",
-                    "x3d_runtime_tick_profile"})
+                    "x3d_runtime_tick_profile", "x3d_placement_ids"})
     return targets
 
 
