@@ -71,15 +71,10 @@ divide by `2ᵏ`. This keeps `|r|` at most `ln(2)/2`.
 
 ### Compositing and MSAA
 
-Use decreasing squared eye distance across all placements in the layer.
-Evaluate spherical harmonics along the original view direction and encode
-linear colours to sRGB per splat. At both 1× and 4× evaluate the same
-ellipse once per pixel. Round each source colour channel and the filtered
-alpha to a byte with `floor(255 x + 0.5)`. With byte inputs the source-over
-result in byte units has denominator 255, so it cannot fall exactly halfway
-between two bytes. Blend and round to the nearest byte on each sample
-where the centre depth passes LESS, without writing depth. Resolve four
-stored bytes per channel as `floor((sum + 2) / 4)`.
+Evaluate spherical harmonics along the original view direction. At both
+1× and 4× the ellipse uses the pixel centre for every sample. Pass the
+filtered opacity to the [linear-light composite](0120-linear-splat-blending.md)
+without quantisation.
 
 ## Consequences
 

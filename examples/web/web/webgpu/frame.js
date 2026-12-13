@@ -2,7 +2,6 @@ import { C } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
 import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection } from './math.js';
 import { BG_BYTES } from './background.js';
-import { SPLAT_BATCH } from './splats.js';
 
 // ExtractTypes viewportRegion (truncating edges) and clipRegion (rounded edges), lower-left origin.
 function viewportRegion(f, W, H, round = false) {
@@ -87,10 +86,10 @@ export const frameMethods = {
     return fitted;
   },
 
-  _writeFrame(view, cameraToWorld, region, target, headlight, lighting, splatDepth = false) {
+  _writeFrame(view, cameraToWorld, region, target, headlight, lighting, splatDepth = false, tile = 0) {
     const { f, u } = this._stage(target);
     f.set(view, 0); f.set(this._projection(region.width / region.height), 16);
-    u[35] = splatDepth ? 1 : 0;
+    u[35] = splatDepth ? 1 : tile;
     u[32] = this.lights.length; u[33] = headlight ? 1 : 0; u[34] = this.projectors.length; f.set([region.width, region.height, region.x, region.y], 36);
     lighting?.faces.forEach((face, i) => f.set(face.eyeToClip, SHADOW_OFF / 4 + i * 16));
     this.projectors.forEach((P, i) => {
@@ -287,12 +286,17 @@ export const frameMethods = {
         if (count) {
           const key = capture ? L.splatTarget : L.ordinal; // bigint target or numeric layer ordinal
           used.splats.add(key);
-          const group = this._splatGroup(encoder, key, splats, count, view);
+          const inputs = this._splatGroup(encoder, key, splats, count, view);
           const fb = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
           // Fragment positions are relative to the target's top left.
           const viewport = { ...region, y: h - region.y - region.height };
-          this._writeFrame(view, cameraToWorld, viewport, fb, L.headlight, null);
-          step.splats = { count, frame: this._frameGroup(fb), group };
+          // Coarsen the mask for large clouds to bound its storage.
+          let tile = 16;
+          const words = Math.ceil(count / 32);
+          while (Math.ceil(region.width / tile) * Math.ceil(region.height / tile) * words * 4 >
+                 this.device.limits.maxStorageBufferBindingSize) tile *= 2;
+          this._writeFrame(view, cameraToWorld, viewport, fb, L.headlight, null, false, tile);
+          step.splats = { count, frame: fb, inputs, tile };
         }
       }
       const depthOf = it => xformPoint(view, xformPoint(it.model, it.particles ? [0, 0, 0] : it.mesh.centroid))[2];
@@ -355,9 +359,25 @@ export const frameMethods = {
       }
       plan.push(step);
     }
+    // A splat pass reads the preceding colour samples. Alternate scratch
+    // attachments until the last such pass writes the caller's target.
+    let remaining = plan.filter(step => step.splats).length;
+    const scratch = [];
+    const nextColor = () => {
+      if (!remaining) return colorView;
+      const i = remaining % 2;
+      if (!scratch[i]) {
+        const texture = this.device.createTexture({ size: [w, h], sampleCount: n, format,
+          usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+        this.frameResources.push(texture);
+        scratch[i] = texture.createView();
+      }
+      return scratch[i];
+    };
+    let current = nextColor();
     // Volumes read the layer's depth: they draw in a pass whose depth attachment is read-only.
     const begin = (first, readOnly) => encoder.beginRenderPass({
-      colorAttachments: [{ view: colorView, resolveTarget: n > 1 ? resolveView : undefined,
+      colorAttachments: [{ view: current, resolveTarget: !remaining && n > 1 ? resolveView : undefined,
         loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: sky[0], g: sky[1], b: sky[2], a: sky[3] } }],
       depthStencilAttachment: readOnly ? { view: depthView, depthReadOnly: true }
         : { view: depthView, depthLoadOp: first ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: 0 } });
@@ -420,16 +440,14 @@ export const frameMethods = {
           pass.draw(3);
         }
       }
-      if (step.splats) {
-        pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
-        pass.setPipeline(this.shared.splatPipeline(format, n));
-        pass.setBindGroup(0, step.splats.frame); pass.setBindGroup(1, step.splats.group);
-        pass.setIndexBuffer(this.splatQuads, 'uint16');
-        const batches = Math.floor(step.splats.count / SPLAT_BATCH), tail = step.splats.count % SPLAT_BATCH;
-        if (batches) pass.drawIndexed(6 * SPLAT_BATCH, batches);
-        if (tail) pass.drawIndexed(6 * tail, 1, 0, 0, batches);
-      }
       pass.end();
+      if (step.splats) {
+        --remaining;
+        const target = nextColor();
+        this._compositeSplats(encoder, step, current, depthView, target,
+          !remaining && n > 1 ? resolveView : undefined, format, n);
+        current = target;
+      }
     }
   }
 };

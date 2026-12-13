@@ -69,18 +69,18 @@ int main() {
   {
     const auto body = splat("0 0 0", "0.3 0.3 0.3", redDc);
     const Framebuffer fb = draw(body);
-    CHECK(rgb(fb.colorAt(64, 64).xyz(), 197, 8, 12));
-    CHECK(rgb(fb.colorAt(64 + 14, 64).xyz(), 29, 31, 45)); // inside the broadened footprint
+    CHECK(rgb(fb.colorAt(64, 64).xyz(), 224, 11, 20));
+    CHECK(rgb(fb.colorAt(64 + 14, 64).xyz(), 42, 31, 46)); // inside the broadened footprint
     CHECK(rgb(fb.colorAt(64 + 20, 64).xyz(), 26, 31, 46));
     CHECK(draw(body, 4).resolved() == fb.resolved());
   }
   {
     const Framebuffer fb = draw(splat("0 0 0", "1 0.1 0.1", redDc));
-    CHECK(rgb(fb.colorAt(64 + 10, 64).xyz(), 164, 12, 18));
+    CHECK(rgb(fb.colorAt(64 + 10, 64).xyz(), 205, 17, 27));
     CHECK(rgb(fb.colorAt(64, 64 + 10).xyz(), 26, 31, 46));
     const Framebuffer turned =
         draw(splat("0 0 0", "1 0.1 0.1", redDc, "", "0 0 0.7071068 0.7071068"));
-    CHECK(rgb(turned.colorAt(64, 64 + 10).xyz(), 164, 12, 18));
+    CHECK(rgb(turned.colorAt(64, 64 + 10).xyz(), 205, 17, 27));
     CHECK(rgb(turned.colorAt(64 + 10, 64).xyz(), 26, 31, 46));
   }
   {
@@ -90,9 +90,9 @@ int main() {
                              " sphericalHarmonicsDegree0Coef0='" + greenDc + " " + redDc + "'/>";
     const auto green = splat("0 0 1", "0.3 0.3 0.3", greenDc);
     const auto red = splat("0 0 0", "0.3 0.3 0.3", redDc);
-    CHECK(rgb(draw(both).colorAt(64, 64).xyz(), 49, 193, 3));
-    CHECK(rgb(draw(green + red).colorAt(64, 64).xyz(), 49, 193, 3));
-    CHECK(rgb(draw(red + green).colorAt(64, 64).xyz(), 49, 193, 3));
+    CHECK(rgb(draw(both).colorAt(64, 64).xyz(), 120, 224, 6));
+    CHECK(rgb(draw(green + red).colorAt(64, 64).xyz(), 120, 224, 6));
+    CHECK(rgb(draw(red + green).colorAt(64, 64).xyz(), 120, 224, 6));
   }
   {
     const auto body = splat("0 0 0", "0.3 0.3 0.3", redDc) +
@@ -104,7 +104,7 @@ int main() {
     // Only sample 2 is behind the box. The others share one centre evaluation.
     for (int k = 0; k < 4; ++k) {
       const auto c = msaa.sampleColor(74, 64, k).xyz();
-      CHECK(k == 2 ? rgb(c, 0, 0, 255) : rgb(c, 47, 28, 42));
+      CHECK(k == 2 ? rgb(c, 0, 0, 255) : rgb(c, 89, 29, 44));
     }
   }
   {
@@ -123,7 +123,33 @@ int main() {
   {
     const Framebuffer fb =
         draw(splat("0 0 0", "0.3 0.3 0.3", dc(0.5f, 0.5f, 0.5f), "colorSpace='LIN_REC709_DISPLAY'"));
-    CHECK(rgb(fb.colorAt(64, 64).xyz(), 147, 148, 152));
+    CHECK(rgb(fb.colorAt(64, 64).xyz(), 165, 165, 166));
+  }
+
+  {
+    // At (64.5, 64.5) the squared offset is 0.5 px². For isotropic
+    // spreads both projected variances and the two filter gains are scalar.
+    const auto alpha = [](double distance) {
+      const double zoom = 64 / (distance * std::tan(std::acos(-1.0) / 8));
+      const double variance = 1.2 * 0.3 * 0.3 * zoom * zoom;
+      return std::pow(1.2, -1.5) * variance / (variance + 0.3) *
+             std::exp(-0.25 / (variance + 0.3));
+    };
+    const double far = alpha(10), near = alpha(9);
+    const auto encode = [](double c) { return 1.055 * std::pow(c, 1 / 2.4) - 0.055; };
+    const auto body = "<Background skyColor='0 0 1'/>" +
+                      splat("0 0 1", "0.3 0.3 0.3", dc(0, 0.5f, 0), "colorSpace='LIN_REC709_DISPLAY'") +
+                      splat("0 0 0", "0.3 0.3 0.3", dc(0.5f, 0, 0));
+    const double red = std::pow((0.5 + 0.055) / 1.055, 2.4);
+    for (int samples : {1, 4}) {
+      const auto fb = draw(body, samples);
+      for (int k = 0; k < samples; ++k) {
+        const auto c = fb.sampleColor(64, 64, k);
+        CHECK(std::abs(c.x - encode(red * far * (1 - near))) * 255 <= 1.02);
+        CHECK(std::abs(c.y - encode(0.5 * near)) * 255 <= 1.02);
+        CHECK(std::abs(c.z - encode((1 - far) * (1 - near))) * 255 <= 1.02);
+      }
+    }
   }
 
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
