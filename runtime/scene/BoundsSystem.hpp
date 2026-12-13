@@ -263,8 +263,9 @@ private:
     bool matches(const X3DNode *n, bool matrix) const {
       if (n != node || matrix != matrixOnly) return false;
       if (matrix) return true;
-      auto live = leaf.lock();
-      return live && !live->getIS() && !live->getMetadata();
+      // These two base field reads cannot call back into the owner. Check
+      // the indexed lifetime without acquiring a shared owner per sample.
+      return !leaf.expired() && !n->getIS() && !n->getMetadata();
     }
   };
   std::vector<Independent> independent_;
@@ -395,15 +396,26 @@ private:
     if (!live) return true;
     if (entry.baseLeaf && !live->getIS() && !live->getMetadata()) return false;
     const auto &n = *live;
+    // Unchanged children usually arrive in index order. Only build the
+    // distinct set on a mismatch (including a repeated USE of one child).
+    auto next = entry.children.begin();
+    const auto end = entry.children.end();
     std::unordered_set<const X3DNode *> now;
     bool expired = false;
     forEachSceneChild(inlineScenes_, n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
       if (reportsOnly(f)) return;
-      now.insert(c.get());
       auto it = local_.find(c.get());
       if (it == local_.end() || it->second.lifetime.expired()) expired = true;
+      if (now.empty() && next != end && *next == c.get()) {
+        ++next;
+        return;
+      }
+      if (now.empty()) now.insert(entry.children.begin(), next);
+      now.insert(c.get());
     });
-    if (expired || entry.children.size() != now.size()) return true;
+    if (expired) return true;
+    if (now.empty()) return next != end;
+    if (entry.children.size() != now.size()) return true;
     for (const X3DNode *c : entry.children)
       if (!now.count(c)) return true;
     return false;

@@ -2,7 +2,7 @@
 title: Interpolators
 summary: Linear and spline interpolator systems for animating field values driven by TimeSensor fractions.
 tags: [subsystem, interpolators, animation, spline, linear]
-updated: 2026-12-08
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - system-time.md
@@ -104,9 +104,9 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 ### Seam points
 
-- `set_fraction` handler registration — `attach(node, ctx)` installs a `setOnSet_fractionHandler` lambda on the matched node. The lambda reads the node's `key`/`keyValue` fields, calls the math function, then calls `ctx.postOutputEvent(node, "value_changed", std::any(...))`. The [Event Cascade subsystem](event-cascade.md) delivers that event downstream through any ROUTEs.
+- `attach(node, ctx)` installs a `set_fraction` handler that reads the live `key` and `keyValue` fields on each input. PositionInterpolator and OrientationInterpolator queue `value_changed` through `postInterpolatorOutput`. Other linear interpolators use `postOutputEvent`. The [event cascade](event-cascade.md) admits each output before updating readback, notifying observers or following ROUTEs.
 
-- `X3DExecutionContext` event queue — the subsystem uses `X3DExecutionContext::postEvent` for external inputs and `postOutputEvent` for generated outputOnly values. The cascade admits the output before changing source storage, notifying observers or routing it; all input occurrences remain separate. These are declared in `runtime/events/X3DExecutionContext.hpp`.
+- The standard OrientationInterpolator handler reuses the previous SLERP result when both endpoint rotations and the segment parameter match bit for bit under round-to-nearest. It still queues a separate output for each sample.
 
 - [TimeSensor System](system-time.md) as upstream source — in production, a TimeSensor emits `fraction_changed` (an `SFFloat`), which is ROUTEd to an interpolator's `set_fraction`. The Interpolator System does not depend on TimeSensor directly; the ROUTE graph wires them.
 

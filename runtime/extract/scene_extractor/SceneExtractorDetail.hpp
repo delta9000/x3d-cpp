@@ -65,6 +65,7 @@ struct SceneExtractor::Impl {
     const nodes::Transform *plain = nullptr;
     unsigned replacementFlags = 0;
     unsigned transformFlags = 0;
+    RenderItemId singlePlacement = kInvalidRenderItemId;
     bool geometry = false, material = false, localFrame = false, geoOrigin = false;
   };
   std::vector<DeltaSource> deltaSources_;

@@ -53,7 +53,9 @@ void SceneExtractor::Impl::classifyDeltaSources(const std::vector<const X3DNode 
     if (itemStateDeps_.contains(n) || (kind & (kKindHAnimHumanoid | kKindNurbsSet)))
       source.replacementFlags |= DirtyField;
     source.transformFlags = DirtyNone;
-    if (transformDeps_.contains(n)) {
+    if (auto it = transformDeps_.find(n); it != transformDeps_.end()) {
+      const auto &ids = it->second;
+      source.singlePlacement = ids.size() == 1 ? ids.front() : kInvalidRenderItemId;
       source.transformFlags = DirtyLocalTransform | DirtyWorldTransform;
       if (kind & (kKindBillboard | kKindGeoOrigin)) source.transformFlags |= DirtyField;
     }
@@ -147,8 +149,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
   const auto &dirty = ctx_.dirtyTracker();
   const auto &nodes = dirty.changedNodes();
   dirtyFlags_.clear();
-  for (const auto *n : nodes) {
-    const unsigned f = dirty.flags(n);
+  for (const auto [n, f] : dirty.changes()) {
     if ((f & DirtyChildren) &&
         (!structural || n != ctx_.placementEdit_.parent ||
          !ctx_.placementEdit_.firstChild || (f & DirtyField)))
@@ -229,8 +230,8 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
   // A dormant (deselected, still cached) geometry whose source changed must
   // not be reselected with its old bytes or GeomId.
   if (!dormantGeometry_.empty())
-    for (const X3DNode *n : dirty.changedNodes()) {
-      if (!(dirty.flags(n) & DirtyField)) continue;
+    for (const auto [n, flags] : dirty.changes()) {
+      if (!(flags & DirtyField)) continue;
       auto owners = dormantOwners_.find(n);
       if (owners == dormantOwners_.end()) continue;
       for (const X3DNode *geom : owners->second)
@@ -276,9 +277,9 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
   // in publication order, comparing the full prefix so USE paths stay distinct.
   std::span<const X3DNode *const> previousPath;
   std::vector<Mat4> prefixWorld;
-  const auto updateWorld = [&](RenderItemId id) {
+  const auto updateWorld = [&](RenderItemId id, const X3DNode *source, unsigned flags) {
     const auto *frame = id < worldSources_.size() ? worldSources_[id] : nullptr;
-    if (frame && (dirty.flags(frame) & DirtyWorldTransform)) {
+    if (frame && ((frame == source ? flags : dirty.flags(frame)) & DirtyWorldTransform)) {
       items_[id].worldTransform = ctx_.worldTransform(frame);
       return;
     }
@@ -320,13 +321,18 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
         if (worldSourcesRevision_ != ctx_.transformStructureRevision()) worldSources_.clear();
         delta.updatedTransform.reserve(std::min(nodes.size(), items_.size()));
       }
-      for (RenderItemId id : depsOf(transformDeps_, n)) {
+      // A single placement fits in the source record. Reverse index edits
+      // already invalidate these records, including changes to sharing.
+      const auto &single = deltaSources_[i].singlePlacement;
+      const auto ids = single == kInvalidRenderItemId
+          ? std::span(depsOf(transformDeps_, n)) : std::span(&single, 1);
+      for (RenderItemId id : ids) {
         // Dedup the re-accumulation itself: propagate() flags every node in a
         // dirtied subtree, so the same item is reached via several dirty
         // ancestors — but its full-path world matrix only needs computing once.
         if (transformGeneration_[id] != gen) {
           transformGeneration_[id] = gen;
-          updateWorld(id);
+          updateWorld(id, n, f);
           delta.updatedTransform.push_back(id);
         }
       }
@@ -402,8 +408,8 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
   // that moves) cannot move, enable or reselect a light; only field,
   // transform, child and selection changes on a dependency can.
   if (!lightDeps_.nodes.empty())
-    for (const X3DNode *n : dirty.changedNodes())
-      if ((dirty.flags(n) & ~unsigned(DirtyBounds)) && lightDeps_.nodes.count(n)) {
+    for (const auto [n, flags] : dirty.changes())
+      if ((flags & ~unsigned(DirtyBounds)) && lightDeps_.nodes.count(n)) {
         lightDirty = true;
         break;
       }
@@ -644,8 +650,7 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
   if (!inputs.anyLimit() && !visibility_.anyLimit()) return false;
   std::unordered_set<RenderItemId> moved;
   bool billboardEdited = false;
-  for (const X3DNode *node : ctx_.dirtyTracker().changedNodes()) {
-    const auto flags = ctx_.dirtyTracker().flags(node);
+  for (const auto [node, flags] : ctx_.dirtyTracker().changes()) {
     if ((flags & (DirtyLocalTransform | DirtyWorldTransform)) ||
         ((flags & DirtyField) && dynamic_cast<const x3d::nodes::GeoOrigin *>(node) != nullptr)) {
       const auto &ids = depsOf(transformDeps_, node);
