@@ -2,8 +2,8 @@
 
 #include "AssetResolver.hpp"
 #include "DynamicField.hpp"
-#include "MaterialSystem.hpp"
 #include "ShaderOptions.hpp"
+#include "TextureExtract.hpp"
 #include "X3DFieldValue.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/ComposedShader.hpp"

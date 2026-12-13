@@ -13,12 +13,14 @@ related:
 
 ## Purpose
 
-This subsystem converts the scene graph's Appearance, material, and light nodes into flat, renderer-ready descriptors that a consumer can read without touching generated bindings or spec internals. It owns three distinct extraction concerns: Material: `materialOf(appearance)` in `MaterialSystem.hpp` dispatches on the material node type (Material/PhysicalMaterial/UnlitMaterial) and produces a tagged `MaterialDesc` with texture slots populated. Texture slot precedence (material-borne slots win over legacy `Appearance.texture`) is enforced here, not in the caller.
+The extractor turns Appearance, material, texture and light nodes into descriptors for renderers.
+In `MaterialSystem.cpp`, `materialOf()` selects the material model and fills a `MaterialDesc`.
+The material's own colour texture takes precedence over `Appearance.texture`.
 
 ## Behavior
 
-- Texture: `MaterialSystem` fills sampler state with `extendedSamplerOf()`.
-  `TextureExtract.hpp` adds §18.4.8 procedural coordinate generation descriptors
+- In `TextureExtract.cpp`, `matsys::refOf()` builds each texture reference with its sampler state.
+  The extractor adds §18.4.8 procedural coordinate generation descriptors
   (`texCoordGenOf()`), bakes §18.4.10 UV transforms across coordinate sets
   (`planTextureCoordinateBake()` and `bakeTextureCoordinates()`), and resolves decoded pixels through the
   consumer's `TextureResolver` callback.
@@ -30,8 +32,8 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 
 | File | Role |
 |---|---|
-| `runtime/extract/MaterialSystem.hpp` | `materialOf()` / `texturesOf()` — Appearance → `MaterialDesc` + `TextureRef` vector; enforces material-slot precedence (D6); builds `SamplerParams` and `ExtendedSamplerParams`. |
-| `runtime/extract/TextureExtract.hpp` | `textureTransformParamsListOf()`, `applyTextureTransformsToMesh()`, `extendedSamplerOf()`, `texCoordGenOf()`, `resolveTextureRefs()`, `enrichTextureRefs()` — enriches `TextureRef` vectors with samplers, UV gen, baked transforms, and resolved pixels. |
+| `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | `materialOf()` and `texturesOf()` select material properties and texture slots, including the Appearance fallback. |
+| `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp` | Materials, shaders, lights, backgrounds and volumes share `matsys::refOf()`. The same module handles samplers, UV generation, texture transforms and pixel resolution. |
 | `runtime/extract/TextureTransform2D.hpp` | Pure-math §18.4.10 UV transform: `TextureTransform2DParams`, `applyTextureTransform()`, `isIdentityTextureTransform()`, `makeTextureTransform3x3()`. Also hosts `BoundaryMode`, `MagFilter`, `MinFilter`, `ExtendedSamplerParams`, `TexCoordGenMode`, `TexCoordGenDesc`. No node or scene-graph includes. |
 | `runtime/extract/TextureResolver.hpp` | Seam type: `TextureResolver` (`std::function<TexturePixelResult(const std::string&)>`), `TexturePixelResult` / `TexturePixels` / `TextureResolveStatus`, `makeNullTextureResolver()`. |
 | `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp` | `LightSystem::collect(scene)` — scene walk → `std::vector<LightDesc>`, world-resolved; per-path transform re-accumulation to handle USE'd lights under multiple transforms. |
@@ -73,7 +75,7 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
   `Source::Tex3D` (appended last in the enum so no existing value shifts).
 - `PixelTexture3D` carries an inline `Texture3DDesc{width, height, depth,
   numComponents, texels}` decoded from its `image` MFInt32 by
-  `texextract::pixelTexture3DDesc` (MSB-first component unpack,
+  `pixelTexture3DDesc` (MSB-first component unpack,
   `numComponents` clamped to [0,4], allocation and pixel loop bounded by the
   voxel tokens actually present, never the header's claimed size — the same
   ownership/immutability rules as the 2D `SFImage` for `PixelTexture`).
@@ -341,7 +343,7 @@ back). Neither host casts EnvironmentLight shadows.
 
 #### MultiTexture stage combining (§18.4.3)
 
-- `MaterialSystem::appendSlot` retains stage controls and channel identity.
+- `appendSlot()` in `MaterialSystem.cpp` retains stage controls and channel identity.
 - The CPU combines every Table 18.3 mode, including BLEND*, DOTPRODUCT3 and
   MODULATEALPHA/MODULATEINV operations, with separate RGB/alpha mode tokens.
 - `source` replaces Arg2 with DIFFUSE, SPECULAR or FACTOR, and `function`
@@ -438,7 +440,7 @@ everywhere, alpha when any A is below 255).
 
 - `TextureResolver` seam — the consumer supplies a `TextureResolver` (for example the [stb, Wuffs or KTX2 decoder](system-texture-decode.md)) and calls `resolveTextureRefs()` after `materialOf()`; the SDK provides the stub `makeNullTextureResolver()` (always-failed, white-fallback rendering).
 - `AssetResolver` seam — one callback for both render-time URL bytes and parse-time Inline/EXTERNPROTO bytes. `AssetKind` lets one resolver branch by intent and pick the appropriate async/sync policy.
-- `geombounds` reflection helpers — all field reads in `MaterialSystem`, `TextureExtract`, and `LightSystem` go through `geombounds::getField` / `geombounds::getNode` / `geombounds::hasField` so no generated node type is directly named; the subsystem stays valid across regeneration.
+- The extractors read fields by name with `geombounds::getField`, `geombounds::getNode` and `geombounds::hasField`. They use generated types to identify `MultiTexture` and `MultiTextureCoordinate` nodes.
 - `runtime/extract/SceneExtractor.cpp` builds materials with `materialOf()`, enriches and resolves their texture references, and bakes texture coordinates for each distinct mesh variant. It calls `LightSystem::collect()` on snapshots with lights. `runtime/extract/SceneExtractorDelta.cpp` and `runtime/extract/SceneExtractorScopedUpdates.cpp` call it when a delta requires a light refresh.
 - `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` defines the extractor's texture and mesh caches. `runtime/extract/RenderPlacement.hpp` declares `lightApplies()`, `environmentLightApplies()` and `projectorApplies()` for testing placement scope.
 

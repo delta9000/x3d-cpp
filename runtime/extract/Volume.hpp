@@ -19,8 +19,8 @@
 
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"
-#include "MaterialSystem.hpp"
 #include "RenderItem.hpp"
+#include "TextureExtract.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DVolumeDataNode.hpp"

@@ -65,11 +65,11 @@ The old dated specs and plans are at
 | [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/scene/PickSystem.cpp`, `runtime/events/X3DExecutionContext.hpp` |
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemView.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.cpp` |
 | [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/MeshBuilder.cpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/NurbsEval.cpp`, `runtime/extract/ConstrainedTriangulation.hpp`, `runtime/extract/PackedMeshView.hpp` |
-| [extract-volume](subsystems/extract-volume.md) | `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
+| [extract-volume](subsystems/extract-volume.md) | `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/VolumeTrace.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [particles](subsystems/particles.md) | `runtime/events/ParticleSystemSim.hpp`, `runtime/extract/Particles.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [dis](subsystems/dis.md) | `runtime/dis/`, `runtime/events/DisSystem.hpp`, `runtime/io/dis/` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
-| [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
+| [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp`, `runtime/extract/RenderItemMesh.hpp` |
 | [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
@@ -83,7 +83,7 @@ The old dated specs and plans are at
 | [Spec models](spec-models.md) | `tests/spec_models/`, `scripts/spec_oracle.py` |
 | [physics](subsystems/physics.md) | `runtime/physics/` |
 | [sound](subsystems/sound.md) | `runtime/sound/` |
-| [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/extract/RenderItemShader.hpp` |
+| [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/extract/RenderItemShader.hpp` |
 | [shaders](subsystems/shaders.md) | `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp`, `runtime/extract/ShaderDataUrl.cpp`, `runtime/events/ShaderSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemShader.hpp` |
 | [asset-import](subsystems/asset-import.md) | `runtime/import/`, `cmake/x3d/import.cmake` |
 | [authoring](subsystems/authoring.md) | `include/x3d/authoring.hpp`, `runtime/SceneBuilder.hpp`, `scripts/authoring-footprint.sh` |

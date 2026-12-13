@@ -2,6 +2,7 @@
 // `proxy` geometry is collision-only and must never be emitted as a visible render
 // item (ISO/IEC 19775-1 §23.4.2). The Collision `children` still render normally.
 #include "SceneExtractor.hpp"
+#include "GeometryFields.hpp"
 #include "MaterialSystem.hpp"
 #include "PickSystem.hpp"
 #include "X3DParse.hpp"

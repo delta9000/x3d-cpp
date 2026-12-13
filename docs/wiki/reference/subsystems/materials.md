@@ -23,7 +23,7 @@ Converts an X3D `Appearance` node (and its child `material`, `backMaterial`, and
 | `runtime/extract/RenderItem.hpp` | Defines `MaterialDesc`, `PhongParams`, `PhysicalParams`, `TextureRef`, `MaterialModel`, `AlphaMode` and `ShaderFieldBinding` |
 | `runtime/extract/RenderItem.cpp` | Implements material copying, comparisons, alpha checks and colour conversion |
 | `runtime/extract/RenderItemShader.hpp` | Defines `ShaderProgramDesc` and `ShaderStageDesc` |
-| `runtime/extract/MaterialSystem.hpp` | `materialOf(appearance)` + `texturesOf(appearance)` — the extraction logic; header-only, no generated-node dependency |
+| `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | `materialOf()` and `texturesOf()` read material properties and select texture slots for an `Appearance` |
 | `runtime/extract/X3DFieldValue.hpp` | `X3DFieldValue` discriminated union for typed author-shader field values |
 
 ## MaterialDesc layout
@@ -63,7 +63,7 @@ MaterialDesc {
 
 ## materialOf dispatch
 
-`materialOf(const X3DNode *appearance)` in `runtime/extract/MaterialSystem.hpp` walks `Appearance.material` node type name and fills the correct variant block.  Every read goes through `geombounds::getField` so the function is free of generated-node `#include` dependencies.
+`materialOf()` in `runtime/extract/MaterialSystem.cpp` selects the descriptor model by the type name of `Appearance.material` and reads its fields through reflection.
 
 Fields covered per model:
 

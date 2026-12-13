@@ -7,7 +7,6 @@
 #include "GeometryFields.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "LocalFogSystem.hpp"
-#include "MaterialSystem.hpp"
 #include "PackedMeshView.hpp"
 #include "RenderedTextureSystem.hpp"
 #include "TextureExtract.hpp"

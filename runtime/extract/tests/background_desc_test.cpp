@@ -1,4 +1,3 @@
-#include "MaterialSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "TextureExtract.hpp"
 

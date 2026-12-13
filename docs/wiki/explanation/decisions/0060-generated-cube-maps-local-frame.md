@@ -34,7 +34,7 @@ faces.
 
 ## Decision
 
-- `MaterialSystem::refOf` maps GeneratedCubeMapTexture to a `Source::Cube` ref
+- `matsys::refOf` maps GeneratedCubeMapTexture to a `Source::Cube` ref
   with no url and no `cubeFaces`, carrying `TextureRef::generatedCube`: the
   texture node (the consumer's render-target cache key), the current `update`
   token and `size`. The SDK renders nothing.
