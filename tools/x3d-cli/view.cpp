@@ -55,7 +55,7 @@ const char *const kUsage =
     "  Serve <scene> and the browser viewer at http://127.0.0.1:N/ and reload\n"
     "  the world in the page whenever a file under the scene's folder "
     "changes.\n"
-    "  The page draws with WebGPU (three.js where the browser has no WebGPU),\n"
+    "  The page draws with WebGPU (and says so where the browser has none),\n"
     "  runs Scripts in sandboxed Workers, and shows the validate report of "
     "the\n"
     "  saved file.\n"

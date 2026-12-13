@@ -937,6 +937,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- **The three.js viewer.** `examples/web/web/x3d-three.js` (`X3DThreeView`) and
+  its import maps are gone. The `<x3d-viewer>` element, the demo page, the
+  playground and the `x3d view` page draw with WebGPU only; without WebGPU, or
+  after a failed start or a lost device, they show "WebGPU required." with the
+  reason (`startWebGPUCanvas`).
+
 - **Never-set extraction fields.** `MaterialDesc::extensions` with
   `MaterialExtensionDesc` and `MaterialExtensionField` (no X3D 4.1 node fills
   them), and `ShaderProgramDesc::isSelected`, `isValid`, `lastError` and

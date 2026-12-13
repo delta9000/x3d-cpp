@@ -1,13 +1,15 @@
 // x3d-element.js — <x3d-viewer src="world.x3d"> : a canvas, the runtime, and a
-// small toolbar (viewpoints, navigation mode, view all, reset). The element's
+// small toolbar (viewpoints, navigation mode, view all, reset), drawn with WebGPU. The element's
 // `browser` property is the page-script API (x3d.js); it fires `x3d-load`
 // after each world loads, `x3d-anchor` before following an Anchor and
 // `x3d-loadurl` before following a Script's Browser.loadURL.
 import { loadRuntime } from './x3d.js';
-import { X3DThreeView } from './x3d-three.js';
+import { canvasFont } from './x3d-canvas-font.js';
+import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 
-let runtimePromise;
+let runtimePromise, fontPromise;
 const runtime = () => (runtimePromise ||= loadRuntime());
+const font = () => (fontPromise ||= canvasFont('system-ui', 500));
 
 const STYLE = `
 :host { display: block; position: relative; min-height: 200px; background: #000; color-scheme: dark; }
@@ -19,7 +21,7 @@ select, button { font: inherit; color: #eee; background: rgba(20,22,28,.78); bor
   border-radius: 6px; padding: 6px 8px; min-height: 32px; backdrop-filter: blur(6px); }
 button:hover, select:hover { border-color: rgba(255,255,255,.45); }
 .msg[hidden] { display: none; }
-.msg { position: absolute; inset: 0; display: grid; place-items: center; color: #ccc; font: 14px system-ui, sans-serif; pointer-events: none; }
+.msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 1em; text-align: center; color: #ccc; font: 14px system-ui, sans-serif; pointer-events: none; }
 :host([toolbar="none"]) .bar { display: none; }
 `;
 
@@ -46,9 +48,14 @@ export class X3DViewerElement extends HTMLElement {
   }
   async _init() {
     try {
-      const rt = await runtime();
+      const [rt, glyphs] = await Promise.all([runtime(), font()]);
       this.browser = rt.createBrowser();
-      this.view = new X3DThreeView(this.canvas, this.browser, { onFrame: () => this._sync() });
+      this.browser.glyphs = glyphs.metrics;
+      // WebGPU is the only renderer: without it the element shows why in place of the world.
+      try {
+        this.view = await startWebGPUCanvas(this.canvas, this.browser,
+          { glyphAtlas: glyphs.atlas, onFrame: () => this._sync(), onLost: why => this._noWebGPU(why) });
+      } catch (e) { this._noWebGPU(e.message); }
       this.browser.addEventListener('anchor', ev => this._anchor(ev, 'x3d-anchor'));
       this.browser.addEventListener('loadurl', ev => this._anchor(ev, 'x3d-loadurl'));
       this.browser.addEventListener('error', ev => this._error(ev.detail.error));
@@ -60,23 +67,27 @@ export class X3DViewerElement extends HTMLElement {
   attributeChangedCallback(name, old, value) { if (name === 'src' && old !== null && value && this.browser) this.load(value); }
   /** Load a world by url, or from text with a base url. */
   async load(url) {
-    this.msg.textContent = 'Loading…'; this.msg.hidden = false;
-    try { await this.browser.loadURL(url); this.msg.hidden = true; }
+    if (!this.gpuProblem) this.msg.textContent = 'Loading…';
+    this.msg.hidden = false;
+    try { await this.browser.loadURL(url); this.msg.hidden = !this.gpuProblem; }
     catch (e) { this._error(e); throw e; }
   }
   async loadString(text, baseURL) {
-    try { await this.browser.loadString(text, baseURL); this.msg.hidden = true; } catch (e) { this._error(e); throw e; }
+    try { await this.browser.loadString(text, baseURL); this.msg.hidden = !this.gpuProblem; } catch (e) { this._error(e); throw e; }
   }
-  _error(e) { this.msg.hidden = false; this.msg.textContent = `Could not load: ${e.message}`; }
+  _error(e) { this.msg.hidden = false; this.msg.textContent = [this.gpuProblem, `Could not load: ${e.message}`].filter(Boolean).join(' '); }
+  _noWebGPU(why) { this.gpuProblem = why; this.msg.hidden = false; this.msg.textContent = why; }
   _populate() {
     const vps = this.browser.viewpoints();
     this.vpSel.replaceChildren(...vps.map(v => new Option(v.description || `${v.type} ${v.index + 1}`, v.index)));
     this.vpSel.hidden = vps.length < 2;
     this._modes = null;
+    this._sync();
     this.dispatchEvent(new CustomEvent('x3d-load', { detail: { browser: this.browser } }));
   }
   _sync() {
-    const nav = this.view.nav; if (!nav) return;
+    if (!this.browser.session) return;
+    const nav = this.browser.navigation();
     const offered = nav.offered.filter(m => m !== 'NONE').join();
     if (offered !== this._modes) {
       this._modes = offered;

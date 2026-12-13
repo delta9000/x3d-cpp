@@ -541,16 +541,6 @@ export class X3DBrowser extends EventTarget {
       } finally { b.fn.x3d_mesh_free(mp); }
     });
   }
-  /** Material and textures of a placement: plain objects. */
-  itemMaterial(id) {
-    const b = this.b;
-    return b.scoped(a => {
-      const out = a.out();
-      this._check(b.fn.x3d_session_item_material(this.session, id, out));
-      const mp = b.u32(out);
-      try { return readMaterial(this, a, mp); } finally { b.fn.x3d_material_free(mp); }
-    });
-  }
   camera() {
     const b = this.b;
     return b.scoped(a => { const d = a.struct('x3d_camera_data'); this._check(b.fn.x3d_session_camera(this.session, d)); return b.read('x3d_camera_data', d); });
@@ -614,17 +604,4 @@ function readTexture(br, a, ptr) {
   return { slot: t.slot, source: t.source, urls, baseURL: b.str(t.base_url), texcoordSet: t.texcoord_set,
     repeatS: !!t.repeat_s, repeatT: !!t.repeat_t, width: t.width, height: t.height, depth: t.depth,
     rgba: t.rgba && n ? br.M.HEAPU8.slice(t.rgba, t.rgba + n) : null, components: t.components, stageCount: t.stage_count };
-}
-
-function readMaterial(br, a, mp) {
-  const b = br.b, d = a.struct('x3d_material_data');
-  br._check(b.fn.x3d_material_view(mp, d));
-  const m = b.read('x3d_material_data', d), textures = [];
-  const td = a.struct('x3d_texture_data');
-  for (let i = 0; i < m.texture_count; i++) { br._check(b.fn.x3d_material_texture(mp, i, td)); textures.push(readTexture(br, a, td)); }
-  return { model: m.model, diffuse: m.diffuse, specular: m.specular, ambientIntensity: m.ambient_intensity,
-    shininess: m.shininess, baseColor: m.base_color, metallic: m.metallic, roughness: m.roughness,
-    occlusionStrength: m.occlusion_strength, normalScale: m.normal_scale,
-    emissive: m.emissive, transparency: m.transparency, alphaMode: m.alpha_mode, alphaCutoff: m.alpha_cutoff,
-    doubleSided: !!m.double_sided, lineApplied: !!m.line_applied, lineType: m.line_type, linewidthScale: m.linewidth_scale, textures };
 }

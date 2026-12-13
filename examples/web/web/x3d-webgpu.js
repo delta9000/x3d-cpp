@@ -4,9 +4,9 @@ export { WGSL } from './webgpu/surface.js';
 export { BG_WGSL } from './webgpu/background.js';
 
 export async function requestDevice() {
-  if (!navigator.gpu) throw new Error('WebGPU is not available');
+  if (!navigator.gpu) throw new Error('this browser does not offer WebGPU; open the page in a recent Chrome, Edge or Safari');
   const adapter = await navigator.gpu.requestAdapter();
-  if (!adapter) throw new Error('no WebGPU adapter');
+  if (!adapter) throw new Error('the browser offers WebGPU but gave no GPU adapter, usually because the GPU is blocklisted or hardware acceleration is off');
   // Large SH streams can exceed WebGPU's default 128 MiB per binding.
   const size = Math.min(adapter.limits.maxStorageBufferBindingSize, adapter.limits.maxBufferSize);
   return adapter.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: size, maxBufferSize: adapter.limits.maxBufferSize } });

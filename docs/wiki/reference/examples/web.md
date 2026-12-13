@@ -1,8 +1,8 @@
 ---
 title: Browser viewer and WebGPU renderer
-summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the three.js viewer, the WebGPU renderer and how the pixel models check it.
+summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the WebGPU renderer and how the pixel models check it.
 tags: [reference, examples, rendering, wasm, c-api]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - index.md
   - cpu-raster.md
@@ -14,10 +14,12 @@ related:
 # Browser viewer and WebGPU renderer
 
 Source: `examples/web/`. The [C ABI](../../how-to/use-x3d-cpp-from-c.md) compiled to
-WebAssembly with Emscripten, a page-script API over it, and two renderers of
-the render feed: a three.js viewer and a WebGPU renderer that writes WGSL for
-the X3D lighting model. Neither is part of `mise run ci`; CI runs the WebGPU
-pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
+WebAssembly with Emscripten, a page-script API over it, and a WebGPU renderer
+of the render feed that writes WGSL for the X3D lighting model. Every page draws
+with it; where the browser has no WebGPU, WebGPU fails to start or its device
+is lost, the page shows a "WebGPU required" message with the reason in place of
+the world. The renderer is not part of `mise run ci`; CI runs the WebGPU pixel
+models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 
 ## Files
 
@@ -29,16 +31,15 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `tiles_frame.test.mjs` checks `tilesetFrame`; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tiles_frame.test.mjs` checks `tilesetFrame`; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
-| `web/x3d-three.js` | three.js renderer and input mapping (pointer, touch, wheel, keyboard) |
-| `web/x3d-element.js` | `<x3d-viewer src>` element with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
+| `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-webgpu.js` | WebGPU entry point exporting `requestDevice`, `X3DWebGPUView`, `renderToPixels`, `WGSL` and `BG_WGSL` |
 | `web/webgpu/` | Renderer modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, WGSL and frame drawing |
 | `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
 | `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
-| `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, wheel and key input |
+| `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
 | `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
 | `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report and, with `--edit`, the scene editor |
 | `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`, `validate`) over the C ABI [edit calls](../c-api.md#editing-a-document); `encodingOf(name)` |
@@ -57,8 +58,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 activated (`source emsdk_env.sh`). It generates the bindings into
 `build-web/gen/`, builds `build-web/wasm/`, and stages the page in
 `build-web/site/`. Serve that folder over http, for example
-`python3 -m http.server -d build-web/site`, and open `index.html`. The viewer
-loads three.js 0.170 from jsDelivr through the page's import map.
+`python3 -m http.server -d build-web/site`, and open `index.html`.
 `x3d view scene.x3d` serves the same folder with a scene and reloads it on save
 ([how-to](../../how-to/view-a-scene-live.md)).
 `mise run web-compile` compiles and links both viewers at `-O0` without LTO in
@@ -87,11 +87,10 @@ world running. The status chip counts errors and warnings, the report lists
 them and the margin marks the line a parse error names. A console shows
 `scriptLog()`: what Scripts print and the errors they raise. The page runs
 `x3d_viewer` (Scripts on QuickJS), so it needs no cross-origin isolation, and
-draws with `WebGPUCanvas`. It switches to `X3DThreeView` when the browser has no
-WebGPU, when WebGPU fails to start, or when the WebGPU device is lost later; the
-header badge names the renderer drawing now and its tooltip gives the reason for a
-switch. `WebGPUCanvas.dispose()` stops a canvas view, and `X3DThreeView` adopts a
-running session without restarting its clock.
+draws with `WebGPUCanvas`. When the browser has no WebGPU, WebGPU fails to
+start or the device is lost later, the view shows the reason, the header badge
+reads "WebGPU required" with the reason in its tooltip, and the editor and
+report keep working.
 
 | Query | Opens |
 |---|---|

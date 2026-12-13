@@ -170,8 +170,8 @@ walks through it.
 | `--open` | Starts `xdg-open` (macOS: `open`) on the page url |
 
 The page, `x3d-view.html` with `x3d-view.js`, loads the world with
-`browser.loadString`, runs Scripts in page Workers, draws with WebGPU where the
-browser has it and with three.js otherwise, and lists the report under the
+`browser.loadString`, runs Scripts in page Workers, draws with WebGPU (or shows
+why it cannot), and lists the report under the
 header. A reload of the same scene keeps the bound viewpoint and the user's
 view (`x3d_session_view_offset`).
 

@@ -1,19 +1,19 @@
 // tiles.js — tiles.html: one tileset (?tileset=) in a world (?world=, optional), drawn with WebGPU.
 import { loadRuntime } from './x3d.js';
-import { requestDevice } from './x3d-webgpu.js';
-import { WebGPUCanvas } from './x3d-webgpu-canvas.js';
+import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 import { X3DTileset, tilesetFrame } from './x3d-tiles.js';
 
 const params = new URLSearchParams(location.search);
 const tilesetURL = params.get('tileset'), worldURL = params.get('world');
 const status = document.getElementById('status');
 if (!tilesetURL) throw new Error((status.textContent = 'Add ?tileset=URL to the page address.'));
-if (!navigator.gpu) throw new Error((status.textContent = 'This page needs WebGPU.'));
 
 const runtime = await loadRuntime({ moduleUrl: './x3d_viewer_pagejs.js' });
 const browser = runtime.createBrowser();
 const canvas = document.getElementById('view');
-const view = new WebGPUCanvas(canvas, await requestDevice(), browser);
+let gpuLost = '';
+const view = await startWebGPUCanvas(canvas, browser, { onLost: why => { status.textContent = gpuLost = why; } })
+  .catch(e => { throw new Error((status.textContent = e.message)); });
 let tiles = null;
 
 // A world framing the root bounding volume.
@@ -42,6 +42,7 @@ browser.addEventListener('load', async () => {
   await tiles.load(absolute);
   tiles.addEventListener('change', e => {
     const { contents, pending, errors } = e.detail;
+    if (gpuLost) return;
     status.textContent = `${contents.length} tile content(s)${pending ? ' · loading' : ''}${errors.length ? ` · ${errors.length} error(s)` : ''}`;
     if (errors.length) console.warn(errors.join('\n'));
   });

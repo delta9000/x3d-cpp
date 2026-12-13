@@ -43,9 +43,9 @@ x3d view: http://127.0.0.1:8040/  (scene.x3d; site /home/you/x3d-cpp/build-web/s
 ```
 
 `--open` opens the page in the default browser; without it, open the printed
-url. Pass `--port 0` when 8040 is taken. The page draws with WebGPU where the
-browser has it and falls back to three.js, which it loads from jsDelivr. Click, drag and use the keyboard as in any X3D browser;
-TouchSensors and Scripts run.
+url. Pass `--port 0` when 8040 is taken. The page draws with WebGPU; in a
+browser without it, the page shows why in place of the world. Click, drag and
+use the keyboard as in any X3D browser; TouchSensors and Scripts run.
 
 ## 3. Save from your editor
 

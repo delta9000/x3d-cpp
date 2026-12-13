@@ -2,7 +2,7 @@
 // (x3d-webgpu.js): ticks the runtime from the frame clock, syncs the render feed, draws into the
 // canvas, and turns pointer, wheel, touch and keyboard input into runtime navigation and sensors.
 import { MODIFIERS, NAV_KEYS } from './x3d.js';
-import { X3DWebGPUView } from './x3d-webgpu.js';
+import { X3DWebGPUView, requestDevice } from './x3d-webgpu.js';
 
 const ACTION_KEYS = { F1: 1, F2: 2, F3: 3, F4: 4, F5: 5, F6: 6, F7: 7, F8: 8, F9: 9, F10: 10, F11: 11, F12: 12,
   Home: 13, End: 14, PageUp: 15, PageDown: 16, ArrowUp: 17, ArrowDown: 18, ArrowLeft: 19, ArrowRight: 20 };
@@ -17,6 +17,28 @@ function invRigid(m) {
 }
 const rotate = (r, v) => [r[0] * v[0] + r[1] * v[1] + r[2] * v[2], r[3] * v[0] + r[4] * v[1] + r[5] * v[2], r[6] * v[0] + r[7] * v[1] + r[8] * v[2]];
 
+/**
+ * Starts a WebGPUCanvas on a new device. WebGPU is the only renderer: when it is missing or fails
+ * to start this throws, and when the device is lost later the canvas stops and `onLost` gets the
+ * reason. Both messages begin "WebGPU required." and say what went wrong.
+ */
+export async function startWebGPUCanvas(canvas, browser, { onLost, ...options } = {}) {
+  let device, view;
+  try {
+    device = await requestDevice();
+    view = new WebGPUCanvas(canvas, device, browser, options);
+  } catch (e) {
+    device?.destroy();
+    throw new Error(`WebGPU required. This page draws only with WebGPU, and ${String(e.message || e).replace(/\.$/, '')}.`);
+  }
+  device.lost.then(info => {
+    if (view.disposed || info.reason === 'destroyed') return;
+    view.dispose();
+    onLost?.(`WebGPU required. The GPU device was lost (${info.message || 'no reason given'}). Reload the page to draw again.`);
+  });
+  return view;
+}
+
 export class WebGPUCanvas {
   constructor(canvas, device, browser, { glyphAtlas, onFrame } = {}) {
     Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame });
@@ -29,7 +51,7 @@ export class WebGPUCanvas {
     browser.addEventListener('unload', () => this._drop());
     this._raf = requestAnimationFrame(() => this._frame());
   }
-  /** Stops drawing and ignores later loads; the canvas keeps its WebGPU context, so replace it to draw with another API. */
+  /** Stops drawing and ignores later loads. */
   dispose() { this.disposed = true; cancelAnimationFrame(this._raf); this._drop(); this.depth?.destroy(); this.msaa?.destroy(); }
   _drop() { this.view?.destroy(); this.view = null; }
   _onLoad() {
