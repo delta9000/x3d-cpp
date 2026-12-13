@@ -38,6 +38,7 @@ session. A context manager releases the native session on exit. Call
 | `scene.pick(origin, direction, view=None)` | Return the nearest hit along a world ray, or `None`. |
 | `scene.snapshot(view=None)` | Starts a new placement ID baseline. Its `added` tuple lists the current placements. |
 | `scene.delta(view=None)` | Returns changes since the last extraction. The first delta starts a baseline. Apply removals before additions, since IDs can be reused. |
+| `scene.item_transform(item)` | Copies the placement’s column-major world matrix from the latest snapshot or delta into a tuple of 16 floats. |
 | `scene.get_field(def_name, field)` | Reads the named node's field into a Python value. |
 | `scene.set_field(def_name, field, value)` | Looks up the field's C type and queues a write to an inputOutput field. |
 

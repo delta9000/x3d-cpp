@@ -38,12 +38,17 @@ declarations a C++ translation unit sees.
 | Tile projections (#522) | `x3d::tiles::Tileset::tick`, `View::worldToClip` and `depth` | `x3d_tileset_tick` with `x3d_tile_view.world_to_clip` and `clip_depth` |
 | Indexed pixel picking through host views (#523) | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick_pixel` |
 | Pan and fit across host views (#523) | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` and pointer input use registered views |
+| Material texture channels | `clampTextureChannels` | `x3d_session_item_material` applies the mesh coordinate-set limit before copying textures. |
+| Shader uniform types | `uniformFieldType` | `x3d_shader_field` exposes the mapped uniform value. |
+| Selected tile documents | `tiles::documentOf` | `x3d_tile_selection_document` |
+| Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint` and `x3d_session_bind_viewpoint` share indices. |
+| [Placement identity](subsystems/extract-deltas.md#placement-identity) | `RenderItemId` | `x3d_delta_view` exposes placement IDs. `x3d_pick_hit.item_id` refers to the last extraction. |
 | Placement visibility for host views | `SceneExtractor::visiblePlacements` | `x3d_session_visible_items` (one bit per view, up to 16; see [ADR-0123](../explanation/decisions/0123-placement-visibility.md)) |
 | Reverse-Z and off-axis projections | `reverseProjection`, `offAxisProjection`, `reverseOffAxisProjection`, `offAxisView` | `x3d_reverse_projection`, `x3d_off_axis_projection` |
 | VisibilitySensor fallback diagnostic (#523) | `X3DExecutionContext::drawViewEye` | `x3d_session_snapshot_view` and `x3d_session_delta_view` warn once per session on stderr when a nonzero view is requested without registered volumes. |
 | Environment light texture stages (#507) | `EnvironmentLightDesc::diffuseTexture` and `specularTexture` | `x3d_environment_lights_texture_stage` |
 | Linear splat blending (#517) | `drawSplats` in the CPU renderer | `x3d_session_item_splats` and `x3d_splats_view` supply attributes. [Linear blending](../explanation/decisions/0120-linear-splat-blending.md) is renderer policy with no SDK switch. |
-| Splat LOD (#518) | CPU renderer `--splat-lod` | `x3d_session_item_splats` supplies full detail. The [LOD budget](../explanation/decisions/0121-splat-lod.md) belongs to the renderer. |
+| Splat LOD (#518) | CPU `--splat-lod` and [browser LOD](examples/web.md) | `x3d_session_item_splats` supplies full detail. The [LOD budget](../explanation/decisions/0121-splat-lod.md) belongs to the renderer. |
 | Document header (#514) | `x3d/document.hpp`, `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` |
 | Session header (#514) | `x3d/session.hpp`, `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` |
 | Extraction header (#514) | `x3d/extract.hpp`, `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries |
@@ -299,14 +304,18 @@ for forward and reverse Z. `X3D_VISIBILITY_GL_DEPTH` selects −w through w
 for matrices supplied to `x3d_session_set_view_volumes`. The calls are independent.
 Pass viewport dimensions in pixels, or zero for unknown dimensions.
 
-The required count includes dormant slots. Pass null and zero capacity to
+The required count includes dormant slots and can exceed the live count from
+`x3d_session_item_count`. Pass null and zero capacity to
 measure it. Short capacity returns `X3D_OK` with the required count and
 leaves the buffer untouched. Otherwise bit i of `uint16_t masks[id]` is set
 when view i may see that placement. Dormant slots are zero. Invalid pointers,
 flags or view counts return `X3D_ERR_ARGUMENT`.
 
-`x3d_reverse_projection` writes a symmetric projection for a camera and
-positive aspect. `x3d_off_axis_projection` takes four world-space triples
+`x3d_reverse_projection` takes a camera and positive aspect. Perspective uses
+an infinite far plane when `far_limited` is zero. Orthographic projection
+preserves the extent centre and requires `far_plane > near_plane`.
+
+`x3d_off_axis_projection` takes four world-space triples
 (eye, lower left, lower right, upper left), near and far distances,
 `far_limited` and `reverse_z`. It writes separate projection and view
 matrices for a rectangular wall facing the eye. Both helpers use depth 0
@@ -486,7 +495,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_item_particles`, `x3d_particles_view`, `x3d_particles_free` | A particle placement's live particles: position, velocity, size, age, lifetime, and ramp colour and texture coordinates. |
 | `x3d_session_item_particle_mesh` | The particles expanded to a mesh, with sprites facing the given camera axes. |
 | `x3d_session_item_volume`, `x3d_volume_view`, `x3d_volume_texture`, `x3d_volume_style`, `x3d_volume_free` | A volume placement's data node, textures and render styles; nested Composed and Blended styles follow in the same table. |
-| `x3d_session_item_splats`, `x3d_splats_view`, `x3d_splats_free` | A GaussianSplats placement's scales, rotations, opacities and spherical-harmonic coefficients, parallel to the mesh positions. |
+| `x3d_session_item_splats`, `x3d_splats_view`, `x3d_splats_free` | A GaussianSplats placement's scales, rotations, opacities and spherical-harmonic coefficients, parallel to the mesh positions. `x3d_splat_data.linear_color` distinguishes linear RGB from sRGB. |
 
 Read a delta after each tick. Apply removals first because an ID can occur in
 both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
@@ -787,7 +796,7 @@ must not destroy the session it runs in.
 | Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
 | Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
 | Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
-| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function. |
+| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function or `x3d_session_rendered_texture_environment`. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 
 Release functions accept NULL. Outputs that receive an owned result must
@@ -851,8 +860,8 @@ the linked library's ABI major, and the shared library's `SOVERSION`
 shared library exports exactly the functions the header declares, listed in
 `adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
 the size, alignment and member offsets of every public struct on LP64 targets.
-`scripts/c_abi_layout.py` (run by `tests/test_c_api_layout.py`) fails when a
-layout changes within a major. The one allowed change is appending members to a
+`scripts/c_abi_layout.py` (run by `tests/test_c_api_layout.py`) compares the
+header with that record. The one allowed change is appending members to a
 struct that starts with `struct_size`. A new major rewrites the record with
 `--update`. Functions that only read a session take `const x3d_session *`.
 Major 2 added fields to `x3d_texture_data`,
@@ -865,6 +874,7 @@ Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
 `x3d_alpha_mode` (it was reported as OPAQUE), and the shader calls.
 Major 4 appended `layer` and `target` to `x3d_environment_light_data`.
 Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup,
+added `x3d_camera_data.far_limited` and `x3d_tile_view.clip_depth`,
 appended `point_sprite` to `x3d_material_data` and `world_to_falloff` to
 `x3d_light_data`, and exposed the point-sprite texture matrix through
 `x3d_texture_data.generated_transform`.

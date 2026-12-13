@@ -53,7 +53,7 @@ dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
 | `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
-| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, and reverse Z at 5 km, 10 km and 50 km |
+| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
 
 ## Build and run
 
@@ -137,8 +137,10 @@ to try them. The `Pages` workflow publishes that site ([gates](../gates.md)).
 
 Pass `hostCamera: { view, projection, width, height }` to `X3DWebGPUView`, or call
 `view.setHostCamera(camera)` before ticking and syncing each eye. Pass `null`
-to restore the bound camera. Use the [CPU renderer's matrix convention](cpu-raster.md#host-camera).
+to clear the registered views and restore the bound camera. Each call with a
+camera replaces the list with one view. `sync()` extracts slot zero. Use the [CPU renderer's matrix convention](cpu-raster.md#host-camera).
 The browser gate client accepts the same `--camera FILE` option.
+`mise run web-webgpu-suite` also compares off-axis views against the CPU renderer.
 
 ## 3D Tiles
 
@@ -291,10 +293,10 @@ no cube map. `texturesReady()` waits for the decode.
 
 Set `splatLod: { pixels: 1, budget: 400000 }` in the view options for a
 [1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and at most 400000 splats per layer.
-Both values must be positive. Omit the option for full detail.
+Use a finite positive threshold and an integer budget from 1 to 4294967295. Omit the option for full detail.
 With LOD enabled, `view.splatBuildMs` accumulates hierarchy construction
-time in milliseconds during sync (zero on cache hits, undefined before
-the first build). `view.splatSelected` reports the last layer’s cut size.
+time in milliseconds during sync. Cache hits leave the total unchanged.
+The value is undefined before the first build. `view.splatSelected` reports the last layer’s cut size.
 
 GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md).
 The renderer estimates the capture pitch from each splat's smallest local

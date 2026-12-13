@@ -35,7 +35,8 @@ The pipeline answers one question per frame: "given the current scene graph stat
 - The split between a full snapshot (frame 0 and scene-reload) and an
   incremental `delta()` keeps geometry, material, and TRS refreshes
   proportional to the affected items.
-- Switch and LOD selection changes keep path IDs and mesh caches.
+- Within one view, Switch and LOD selection changes preserve unaffected
+  [placement IDs](extract-deltas.md#placement-identity) and mesh caches.
 - A single Inline edit or appended child can use the same scoped walk
   ([structural deltas](extract-deltas.md#structural-deltas)). Other
   structural edits and changes to cached item descriptors replace the
@@ -127,7 +128,7 @@ SceneExtractor ex(ctx, scene, meshOptions, textureResolver);
 RenderDelta d0 = ex.fullSnapshot();
 
 // Subsequent frames: incremental; reads ctx.dirtyTracker() exactly once.
-RenderDelta dn = ex.delta(); // consume once per tick, or after atlas invalidation.
+RenderDelta dn = ex.delta(); // unindexed feed for the tracked viewer.
 
 // Item access by dense handle.
 const RenderItem &it = ex.item(id); // id in delta.added / updatedTransform / etc.
@@ -313,7 +314,7 @@ lists the layer's viewpoints.
 | Member / call | Meaning |
 |---|---|
 | `nearPlane` | Viewpoint `nearDistance` when positive, else the bound NavigationInfo's `avatarSize[0] / 2` (§23.4.4), else 0.1 |
-| `farPlane`, `farLimited` | Viewpoint `farDistance` when positive, else a non-zero `visibilityLimit`; `farLimited` says one applied. Otherwise 10000 and `farLimited` false: a host may push the plane out to its content |
+| `farPlane`, `farLimited` | Viewpoint `farDistance` when positive, else a positive finite `visibilityLimit`. With neither, `farLimited` is false and the finite hint defaults to 10000, increasing for a near plane at or beyond that distance |
 | `cameraChanged` | Differs from the previous camera handed out for the same layer |
 | `ctx.viewpoints(layer)` | Every Viewpoint / OrthoViewpoint of the layer in document order: `NodeId`, description, authored world pose (no navigation offset), the `CameraDesc` it gives when bound, whether it is bound, and its enclosing ViewpointGroups (§23.4.7: description, `displayed`, `retainUserOffsets`, `inRange` against the layer's viewer) with `usable` (every group in range) and `listed` (usable and every group displayed) |
 | `ctx.sceneViewpoints()` | Every layer's viewpoints in scene document order: layer zero's list, with each LayerSet layer's list where the LayerSet stands among the roots. `bound` is each viewpoint's state in its own layer. |
@@ -415,7 +416,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - `particles` (`optional<ParticleDesc>`) — set only on a ParticleSystem placement: the system node and its `geometryType`. The live particles are read each frame with `particleFrame(id)` or `particleMesh(id, cameraRight, cameraUp)`; `mesh` is the `geometry` template for GEOMETRY and empty otherwise ([Particle systems](particles.md)).
 - `renderedTexture` — the RenderedTexture whose `children` hold this placement (its path starts with that node), or null for the main scene. Draw these only into that texture ([Textures](extract-textures.md), RenderedTexture).
 - `role` — `Visual`, or `CollisionProxy` for §37 collision geometry emitted with `MeshBuildOptions::emitCollisionProxies`.
-- `castShadow` — `X3DShapeNode.castShadow` (X3D default `true`); whether this shape occludes light. The extractor carries this flag; the CPU consumer applies it in triangle shadow queries and the GL PoC in its per-light depth maps (`shaders/shadow.glsl`, `shadow_gl_test.py`). The shadow-visibility query (technique-defined per §17) is a consumer/seam concern (see [ADR-0028](../../explanation/decisions/0028-shadow-visibility-seam.md)).
+- `castShadow` — `X3DShapeNode.castShadow` (X3D default `true`); whether this shape occludes light. The extractor carries this flag; the CPU consumer applies it in [shadow maps](../../explanation/decisions/0113-reference-shadow-maps.md) and the GL PoC in its per-light depth maps (`shaders/shadow.glsl`, `shadow_gl_test.py`). The shadow-visibility query (technique-defined per §17) is a consumer/seam concern (see [ADR-0028](../../explanation/decisions/0028-shadow-visibility-seam.md)).
 
 ### Seam points
 
@@ -458,8 +459,11 @@ needs a baseline. An explicit `fullSnapshot()` reads the live scene, including
 stored values pending propagation. Tick first for a snapshot that agrees with
 the context's derived state.
 
-A second `delta()` without an intervening tick returns only
+A second delta in the same tick normally reports only text or
 [glyph atlas invalidations](extract-text.md#glyph-atlas-meshes).
+Changing the view index, replacing the indexed eye within that tick,
+changing the indexed layout surface or advancing the topology revision
+returns a [replacement delta](extract-deltas.md#replacement-deltas).
 The guard uses `tickGeneration()`, so repeated timestamps remain valid.
 The dirty set covers only the latest tick: when an unread earlier tick had
 changes, `delta()` returns a replacement delta (every old ID removed, every

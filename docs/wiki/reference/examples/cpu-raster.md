@@ -2,7 +2,7 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - index.md
   - ../subsystems/layering.md
@@ -93,11 +93,11 @@ bound for white. Shadow maps keep their own forward depth test.
 | `Background` skybox | Each panorama face blends over the accumulated color with its own texel alpha. A CC0 cubemap is in `assets/skybox/` (`assets/skybox_smoke.x3d`) |
 | Two-sided materials | `Appearance.backMaterial`: back-facing fragments use the back material when present and model-compatible |
 | Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, and a back-to-front transparency pass. Triangle coverage is tested as a GPU tests it: on vertex positions snapped to 1/16 pixel, in integer arithmetic, with the top-left rule deciding a sample on an edge, so triangles that share an edge cover each sample once. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
-| Antialiasing | `--samples 4` is 4x multisampling at the standard positions (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875) from the pixel's top-left corner. Triangles test coverage and depth per sample and are shaded once per pixel at its centre; blending is per sample. Lines, points, splats, backgrounds and volumes cover every sample of a pixel they draw, and a volume ray ends at sample 0's depth. The image is the rounded mean of the samples. `RenderedTexture` and generated cube maps draw at 1 sample. The default is 1 sample, which the pixel models use |
+| Antialiasing | `--samples 4` is 4x multisampling at the standard positions (0.375, 0.125), (0.875, 0.375), (0.125, 0.625) and (0.625, 0.875) from the pixel's top-left corner. Triangles test coverage and depth per sample and are shaded once per pixel at its centre; blending is per sample. Splats share one pixel-centre weight but test depth per sample. Lines, points, backgrounds and volumes cover every sample of a pixel they draw, and a volume ray ends at sample 0's depth. The image is the rounded mean of the samples. `RenderedTexture` and generated cube maps draw at 1 sample. The default is 1 sample, which the pixel models use |
 | GaussianSplats | `SplatRender.hpp` projects the [splat attributes](../subsystems/extract-splats.md) with local 3D smoothing and a 0.3 px² Mip filter. Both filters compensate opacity. Splats draw back to front after transparent surfaces and volumes in each layer, cut at 3 sigma and depth-tested without depth writes. Each sample [accumulates in linear f32](../../explanation/decisions/0120-linear-splat-blending.md) and is encoded to sRGB once after the last splat. The pixel-centre evaluation is shared by all MSAA samples. |
-| Splat level of detail | `--splat-lod 1 400000` enables a [1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and a cap of 400000 splats per layer. Both values must be positive. Omit the flag for full detail. Still renders report hierarchy construction and rendering separately in milliseconds, excluding scene loading and image encoding. |
+| Splat level of detail | `--splat-lod 1 400000` enables a [1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and a cap of 400000 splats per layer. The threshold must be finite and positive. The count is an integer from 1 to 4294967295. Omit the flag for full detail. Still renders report hierarchy construction and rendering separately in milliseconds, excluding scene loading and image encoding. |
 | Particle systems (§40) | Each ParticleSystem expanded every frame by `SceneExtractor::particleMesh` with the camera's right and up axes (SPRITE faces the viewer); blended particle systems sort by their local origin (see [Particle systems](../subsystems/particles.md)) |
-| Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel through the SDK's reference evaluator (`traceVolume`), each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
+| Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel with a shared `Tracer` per volume, each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
 | `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
 | Shadows | DirectionalLight, PointLight and SpotLight with `shadows TRUE` use [single-sample depth maps](../../explanation/decisions/0113-reference-shadow-maps.md) at both sample counts. In-scope opaque and alpha-tested triangles with `castShadow TRUE` cast. Lit surfaces receive even when blended or when `castShadow` is FALSE. A blocked light contributes `1 − shadowIntensity` of its usual amount. The headlight and EnvironmentLight cast no shadows. Texture projectors use a separate ray test. |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, each applied only to the placements in its scope (§17.2.1.2, `lightApplies`), plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
@@ -267,7 +267,7 @@ cpuraster/font8x8.hpp         vendored public-domain 8x8 font (CC0/Public Domain
 cpuraster/ProceduralTexture.hpp generated test textures + PPM IO + TextureResolver
 cpuraster/SceneRender.hpp     extractor items -> framebuffer (framing/lights/text)
 cpuraster/SplatRender.hpp     GaussianSplats smoothing, projection, sorting and blending
-cpuraster/VolumeRender.hpp    §41 volumes: traceVolume per pixel -> framebuffer
+cpuraster/VolumeRender.hpp    §41 volumes: ray marching and compositing
 main.cpp                      CLI driver
 assets/raster_smoke.x3d       all-three-models smoke scene
 assets/text_smoke.x3d         Text node for the glyph regression test

@@ -2,7 +2,7 @@
 title: "ADR-0121: Screen-space level of detail for GaussianSplats"
 summary: "A deterministic binary hierarchy limits splat projection and sorting per layer."
 tags: [adr, rendering, gaussian-splats]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - 0116-mip-splatting.md
   - 0120-linear-splat-blending.md
@@ -60,7 +60,7 @@ clamped diagonal in binary32. Filtering and linear blending follow
 The CPU still renderer prepares trees after extraction. Each render thread
 keys them by weak ownership of the immutable mesh containing the centres
 and SplatData. Selection drops expired entries and builds missing trees.
-WebGPU prepares trees when reading splats and retains them on the payload.
+Browser WebGPU prepares trees when reading splats and retains them on the payload.
 Views of the same browser item share a live payload through a weak reference
 after comparing centres, scales, rotations, opacity, SH and colour metadata.
 A changed payload gets a new tree. Camera, placement, threshold and budget

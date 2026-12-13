@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD and environmental sensor events, multiple view volumes, and per-eye LOD selection and Billboard rotation.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../explanation/decisions/0118-multiview.md
   - ../../explanation/architecture.md
@@ -80,8 +80,8 @@ On indexed navigation-layer draws and picks, Layout, ScreenGroup and ScreenFontS
 use the wall axes from inverse clip X and Y. Each axis spans `2w / scale` metres at
 the placement depth, divided by the viewport's pixel count on that axis.
 The outer layout centres on the wall's projected centre. Omitting sizes preserves
-the layer camera and surface for layout. Changing the indexed projection or
-pixel dimensions replaces the feed on the next delta.
+the layer camera and surface for layout. With sizes supplied, the clip matrix,
+eye position and pixel dimensions determine the [layout surface](extract.md#one-delta-per-tick-contract).
 
 With matrices alone, a perspective eye is the homogeneous point
 `inverse(worldToClip) * (0,0,1,0)` divided by its W. Clip +Y gives the up
@@ -99,8 +99,8 @@ in VisibilitySensor tests even when no eye can be derived.
 | `cameraRay(ctx.cameraOf(ctx.activeLayer(), i), region, px, py)` | Unproject a lower-left pixel through view `i`. The extractor camera follows the selected draw. An omitted index defaults to slot zero for pixel rays. |
 | Unindexed calls | Use the tracked viewer. Camera descriptors, `cameraChanged` and layout frames still describe the layer's camera. The host uses its own clip matrix to draw each view. |
 
-An absent or unusable index throws `std::out_of_range`. The tracked viewer
-alone drives `level_changed`, ProximitySensor and GeoProximitySensor.
+Indexed extraction and pick calls with an absent or unusable eye throw
+`std::out_of_range`. The tracked viewer alone drives `level_changed`, ProximitySensor and GeoProximitySensor.
 TransformSensor tests its target in the canonical hierarchy. VisibilitySensor
 tests that hierarchy against the union of frusta. A forced LOD maintains
 separate histories for the tracked viewer and each indexed path. Keep the
@@ -112,7 +112,7 @@ of `ViewEye` values. Use keyword arguments `zero_to_one=True` and
 `pixels=[(width, height), ...]` for zero-to-one depth and per-view sizing. Pass `view=i` to `snapshot`, `delta` or
 `pick(origin, direction)`. Use `session.pick_pixel(i, x, y)` for a lower-left
 pixel in view `i`. Read each placement's column-major world matrix
-with `session.item_transform(item_id)` while that feed is live.
+with [`session.item_transform(item_id)`](python-c-api.md#sessions) while that feed is live.
 
 See [ADR-0118](../../explanation/decisions/0118-multiview.md) for the rules
 for layers, GeoLOD, offscreen scenes and other view-dependent behaviour.
@@ -144,11 +144,9 @@ for layers, GeoLOD, offscreen scenes and other view-dependent behaviour.
 class ViewDependentSystem : public System {
 public:
   // Called once per node during scene setup. Registers LOD, ProximitySensor,
-  // VisibilitySensor, and TransformSensor nodes; silently ignores everything else.
+  // GeoProximitySensor, VisibilitySensor and TransformSensor nodes.
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
 
-  // Called every frame (ctx.tick -> System::update). Reads cameraWorldPosition()
-  // and viewMatrix() from ctx; posts events via ctx.postEvent().
   void update(double now, X3DExecutionContext &ctx) override;
 
   // Test/observer seam: fired when an LOD's announced level changes.
@@ -185,14 +183,14 @@ int lodSelectLevel(const X3DNode &lod, double distToCenter);
 
 ### Seam points
 
-- `X3DExecutionContext` (query side) — `update` reads `ctx.cameraWorldPosition()`, `ctx.viewMatrix()`, `ctx.worldTransform(node)`, `ctx.cameraWorldUp()`, and `ctx.boundViewpoint()` to obtain viewer pose and per-node world transforms. All of these are provided by [Execution context](execution-context.md).
-- `ctx.postEvent(node, field, value)` — all sensor and `level_changed` events are posted through the cascade; the cascade propagates them along any routes that consume them. See [Event cascade](event-cascade.md).
+- `X3DExecutionContext` (query side) — `update` reads `ctx.cameraWorldPosition()`, `ctx.cameraPose(layer)`, `ctx.worldTransformAny(node)`, `ctx.cameraWorldUp()`, and `ctx.boundViewpoint()` to obtain viewer pose and per-node world transforms. All of these are provided by [Execution context](execution-context.md).
+- `ctx.postPhysicalEvent(node, field, value)` — all sensor and `level_changed` events are posted through the cascade; the cascade propagates them along any routes that consume them. See [Event cascade](event-cascade.md).
 - `attachViewDependent` is declared in `runtime/events/X3DSceneBridge.hpp` and defined in `X3DSceneBridge.cpp`. The caller invokes `attachViewDependent(scene, ctx)` after `ctx.buildSceneGraph(scene)`.
 - In `runtime/extract/SceneExtractor.cpp`, `placementFrame()` and `worldAlongPath()` call `billboardLocalMatrix()` for the current path. `visitPlacementChildren()` calls `traversedChild()` to select the Switch child or LOD level. See [Extract](extract.md).
 - `PickSystem.cpp` calls `billboardLocalMatrix` so ray picks use the view-rotated geometry.
-- [Host view volumes](#multiple-views) replace the bound-viewpoint frustum. With no finite matrices each sensor uses its own layer's bound-viewpoint frustum.
+- [Host view volumes](#multiple-views) replace the bound-viewpoint frustum. Without finite matrices the layer fallback tests four side planes with equal horizontal and vertical field of view and a plane through the eye. It has no far plane.
 - Each supplied matrix defines six planes. A VisibilitySensor box counts as visible if it may meet any supplied frustum. A frustum excludes a box when one plane has all eight world-space corners strictly outside it.
-- Active-path reachability — `update` walks `ctx.sceneRoots()` honouring `Switch.whichChoice` and the selected `LOD` level (ADR-0034) and deactivates any attached sensor outside the active hierarchy.
+- Active-path reachability — `update` walks `ctx.sceneRoots()` honouring `Switch.whichChoice` and the selected `LOD` level (ADR-0034) and deactivates unreachable sensors after a complete walk. A truncated walk preserves the state of unvisited sensors.
 - Observer hooks (`setLevelChangedHook`, `setSensorHook`) — test/integration seam; not for production. Production consumers read sensor state by listening on the cascade or reading stored field values.
 
 ## Related

@@ -2,7 +2,7 @@
 title: Sensors overview
 summary: Cross-cutting view of the sensor layer — time, pointing, key, and visibility/transform sensor wiring via the System registry.
 tags: [subsystem, sensors, cross-cutting]
-updated: 2026-12-03
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -44,7 +44,7 @@ responsibilities:
 | `runtime/events/PointingSensorSystem.cpp` | Resolves enabled touch and drag sensors from the pick path, manages the grab and emits sensor events. |
 | `runtime/events/KeyDeviceSensorSystem.hpp` | Key-device sensor driver: `KeySensor` (§21.4.1) + `StringSensor` (§21.4.2). Drains `ctx.keyState().events` on each tick and emits spec-mandated outputs to every enrolled enabled sensor. |
 | `runtime/events/PickSensorSystem.cpp` | §38 pick sensors: Line, Point, Primitive and Volume pick sensors tested against their `pickTarget` shapes each tick, with PickableGroup and layer filtering. See [Pick sensors](system-picksensor.md). |
-| `runtime/scene/ViewDependentSystem.cpp` | View-dependent sensor driver: `ProximitySensor` (viewer-in-box) + `VisibilitySensor` (sensor box vs. six view-frustum planes) + `TransformSensor` (targetObject-AABB-in-sensor-box) enter/exit. Also drives LOD level selection and gates all three sensor types to the active transformation hierarchy (ADR-0034: a non-selected `Switch` child / inactive `LOD` level counts as removed). Runs in `update(now, ctx)` using the camera pose and per-path transforms from `ctx.sceneRoots()`; TransformSensor also uses `ctx.worldTransformAny(...)`. |
+| `runtime/scene/ViewDependentSystem.cpp` | View-dependent sensor driver: `ProximitySensor` (viewer-in-box) + `VisibilitySensor` (sensor box vs. [viewing volumes](system-viewdependent.md#multiple-views)) + `TransformSensor` (targetObject-AABB-in-sensor-box) enter/exit. Also drives LOD level selection and gates all three sensor types to the active transformation hierarchy (ADR-0034: a non-selected `Switch` child / inactive `LOD` level counts as removed). Runs in `update(now, ctx)` using the camera pose and per-path transforms from `ctx.sceneRoots()`; TransformSensor also uses `ctx.worldTransformAny(...)`. |
 
 ## Interfaces and seams
 

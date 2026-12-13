@@ -2,7 +2,7 @@
 title: Native host contract
 summary: The rules a host follows for session ownership, input, mutation, deltas, lifetimes and resources.
 tags: [reference, embedding, extraction]
-updated: 2026-12-06
+updated: 2026-12-13
 related:
   - ../how-to/integrate-a-native-host.md
   - ../explanation/tick-model.md
@@ -11,8 +11,9 @@ related:
 
 # Native host contract
 
-The boundary is an in-process C++20 library: include `x3d/sdk.hpp`, link
-`x3d_cpp::sdk`. `RuntimeSession` creates no window, graphics device or
+For an in-tree C++20 host, include `x3d/sdk.hpp` and link
+`x3d_cpp::sdk`. External hosts use the [C ABI](c-api.md#host-feature-coverage)
+([ADR-0122](../explanation/decisions/0122-api-roles.md)). `RuntimeSession` creates no window, graphics device or
 renderer. The host owns presentation, input mapping, frame pacing and GPU
 lifetime.
 
@@ -55,6 +56,7 @@ One host thread drives the session:
 | `setPointer` | Takes a world-space ray |
 | `setPointerPresent` | Whether the cursor is inside the view. Pointing sensors, Anchors and pointer navigation ignore the pointer while it is absent (the default) |
 | `setSurface({width, height, pixelsPerPoint})` | Framebuffer size in pixels and pixels per point for layout frames. Defaults to 800 x 600 and 96/72; set it before the first snapshot and on every resize |
+| `setViewVolumes` | Register [display views](subsystems/system-viewdependent.md#multiple-views) before ticking. Consume each indexed feed before requesting the next. |
 | `setHeadPose` | Composes tracking after the bound Viewpoint and navigation offset; with no bound Viewpoint it composes after the default viewer at (0 0 10) |
 | `context().setViewerWorldPose(m)` | Rigid camera-to-world override. Works without a Viewpoint; stays active across binds and `setHeadPose` calls until cleared. Set it before ticking view-dependent systems |
 | `context().clearViewerWorldPose()` | Returns camera control to the bound Viewpoint and the stored relative inputs |
@@ -103,6 +105,8 @@ and what a replacement resets, is in
 [structural deltas](subsystems/extract-deltas.md#structural-deltas).
 
 ### Switch and LOD selection changes
+
+These rules apply within one [view and baseline](subsystems/extract-deltas.md#placement-identity).
 
 - Unaffected placements keep their `RenderItemId`s and mesh payloads; only
   placements entering or leaving the active selection appear in `removed` and

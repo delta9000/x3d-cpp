@@ -2,7 +2,7 @@
 title: Volume rendering
 summary: How X3D §41 volume data and render styles reach the render feed, the reference evaluator and the example renderers.
 tags: [subsystem, extract, volume-rendering]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - extract.md
   - extract-textures.md
@@ -19,8 +19,7 @@ X3D §41 draws voxel data held in 3D textures through a chain of render
 styles. The SDK turns each VolumeData, IsoSurfaceVolumeData and
 SegmentedVolumeData placement into a RenderItem that carries everything a
 renderer needs (the data kind, every texture resolved, the style tree with its
-fields) and provides a reference evaluator of the §41 style equations. Both
-example renderers draw volumes with it.
+fields) and provides a reference evaluator of the §41 style equations.
 
 ## Key files
 
@@ -122,7 +121,8 @@ textures with fewer than three components use the implicit voxel gradient.
 
 | Renderer | Drawing |
 |---|---|
-| CPU reference (`VolumeRender.hpp`) | `traceVolume` per pixel over the box's screen rectangle after opaque and blended items, each ray ending at the depth already drawn; volumes back to front, blended without depth writes |
+| [CPU reference](../examples/cpu-raster.md) | `Tracer::trace` starts at reverse depth 1 and ends at the stored depth. A homogeneous endpoint with zero W supplies a direction for an unbounded ray. |
+| [Browser WebGPU](../examples/web.md) and [native wgpu](../examples/wgpu-host.md) | Shared WGSL ray marches the volume using the scene depth. |
 | OpenGL PoC (`volume.frag`) | The same ray march per pixel over a full-viewport triangle, with the scene depth copied to a texture. Every volume texture is uploaded as a 3D texture (2D transfer and weight functions as one slice). Limits: 12 textures, 24 flattened style entries, 8 style chains (VolumeData style, iso styles or segments), 8 iso values, 8 lights, and no BlendedVolumeStyle inside a Blended style's `renderStyle`; beyond them the extra styles are dropped and a warning is printed |
 
 ## Bounds, picking and export
