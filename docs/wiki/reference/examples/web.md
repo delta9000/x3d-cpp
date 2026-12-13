@@ -285,9 +285,17 @@ GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splattin
 The renderer estimates the capture pitch from each splat's smallest local
 spread. It uploads smoothed world covariances, compensated opacities, centres
 and spherical harmonics in mesh order and reuses them as the camera moves.
-The vertex shader projects each ellipse, adds 0.3 px² per axis and scales
+The compute shader projects each ellipse, adds 0.3 px² per axis and scales
 opacity by the ratio of projected areas before and after filtering. At both
 sample counts the fragment shader evaluates the ellipse at the pixel centre.
+
+After surfaces and volumes, the fragment shader reads the scene colour and
+depth per sample. It walks the set bits of a tile mask in sorted order,
+[blends in linear f32](../../explanation/decisions/0120-linear-splat-blending.md)
+and encodes the result to sRGB once. Projected records use 48 bytes per
+splat. Each tile uses one bit per splat rounded up to whole 32-bit words.
+Tiles start at 16 × 16 pixels and grow to keep the masks within the device
+storage binding limit.
 
 Splats share one draw order per layer or capture target.
 A WGSL radix sort orders indices by decreasing
@@ -363,9 +371,9 @@ SwiftShader; no hardware adapter has been checked.
 compares the [scene suite](../scene-suite.md) with the CPU rasterizer at
 96 × 96, at 1 sample or at 4, and writes `OUT/results.json`. For particle
 scenes it uses frame zero of `x3d_cpu_raster --animate`, which runs the particle
-simulator. On 2026-12-12, 491 of 523 scenes were byte-identical at 1 sample
-and 490 at 4 samples, including all five GaussianSplats scenes. The number of scenes
-within two colour steps was 502 at 1 sample and 500 at 4 samples.
+simulator. On 2026-12-12, 492 of 523 scenes were byte-identical at 1 sample
+and 491 at 4 samples, including all five GaussianSplats scenes. The number of scenes
+within two colour steps was 503 at 1 sample and 501 at 4 samples.
 At both settings, two scenes exceeded that tolerance
 on at least 1 % of pixels. They draw coplanar surfaces in
 `NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`.
