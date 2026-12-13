@@ -110,18 +110,13 @@ impl Environment {
             })
         }
     }
-    pub fn has_background(&self) -> bool {
-        self.background.is_some()
-    }
-    pub fn group(
+    pub fn background_data(
         &self,
-        g: &Gpu,
-        layout: &wgpu::BindGroupLayout,
         camera: Camera,
         r: Rect,
         capture: bool,
-    ) -> Option<BindGroup> {
-        let (tex, orientation, data) = self.background.as_ref()?;
+    ) -> Option<[f32; BG_BYTES / 4]> {
+        let (_, orientation, data) = self.background.as_ref()?;
         let mut f = *data;
         let proj = camera.projection(r);
         put(
@@ -135,9 +130,18 @@ impl Environment {
         f[203] = proj.z_axis.y;
         uint(&mut f, 18, &[camera.ortho as _]);
         uint(&mut f, 200, &[capture as _]);
+        Some(f)
+    }
+    pub fn background_group(
+        &self,
+        g: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        uniform: &Buffer,
+    ) -> Option<BindGroup> {
+        let (tex, _, _) = self.background.as_ref()?;
         Some(g.group(
             layout,
-            &[g.uniform(&f).as_entire_binding(), Tex(&level(tex, 0, 0))],
+            &[uniform.as_entire_binding(), Tex(&level(tex, 0, 0))],
         ))
     }
 }
@@ -528,8 +532,17 @@ impl Lights {
         }
         Ok((g.storage(&vertices), Some(scale)))
     }
-    pub fn simple(&self) -> bool {
-        self.list.is_empty() && self.projectors.is_empty() && self.env.is_empty()
+    pub fn scoped(&self) -> bool {
+        !self.list.is_empty() || !self.projectors.is_empty() || !self.env.is_empty()
+    }
+    pub fn retainable(&self) -> bool {
+        self.list
+            .iter()
+            .all(|l| l.shadows == 0 || l.shadow_intensity <= 0.)
+            && self
+                .projectors
+                .iter()
+                .all(|p| p.data.shadows == 0 || p.data.shadow_intensity <= 0.)
     }
     pub fn frame(
         &self,
