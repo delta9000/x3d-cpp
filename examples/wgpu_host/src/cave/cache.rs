@@ -796,3 +796,89 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires Vulkan and generated scenes in X3D_BENCH_DIR"]
+fn retained_cave_views() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("X3D_BENCH_DIR")?);
+    let g = Gpu::new()?;
+    for (name, meshes, last_frame) in [("city100", 4, 3), ("inline80", 4, 3), ("animated50", 1, 4)]
+    {
+        let mut session = Session::load(&dir.join(format!("{name}.x3d")), SIDE, SIDE)?;
+        session.fit = false;
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let mut room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        super::views(&session, room, 0.)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        let mut images = Captures::new();
+        let mut cache = Cache::new(&g, &scene, &images)?;
+        // Match the benchmark's two warmups and first measured frame.
+        for frame in 1..=last_frame {
+            if frame == 4 {
+                // Inside the box grid, exercise partial visibility on every wall.
+                room = Mat4::from_translation(glam::Vec3::new(49., 1., -49.));
+            }
+            let t = frame as f64 / 90.;
+            let cameras = super::views(scene.session, room, t)?;
+            assert_eq!(cameras.len(), 12);
+            super::advance(&g, &mut scene, &mut cache, &images, t)?;
+            let c = cache.as_mut().expect("expected retained CAVE rendering");
+            let mut outputs = Vec::new();
+            for &camera in &cameras {
+                // Reset per eye, including commands charged at bundle replay.
+                let mut times = Times::default();
+                c.draw(&g, &scene, camera, &mut times)?;
+                if frame >= 3 {
+                    let pixels = Scene::readback(
+                        &g,
+                        g.device.create_command_encoder(&Default::default()),
+                        c.resolved.texture(),
+                    )?;
+                    outputs.push((pixels, times));
+                }
+                g.device.poll(wgpu::PollType::wait_indefinitely())?;
+            }
+            if frame < 3 {
+                continue;
+            }
+            assert_eq!(outputs.len(), cameras.len());
+            for (eye, ((actual, times), camera)) in outputs.into_iter().zip(cameras).enumerate() {
+                let (view, projection) = camera;
+                let visible = scene
+                    .session
+                    .visibility(&[projection * view], SIDE, SIDE)?
+                    .into_iter()
+                    .filter(|&mask| mask != 0)
+                    .count();
+                let expected = scene.pixels(&g, SIDE, SIDE, 1, Some(camera), &mut images, None)?;
+                let label = format!("{name} frame={frame} view={eye}");
+                println!(
+                    "{label} visible={visible} draws={} pipelines={} bindings={} match={}",
+                    times.calls,
+                    times.pipelines,
+                    times.bindings,
+                    actual == expected
+                );
+                assert!(visible == 0 || times.calls > 0, "{label}: missing draws");
+                assert!(
+                    frame != 4 || visible > 0,
+                    "{label}: expected a populated view"
+                );
+                assert_eq!(times.drawn, visible, "{label}");
+                // One opaque bundle per populated eye, one draw per mesh.
+                let commands = if visible == 0 {
+                    (0, 0, 0)
+                } else {
+                    (1, 3 + meshes, meshes)
+                };
+                assert_eq!(
+                    (times.pipelines, times.bindings, times.calls),
+                    commands,
+                    "{label}"
+                );
+                assert!(actual == expected, "{label}: image mismatch");
+            }
+        }
+    }
+    Ok(())
+}

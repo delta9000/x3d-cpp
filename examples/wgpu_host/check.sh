@@ -17,6 +17,10 @@ export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
 check=(python3 examples/wgpu_host/pixels.py "$CARGO_TARGET_DIR/release/x3d-wgpu"
        "$build/examples/cpu_raster/x3d_cpu_raster" "${X3D_WGPU_OUT:-$build/pixels}")
 status=0
+export X3D_BENCH_DIR="$PWD/$build/bench"
+python3 scripts/gen_bench_scenes.py "$X3D_BENCH_DIR" city100 inline80 animated50
+cargo test --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
+  retained_cave_views -- --ignored --nocapture || status=1
 python3 examples/web/webgpu/off_axis.py "$build/examples/cpu_raster/x3d_cpu_raster" "$CARGO_TARGET_DIR/release/x3d-wgpu" || status=1
 "${check[@]}" || status=1
 "${check[@]}" --suite tests/scenes || status=1
