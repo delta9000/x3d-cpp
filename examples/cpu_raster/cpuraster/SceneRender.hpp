@@ -6,6 +6,7 @@
 #define X3D_CPURASTER_SCENE_RENDER_HPP
 
 #include "../../LayerRender.hpp"
+#include "Culling.hpp"
 #include "Framebuffer.hpp"
 #include "Intersect.hpp"
 #include "MaterialShader.hpp"
@@ -474,7 +475,7 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
                            const rt::extract::SceneExtractor &extractor,
                            const RenderOptions &opt, const examples::LayerPass &pass,
                            const rt::Mat4 &cameraToWorld, const void *exclude,
-                           const DrawnTextures &drawn) {
+                           const DrawnTextures &drawn, culling::MeshBounds &meshBounds) {
   namespace ex = rt::extract;
   const auto enabled = [](const auto &l) { return l.shadows && l.shadowIntensity > 0; };
   if (std::none_of(pass.lights.begin(), pass.lights.end(), enabled)) return;
@@ -525,10 +526,22 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
       targets.emplace_back(shadow::side, shadow::side, 1, Framebuffer::Attachments::DepthOnly);
 
     for (auto id : casters) {
-      ex::RenderItem withFaces;
-      const auto &it = resolveTextures(extractor.item(id), drawn, withFaces);
+      const auto &source = extractor.item(id);
       ex::MeshData deformed;
       const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
+      const auto box = meshBounds.get(source, mesh);
+      const ex::ViewportRegion face{0, 0, shadow::side, shadow::side, 1};
+      std::array<bool, shadow::maxFaces> visible{};
+      bool any = false;
+      for (std::size_t f = 0; f < views.size(); ++f) {
+        const auto &[view, proj] = views[f];
+        visible[f] = !culling::culled(source, mesh, box, glsl::mat4(view), glsl::mat4(proj),
+                                      face, 1, /*shadow=*/true);
+        any |= visible[f];
+      }
+      if (!any) continue;
+      ex::RenderItem withFaces;
+      const auto &it = resolveTextures(source, drawn, withFaces);
       const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
       const auto verts = toVertices(mesh, boxDefault);
       FragmentShader discard;
@@ -540,6 +553,7 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
           return atlas->sample(f.texcoord).w >= 0.5f && (!mask || mask(f, out));
         };
       for (std::size_t f = 0; f < views.size(); ++f) {
+        if (!visible[f]) continue;
         const auto &[view, proj] = views[f];
         Rasterizer raster(targets[f]);
         raster.setTexcoords3BoxDefault(boxDefault);
@@ -612,7 +626,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                        const RenderOptions &opt, const examples::LayerPass &pass,
                        const rt::extract::CameraDesc &camera,
                        const rt::extract::ViewportRegion &region,
-                       const void *exclude, const DrawnTextures &drawn,
+                       const void *exclude, const DrawnTextures &drawn, culling::MeshBounds &meshBounds,
                        bool fixedRegion = false) {
   namespace ex = rt::extract;
 
@@ -630,7 +644,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   const std::vector<EyeLight> environmentLights =
       buildEnvironmentLights(pass.environmentLights, viewRT, drawn.cubes);
   const rt::Mat4 cameraToWorld = viewRT.inverse();
-  drawShadowMaps(eyeLights, extractor, opt, pass, cameraToWorld, exclude, drawn);
+  drawShadowMaps(eyeLights, extractor, opt, pass, cameraToWorld, exclude, drawn, meshBounds);
 
   // §42.3.1 texture projectors retain their eye-space ray test.
   if (std::any_of(projectors.begin(), projectors.end(), [](const auto &p) { return p.shadows; })) {
@@ -725,16 +739,23 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
     const auto &source = extractor.item(id);
     if (usesGeneratedCube(source, exclude)) return;
+    // Keep the full blended list through the sort: dropping an invisible
+    // item can change the order of equal-depth neighbours.
+    const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(source.viewport, fb.width(), fb.height());
+    if (itemRegion.empty()) return;
+    const glsl::mat4 projG(reverseProjection(camera, itemRegion.aspect));
+    ex::MeshData deformed;
+    const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
+    if (mesh.positions.empty() || mesh.indices.empty()) return;
+    if (culling::culled(source, mesh, meshBounds.get(source, mesh), viewG, projG,
+                        itemRegion, fb.samples())) return;
     ex::RenderItem withFaces;
     const auto &it = resolveTextures(source, drawn, withFaces);
-    const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(it.viewport, fb.width(), fb.height());
-    if (itemRegion.empty()) return;
     // §36.4.3: a LayoutLayer's content is drawn only inside its rectangle.
     const auto scissor = exclude || fixedRegion
                              ? itemRegion
                              : ex::clipRegion(it.clip, fb.width(), fb.height());
     Rasterizer raster(fb, itemRegion, scissor);
-    const glsl::mat4 projG(reverseProjection(camera, itemRegion.aspect));
     // §17.2.1.2: the lights in scope at this placement, then the headlight
     // (the entry buildEyeLights appends after the scene's lights).
     std::vector<EyeLight> scopedLights;
@@ -763,9 +784,6 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       fog.visibilityRange = lf.visibilityRange;
       fog.eyeToFogDistance = lf.worldToFogDistance * cameraToWorld;
     }
-    ex::MeshData deformed;
-    const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
-    if (mesh.positions.empty() || mesh.indices.empty()) return;
     const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
     std::vector<Vertex> verts = toVertices(mesh, boxDefault);
     raster.setTexcoords3BoxDefault(boxDefault);
@@ -912,17 +930,19 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   auto passes = examples::planLayers(extractor, fb.width(), fb.height(),
                                      [](ex::RenderItemId) { return true; });
   const bool layered = ctx.layerIndex().layerSet() != nullptr;
-  const rt::Aabb bounds = layered ? rt::Aabb{} : extractor.sceneWorldBounds();
+  culling::MeshBounds meshBounds;
   for (auto &pass : passes) {
     auto &layer = pass.layer;
     auto &camera = layer.camera;
-    if (!bounds.empty && !ctx.boundViewpoint(layer.node)) {
+    if (!layered && !ctx.boundViewpoint(layer.node)) {
       // Frame the scene when it provides no Viewpoint. A bound NavigationInfo
       // still supplies the clipping distances for this camera (§23.4.4).
-      camera.viewMatrix =
-          rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
-              .viewMatrix;
-      if (!layer.navigationInfo) rt::extract::fitClipPlanes(camera, bounds);
+      if (const auto bounds = extractor.sceneWorldBounds(); !bounds.empty) {
+        camera.viewMatrix =
+            rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
+                .viewMatrix;
+        if (!layer.navigationInfo) rt::extract::fitClipPlanes(camera, bounds);
+      }
     }
     render_detail::fitDepthRange(camera, pass, extractor);
   }
@@ -933,10 +953,11 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   // transparent black.
   RenderedTextureCache frameImages;
   RenderedTextureCache &images = opt.renderedTextures ? *opt.renderedTextures : frameImages;
+  const auto textures = extractor.renderedTextures();
   {
     GeneratedCubeCache noCubes;
     const GeneratedCubeCache &cubesSoFar = opt.generatedCubes ? *opt.generatedCubes : noCubes;
-    for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
+    for (const ex::RenderedTextureDesc &d : textures) {
       if (!d.render) continue;
       auto pass = examples::renderedTexturePass(extractor, d, [](ex::RenderItemId) { return true; });
       // The shared GL pass fits both distances. Preserve the capture's
@@ -947,7 +968,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x) image.setColor(x, y, glsl::vec4{0, 0, 0, 0});
       renderView(image, extractor, opt, pass, pass.layer.camera, pass.region, nullptr,
-                 DrawnTextures{cubesSoFar, images}, /*fixedRegion=*/true);
+                 DrawnTextures{cubesSoFar, images}, meshBounds, /*fixedRegion=*/true);
       images.images[d.node] = std::make_shared<const ex::TexturePixels>(renderedTexturePixels(
           image, d, pass.layer.camera));
     }
@@ -968,11 +989,26 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     const examples::LayerPass *pass;
   };
   std::vector<PendingCube> pending;
-  for (const ex::GeneratedCubeMapDesc &d : extractor.generatedCubeMaps()) {
-    const examples::LayerPass *pass = examples::generatedCubePass(passes, d);
-    if (!d.render || !pass) continue;
-    pending.push_back({d.node, examples::renderTargetSide(d.size),
-                       rt::Mat4::translation(d.worldOrigin), pass});
+  // With one populated default layer and no nested scenes, planLayers has
+  // already collected every environment light. If there are none, the only
+  // possible cube users are the placements, including those outside the
+  // camera. Avoid another scene walk when no cube view can be requested.
+  const auto samplesCube = [&](ex::RenderItemId id) {
+    bool found = false;
+    forEachItemTextureRef(extractor.item(id), [&](const ex::TextureRef &r) {
+      if (r.generatedCube.node) found = true;
+    });
+    return found;
+  };
+  if (layered || !textures.empty() || passes.size() != 1 || passes.front().items.empty() ||
+      passes.front().items.size() != extractor.itemCount() || !passes.front().environmentLights.empty() ||
+      std::ranges::any_of(passes.front().items, samplesCube)) {
+    for (const ex::GeneratedCubeMapDesc &d : extractor.generatedCubeMaps()) {
+      const examples::LayerPass *pass = examples::generatedCubePass(passes, d);
+      if (!d.render || !pass) continue;
+      pending.push_back({d.node, examples::renderTargetSide(d.size),
+                         rt::Mat4::translation(d.worldOrigin), pass});
+    }
   }
   if (!pending.empty()) {
     const GeneratedCubeCache previous = cache;
@@ -1004,7 +1040,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
         faceCamera.viewMatrix = rt::extract::lookAt({origin.x, origin.y, origin.z},
                                                     {at.x, at.y, at.z}, {up.x, up.y, up.z});
         renderView(face, extractor, opt, *p.pass, faceCamera, faceRegion, p.node,
-                   DrawnTextures{previous, images});
+                   DrawnTextures{previous, images}, meshBounds);
         const std::vector<std::uint8_t> facePixels = face.pixels();
         pixels.rgba.insert(pixels.rgba.end(), facePixels.begin(), facePixels.end());
       }
@@ -1017,7 +1053,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
 
   for (const auto &pass : passes)
     renderView(fb, extractor, opt, pass, pass.layer.camera, pass.region, nullptr,
-               DrawnTextures{cache, images});
+               DrawnTextures{cache, images}, meshBounds);
   return fb;
 }
 

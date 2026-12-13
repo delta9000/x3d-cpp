@@ -1,12 +1,11 @@
 // Rasterizer.hpp — the headless CPU triangle rasterizer.
 //
 // Pipeline (ADR-0119):
-//   1. Vertex stage: localPos -> eye space (view*model) + clip space
-//      (proj*view*model); normals -> eye space via the inverse-transpose mat3.
-//   2. Clip against 0 <= z <= w before dividing by w. The camera near
+//   1. Project positions and test screen winding for unclipped triangles.
+//   2. Transform eye positions and normals and copy varyings.
+//   3. Clip against 0 <= z <= w before dividing by w. The camera near
 //      plane is z = w. Light views retain ADR-0113's forward depth.
-//   3. Perspective divide -> NDC -> screen (origin bottom-left = GL).
-//   4. Back-face cull from screen-space winding honoring MeshData.ccw/solid.
+//   4. Test the winding of each triangle in the clipped fan.
 //   5. Scan-convert in 2x2 QUADS so screen-space derivatives dFdx/dFdy are
 //      available to the fragment shader (needed for the normal-map TBN) — the
 //      same "helper invocation" model a real GPU uses. Perspective-correct
@@ -80,6 +79,45 @@ struct Vertex {
 
 enum class BlendMode { Opaque, Blend, ShadowDepth };
 
+namespace raster_detail {
+
+inline float clipSide(bool shadow) { return shadow ? 1.0f : 2048.0f; }
+
+inline bool inside(const glsl::vec4 &c, float side) {
+  return c.w > 0 && c.z >= 0 && c.z <= c.w &&
+         std::abs(c.x) <= side * c.w && std::abs(c.y) <= side * c.w;
+}
+
+// Clip -> screen (origin bottom-left). Return 1/w for interpolation.
+inline float toScreen(const glsl::vec4 &clip, const runtime::extract::ViewportRegion &region,
+                      float &sx, float &sy, float &sz) {
+  const float invw = 1.0f / clip.w;
+  const float nx = clip.x * invw, ny = clip.y * invw, nz = clip.z * invw;
+  sx = region.x + (nx * 0.5f + 0.5f) * region.width;
+  sy = region.y + (ny * 0.5f + 0.5f) * region.height;
+  sz = nz;
+  return invw;
+}
+
+struct ScreenTriangle {
+  float x[3], y[3], z[3], invw[3], area2;
+  bool frontFacing;
+
+  bool setup(const glsl::vec4 &a, const glsl::vec4 &b, const glsl::vec4 &c,
+             const runtime::extract::ViewportRegion &region, bool ccw, bool solid) {
+    const glsl::vec4 *v[3] = {&a, &b, &c};
+    for (int k = 0; k < 3; ++k)
+      invw[k] = toScreen(*v[k], region, x[k], y[k], z[k]);
+    // Use the unsnapped screen coordinates for both facing and interpolation.
+    area2 = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+    if (std::fabs(area2) < 1e-9f) return false;
+    frontFacing = (area2 > 0.0f) == ccw;
+    return !solid || frontFacing;
+  }
+};
+
+} // namespace raster_detail
+
 class Rasterizer {
 public:
   explicit Rasterizer(Framebuffer &fb)
@@ -129,17 +167,22 @@ public:
     // even when only one triangle crosses near or far. The viewport clips
     // coverage. A guard band bounds 1/16-pixel edge products in int64 at
     // the maximum 16384-pixel image size. Shadow maps clip to the face.
-    const float side = blend == BlendMode::ShadowDepth ? 1.0f : 2048.0f;
-    const auto inside = [side](const auto &c) {
-      return c.w > 0 && c.z >= 0 && c.z <= c.w &&
-             std::abs(c.x) <= side * c.w && std::abs(c.y) <= side * c.w;
-    };
+    const float side = raster_detail::clipSide(blend == BlendMode::ShadowDepth);
+    const auto inside = [side](const auto &c) { return raster_detail::inside(c, side); };
     std::array<ClipVertex, 3> tri;
+    raster_detail::ScreenTriangle screen;
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+      for (int k = 0; k < 3; ++k)
+        tri[k].clip = mvp * glsl::vec4(verts[indices[i + k]].pos, 1.0f);
+
+      // Only the original three positions are needed for the common case.
+      // Clipping can change winding after rounding, so test the fan below.
+      const bool unclipped = inside(tri[0].clip) && inside(tri[1].clip) && inside(tri[2].clip);
+      if (unclipped && !screen.setup(tri[0].clip, tri[1].clip, tri[2].clip, region_, frontCCW, solid))
+        continue;
       for (int k = 0; k < 3; ++k) {
         const Vertex &v = verts[indices[i + k]];
         ClipVertex &cv = tri[k];
-        cv.clip = mvp * glsl::vec4(v.pos, 1.0f);
         cv.posLocal = v.pos;
         cv.normalLocal = v.normal;
         cv.posEye = (mv * glsl::vec4(v.pos, 1.0f)).xyz();
@@ -152,14 +195,15 @@ public:
         cv.texcoordSets3 = v.texcoordSets3;
       }
       // Keep the common unclipped case out of the polygon vector.
-      if (inside(tri[0].clip) && inside(tri[1].clip) && inside(tri[2].clip)) {
-        (this->*raster)(tri[0], tri[1], tri[2], frontCCW, solid, blend, fs, fill, clipPlanesEye);
+      if (unclipped) {
+        (this->*raster)(tri[0], tri[1], tri[2], screen, blend, fs, fill, clipPlanesEye);
         continue;
       }
       auto poly = clipFrustum(tri, side);
       for (std::size_t t = 0; t + 2 < poly.size(); ++t)
-        (this->*raster)(poly[0], poly[t + 1], poly[t + 2], frontCCW, solid,
-                        blend, fs, fill, clipPlanesEye);
+        if (screen.setup(poly[0].clip, poly[t + 1].clip, poly[t + 2].clip, region_, frontCCW, solid))
+          (this->*raster)(poly[0], poly[t + 1], poly[t + 2], screen,
+                          blend, fs, fill, clipPlanesEye);
     }
   }
 
@@ -271,7 +315,7 @@ public:
       const glsl::vec4 c = mvp * glsl::vec4(v.pos, 1.0f);
       if (!(c.w > 0) || std::abs(c.x) > c.w || std::abs(c.y) > c.w) continue;
       float sx, sy, sz;
-      toScreen(c, sx, sy, sz);
+      raster_detail::toScreen(c, region_, sx, sy, sz);
       if (sz <= 0.0f || sz > 1.0f) continue;
       const float d = glsl::length(eye.xyz());
       const float denominator = attenuation.x + attenuation.y * d + attenuation.z * d * d;
@@ -416,37 +460,13 @@ private:
     return poly;
   }
 
-  // clip -> screen. sx,sy in pixels (origin bottom-left); sz is NDC z in [0,1].
-  void toScreen(const glsl::vec4 &clip, float &sx, float &sy, float &sz) const {
-    const float invw = 1.0f / clip.w;
-    const float nx = clip.x * invw, ny = clip.y * invw, nz = clip.z * invw;
-    sx = region_.x + (nx * 0.5f + 0.5f) * region_.width;
-    sy = region_.y + (ny * 0.5f + 0.5f) * region_.height;
-    sz = nz;
-  }
-
   template <int samples>
   void rasterTriangle(const ClipVertex &a, const ClipVertex &b,
-                      const ClipVertex &c, bool ccw, bool solid, BlendMode blend,
+                      const ClipVertex &c, const raster_detail::ScreenTriangle &screen, BlendMode blend,
                       const FragmentShader &fs,
                       const runtime::extract::FillPropertiesDesc &fill,
                       const std::vector<glsl::vec4> &clipPlanesEye) {
-    // Screen positions + per-vertex 1/w for perspective-correct interpolation.
-    float x[3], y[3], z[3], invw[3];
-    const ClipVertex *V[3] = {&a, &b, &c};
-    for (int k = 0; k < 3; ++k) {
-      toScreen(V[k]->clip, x[k], y[k], z[k]);
-      invw[k] = 1.0f / V[k]->clip.w;
-    }
-    // Twice the signed screen area. >0 == CCW in our bottom-left screen frame.
-    const float area2 = (x[1] - x[0]) * (y[2] - y[0]) -
-                        (x[2] - x[0]) * (y[1] - y[0]);
-    if (std::fabs(area2) < 1e-9f) return; // degenerate.
-
-    // Front-facing: CCW screen winding is front when ccw==true (GL default).
-    const bool frontIsPositive = ccw;
-    const bool frontFacing = (area2 > 0.0f) == frontIsPositive;
-    if (solid && !frontFacing) return; // back-face cull.
+    const auto &[x, y, z, invw, area2, frontFacing] = screen;
 
     // Coverage is tested as a GPU does: on positions snapped to 1/16 pixel (the subpixel
     // precision Vulkan guarantees), in exact integer arithmetic, with the top-left rule deciding a
@@ -719,8 +739,8 @@ private:
                    const FragmentInput &fa = {}, const FragmentInput &fb = {},
                    int linetype = 1, float *along = nullptr) {
     float ax, ay, az, bx, by, bz;
-    toScreen(ca, ax, ay, az);
-    toScreen(cb, bx, by, bz);
+    raster_detail::toScreen(ca, region_, ax, ay, az);
+    raster_detail::toScreen(cb, region_, bx, by, bz);
     const int steps =
         std::max(1, (int)std::ceil(std::max(std::fabs(bx - ax), std::fabs(by - ay))));
     const float length = std::hypot(bx - ax, by - ay);
