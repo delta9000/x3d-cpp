@@ -21,6 +21,18 @@
 
 namespace x3d::runtime::extract {
 
+ShaderValidation structuralShaderValidation(const ShaderProgramDesc &p) {
+  int counts[5] = {};
+  for (const auto &s : p.stages) ++counts[static_cast<int>(s.stage)];
+  for (int c : counts)
+    if (c > 1) return {false, "more than one part of the same type"};
+  if (counts[static_cast<int>(ShaderStageDesc::Stage::Vertex)] != 1)
+    return {false, "no VERTEX part"};
+  if (counts[static_cast<int>(ShaderStageDesc::Stage::Fragment)] != 1)
+    return {false, "no FRAGMENT part"};
+  return {true, {}};
+}
+
 namespace shader_detail {
 
 std::optional<ShaderStageDesc::Stage> stageOf(const std::string &type) {

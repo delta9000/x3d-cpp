@@ -2,7 +2,7 @@
 title: "ADR-0022: Second ScriptEngine Backend (QuickJS) + Behavioral Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — established by adding a QuickJS ScriptEngine backend alongside Duktape and a CI-gated swap-test. This is the binding pattern for every seam card.
 tags: [adr, seam, genericity, scriptengine, quickjs, swap-test, ci-gate, thesis]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -68,7 +68,7 @@ Concretely, for the `ScriptEngine` pilot:
 - The swap-test is a **permanent CI merge gate** (`QuickJS seam swap-test` job, flag-gated
   build + `ctest -R 'x3d_quickjs(_backend|_swap)'`).
 - Because the interface carried two backends with no signature change, it was promoted
-  `[EXPERIMENTAL]` → `[STABLE]` in `include/x3d/sdk.hpp` (the whole Script/SAI surface —
+  `[EXPERIMENTAL]` → `[STABLE]` in the [seam matrix](../../reference/seam-matrix.md#scriptengine) (the whole Script/SAI surface —
   `ScriptEngine` / `ScriptSystem` / `SaiContext` — as one frozen seam).
 
 A corollary: the existing `SCR-*` conformance findings are claims about the **seam's** observable

@@ -1,5 +1,5 @@
 #include "doctest/doctest.h"
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 #include "ViewDependentSystem.hpp"
 #include "ViewpointBindSystem.hpp"
 

@@ -1,4 +1,4 @@
-#include <x3d/sdk.hpp>
+#include <x3d/session.hpp>
 #include <x3d/ext.hpp>
 
 #include <iostream>

@@ -12,7 +12,6 @@
 #include "X3DProto.hpp"
 #include "X3DRoute.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <map>
@@ -20,10 +19,8 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -68,13 +65,7 @@ public:
 
   // An authored placement template is a node slot; the matching structural
   // record remains the source for name, DEF, and fieldValues before expansion.
-  const ProtoInstance *instanceAtPlacement(const X3DNode *node) const {
-    for (const auto &instance : protoInstances)
-      if (auto placed = instance.placementTemplate.lock();
-          placed && placed.get() == node)
-        return &instance;
-    return nullptr;
-  }
+  const ProtoInstance *instanceAtPlacement(const X3DNode *node) const;
 
   // Body-internal ROUTEs of expanded instances, pre-resolved to concrete
   // endpoints (proto-local DEF scope; not registered in `defs`).
@@ -138,12 +129,7 @@ public:
   // A mounted Inline retains its own loader and ancestry for deferred PROTOs.
   ProtoDeclarationResolver pendingProtoResolver;
 
-  bool canResumeExternProtos() const {
-    std::unordered_set<std::string_view> resumable;
-    for (const auto &entry : pendingExternInstances) resumable.insert(entry.pendingUrl);
-    return !resumable.empty() && std::ranges::all_of(pendingExternProtos,
-        [&](const auto &url) { return resumable.contains(url); });
-  }
+  bool canResumeExternProtos() const;
 
   // Internal ROUTEs of expanded Inlines, pre-resolved against the child scene's
   // own DEF scope (never registered in this scene's `defs`). The bridge
@@ -188,13 +174,7 @@ public:
   std::unordered_map<const X3DNode *, std::vector<std::string>> childFieldOrder;
 
   // Record `field` as authored on `parent` (first-touch order, de-duplicated).
-  void recordChildField(const X3DNode *parent, const std::string &field) {
-    if (!parent || field.empty()) return;
-    auto &order = childFieldOrder[parent];
-    for (const std::string &f : order)
-      if (f == field) return;
-    order.push_back(field);
-  }
+  void recordChildField(const X3DNode *parent, const std::string &field);
 
   // Unknown-type child nodes the parent has no field for (a vendor extension
   // element under an IndexedFaceSet): kept here, per parent, so the XML,
@@ -257,19 +237,13 @@ public:
    * @return The same shared_ptr, for convenience.
    */
   std::shared_ptr<X3DNode> define(const std::string &name,
-                                  std::shared_ptr<X3DNode> node) {
-    defs[name] = node;
-    return node;
-  }
+                                  std::shared_ptr<X3DNode> node);
 
   /**
    * @brief Resolve a USE reference to the shared node bound to a DEF name.
    * @return The shared node, or nullptr if the DEF name is unknown.
    */
-  std::shared_ptr<X3DNode> resolve(const std::string &defName) const {
-    auto it = defs.find(defName);
-    return it == defs.end() ? nullptr : it->second;
-  }
+  std::shared_ptr<X3DNode> resolve(const std::string &defName) const;
 
   /**
    * @brief Add a root node and, if it carries a DEF, register it.
@@ -280,42 +254,15 @@ public:
    * @brief Look up a prototype declaration by name (local first, then extern).
    * @return nullptr if no declaration with that name exists in this scene.
    */
-  std::shared_ptr<ProtoDeclaration> findProto(const std::string &name) const {
-    for (const auto &p : protoDeclarations) {
-      if (p && p->name == name) {
-        return p;
-      }
-    }
-    return nullptr;
-  }
+  std::shared_ptr<ProtoDeclaration> findProto(const std::string &name) const;
 
   // Register a reader-authored declaration. A nested declaration replaces an
   // inherited name in this Scene's copied tables, including across PROTO and
   // EXTERNPROTO kinds. The enclosing Scene and instances already bound to a
   // declaration keep their shared_ptrs.
-  void declareProto(std::shared_ptr<ProtoDeclaration> decl) {
-    if (!decl) return;
-    const std::string name = decl->name;
-    std::erase_if(protoDeclarations, [&](const auto &p) {
-      return p && p->name == name;
-    });
-    std::erase_if(externProtoDeclarations, [&](const auto &p) {
-      return p && p->name == name;
-    });
-    protoDeclarations.push_back(std::move(decl));
-  }
+  void declareProto(std::shared_ptr<ProtoDeclaration> decl);
 
-  void declareExternProto(std::shared_ptr<ExternProtoDeclaration> decl) {
-    if (!decl) return;
-    const std::string name = decl->name;
-    std::erase_if(protoDeclarations, [&](const auto &p) {
-      return p && p->name == name;
-    });
-    std::erase_if(externProtoDeclarations, [&](const auto &p) {
-      return p && p->name == name;
-    });
-    externProtoDeclarations.push_back(std::move(decl));
-  }
+  void declareExternProto(std::shared_ptr<ExternProtoDeclaration> decl);
 
   /**
    * @brief Populate each Route's resolved from/to weak_ptrs from the DEF table.
@@ -323,17 +270,7 @@ public:
    *          left with empty weak_ptrs; their DEF-name strings remain valid for
    *          serialization.
    */
-  void resolveRoutes() {
-    for (auto &r : routes) {
-      // Direct API-authored endpoints are already bound. An expired weak
-      // endpoint stays expired and is safely omitted by the runtime bridge;
-      // never resurrect it through a coincidentally reused DEF name.
-      if (r.binding == Route::Binding::DirectNodes)
-        continue;
-      r.from = resolve(r.fromNode);
-      r.to = resolve(r.toNode);
-    }
-  }
+  void resolveRoutes();
 };
 
 // A loaded Inline contributes its child scene roots to the runtime graph.

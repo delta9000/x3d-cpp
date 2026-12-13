@@ -13,7 +13,7 @@
 //     executable is linked on initial availability and on activate TRUE.
 //   * A §9.3.2 autoRefresh of any url node (UrlRefreshSystem) re-evaluates,
 //     so a refreshed part's source is fetched and validated again.
-// Selection logic and its options live in runtime/extract/ShaderExtract.hpp.
+// ShaderExtract.hpp declares the selection API. ShaderOptions.hpp defines the host callbacks.
 #ifndef X3D_RUNTIME_SHADER_SYSTEM_HPP
 #define X3D_RUNTIME_SHADER_SYSTEM_HPP
 

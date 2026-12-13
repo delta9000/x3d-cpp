@@ -2,7 +2,7 @@
 title: ROUTEs
 summary: Route model, field addressing, and route resolution over effective fields including dynamic Script fields.
 tags: [subsystem, routes, field-addressing, dynamic-fields]
-updated: 2026-12-03
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -34,7 +34,7 @@ A critical feature of the bridge is that field lookup always consults the node's
 | `runtime/events/X3DEventGraph.hpp` | `EventGraph`: directed ROUTE table (source→sinks), including `resolveFieldAlias` for `set_xxx`/`xxx_changed` aliases |
 | `runtime/events/X3DSceneBridge.hpp` | Declares `buildRoutes`, `BridgeResult` and `RouteError`. The bridge validates and wires routes in `X3DSceneBridge.cpp`. |
 | `runtime/events/DynamicField.hpp`, `runtime/events/DynamicField.cpp` | `DynamicFieldStore` holds author fields. `findEffectiveField()` looks up a ROUTE endpoint among generated and authored fields. |
-| `runtime/X3DScene.hpp` | `Scene::routes`, `Scene::resolvedProtoRoutes`, `Scene::resolvedInlineRoutes`, `Scene::protoRedirects`, `Scene::resolveRoutes()` |
+| `runtime/X3DScene.hpp`, `runtime/X3DScene.cpp` | `Scene::routes`, `Scene::resolvedProtoRoutes`, `Scene::resolvedInlineRoutes`, `Scene::protoRedirects`, `Scene::resolveRoutes()` |
 
 ## Interfaces and seams
 

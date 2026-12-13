@@ -3,6 +3,7 @@
 // urls), the host validator seam, isSelected/isValid events (§31.3.2),
 // activate, live uniform values and source edits reaching RenderItem::
 // shaderProgram through the incremental delta channel.
+#include "GeometryFields.hpp"
 #include "RuntimeSession.hpp"
 #include "SaiContext.hpp"
 #include "ShaderExtract.hpp"

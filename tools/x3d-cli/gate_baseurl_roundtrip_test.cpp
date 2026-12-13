@@ -1,7 +1,7 @@
 // Reparsing converted Inline/EXTERNPROTO scenes preserves the source base URL.
 #include "doctest/doctest.h"
 #include "scene_equiv.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 #include "Encoding.hpp"
 
 #include <chrono>

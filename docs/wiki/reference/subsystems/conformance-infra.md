@@ -2,7 +2,7 @@
 title: Conformance infrastructure
 summary: Conformance validator, prose-anchor manifests, fidelity metrics, corpus audit/sweep, and the conformance view generator.
 tags: [subsystem, conformance, validator, corpus-audit, conformance-view]
-updated: 2026-12-08
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -235,7 +235,7 @@ The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and quer
 
 - UOM source — `extract_manifest(uom_file)` reads the ISO UOM XML through the existing `x3d_cpp_gen.parser.parse_x3d_model` pipeline; the conformance manifests share that parser rather than owning a separate one.
 - Generator bridge — `fidelity.check_defaults_materialize` calls `x3d_cpp_gen.emit.defaults.default_expr_for` to cross from UOM data to generator output.
-- x3d::sdk façade — `corpus_sweep.cpp` depends only on `x3d/sdk.hpp`. `corpus_audit.hpp` also includes the internal `InlineResolver.hpp` and `X3DProtoResolver.hpp` for the `InlinePendingError`, `InlineCycleError` and `ProtoPendingError` types it classifies.
+- x3d::sdk façade — `corpus_sweep.cpp` and `corpus_audit.hpp` use `x3d/extract.hpp`. `corpus_audit.hpp` also includes the internal `InlineResolver.hpp` and `X3DProtoResolver.hpp` for the `InlinePendingError`, `InlineCycleError` and `ProtoPendingError` types it classifies.
 - Prose mirror — `prose_anchors.py` reads an on-disk prose mirror at `$X3D_SPEC_PROSE_DIR` (when unset it falls back to a non-existent `_x3d_spec_prose_unset` placeholder, i.e. effectively disabled). The committed `prose_anchors.json` means the mirror is only needed for rebuilding.
 
 ## Related

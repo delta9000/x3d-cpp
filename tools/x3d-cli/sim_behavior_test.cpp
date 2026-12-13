@@ -1,7 +1,7 @@
 // Check interpolated values, sensor crossings, and trace determinism.
 // Pass the fixtures directory as X3D_TEST_DATA_DIR.
 #include "doctest/doctest.h"
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"

@@ -67,6 +67,9 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DynamicField.cpp"
     # Shader sources and imported buffers share the data URL decoder.
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderDataUrl.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/FieldValue.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DRangeValidate.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DScene.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ProfileFit.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
@@ -117,8 +120,10 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/NurbsEval.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/Particles.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RenderItem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderExtract.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/TextGlyphRequest.cpp"
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DEventCascade.cpp"
@@ -145,12 +150,14 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/UrlRefreshSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/BodyShape.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/ContactReporter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/ContactSolver.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/PhysicsSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemProcessing.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSources.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSpatial.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DVersionFit.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DProtoExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneNames.cpp"
@@ -174,6 +181,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
 target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
+target_include_directories(x3d_cpp_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
 if(MSVC)
   # X3DSceneBridge.cpp instantiates enough templates to pass the COFF section limit.

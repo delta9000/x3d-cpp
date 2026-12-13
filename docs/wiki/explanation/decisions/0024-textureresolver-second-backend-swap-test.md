@@ -2,7 +2,7 @@
 title: "ADR-0024: Second TextureResolver Backend (wuffs) + Decode Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — applied to the TextureResolver decode seam by adding a wuffs decoder alongside an stb_image decoder and a CI-gated swap-test asserting byte-identical RGBA over lossless image formats. The pattern from ADR-0022 / ADR-0023; completes the texture pipeline (AssetResolver fetches the bytes, TextureResolver decodes them).
 tags: [adr, seam, genericity, textureresolver, decode, stb-image, wuffs, swap-test, ci-gate, thesis]
-updated: 2026-06-23
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -19,7 +19,7 @@ Accepted (2026-06-23). Implemented on `feat/textureresolver-decode`: Backend A
 Backend B (wuffs v0.3.4, `runtime/io/wuffs/WuffsTextureResolver.cpp`,
 `-DX3D_CPP_BUILD_WUFFS=ON`) decode each lossless fixture (PNG/BMP/GIF/TGA) to
 byte-identical RGBA8 under the `x3d_texture_tests` swap-test, gated by the
-`texture-swap` CI job (since 2026-09-25 a step of the `cpp` job, sharing its build tree). The seam is frozen `[STABLE]` in `include/x3d/sdk.hpp`.
+`texture-swap` CI job (since 2026-09-25 a step of the `cpp` job, sharing its build tree). The seam is frozen `[STABLE]` in the [seam matrix](../../reference/seam-matrix.md#textureresolver).
 PNM was dropped from the byte-equal matrix — wuffs v0.3.x has no Netpbm decoder
 (it lands in v0.4); see §3 and "Deferred".
 
@@ -91,7 +91,7 @@ Concretely, for the `TextureResolver` decode seam:
   scoped build of only the `x3d_texture_tests` target, `ctest -R x3d_texture`. No vcpkg, no
   docker, no FetchContent — both decoders are vendored single files, so the gate runs sub-minute.
 - Because the interface carried two backends with no signature change, it is promoted
-  `[EXPERIMENTAL]` → `[STABLE]` in `include/x3d/sdk.hpp` — the whole `TextureResolver` /
+  `[EXPERIMENTAL]` → `[STABLE]` in the [seam matrix](../../reference/seam-matrix.md#textureresolver) — the whole `TextureResolver` /
   `TexturePixels` / `TextureResolveStatus` surface as one frozen seam.
 - **Attribution:** `NOTICE` lists stb_image (MIT OR Public Domain) and **wuffs (Apache-2.0)** with
   their build flags. wuffs stays flag-gated OFF by default so the default SDK remains MIT/PD-clean

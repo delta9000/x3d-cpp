@@ -28,7 +28,6 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -229,39 +228,19 @@ struct ProtoBody {
 
   void recordChildNode(const std::shared_ptr<X3DNode> &parent,
                        const std::string &field,
-                       const std::shared_ptr<X3DNode> &child) {
-    nodeStatements[parent].push_back(
-        {ProtoBodyStatement::Kind::Node, child, 0, {}, {}, field});
-  }
+                       const std::shared_ptr<X3DNode> &child);
   void recordChildInstance(const std::shared_ptr<X3DNode> &parent,
-                           const std::string &field, std::size_t index) {
-    nodeStatements[parent].push_back(
-        {ProtoBodyStatement::Kind::Instance, {}, index, {}, {}, field});
-  }
+                           const std::string &field, std::size_t index);
   void recordChildProto(const std::shared_ptr<X3DNode> &parent,
-                        const std::shared_ptr<ProtoDeclaration> &decl) {
-    nodeStatements[parent].push_back(
-        {ProtoBodyStatement::Kind::Proto, {}, 0, decl, {}});
-  }
+                        const std::shared_ptr<ProtoDeclaration> &decl);
   void recordChildExternProto(
       const std::shared_ptr<X3DNode> &parent,
-      const std::shared_ptr<ExternProtoDeclaration> &decl) {
-    nodeStatements[parent].push_back(
-        {ProtoBodyStatement::Kind::ExternProto, {}, 0, {}, decl});
-  }
+      const std::shared_ptr<ExternProtoDeclaration> &decl);
 
-  void recordNode(const std::shared_ptr<X3DNode> &node) {
-    statements.push_back({ProtoBodyStatement::Kind::Node, node, 0, {}, {}});
-  }
-  void recordInstance(std::size_t index) {
-    statements.push_back({ProtoBodyStatement::Kind::Instance, {}, index, {}, {}});
-  }
-  void recordProto(const std::shared_ptr<ProtoDeclaration> &decl) {
-    statements.push_back({ProtoBodyStatement::Kind::Proto, {}, 0, decl, {}});
-  }
-  void recordExternProto(const std::shared_ptr<ExternProtoDeclaration> &decl) {
-    statements.push_back({ProtoBodyStatement::Kind::ExternProto, {}, 0, {}, decl});
-  }
+  void recordNode(const std::shared_ptr<X3DNode> &node);
+  void recordInstance(std::size_t index);
+  void recordProto(const std::shared_ptr<ProtoDeclaration> &decl);
+  void recordExternProto(const std::shared_ptr<ExternProtoDeclaration> &decl);
   std::vector<ProtoBodyStatement> orderedStatements() const;
 };
 
@@ -467,46 +446,6 @@ public:
     return empty;
   }
 };
-
-inline std::vector<ProtoBodyStatement> ProtoBody::orderedStatements() const {
-  std::vector<ProtoBodyStatement> result;
-  std::unordered_map<const X3DNode *, std::size_t> availableNodes;
-  std::unordered_map<const X3DNode *, std::size_t> consumedNodes;
-  std::unordered_set<std::size_t> seenInstances;
-  for (const auto &node : nodes)
-    if (node) ++availableNodes[node.get()];
-  for (const auto &entry : statements) {
-    if (entry.kind == ProtoBodyStatement::Kind::Node) {
-      if (!entry.node) continue;
-      if (consumedNodes[entry.node.get()] >= availableNodes[entry.node.get()])
-        continue;
-      ++consumedNodes[entry.node.get()];
-    }
-    if (entry.kind == ProtoBodyStatement::Kind::Instance) {
-      if (entry.instanceIndex >= nestedInstances.size() ||
-          nestedInstances[entry.instanceIndex].parent.lock())
-        continue;
-      seenInstances.insert(entry.instanceIndex);
-    }
-    if (entry.kind == ProtoBodyStatement::Kind::Proto && !entry.proto)
-      continue;
-    if (entry.kind == ProtoBodyStatement::Kind::ExternProto && !entry.externProto)
-      continue;
-    result.push_back(entry);
-  }
-  for (const auto &node : nodes) {
-    if (!node) continue;
-    if (consumedNodes[node.get()] > 0) {
-      --consumedNodes[node.get()];
-      continue;
-    }
-    result.push_back({ProtoBodyStatement::Kind::Node, node, 0, {}, {}});
-  }
-  for (std::size_t i = 0; i < nestedInstances.size(); ++i)
-    if (!nestedInstances[i].parent.lock() && !seenInstances.contains(i))
-      result.push_back({ProtoBodyStatement::Kind::Instance, {}, i, {}, {}});
-  return result;
-}
 
 } // namespace x3d::runtime
 

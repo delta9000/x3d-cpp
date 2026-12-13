@@ -10,7 +10,7 @@
 //
 // Build: configured automatically when X3D_CPP_BUILD_EXAMPLES=ON.
 // Run:   01_load_validate_convert [path/to/scene.x3d|.x3dv|.wrl|.json]
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 
 #include <iostream>
 #include <string>

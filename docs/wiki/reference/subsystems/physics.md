@@ -28,7 +28,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/PhysicsSystem.hpp`, `runtime/physics/PhysicsSystem.cpp` | Node enrollment, parameter mapping, stepping, pose events, body state, auto-disable, `attachPhysics` |
 | `runtime/physics/BodyShape.cpp` | Collision shape of a RigidBody from its collidables; massDensityModel shape and inertia |
 | `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
-| `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
+| `runtime/physics/ContactReporter.hpp`, `runtime/physics/ContactReporter.cpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
 | `runtime/physics/jolt/JoltBackendDetail.hpp` | Private backend and per-world state |
 | `runtime/physics/jolt/JoltWorld.cpp` | Jolt lifetime, collision layers, solver settings and stepping |

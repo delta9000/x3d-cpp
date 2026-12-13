@@ -2,7 +2,7 @@
 title: "ADR-0071: Public node inspection"
 summary: Viewer discovery through an identity walk and owned typed field reads.
 tags: [adr, sdk, reflection]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../reference/subsystems/sdk-facade.md
 ---
@@ -22,7 +22,7 @@ but could only get them through the internal `runtime::detail::forEachNode` and
 
 ## Decision
 
-Add experimental templates directly to `x3d/sdk.hpp`:
+The experimental templates in `x3d/extract.hpp` are also available through `x3d/sdk.hpp`.
 
 ```cpp
 sdk::forEachNode(scene, [&](sdk::X3DNode *node) { /* discover */ });
