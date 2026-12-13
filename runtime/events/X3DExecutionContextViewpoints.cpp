@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
@@ -113,9 +114,10 @@ SFVec3f X3DExecutionContext::cameraWorldUp() const {
   return cameraPose().transformDirection(SFVec3f{0, 1, 0});
 }
 
-extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer) const {
+extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer, std::size_t index) const {
   extract::CameraDesc cam;
   cam.viewMatrix = viewMatrix(layer);
+  if (index < views_.size() && layer == activeLayer()) cam.projection = views_[index].projection;
   const auto *vp = boundViewpoint(layer);
   if (!vp) vp = defaultNavigationViewpoint(layer);
   applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
@@ -417,12 +419,11 @@ bool finiteVector(const SFVec3f &v) {
   return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
-std::optional<ViewEye> perspectiveEye(const Mat4 &clip) {
+std::optional<ViewEye> perspectiveEye(const Mat4 &inverse) {
   // At the projection centre clip x, y and w vanish. Unproject (0,0,1,0),
   // not the centre of the near plane. Parallel projections have no finite eye.
-  const auto inverse = clip.tryInverse();
-  if (!inverse || inverse->m[11] == 0) return std::nullopt;
-  const auto &m = inverse->m;
+  const auto &m = inverse.m;
+  if (m[11] == 0) return std::nullopt;
   const SFVec3f eye{m[8] / m[11], m[9] / m[11], m[10] / m[11]};
   // Remove any homogeneous point component from the clip +Y direction.
   const SFVec3f up{m[4] - m[7]*eye.x, m[5] - m[7]*eye.y, m[6] - m[7]*eye.z};
@@ -452,13 +453,26 @@ bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
     const auto &matrix = worldToClip[i];
     view.clip = matrix;
     view.pixels = pixels.empty() ? ViewPixels{} : pixels[i];
-    if (!std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); }))
-      view.eye.reset();
-    else
-      view.eye = eyes.empty() ? perspectiveEye(matrix) : eyes[i];
+    view.eye.reset();
+    view.projection.reset();
+    if (std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); })) {
+      if (auto inverse = matrix.tryInverse()) {
+        view.projection = extract::HostProjection{*inverse, depth, view.pixels.width, view.pixels.height};
+        if (eyes.empty()) view.eye = perspectiveEye(*inverse);
+      }
+      if (!eyes.empty()) view.eye = eyes[i];
+    }
     if (!view.eye) view.levels.clear();
   }
   return system->setViewVolumes(worldToClip, depth);
+}
+
+const ViewEye *X3DExecutionContext::drawViewEye(std::size_t index) const {
+  if (index > 0 && views_.empty() && !warnedMissingVolumes_) {
+    warnedMissingVolumes_ = true;
+    std::fputs("Multiple views without set_view_volumes: VisibilitySensor uses the symmetric Viewpoint frustum.\n", stderr);
+  }
+  return viewEye(index);
 }
 
 const ViewEye *X3DExecutionContext::viewEye(std::size_t index) const {

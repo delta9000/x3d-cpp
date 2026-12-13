@@ -96,6 +96,7 @@ in VisibilitySensor tests even when no eye can be derived.
 |---|---|
 | `fullSnapshot(i)`, `delta(i)` on the session or extractor | The navigation layer uses eye `i` for LOD, Billboard and visibility-distance hints. Consume one feed before requesting another. Switching views in a delta removes the previous live IDs and adds the new set, including within a tick. Repeated reads of the same view follow the usual delta rules. |
 | `context().pickForView(ray, i)`, `session->pickAll(ray, capacity, i)` | Test the navigation layer with eye `i` without changing the feed or pointer. The ray is in world coordinates. Item IDs refer to the last extracted feed. |
+| `cameraRay(ctx.cameraOf(ctx.activeLayer(), i), region, px, py)` | Unproject a lower-left pixel through view `i`. The extractor camera follows the selected draw. An omitted index defaults to slot zero for pixel rays. |
 | Unindexed calls | Use the tracked viewer. Camera descriptors, `cameraChanged` and layout frames still describe the layer's camera. The host uses its own clip matrix to draw each view. |
 
 An absent or unusable index throws `std::out_of_range`. The tracked viewer

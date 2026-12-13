@@ -155,7 +155,9 @@ private:
   void examineOrbit(X3DExecutionContext &ctx, X3DNode *vp, float dx, float dy);
   SFVec3f pivot(X3DExecutionContext &ctx, X3DNode *vp) const;
   void examineZoom(X3DExecutionContext &ctx, X3DNode *vp, float amount);
-  float viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const;
+  static std::optional<SFVec3f> hostFrame(X3DExecutionContext &ctx, X3DNode *vp,
+                                         float depth, float radius);
+  SFVec2f viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const;
   void examinePan(X3DExecutionContext &ctx, X3DNode *vp, float dx, float dy);
   static bool finitePosition(const SFVec3f &v);
   void examineGestures(X3DExecutionContext &ctx, X3DNode *vp, float zoom, float panX,

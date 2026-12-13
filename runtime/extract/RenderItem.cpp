@@ -5,6 +5,7 @@
 #include <climits>
 #include <cmath>
 #include <functional>
+#include <limits>
 
 namespace x3d::runtime::extract {
 
@@ -294,7 +295,7 @@ ViewportRegion intersect(const ViewportRegion &a, const ViewportRegion &b) {
 }
 
 bool CameraDesc::sameValue(const CameraDesc &o) const {
-  return viewMatrix.m == o.viewMatrix.m && fieldOfView == o.fieldOfView &&
+  return projection == o.projection && viewMatrix.m == o.viewMatrix.m && fieldOfView == o.fieldOfView &&
          nearPlane == o.nearPlane && farPlane == o.farPlane && farLimited == o.farLimited &&
          ortho == o.ortho && orthoFieldOfView == o.orthoFieldOfView;
 }
@@ -310,12 +311,44 @@ OrthoExtents orthoExtents(const CameraDesc &camera, double aspect) {
   return {0.5 * (left + right), 0.5 * (bottom + top), halfW, halfW / aspect};
 }
 
+std::optional<Ray> HostProjection::ray(float x, float y, float *range) const {
+  // Inverse homogeneous w is reciprocal clip w. The larger endpoint
+  // is nearer even for reversed Z. Never divide the far point by zero.
+  const auto &m = inverseClip.m;
+  const auto at = [&](int row, double z) {
+    return m[row]*double(x) + m[row+4]*double(y) + m[row+8]*z + m[row+12];
+  };
+  double near = depth == ClipDepth::ZeroToOne ? 0 : -1, far = 1;
+  if (at(3, near) < at(3, far)) std::swap(near, far);
+  if (m[11] == 0) {
+    // Parallel projection has constant w. In a right-handed view the
+    // bearing points opposite the cross product of wall right and up.
+    const auto back = vec3::cross({m[0], m[1], m[2]}, {m[4], m[5], m[6]});
+    if (vec3::dot(back, {m[8], m[9], m[10]}) > 0) std::swap(near, far);
+  }
+  const double w = at(3, near), fw = at(3, far);
+  if (!(w > 0)) return {};
+  const auto component = [&](int i) { return at(i, far) - at(i, near) / w * fw; };
+  const double dx = component(0), dy = component(1), dz = component(2);
+  const double length = std::hypot(dx, dy, dz);
+  if (!(length > 0) || !std::isfinite(length)) return {};
+  SFVec3f origin{float(at(0, near)/w), float(at(1, near)/w), float(at(2, near)/w)};
+  if (!std::isfinite(origin.x) || !std::isfinite(origin.y) || !std::isfinite(origin.z)) return {};
+  if (range) *range = fw > 0 ? float(length/fw) : std::numeric_limits<float>::infinity();
+  return Ray{origin, {float(dx/length), float(dy/length), float(dz/length)}};
+}
+
 Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
-              float py) {
+              float py, float *hostRange) {
   const float w = region.width > 0 ? static_cast<float>(region.width) : 1.0f;
   const float h = region.height > 0 ? static_cast<float>(region.height) : 1.0f;
   const float nx = (px - static_cast<float>(region.x)) / w * 2.0f - 1.0f;
   const float ny = (py - static_cast<float>(region.y)) / h * 2.0f - 1.0f;
+  if (const auto &p = camera.projection) {
+    const float x = p->width ? 2 * (px - region.x) / p->width - 1 : nx;
+    const float y = p->height ? 2 * (py - region.y) / p->height - 1 : ny;
+    if (auto ray = p->ray(x, y, hostRange)) return *ray;
+  }
   const float aspect = w / h;
   const Mat4 camToWorld = camera.viewMatrix.inverse();
   Ray ray;

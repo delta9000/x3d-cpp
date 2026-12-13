@@ -83,7 +83,7 @@ struct ViewportRegion { int x, y, width, height; float aspect; };
 ViewportRegion viewportRegion(const ViewportFractions &, int surfaceWidth, int surfaceHeight);
 ViewportRegion clipRegion(const ViewportFractions &, int surfaceWidth, int surfaceHeight);
 ViewportRegion intersect(const ViewportRegion &, const ViewportRegion &);
-Ray cameraRay(const CameraDesc &, const ViewportRegion &, float px, float py);
+Ray cameraRay(const CameraDesc &, const ViewportRegion &, float px, float py, float *hostRange = nullptr);
 
 // runtime/extract/RenderItem.hpp
 struct LayerDesc { const X3DNode *node; int ordinal; ViewportFractions viewport;
