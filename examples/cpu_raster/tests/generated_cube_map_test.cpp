@@ -133,6 +133,19 @@ int main() {
     CHECK(face(fb, c + o, c) == 'R');
     CHECK(face(fb, c, c + o) == 'T');
   }
+  {  // Even an offscreen user updates its cache from the cube's own views.
+    auto xml = scene("ALWAYS");
+    xml.replace(xml.find("0 0 10"), 6, "100 0 10");
+    auto s = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+    s->fullSnapshot();
+    GeneratedCubeCache cache;
+    draw(*s, &cache);
+    const auto &faces = cache.faces.at(s->scene().resolve("G").get())->rgba;
+    const auto centre = (16 * 32 + 16) * 4;
+    CHECK(faces[centre] == 255); // front (-Z) is red
+    CHECK(faces[centre + 1] == 0);
+    CHECK(faces[centre + 2] == 0);
+  }
   {  // NEXT_FRAME_ONLY with a persistent cache keeps its faces.
     using Update = x3d::core::GeneratedCubeMapTextureUpdateChoices;
     auto s = rt::RuntimeSession::create(

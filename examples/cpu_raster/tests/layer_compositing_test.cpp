@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <utility>
+#include <vector>
 
 namespace cr = x3d::cpuraster;
 namespace rt = x3d::runtime;
@@ -89,6 +90,71 @@ TEST_CASE("orthographic depth fits each unlimited view and respects a finite far
   CHECK(frame.depth(32, 24) == doctest::Approx(50000.0 / 99999.0));
   replace(scene, "<OrthoViewpoint", "<OrthoViewpoint farDistance='40000'");
   checkPixel(render(scene), 32, 24, {0, 0, 0});
+}
+
+TEST_CASE("CPU renderer rejects placements before material setup in the item's view") {
+  const auto scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <OrthoViewpoint position='0 0 5' fieldOfView='-2 -2 2 2' nearDistance='1' farDistance='8'/>
+    <Transform translation='12 0 0'><Shape DEF='Shared'><Box/></Shape></Transform>
+    <Transform translation='-12 0 0'><Shape USE='Shared'/></Transform>
+    <Transform translation='0 12 0'><Shape USE='Shared'/></Transform>
+    <Transform translation='0 -12 0'><Shape USE='Shared'/></Transform>
+    <Transform translation='0 0 6'><Shape USE='Shared'/></Transform>
+    <Transform translation='0 0 -6'><Shape USE='Shared'/></Transform>
+    <Group>
+      <ClipPlane plane='0 1 0 0'/>
+      <ClipPlane plane='1 0 0 -2'/>
+      <Shape USE='Shared'/>
+    </Group>
+    <ClipPlane enabled='false' plane='0 1 0 -10'/>
+    <Transform translation='2.5 0 0' scale='-1 1 1'><Shape USE='Shared'/></Transform>
+    <Viewport clipBoundary='0 1 0 0.25'>
+      <Transform translation='-5 0 0'><Shape USE='Shared'/></Transform>
+    </Viewport>
+  </Scene></X3D>)";
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(scene));
+  session->context().setSurface({64, 64});
+  REQUIRE(session->fullSnapshot().added.size() == 9);
+  cr::RenderOptions options;
+  options.width = options.height = 64;
+  std::vector<float> draws;
+  options.authorShaderFor = [&](const auto &item, const auto &, bool) {
+    draws.push_back(item.worldTransform.m[12]);
+    return cr::FragmentShader{};
+  };
+  const auto frame = cr::renderScene(session->context(), session->extractor(), options);
+  CHECK(draws == std::vector<float>{2.5f, -5.0f});
+  checkPixel(frame, 60, 32, {1, 1, 1});
+  checkPixel(frame, 12, 8, {1, 1, 1});
+}
+
+TEST_CASE("CPU renderer retains clipped placements whose edge samples can still pass") {
+  // At width 16, x=0.0625 is the centre of pixel 8. Coverage snaps the
+  // left edge at 0.065 onto that centre. ClipPlane tests interpolate
+  // at the original coordinates and can pass outside the vertex bounds.
+  auto edge = [](const std::string &plane, const std::string &points, int samples) {
+    const auto xml = R"(<X3D profile='Full' version='4.0'><Scene>
+      <OrthoViewpoint position='0 0 5' fieldOfView='-1 -1 1 1' nearDistance='0.1' farDistance='6'/>
+      <Background skyColor='0 0 0'/>)" + plane + R"(
+      <Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>
+        <IndexedFaceSet coordIndex='0 1 2 3 -1'><Coordinate point=')" + points +
+        "'/></IndexedFaceSet></Shape></Scene></X3D>";
+    auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+    session->context().setSurface({16, 16});
+    session->fullSnapshot();
+    cr::RenderOptions options;
+    options.width = options.height = 16;
+    options.samples = samples;
+    const auto frame = cr::renderScene(session->context(), session->extractor(), options);
+    return frame.resolved()[(8 * 16 + 8) * 4];
+  };
+  CHECK(edge("<ClipPlane plane='-1 0 0 0.063'/>",
+             "0.065 -1 0, 1 -1 0, 1 1 0, 0.065 1 0", 1) == 255);
+  CHECK(edge("", "0.065 -1 -1.001, 1 -1 -4, 1 1 -4, 0.065 1 -1.001", 1) == 0);
+  // A sample left of the right edge is covered, but the pixel centre
+  // (where ClipPlane is evaluated) is to the right of the plane.
+  CHECK(edge("<ClipPlane plane='1 0 0 -0.05'/>",
+             "-1 -1 0, 0.03 -1 0, 0.03 1 0, -1 1 0", 4) == 64);
 }
 
 TEST_CASE("CPU renderer depth-tests off-axis Billboard ScreenGroup pixels") {
