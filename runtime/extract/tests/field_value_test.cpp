@@ -4,7 +4,7 @@
 #include "FieldValueIO.hpp"
 #include "JsonWriter.hpp"
 #include "ProtoNameMaps.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "Validate.hpp"
 #include "VrmlWriter.hpp"
 #include "X3DParse.hpp"

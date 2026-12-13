@@ -4,6 +4,7 @@
 #include "RuntimeSession.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "LayoutFrames.hpp"
 #include "ProfileFit.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"

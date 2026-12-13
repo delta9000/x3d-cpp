@@ -31,7 +31,10 @@ else()
     message(STATUS "x3d_cpp: generated node runtime = static")
 endif()
 
-add_library(x3d_cpp_nodes ${_x3d_node_library_type} ${X3D_CPP_NODE_SOURCES})
+# The standalone tile readers link only nodes and use the same nesting and
+# cancellation checks as the authoring and runtime libraries.
+add_library(x3d_cpp_nodes ${_x3d_node_library_type} ${X3D_CPP_NODE_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/RecursionLimits.cpp")
 add_library(x3d_cpp::nodes ALIAS x3d_cpp_nodes)
 
 # Unity builds share framework-header parsing across generated node sources.
@@ -55,6 +58,7 @@ target_compile_features(x3d_cpp_nodes PUBLIC cxx_std_20)
 # or entirely static. Mixing modes can absorb the same generated symbols into
 # multiple DSOs.
 add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DScene.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Utf8.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/ChildOrder.cpp"
@@ -115,6 +119,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RenderItem.cpp"
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSessionAccess.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DEventCascade.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextCascade.cpp"

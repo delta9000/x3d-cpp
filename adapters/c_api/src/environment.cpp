@@ -1,5 +1,6 @@
 #include "c_api_internal.hpp"
 
+#include "LayoutFrames.hpp"
 #include "Layering.hpp"
 
 #include <cmath>

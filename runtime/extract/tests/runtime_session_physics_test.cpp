@@ -1,4 +1,4 @@
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "doctest/doctest.h"
 #include "runtime_session_test_detail.hpp"
 #include "../../physics/PhysicsSystem.hpp"

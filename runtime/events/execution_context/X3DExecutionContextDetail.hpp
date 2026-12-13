@@ -4,10 +4,13 @@
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
 #include "BoundsSystem.hpp"
+#include "HeadPose.hpp"
+#include "KeyState.hpp"
 #include "LODSelection.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "PickSystem.hpp"
+#include "ViewpointOffset.hpp"
 #include "TransformSystem.hpp"
 
 #include <cstdint>

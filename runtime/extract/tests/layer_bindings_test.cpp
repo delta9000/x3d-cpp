@@ -3,7 +3,9 @@
 // picking. The HUD fixture is the x3d-public October 2026 test file
 // (tests/fixtures/layering/hud-layers.x3d): a navigable 3D layer under a HUD
 // layer, each with its own Viewpoint and NavigationInfo.
-#include "RuntimeSession.hpp"
+#include "Layering.hpp"
+#include "PickSystem.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
 

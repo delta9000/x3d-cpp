@@ -1,6 +1,7 @@
 // Export entry points and render-item primitives, including KHR_gaussian_splatting.
 #include "gltf/GltfWriterDetail.hpp"
 #include "GeometryBounds.hpp"
+#include "HAnimSkin.hpp"
 #include "SceneExtractor.hpp"
 
 #include <algorithm>

@@ -6,12 +6,8 @@
 #ifndef X3D_RECURSION_LIMITS_HPP
 #define X3D_RECURSION_LIMITS_HPP
 
-#include <atomic>
-#include <chrono>
 #include <cstddef>
-#include <optional>
 #include <stdexcept>
-#include <string>
 
 namespace x3d {
 
@@ -31,27 +27,7 @@ public:
   using ParseResourceLimitError::ParseResourceLimitError;
 };
 
-/// Caller-owned stop conditions. Both are optional; an empty Budget never
-/// stops anything. The flag is read with relaxed loads and may be set from any
-/// thread; the deadline is read on the steady clock.
-struct Budget {
-  std::optional<std::chrono::steady_clock::time_point> deadline;
-  const std::atomic<bool> *cancel = nullptr;
-
-  bool active() const { return deadline.has_value() || cancel != nullptr; }
-  bool stopped() const {
-    return (cancel && cancel->load(std::memory_order_relaxed)) ||
-           (deadline && std::chrono::steady_clock::now() >= *deadline);
-  }
-  /// Throw OperationCancelled naming `where` when the budget is stopped.
-  void check(const char *where) const {
-    if (!active()) return;
-    if (cancel && cancel->load(std::memory_order_relaxed))
-      throw OperationCancelled(std::string(where) + ": cancelled");
-    if (deadline && std::chrono::steady_clock::now() >= *deadline)
-      throw OperationCancelled(std::string(where) + ": deadline passed");
-  }
-};
+struct Budget;
 
 inline constexpr std::size_t kMaxNestingDepth = 1000;
 
@@ -71,13 +47,8 @@ inline constexpr std::size_t kMaxDecompressedBytes = 256u * 1024u * 1024u;
 // first would leak +1 per rejected parse, poisoning a reused reader instance).
 struct NestingGuard {
   std::size_t &depth;
-  NestingGuard(std::size_t &d, const char *what) : depth(d) {
-    if (depth >= kMaxNestingDepth)
-      throw std::runtime_error(std::string(what) + ": nesting too deep (>" +
-                               std::to_string(kMaxNestingDepth) + ")");
-    ++depth;
-  }
-  ~NestingGuard() { --depth; }
+  NestingGuard(std::size_t &d, const char *what);
+  ~NestingGuard();
   NestingGuard(const NestingGuard &) = delete;
   NestingGuard &operator=(const NestingGuard &) = delete;
 };
@@ -104,17 +75,8 @@ struct WalkBudget {
   bool tripped = false;
   const Budget *stop = nullptr;
   WalkBudget() = default;
-  explicit WalkBudget(std::size_t cap, const Budget *budget = nullptr)
-      : remaining(cap), stop(budget && budget->active() ? budget : nullptr) {}
-  bool spend() {
-    if (stop) stop->check("walk");
-    if (remaining == 0) {
-      tripped = true;
-      return false;
-    }
-    --remaining;
-    return true;
-  }
+  explicit WalkBudget(std::size_t cap, const Budget *budget = nullptr);
+  bool spend();
 };
 
 } // namespace x3d

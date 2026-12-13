@@ -5,6 +5,7 @@
 #ifndef X3D_RESOURCE_BUDGET_HPP
 #define X3D_RESOURCE_BUDGET_HPP
 
+#include "OperationBudget.hpp"
 #include "RecursionLimits.hpp"
 
 #include <cstddef>

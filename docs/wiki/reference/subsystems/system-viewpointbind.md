@@ -81,7 +81,7 @@ the viewer readers and from a post-cascade hook).
 | `runtime/scene/BindingSystem.hpp` | `BindingSystem` — owns one `BindingStack` per category; walks the scene on `enrollScene`, wires each bindable node's `set_bind` handler, default-binds the first of each category and the first viewpoint's dedicated NavigationInfo on `bindDefaults()`, and passes each viewpoint transition to its dedicated NavigationInfo |
 | `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — installs the post-cascade hook and returns a `ViewpointBindStage` system that the caller adds ahead of the viewer readers (`attachStandardRuntime` does); applies jump/retainUserOffsets offset rules, starts/advances animated transitions |
 | `runtime/events/ViewpointOffset.hpp` | `ViewpointOffset` — a single `Mat4 local` field: the per-viewpoint relative viewing transformation (§23.3.1); process-local, not part of the scene graph |
-| `runtime/events/X3DExecutionContext.hpp` | Owns `BindingSystem bindings_`, `HeadPose head_`, and `std::unordered_map<X3DNode*, ViewpointOffset> offsets_`; exposes the full view-matrix seam and the binding query API consumed by renderers and navigation |
+| `runtime/events/X3DExecutionContext.hpp` | Declares view-matrix and binding queries for renderers and navigation. The private state in `execution_context/X3DExecutionContextDetail.hpp` holds the bindings, head pose and viewpoint offsets. |
 
 ## Interfaces and seams
 

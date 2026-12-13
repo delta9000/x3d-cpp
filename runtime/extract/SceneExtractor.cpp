@@ -3,6 +3,8 @@
 #include "extract/scene_extractor/SceneExtractorDetail.hpp"
 #include "Billboard.hpp"
 #include "FieldRead.hpp"
+#include "Layering.hpp"
+#include "LayoutFrames.hpp"
 #include "LocalFogSystem.hpp"
 #include "MaterialSystem.hpp"
 #include "NodeKind.hpp"

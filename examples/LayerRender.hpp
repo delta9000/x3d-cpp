@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CameraFit.hpp"
+#include "Layering.hpp"
 #include "RenderedTextureScope.hpp"
 #include "SceneExtractor.hpp"
 

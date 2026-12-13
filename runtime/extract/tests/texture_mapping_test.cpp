@@ -1,5 +1,5 @@
 #include "MaterialSystem.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include <algorithm>

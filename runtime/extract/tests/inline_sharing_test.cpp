@@ -5,7 +5,7 @@
 //   * an Inline in a LoadSensor's children is drawn only where the scene puts it;
 //   * a url set while load is FALSE, and unloading, begin no load, so a
 //     LoadSensor sends nothing.
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/Transform.hpp"

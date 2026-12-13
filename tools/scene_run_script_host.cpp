@@ -1,7 +1,7 @@
 #include "scene_run_detail.hpp"
 
 #include "EcmaScriptBackend.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "io/file/FileResolver.hpp"
 #ifdef X3D_SCENE_RUN_HAVE_SCRIPT_HOST

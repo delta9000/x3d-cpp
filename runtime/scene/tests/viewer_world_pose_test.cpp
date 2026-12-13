@@ -2,6 +2,7 @@
 #include "x3d/sdk.hpp"
 #include "ViewDependentSystem.hpp"
 #include "ViewpointBindSystem.hpp"
+#include "ViewpointOffset.hpp"
 
 #include <algorithm>
 #include <any>

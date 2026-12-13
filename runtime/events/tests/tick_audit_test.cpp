@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "HeadPose.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DEventCascade.hpp"
 #include "X3DEventGraph.hpp"

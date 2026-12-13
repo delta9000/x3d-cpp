@@ -2,7 +2,7 @@
 // (UrlRefreshSystem): the refresh clock, then each loader acting on a refresh
 // through a RuntimeSession — url textures, MovieTexture, Inline, ShaderPart and
 // FontLibrary. The sound sources are covered in sound_immersive_test.
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Texture3D.hpp"
 #include "X3DParse.hpp"

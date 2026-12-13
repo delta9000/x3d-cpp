@@ -3,7 +3,8 @@
 // makes A's live reads disagree with its cached transforms after B is created.
 // Numerical projection accuracy remains covered by geo_projection_test and the
 // optional PROJ swap test. Each world below owns a distinct native node graph.
-#include "RuntimeSession.hpp"
+#include "PickSystem.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "GeoPositionInterpolatorSystem.hpp"
 #include "HAnimSkin.hpp"
 #include "NavigationSystem.hpp"

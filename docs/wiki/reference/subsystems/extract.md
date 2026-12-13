@@ -59,6 +59,9 @@ replacement delta resets are in
 | File | Role |
 |---|---|
 | `runtime/extract/SceneExtractor.hpp` | Extractor interface for snapshots, deltas and scene queries |
+| `runtime/extract/RuntimeSessionDecl.hpp` | Session options and the document, context and extractor owned by each session. Sufficient for ticks, snapshots and deltas. |
+| `runtime/extract/RuntimeSession.hpp` | Pick paths and hits, with complete node path and Script types for session queries |
+| `runtime/extract/RuntimeSessionAccess.cpp` | Session teardown, accessors, path and interaction queries, the single-argument tick and texture load reporting |
 | `runtime/extract/SceneExtractor.cpp` | Snapshot traversal, path interning, reverse indices and mesh publication |
 | `runtime/extract/SceneExtractorDelta.cpp` | Dirty field classification and incremental render item updates |
 | `runtime/extract/SceneExtractorScopedUpdates.cpp` | Selection changes and scoped updates to Inline subtrees |
@@ -95,7 +98,10 @@ replacement delta resets are in
 Include it to construct a `ShaderProgramDesc` or read its `ShaderFieldBinding` entries.
 `runtime/extract/RenderPlacement.hpp` defines the `RenderItem` that ties those
 descriptors to one scene path. `runtime/extract/SceneExtractor.hpp` exposes
-the extractor that produces them.
+the extractor that produces them. To inspect a skin binding, include
+`HAnimSkin.hpp`. Use `Layering.hpp` for path-to-layer queries, `LayoutFrames.hpp`
+for the drawing surface and `TextureOutputs.hpp` for the records returned by
+`takeTextureLoads()`.
 
 ```cpp
 namespace x3d::runtime::extract {
@@ -198,8 +204,8 @@ std::size_t tooLarge = ex.droppedForSize();
   | NURBS trim triangulation | See [Extract geometry](extract-geometry.md#patch-and-trim-fields) |
   | Volume ray marching | See [Extract volume](extract-volume.md) |
   | `fieldOfView` outside (0, π) in `CameraFit.hpp` | `usableFov` substitutes the default 0.7854 |
-- `MeshBuildOptions::budget` (`x3d::Budget`) is checked on every node visit;
-  a set cancel flag or a passed deadline throws `OperationCancelled` from
+- Each node visit checks `MeshBuildOptions::budget` (`x3d::Budget` in
+  `runtime/OperationBudget.hpp`). A set cancel flag or a passed deadline throws `OperationCancelled` from
   `fullSnapshot()`/`delta()`. Call `fullSnapshot()` afterwards to re-baseline
   (ADR-0099).
 - An acyclic graph that fans out to `2^depth` distinct paths emits one

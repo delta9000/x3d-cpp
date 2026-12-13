@@ -4,7 +4,7 @@
 #include "AssetDocumentResolvers.hpp"
 #include "DisMath.hpp"
 #include "DisSystem.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 

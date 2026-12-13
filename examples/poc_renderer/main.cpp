@@ -5,6 +5,7 @@
 #include "detail/RendererDetail.hpp"
 #include <GLFW/glfw3.h>
 
+#include "HAnimSkin.hpp"
 #include "Mat4.hpp"
 #include "SceneExtractor.hpp"
 #include "StbttFontLibrary.hpp"

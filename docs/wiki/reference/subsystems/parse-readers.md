@@ -54,7 +54,8 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   `parseObject`), and ClassicVRML/VRML97 (`parseNode`↔`parseNodeBody`, and PROTO bodies through
   `parseProto`↔`parseSceneBody`, which share the node count) throw
   `std::runtime_error` past the cap instead of overrunning the native stack
-  (SEC-1).
+  (SEC-1). The node library compiles `NestingGuard`, `WalkBudget` and the
+  cancellation checks in `runtime/RecursionLimits.cpp`.
 - Independently, `SFImage`/`PixelTexture` pixel parsing clamps `numComponents`
   to the spec range `[0,4]` before unpacking, so a hostile token cannot
   trigger a signed-shift overflow or a multi-GB allocation (SEC-2).
@@ -92,7 +93,7 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   | `maxProtoInstances` | 1,000,000 | PROTO instances expanded, nested ones per outer expansion |
   | `maxInlineLoads` | 10,000 | Inline and InlineGeometry loads attempted |
   | `maxFieldElements` | 64 Mi | tokens of one field value, or characters of a string value |
-  | `budget` | none | caller cancel flag and deadline (`x3d::Budget`, `runtime/ResourceBudget.hpp`) |
+  | `budget` | none | caller cancel flag and deadline (`x3d::Budget`, `runtime/OperationBudget.hpp`) |
 
 - A set cancel flag or a passed deadline throws `x3d::OperationCancelled` (a
   `ParseResourceLimitError`) at the next node, instance or Inline charge;

@@ -3,6 +3,8 @@
 // frame (RoundTripOracle.hpp).
 #include "RoundTripOracle.hpp"
 
+#include "x3d/nodes/HAnimJoint.hpp"
+
 #include <iterator>
 
 using namespace roundtrip;

@@ -6,7 +6,7 @@
 // the aspect ratio of the resolved image, on/global scoping, and the
 // aspectRatio output TextureProjectorSystem emits for a PixelTexture and for
 // a url image once its width and height are reported.
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "TextureOutputs.hpp"
 #include "X3DParse.hpp"
 

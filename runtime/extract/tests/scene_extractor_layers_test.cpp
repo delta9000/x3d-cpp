@@ -1,7 +1,7 @@
 // scene_extractor_layers_test.cpp — §35 layer membership, LayerSet ordinals and
 // §35.4.3 viewport regions in the render feed (SceneExtractor::layers(),
 // RenderItem.layer / RenderItem.viewport, viewportRegion()).
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
 

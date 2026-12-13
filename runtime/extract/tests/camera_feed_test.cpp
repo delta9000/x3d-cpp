@@ -4,8 +4,9 @@
 // projection and framing helpers (CameraFit.hpp).
 #include "CameraFit.hpp"
 #include "HAnimIK.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 
+#include "TransformSystem.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 

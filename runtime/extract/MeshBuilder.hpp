@@ -9,6 +9,7 @@
 #include "NurbsEval.hpp"
 #include "Vec3.hpp"
 #include "PackedMesh.hpp"
+#include "OperationBudget.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItemMesh.hpp"
 #include "ShaderOptions.hpp"

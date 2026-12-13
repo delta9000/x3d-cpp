@@ -1,3 +1,4 @@
+#include "LayoutFrames.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 #include "cpuraster/SceneRender.hpp"

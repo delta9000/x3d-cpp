@@ -8,7 +8,7 @@
 //   4) fullSnapshot() flags fogChanged; delta() flags it only when the fog changed.
 #include "GeoFrame.hpp"
 #include "LocalFogSystem.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "SceneExtractor.hpp"
 

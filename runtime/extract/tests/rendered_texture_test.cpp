@@ -7,7 +7,8 @@
 // scene's placements, lights, bindings or picks. RenderedTextureSystem
 // schedules draws (singleFrame, updateInterval, enabled) and file output
 // (url, replaceImage, maxNumberFrames), and sends isActive.
-#include "RuntimeSession.hpp"
+#include "PickSystem.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/RenderedTexture.hpp"
 

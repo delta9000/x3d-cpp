@@ -1,7 +1,7 @@
 // A node chain far deeper than any parser allows (a Script can build one with
 // createNode) must be destroyed without one native frame per level: generated
 // node destructors hand their SFNode/MFNode children to releaseNodeRefs.
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DDocument.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/MetadataSet.hpp"

@@ -6,7 +6,7 @@
 // These cover the components Interactive adds to Interchange: pointing device
 // sensor 1, key device sensor 1, environmental sensor 1, navigation 1, event
 // utilities 1, Anchor activation and the viewpoint bind stack.
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "NavigationSystem.hpp"
 #include "Validate.hpp"
 #include "X3DParse.hpp"

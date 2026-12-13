@@ -1,4 +1,5 @@
-#include "RuntimeSession.hpp"
+#include "PickSystem.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
 #include "x3d/nodes/Coordinate.hpp"

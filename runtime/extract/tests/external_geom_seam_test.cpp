@@ -8,7 +8,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "PackedMesh.hpp"
 #include "RenderItemRefs.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"

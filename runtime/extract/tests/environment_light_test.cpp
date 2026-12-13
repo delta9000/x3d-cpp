@@ -6,7 +6,7 @@
 // refs resolved, global/scoped placement and on. EnvironmentLight.hpp turns
 // diffuseCoefficients or a diffuse cube into irradiance (spherical harmonics).
 #include "EnvironmentLight.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"

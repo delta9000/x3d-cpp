@@ -86,6 +86,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 #define X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 
+#include "OperationBudget.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
 

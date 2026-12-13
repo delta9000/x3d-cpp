@@ -12,6 +12,7 @@
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"
 #include "CameraFit.hpp"
+#include "Layering.hpp"
 #include "SceneExtractor.hpp"
 #include "ShadowMap.hpp"
 #include "SplatRender.hpp"

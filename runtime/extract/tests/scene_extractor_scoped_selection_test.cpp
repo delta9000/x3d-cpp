@@ -3,7 +3,7 @@
 // shared-material and shared-coordinate edits, must publish exactly the state
 // a fresh full snapshot sees, with the scoped walk and with the full re-walk.
 #include "SceneExtractor.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "ViewDependentSystem.hpp"
 #include "X3DParse.hpp"
 #include "X3DScene.hpp"

@@ -4,6 +4,8 @@
 
 #include "../LayerRender.hpp"
 #include "GeometryBounds.hpp"
+#include "HAnimSkin.hpp"
+#include "LayoutFrames.hpp"
 #include "MediaTimeSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"

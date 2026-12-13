@@ -3,6 +3,7 @@
 #include "AvatarSweep.hpp"
 #include "GeometryBounds.hpp"
 #include "Interpolation.hpp"
+#include "KeyState.hpp"
 #include "PointerState.hpp"
 #include "Ray.hpp"
 #include "Vec3.hpp"

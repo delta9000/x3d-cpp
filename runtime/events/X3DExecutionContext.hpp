@@ -2,15 +2,10 @@
 #ifndef X3D_RUNTIME_EXECUTION_CONTEXT_HPP
 #define X3D_RUNTIME_EXECUTION_CONTEXT_HPP
 
-#include "Aabb.hpp"
-#include "BindingStack.hpp"
 #include "CoreTypes.hpp"
-#include "DynamicField.hpp"
 #include "DirtyTracker.hpp"
 #include "FieldValueFwd.hpp"
 #include "FontMetrics.hpp"
-#include "HeadPose.hpp"
-#include "KeyState.hpp"
 #include "Mat4.hpp"
 #include "NodeIdentity.hpp"
 #include "NurbsEval.hpp"
@@ -18,11 +13,10 @@
 #include "PointerState.hpp"
 #include "RenderItemRefs.hpp"
 #include "RenderItemView.hpp"
-#include "ViewpointOffset.hpp"
+#include "SceneTraversal.hpp"
 #include "X3DEventCascadeDecl.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DFieldAddress.hpp"
-#include "X3DScene.hpp"
 #include "X3DSystem.hpp"
 
 #include <any>
@@ -50,6 +44,12 @@ namespace layout {
 struct FrameSource;
 struct Surface;
 }
+struct Aabb;
+enum class BindTransition;
+class DynamicFieldStore;
+struct HeadPose;
+struct KeyState;
+struct ViewpointOffset;
 class TransformSystem;
 class BoundsSystem;
 class PickSystem;
@@ -282,7 +282,7 @@ public:
   const DirtyTracker &dirtyTracker() const;
   bool hasPendingFieldChanges() const;
   void markActiveChildChanged(X3DNode *n);
-  const Scene::InlineScenes &inlineScenes() const;
+  const InlineScenes &inlineScenes() const;
   const std::unordered_map<extract::PathKey, int, extract::PathKeyHash> &forcedLodLevels() const;
   void publishForcedLodLevels(std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels);
   void markContentRefreshed(const X3DNode *n);
@@ -592,7 +592,7 @@ private:
   std::shared_ptr<DynamicFieldStore> authorFields_;
   mutable bool authorOwnerFixed_ = false;
   const Scene *scene_ = nullptr; // scene for services that need document topology
-  Scene::InlineScenes inlineScenes_; // traversal snapshot, like sceneRoots_
+  InlineScenes inlineScenes_; // traversal snapshot, like sceneRoots_
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};

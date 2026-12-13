@@ -4,7 +4,7 @@
 // update, size) for the consumer to render, and GeneratedCubeMapSystem resets
 // update NEXT_FRAME_ONLY to none at the start of the frame after the one that
 // drew it, emitting update_changed. Live update edits reach the render feed.
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"

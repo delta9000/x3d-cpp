@@ -1,4 +1,4 @@
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "NavigationSystem.hpp"
 #include "doctest/doctest.h"

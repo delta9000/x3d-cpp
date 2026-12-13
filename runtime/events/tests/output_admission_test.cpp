@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "DynamicField.hpp"
 #include "InterpolatorSystem.hpp"
 #include "x3d/nodes/CoordinateInterpolator.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"

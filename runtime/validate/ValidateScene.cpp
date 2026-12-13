@@ -14,7 +14,7 @@
 #include "NodeTypeChecks.hpp"
 #include "PeriodicWaveCoefficients.hpp"
 #include "ProtoNameMaps.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "SceneNames.hpp"
 #include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"

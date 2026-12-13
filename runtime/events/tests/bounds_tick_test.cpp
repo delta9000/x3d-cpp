@@ -1,6 +1,7 @@
 // bounds_tick_test.cpp — buildSceneGraph wires bounds; after a tick the world bounds
 // of a translated Shape>Box are correct, and changing the box via the cascade
 // updates them.
+#include "Aabb.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"

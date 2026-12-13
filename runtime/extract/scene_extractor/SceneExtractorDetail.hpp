@@ -9,6 +9,7 @@
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
 #include "TextureExtract.hpp"
+#include "TextureOutputs.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"

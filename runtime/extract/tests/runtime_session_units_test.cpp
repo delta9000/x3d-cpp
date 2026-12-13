@@ -1,4 +1,4 @@
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
 #include "UnitConversion.hpp"

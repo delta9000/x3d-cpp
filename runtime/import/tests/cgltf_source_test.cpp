@@ -7,6 +7,7 @@
 #include "gltf/CgltfSource.hpp"
 #include "gltf/vendor/meshoptimizer/meshoptimizer.h"
 
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/sdk.hpp"
 
 #include "doctest/doctest.h"

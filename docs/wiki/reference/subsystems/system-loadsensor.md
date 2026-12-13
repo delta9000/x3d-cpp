@@ -117,7 +117,7 @@ Viewpoint is bound (§9.4.3). Anchor's `load` field has no effect (§9.4.1).
 | `runtime/extract/AssetResolver.hpp` | The `(url, kind) → AssetResult` seam LoadSensor resolves through (ADR-0023); `makeNullAssetResolver()` is the IO-free default stub (Failed) |
 | `runtime/io/file/FileResolver.hpp` | `makeFileResolver(baseDir)` — the SEC-3-confined local-file backend (Ready/Failed, never Pending); a concrete backend, kept out of the public SDK and injected by the app layer |
 | `runtime/events/X3DSceneBridge.hpp` | `attachLoadSensors(scene, ctx, resolver)` production wiring; `attachStandardRuntime` gains the defaulted trailing `assetResolver` param |
-| `runtime/extract/RuntimeSession.hpp` | `SessionOptions.assetResolver` pass-through to `attachStandardRuntime` |
+| `runtime/extract/RuntimeSessionDecl.hpp` | `SessionOptions.assetResolver` pass-through to `attachStandardRuntime` |
 | `tools/x3d-cli/sim_runtime.hpp` | `attachFullRuntime` injects `io::file::makeFileResolver()` — the app-layer backend that gives `x3d sim` confined local-file load state out of the box |
 | `runtime/InlineExpand.hpp` | Parse-time `Scene::expandedInlines` — the map the pre-seed reads (an Inline in `children` becomes a synthetic `Group`, keyed to the original Inline) |
 | `generated_cpp_bindings/x3d/nodes/LoadSensor.hpp` | The generated node: `getChildren`/`setChildren`, `getTimeOut`, `emitIsLoaded`/`emitLoadTime`/`emitProgress` |

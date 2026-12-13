@@ -2,7 +2,8 @@
 // box placements carrying a VolumeDesc (data, textures, style tree), and the
 // reference evaluator (VolumeTrace.hpp) follows the §41 style equations.
 #include "RenderItem.hpp"
-#include "RuntimeSession.hpp"
+#include "PickSystem.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 #include "Volume.hpp"
 #include "VolumeTrace.hpp"

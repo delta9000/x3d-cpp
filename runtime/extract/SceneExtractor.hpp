@@ -4,14 +4,11 @@
 #ifndef X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_HPP
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_HPP
 
+#include "Aabb.hpp"
 #include "AssetResolver.hpp"
 #include "FontLibrary.hpp"
-#include "HAnimSkin.hpp" // Renderers read the binding and evaluate the pose.
-#include "Layering.hpp" // Renderers use layerOfPath and the context's LayerIndex.
-#include "LayoutFrames.hpp" // Session picks use FrameSource and renderers set Surface.
 #include "MeshBuilder.hpp"
 #include "RenderPlacement.hpp"
-#include "TextureOutputs.hpp"
 #include "TextureResolver.hpp"
 #include "X3DExecutionContext.hpp" // SoundPlacements and SoundInstance
 
@@ -32,6 +29,8 @@ class Scene;
 }
 
 namespace x3d::runtime::extract {
+
+struct TextureLoad;
 
 /// The SDK view of an authored GeoMetadata node (§25.3.5).
 /// Node references are borrowed from the current scene.

@@ -1,6 +1,6 @@
 // X3D 4.1 texture outputs: width/height/colorDepth (+ depth, hasSound) are sent
 // once a texture loads (TextureOutputs.hpp).
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "TextureOutputs.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/ImageTexture.hpp"

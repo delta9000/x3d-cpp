@@ -2,7 +2,7 @@
 // and truncation signalling (ADR-0099).
 #include "GltfWriter.hpp"
 #include "RecursionLimits.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"

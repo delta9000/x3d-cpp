@@ -1,6 +1,6 @@
 #include "scene_run_detail.hpp"
 
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "sim_tracer.hpp"
 #include "x3d/nodes/Shape.hpp"
 

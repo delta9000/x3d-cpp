@@ -1,5 +1,5 @@
 #include "AssetDocumentResolvers.hpp"
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "doctest/doctest.h"
 

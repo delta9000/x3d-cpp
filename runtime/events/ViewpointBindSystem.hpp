@@ -10,6 +10,7 @@
 #define X3D_RUNTIME_VIEWPOINT_BIND_SYSTEM_HPP
 
 #include "GeometryBounds.hpp" // geombounds::getField
+#include "BindingStack.hpp"
 #include "HeadPose.hpp"
 #include "Interpolation.hpp"  // slerpRotation
 #include "Mat4.hpp"           // rotationFromMatrix

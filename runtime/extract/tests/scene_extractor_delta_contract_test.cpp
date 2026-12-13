@@ -2,7 +2,7 @@
 // Before a snapshot, delta() supplies one; repeated consumption yields no changes.
 #include "SceneExtractor.hpp"
 
-#include "RuntimeSession.hpp"
+#include "RuntimeSessionDecl.hpp"
 #include "X3DParse.hpp"
 
 #include "X3DExecutionContext.hpp"
