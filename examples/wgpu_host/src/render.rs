@@ -335,13 +335,16 @@ impl View<'_> {
         pass.draw(0..3, 0..1);
         {
             let pipe = g.pipeline(Kind::Background, n);
-            if let Some(bg) = self.layer.env.group(
-                g,
-                &pipe.get_bind_group_layout(0),
-                self.camera,
-                self.region,
-                self.capture,
-            ) {
+            if let Some(data) =
+                self.layer
+                    .env
+                    .background_data(self.camera, self.region, self.capture)
+                && let Some(bg) = self.layer.env.background_group(
+                    g,
+                    &pipe.get_bind_group_layout(0),
+                    &g.uniform(&data),
+                )
+            {
                 pass.set_pipeline(&pipe);
                 pass.set_bind_group(0, &bg, &[]);
                 pass.draw(0..3, 0..1);
@@ -396,11 +399,7 @@ impl View<'_> {
                 )
             });
             let env = it.env_range[1] > 0;
-            let shape = match mesh.topology {
-                X3D_LINES => Shape::Lines(m.line_applied != 0 && m.linewidth_scale >= 1.5),
-                X3D_POINTS => Shape::Points,
-                _ => Shape::Capture,
-            };
+            let shape = mesh.shape(&m);
             pass.set_pipeline(&g.pipeline(
                 Kind::Surface {
                     shape,
@@ -414,17 +413,8 @@ impl View<'_> {
             pass.set_bind_group(0, &*frame, &[]);
             pass.set_bind_group(1, &d.item, &[]);
             pass.set_bind_group(2, &d.textures, &[]);
-            let (prim, count) =
-                mesh.primitive(g, &m, self.camera.projection(r) * (view * it.model), r)?;
-            pass.set_bind_group(3, &prim, &[]);
-            match shape {
-                Shape::Lines(wide) => pass.draw(
-                    0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
-                    0..count / 2,
-                ),
-                Shape::Points => pass.draw(0..4, 0..count),
-                _ => pass.draw(0..count, 0..n),
-            }
+            pass.set_bind_group(3, &mesh.primitive(g, &m), &[]);
+            shape.draw(&mut pass, mesh.count(), r, n);
         }
         for (it, vol) in volumes {
             drop(pass);

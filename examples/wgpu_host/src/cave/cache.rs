@@ -1,57 +1,42 @@
-// Persistent opaque triangle pass. The offscreen renderer still handles
-// captures, compositing, view-dependent lighting and near-plane clipping.
+// Persistent single-layer surface pass for the twelve CAVE views.
 use super::{SIDE, Times, cpu};
 use crate::{
     camera::*,
     feed::*,
     ffi::*,
     gpu::*,
+    lighting::Illumination,
     material::Captures,
-    mesh::screen,
     render::{SKY, item_data},
 };
 use anyhow::Result;
-use glam::{Mat4, Vec2, Vec3};
-use std::{collections::HashMap, ops::Range};
+use glam::Mat4;
+use std::collections::HashMap;
 use wgpu::{
-    BindGroup, BindingResource, Buffer, BufferBinding, BufferSize, BufferUsages as Usage,
-    RenderPassDescriptor, RenderPipeline, TextureView,
+    BindGroup, BindingResource, Buffer, BufferUsages as Usage, RenderPassDescriptor,
+    RenderPipeline, TextureView,
 };
 
-struct Eye {
+struct Frame {
     uniform: Buffer,
     group: BindGroup,
     previous: [f32; FRAME_BYTES / 4],
 }
-
-// Suballocate projected positions. The queue consumes one contiguous span
-// per touched page before the eye's pass. Submission orders reuse across eyes.
-struct Page {
-    buffer: Buffer,
-    data: Vec<[f32; 8]>,
-    free: Vec<Range<usize>>,
-    dirty: Range<usize>,
+struct Viewport {
+    rect: Rect,
+    triangles: bool,
+    eyes: Vec<Frame>,
+    masks: Vec<u16>,
 }
-impl Page {
-    fn take(&mut self, n: usize) -> Option<usize> {
-        let i = self.free.iter().position(|r| r.len() >= n)?;
-        let start = self.free[i].start;
-        self.free[i].start += n;
-        if self.free[i].is_empty() {
-            self.free.swap_remove(i);
-        }
-        Some(start)
-    }
-    fn flush(&mut self, g: &Gpu) {
-        if !self.dirty.is_empty() {
-            g.queue.write_buffer(
-                &self.buffer,
-                (self.dirty.start * 32) as _,
-                bytemuck::cast_slice(&self.data[self.dirty.clone()]),
-            );
-            self.dirty = self.data.len()..0;
-        }
-    }
+struct Background {
+    uniform: Buffer,
+    group: BindGroup,
+    pipeline: RenderPipeline,
+}
+struct Quantize {
+    temp: TextureView,
+    groups: [BindGroup; 2],
+    pipeline: RenderPipeline,
 }
 // Pack the transform delta into a single queue write. Copies into the
 // existing item uniforms precede the first retained pass of the frame.
@@ -99,17 +84,22 @@ struct Placement {
     item: BindGroup,
     material: BindGroup,
     primitive: BindGroup,
-    page: usize,
-    range: Range<usize>,
+    viewport: usize,
+    clip: Rect,
+    shape: Shape,
+    blend: bool,
     pipelines: [RenderPipeline; 2],
     count: u32,
 }
 pub(super) struct Cache {
     updates: Updates,
-    eyes: Vec<Eye>,
-    pages: Vec<Page>,
+    frames: Vec<Viewport>,
+    illumination: Illumination,
+    lights: Buffer,
+    background: Option<Background>,
+    quantize: Option<Quantize>,
     placements: HashMap<u32, Placement>,
-    visible: Vec<usize>,
+    visible: Vec<(usize, f32)>,
     plain: BindGroup,
     color: TextureView,
     depth: TextureView,
@@ -122,38 +112,39 @@ impl Cache {
     pub fn new(g: &Gpu, s: &Scene, images: &Captures) -> Result<Option<Self>> {
         let layer = &s.layers[0];
         let r = Rect::full(SIDE, SIDE);
-        if !s.lights.simple()
-            || layer.env.has_background()
+        if !s.lights.retainable()
             || !s.cubes.is_empty()
             || !s.rendered.is_empty()
-            || r.region(layer.data.viewport, false) != r
-            || s.items.is_empty()
+            || !r.region(layer.data.viewport, false).valid()
         {
             return Ok(None);
         }
         let mut enc = g.device.create_command_encoder(&Default::default());
-        let illum = s.lights.prepare(g, &mut enc, images)?;
-        let shadows =
-            s.lights
-                .shadows(g, &mut enc, &illum, Mat4::IDENTITY, &[], None, s.session)?;
-        let eyes = (0..12)
-            .map(|_| {
-                let uniform = g.writable(FRAME_BYTES as _, Usage::UNIFORM);
-                let group = s.lights.frame(
-                    g,
-                    &illum,
-                    &uniform,
-                    &shadows.lights,
-                    &shadows.depth,
-                    &g.empty,
-                );
-                Eye {
-                    uniform,
-                    group,
-                    previous: [0.; FRAME_BYTES / 4],
-                }
+        let illumination = s.lights.prepare(g, &mut enc, images)?;
+        g.queue.submit([enc.finish()]);
+        let lights = g.buffer(
+            &s.lights.light_data(Mat4::IDENTITY),
+            Usage::STORAGE | Usage::COPY_DST,
+        );
+        let background = if layer
+            .env
+            .background_data(Camera::from(layer.data.camera), r, false)
+            .is_some()
+        {
+            let pipeline = g.pipeline(Kind::Background, 1);
+            let uniform = g.writable(BG_BYTES as _, Usage::UNIFORM);
+            let group = layer
+                .env
+                .background_group(g, &pipeline.get_bind_group_layout(0), &uniform)
+                .unwrap();
+            Some(Background {
+                uniform,
+                group,
+                pipeline,
             })
-            .collect();
+        } else {
+            None
+        };
         let target = |format| level(&texture(&g.device, [SIDE, SIDE, 1], format, 1, 1), 0, 0);
         let color = target(TARGET);
         let encode = g.pipeline(Kind::Encode, 1);
@@ -163,8 +154,11 @@ impl Cache {
         );
         let mut cache = Self {
             updates: Updates::new(g, s.items.len()),
-            eyes,
-            pages: Vec::new(),
+            frames: Vec::new(),
+            illumination,
+            lights,
+            background,
+            quantize: None,
             placements: Default::default(),
             visible: Vec::with_capacity(s.items.len()),
             plain: crate::material::Material::default().group(g, images),
@@ -184,9 +178,7 @@ impl Cache {
     }
 
     pub fn remove(&mut self, id: u32) {
-        if let Some(p) = self.placements.remove(&id) {
-            self.pages[p.page].free.push(p.range);
-        }
+        self.placements.remove(&id);
     }
     pub fn insert(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
         let Content::Surface(surface) = &it.content else {
@@ -195,51 +187,61 @@ impl Cache {
         let (mesh, mat) = surface.as_ref();
         let r = Rect::full(SIDE, SIDE);
         if it.info.kind != X3D_ITEM_MESH
-            || mesh.topology != X3D_TRIANGLES
-            || mesh.count() == 0
-            || mat.blended(mesh)
             || it.target != 0
             || it.info.layer != s.layers[0].data.ordinal
-            || r.region(it.info.viewport, false) != r
-            || r.region(it.clip, true) != r
         {
             return false;
         }
-        let n = mesh.vertices.len();
-        if n * 32 > g.device.limits().max_storage_buffer_binding_size as usize {
-            return false;
-        }
-        let size = n.next_multiple_of(
-            (g.device.limits().min_storage_buffer_offset_alignment as usize).div_ceil(32),
-        );
-        let (page, start) = self
-            .pages
-            .iter_mut()
-            .enumerate()
-            .find_map(|(i, p)| p.take(size).map(|a| (i, a)))
+        let rect = r.region(it.info.viewport, false);
+        let clip = rect.intersect(r.region(it.clip, true));
+        let triangles = mesh.topology == X3D_TRIANGLES;
+        let viewport = self
+            .frames
+            .iter()
+            .position(|f| f.rect == rect && f.triangles == triangles)
             .unwrap_or_else(|| {
-                let capacity = size.max(1 << 17);
-                self.pages.push(Page {
-                    buffer: g.writable((capacity * 32) as _, Usage::STORAGE),
-                    data: vec![[0.; 8]; capacity],
-                    free: vec![size..capacity],
-                    dirty: capacity..0,
+                let eyes = (0..12)
+                    .map(|_| {
+                        let uniform = g.writable(FRAME_BYTES as _, Usage::UNIFORM);
+                        let group = s.lights.frame(
+                            g,
+                            &self.illumination,
+                            &uniform,
+                            &self.lights,
+                            &g.empty_depth,
+                            &g.empty,
+                        );
+                        Frame {
+                            uniform,
+                            group,
+                            previous: [0.; FRAME_BYTES / 4],
+                        }
+                    })
+                    .collect();
+                self.frames.push(Viewport {
+                    rect,
+                    triangles,
+                    eyes,
+                    masks: Vec::new(),
                 });
-                (self.pages.len() - 1, 0)
+                self.frames.len() - 1
             });
-        let primitive = g.group(
-            &g.prim,
-            &[
-                mesh.vb.as_entire_binding(),
-                mesh.ib.as_ref().unwrap_or(&g.empty).as_entire_binding(),
-                BindingResource::Buffer(BufferBinding {
-                    buffer: &self.pages[page].buffer,
-                    offset: (start * 32) as _,
-                    size: BufferSize::new((n * 32) as _),
-                }),
-            ],
-        );
-        let f = item_data(s, &s.layers[0], SIDE, it, mesh, mat, false);
+        let blend = mat.blended(mesh);
+        if blend && self.quantize.is_none() {
+            let temp = level(&texture(&g.device, [SIDE, SIDE, 1], TARGET, 1, 1), 0, 0);
+            let pipeline = g.pipeline(Kind::Quantize, 1);
+            let layout = pipeline.get_bind_group_layout(0);
+            let groups =
+                [&self.color, &temp].map(|v| g.group(&layout, &[BindingResource::TextureView(v)]));
+            self.quantize = Some(Quantize {
+                temp,
+                groups,
+                pipeline,
+            });
+        }
+        let shape = mesh.shape(&mat.front);
+        let primitive = mesh.primitive(g, &mat.front);
+        let f = item_data(s, &s.layers[0], SIDE, it, mesh, mat, blend);
         let uniform = g.buffer(&f, Usage::UNIFORM | Usage::COPY_DST);
         let item = g.group(&g.item, &[uniform.as_entire_binding()]);
         let material = if mat.textured() {
@@ -250,11 +252,11 @@ impl Cache {
         let pipelines = [false, true].map(|flip| {
             g.pipeline(
                 Kind::Surface {
-                    shape: Shape::Capture,
-                    solid: mesh.solid,
-                    ccw: mesh.ccw != flip,
-                    blend: false,
-                    env: false,
+                    shape,
+                    solid: triangles && mesh.solid,
+                    ccw: !triangles || mesh.ccw != flip,
+                    blend,
+                    env: it.env_range[1] > 0,
                 },
                 1,
             )
@@ -266,10 +268,16 @@ impl Cache {
                 item,
                 material,
                 primitive,
-                page,
-                range: start..start + size,
+                viewport,
+                clip,
+                shape,
+                blend,
                 pipelines,
-                count: mesh.count(),
+                count: if triangles || mesh.ib.is_some() {
+                    mesh.count()
+                } else {
+                    0
+                },
             },
         );
         true
@@ -279,8 +287,8 @@ impl Cache {
             return false;
         };
         let (mesh, mat) = surface.as_ref();
-        if mat.blended(mesh) {
-            return false;
+        if mat.blended(mesh) || self.placements[&it.id].blend || mesh.topology == X3D_LINES {
+            return self.insert(g, s, it, images);
         }
         let p = self.placements.get_mut(&it.id).unwrap();
         p.material = if mat.textured() {
@@ -315,64 +323,75 @@ impl Cache {
         index: usize,
         (view, projection): (Mat4, Mat4),
         times: &mut Times,
-    ) -> Result<bool> {
-        let r = Rect::full(SIDE, SIDE);
+    ) -> Result<()> {
+        let layer = &s.layers[0];
+        let region = Rect::full(SIDE, SIDE).region(layer.data.viewport, false);
         let start = cpu();
-        let masks = s.session.visibility(&[projection * view], SIDE, SIDE)?;
+        for frame in &mut self.frames {
+            let r = frame.rect;
+            if r.valid() {
+                frame.masks = s.session.visibility(&[projection * view], r.w, r.h)?;
+            }
+        }
         times.visible += cpu() - start;
         let start = cpu();
         self.visible.clear();
-        self.visible.extend(
-            s.items
-                .iter()
-                .enumerate()
-                .filter_map(|(i, it)| (masks[it.id as usize] != 0).then_some(i)),
-        );
-        let eye = &mut self.eyes[index];
-        let layer = &s.layers[0];
+        let mut transparent = false;
+        for (i, it) in s.items.iter().enumerate() {
+            let p = &self.placements[&it.id];
+            if p.count == 0 || !p.clip.valid() || self.frames[p.viewport].masks[it.id as usize] == 0
+            {
+                continue;
+            }
+            let z = if p.blend {
+                transparent = true;
+                point(view, point(it.model, it.center)).z
+            } else {
+                f32::NEG_INFINITY
+            };
+            self.visible.push((i, z));
+        }
+        if transparent {
+            self.visible
+                .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        }
         let mut camera = Camera::from(layer.data.camera);
         camera.view = view;
         camera.host_projection = Some(projection);
-        let data = s
-            .lights
-            .camera(camera, r, layer.data.headlight != 0, true, None);
-        if bytemuck::cast_slice::<_, u8>(&eye.previous) != bytemuck::cast_slice(&data) {
+        camera.ortho = projection.w_axis.w != 0.;
+        if !s.lights.list.is_empty() {
+            g.queue.write_buffer(
+                &self.lights,
+                0,
+                bytemuck::cast_slice(&s.lights.light_data(view)),
+            );
+        }
+        if let Some(bg) = &self.background {
+            let data = layer.env.background_data(camera, region, false).unwrap();
             g.queue
-                .write_buffer(&eye.uniform, 0, bytemuck::cast_slice(&data));
-            eye.previous = data;
+                .write_buffer(&bg.uniform, 0, bytemuck::cast_slice(&data));
+        }
+        for frame in &mut self.frames {
+            if !frame.rect.valid() {
+                continue;
+            }
+            let eye = &mut frame.eyes[index];
+            let data = s.lights.camera(
+                camera,
+                frame.rect,
+                layer.data.headlight != 0,
+                frame.triangles,
+                None,
+            );
+            if bytemuck::cast_slice::<_, u8>(&eye.previous) != bytemuck::cast_slice(&data) {
+                g.queue
+                    .write_buffer(&eye.uniform, 0, bytemuck::cast_slice(&data));
+                eye.previous = data;
+            }
         }
         times.groups += cpu() - start;
         let mut enc = g.device.create_command_encoder(&Default::default());
         self.updates.apply(g, &mut enc, &self.placements);
-        for &i in &self.visible {
-            let it = &s.items[i];
-            let p = &self.placements[&it.id];
-            let Content::Surface(surface) = &it.content else {
-                unreachable!()
-            };
-            let mesh = &surface.0;
-            let mvp = projection * (view * it.model);
-            let page = &mut self.pages[p.page];
-            let start = p.range.start;
-            let end = start + mesh.vertices.len();
-            for (out, v) in page.data[start..end].iter_mut().zip(&mesh.vertices) {
-                let c = mvp * Vec3::from_slice(v).extend(1.);
-                if mesh.ib.is_some() && c.w - c.z < 0. {
-                    // Preserve any pending transform copies for subsequent eyes.
-                    let cmd = enc.finish();
-                    let start = cpu();
-                    g.queue.submit([cmd]);
-                    times.submit += cpu() - start;
-                    return Ok(false);
-                }
-                *out = screen(c, Vec2::splat(SIDE as _), r);
-            }
-            page.dirty.start = page.dirty.start.min(start);
-            page.dirty.end = page.dirty.end.max(end);
-        }
-        for page in &mut self.pages {
-            page.flush(g)
-        }
         times.prepared += self.visible.len();
         times.drawn += self.visible.len();
 
@@ -382,17 +401,53 @@ impl Cache {
                 depth_stencil_attachment: Some(depth(&self.depth, Some(0.), false)),
                 ..Default::default()
             });
+            region.set(region, &mut pass, SIDE);
             pass.set_pipeline(&self.clear);
             pass.draw(0..3, 0..1);
-            pass.set_bind_group(0, &eye.group, &[]);
-            for &i in &self.visible {
+            if let Some(bg) = &self.background {
+                pass.set_pipeline(&bg.pipeline);
+                pass.set_bind_group(0, &bg.group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            let mut blended = false;
+            let mut current = None;
+            for &(i, _) in &self.visible {
                 let it = &s.items[i];
                 let p = &self.placements[&it.id];
+                if blended && p.blend {
+                    drop(pass);
+                    let q = self.quantize.as_ref().unwrap();
+                    for (target, group) in [&q.temp, &self.color].into_iter().zip(&q.groups) {
+                        let mut round = enc.begin_render_pass(&RenderPassDescriptor {
+                            color_attachments: &[Some(color(
+                                target,
+                                Some(wgpu::Color::TRANSPARENT),
+                            ))],
+                            ..Default::default()
+                        });
+                        round.set_pipeline(&q.pipeline);
+                        round.set_bind_group(0, group, &[]);
+                        round.draw(0..3, 0..1);
+                    }
+                    pass = enc.begin_render_pass(&RenderPassDescriptor {
+                        color_attachments: &[Some(color(&self.color, None))],
+                        depth_stencil_attachment: Some(depth(&self.depth, None, false)),
+                        ..Default::default()
+                    });
+                    current = None;
+                }
+                blended |= p.blend;
+                let frame = &self.frames[p.viewport];
+                if current != Some((p.viewport, p.clip)) {
+                    frame.rect.set(p.clip, &mut pass, SIDE);
+                    pass.set_bind_group(0, &frame.eyes[index].group, &[]);
+                    current = Some((p.viewport, p.clip));
+                }
                 pass.set_pipeline(&p.pipelines[(it.model.determinant() < 0.) as usize]);
                 pass.set_bind_group(1, &p.item, &[]);
                 pass.set_bind_group(2, &p.material, &[]);
                 pass.set_bind_group(3, &p.primitive, &[]);
-                pass.draw(0..p.count, 0..1);
+                p.shape.draw(&mut pass, p.count, frame.rect, 1);
             }
         }
         {
@@ -408,7 +463,7 @@ impl Cache {
         let start = cpu();
         g.queue.submit([cmd]);
         times.submit += cpu() - start;
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -419,38 +474,48 @@ impl Cache {
 fn retained_pixels() -> Result<()> {
     let path = std::path::PathBuf::from(std::env::var("X3D_BENCH_DIR")?).join("animated50.x3d");
     let g = Gpu::new()?;
-    let mut session = Session::load(&path, SIDE, SIDE)?;
+    for path in [path, std::path::PathBuf::from("tests/mixed.x3d")] {
+        compare_retained(&g, &path)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
+    let mut session = Session::load(path, SIDE, SIDE)?;
     session.fit = false;
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
     let room = inverse(Mat4::from_cols_array(&layer.camera.view));
     let cameras = super::views(&session, room, 0.)?;
-    let mut scene = session.tick(&g, 0., false)?;
-    let mut reference = Session::load(&path, SIDE, SIDE)?;
+    let mut scene = session.tick(g, 0., false)?;
+    let mut reference = Session::load(path, SIDE, SIDE)?;
     reference.fit = false;
     super::views(&reference, room, 0.)?;
-    reference.tick(&g, 0., false)?;
+    reference.tick(g, 0., false)?;
     let mut images = Captures::new();
-    let mut cache = Cache::new(&g, &scene, &images)?;
+    let mut cache = Cache::new(g, &scene, &images)?;
     let mut previous = None;
     for (t, index) in [(0.01, 0), (0.2, 0), (0.3, 1), (0.4, 2)] {
         let before = created();
-        super::advance(&g, &mut scene, &mut cache, &images, t)?;
+        super::advance(g, &mut scene, &mut cache, &images, t)?;
         let c = cache.as_mut().expect("expected persistent surfaces");
         let camera = cameras[index];
-        assert!(c.draw(&g, &scene, index, camera, &mut Times::default())?);
+        c.draw(g, &scene, index, camera, &mut Times::default())?;
         assert_eq!(created(), before);
         let actual = Scene::readback(
-            &g,
+            g,
             g.device.create_command_encoder(&Default::default()),
             c.resolved.texture(),
         )?;
-        let snapshot = reference.tick(&g, t, false)?;
-        let expected = snapshot.pixels(&g, SIDE, SIDE, 1, Some(camera), &mut images, None)?;
+        let snapshot = reference.tick(g, t, false)?;
+        let expected = snapshot.pixels(g, SIDE, SIDE, 1, Some(camera), &mut images, None)?;
         assert_eq!(
             actual.iter().zip(&expected).filter(|(a, b)| a != b).count(),
             0
         );
-        if let Some(last) = previous {
+        if let Some(last) = previous
+            && path.ends_with("animated50.x3d")
+        {
             assert!(actual != last);
         }
         previous = Some(actual);

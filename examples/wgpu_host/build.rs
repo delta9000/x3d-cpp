@@ -17,6 +17,7 @@ fn main() {
     for path in [
         header,
         "extract.mjs",
+        "src/clip.wgsl",
         "../web/gen_bindings.py",
         "../web/gen_font8x8.py",
         "../web/web/builtin-font.js",
@@ -172,28 +173,88 @@ fn surface(code: &str) -> String {
         "clamp(applyFog(lit, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0))",
         "applyFog(lit, v.posEye, v.fogDepth)",
     );
-    // Both entry points use the native host's projected positions. The
-    // capture fragment continues to evaluate the original triangle.
-    let start = code.find("fn captureScreen(").unwrap();
-    let end = code[start..].find('}').unwrap() + start + 1;
+    // Snap coverage only. fsCapture still uses unsnapped captureScreen
+    // coordinates for perspective weights and per-sample depth.
     let mut snapped = replace_once(
         &code,
-        &code[start..end],
-        "fn vertexScreen(o : u32) -> vec4f {
-            return vec4f(dash[o], dash[o + 1u], dash[o + 2u], dash[o + 3u]);
-        }",
+        "  let first = i - i % 3u;",
+        "  let first = (i / 6u) * 3u;",
     );
-    for (from, to) in [
-        (
-            "captureVertex(ids[i % 3u]).clip",
-            "vertexScreen(8u * ids[i % 3u] + 4u)",
-        ),
-        ("captureScreen(A.clip)", "vertexScreen(8u * t.ids.x)"),
-        ("captureScreen(B.clip)", "vertexScreen(8u * t.ids.y)"),
-        ("captureScreen(C.clip)", "vertexScreen(8u * t.ids.z)"),
-    ] {
-        snapped = replace_once(&snapped, from, to);
+    snapped = replace_once(
+        &snapped,
+        "  return Triangle(captureVertex(ids[i % 3u]).clip, ids, sampleIndex);",
+        "  return clippedTriangle(ids, i, sampleIndex);",
+    );
+    snapped = replace_once(
+        &snapped,
+        "@location(1) @interpolate(flat) sampleIndex : u32,",
+        "@location(1) @interpolate(flat) sampleIndex : u32,
+         @location(2) @interpolate(flat) ends : vec3u,
+         @location(3) @interpolate(flat) weights : vec3f,
+         @location(4) @interpolate(flat) screen0 : vec4f,
+         @location(5) @interpolate(flat) screen1 : vec4f,
+         @location(6) @interpolate(flat) screen2 : vec4f,",
+    );
+    snapped.push_str(include_str!("src/clip.wgsl"));
+    // Derive the intersection attribute loads from the shared vertex layout.
+    let start = snapped.find("fn captureVertex(").unwrap();
+    let end = snapped[start..].find('}').unwrap() + start + 1;
+    let mut edge = snapped[start..end].replace(
+        "captureVertex(i : u32)",
+        "edgeVertex(i : u32, j : u32, t : f32)",
+    );
+    edge = replace_once(
+        &edge,
+        "let o = i * 22u;",
+        "let o = i * 22u; let q = j * 22u;",
+    );
+    for k in 0..22 {
+        let offset = if k == 0 {
+            String::new()
+        } else {
+            format!(" + {k}u")
+        };
+        let a = format!("verts[o{offset}]");
+        let b = format!("verts[q{offset}]");
+        edge = replace_once(&edge, &a, &format!("({a} + ({b} - {a}) * t)"));
     }
+    snapped.push_str(&edge);
+    for (k, (axis, vertex)) in ["x", "y", "z"].into_iter().zip(["A", "B", "C"]).enumerate() {
+        snapped = replace_once(
+            &snapped,
+            &format!("captureVertex(t.ids.{axis})"),
+            &format!("edgeVertex(t.ids.{axis}, t.ends.{axis}, t.weights.{axis})"),
+        );
+        snapped = replace_once(
+            &snapped,
+            &format!("captureScreen({vertex}.clip)"),
+            &format!("t.screen{k}"),
+        );
+    }
+    // Reuse vsLine's six-plane test for the length of preceding segments
+    // in a connected stipple run. Solid lines skip the walk entirely.
+    let start = snapped
+        .find("  let a = primVertex(indices[2u * seg])")
+        .unwrap();
+    let end = snapped[start..].find("  let steps =").unwrap() + start;
+    let clip = snapped[start..end].replace("return culled();", "return 0.0;");
+    snapped.push_str(&format!(
+        "
+        fn segmentLength(seg : u32) -> f32 {{
+            {clip}
+            return length(sb.xy - sa.xy);
+        }}
+        fn patternOffset(seg : u32) -> f32 {{
+            var first = seg;
+            while (first > 0u && indices[2u * first - 1u] == indices[2u * first]) {{
+                first--;
+            }}
+            var distance = 0.0;
+            for (var i = first; i < seg; i++) {{ distance += segmentLength(i); }}
+            return distance;
+        }}"
+    ));
+    snapped = replace_once(&snapped, "dash[2u + seg]", "patternOffset(seg)");
     // Interpolate equal neighbouring texels exactly. The mix intrinsic
     // may lower to a * (1-t) + b * t on Vulkan, moving half-byte ties.
     let begin = snapped.find("fn bilinear(").unwrap();
@@ -218,8 +279,11 @@ fn surface(code: &str) -> String {
     snapped = replace_once(
         &snapped,
         "o.clip = (F.proj * mv) * vec4f(p, 1.0);",
-        "o.clip = (F.proj * mv) * vec4f(p, 1.0);
-        if (shadowPass) { o.clip = shadowPosition(o.clip); }",
+        "if (shadowPass) {
+            o.clip = shadowPosition((F.proj * mv) * vec4f(p, 1.0));
+        } else {
+            o.clip = captureClip(p);
+        }",
     );
     snapped.push_str(
         "

@@ -117,7 +117,7 @@ fn advance(
         for list in [d.added, d.updated_geometry, d.updated_skin_pose] {
             changed.extend(ids(list).iter().copied());
         }
-        // A material-only update keeps the mesh, projection slot and item
+        // A material-only update keeps the mesh and item
         // binding. A simultaneous geometry update reads both descriptors.
         for &id in ids(d.updated_material) {
             if changed.contains(&id) {
@@ -161,8 +161,11 @@ fn advance(
             }
             scene.items.sort_unstable_by_key(|it| it.id);
         }
-        if cache.is_none() && (!changed.is_empty() || d.removed.count != 0) {
+        if (cache.is_none() || scene.lights.scoped())
+            && (!changed.is_empty() || d.removed.count != 0)
+        {
             scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
+            *cache = Cache::new(g, scene, images)?;
         }
         if let Some(c) = cache.as_mut() {
             c.begin_updates(g, scene.items.len());
@@ -218,12 +221,9 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         let mut total = feed;
         for (index, camera) in cameras.into_iter().enumerate() {
             let begin = cpu();
-            let cached = if let Some(c) = cache.as_mut() {
-                c.draw(g, &scene, index, camera, &mut times)?
+            if let Some(c) = cache.as_mut() {
+                c.draw(g, &scene, index, camera, &mut times)?;
             } else {
-                false
-            };
-            if !cached {
                 scene.pixels(
                     g,
                     SIDE,

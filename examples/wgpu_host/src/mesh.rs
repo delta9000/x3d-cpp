@@ -1,6 +1,6 @@
 use crate::{feed::*, ffi::*, gpu::*};
 use anyhow::{Result, ensure};
-use glam::{Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
+use glam::{Mat4, Vec3};
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
 
 pub struct Mesh {
@@ -147,163 +147,42 @@ impl Mesh {
             pass.draw(0..self.count(), 0..1);
         }
     }
-    // Coverage and perspective interpolation use the same clip vertices.
-    // Only coverage snaps to the CPU rasterizer's 1/16-pixel grid. The
-    // primitive buffer used by line stippling is free on triangle draws.
-    fn projected(&self, g: &Gpu, mvp: Mat4, r: crate::camera::Rect) -> Result<(BindGroup, u32)> {
-        let mut clip: Vec<_> = self
-            .vertices
-            .iter()
-            .map(|v| mvp * Vec3::from_slice(v).extend(1.))
-            .collect();
-        let distance = |v: Vec4| v.w - v.z;
-        let mut vb = self.vb.clone();
-        let mut ib = self.ib.as_ref().unwrap_or(&g.empty).clone();
-        let mut count = self.count();
-        // The near plane cuts the original triangle before its reciprocal w
-        // and its attribute weights are computed. Keep the original indices
-        // and append intersections only for triangles crossing that plane.
-        if self.ib.is_some() && clip.iter().any(|&c| distance(c) < 0.) {
-            let mut vertices = self.vertices.clone();
-            let mut indices = Vec::new();
-            let limit = g.device.limits().max_storage_buffer_binding_size as usize;
-            for tri in self.indices.as_chunks::<3>().0 {
-                let mut polygon = [0; 4];
-                let mut len = 0;
-                for k in 0..3 {
-                    let a = tri[k] as usize;
-                    let b = tri[(k + 1) % 3] as usize;
-                    let da = distance(clip[a]);
-                    let db = distance(clip[b]);
-                    if da >= 0. {
-                        polygon[len] = a as u32;
-                        len += 1;
-                    }
-                    if (da >= 0.) != (db >= 0.) {
-                        let t = da / (da - db);
-                        ensure!(
-                            vertices.len() < limit / (STRIDE * 4),
-                            "clipped vertices exceed binding limit"
-                        );
-                        polygon[len] = vertices.len() as u32;
-                        len += 1;
-                        let (u, v) = (&vertices[a], &vertices[b]);
-                        vertices.push(std::array::from_fn(|i| u[i] + (v[i] - u[i]) * t));
-                        clip.push(clip[a] + (clip[b] - clip[a]) * t);
-                    }
-                }
-                for k in 2..len {
-                    ensure!(
-                        indices.len() + 3 <= limit / 4,
-                        "clipped indices exceed binding limit"
-                    );
-                    indices.extend([polygon[0], polygon[k - 1], polygon[k]]);
-                }
-            }
-            count = indices.len() as u32;
-            vb = g.storage(bytemuck::cast_slice::<_, f32>(&vertices));
-            ib = g.storage(&indices);
-        }
-        let viewport = Vec2::new(r.w as f32, r.h as f32);
-        let projected = clip
-            .into_iter()
-            .map(|c| screen(c, viewport, r))
-            .collect::<Vec<_>>();
-        let coords = g.storage(&projected);
-        Ok((
-            g.group(
-                &g.prim,
-                &[
-                    vb.as_entire_binding(),
-                    ib.as_entire_binding(),
-                    coords.as_entire_binding(),
-                ],
-            ),
-            count,
-        ))
+    pub fn primitive(&self, g: &Gpu, m: &x3d_material_data) -> BindGroup {
+        let dash = if self.topology == X3D_LINES
+            && m.line_applied != 0
+            && (2..=5).contains(&m.line_type)
+        {
+            g.storage(&[m.line_type as f32, m.linewidth_scale.max(1.)])
+        } else {
+            g.empty.clone()
+        };
+        g.group(
+            &g.prim,
+            &[
+                self.vb.as_entire_binding(),
+                self.ib.as_ref().unwrap_or(&g.empty).as_entire_binding(),
+                dash.as_entire_binding(),
+            ],
+        )
     }
-    // Continuous pattern distance along a chain of clipped segments.
-    pub fn primitive(
-        &self,
-        g: &Gpu,
-        m: &x3d_material_data,
-        mvp: Mat4,
-        r: crate::camera::Rect,
-    ) -> Result<(BindGroup, u32)> {
-        if self.topology == X3D_TRIANGLES {
-            return self.projected(g, mvp, r);
+    pub fn shape(&self, m: &x3d_material_data) -> Shape {
+        match self.topology {
+            X3D_LINES => Shape::Lines(m.line_applied != 0 && m.linewidth_scale >= 1.5),
+            X3D_POINTS => Shape::Points,
+            _ => Shape::Capture,
         }
-        let (w, h) = (r.w, r.h);
-        let mut dash = vec![1f32, 1., 0., 0.];
-        if self.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type) {
-            dash = vec![m.line_type as f32, m.linewidth_scale.max(1.)];
-            let clip = |i: u32| {
-                mvp.as_dmat4()
-                    * Vec3::from_slice(&self.vertices[i as usize])
-                        .as_dvec3()
-                        .extend(1.)
-            };
-            let mut along = 0.;
-            let mut last = None;
-            for pair in self.indices.as_chunks::<2>().0 {
-                if last != Some(pair[0]) {
-                    along = 0.;
-                }
-                last = Some(pair[1]);
-                dash.push(along as f32);
-                let (a, b) = (clip(pair[0]), clip(pair[1]));
-                let planes =
-                    |v: glam::DVec4| [v.w - v.x, v.w + v.x, v.w - v.y, v.w + v.y, v.z, v.w - v.z];
-                let (mut enter, mut leave) = (0f64, 1f64);
-                for (x, y) in planes(a).into_iter().zip(planes(b)) {
-                    if x < 0. && y < 0. {
-                        leave = -1.;
-                        break;
-                    }
-                    if x < 0. {
-                        enter = enter.max(x / (x - y));
-                    }
-                    if y < 0. {
-                        leave = leave.min(x / (x - y));
-                    }
-                }
-                let (p, q) = (a.lerp(b, enter), a.lerp(b, leave));
-                if enter <= leave && p.w > 0. && q.w > 0. {
-                    let d = (q / q.w - p / p.w) * 0.5;
-                    along += (d.x * w as f64).hypot(d.y * h as f64);
-                }
-            }
-        }
-        let dash = g.storage(&dash);
-        Ok((
-            g.group(
-                &g.prim,
-                &[
-                    self.vb.as_entire_binding(),
-                    self.ib.as_ref().unwrap_or(&g.empty).as_entire_binding(),
-                    dash.as_entire_binding(),
-                ],
-            ),
-            self.count(),
-        ))
     }
 }
-
-#[inline]
-pub fn screen(c: Vec4, viewport: Vec2, r: crate::camera::Rect) -> [f32; 8] {
-    let iw = if c.w == 0. { 1e12 } else { 1. / c.w };
-    let ndc = c * iw;
-    let xy = (ndc.xy() * 0.5 + 0.5) * viewport;
-    let snapped = (xy * 16.).round() / 16.;
-    let pos = snapped / viewport * 2. - 1.;
-    [
-        xy.x + r.x as f32,
-        xy.y + r.y as f32,
-        ndc.z,
-        iw,
-        pos.x * c.w,
-        pos.y * c.w,
-        c.z,
-        c.w,
-    ]
+impl Shape {
+    pub fn draw(self, pass: &mut RenderPass, count: u32, r: crate::camera::Rect, samples: u32) {
+        match self {
+            Shape::Lines(wide) => pass.draw(
+                0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
+                0..count / 2,
+            ),
+            Shape::Points => pass.draw(0..4, 0..count),
+            Shape::Capture => pass.draw(0..count * 2, 0..samples),
+            _ => unreachable!(),
+        }
+    }
 }
