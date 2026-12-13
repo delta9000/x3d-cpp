@@ -194,7 +194,7 @@ void SceneExtractor::Impl::VisibilityCache::invalidate(RenderItemId id) {
 void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
   constexpr auto size = VisibilityBlock::size;
   if (!visibilityCache_) {
-    auto &cache = visibilityCache_.emplace();
+    auto &cache = visibilityCache_.emplace(VisibilityCache{});
     cache.blocks.resize((items_.size() + size - 1) / size);
     for (auto id : liveIds_) cache.invalidate(id);
   }
