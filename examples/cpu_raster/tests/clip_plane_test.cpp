@@ -29,10 +29,10 @@ static bool near(float a, float b, float e = 0.02f) { return std::fabs(a - b) < 
 // == clip space, so vPosEye.x/y equals the vertex NDC position.
 static std::vector<Vertex> quad() {
   return {
-      {{-1, -1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
-      {{ 1, -1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {1, 0}},
-      {{ 1,  1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {1, 1}},
-      {{-1,  1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {0, 1}},
+      {{-1, -1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+      {{ 1, -1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {1, 0}},
+      {{ 1,  1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {1, 1}},
+      {{-1,  1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 1}},
   };
 }
 static std::vector<std::uint32_t> quadIdx() { return {0, 1, 2, 0, 2, 3}; }

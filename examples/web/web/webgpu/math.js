@@ -30,6 +30,28 @@ const transpose = m => { const o = new Float32Array(16);
 const xformPoint = (m, p) => [0, 1, 2].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]);
 const xformDir = (m, d) => [0, 1, 2].map(r => m[r] * d[0] + m[4 + r] * d[1] + m[8 + r] * d[2]);
 
+// ADR-0119. X3D's field of view spans the shorter viewport side.
+export function perspectiveProjection(camera, aspect) {
+  const { near_plane: near, far_plane: far, far_limited, field_of_view } = camera;
+  const f = 1 / Math.tan((field_of_view > 0 ? field_of_view : Math.PI / 4) / 2);
+  const p = new Float32Array(16);
+  p[0] = aspect >= 1 ? f / aspect : f;
+  p[5] = aspect >= 1 ? f : f * aspect;
+  p[10] = far_limited ? near / (far - near) : 0;
+  p[11] = -1;
+  p[14] = far_limited ? near * far / (far - near) : near;
+  return p;
+}
+
+export function tileWorldToClip(camera, aspect) {
+  const p = perspectiveProjection(camera, aspect);
+  // Bound::visible tests -w <= z <= w. Map z to 2z - w so the far
+  // half-space of an unlimited view is the constant 2 * near >= 0.
+  p[10] = 2 * p[10] - p[11];
+  p[14] *= 2;
+  return mul(p, camera.view);
+}
+
 // Rows of the world-to-eye rotations in CubeFace order (-Z, +Z, +X, -X, +Y, -Y).
 function cubeFaceViews(origin) {
   return [

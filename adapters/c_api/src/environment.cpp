@@ -55,6 +55,7 @@ void cameraData(const runtime::extract::CameraDesc &camera, x3d_camera_data &res
   result.field_of_view = camera.fieldOfView;
   result.near_plane = camera.nearPlane;
   result.far_plane = camera.farPlane;
+  result.far_limited = camera.farLimited;
   result.ortho = camera.ortho;
   const float defaults[4] = {-1, -1, 1, 1};
   for (std::size_t i = 0; i < 4; ++i)

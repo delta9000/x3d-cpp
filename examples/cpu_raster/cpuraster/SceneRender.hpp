@@ -566,6 +566,44 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
   }
 }
 
+// ADR-0119. Keep the SDK's X3D framing in x and y. Replace the depth
+// row directly, without subtracting a rounded forward depth from one.
+inline rt::Mat4 reverseProjection(const rt::extract::CameraDesc &camera, float aspect) {
+  auto p = rt::extract::projection(camera, aspect);
+  const double n = camera.nearPlane, f = camera.farPlane;
+  if (camera.ortho) {
+    p.m[10] = static_cast<float>(1 / (f - n));
+    p.m[14] = static_cast<float>(f / (f - n));
+  } else {
+    p.m[10] = camera.farLimited ? static_cast<float>(n / (f - n)) : 0;
+    p.m[14] = camera.farLimited ? static_cast<float>(n * f / (f - n)) : camera.nearPlane;
+  }
+  return p;
+}
+
+// Orthographic projection and linear depth images need a finite span.
+// For an unlimited perspective depth image this only sets the white point.
+inline void fitDepthRange(rt::extract::CameraDesc &camera, const examples::LayerPass &pass,
+                          const rt::extract::SceneExtractor &extractor, bool depthMap = false) {
+  if (camera.farLimited || !(camera.ortho || depthMap)) return;
+  auto bounds = examples::layerBounds(extractor, pass);
+  // Include the positions drawn this frame, even when a skin has moved
+  // beyond the base mesh or the particle template has no vertices.
+  const auto cameraToWorld = camera.viewMatrix.inverse();
+  for (auto id : pass.items) {
+    const auto &it = extractor.item(id);
+    if (!it.skin && !it.particles) continue;
+    rt::extract::MeshData deformed;
+    rt::Aabb local;
+    for (const auto &p : meshForView(extractor, id, cameraToWorld, deformed).positions)
+      local.expand(p);
+    bounds.unionWith(local.transformed(it.worldTransform));
+  }
+  if (bounds.empty) return;
+  const double depth = std::max(camera.nearPlane, -bounds.transformed(camera.viewMatrix).min.z);
+  camera.farPlane = static_cast<float>(std::min<double>(std::numeric_limits<float>::max(), 2 * depth));
+}
+
 // Draw one layer into the target. A generated cube face uses the same draw
 // path with a face camera and excludes the geometry sampling that cube. A
 // RenderedTexture pass (examples::renderedTexturePass) draws its scene into
@@ -582,8 +620,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   const rt::Mat4 &viewRT = camera.viewMatrix;
   const glsl::mat4 viewG(viewRT);
   fb.clearDepth(region.x, region.y, region.width, region.height);
-  drawBackground(fb, pass.layer.background, region, viewRT,
-                 rt::extract::projection(camera, region.aspect));
+  const auto projection = reverseProjection(camera, region.aspect);
+  drawBackground(fb, pass.layer.background, region, viewRT, projection);
   if (pass.items.empty()) return;
 
   const auto &lights = pass.lights;
@@ -697,7 +735,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                              ? itemRegion
                              : ex::clipRegion(it.clip, fb.width(), fb.height());
     Rasterizer raster(fb, itemRegion, scissor);
-    const glsl::mat4 projG(rt::extract::projection(camera, itemRegion.aspect));
+    const glsl::mat4 projG(reverseProjection(camera, itemRegion.aspect));
     // §17.2.1.2: the lights in scope at this placement, then the headlight
     // (the entry buildEyeLights appends after the scene's lights).
     std::vector<EyeLight> scopedLights;
@@ -819,9 +857,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
-  drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, viewRT,
-              rt::extract::projection(camera, region.aspect), region);
-  drawSplats(fb, splats, viewRT, rt::extract::projection(camera, region.aspect), region);
+  drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, viewRT, projection, region);
+  drawSplats(fb, splats, viewRT, projection, region);
 }
 
 // A drawn RenderedTexture as texture pixels: colorDepth channels (1: R as
@@ -830,7 +867,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 // between the near and far planes as grey (0 near, 1 far; empty pixels far).
 inline rt::extract::TexturePixels
 renderedTexturePixels(const Framebuffer &image, const rt::extract::RenderedTextureDesc &d,
-                      float zNear, float zFar) {
+                      const rt::extract::CameraDesc &camera) {
   rt::extract::TexturePixels px;
   px.width = static_cast<std::uint32_t>(image.width());
   px.height = static_cast<std::uint32_t>(image.height());
@@ -840,13 +877,13 @@ renderedTexturePixels(const Framebuffer &image, const rt::extract::RenderedTextu
     for (int x = 0; x < image.width(); ++x) {
       std::uint8_t *p = px.rgba.data() + (static_cast<std::size_t>(y) * image.width() + x) * 4;
       if (d.depthMap) {
-        const float z = image.depth(x, y); // NDC [-1, 1]; +inf where nothing drew
-        float depth = 1.0f;
-        if (std::isfinite(z)) {
-          const float eye = d.camera.ortho
-              ? zNear + (z + 1.0f) * 0.5f * (zFar - zNear)
-              : 2.0f * zNear * zFar / (zFar + zNear - z * (zFar - zNear));
-          depth = std::clamp((eye - zNear) / (zFar - zNear), 0.0f, 1.0f);
+        const float z = image.depth(x, y);
+        float depth = 1.0f - z;
+        if (!camera.ortho && z > 0) {
+          const float a = camera.nearPlane * (1.0f - z);
+          const float span = camera.farLimited ? a + camera.farPlane * z
+                                               : (camera.farPlane - camera.nearPlane) * z;
+          depth = std::min(1.0f, a / span);
         }
         p[0] = p[1] = p[2] = static_cast<std::uint8_t>(std::lround(depth * 255.0f));
         p[3] = 255;
@@ -888,7 +925,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
               .viewMatrix;
       if (!layer.navigationInfo) rt::extract::fitClipPlanes(camera, bounds);
     }
-    examples::applyClipDistances(pass, ctx, extractor);
+    render_detail::fitDepthRange(camera, pass, extractor);
   }
 
   // §18.4.7 RenderedTexture images, drawn before anything samples them
@@ -902,14 +939,18 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     const GeneratedCubeCache &cubesSoFar = opt.generatedCubes ? *opt.generatedCubes : noCubes;
     for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
       if (!d.render) continue;
-      const auto pass = examples::renderedTexturePass(extractor, d, [](ex::RenderItemId) { return true; });
+      auto pass = examples::renderedTexturePass(extractor, d, [](ex::RenderItemId) { return true; });
+      // The shared GL pass fits both distances. Preserve the capture's
+      // effective near distance and any authored far limit.
+      pass.layer.camera = d.camera;
+      render_detail::fitDepthRange(pass.layer.camera, pass, extractor, d.depthMap);
       Framebuffer image(pass.region.width, pass.region.height);
       for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x) image.setColor(x, y, glsl::vec4{0, 0, 0, 0});
       renderView(image, extractor, opt, pass, pass.layer.camera, pass.region, nullptr,
                  DrawnTextures{cubesSoFar, images}, /*fixedRegion=*/true);
       images.images[d.node] = std::make_shared<const ex::TexturePixels>(renderedTexturePixels(
-          image, d, pass.layer.camera.nearPlane, pass.layer.camera.farPlane));
+          image, d, pass.layer.camera));
     }
   }
 

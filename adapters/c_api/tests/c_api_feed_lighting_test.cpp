@@ -146,7 +146,7 @@ TEST_CASE("C feed: RenderedTexture targets, cameras and environments") {
     <Shape><Appearance><Material>
       <RenderedTexture DEF='Capture' containerField='emissiveTexture' width='64' height='32'
                        colorDepth='3' url='"capture.png"'>
-        <Viewpoint position='0 0 7'/>
+        <Viewpoint position='0 0 7'/><NavigationInfo visibilityLimit='25'/>
         <Background skyColor='0 1 0'/>
         <Shape><Box/></Shape>
       </RenderedTexture>
@@ -163,6 +163,8 @@ TEST_CASE("C feed: RenderedTexture targets, cameras and environments") {
   CHECK(t.depth_map == 0);
   CHECK(t.render == 1);
   CHECK(t.camera.view[14] == doctest::Approx(-7));
+  CHECK(t.camera.far_limited == 1);
+  CHECK(t.camera.far_plane == 25);
   REQUIRE(t.url_count == 1);
   CHECK(std::string(t.urls[0].data, t.urls[0].size) == "capture.png");
   CHECK(t.target != 0);

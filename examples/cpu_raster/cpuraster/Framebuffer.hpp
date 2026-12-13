@@ -18,7 +18,6 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,7 +47,7 @@ public:
         color_(attachments == Attachments::DepthOnly ? 0 :
                static_cast<std::size_t>(w_) * h_ * s_ * 4, 0),
         depth_(static_cast<std::size_t>(w_) * h_ * s_,
-               std::numeric_limits<float>::infinity()) {}
+               attachments == Attachments::DepthOnly ? 1.0f : 0.0f) {}
 
   int width() const { return w_; }
   int height() const { return h_; }
@@ -58,7 +57,7 @@ public:
   float sampleX(int k) const { return s_ == 1 ? 0.5f : kOffsets4[k][0]; }
   float sampleY(int k) const { return s_ == 1 ? 0.5f : kOffsets4[k][1]; }
 
-  // Clear color is given linear; stored as 8-bit. Depth clears to +inf (far).
+  // Clear color is given linear; stored as 8-bit. Only ADR-0113 shadow maps use forward depth.
   void clear(glsl::vec3 rgb) {
     fillColor(0, 0, w_, h_, rgb);
     clearDepth(0, 0, w_, h_);
@@ -77,7 +76,7 @@ public:
   void clearDepth(int x, int y, int width, int height) {
     forRows(x, y, width, height, [&](int left, int right, int row) {
       std::fill_n(depth_.begin() + idx(left, row) * s_, (right - left) * s_,
-                  std::numeric_limits<float>::infinity());
+                  color_.empty() ? 1.0f : 0.0f);
     });
   }
 
@@ -128,7 +127,7 @@ public:
   // writes colour and depth where it is nearer, a blended one blends there.
   void fragment(int x, int y, float z, glsl::vec4 rgba, bool blend) {
     for (int k = 0; k < s_; ++k) {
-      if (!(z < sampleDepth(x, y, k))) continue;
+      if (!(z > sampleDepth(x, y, k) && z <= 1.0f)) continue;
       if (blend) { blendSample(x, y, k, rgba); continue; }
       setSampleDepth(x, y, k, z);
       setSampleColor(x, y, k, rgba);
@@ -225,7 +224,7 @@ private:
 
   int w_, h_, s_;
   std::vector<std::uint8_t> color_; // RGBA8 per sample, pixel-major, bottom-up (GL origin).
-  std::vector<float> depth_;        // per sample; smaller = nearer (NDC z in [-1,1]).
+  std::vector<float> depth_;        // [0,1] per sample. Camera depth increases towards the eye.
 };
 
 } // namespace x3d::cpuraster

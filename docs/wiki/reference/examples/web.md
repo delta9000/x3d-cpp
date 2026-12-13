@@ -9,6 +9,7 @@ related:
   - ../spec-models.md
   - ../../explanation/decisions/0111-page-engine-scripts.md
   - ../../explanation/decisions/0116-mip-splatting.md
+  - ../../explanation/decisions/0119-reverse-z.md
 ---
 
 # Browser viewer and WebGPU renderer
@@ -49,7 +50,7 @@ pixel models on the scheduled runs and on dispatch (`examples-webgpu-pixels`, [g
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and the WebGPU renderer, at 1 sample or at the sample count given, and counts pixels more than 2 steps apart |
-| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph and DDS cube maps on a material and an EnvironmentLight |
+| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cube maps on a material and an EnvironmentLight, and reverse Z at 5 km, 10 km and 50 km |
 
 ## Build and run
 
@@ -137,8 +138,14 @@ to try them. The `Pages` workflow publishes that site ([gates](../gates.md)).
 Tile, subtree and model bytes come through the world browser's resource fetcher;
 the runtime imports glTF and the GLBs inside b3dm, i3dm and cmpt content. On each
 frame the bound camera's eye, vertical field of view, viewport height and
-world-to-clip matrix select content against `?error=` pixels (default 16). New
-content becomes a session of its own (`X3DBrowser.loadDocument`) with an
+world-to-clip matrix select content against `?error=` pixels (default 16).
+The perspective frustum uses the renderer's projection with depth mapped to
+the tile selector's signed clip range. An unlimited camera keeps the near
+and side planes and has no far cutoff. A finite camera culls tiles beyond
+`far_plane`. Screen-space error still uses the vertical field of view,
+viewport height and distance to the tile.
+
+New content becomes a session of its own (`X3DBrowser.loadDocument`) with an
 `X3DWebGPUView` that the world's view draws at the content's placements, under the
 world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
 bounding volume centred far from the earth's centre, as a region always is) at the
@@ -229,6 +236,15 @@ four stored bytes per channel and rounds half steps up. The shaders evaluate the
 [`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
 written without a transfer function and clamped at 1.
 
+Camera passes use [reverse Z](../../explanation/decisions/0119-reverse-z.md)
+in `depth32float`. The near plane is 1 and each viewport clears to 0.
+`greater` keeps the first opaque writer on an equal sample. Each layer and
+RenderedTexture reads its own `far_limited` flag. A zero flag selects
+infinite perspective depth or a scene-bound orthographic range. A finite
+camera clips at `far_plane`. RenderedTexture `depth_map` output remains
+linear from black at near to white at far or the scene bound. Untouched
+pixels are white. Shadow maps keep the forward test in ADR-0113.
+
 | Feature | Drawn as cpu_raster draws it | Not drawn |
 |---|---|---|
 | Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. Each placement’s skin pose supplies positions and normals for colour, with or without shadow lights. Shadow depth uses the same pose. The feed includes morphs from coordinate changes and HAnim displacers. | Authored texture-coordinate streams on lines and non-sprite points. Neither renderer samples these streams. |
@@ -274,11 +290,11 @@ automatically. The view option `splatSort: 'cpu'` selects that path explicitly.
 Each attribute buffer must fit the device's `maxStorageBufferBindingSize`.
 `requestDevice()` requests the adapter's buffer limits.
 
-With 4× MSAA, opaque triangles in a layer with splats use the per-sample
-depth path. They interpolate depth in the CPU rasterizer's range of −1 to 1
-before conversion to WebGPU depth for comparison with a splat's centre.
+At 1× and 4× MSAA, opaque triangles in a layer with splats interpolate divided
+depth at each sample in the same [0, 1] range as the splat's centre.
 
-Volumes march one ray per pixel to the drawn depth. For trilinear filtering,
+Volumes march from the near plane to sample 0's depth. An infinite endpoint
+gives the ray direction and the volume box bounds the march. For trilinear filtering,
 the shader clamps each of the eight texel coordinates to the source texture
 before looking it up in a packed 2D texture array. Segment identifiers use
 the nearest texel. The array uses 32-bit texel indices and must fit the
@@ -292,11 +308,11 @@ tries the image URLs in order relative to the texture's base URL.
 `texturesReady()` waits for these images. If none decodes, the opacity map
 uses the voxel's first component and a `TABLE` weight uses the first opacity.
 
-Two options match the CPU rasterizer's host choices when no Viewpoint or
-Background is bound: `fitCamera` (default true) frames the scene as
-`fitCamera(bounds, fov, (0.45, 0.35, 1), 1.25)` with `fitClipPlanes`, and
-`clearColor` (default 0.10 0.12 0.18) clears the frame. `render.html` turns
-`fitCamera` off for a scene with a LayerSet, as the CPU rasterizer does.
+Without a bound Viewpoint, `fitCamera` (default true) frames the scene as
+`fitCamera(bounds, fov, (0.45, 0.35, 1), 1.25)`. A finite visibility limit
+still applies. `render.html` turns fitting off for a scene with a LayerSet,
+as the CPU rasterizer does. Without a Background, `clearColor` (default
+0.10 0.12 0.18) clears the frame.
 
 ### Headless rendering
 

@@ -607,7 +607,7 @@ fn primVertex(i : u32) -> Prim {
   return r;
 }
 fn lround(x : f32) -> f32 { return select(-floor(-x + 0.5), floor(x + 0.5), x >= 0.0); }
-fn screen(c : vec4f) -> vec3f { let n = c.xyz / c.w; return vec3f((n.xy * 0.5 + vec2f(0.5)) * F.viewport, n.z); }
+fn screen(c : vec4f) -> vec3f { let n = c.xyz * (1.0 / c.w); return vec3f((n.xy * 0.5 + vec2f(0.5)) * F.viewport, n.z); }
 fn primOut(px : vec2f, z : f32, a : Prim, b : Prim, t : f32) -> VOut {
   var o : VOut;
   o.clip = vec4f(px / F.viewport * 2.0 - vec2f(1.0), z, 1.0);
@@ -652,7 +652,7 @@ fn corner(i : u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)); }
   let lt = u32(dash[0]);
   if (lt > 1u && !linetypeOn(lt, dash[2u + seg] + t * length(sb.xy - sa.xy), dash[1])) { return culled(); }
   let pz = sa.z + (sb.z - sa.z) * t;
-  if (pz < 0.0 || pz > 1.0) { return culled(); }
+  if (pz <= 0.0 || pz > 1.0) { return culled(); }
   let centre = vec2f(lround(sa.x + (sb.x - sa.x) * t), lround(sa.y + (sb.y - sa.y) * t));
   var px = centre + 0.5;
   if (wideLine) {
@@ -667,7 +667,7 @@ fn corner(i : u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)); }
   let c = a.clip;
   if (!(c.w > 0.0) || abs(c.x) > c.w || abs(c.y) > c.w) { return culled(); }
   let s = screen(c);
-  if (s.z < 0.0 || s.z > 1.0) { return culled(); }
+  if (s.z <= 0.0 || s.z > 1.0) { return culled(); }
   let d = length(a.posEye);
   let att = I.pointAttenuation;
   let denom = att.x + att.y * d + att.z * d * d;
@@ -915,9 +915,7 @@ struct Triangle {
   let first = i - i % 3u;
   var ids = vec3u(first, first + 1u, first + 2u);
   if (I.indexed != 0u) { ids = vec3u(indices[ids.x], indices[ids.y], indices[ids.z]); }
-  var clip = primVertex(ids[i % 3u]).clip;
-  if (F.splatDepth != 0u) { clip.z = (clip.z + clip.w) * 0.5; }
-  return Triangle(clip, ids, sampleIndex);
+  return Triangle(captureVertex(ids[i % 3u]).clip, ids, sampleIndex);
 }
 fn captureVertex(i : u32) -> VOut {
   let o = i * ${STRIDE}u;
@@ -959,8 +957,8 @@ override msaa : bool = false;
   // Framebuffer::kOffsets4 relative to the centre, in bottom-up coordinates.
   let offsets = array<vec2f, 4>(vec2f(-0.125, 0.375), vec2f(0.375, 0.125), vec2f(-0.375, -0.125), vec2f(0.125, -0.375));
   let s = edges(a.xy, b.xy, c.xy, p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)) * inv;
-  var depth = dot(s, vec3f(a.z, b.z, c.z));
-  if (F.splatDepth != 0u) { depth = depth * 0.5 + 0.5; }
+  // Affine z/w in screen space. Constant planes stay exact on shared samples.
+  let depth = a.z + s.y * (b.z - a.z) + s.z * (c.z - a.z);
   return Fragment(primColor(triangleColor(v, front)), depth, 1u << t.sampleIndex);
 }
 `;

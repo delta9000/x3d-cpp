@@ -1,6 +1,6 @@
 import { C } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
-import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews } from './math.js';
+import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, perspectiveProjection } from './math.js';
 import { BG_BYTES } from './background.js';
 import { SPLAT_BATCH } from './splats.js';
 
@@ -12,49 +12,51 @@ function viewportRegion(f, W, H, round = false) {
 }
 
 export const frameMethods = {
-  _projection(aspect, splatDepth = false) {
-    const c = this.camera;
-    let near = c.near_plane > 0 ? c.near_plane : 0.1, far = c.far_plane > near ? c.far_plane : 1000;
+  // ADR-0119. Eye distance is -z. The C feed resolves the scene's
+  // clip distances independently for each layer and capture.
+  _projection(aspect) {
+    const c = this.camera, near = c.near_plane, far = c.far_plane;
+    if (!c.ortho) return perspectiveProjection(c, aspect);
     const p = new Float32Array(16);
-    if (c.ortho) {
-      let [l, b, r, t] = c.ortho_extent;
-      const cx = (l + r) / 2, cy = (b + t) / 2; let hw = (r - l) / 2, hh = (t - b) / 2;
-      if (aspect > hw / hh) hw = hh * aspect; else hh = hw / aspect;
-      p[0] = 1 / hw; p[5] = 1 / hh; p[12] = -cx / hw; p[13] = -cy / hh;
-      p[10] = 1 / (near - far); p[14] = near / (near - far); p[15] = 1;
-    } else {
-      const f = 1 / Math.tan((c.field_of_view > 0 ? c.field_of_view : Math.PI / 4) / 2);
-      p[0] = aspect >= 1 ? f / aspect : f; p[5] = aspect >= 1 ? f : f * aspect;
-      p[10] = far / (near - far); p[11] = -1; p[14] = near * far / (near - far);
-    }
-    // Mixed MSAA layers compare a constant splat depth to each covered
-    // triangle sample. Interpolate in cpu_raster's [-1, 1] depth range
-    // before mapping both to WebGPU depth, preserving near-equal depths.
-    if (splatDepth) {
-      p[10] = (c.ortho ? 2 : far + near) / (near - far);
-      p[14] = (c.ortho ? far + near : 2 * near * far) / (near - far);
-    }
+    const [l, b, r, t] = c.ortho_extent;
+    const cx = (l + r) / 2, cy = (b + t) / 2; let hw = (r - l) / 2, hh = (t - b) / 2;
+    if (aspect > hw / hh) hw = hh * aspect; else hh = hw / aspect;
+    p[0] = 1 / hw; p[5] = 1 / hh; p[12] = -cx / hw; p[13] = -cy / hh;
+    p[10] = 1 / (far - near); p[14] = far / (far - near); p[15] = 1;
     return p;
   },
 
   // World bounds of the placements in this scene, excluding other capture targets.
-  _bounds(items) {
+  _bounds(items, depthView = null) {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const it of items) {
-      const { lo: a, hi: b } = it.mesh; if (!(a[0] <= b[0])) continue;
+    const include = (model, { lo: a, hi: b }) => {
+      if (!(a[0] <= b[0])) return;
       for (let c = 0; c < 8; c++) {
-        const p = xformPoint(it.model, [c & 1 ? b[0] : a[0], c & 2 ? b[1] : a[1], c & 4 ? b[2] : a[2]]);
+        const p = xformPoint(model, [c & 1 ? b[0] : a[0], c & 2 ? b[1] : a[1], c & 4 ? b[2] : a[2]]);
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
       }
+    };
+    for (const it of items) {
+      include(it.model, it.mesh);
+      if (!depthView) continue;
+      const pose = it.particles ? this._readMesh(it.id, invert(depthView)) : it.mesh;
+      if (pose.poseBounds) include(it.model, pose.poseBounds);
     }
     const center = lo.map((v, k) => (v + hi[k]) / 2);
-    return { center, diag: lo[0] <= hi[0] ? Math.hypot(...lo.map((v, k) => hi[k] - v)) : -1 };
+    return { lo, hi, center, diag: lo[0] <= hi[0] ? Math.hypot(...lo.map((v, k) => hi[k] - v)) : -1 };
   },
 
-  _fitClip(camera, { center, diag }) {
-    if (!(diag > 0)) return camera;
-    return { ...camera, far_plane: Math.max(diag * 100, Math.hypot(...xformPoint(camera.view, center)) + diag),
-      near_plane: Math.max(1.17549435e-38, diag * 0.001) };
+  // Orthographic projection and linear depth images need a finite span.
+  // For an unlimited perspective depth image this only sets the white point.
+  _depthCamera(camera, items, depthMap = false) {
+    if (camera.far_limited || !(camera.ortho || depthMap)) return camera;
+    const { lo, hi, diag } = this._bounds(items, camera.view);
+    if (diag < 0) return camera;
+    const v = camera.view;
+    const back = lo.map((x, k) => v[4 * k + 2] < 0 ? hi[k] : x);
+    const depth = -xformPoint(v, back)[2];
+    const far = Math.min(3.4028234663852886e38, 2 * Math.max(camera.near_plane, depth));
+    return { ...camera, far_plane: Math.fround(far) };
   },
 
   // SceneRender fits an unbound main camera along (0.45, 0.35, 1) with a 1.25 margin.
@@ -77,13 +79,16 @@ export const frameMethods = {
     const f = norm(center.map((c, k) => c - eye[k])), sv = norm(cross(f, [0, 1, 0])), u = cross(sv, f);
     const view = new Float32Array([sv[0], u[0], -f[0], 0, sv[1], u[1], -f[1], 0, sv[2], u[2], -f[2], 0,
       -dot(sv, eye), -dot(u, eye), dot(f, eye), 1]);
-    return this._fitClip({ ...camera, view, field_of_view: fov }, bounds);
+    const fitted = { ...camera, view, field_of_view: fov };
+    if (diag > 0 && !camera.far_limited)
+      fitted.near_plane = Math.fround(Math.max(1.17549435e-38, diag * 0.001));
+    return fitted;
   },
 
   _writeFrame(region, target, headlight, lighting, splatDepth = false) {
     const view = new Float32Array(this.camera.view), buf = new ArrayBuffer(FRAME_BYTES);
     const f = new Float32Array(buf), u = new Uint32Array(buf);
-    f.set(view, 0); f.set(this._projection(region.width / region.height, splatDepth), 16);
+    f.set(view, 0); f.set(this._projection(region.width / region.height), 16);
     u[35] = splatDepth ? 1 : 0;
     u[32] = this.lights.length; u[33] = headlight ? 1 : 0; u[34] = this.projectors.length; f.set([region.width, region.height, region.x, region.y], 36);
     lighting?.faces.forEach((face, i) => f.set(face.eyeToClip, SHADOW_OFF / 4 + i * 16));
@@ -166,7 +171,7 @@ export const frameMethods = {
       let camera = L.camera;
       if (this.layers.length === 1 && !L.ordinal && this.options.fitCamera && this.unbound)
         camera = this._fittedCamera(camera, this._bounds(main));
-      layers.push({ ...L, camera, region, items: mine });
+      layers.push({ ...L, camera: this._depthCamera(camera, mine), region, items: mine });
     }
 
     const side = v => Math.min(4096, Math.max(1, v));
@@ -174,7 +179,7 @@ export const frameMethods = {
     for (const t of this.rendered) {
       if (!t.render) continue;
       const mine = items.filter(it => it.target === t.target);
-      captures.push({ desc: t, layer: t, items: mine, cameras: [this._fitClip(t.camera, this._bounds(mine))],
+      captures.push({ desc: t, layer: t, items: mine, cameras: [this._depthCamera(t.camera, mine, t.depth_map)],
         w: side(t.width), h: side(t.height) });
     }
     for (const cube of this.cubes) {
@@ -265,14 +270,14 @@ export const frameMethods = {
           const fb = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
           // Fragment positions are relative to the target's top left.
           const viewport = { ...region, y: h - region.y - region.height };
-          this._writeFrame(viewport, fb, L.headlight, null, n === 4 && opaque.some(it => it.mesh.topology === C.X3D_TRIANGLES));
+          this._writeFrame(viewport, fb, L.headlight, null);
           step.splats = { count, frame: this._frameGroup(fb), group };
         }
       }
       const depthOf = it => xformPoint(view, xformPoint(it.model, it.particles ? [0, 0, 0] : it.mesh.centroid))[2];
       blended.sort((a, b) => depthOf(a) - depthOf(b));            // far (more negative z) first
       // Prepare both passes before camera viewport and Layout clipping.
-      // Expand sprites once, with the colour camera's right and up axes.
+      // Expand sprites with the colour camera's right and up axes.
       const draws = [];
       for (let it of [...opaque, ...blended]) {
         const blend = this._blended(it);  // partition on the template, before expanding particles
@@ -299,7 +304,8 @@ export const frameMethods = {
         const it = draw.it;
         const r = capture ? region : viewportRegion(it.viewport, w, h);
         if (!r.width || !r.height) continue;
-        const splatDepth = n === 4 && !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
+        // A coplanar splat must tie the opaque face at either sample count.
+        const splatDepth = !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
         const key = `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;
         let g = groups.get(key);
         if (!g) {
@@ -320,7 +326,7 @@ export const frameMethods = {
       colorAttachments: [{ view: colorView, resolveTarget: n > 1 ? resolveView : undefined,
         loadOp: first ? 'clear' : 'load', storeOp: 'store', clearValue: { r: sky[0], g: sky[1], b: sky[2], a: sky[3] } }],
       depthStencilAttachment: readOnly ? { view: depthView, depthReadOnly: true }
-        : { view: depthView, depthLoadOp: first ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: 1 } });
+        : { view: depthView, depthLoadOp: first ? 'clear' : 'load', depthStoreOp: 'store', depthClearValue: 0 } });
     // Reuse the depth array only after the preceding view has sampled it.
     if (!plan.length) begin(true, false).end();
     for (const [index, step] of plan.entries()) {

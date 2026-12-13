@@ -587,7 +587,7 @@
    ]
   },
   "x3d_camera_data": {
-   "size": 96,
+   "size": 100,
    "align": 4,
    "members": [
     [
@@ -613,6 +613,10 @@
     [
      "ortho_extent",
      80
+    ],
+    [
+     "far_limited",
+     96
     ]
    ]
   },
@@ -805,7 +809,7 @@
    ]
   },
   "x3d_layer_data": {
-   "size": 120,
+   "size": 124,
    "align": 4,
    "members": [
     [
@@ -1004,7 +1008,7 @@
     ],
     [
      "write",
-     120
+     124
     ],
     [
      "urls",
