@@ -24,6 +24,7 @@ pub struct View<'a> {
     pub camera: Camera,
     pub samples: u32,
     items: Vec<&'a Item>,
+    bounds_items: Option<&'a [&'a Item]>,
     capture: bool,
     width: u32,
 }
@@ -242,6 +243,13 @@ impl View<'_> {
         draws.sort_by(|a, b| sort_key(a).total_cmp(&sort_key(b)));
         volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
         let splats = Batch::new(g, enc, &splats, view)?;
+        let (triangles, scale) = lights.projector_triangles(
+            g,
+            self.scene.session,
+            &self.items,
+            self.bounds_items.unwrap_or(&self.items),
+            view,
+        )?;
         let shadows = lights.shadows(g, enc, illum, view, &draws);
         let n = self.samples;
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
@@ -315,9 +323,9 @@ impl View<'_> {
             let per_sample = mesh.topology == X3D_TRIANGLES;
             splat_depth |= per_sample;
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
-                let mut f = lights.camera(self.camera, r, headlight, per_sample);
+                let mut f = lights.camera(self.camera, r, headlight, per_sample, scale);
                 put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
-                lights.frame(g, illum, &f, &shadows.lights, &shadows.depth)
+                lights.frame(g, illum, &f, &shadows.lights, &shadows.depth, &triangles)
             });
             let env = it.env_range[1] > 0;
             let shape = match mesh.topology {
@@ -373,11 +381,12 @@ impl View<'_> {
                 self.region.flip(self.height),
                 headlight,
                 splat_depth,
+                None,
             );
             batch.draw(
                 g,
                 &mut pass,
-                &lights.frame(g, illum, &f, &g.empty, &g.empty_depth),
+                &lights.frame(g, illum, &f, &g.empty, &g.empty_depth, &g.empty),
                 n,
             );
         }
@@ -419,6 +428,7 @@ impl Scene<'_> {
                 camera,
                 samples: n,
                 items,
+                bounds_items: None,
                 capture: false,
             });
         }
@@ -442,6 +452,7 @@ impl Scene<'_> {
                 camera,
                 samples: 1,
                 items,
+                bounds_items: None,
                 capture: true,
             };
             let mip = self
@@ -490,6 +501,7 @@ impl Scene<'_> {
                 height: side,
                 camera: base.camera,
                 samples: 1,
+                bounds_items: Some(&base.items),
                 items: base
                     .items
                     .iter()

@@ -7,7 +7,7 @@ use crate::{
     material::{Captures, wrap},
 };
 use anyhow::{Result, ensure};
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 use wgpu::{
     BindGroup, BindingResource::TextureView as Tex, Buffer, BufferUsages as Usage, CommandEncoder,
     Texture,
@@ -145,10 +145,14 @@ struct Projector {
 #[derive(Default)]
 struct CubeRef {
     target: u64,
-    nearest: bool,
+    nearest: u32,
+    sizes: Option<[[u32; 2]; 6]>,
     texture: Option<Texture>,
 }
 impl CubeRef {
+    fn face_sizes(&self, t: &Texture) -> [[u32; 2]; 6] {
+        self.sizes.unwrap_or([[t.width(), t.height()]; 6])
+    }
     fn get<'a>(&'a self, images: &'a Captures) -> Option<&'a Texture> {
         self.texture.as_ref().or_else(|| images.get(&self.target))
     }
@@ -216,15 +220,56 @@ impl Lights {
                         return Ok(CubeRef::default());
                     }
                     let t = out(|p| x3d_environment_lights_texture(ep.0, i, which, p))?;
-                    let texture = image(s, &t, limit)
-                        .filter(|im| im.d == 6)
-                        .map(|im| upload(g, &im, false, false))
-                        .transpose()?;
-                    Ok(CubeRef {
+                    let nearest = |mag| matches!(mag, X3D_MAG_NEAREST_PIXEL | X3D_MAG_FASTEST);
+                    let mut cube = CubeRef {
                         target: t.target,
-                        texture,
-                        nearest: matches!(t.mag_filter, 3 | 4),
-                    })
+                        nearest: if nearest(t.mag_filter) { 0x3f } else { 0 },
+                        ..Default::default()
+                    };
+                    if t.source != X3D_TEXTURE_CUBE {
+                        return Ok(cube);
+                    }
+                    if t.stage_count == 0 || (!t.rgba.is_null() && t.depth == 6) {
+                        cube.texture = image(s, &t, limit)
+                            .filter(|im| im.d == 6)
+                            .map(|im| upload(g, &im, false, false))
+                            .transpose()?;
+                        return Ok(cube);
+                    }
+                    cube.nearest = 0;
+                    let mut sizes = [[0; 2]; 6];
+                    let mut faces = Vec::new();
+                    let (mut w, mut h) = (1, 1);
+                    for (k, stage) in FACES.into_iter().enumerate() {
+                        if stage >= t.stage_count {
+                            continue;
+                        }
+                        let Ok(face) =
+                            out(|p| x3d_environment_lights_texture_stage(ep.0, i, which, stage, p))
+                        else {
+                            continue;
+                        };
+                        if nearest(face.mag_filter) {
+                            cube.nearest |= 1 << k;
+                        }
+                        if let Some(im) = image(s, &face, limit) {
+                            sizes[k] = [im.w, im.h];
+                            w = w.max(im.w);
+                            h = h.max(im.h);
+                            faces.push((k, im));
+                        }
+                    }
+                    // Diffuse projection needs every face. Missing specular faces sample white.
+                    if (which == 0 && faces.len() != 6) || w as u64 * h as u64 * 6 > 1 << 28 {
+                        return Ok(cube);
+                    }
+                    let tex = texture(&g.device, [w, h, 6], COLOR, 1, 1);
+                    for (k, im) in faces {
+                        write(&g.queue, &tex, [0, 0, k as _], [im.w, im.h, 1], &im.data);
+                    }
+                    cube.sizes = Some(sizes);
+                    cube.texture = Some(tex);
+                    Ok(cube)
                 };
                 let diffuse = cube(0, e.has_diffuse_texture)?;
                 let specular = cube(1, e.has_specular_texture)?;
@@ -234,16 +279,12 @@ impl Lights {
                 put(&mut f, 16, &e.color.map(|x| x * e.ambient_intensity));
                 let authored = !e.diffuse_coefficients.is_null();
                 uint(&mut f, 15, &[(!authored && diffuse.target != 0) as _]);
-                uint(
-                    &mut f,
-                    19,
-                    &[(specular.target != 0) as u32 + 2 * specular.nearest as u32],
-                );
+                uint(&mut f, 19, &[(specular.target != 0) as u32]);
                 for (j, rgb) in slice(&ep, e.diffuse_coefficients.cast::<[f32; 3]>(), 9)
                     .iter()
                     .enumerate()
                 {
-                    put(&mut f, 24 + j * 4, rgb);
+                    put(&mut f, 36 + j * 4, rgb);
                 }
                 env.push(EnvironmentLight {
                     layer: e.layer,
@@ -321,7 +362,8 @@ impl Lights {
                     row = 0;
                     layer += 6;
                 }
-                uint(&mut f, 20, &[row, layer, t.width(), t.height()]);
+                uint(&mut f, 20, &[row, layer, 1, e.specular.nearest]);
+                uint(&mut f, 24, e.specular.face_sizes(t).as_flattened());
                 copies.push((t, [0, row, layer]));
                 row += t.height();
                 height = height.max(row);
@@ -359,10 +401,26 @@ impl Lights {
                 let sh = g.buffer(&[0u32; SH_BYTES / 4], Usage::STORAGE | Usage::COPY_SRC);
                 let project = g.compute("project");
                 let convolve = g.compute("convolve");
-                let a = g.group(
-                    &project.get_bind_group_layout(0),
-                    &[Tex(&array_view(t)), columns.as_entire_binding()],
-                );
+                let sizes = e.diffuse.face_sizes(t).map(|[w, h]| [0, w, h, 0]);
+                let faces = g.buffer(&sizes, Usage::UNIFORM);
+                let a = g.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &project.get_bind_group_layout(0),
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: Tex(&array_view(t)),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: columns.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: faces.as_entire_binding(),
+                        },
+                    ],
+                });
                 let b = g.group_from(
                     &convolve.get_bind_group_layout(0),
                     1,
@@ -376,10 +434,93 @@ impl Lights {
                 pass.set_bind_group(0, &b, &[]);
                 pass.dispatch_workgroups(1, 1, 1);
                 drop(pass);
-                enc.copy_buffer_to_buffer(&sh, 0, &env, (i * ENV_BYTES + 96) as _, SH_BYTES as u64);
+                enc.copy_buffer_to_buffer(
+                    &sh,
+                    0,
+                    &env,
+                    (i * ENV_BYTES + 144) as _,
+                    SH_BYTES as u64,
+                );
             }
         }
         Ok(Illumination { env, specular })
+    }
+    pub fn projector_triangles(
+        &self,
+        g: &Gpu,
+        session: &Session,
+        items: &[&Item],
+        bounds: &[&Item],
+        view: Mat4,
+    ) -> Result<(Buffer, Option<f32>)> {
+        let active = self.projectors.iter().enumerate().any(|(i, p)| {
+            p.data.shadows != 0
+                && p.data.shadow_intensity > 0.
+                && items.iter().any(|it| it.projectors & (1 << i) != 0)
+        });
+        if !active {
+            return Ok((g.empty.clone(), None));
+        }
+
+        // Bounds include cube users excluded from a capture face.
+        let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for it in bounds {
+            if it.lo.x > it.hi.x {
+                continue;
+            }
+            for c in 0..8 {
+                let corner = Vec3::from_array(std::array::from_fn(|j| {
+                    if c & (1 << j) == 0 {
+                        it.lo[j]
+                    } else {
+                        it.hi[j]
+                    }
+                }));
+                let p = it.model.transform_point3(corner);
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+        }
+        let diag = (hi - lo).as_dvec3().length() as f32;
+        let scale = if diag > 0. && lo.x <= hi.x {
+            diag.recip()
+        } else {
+            1.
+        };
+        // Use indexed placements before particle expansion, clipping or material tests.
+        let mut vertices = Vec::new();
+        let limit = g.device.limits().max_storage_buffer_binding_size as usize / 16;
+        for it in items {
+            if it.info.cast_shadow == 0 {
+                continue;
+            }
+            let volume;
+            let mesh = match &it.content {
+                Content::Surface(surface) => &surface.0,
+                Content::Volume(_) => {
+                    volume = crate::mesh::Mesh::read(g, session, it.id, None)?;
+                    &volume
+                }
+                Content::Splats(_) => continue,
+            };
+            if mesh.topology != X3D_TRIANGLES {
+                continue;
+            }
+            let count = mesh.indices.len() / 3 * 3;
+            ensure!(
+                count <= limit - vertices.len(),
+                "projector triangles exceed storage binding limit"
+            );
+            let mv = view * it.model;
+            for &index in &mesh.indices[..count] {
+                let p = Vec3::from_slice(&mesh.vertices[index as usize]);
+                vertices.push((mv.transform_point3(p) * scale).extend(0.).to_array());
+            }
+        }
+        if vertices.is_empty() {
+            return Ok((g.empty.clone(), None));
+        }
+        Ok((g.storage(&vertices), Some(scale)))
     }
     pub fn frame(
         &self,
@@ -388,6 +529,7 @@ impl Lights {
         f: &[f32],
         lights: &Buffer,
         shadow: &Texture,
+        triangles: &Buffer,
     ) -> BindGroup {
         g.group(
             &g.frame,
@@ -401,6 +543,7 @@ impl Lights {
                 Tex(&array_view(shadow)),
                 lights.as_entire_binding(),
                 self.indices.as_entire_binding(),
+                triangles.as_entire_binding(),
             ],
         )
     }
@@ -410,6 +553,7 @@ impl Lights {
         r: Rect,
         headlight: bool,
         splat: bool,
+        inverse_scale: Option<f32>,
     ) -> [f32; FRAME_BYTES / 4] {
         let mut f = [0.; FRAME_BYTES / 4];
         let view = cam.view;
@@ -437,13 +581,17 @@ impl Lights {
             uint(&mut f, o + 39, &[parallel as _]);
             put(&mut f, o + 40, &p.border);
             put(&mut f, o + 44, &[t.near_distance, t.far_distance]);
+            if let Some(scale) = inverse_scale.filter(|_| t.shadows != 0 && t.shadow_intensity > 0.)
+            {
+                put(&mut f, o + 46, &[t.shadow_intensity.min(1.), scale]);
+            }
             put(
                 &mut f,
                 o + 48,
                 &if parallel {
-                    dir(view, t.direction.into())
+                    view.transform_vector3(t.direction.into())
                 } else {
-                    point(view, t.location.into())
+                    view.transform_point3(t.location.into())
                 }
                 .to_array(),
             );

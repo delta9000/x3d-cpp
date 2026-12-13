@@ -139,6 +139,7 @@ impl Gpu {
                 (f, depth),
                 (f, read),
                 (f, read),
+                (f, read),
             ],
         );
         let item = layout(&device, "item", &[(v | f, uniform)]);

@@ -61,16 +61,22 @@ the resulting depth. Splats share a distance order across placements.
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
-| `src/lighting.rs`, `src/shadow.rs` | Background and fog, scoped lights, projectors, shadow depth layers, environment maps and irradiance projection |
+| `src/lighting.rs`, `src/shadow.rs` | Background and fog, scoped lights, projector occlusion, shadow depth layers, environment maps and irradiance projection |
 | `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics and compute sorting |
 
 Local resources resolve through a synchronous C callback. The host confines
 file reads to the scene directory and accepts data URLs. It decodes PNG,
 JPEG, GIF, BMP and WebP images and reads the top mip of DDS cube maps.
-Material cube faces use the stage accessor. The C environment-light feed
-exposes a texture and no separate accessor for its composed faces. As in the
-browser, an environment map needs decoded layers, a DDS cube or a generated
-cube. Author GLSL programs are outside the WebGPU material model.
+Material and EnvironmentLight cubes use their respective C ABI stage
+accessors for composed faces. EnvironmentLight preserves each face’s size
+and specular magnification filter. Diffuse projection requires all six faces.
+A missing specular face samples white.
+
+For a layer with a shadow-enabled projector and a receiver, frame binding 9
+holds indexed caster triangles in eye space, scaled by the inverse layer
+diagonal. Blended shapes and casters outside the projector’s scope contribute
+before particle expansion, clipping and material tests. Each triangle uses
+48 bytes. Author GLSL programs are outside the WebGPU material model.
 
 The shader constructors for capture, irradiance, splat sorting and byte resolve
 run lazily. The extractor supplies WebGPU constants and a device that records
@@ -112,11 +118,11 @@ when all RGB bytes match. The two-step count is a separate diagnostic.
 
 ### Model results
 
-On 2026-12-12 the Release build ran on Mesa 26.0.8 lavapipe with llvmpipe
-and LLVM 21.1.8. Each sample setting covered 4,400 images, 200 per model.
+On 2026-12-12 the Release build ran on Mesa 26.3.1 lavapipe with llvmpipe
+and LLVM 23.1.5. Each sample setting covered 4,400 images, 200 per model.
 All 22 models matched the CPU at every one of the 186,891 checked pixels
 at both settings. The complete images contain 18,022,400 pixels per setting.
-Of those, 48 differed across 35 images at 1× and 63 across 46 images at 4×.
+Of those, 45 differed across 32 images at 1× and 59 across 44 images at 4×.
 All these differences are outside the model checks.
 
 The table gives the number of differing pixels in the complete images and
@@ -125,7 +131,7 @@ which the model supplies a colour.
 
 | Model | Checked per setting | 1× pixels (images) | 4× pixels (images) | Where the difference occurs |
 |---|---:|---:|---:|---|
-| `LitFace` | 4,544 | 25 (16) | 29 (18) | Phong lighting rounds differently at byte boundaries. The larger changes occur at clipped face edges. |
+| `LitFace` | 4,544 | 21 (13) | 25 (16) | Phong lighting rounds differently at byte boundaries. The larger changes occur at clipped face edges. |
 | `ShadowedFace` | 400 | 0 (0) | 0 (0) | — |
 | `ClipPlanes` | 51,200 | 0 (0) | 0 (0) | — |
 | `ScopedFog` | 7,506 | 0 (0) | 0 (0) | — |
@@ -135,7 +141,7 @@ which the model supplies a colour.
 | `SpherePixels` | 22,737 | 0 (0) | 2 (1) | Two pixels differ at the textured sphere’s multisample edges. |
 | `CylinderPixels` | 22,387 | 0 (0) | 0 (0) | — |
 | `ConePixels` | 23,957 | 0 (0) | 1 (1) | A single multisample edge crosses a texel boundary. |
-| `TexturedFace` | 3,801 | 18 (14) | 26 (21) | Texture filtering and lighting round differently near half steps. Coverage and texel selection change at edges. |
+| `TexturedFace` | 3,801 | 19 (14) | 26 (21) | Texture filtering and lighting round differently near half steps. Coverage and texel selection change at edges. |
 | `LayeredTransparency` | 6,400 | 0 (0) | 0 (0) | — |
 | `MultiTextureStages` | 400 | 0 (0) | 0 (0) | — |
 | `GeneratedTextureCoordinates` | 3,200 | 0 (0) | 0 (0) | — |
@@ -156,9 +162,9 @@ to (112, 112, 48). The task exits unsuccessfully on any full-image
 difference or equation mismatch. Both comparisons run to completion.
 
 The separate `GaussianSplats` model matched all 6,000 checked pixels and
-all 200 images at each setting. The four additional browser fixtures under
-`examples/web/webgpu/scenes/` for skinning, morphs and DDS cubes also
-matched at both settings.
+all 200 images at each setting. All six fixtures under `examples/web/webgpu/scenes/`
+matched at both settings, including `projector-occlusion.x3d` and
+`environment-composed-cube.x3d`.
 
 ### Scene results
 
