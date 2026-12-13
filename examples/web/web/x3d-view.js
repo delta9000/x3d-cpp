@@ -3,19 +3,21 @@
 // carries the validate report of the saved file and reloads the world,
 // keeping the bound viewpoint and the user's view. Scripts run in sandboxed
 // Workers on the page's engine (x3d-script-host.js); the view draws with
-// WebGPU, or with three.js where the browser has no WebGPU. When the world is
+// WebGPU, and says why where it cannot. When the world is
 // editable, the editor panel edits the document (x3d-edit.js) and saves it
 // back with PUT /x3d-view/scene; the save comes back as the next world event.
 import { loadRuntime } from './x3d.js';
 import { X3DEditDocument, encodingOf } from './x3d-edit.js';
 import { X3DScriptHosts } from './x3d-script-host.js';
 import { canvasFont } from './x3d-canvas-font.js';
+import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), message = $('message'), status = $('status'), report = $('report'), items = $('items');
 const vpSelect = $('viewpoints');
 
-function say(text) { message.textContent = text; message.hidden = !text; }
+let gpuProblem = '';   // why WebGPU cannot draw; replaces every other view message
+function say(text) { if (gpuProblem) text = gpuProblem; message.textContent = text; message.hidden = !text; }
 
 const font = await canvasFont('system-ui', 500);
 const runtime = await loadRuntime({ moduleUrl: './x3d_viewer_pagejs.js' });
@@ -28,22 +30,19 @@ try {
   notes.push({ severity: 'warning', category: 'page', message: `Scripts are off: ${e.message}` });
 }
 
-async function makeView() {
-  if (navigator.gpu) {
-    try {
-      const { requestDevice } = await import('./x3d-webgpu.js');
-      const { WebGPUCanvas } = await import('./x3d-webgpu-canvas.js');
-      const view = new WebGPUCanvas(canvas, await requestDevice(), browser, { glyphAtlas: font.atlas });
-      return [view, 'WebGPU'];
-    } catch (e) {
-      notes.push({ severity: 'warning', category: 'page', message: `WebGPU failed, using three.js: ${e.message}` });
-    }
-  }
-  const { X3DThreeView } = await import('./x3d-three.js');
-  return [new X3DThreeView(canvas, browser), 'three.js (WebGL)'];
+// WebGPU is the only renderer. Where it is missing, fails to start or loses its device, the view
+// shows why in place of the world; the report and the editor keep working.
+function noWebGPU(why) {
+  gpuProblem = why;
+  notes.push({ severity: 'error', category: 'page', message: why });
+  $('renderer').textContent = 'WebGPU required';
+  $('renderer').title = why;
+  say(why);
 }
-const [, rendererName] = await makeView();
-$('renderer').textContent = rendererName;
+try {
+  await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: why => { noWebGPU(why); showReport(lastReport); } });
+  $('renderer').textContent = 'WebGPU';
+} catch (e) { noWebGPU(e.message); }
 
 $('all').onclick = () => browser.session && browser.viewAll();
 $('reset').onclick = () => browser.session && browser.resetView();

@@ -15,9 +15,10 @@ real scenes. Each lesson page holds a live editor: the X3D source on the left,
 the running world on the right. Every edit reloads the world within a moment,
 and the exercises under the editor tick themselves off as the world meets them.
 
-You need a browser and nothing else. The world runs on the x3d-cpp runtime
-compiled to WebAssembly and draws with WebGPU, or with WebGL where the browser
-has no WebGPU.
+You need a browser with WebGPU, such as a recent Chrome, Edge or Safari, and
+nothing else. The world runs on the x3d-cpp runtime compiled to WebAssembly and
+draws with WebGPU. Where the browser has no WebGPU, the view says so and the
+editor and its report still work.
 
 ## How the editor works
 

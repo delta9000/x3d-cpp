@@ -10,7 +10,6 @@ header picks the world; a side panel (stacked below on phones) shows the page
 script talking to the runtime (live field readout, colour writes, viewpoint and
 navigation state) and the controls. Neutral greys, one accent for active state.
 -->
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 <style>
 :root {
   --bg: #f4f4f2; --panel: #ffffff; --ink: #1d1f23; --muted: #5d636d; --line: #dcdcd6;
@@ -69,7 +68,7 @@ ul.keys li { margin: 2px 0; }
     <button data-world="scripts" aria-pressed="false">Scripts</button>
     <button data-world="portals" aria-pressed="false">Portals</button>
   </div>
-  <span class="sub">X3D runtime in WebAssembly, drawn with three.js</span>
+  <span class="sub">X3D runtime in WebAssembly, drawn with WebGPU</span>
 </header>
 <main>
   <x3d-viewer id="viewer" src="worlds/lab.x3d"></x3d-viewer>

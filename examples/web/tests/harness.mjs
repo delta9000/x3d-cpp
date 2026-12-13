@@ -51,6 +51,7 @@ export function fakeDevice() {
 // Animation frames run only when the test pumps them.
 const frames = [];
 globalThis.requestAnimationFrame = cb => frames.push(cb);
+globalThis.cancelAnimationFrame = () => {};   // WebGPUCanvas.dispose() also stops its loop itself
 export function pumpFrame() { const cbs = frames.splice(0); for (const cb of cbs) cb(performance.now()); }
 for (const name of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage', 'GPUMapMode', 'GPUColorWrite'])
   globalThis[name] = new Proxy({}, { get: () => 1 });

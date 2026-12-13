@@ -8,10 +8,11 @@ import { loadRuntime } from './x3d.js';
 import { X3DEditDocument } from './x3d-edit.js';
 import { loadLesson, LessonChecker, documentFacts } from './x3d-lesson.js';
 import { canvasFont } from './x3d-canvas-font.js';
+import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 
 const $ = id => document.getElementById(id);
 const source = $('source'), highlight = $('highlight'), gutter = $('gutter');
-let canvas = $('view');
+const canvas = $('view');
 const statusChip = $('status'), message = $('message'), report = $('report');
 
 const DEFAULT_SCENE = `<?xml version="1.0" encoding="UTF-8"?>
@@ -28,7 +29,8 @@ const DEFAULT_SCENE = `<?xml version="1.0" encoding="UTF-8"?>
 </X3D>
 `;
 
-function say(text) { message.textContent = text; message.hidden = !text; }
+let gpuProblem = '';   // why WebGPU cannot draw; replaces every other view message
+function say(text) { if (gpuProblem) text = gpuProblem; message.textContent = text; message.hidden = !text; }
 
 // ---- what to open: a lesson, a scene, or the default scene; only urls of this site ----
 const params = new URLSearchParams(location.search);
@@ -116,47 +118,20 @@ const runtime = await loadRuntime({ moduleUrl: './x3d_viewer.js' });
 const browser = runtime.createBrowser();
 browser.glyphs = font.metrics;
 
-// The badge names the backend that is drawing now. WebGPU falls back to three.js when it
-// is missing, fails to start, or loses its device later (driver reset, GPU process crash).
+// WebGPU is the only renderer. Where it is missing, fails to start or loses its device, the view
+// shows why in place of the world, and the badge says the same.
 const badge = $('renderer');
-function showRenderer(name, why = '') {
-  badge.textContent = name;
-  badge.title = why ? `${name}: ${why}` : `Drawing with ${name}`;
+function noWebGPU(why) {
+  gpuProblem = why;
+  badge.textContent = 'WebGPU required';
+  badge.title = why;
+  say(why);
 }
-// A canvas keeps the first context type it was given, so three.js gets a fresh one after WebGPU touched it.
-function freshCanvas() {
-  const fresh = canvas.cloneNode(false);
-  canvas.replaceWith(fresh);
-  canvas = fresh;
-}
-async function useThree(why) {
-  const { X3DThreeView } = await import('./x3d-three.js');
-  new X3DThreeView(canvas, browser);
-  showRenderer('three.js', why);
-}
-async function makeView() {
-  if (!navigator.gpu) return useThree('WebGPU is not available in this browser');
-  let device, view;
-  try {
-    const { requestDevice } = await import('./x3d-webgpu.js');
-    const { WebGPUCanvas } = await import('./x3d-webgpu-canvas.js');
-    device = await requestDevice();
-    view = new WebGPUCanvas(canvas, device, browser, { glyphAtlas: font.atlas });
-  } catch (e) {
-    console.warn(`WebGPU failed, using three.js: ${e.message}`);
-    freshCanvas();
-    return useThree(`WebGPU failed to start (${e.message})`);
-  }
-  showRenderer('WebGPU');
-  device.lost.then(async info => {
-    if (info.reason === 'destroyed') return;
-    console.warn(`WebGPU device lost, using three.js: ${info.message}`);
-    view.dispose();
-    freshCanvas();
-    await useThree(`the WebGPU device was lost (${info.message || 'no reason given'})`);
-  });
-}
-await makeView();
+try {
+  await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: noWebGPU });
+  badge.textContent = 'WebGPU';
+  badge.title = 'Drawing with WebGPU';
+} catch (e) { noWebGPU(e.message); }
 $('all').onclick = () => browser.session && browser.viewAll();
 const vpSelect = $('viewpoints');
 vpSelect.onchange = () => browser.bindViewpoint(+vpSelect.value);
