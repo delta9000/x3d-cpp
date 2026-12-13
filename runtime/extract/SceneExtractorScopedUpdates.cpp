@@ -272,7 +272,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
       continue;
     }
     auto child = traversedChild(*root.back(), here, eyeWorld(root),
-                                &ctx_.forcedLodLevels(), root);
+                                &ctx_.forcedLodLevels(viewIndex_), root);
     if (stateSubtrees.contains(selectionPlacements_.at(root)) ||
         stateSubtrees.contains(child.get()))
       return false;
@@ -303,8 +303,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     }
     if (stateMayHaveChanged && census_.localFogs) {
       WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
-      LocalFogSystem fog;
-      fog.forcedLodLevels = &ctx_.forcedLodLevels();
+      auto fog = localFogSystem();
       currentFogDeps.emplace();
       if (fog.collect(scene_, ctx_.geoProjection(), budget, eyeWorld(), &*currentFogDeps) !=
               localFogs_ || budget.tripped)

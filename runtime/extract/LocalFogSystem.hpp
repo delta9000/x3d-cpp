@@ -19,6 +19,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_LOCAL_FOG_SYSTEM_HPP
 #define X3D_RUNTIME_EXTRACT_LOCAL_FOG_SYSTEM_HPP
 
+#include "Billboard.hpp"
 #include "FieldRead.hpp"
 #include "GeometryBounds.hpp"
 #include "LODSelection.hpp"
@@ -36,6 +37,7 @@
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -88,6 +90,7 @@ public:
   // The viewer position of a RenderedTexture's scene, for LOD choices there.
   // Unset: the navigation layer's viewer.
   std::function<SFVec3f(const X3DNode *)> renderedEye;
+  std::function<std::pair<SFVec3f, SFVec3f>(const PathKey &)> placementView;
   const ForcedLodLevels *forcedLodLevels = nullptr;
 
   // The legacy scalar distance is measured using the mean ancestor scale.
@@ -137,8 +140,13 @@ private:
     for (const X3DNode *ancestor : path)
       if (ancestor == n) return; // reject back-edges, not separate USE placements.
     const bool frame = TransformSystem::isTransform(n);
-    const Mat4 here = frame
+    Mat4 here = frame
         ? worldM * TransformSystem::localMatrix(n, projection) : worldM;
+    if (placementView && n->nodeTypeName() == "Billboard") {
+      const auto [eye, up] = placementView(path);
+      here = worldM * billboardLocalMatrix(worldM, eye, up,
+          geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0}));
+    }
 
     if (dynamic_cast<const x3d::nodes::LocalFog *>(n) != nullptr) {
       if (dependencies) {
@@ -157,7 +165,8 @@ private:
     const std::size_t childScopeDepth = hasChildScope(*n) ? path.size() : scopeDepth;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
-      if (auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, path))
+      const auto eye = placementView && typeName == "LOD" ? placementView(path).first : eyeWorld;
+      if (auto child = traversedChild(*n, here, eye, forcedLodLevels, path))
         walk(scene, child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {

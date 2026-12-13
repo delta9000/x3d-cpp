@@ -44,17 +44,19 @@ const sdk::RenderItem &checkedItem(const x3d_session &session, uint32_t id) {
 
 namespace {
 
-x3d_status extract(x3d_session *pointer, x3d_delta **out, bool snapshot) {
+x3d_status extract(x3d_session *pointer, x3d_delta **out, bool snapshot,
+                   std::optional<std::size_t> view = std::nullopt) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     requireIdle(session);
+    require(!view || session.runtime->context().viewEye(*view), X3D_ERR_ARGUMENT, "view has no eye");
     require(snapshot || !session.needsSnapshot, X3D_ERR_CANCELLED,
             "an extraction was cancelled: call x3d_session_snapshot");
     auto delta = std::make_unique<x3d_delta>();
     SessionOperation operation(session);
     try {
-      delta->changes = snapshot ? session.runtime->fullSnapshot() : session.runtime->delta();
+      delta->changes = snapshot ? session.runtime->fullSnapshot(view) : session.runtime->delta(view);
     } catch (const x3d::OperationCancelled &) {
       // The extractor re-baselines on the next full snapshot; until then its
       // item table may be half rebuilt, so no item is live.
@@ -154,6 +156,14 @@ x3d_status x3d_session_snapshot(x3d_session *session, x3d_delta **out) {
 
 x3d_status x3d_session_delta(x3d_session *session, x3d_delta **out) {
   return extract(session, out, false);
+}
+
+x3d_status x3d_session_snapshot_view(x3d_session *session, uint32_t view, x3d_delta **out) {
+  return extract(session, out, true, view);
+}
+
+x3d_status x3d_session_delta_view(x3d_session *session, uint32_t view, x3d_delta **out) {
+  return extract(session, out, false, view);
 }
 
 x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *out) {

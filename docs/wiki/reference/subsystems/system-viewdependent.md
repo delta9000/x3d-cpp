@@ -1,9 +1,10 @@
 ---
 title: View-dependent behavior
-summary: LOD level selection, ProximitySensor/VisibilitySensor/TransformSensor events, and Billboard view-facing rotation — the subsystem that couples the scene graph to the bound viewer each tick.
+summary: LOD and environmental sensor events, multiple view volumes, and per-eye LOD selection and Billboard rotation.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
 updated: 2026-12-12
 related:
+  - ../../explanation/decisions/0118-multiview.md
   - ../../explanation/architecture.md
   - system-viewpointbind.md
   - dirty-bounds-transform.md
@@ -14,7 +15,7 @@ related:
 
 # View-dependent behavior
 
-The View-Dependent System is the runtime subsystem that re-evaluates every scene-graph node whose correct behavior depends on the current viewer pose. It runs once per tick from the bound `Viewpoint` and is responsible for three distinct behaviors:
+The view-dependent system evaluates the tracked viewer during each tick. Extraction and picking can use an additional eye for each display.
 
 1. LOD level selection — computes eye-to-center distance in each LOD node's local frame, applies the §23.4.3 step function, clamps to the child count, and fires `level_changed` on transitions.
 2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer-in-box, §22.4.1), `VisibilitySensor` (box vs. viewing volumes, §22.4.3), and `TransformSensor` (§22.4.2: the targetObject's bounds, taken into the sensor's coordinate system, meet the sensor's box there, so ancestor Transforms move, scale and rotate the box and a rotated box senses only itself, not its world-aligned bounds; a target with no geometry, such as an empty Transform, is the point at its own origin; `position_changed` is the centre of the target's bounds and `orientation_changed` its axes, both in the sensor's coordinate system and not measured from `center`; both frames are read live, so a transform written earlier in the tick is reported in that tick). Removing an active sensor from the scene posts isActive FALSE and exitTime in the removal's timestamp (`beforeDetach`); disabling one posts isActive FALSE (the §20.4.2 rule for a sensor disabled while active) and exitTime in the tick that applies `enabled` (§22.4.1: exitTime is generated whenever isActive FALSE is).
@@ -43,6 +44,63 @@ basis. A zero forward vector returns the identity orientation.
 - See
   [ADR-0065](../../explanation/decisions/0065-absolute-viewer-world-pose.md)
   and [ADR-0106](../../explanation/decisions/0106-unbound-viewer-default-pose.md).
+
+## Multiple views
+
+Call `RuntimeSession::setViewVolumes` or `X3DExecutionContext::setViewVolumes`
+before the tick. Both accept up to 16 column-major world-to-clip matrices
+with `-w <= x,y,z <= w`. An optional second span supplies one `sdk::ViewEye`
+per matrix, with a world position and a nonzero world up vector (default
+`0 1 0`). A successful call copies and replaces the list. An empty list
+clears it. A count above 16, mismatched nonempty spans, non-finite eye data,
+zero up or a missing view-dependent system returns `false` and leaves the
+list intact.
+
+```cpp
+// leftClip and rightClip include the world-to-eye transforms.
+std::array matrices{leftClip, rightClip};
+std::array eyes{x3d::sdk::ViewEye{{-0.032f, 0, 5}},
+                x3d::sdk::ViewEye{{ 0.032f, 0, 5}}};
+if (session->setViewVolumes(matrices, eyes)) {
+  session->tick(now);
+  for (std::size_t i = 0; i < matrices.size(); ++i) {
+    auto frame = session->fullSnapshot(i);
+    for (auto id : frame.added)
+      draw(matrices[i], session->extractor().item(id));
+  }
+}
+```
+
+With matrices alone, a perspective eye is the homogeneous point
+`inverse(worldToClip) * (0,0,1,0)` divided by its W. Clip +Y gives the up
+direction after removing its homogeneous point component. Supply explicit
+eyes for parallel projections or matrices without a usable inverse.
+A non-finite matrix leaves its slot unusable. Other indices stay unchanged.
+`context().viewEye(i)` returns a borrowed pointer until the next setter,
+or null for an absent or unusable eye. Finite matrices still participate
+in VisibilitySensor tests even when no eye can be derived.
+
+| Operation | Viewer and lifetime |
+|---|---|
+| `fullSnapshot(i)`, `delta(i)` on the session or extractor | The navigation layer uses eye `i` for LOD, Billboard and visibility-distance hints. Consume one feed before requesting another. Switching views in a delta removes the previous live IDs and adds the new set, including within a tick. Repeated reads of the same view follow the usual delta rules. |
+| `context().pickForView(ray, i)`, `session->pickAll(ray, capacity, i)` | Test the navigation layer with eye `i` without changing the feed or pointer. The ray is in world coordinates. Item IDs refer to the last extracted feed. |
+| Unindexed calls | Use the tracked viewer. Camera descriptors, `cameraChanged` and layout frames still describe the layer's camera. The host uses its own clip matrix to draw each view. |
+
+An absent or unusable index throws `std::out_of_range`. The tracked viewer
+alone drives `level_changed`, ProximitySensor and GeoProximitySensor.
+TransformSensor tests its target in the canonical hierarchy. VisibilitySensor
+tests that hierarchy against the union of frusta. A forced LOD maintains
+separate histories for the tracked viewer and each indexed path. Keep the
+same slot order across ticks. Clearing a slot discards its history.
+
+The [C API](../c-api.md#multiple-views) uses the same indices. In Python,
+call `session.set_view_volumes(matrices, eyes)` with an optional sequence
+of `ViewEye` values. Pass `view=i` to `snapshot`, `delta` or
+`pick(origin, direction)`. Read each placement's column-major world matrix
+with `session.item_transform(item_id)` while that feed is live.
+
+See [ADR-0118](../../explanation/decisions/0118-multiview.md) for the rules
+for layers, GeoLOD, offscreen scenes and other view-dependent behaviour.
 
 ## Key files
 
@@ -116,7 +174,7 @@ int lodSelectLevel(const X3DNode &lod, double distToCenter);
 - `attachViewDependent` is declared in `runtime/events/X3DSceneBridge.hpp` and defined in `X3DSceneBridge.cpp`. The caller invokes `attachViewDependent(scene, ctx)` after `ctx.buildSceneGraph(scene)`.
 - In `runtime/extract/SceneExtractor.cpp`, `placementFrame()` and `worldAlongPath()` call `billboardLocalMatrix()` for the current path. `visitPlacementChildren()` calls `traversedChild()` to select the Switch child or LOD level. See [Extract](extract.md).
 - `PickSystem.cpp` calls `billboardLocalMatrix` so ray picks use the view-rotated geometry.
-- Before ticking, an SDK host can call `session->context().setViewVolumes(worldToClip)` with up to 16 column-major world-to-clip matrices. Clip coordinates use `-w <= x,y,z <= w`. Each call replaces the stored list. If the count exceeds 16, the call returns `false` and keeps the previous volumes. Matrices containing NaN or infinity are ignored. With no usable matrices, each sensor uses its layer's symmetric bound-viewpoint frustum.
+- [Host view volumes](#multiple-views) replace the bound-viewpoint frustum. With no finite matrices each sensor uses its own layer's bound-viewpoint frustum.
 - Each supplied matrix defines six planes. A VisibilitySensor box counts as visible if it may meet any supplied frustum. A frustum excludes a box when one plane has all eight world-space corners strictly outside it.
 - Active-path reachability — `update` walks `ctx.sceneRoots()` honouring `Switch.whichChoice` and the selected `LOD` level (ADR-0034) and deactivates any attached sensor outside the active hierarchy.
 - Observer hooks (`setLevelChangedHook`, `setSensorHook`) — test/integration seam; not for production. Production consumers read sensor state by listening on the cascade or reading stored field values.

@@ -152,6 +152,7 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
 std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
     Scene &scene, std::string_view worldUrl, bool forSession) {
   state_->forcedLodLevels_.clear();
+  for (auto &view : views_) view.levels.clear();
   protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;

@@ -259,19 +259,42 @@ x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_
   });
 }
 
-x3d_status x3d_session_set_view_volumes(x3d_session *pointer, const float *matrices16,
-                                        uint32_t count) {
+static x3d_status setViewVolumes(x3d_session *pointer, const float *matrices16,
+                                 const x3d_view_eye *eyes, uint32_t count, bool explicitEyes) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
     require(count <= runtime::ViewDependentSystem::kMaxViewVolumes, X3D_ERR_ARGUMENT,
             "view volume count must be at most 16");
     require(count == 0 || matrices16, X3D_ERR_ARGUMENT, "view volume matrices are required");
+    require(!explicitEyes || !count || eyes, X3D_ERR_ARGUMENT, "view eyes are required");
     std::array<sdk::Mat4, runtime::ViewDependentSystem::kMaxViewVolumes> matrices;
-    for (uint32_t i = 0; i < count; ++i)
+    std::array<sdk::ViewEye, runtime::ViewDependentSystem::kMaxViewVolumes> poses;
+    for (uint32_t i = 0; i < count; ++i) {
       std::copy_n(matrices16 + i * matrices[i].m.size(), matrices[i].m.size(), matrices[i].m.begin());
-    require(session.runtime->context().setViewVolumes(std::span{matrices}.first(count)),
-            X3D_ERR_UNSUPPORTED, "the session has no view-dependent system");
+      if (eyes) {
+        const auto &p = eyes[i].position;
+        const auto &up = eyes[i].up;
+        poses[i] = {{p[0], p[1], p[2]}, {up[0], up[1], up[2]}};
+      }
+    }
+    const auto volumes = std::span{matrices}.first(count);
+    if (explicitEyes)
+      require(session.runtime->setViewVolumes(volumes, std::span{poses}.first(count)),
+              X3D_ERR_ARGUMENT, "view eyes must be finite with nonzero up");
+    else
+      require(session.runtime->setViewVolumes(volumes),
+              X3D_ERR_UNSUPPORTED, "the session has no view-dependent system");
   });
+}
+
+x3d_status x3d_session_set_view_volumes(x3d_session *session, const float *matrices16,
+                                        uint32_t count) {
+  return setViewVolumes(session, matrices16, nullptr, count, false);
+}
+
+x3d_status x3d_session_set_view_volumes_with_eyes(x3d_session *session, const float *matrices16,
+                                                  const x3d_view_eye *eyes, uint32_t count) {
+  return setViewVolumes(session, matrices16, eyes, count, true);
 }
 
 x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {

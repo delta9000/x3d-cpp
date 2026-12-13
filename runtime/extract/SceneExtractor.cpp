@@ -100,9 +100,28 @@ SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
     text->setFontMetrics(meshOptions_.fontMetrics, meshOptions_.fontShaper);
 }
 
-RenderDelta SceneExtractor::fullSnapshot() { return impl_->fullSnapshot(); }
+RenderDelta SceneExtractor::fullSnapshot(std::optional<std::size_t> view) {
+  impl_->selectView(view);
+  return impl_->fullSnapshot();
+}
 
-RenderDelta SceneExtractor::delta() { return impl_->finished(impl_->deltaWalk()); }
+RenderDelta SceneExtractor::delta(std::optional<std::size_t> view) {
+  return impl_->finished(impl_->deltaWalk(view));
+}
+
+bool SceneExtractor::Impl::selectView(std::optional<std::size_t> index) {
+  std::optional<ViewEye> eye;
+  if (index) {
+    const auto *selected = ctx_.viewEye(*index);
+    if (!selected) throw std::out_of_range("view has no eye");
+    eye = *selected;
+  }
+  const bool replace = viewIndex_ != index ||
+      (lastDeltaGen_ == ctx_.tickGeneration() && selectedEye_ != eye);
+  viewIndex_ = index;
+  selectedEye_ = eye;
+  return replace;
+}
 
 SceneExtractor::PathIndex::const_iterator
 SceneExtractor::findPath(const PathKey &path, std::size_t hash) const {
@@ -364,15 +383,21 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
 
   // §24.4.4: collect all enabled LocalFogs once per snapshot. emit() tags each
   // RenderItem with the nearest one whose scopePath prefixes its PathKey.
-  LocalFogSystem lfs;
-  lfs.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
-  lfs.forcedLodLevels = &ctx_.forcedLodLevels();
-  if (census_.localFogs)
-    localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), fogBudget,
-                             eyeWorld(),
-                             &scopedStateDeps_);
-  else
+  if (census_.localFogs) {
+    localFogs_ = localFogSystem().collect(scene_, ctx_.geoProjection(), fogBudget,
+                                          eyeWorld(), &scopedStateDeps_);
+    // A fog distance frame below a Billboard changes with the selected eye.
+    if (selectedEye_) {
+      LocalXfCache local;
+      for (const auto &fog : localFogs_)
+        if (std::ranges::any_of(fog.scopePath, [](const auto *node) {
+              return hasNodeKind(node, kKindBillboard);
+            }))
+          viewScopedFrames_.emplace(fog.scopePath, worldAlongPath(fog.scopePath, local));
+    }
+  } else {
     localFogs_.clear();
+  }
   collectTruncated_ = lightBudget.tripped || fogBudget.tripped;
 
   const auto fogDeps = scopedStateDeps_;
@@ -614,6 +639,8 @@ std::pair<SFVec3f, SFVec3f> SceneExtractor::Impl::viewOf(const X3DNode *scope) c
     return {toWorld.transformPoint(SFVec3f{0, 0, 0}),
             toWorld.transformDirection(SFVec3f{0, 1, 0})};
   }
+  if (selectedEye_ && scope == ctx_.activeLayer())
+    return {selectedEye_->position, selectedEye_->up};
   return {ctx_.cameraWorldPosition(scope), ctx_.cameraWorldUp(scope)};
 }
 
@@ -1060,7 +1087,7 @@ void SceneExtractor::Impl::visitPlacementChildren(
     const X3DNode &n, const Mat4 &here, const PathKey &path,
     const PlacementVisitor &visit) const {
   const SFVec3f eye = hasNodeKind(&n, kKindLOD) ? eyeWorld(path) : SFVec3f{};
-  visitPlacementChildren(n, here, path, eye, ctx_.forcedLodLevels(),
+  visitPlacementChildren(n, here, path, eye, ctx_.forcedLodLevels(viewIndex_),
                          meshOptions_.emitCollisionProxies, scene_.expandedInlineScenes, visit);
 }
 

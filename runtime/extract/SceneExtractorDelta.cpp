@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <span>
+#include <stdexcept>
 
 namespace x3d::runtime::extract {
 
@@ -109,14 +110,19 @@ void SceneExtractor::Impl::indexWorldSources() {
   }
 }
 
-RenderDelta SceneExtractor::Impl::deltaWalk() {
+RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   meshOptions_.budget.check("delta");
   // The live fields and paths can already differ from the last completed
   // tick. Wait for derived state before reading them through the baseline.
-  if (ctx_.hasPendingFieldChanges()) return {};
+  if (ctx_.hasPendingFieldChanges()) {
+    if (index && !ctx_.viewEye(*index)) throw std::out_of_range("view has no eye");
+    return {};
+  }
+  const bool replaceView = selectView(index);
   const ViewScope view(*this);
   // No baseline yet — a full snapshot is the baseline (see contract above).
   if (!snapped_) return fullSnapshot();
+  if (replaceView) return replacementSnapshot();
 
   const auto revision = ctx_.sceneTopologyRevision();
   const bool structural = topologyRevision_ != revision;
@@ -185,7 +191,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
   std::vector<PathKey> changedSelections;
   for (const auto &[path, previous] : selectionPlacements_) {
     auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
-                                   eyeWorld(path), &ctx_.forcedLodLevels(), path);
+                                   eyeWorld(path), &ctx_.forcedLodLevels(viewIndex_), path);
     if (selected.get() != previous) {
       if (structural) return replacementSnapshot();
       selectionChanged = true;
@@ -193,9 +199,9 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
     }
   }
 
-  // Clip planes below a Billboard also depend on the tracked eye/up, which
-  // need not dirty any scene node. Compare only those recorded scope paths;
-  // per-item transform updates cannot publish a changed world-plane equation.
+  // Clip planes and local fog below a Billboard depend on the eye/up, which
+  // need not dirty any scene node. Per-item transform updates cannot publish
+  // changes to a world-plane equation or a fog distance frame.
   for (const auto &[path, previous] : viewScopedFrames_)
     if (worldAlongPath(path, localXf).m != previous.m)
       return replacementSnapshot();
@@ -410,7 +416,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk() {
   for (std::size_t i = 0; !lightDirty && i < lightDeps_.lodSelections.size(); ++i) {
     const auto &sel = lightDeps_.lodSelections[i];
     lightDirty = traversedChild(*sel.path.back(), worldAlongPath(sel.path, localXf),
-                                eyeWorld(sel.path), &ctx_.forcedLodLevels(), sel.path).get() != sel.selected;
+                                eyeWorld(sel.path), &ctx_.forcedLodLevels(viewIndex_), sel.path).get() != sel.selected;
   }
   if (lightDirty) {
     auto current = selectionChanged ? lights_ : collectTrackedLights();

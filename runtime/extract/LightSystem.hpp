@@ -117,6 +117,8 @@ public:
   // The viewer of a RenderedTexture's scene (its camera), for Billboard and
   // LOD choices there. Unset: the navigation layer's viewer.
   std::function<std::pair<SFVec3f, SFVec3f>(const X3DNode *)> renderedView;
+  // An indexed display eye belongs to the navigation layer only.
+  std::function<std::pair<SFVec3f, SFVec3f>(const PathKey &)> placementView;
   const ForcedLodLevels *forcedLodLevels = nullptr;
 
   // §42 texture projectors (TextureProjector, TextureProjectorParallel): the
@@ -275,7 +277,8 @@ private:
 
     const bool billboard = n->nodeTypeName() == "Billboard";
     if (billboard) {
-      here = worldM * billboardLocalMatrix(worldM, eyeWorld, upWorld,
+      const auto [eye, up] = placementView ? placementView(*path) : std::pair{eyeWorld, upWorld};
+      here = worldM * billboardLocalMatrix(worldM, eye, up,
           geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0}));
     }
     const bool track = deps != nullptr;
@@ -303,7 +306,8 @@ private:
         record(); // a selection change can expose or hide a light
       }
       path->push_back(n);
-      auto child = traversedChild(*n, here, eyeWorld, forcedLodLevels, *path);
+      const auto eye = placementView && typeName == "LOD" ? placementView(*path).first : eyeWorld;
+      auto child = traversedChild(*n, here, eye, forcedLodLevels, *path);
       if (track && typeName == "LOD") deps->lodSelections.push_back({*path, child.get()});
       if (child)
         walk(scene, child.get(), here, childScope, leaf, budget, eyeWorld, projection,

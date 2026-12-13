@@ -10,7 +10,7 @@ HEADER = HERE.parent / "include/x3d/x3d_c.h"
 OUTPUT = HERE / "x3d_c/_layout.py"
 STRUCTS = ("x3d_string", "x3d_value", "x3d_field_desc", "x3d_item_ids",
            "x3d_render_changes", "x3d_session_options", "x3d_tileset_options",
-           "x3d_tile_view", "x3d_tile_content")
+           "x3d_tile_view", "x3d_tile_content", "x3d_view_eye", "x3d_ray", "x3d_pick_hit")
 
 
 def member_types(header, name):

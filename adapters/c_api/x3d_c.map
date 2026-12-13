@@ -89,6 +89,7 @@ X3D_C_5 {
     x3d_session_create;
     x3d_session_create_with_options;
     x3d_session_delta;
+    x3d_session_delta_view;
     x3d_session_destroy;
     x3d_session_environment;
     x3d_session_environment_lights;
@@ -137,6 +138,7 @@ X3D_C_5 {
     x3d_session_pdu_visual;
     x3d_session_pdu_visual_count;
     x3d_session_pick;
+    x3d_session_pick_view;
     x3d_session_pointer_target;
     x3d_session_post_event;
     x3d_session_projectors;
@@ -153,7 +155,9 @@ X3D_C_5 {
     x3d_session_set_surface;
     x3d_session_set_view_offset;
     x3d_session_set_view_volumes;
+    x3d_session_set_view_volumes_with_eyes;
     x3d_session_snapshot;
+    x3d_session_snapshot_view;
     x3d_session_string_key;
     x3d_session_tick;
     x3d_session_view_offset;
