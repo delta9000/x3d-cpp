@@ -122,7 +122,8 @@ impl Lights {
         view: Mat4,
         draws: &[Draw],
         clip: Option<Mat4>,
-    ) -> Shadows {
+        session: &crate::feed::Session,
+    ) -> anyhow::Result<Shadows> {
         let inv = inverse(view);
         let mut data = vec![0.; (self.list.len() + 1) * LIGHT_BYTES / 4];
         let mut faces = Vec::new();
@@ -181,8 +182,15 @@ impl Lights {
             }
             f[19] = l.shadow_intensity.min(1.);
             uint(f, 32, &[faces.len() as _, views.len() as _]);
-            for (v, p) in views {
-                faces.push((v, p, casters.clone()));
+            let matrices: Vec<_> = views.iter().map(|&(v, p)| p * v).collect();
+            let masks = session.visibility(&matrices, SHADOW_SIDE as _, SHADOW_SIDE as _)?;
+            for (i, (v, p)) in views.into_iter().enumerate() {
+                let visible = casters
+                    .iter()
+                    .copied()
+                    .filter(|d| masks[d.it.id as usize] & (1 << i) != 0)
+                    .collect::<Vec<_>>();
+                faces.push((v, p, visible));
             }
         }
         let mut result = Shadows {
@@ -191,7 +199,7 @@ impl Lights {
             matrices: Vec::new(),
         };
         if faces.is_empty() {
-            return result;
+            return Ok(result);
         }
         result.depth = texture(
             &g.device,
@@ -244,6 +252,6 @@ impl Lights {
                 d.mesh.triangles(&mut pass);
             }
         }
-        result
+        Ok(result)
     }
 }

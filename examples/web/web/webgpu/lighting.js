@@ -259,8 +259,11 @@ export const lightingMethods = {
       if (!views.length || faces.length + views.length > MAX_SHADOW_FACES) return;
       f[o + 19] = Math.min(1, l.shadow_intensity);
       u[o + 32] = faces.length; u[o + 33] = views.length;
-      for (const { view, proj } of views)
-        faces.push({ view, proj, casters, eyeToClip: mul32(proj, mul32(view, cameraToWorld)) });
+      const masks = this._visibility(views.map(v => mul32(v.proj, v.view)), SHADOW_SIDE, SHADOW_SIDE);
+      views.forEach(({ view, proj }, face) => {
+        const visible = casters.filter(d => d.it.sourceBrowser || (masks[d.it.id] & (1 << face)));
+        faces.push({ view, proj, casters: visible, eyeToClip: mul32(proj, mul32(view, cameraToWorld)) });
+      });
     });
     put(lights.length, 0, [0, 0, -1], [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, 0, 0, [1, 0, 0]);   // §23.4.4 headlight
     this._uploadChanged(buffer);

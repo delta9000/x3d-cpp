@@ -3,6 +3,7 @@
 // NavigationInfo (§23.3.1, §23.4.4), the viewpoint list, and the shared
 // projection and framing helpers (CameraFit.hpp).
 #include "CameraFit.hpp"
+#include "Visibility.hpp"
 #include "HAnimIK.hpp"
 #include "RuntimeSession.hpp"
 #include "TransformSystem.hpp"
@@ -522,4 +523,17 @@ TEST_CASE("camera feed: declared angle units produce the same perspective projec
   const auto camera = degrees->extractor().camera();
   CHECK(camera.fieldOfView == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
   CHECK(projection(camera, 2.0f).m == projection(radians->extractor().camera(), 2.0f).m);
+}
+
+TEST_CASE("Off-axis projection preserves wall skew at finite and infinite reverse depth") {
+  const SFVec3f eye{.5f, -.25f, 0}, ll{-1, -1, -2}, lr{1, -1, -2}, ul{-1, 1, -2};
+  for (bool limited : {false, true}) {
+    const auto p = reverseOffAxisProjection(eye, ll, lr, ul, 1, 10, limited);
+    CHECK(p.m[8] == -.5f);
+    CHECK(p.m[9] == .25f);
+    CHECK(-p.m[10] + p.m[14] == doctest::Approx(1));
+    CHECK(-p.m[10] + p.m[14] / (limited ? 10.f : std::numeric_limits<float>::infinity()) ==
+          doctest::Approx(0));
+    CHECK(Frustum(p * offAxisView(eye, ll, lr, ul)).count == (limited ? 6 : 5));
+  }
 }

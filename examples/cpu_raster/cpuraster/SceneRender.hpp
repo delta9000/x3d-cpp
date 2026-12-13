@@ -584,20 +584,7 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
   }
 }
 
-// ADR-0119. Keep the SDK's X3D framing in x and y. Replace the depth
-// row directly, without subtracting a rounded forward depth from one.
-inline rt::Mat4 reverseProjection(const rt::extract::CameraDesc &camera, float aspect) {
-  auto p = rt::extract::projection(camera, aspect);
-  const double n = camera.nearPlane, f = camera.farPlane;
-  if (camera.ortho) {
-    p.m[10] = static_cast<float>(1 / (f - n));
-    p.m[14] = static_cast<float>(f / (f - n));
-  } else {
-    p.m[10] = camera.farLimited ? static_cast<float>(n / (f - n)) : 0;
-    p.m[14] = camera.farLimited ? static_cast<float>(n * f / (f - n)) : camera.nearPlane;
-  }
-  return p;
-}
+using rt::extract::reverseProjection;
 
 // Orthographic projection and linear depth images need a finite span.
 // For an unlimited perspective depth image this only sets the white point.

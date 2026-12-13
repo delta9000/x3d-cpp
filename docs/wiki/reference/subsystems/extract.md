@@ -46,6 +46,18 @@ The pipeline answers one question per frame: "given the current scene graph stat
 - The eye position and up vector are read once per `fullSnapshot()` or
   `delta()` pass, not once per Switch, LOD or Billboard.
 
+## Placement visibility
+
+`SceneExtractor::visiblePlacements` fills a span of 16-bit masks indexed by
+placement ID. Allocate `itemCount()` entries. Each bit corresponds to one of
+up to sixteen world-to-clip matrices. Local bounds are shared within the
+call and world bounds are computed once per placement. The query leaves
+the delta baseline intact. [ADR-0123](../../explanation/decisions/0123-placement-visibility.md)
+defines conservative expansion and the CAVE path.
+
+The SDK exposes `Frustum`, `reverseProjection`, `offAxisView`,
+`offAxisProjection` and `reverseOffAxisProjection` through `x3d/extract.hpp`.
+
 ## Structural deltas
 
 Node-reference edits, `visible` changes and topology revisions take a scoped
