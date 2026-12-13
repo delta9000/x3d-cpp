@@ -28,6 +28,7 @@
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <stdexcept>
 
@@ -138,69 +139,167 @@ bool splatsVisible(const Mat4 &view, const Mat4 &model, const Aabb &world, doubl
 
 } // namespace
 
+void SceneExtractor::Impl::VisibilityBlock::refit() {
+  bounds = {};
+  for (unsigned i = 0; i < size; ++i) {
+    if (!(active & (1u << i))) continue;
+    bounds.expand({float(low[0][i]), float(low[1][i]), float(low[2][i])});
+    bounds.expand({float(high[0][i]), float(high[1][i]), float(high[2][i])});
+  }
+}
+
+void SceneExtractor::Impl::VisibilityBlock::query(const Frustum &frustum, unsigned bit,
+                                                  std::uint16_t *masks) const {
+  // A union has at least each member's maximum and rounding allowance.
+  // Conversely, a nonnegative minimum satisfies the plane for every member.
+  unsigned crossing = 0;
+  for (unsigned j = 0; j < frustum.count; ++j) {
+    const auto &plane = frustum.planes[j];
+    if (plane.outside(bounds)) return;
+    const auto &c = plane.coefficient;
+    const double minimum = c[0] * (c[0] < 0 ? bounds.max.x : bounds.min.x) +
+                           c[1] * (c[1] < 0 ? bounds.max.y : bounds.min.y) +
+                           c[2] * (c[2] < 0 ? bounds.max.z : bounds.min.z) + c[3];
+    if (minimum < 0) crossing |= 1u << j;
+  }
+
+  std::array<unsigned, size> rejected{};
+  while (crossing) {
+    const auto &plane = frustum.planes[std::countr_zero(crossing)];
+    crossing &= crossing - 1;
+    const auto &c = plane.coefficient;
+    const auto &s = plane.scale;
+    const auto &x = c[0] < 0 ? low[0] : high[0];
+    const auto &y = c[1] < 0 ? low[1] : high[1];
+    const auto &z = c[2] < 0 ? low[2] : high[2];
+    // Same term order and precision as ClipPlaneEquation::outside.
+    for (unsigned i = 0; i < size; ++i) {
+      const double maximum = c[0] * x[i] + c[1] * y[i] + c[2] * z[i] + c[3];
+      const double magnitude = s[0] * extent[0][i] + s[1] * extent[1][i] + s[2] * extent[2][i] + s[3];
+      rejected[i] |= ClipPlaneEquation::reject(maximum, magnitude);
+    }
+  }
+  for (unsigned i = 0; i < size; ++i)
+    masks[i] |= static_cast<std::uint16_t>(rejected[i] ? 0 : bit);
+}
+
+void SceneExtractor::Impl::VisibilityCache::invalidate(RenderItemId id) {
+  const auto index = id / VisibilityBlock::size;
+  if (index >= blocks.size()) blocks.resize(index + 1);
+  auto &block = blocks[index];
+  if (!block.dirty) dirtyBlocks.push_back(index);
+  block.dirty |= 1u << (id % VisibilityBlock::size);
+}
+
 void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
+  constexpr auto size = VisibilityBlock::size;
+  if (!visibilityCache_) {
+    auto &cache = visibilityCache_.emplace(VisibilityCache{});
+    cache.blocks.resize((items_.size() + size - 1) / size);
+    for (auto id : liveIds_) cache.invalidate(id);
+  }
+  auto &cache = *visibilityCache_;
   const auto generation = ctx_.tickGeneration();
-  if (visibilityGeneration_ == generation) return;
-  visibilityGeneration_.reset();
-  visibilityPlacements_.clear();
-  visibilityPlacements_.reserve(liveIds_.size());
-  for (auto id : liveIds_) {
-    const auto &it = extractor.item(id);
-    auto &placement = visibilityPlacements_.emplace_back();
-    placement.id = id;
-    if (it.shaderProgram || it.volume) continue;
-    Aabb box;
-    auto topology = it.mesh->topology;
-    if (it.particles && it.particles->type == ParticleGeometry::Sprite) {
-      const auto *frame = extractor.particleFrame(id);
-      if (!frame) continue;
-      if (frame->sizes.size() != frame->size()) continue;
-      for (std::size_t i = 0; i < frame->size(); ++i) {
-        // Both axes are normalized in local space, even for a shadow
-        // rendered with a different colour camera.
-        const auto size = frame->sizes[i];
-        const float r = (std::abs(size.x) + std::abs(size.y)) * 0.5f;
-        const auto c = frame->positions[i];
-        if (!std::isfinite(std::max({std::abs(c.x), std::abs(c.y), std::abs(c.z)}) + r)) {
-          box = {};
-          break;
+  if (cache.generation != generation) {
+    for (auto id : cache.particles) cache.invalidate(id);
+    // Before delta(), joints already reflect the new tick but pose IDs do not.
+    if (lastDeltaGen_ != generation)
+      for (auto id : cache.skins) cache.invalidate(id);
+  }
+  for (auto index : cache.dirtyBlocks) {
+    auto &block = cache.blocks[index];
+    for (unsigned pending = block.dirty; pending; pending &= pending - 1) {
+      const auto i = std::countr_zero(pending);
+      const auto id = static_cast<RenderItemId>(index * size + i);
+      block.active &= ~(1u << i);
+      cache.special.erase(id);
+      cache.particles.erase(id);
+      cache.skins.erase(id);
+      const auto *previous = block.meshes[i];
+      const bool live = liveIds_.contains(id);
+      const auto *item = live ? &extractor.item(id) : nullptr;
+      const auto *mesh = item && !item->shaderProgram && !item->volume && !item->skin && !item->particles
+          ? item->mesh.get() : nullptr;
+      if (previous != mesh) {
+        if (previous) {
+          auto entry = cache.meshes.find(previous);
+          if (--entry->second.users == 0) cache.meshes.erase(entry);
         }
-        box.expand({c.x - r, c.y - r, c.z - r});
-        box.expand({c.x + r, c.y + r, c.z + r});
+        if (mesh) ++cache.meshes[mesh].users;
+        block.meshes[i] = mesh;
       }
-      topology = Topology::Triangles;
-    } else if (it.skin || it.particles) {
-      const auto mesh = it.skin ? extractor.deformedMesh(id) : extractor.particleMesh(id);
-      box = MeshBounds::compute(mesh);
-      topology = mesh.topology;
-    } else {
-      auto &cached = visibilityMeshes_[it.mesh.get()];
-      if (cached.owner.expired()) {
-        cached.local = MeshBounds::compute(*it.mesh);
-        if (it.mesh->splats) cached.radius = splatRadius(*it.mesh, cached.local);
-        cached.owner = it.mesh;
+      if (!item) continue;
+      if (item->particles) cache.particles.insert(id);
+      if (item->skin) cache.skins.insert(id);
+      auto placement = visibilityPlacement(extractor, id, *item);
+      const auto &world = placement.world;
+      if (world.empty || placement.pixels || placement.splatRadius) {
+        cache.special.emplace(id, placement);
+        continue;
       }
-      cached.used = true;
-      box = cached.local;
-      if (it.mesh->splats) placement.splatRadius = cached.radius;
+      block.active |= 1u << i;
+      block.low[0][i] = world.min.x;
+      block.low[1][i] = world.min.y;
+      block.low[2][i] = world.min.z;
+      block.high[0][i] = world.max.x;
+      block.high[1][i] = world.max.y;
+      block.high[2][i] = world.max.z;
+      for (unsigned axis = 0; axis < 3; ++axis)
+        block.extent[axis][i] = std::max(std::abs(block.low[axis][i]), std::abs(block.high[axis][i]));
     }
-    if (box.empty) continue;
-    placement.world = visibilityBounds(box, it.worldTransform);
-    if (topology == Topology::Points)
-      placement.pixels = std::max({1.f, it.material.point.pointSizeMaxValue, it.material.point.pointSizeMinValue});
-    if (topology == Topology::Lines)
-      placement.pixels = std::max(1.f, it.material.line.linewidthScaleFactor);
+    block.refit();
+    block.dirty = 0;
   }
-  // Also retire meshes held alive by a host after removal from the feed.
-  for (auto it = visibilityMeshes_.begin(); it != visibilityMeshes_.end();) {
-    if (it->second.used) {
-      it->second.used = false;
-      ++it;
-    } else {
-      it = visibilityMeshes_.erase(it);
+  cache.dirtyBlocks.clear();
+  cache.generation = generation;
+}
+
+auto SceneExtractor::Impl::visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
+                                               const RenderItem &it) -> VisibilityPlacement {
+  VisibilityPlacement placement;
+  if (it.shaderProgram || it.volume) return placement;
+  Aabb box;
+  auto topology = it.mesh->topology;
+  if (it.particles && it.particles->type == ParticleGeometry::Sprite) {
+    const auto *frame = extractor.particleFrame(id);
+    if (!frame) return placement;
+    if (frame->sizes.size() != frame->size()) return placement;
+    for (std::size_t i = 0; i < frame->size(); ++i) {
+      // Both axes are normalized in local space, even for a shadow
+      // rendered with a different colour camera.
+      const auto size = frame->sizes[i];
+      const float r = (std::abs(size.x) + std::abs(size.y)) * 0.5f;
+      const auto c = frame->positions[i];
+      if (!std::isfinite(std::max({std::abs(c.x), std::abs(c.y), std::abs(c.z)}) + r)) {
+        box = {};
+        break;
+      }
+      box.expand({c.x - r, c.y - r, c.z - r});
+      box.expand({c.x + r, c.y + r, c.z + r});
     }
+    topology = Topology::Triangles;
+  } else if (it.skin || it.particles) {
+    const auto mesh = it.skin ? extractor.deformedMesh(id) : extractor.particleMesh(id);
+    box = MeshBounds::compute(mesh);
+    topology = mesh.topology;
+  } else {
+    auto &cache = *visibilityCache_;
+    auto &cached = cache.meshes[it.mesh.get()];
+    if (cached.owner.expired()) {
+      cached.local = MeshBounds::compute(*it.mesh);
+      if (it.mesh->splats) cached.radius = splatRadius(*it.mesh, cached.local);
+      cached.owner = it.mesh;
+    }
+    box = cached.local;
+    if (it.mesh->splats) placement.splatRadius = cached.radius;
   }
-  visibilityGeneration_ = generation;
+  if (box.empty) return placement;
+  placement.world = visibilityBounds(box, it.worldTransform);
+  if (topology == Topology::Points)
+    placement.pixels = std::max({1.f, it.material.point.pointSizeMaxValue, it.material.point.pointSizeMinValue});
+  if (topology == Topology::Lines)
+    placement.pixels = std::max(1.f, it.material.line.linewidthScaleFactor);
+  return placement;
 }
 
 void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
@@ -209,28 +308,39 @@ void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<st
     throw std::invalid_argument("invalid visibility batch");
   std::fill_n(masks.begin(), itemCount(), 0);
   std::vector<Frustum> frusta;
+  frusta.reserve(views.size());
   for (const auto &view : views) frusta.emplace_back(view, 1, 1, glDepth);
   impl_->prepareVisibility(*this);
-  for (const auto &[id, world, pixels, radius] : impl_->visibilityPlacements_) {
+  const auto &cache = *impl_->visibilityCache_;
+  constexpr unsigned size = Impl::VisibilityBlock::size;
+  std::size_t first = 0;
+  for (const auto &block : cache.blocks) {
+    if (block.active) {
+      std::array<std::uint16_t, size> results{};
+      for (unsigned i = 0; i < views.size(); ++i) block.query(frusta[i], 1u << i, results.data());
+      for (unsigned i = 0; i < size; ++i)
+        if (block.active & (1u << i)) masks[first + i] = results[i];
+    }
+    first += size;
+  }
+  for (const auto &[id, placement] : cache.special) {
+    const auto &[world, pixels, radius] = placement;
     auto &bits = masks[id];
     bits = static_cast<std::uint16_t>((1u << views.size()) - 1);
-    if (world.empty) continue;
+    if (world.empty || !width || !height) continue;
+    bits = 0;
     if (radius) {
-      if (!width || !height) continue;
-      bits = 0;
       const auto &model = item(id).worldTransform;
       for (std::size_t i = 0; i < views.size(); ++i)
         if (splatsVisible(views[i], model, world, *radius, width, height, glDepth))
           bits |= static_cast<std::uint16_t>(1u << i);
       continue;
     }
-    if (pixels && (!width || !height)) continue;
-    bits = 0;
     for (std::size_t i = 0; i < views.size(); ++i) {
       // A pixel diameter D contributes D / viewportSize to the NDC radius.
       // Allow an extra pixel on each edge for rounding and sample positions.
-      const bool visible = pixels ? Frustum(views[i], 1 + (pixels + 2) / width,
-          1 + (pixels + 2) / height, glDepth).visible(world) : frusta[i].visible(world);
+      const bool visible = Frustum(views[i], 1 + (pixels + 2) / width,
+          1 + (pixels + 2) / height, glDepth).visible(world);
       if (visible) bits |= static_cast<std::uint16_t>(1u << i);
     }
   }
