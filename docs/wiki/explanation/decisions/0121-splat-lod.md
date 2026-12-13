@@ -31,20 +31,40 @@ indices N through 2N−1, with children 2i and 2i+1 for each parent i.
 
 ### Merge
 
-Use a spherical approximation to the covariance. A leaf contributes
-variance v = tr(Σ)/3 = (sx² + sy² + sz²)/3 and weight w = opacity × v,
-an area proxy. For children a and b use W = wa + wb and t = wb/W
-(or ½ for zero total weight). The parent has weight W and
+A leaf has covariance Σ = R diag(sx², sy², sz²) Rᵀ. For each child,
+including an internal node, use weight w = opacity × A(Σ). The footprint
+A is the RMS one-sigma projected area without the common π factor.
+For each coordinate plane ij, let Dij = Σii Σjj − Σij², the determinant
+of the projected covariance. Then A = √max(0, (Dxy + Dyz + Dzx)/3).
+The sum of these principal minors is rotation invariant.
+
+For W = wa + wb, use t = wb/W (½ when W is zero). The parent stores
 
 - centre μ = (1−t)μa + tμb,
 - each SH coefficient C = (1−t)Ca + tCb,
-- variance V = (1−t)va + tvb + t(1−t)‖μa−μb‖²/3,
-- covariance V I and opacity min(1, W/V), or zero when V is zero.
+- covariance Σ = (1−t)Σa + tΣb + t(1−t)(μa−μb)(μa−μb)ᵀ,
+- opacity min(1, W/V) for V = tr(Σ)/3, or zero for V = 0.
 
-This preserves the trace of the mixture covariance. A selected leaf
-keeps its full authored shape. Parents lose anisotropy and can saturate
-when opaque splats overlap. Filtering and linear blending follow
+The covariance is the weighted mean of Σi + (μi−μ)(μi−μ)ᵀ.
+Centres and SH round to binary32 at each node. Covariance and weights
+use binary64. Selected leaves retain their authored shape. For selected
+parents, diagonalise with up to six cyclic Jacobi sweeps in xy, yz, zx
+order. Skip terms with |Σij| ≤ 10⁻¹⁵ √|Σii Σjj|. Accumulate rotations
+from the identity quaternion, taking the positive tangent for equal
+diagonals. Store the quaternion and square roots of the nonnegative
+clamped diagonal in binary32. Filtering and linear blending follow
 [ADR-0116](0116-mip-splatting.md) and [ADR-0120](0120-linear-splat-blending.md).
+
+### Cache
+
+The CPU still renderer prepares trees after extraction. Each render thread
+keys them by weak ownership of the immutable mesh containing the centres
+and SplatData. Selection drops expired entries and builds missing trees.
+WebGPU prepares trees when reading splats and retains them on the payload.
+Views of the same browser item share a live payload through a weak reference
+after comparing centres, scales, rotations, opacity, SH and colour metadata.
+A changed payload gets a new tree. Camera, placement, threshold and budget
+changes only require a new cut. With LOD off neither renderer builds trees.
 
 ### Cut
 

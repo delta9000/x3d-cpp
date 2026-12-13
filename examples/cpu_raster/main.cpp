@@ -24,6 +24,7 @@
 #include "cpuraster/SceneRender.hpp"
 #include "cpuraster/glsl.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -304,7 +305,20 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  auto &lod = cr::splat_detail::lod;
+  if (lod.budget) {
+    for (const auto id : snap.added) {
+      const auto &item = extractor.item(id);
+      if (item.mesh && item.mesh->splats && item.mesh->splats->count())
+        lod.tree(item);
+    }
+  }
+  const double prepared = lod.buildMs;
+  const auto start = std::chrono::steady_clock::now();
   cr::Framebuffer fb = cr::renderScene(ctx, extractor, opt);
+  const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  const double build = cr::splat_detail::lod.buildMs;
+  std::fprintf(stderr, "[cpu-raster] hierarchy %.3f ms, render %.3f ms\n", build, elapsed - (build - prepared));
   if (cr::splat_detail::lod.budget)
     std::fprintf(stderr, "[cpu-raster] selected %zu splats\n", cr::splat_detail::lod.selected);
   // Dispatch by extension: PNG (default) via the vendored encoder, else PPM.
