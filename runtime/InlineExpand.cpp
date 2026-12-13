@@ -290,8 +290,9 @@ bool checkCloneable(const Scene &scene, const SFNode &node,
                     std::unordered_set<const X3DNode *> &seen, std::size_t depth) {
   if (!node || !seen.insert(node.get()).second) return true;
   if (depth >= kMaxNestingDepth || !clonesFaithfully(*node)) return false;
-  if (typeid(*node) == typeid(UnknownNode)) {
-    for (const auto &child : static_cast<const UnknownNode &>(*node).children)
+  const auto &source = *node;
+  if (typeid(source) == typeid(UnknownNode)) {
+    for (const auto &child : static_cast<const UnknownNode &>(source).children)
       if (!checkCloneable(scene, child.node, seen, depth + 1)) return false;
     return true;
   }

@@ -123,12 +123,12 @@ void creaseSmoothNormals(MeshData &m,
   // and separate allocation per vertex.
   // Keep the hash buckets for sparse indices, where a large unused coordinate
   // prefix would otherwise dominate the allocation.
-  const auto maxId = *std::max_element(sourceId.begin(), sourceId.end());
+  const std::size_t maxId = *std::max_element(sourceId.begin(), sourceId.end());
   std::vector<std::size_t> offsets;
   std::vector<std::uint32_t> triangles;
   std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> sparse;
   if (maxId < n && maxId < std::numeric_limits<std::size_t>::max() - 1) {
-    offsets.resize(static_cast<std::size_t>(maxId) + 2);
+    offsets.resize(maxId + 2);
     for (auto id : sourceId)
       ++offsets[id];
     std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());

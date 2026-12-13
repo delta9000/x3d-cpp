@@ -97,8 +97,9 @@ void SceneExtractor::Impl::indexWorldSources() {
   worldSources_.resize(items_.size());
   for (RenderItemId id : liveIds_) {
     const auto &path = items_[id].path;
-    if (viewDependentItems_.contains(id) || path.empty() || path.size() > kMaxNestingDepth ||
-        typeid(*path.back()) != typeid(nodes::Shape)) continue;
+    if (viewDependentItems_.contains(id) || path.empty() || path.size() > kMaxNestingDepth) continue;
+    const auto *leaf = path.back();
+    if (typeid(*leaf) != typeid(nodes::Shape)) continue;
     const X3DNode *frame = nullptr;
     for (const auto *ancestor : std::span(path).first(path.size() - 1)) {
       const auto &type = typeid(*ancestor);
@@ -120,7 +121,8 @@ void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
   if (lodFrames_.size() == selectionPlacements_.size()) return;
   lodFrames_.clear();
   for (const auto &[path, child] : selectionPlacements_) {
-    if (typeid(*path.back()) != typeid(nodes::LOD)) return;
+    const auto *leaf = path.back();
+    if (typeid(*leaf) != typeid(nodes::LOD)) return;
     for (const auto *ancestor : std::span(path).first(path.size() - 1))
       if (typeid(*ancestor) != typeid(nodes::Transform) && typeid(*ancestor) != typeid(nodes::Group))
         return;
