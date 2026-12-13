@@ -336,3 +336,4 @@ nav:
           - "ADR-0118: Multiple views of one viewer": explanation/decisions/0118-multiview.md
           - "ADR-0119: Reverse Z for reference cameras": explanation/decisions/0119-reverse-z.md
           - "ADR-0120: Linear-light blending for GaussianSplats": explanation/decisions/0120-linear-splat-blending.md
+          - "ADR-0121: Screen-space level of detail for GaussianSplats": explanation/decisions/0121-splat-lod.md

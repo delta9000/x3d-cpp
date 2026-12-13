@@ -44,6 +44,7 @@ const char *const kUsage =
     "  -o, --out <file>       output image (default cpu_raster.png; .ppm writes P6)\n"
     "  -w, --width <px>       image width (default 800)\n"
     "  -H, --height <px>      image height (default 600)\n"
+    "  --splat-lod PX COUNT   refine splats above PX up to COUNT per layer\n"
     "  --samples <1|4>        samples per pixel; 4 is 4x multisample antialiasing\n"
     "  --frag <file.glsl>     run an author fragment shader through the interpreter\n"
     "  --headless             extract and self-check only; print counts, no image\n"
@@ -108,6 +109,14 @@ int main(int argc, char **argv) {
     if ((a == "-o" || a == "--out") && i + 1 < argc) outPath = argv[++i];
     else if ((a == "-w" || a == "--width") && i + 1 < argc) width = std::atoi(argv[++i]);
     else if ((a == "-H" || a == "--height") && i + 1 < argc) height = std::atoi(argv[++i]);
+    else if (a == "--splat-lod" && i + 2 < argc) {
+      auto &lod = cr::splat_detail::lod;
+      char *end;
+      lod.pixels = std::strtod(argv[++i], &end);
+      if (*end || !(lod.pixels > 0) || !std::isfinite(lod.pixels)) return 1;
+      lod.budget = std::strtoull(argv[++i], &end, 10);
+      if (*end || !lod.budget || lod.budget > 0xffffffffu) return 1;
+    }
     else if (a == "--samples" && i + 1 < argc) samples = std::atoi(argv[++i]);
     else if (a == "--frag" && i + 1 < argc) fragPath = argv[++i];
     else if (a == "--gentex" && i + 1 < argc) genTexDir = argv[++i];
@@ -296,6 +305,8 @@ int main(int argc, char **argv) {
   }
 
   cr::Framebuffer fb = cr::renderScene(ctx, extractor, opt);
+  if (cr::splat_detail::lod.budget)
+    std::fprintf(stderr, "[cpu-raster] selected %zu splats\n", cr::splat_detail::lod.selected);
   // Dispatch by extension: PNG (default) via the vendored encoder, else PPM.
   auto endsWith = [&](const char *e) {
     const std::string s(e);
