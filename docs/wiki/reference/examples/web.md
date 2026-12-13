@@ -202,6 +202,7 @@ and a start timeout (default 5000 ms).
 | Tick with one Script event and one output | 40 to 79 µs | 112 to 177 µs |
 | Script with a 2-million-iteration math loop | 323 to 354 ms | 59 to 64 ms |
 | Load of a one-Script world | 3 to 31 ms | 12 to 69 ms |
+| WebGPU `render()` CPU time before submission, median / p95 (separate run on bespin, 2026-12-12, headless Chromium with SwiftShader, 256 × 256, 1 sample, 200 frames per scene) | `city100` 5.72 / 6.81 ms, animated `orrery` 0.145 / 0.190 ms | – |
 
 | Size | Raw | gzip |
 |---|---|---|

@@ -82,9 +82,8 @@ export const frameMethods = {
     return this._fitClip({ ...camera, view, field_of_view: fov }, bounds);
   },
 
-  _writeFrame(region, target, headlight, lighting, splatDepth = false) {
-    const view = new Float32Array(this.camera.view), buf = new ArrayBuffer(FRAME_BYTES);
-    const f = new Float32Array(buf), u = new Uint32Array(buf);
+  _writeFrame(view, cameraToWorld, region, target, headlight, lighting, splatDepth = false) {
+    const { f, u } = this._stage(target);
     f.set(view, 0); f.set(this._projection(region.width / region.height, splatDepth), 16);
     u[35] = splatDepth ? 1 : 0;
     u[32] = this.lights.length; u[33] = headlight ? 1 : 0; u[34] = this.projectors.length; f.set([region.width, region.height, region.x, region.y], 36);
@@ -104,16 +103,26 @@ export const frameMethods = {
       f.set(P.color.map(c => c * P.intensity), o + 52); f.set(P.color.map(c => c * P.ambient_intensity), o + 56);
     });
     if (this.envIndices) {
-      const inverse = invert(view);
-      for (let c = 0; c < 3; c++) f.set(inverse.subarray(4 * c, 4 * c + 3), EYE_TO_WORLD_OFF / 4 + 4 * c);
+      for (let c = 0; c < 3; c++) f.set(cameraToWorld.subarray(4 * c, 4 * c + 3), EYE_TO_WORLD_OFF / 4 + 4 * c);
     }
-    this.device.queue.writeBuffer(target, 0, buf);
-    return view;
+    this._uploadChanged(target);
   },
 
   _writeItem(slot, it, height, blend) {
-    const buf = new ArrayBuffer(ITEM_BYTES), f = new Float32Array(buf), u = new Uint32Array(buf), m = it.material;
-    f.set(it.model, 0); f.set(transpose(invert(it.model)), 16);
+    // A slot follows draw order, which can change with blending, layers and captures.
+    // sync replaces the material snapshot, model or mesh when its inputs change.
+    const cached = this.itemSlots[slot] ??= {
+      f: new Float32Array(this.itemData, slot * ITEM_BYTES, ITEM_BYTES / 4),
+      u: new Uint32Array(this.itemData, slot * ITEM_BYTES, ITEM_BYTES / 4)
+    };
+    const { f, u } = cached, m = it.material;
+    const fogSource = it.localFog >= 0 ? this.localFogs[it.localFog] : this.env;
+    if (cached.material === m && cached.model === it.model && cached.mesh === it.mesh && cached.fog === fogSource &&
+        u[66] === it.lightStart && u[77] === it.projectorMask && u[115] === height && u[124] === +blend &&
+        u[125] === it.envStart && u[126] === it.envCount) return false;
+    cached.material = m; cached.model = it.model; cached.mesh = it.mesh; cached.fog = fogSource;
+    u.fill(0);
+    f.set(it.model, 0); transpose(invert(it.model, this.inverseModel), f, 16);
     const unlit = m.model === C.X3D_MATERIAL_UNLIT, phys = m.model === C.X3D_MATERIAL_PHYSICAL;
     const putMaterial = (o, mat) => {
       f.set(phys ? mat.base_color : mat.diffuse, o); f[o + 3] = 1 - mat.transparency;
@@ -129,15 +138,15 @@ export const frameMethods = {
     u[64] = unlit || (!triangles && !it.mesh.hasNormals) ? 1 : phys ? 2 : 0;
     u[65] = it.mesh.hasColors;
     u[66] = it.lightStart; u[67] = it.mesh.hasNormals ? 1 : 0;
-    const fog = it.localFog >= 0 ? this.localFogs[it.localFog]
+    const fog = it.localFog >= 0 ? fogSource
       : { color: this.env.fogColor, fog_type: this.env.fogType, visibility_range: this.env.fogVisibilityRange };
     if (fog && fog.visibility_range > 0) { f.set(fog.color, 68); f[71] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[72] = fog.visibility_range; }
     u[73] = triangles ? it.clipCount : 0;
     u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
     u[76] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[77] = it.projectorMask || 0;
     u[78] = it.mesh.glyph ? 1 : 0; u[79] = it.tex.texSlots.some(Boolean) ? 1 : 0;
-    f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
-    f.set([...(unlit ? m.emissive : phys ? m.base_color : m.diffuse), 1 - m.transparency], 104);
+    if (it.clipCount) f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
+    f.set(unlit ? m.emissive : phys ? m.base_color : m.diffuse, 104); f[107] = 1 - m.transparency;
     f.set(m.hatch_color, 108); u[111] = m.hatch_style;
     u[112] = triangles ? m.filled : 1; u[113] = triangles ? m.hatched : 0;
     u[114] = it.backMaterial && !it.mesh.solid ? 1 : 0; u[115] = height;
@@ -145,7 +154,7 @@ export const frameMethods = {
     f[120] = m.point_size_scale; f[121] = m.point_size_min; f[122] = m.point_size_max;
     u[123] = it.pointSprite ? 1 : 0;
     u[124] = blend ? 1 : 0; u[125] = it.envStart; u[126] = it.envCount; u[127] = it.mesh.ib ? 1 : 0;
-    this.device.queue.writeBuffer(this.itemBuf, slot * ITEM_BYTES, buf);
+    return true;
   },
 
   // MaterialDesc::blended(): BLEND, or AUTO with transparency, RGBA vertex colours or a colour texture with alpha.
@@ -171,8 +180,11 @@ export const frameMethods = {
       if (!region.width || !region.height) continue;
       const mine = main.filter(it => it.layer === L.ordinal);
       let camera = L.camera;
-      if (this.layers.length === 1 && !L.ordinal && this.options.fitCamera && this.unbound)
-        camera = this._fittedCamera(camera, this._bounds(main));
+      if (this.layers.length === 1 && !L.ordinal && this.options.fitCamera && this.unbound) {
+        // Attached views have independent feeds and can move without a sync here.
+        const bounds = this.attached.size ? this._bounds(main) : (this.sceneBounds ??= this._bounds(main));
+        camera = this._fittedCamera(camera, bounds);
+      }
       layers.push({ ...L, camera, region, items: mine });
     }
 
@@ -226,6 +238,7 @@ export const frameMethods = {
     if (cubes.length && this.environmentLights.some(e => e.diffuse?.target || e.specular?.target))
       this._prepareEnvironment(encoder);
     this._drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, false, sky);
+    this.itemSlots.length = used.items;
     for (const [key, r] of this.splatPool) if (!used.splats.has(key)) {
       r.destroy();
       this.splatPool.delete(key);
@@ -243,15 +256,16 @@ export const frameMethods = {
       this.env = L.env; this.camera = L.camera;
       const view = new Float32Array(this.camera.view);
       const cameraToWorld = invert(view);
+      const proj = this._projection(region.width / region.height);
       const step = { region, bg: null, draws: [] };
       if (L.env.hasBackground && L.bgAtlas)
-        step.bg = this._writeBackground(L, view, this._projection(region.width / region.height), this._pooled(this.bgPool, used.backgrounds++, BG_BYTES), capture);
+        step.bg = this._writeBackground(L, cameraToWorld, proj, this._pooled(this.bgPool, used.backgrounds++, BG_BYTES), capture);
       const mine = L.items;
       const opaque = [], blended = [], splats = [], volumes = [];
       for (const it of mine) (it.splats ? splats : it.volume ? volumes : this._blended(it) ? blended : opaque).push(it);
       // VolumeRender.hpp: back to front by eye depth of the placement origin; a disabled VolumeData style draws nothing.
       step.volumes = [];
-      const proj = this._projection(region.width / region.height), viewProj = mul(proj, view);
+      const viewProj = volumes.length ? mul(proj, view) : null;
       volumes.sort((a, b) => xformPoint(view, xformPoint(a.model, [0, 0, 0]))[2] - xformPoint(view, xformPoint(b.model, [0, 0, 0]))[2]);
       for (const it of volumes) {
         const v = it.volume;
@@ -272,7 +286,7 @@ export const frameMethods = {
           const fb = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
           // Fragment positions are relative to the target's top left.
           const viewport = { ...region, y: h - region.y - region.height };
-          this._writeFrame(viewport, fb, L.headlight, null, n === 4 && opaque.some(it => it.mesh.topology === C.X3D_TRIANGLES));
+          this._writeFrame(view, cameraToWorld, viewport, fb, L.headlight, null, n === 4 && opaque.some(it => it.mesh.topology === C.X3D_TRIANGLES));
           step.splats = { count, frame: this._frameGroup(fb), group };
         }
       }
@@ -281,8 +295,15 @@ export const frameMethods = {
       // Prepare both passes before camera viewport and Layout clipping.
       // Expand sprites once, with the colour camera's right and up axes.
       const draws = [];
-      for (let it of [...opaque, ...blended]) {
-        const blend = this._blended(it);  // partition on the template, before expanding particles
+      // Upload each contiguous run of changed slots in one queue operation.
+      let start = used.items;
+      const flush = end => {
+        if (start < end) this.device.queue.writeBuffer(this.itemBuf, start * ITEM_BYTES, this.itemData,
+          start * ITEM_BYTES, (end - start) * ITEM_BYTES);
+      };
+      for (let i = 0; i < opaque.length + blended.length; i++) {
+        const blend = i >= opaque.length;  // partition on the template, before expanding particles
+        let it = blend ? blended[i - opaque.length] : opaque[i];
         if (it.particles) {
           const m = this._readMesh(it.id, cameraToWorld);
           if (!m.indices?.length) continue;
@@ -293,13 +314,17 @@ export const frameMethods = {
         const samplesCapture = !!it.tex.bindCaptures && it.tex.texSlots.some(t => this.images.has(t?.target));
         const texGroup = samplesCapture ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
         const slot = used.items++;
-        this._writeItem(slot, it, h, blend);
+        if (!this._writeItem(slot, it, h, blend)) {
+          flush(slot);
+          start = slot + 1;
+        }
         // Interpolate image cube directions, specular highlights and fog
         // from unsnapped vertices, as Rasterizer::rasterTriangle does.
         const preciseSurface = (it.backMaterial || it.material.hatched) &&
           (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
         draws.push({ it, blend, slot, texGroup, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
       }
+      flush(used.items);
       step.lighting = this._lighting(draws, L, view, cameraToWorld, used);
       const groups = new Map();
       for (const draw of draws) {
@@ -311,14 +336,16 @@ export const frameMethods = {
         let g = groups.get(key);
         if (!g) {
           const buf = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
-          this._writeFrame(r, buf, L.headlight, step.lighting, splatDepth);
+          this._writeFrame(view, cameraToWorld, r, buf, L.headlight, step.lighting, splatDepth);
           groups.set(key, g = { region: r, group: this._frameGroup(buf, step.lighting), splatDepth });
         }
         const c = capture ? region : viewportRegion(it.clip, w, h, true);
         const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y), x1 = Math.min(r.x + r.width, c.x + c.width), y1 = Math.min(r.y + r.height, c.y + c.height);
         if (x1 <= x0 || y1 <= y0) continue;
-        const prim = this._dashGroup(it, view, r, used.dashes++);
-        step.draws.push({ ...draw, frame: g, prim, scissor: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
+        draw.frame = g;
+        draw.prim = this._dashGroup(it, view, r, used.dashes++);
+        draw.scissor = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        step.draws.push(draw);
       }
       plan.push(step);
     }
@@ -336,16 +363,26 @@ export const frameMethods = {
       pass.setViewport(...flip(step.region), 0, 1); pass.setScissorRect(...flip(step.region));
       pass.setPipeline(this.shared.clearPipeline(format, n)); pass.draw(3);
       if (step.bg) { pass.setPipeline(this.shared.bgPipeline(format, n)); pass.setBindGroup(0, step.bg); pass.draw(3); }
+      // All surface pipelines share the first three bind group layouts.
+      let lastFrame, lastPipeline, lastTexture, clip = step.region;
       for (const { it, blend, slot: i, texGroup, preciseCoordinates, frame, scissor, prim } of step.draws) {
         const g = it.mesh, r = frame.region;
-        pass.setViewport(...flip(r), 0, 1); pass.setScissorRect(...flip(scissor));
-        pass.setBindGroup(0, frame.group);
+        if (frame !== lastFrame) {
+          pass.setViewport(...flip(r), 0, 1);
+          pass.setBindGroup(0, frame.group);
+          lastFrame = frame;
+        }
+        if (scissor.x !== clip.x || scissor.y !== clip.y || scissor.width !== clip.width || scissor.height !== clip.height) {
+          pass.setScissorRect(...flip(scissor));
+          clip = scissor;
+        }
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
         const captureCoordinates = frame.splatDepth || capture || preciseCoordinates || it.envCount > 0 ||
           step.lighting.faces.length > 0 || !!(step.lighting.occluders?.mask & it.projectorMask);
-        pass.setPipeline(this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0));
-        pass.setBindGroup(1, this.itemGroup, [i * ITEM_BYTES]);
-        pass.setBindGroup(2, texGroup);
+        const pipeline = this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0);
+        if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
+        pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1);
+        if (texGroup !== lastTexture) { pass.setBindGroup(2, texGroup); lastTexture = texGroup; }
         if (g.topology !== C.X3D_TRIANGLES) {
           if (!g.primGroup) continue;                 // cpu_raster draws only indexed lines and points
           pass.setBindGroup(3, prim || g.primGroup);

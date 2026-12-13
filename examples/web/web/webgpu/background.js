@@ -133,9 +133,9 @@ export const backgroundMethods = {
     }
   },
 
-  _writeBackground(L, view, proj, target, capture) {
-    const e = L.env, buf = new ArrayBuffer(BG_BYTES), f = new Float32Array(buf), u = new Uint32Array(buf);
-    f.set(mul(invert(Float32Array.from(e.orientation)), invert(view)), 0);
+  _writeBackground(L, cameraToWorld, proj, target, capture) {
+    const e = L.env, { f, u } = this._stage(target);
+    f.set(mul(invert(Float32Array.from(e.orientation)), cameraToWorld), 0);
     f[16] = proj[0]; f[17] = proj[5]; u[18] = proj[11] === 0 ? 1 : 0; f[19] = 1 - e.transparency;
     const ramp = (cols, angs, o) => {
       const nc = Math.min(16, cols.length / 3), na = Math.min(15, angs.length);
@@ -152,8 +152,12 @@ export const backgroundMethods = {
     u[201] = L.target && L.bgAtlas !== this.white ? 1 : 0;
     L.bgFaces.forEach((r, i) => f.set(r, 152 + i * 4));
     e.faces.forEach((fc, k) => { if (!fc) return; const o = 176 + order[k] * 4; u[o] = fc.repeatS ? 1 : 3; u[o + 1] = fc.repeatT ? 1 : 3; u[o + 2] = 1; });
-    this.device.queue.writeBuffer(target, 0, buf);
-    return this.device.createBindGroup({ layout: this.shared.bgLayout, entries: [{ binding: 0, resource: { buffer: target } },
+    this._uploadChanged(target);
+    const cached = this.bgGroups.get(target);
+    if (cached?.atlas === L.bgAtlas) return cached.group;
+    const group = this.device.createBindGroup({ layout: this.shared.bgLayout, entries: [{ binding: 0, resource: { buffer: target } },
       { binding: 1, resource: L.bgAtlas.createView() }] });
+    this.bgGroups.set(target, { atlas: L.bgAtlas, group });
+    return group;
   }
 };

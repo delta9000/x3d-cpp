@@ -28,6 +28,7 @@ export class X3DWebGPUView {
     // Capture targets whose one-shot draw a sync has seen but no render() has drawn yet.
     this.pendingCaptures = new Set();
     this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = new Map(); this.dashPool = [];
+    this.frameGroups = new WeakMap(); this.bgGroups = new WeakMap(); this.staging = new WeakMap();
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
@@ -43,6 +44,7 @@ export class X3DWebGPUView {
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
     this.meshes = new Map(); this.items = new Map(); this.particleMeshes = [];
     this.attached = new Map();
+    this.inverseModel = new Float32Array(16);
     this.itemCap = 0; this._ensureItemBuffer(64);
   }
 
@@ -80,6 +82,30 @@ export class X3DWebGPUView {
     return pool[i];
   }
 
+  // A pooled buffer can change roles between frames. Clear optional fields before
+  // packing and compare the resulting bits, including signed zero, with the last upload.
+  _stage(buffer, size = buffer.size) {
+    let data = this.staging.get(buffer);
+    if (!data || data.u.byteLength !== size) {
+      const u = new Uint32Array(size / 4);
+      data = { u, f: new Float32Array(u.buffer), previous: null };
+      this.staging.set(buffer, data);
+    } else data.u.fill(0);
+    return data;
+  }
+
+  _uploadChanged(buffer) {
+    const data = this.staging.get(buffer), { u, previous } = data;
+    if (previous) {
+      let i = 0;
+      while (i < u.length && u[i] === previous[i]) i++;
+      if (i === u.length) return;
+    }
+    this.device.queue.writeBuffer(buffer, 0, u);
+    if (previous) previous.set(u);
+    else data.previous = u.slice();
+  }
+
   destroy() {
     this.destroyed = true;
     this.emptyEnvironment.destroy(); this.envIndices?.destroy();
@@ -94,8 +120,11 @@ export class X3DWebGPUView {
     for (const L of [...this.layers, ...this.rendered]) if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
+    this.untextured?.texBuffer.destroy();
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); }
     this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
+    this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
+    this.staging = this.frameGroups = this.bgGroups = null;
     for (const b of this.dashPool) b.destroy();
   }
 
@@ -181,6 +210,8 @@ export class X3DWebGPUView {
   // Material textures into slots: base stages first (BASE_COLOR, DIFFUSE, or EMISSIVE on an
   // unlit material, in authored order), then one texture per other slot (MaterialShader buildTextures).
   _itemTextures({ list, boxDefault }, model) {
+    // With no stages the texture uniforms are all zero and all slots sample white.
+    if (!list.length && this.untextured) return this.untextured;
     const unlit = model === C.X3D_MATERIAL_UNLIT;
     const isBase = t => t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_DIFFUSE || (unlit && t.slot === C.X3D_TEXTURE_EMISSIVE);
     const slots = new Array(SLOTS).fill(null);
@@ -266,9 +297,11 @@ export class X3DWebGPUView {
       }
     });
     write();
+    if (!list.length) this.untextured = entry;
     return entry;
   }
   _releaseTextures(entry) {
+    if (entry === this.untextured) return;        // owned by the view
     if (entry.gpu) for (const g of entry.gpu) g.destroy();
     entry.released = true;
     if (!entry.texBuffer) return;                 // splat and volume items own no material textures
@@ -331,6 +364,7 @@ export class X3DWebGPUView {
         clip: br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); }),
         clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
     }
+    if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
     // A morph can publish a new geometry version every tick.
     if (full || d.removed.length || d.geometry.length || d.skin.length) {
       const live = new Set(Array.from(this.items.values(), it => it.mesh));
