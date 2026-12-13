@@ -207,23 +207,7 @@ impl Mesh {
         let viewport = Vec2::new(r.w as f32, r.h as f32);
         let projected = clip
             .into_iter()
-            .map(|c| {
-                let iw = if c.w == 0. { 1e12 } else { 1. / c.w };
-                let ndc = c * iw;
-                let xy = (ndc.xy() * 0.5 + 0.5) * viewport;
-                let snapped = (xy * 16.).round() / 16.;
-                let pos = snapped / viewport * 2. - 1.;
-                [
-                    xy.x + r.x as f32,
-                    xy.y + r.y as f32,
-                    ndc.z,
-                    iw,
-                    pos.x * c.w,
-                    pos.y * c.w,
-                    c.z,
-                    c.w,
-                ]
-            })
+            .map(|c| screen(c, viewport, r))
             .collect::<Vec<_>>();
         let coords = g.storage(&projected);
         Ok((
@@ -303,4 +287,23 @@ impl Mesh {
             self.count(),
         ))
     }
+}
+
+#[inline]
+pub fn screen(c: Vec4, viewport: Vec2, r: crate::camera::Rect) -> [f32; 8] {
+    let iw = if c.w == 0. { 1e12 } else { 1. / c.w };
+    let ndc = c * iw;
+    let xy = (ndc.xy() * 0.5 + 0.5) * viewport;
+    let snapped = (xy * 16.).round() / 16.;
+    let pos = snapped / viewport * 2. - 1.;
+    [
+        xy.x + r.x as f32,
+        xy.y + r.y as f32,
+        ndc.z,
+        iw,
+        pos.x * c.w,
+        pos.y * c.w,
+        c.z,
+        c.w,
+    ]
 }

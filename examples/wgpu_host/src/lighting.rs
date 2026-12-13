@@ -110,6 +110,9 @@ impl Environment {
             })
         }
     }
+    pub fn has_background(&self) -> bool {
+        self.background.is_some()
+    }
     pub fn group(
         &self,
         g: &Gpu,
@@ -405,6 +408,7 @@ impl Lights {
                 let convolve = g.compute("irradiance", "convolve");
                 let sizes = e.diffuse.face_sizes(t).map(|[w, h]| [0, w, h, 0]);
                 let faces = g.buffer(&sizes, Usage::UNIFORM);
+                crate::gpu::record_creation();
                 let a = g.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: None,
                     layout: &project.get_bind_group_layout(0),
@@ -524,11 +528,14 @@ impl Lights {
         }
         Ok((g.storage(&vertices), Some(scale)))
     }
+    pub fn simple(&self) -> bool {
+        self.list.is_empty() && self.projectors.is_empty() && self.env.is_empty()
+    }
     pub fn frame(
         &self,
         g: &Gpu,
         illum: &Illumination,
-        f: &[f32],
+        uniform: &Buffer,
         lights: &Buffer,
         shadow: &Texture,
         triangles: &Buffer,
@@ -536,7 +543,7 @@ impl Lights {
         g.group(
             &g.frame,
             &[
-                g.uniform(f).as_entire_binding(),
+                uniform.as_entire_binding(),
                 Tex(&level(&self.atlas, 0, 0)),
                 Tex(&level(&g.glyphs, 0, 0)),
                 illum.env.as_entire_binding(),

@@ -38,6 +38,16 @@ pub enum Shape {
     Depth,
 }
 
+// Count resource creation on the host thread, including resources dropped
+// before the end of the frame. Command recording is single-use in WebGPU.
+thread_local! {static CREATED: std::cell::Cell<u64> = const {std::cell::Cell::new(0)};}
+pub fn created() -> u64 {
+    CREATED.get()
+}
+pub fn record_creation() {
+    CREATED.set(created() + 1);
+}
+
 pub struct Gpu {
     pub device: Device,
     pub queue: Queue,
@@ -202,10 +212,20 @@ impl Gpu {
     }
 
     pub fn buffer<T: bytemuck::NoUninit>(&self, data: &[T], usage: BufferUsages) -> Buffer {
+        record_creation();
         self.device.create_buffer_init(&util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(data),
             usage,
+        })
+    }
+    pub fn writable(&self, size: u64, usage: BufferUsages) -> Buffer {
+        record_creation();
+        self.device.create_buffer(&BufferDescriptor {
+            label: None,
+            size,
+            usage: usage | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         })
     }
     pub fn storage<T: bytemuck::NoUninit>(&self, data: &[T]) -> Buffer {
@@ -226,6 +246,7 @@ impl Gpu {
         first: u32,
         resources: &[BindingResource],
     ) -> BindGroup {
+        record_creation();
         self.device.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout,
@@ -351,8 +372,10 @@ impl Gpu {
                 "capture"
             }
         };
+        record_creation();
         let module = &self.modules[module];
         let layout = (!groups.is_empty()).then(|| {
+            record_creation();
             self.device
                 .create_pipeline_layout(&PipelineLayoutDescriptor {
                     bind_group_layouts: &groups,
@@ -429,8 +452,10 @@ impl Gpu {
             .borrow_mut()
             .entry((module, entry))
             .or_insert_with(|| {
+                record_creation();
                 let sort = module == "splat-sort";
                 let layout = sort.then(|| {
+                    record_creation();
                     self.device
                         .create_pipeline_layout(&PipelineLayoutDescriptor {
                             bind_group_layouts: &[Some(&self.sort)],
@@ -504,6 +529,7 @@ pub fn texture(
     if samples == 1 && format != DEPTH {
         usage |= TextureUsages::COPY_DST | TextureUsages::COPY_SRC;
     }
+    record_creation();
     device.create_texture(&TextureDescriptor {
         label: None,
         size: extent(size),
@@ -532,12 +558,14 @@ pub fn write(queue: &Queue, tex: &Texture, origin: [u32; 3], size: [u32; 3], dat
     );
 }
 pub fn array_view(tex: &Texture) -> TextureView {
+    record_creation();
     tex.create_view(&TextureViewDescriptor {
         dimension: Some(TextureViewDimension::D2Array),
         ..Default::default()
     })
 }
 pub fn level(tex: &Texture, layer: u32, mip: u32) -> TextureView {
+    record_creation();
     tex.create_view(&TextureViewDescriptor {
         dimension: Some(TextureViewDimension::D2),
         base_array_layer: layer,

@@ -219,7 +219,7 @@ impl Lights {
                 EYE_TO_WORLD_OFF / 4,
                 &inverse(v).to_cols_array()[..12],
             );
-            let frame = self.frame(g, illum, &f, &g.empty, &g.empty_depth, &g.empty);
+            let frame = self.frame(g, illum, &g.uniform(&f), &g.empty, &g.empty_depth, &g.empty);
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
                 depth_stencil_attachment: Some(depth(
                     &level(&result.depth, layer as _, 0),

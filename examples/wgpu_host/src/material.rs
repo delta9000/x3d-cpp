@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use wgpu::{BindGroup, BindingResource, Texture};
 include!(concat!(env!("OUT_DIR"), "/modes.rs"));
 pub type Captures = HashMap<u64, Texture>;
+#[derive(Default)]
 pub struct Material {
     pub front: x3d_material_data,
     pub back: Option<x3d_material_data>,
