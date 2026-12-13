@@ -283,6 +283,10 @@ must fit within 1 GiB and each face must fit the device’s 2D texture limit.
 Missing faces in a partial cube sample white. A resolved 2D image supplies
 no cube map. `texturesReady()` waits for the decode.
 
+Set `splatLod: { pixels: 1, budget: 400000 }` in the view options for a
+[1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and at most 400000 splats per layer.
+Both values must be positive. Omit the option for full detail.
+
 GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md).
 The renderer estimates the capture pitch from each splat's smallest local
 spread. It uploads smoothed world covariances, compensated opacities, centres

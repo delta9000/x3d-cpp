@@ -8,9 +8,11 @@
 #include "Framebuffer.hpp"
 #include "SceneExtractor.hpp"
 #include "SplatProjection.hpp"
+#include "SplatLod.hpp"
 #include "glsl.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -130,11 +132,36 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
 inline vec3 decode(vec3 rgb) {
   auto linear = [](float x) {
     if (x <= 0.04045f) return x / 12.92f;
-    const float t = (x + 0.055f) / 1.055f;
+    const float t = lod.budget ? (x + 0.055f) * (1.0f / 1.055f) : (x + 0.055f) / 1.055f;
+    if (lod.budget) {
+      // Bracket t^0.4 between t^0.5 and t^0.25 for a common Newton seed.
+      const float root = std::sqrt(t);
+      float y = (root + std::sqrt(root)) * 0.5f;
+      for (int i = 0; i < 4; ++i)
+        y += (t * t / (y * y * y * y) - y) * 0.2f;
+      return t * t * y;
+    }
     const float y = std::pow(t, 0.4f);
     return t * t * (y + (t * t / (y * y * y * y) - y) * 0.2f);
   };
   return {linear(rgb.x), linear(rgb.y), linear(rgb.z)};
+}
+
+// Round directly at linear-light half-byte boundaries. Native pow in
+// the final sRGB encode can otherwise choose different bytes across devices.
+inline vec3 lodEncode(vec3 rgb) {
+  static const auto boundaries = [] {
+    std::array<float, 255> values{};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      const double c = (i + 0.5) / 255;
+      values[i] = c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    }
+    return values;
+  }();
+  const auto encode = [](float x) {
+    return (std::upper_bound(boundaries.begin(), boundaries.end(), x) - boundaries.begin()) / 255.0f;
+  };
+  return {encode(rgb.x), encode(rgb.y), encode(rgb.z)};
 }
 
 // Match the WGSL Gaussian in f32. Reduce [-4.5, 0] to
@@ -161,7 +188,13 @@ inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract
   const int top = std::min(fb.height(), region.y + region.height) - 1;
   std::vector<splat_detail::Entry> order;
   std::vector<runtime::extract::ProjectedSplat> visible;
-  splat_detail::project(items, view, proj, region.width, region.height, order, visible);
+  if (splat_detail::lod.budget) {
+    const auto cut = splat_detail::lod.select(items, view, proj, region.width, region.height);
+    std::vector<const runtime::extract::RenderItem *> selected;
+    for (const auto &item : cut) selected.push_back(&item);
+    splat_detail::project(selected, view, proj, region.width, region.height, order, visible);
+  } else
+    splat_detail::project(items, view, proj, region.width, region.height, order, visible);
   if (visible.empty() || right < left || top < bottom) return;
   const std::size_t width = right - left + 1;
   const auto index = [&](int x, int y, int k) {
@@ -201,7 +234,10 @@ inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract
     for (int x = left; x <= right; ++x)
       for (int k = 0; k < fb.samples(); ++k) {
         const auto &c = linear[index(x, y, k)];
-        if (c.w >= 0) fb.setSampleColor(x, y, k, glsl::vec4(glsl::linearToSRGB(c.xyz()), c.w));
+        if (c.w >= 0) {
+          const auto rgb = splat_detail::lod.budget ? splat_detail::lodEncode(c.xyz()) : glsl::linearToSRGB(c.xyz());
+          fb.setSampleColor(x, y, k, glsl::vec4(rgb, c.w));
+        }
       }
 }
 

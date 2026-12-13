@@ -64,6 +64,43 @@ static bool rgb(const g::vec3 &c, int r, int green, int b) {
 }
 
 int main() {
+  {
+    auto mesh = std::make_shared<rt::extract::MeshData>();
+    mesh->positions = {{-1, 0, -10}, {1, 0, -10}};
+    auto &s = mesh->splats.emplace();
+    s.scales.assign(2, {1, 1, 1});
+    s.opacities = {0.25f, 0.75f};
+    s.rotations.assign(2, {0, 0, 0, 1});
+    s.sh = {{1, 0, 0}, {0, 1, 0}};
+    rt::extract::RenderItem item;
+    item.mesh = mesh;
+    splat_detail::SplatLod lod;
+    const auto m = rt::Mat4::identity();
+    lod.pixels = 1;
+    lod.budget = 2;
+    CHECK(lod.select({&item}, m, m, 128, 128)[0].mesh->splats->count() == 2);
+    lod.pixels = 150;
+    const auto cut = lod.select({&item}, m, m, 128, 128);
+    const auto &parent = *cut[0].mesh->splats;
+    CHECK(parent.count() == 1);
+    CHECK(cut[0].mesh->positions[0].x == 0.5f);
+    CHECK(parent.sh[0].y == 0.75f);
+    CHECK(std::abs(parent.scales[0].x - std::sqrt(1.25f)) < 1e-6f);
+    CHECK(parent.opacities[0] == 0.8f);
+    lod.pixels = 1;
+    const auto shared = lod.select({&item, &item}, m, m, 128, 128);
+    CHECK(shared.size() == 2);
+    CHECK(shared[0].mesh->splats->count() == 1);
+    CHECK(shared[1].mesh->splats->count() == 1);
+    CHECK(lod.cache.size() == 1);
+    auto perspective = m;
+    perspective.m[11] = -1;
+    perspective.m[15] = 0;
+    lod.pixels = 15;
+    CHECK(lod.select({&item}, m, perspective, 128, 128)[0].mesh->splats->count() == 1);
+    item.worldTransform.m[14] = 5;
+    CHECK(lod.select({&item}, m, perspective, 128, 128)[0].mesh->splats->count() == 2);
+  }
   const std::string redDc = dc(1, 0, 0), greenDc = dc(0, 1, 0);
 
   {
