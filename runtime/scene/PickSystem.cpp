@@ -769,25 +769,51 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
   budgetTripped_ = budget.tripped;
 }
 
-// Recompute each cached placement's world matrix along its stored path, the
-// way enumerate() accumulated it (ancestors only, never the node's own TRS),
-// from the TransformSystem's cached local matrices (refreshed by propagate,
-// which is also when the transform revision moves). Only placements whose
-// matrix changed, or all when bounds changed, get a new world AABB:
-// localBounds can be costly for large meshes.
+// Each affine output coordinate is monotone in each input coordinate.
+// Select its extremal corners by coefficient sign, retaining transformPoint's
+// operation order. If a corner overflows, use the ordinary eight-corner
+// walk, which discards entire non-finite points rather than individual axes.
+static Aabb refitBox(const Aabb &box, const Mat4 &world) {
+  if (box.empty) return box;
+  const auto extent = [&](int row, bool high) {
+    const auto *m = world.m.data() + row;
+    const float x = ((m[0] < 0) != high) ? box.max.x : box.min.x;
+    const float y = ((m[4] < 0) != high) ? box.max.y : box.min.y;
+    const float z = ((m[8] < 0) != high) ? box.max.z : box.min.z;
+    return m[0] * x + m[4] * y + m[8] * z + m[12];
+  };
+  const SFVec3f lo{extent(0, false), extent(1, false), extent(2, false)};
+  const SFVec3f hi{extent(0, true), extent(1, true), extent(2, true)};
+  if (!std::isfinite(lo.x) || !std::isfinite(lo.y) || !std::isfinite(lo.z) ||
+      !std::isfinite(hi.x) || !std::isfinite(hi.y) || !std::isfinite(hi.z))
+    return box.transformed(world);
+  return {lo, hi, false};
+}
+
+// Adjacent DFS placements often share all but their last Transform. Keep
+// the accumulated frames of the previous path only for this refit. A USE
+// under a different parent must recompute even if its own node is shared.
 void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
                             const TransformSystem &ts) const {
+  struct Frame { const X3DNode *node; Mat4 world; };
+  std::vector<Frame> stack;
   for (Placement &p : statics_) {
-    Mat4 m = Mat4::identity();
-    for (std::size_t i = 0; i + 1 < p.path.size(); ++i) {
+    const auto ancestors = p.path.size() - 1; // exclude the geometry node's own TRS
+    std::size_t common = 0;
+    while (common < ancestors && common < stack.size() && stack[common].node == p.path[common])
+      ++common;
+    stack.resize(common);
+    Mat4 m = common ? stack.back().world : Mat4::identity();
+    for (std::size_t i = common; i < ancestors; ++i) {
       const X3DNode *n = p.path[i];
-      if (!TransformSystem::isTransform(n)) continue;
+      // Only transform-bearing nodes have a cached local matrix.
       if (const Mat4 *cached = ts.cachedLocal(n)) m = m * *cached;
-      else m = m * TransformSystem::localMatrix(n, geoProjection());
+      else if (TransformSystem::isTransform(n)) m = m * TransformSystem::localMatrix(n, geoProjection());
+      stack.push_back({n, m});
     }
     if (!boundsChanged && m.m == p.worldM.m) continue;
     p.worldM = m;
-    p.aabb = bounds.localBounds(p.node).transformed(m);
+    p.aabb = refitBox(bounds.localBounds(p.node), m);
   }
 }
 
