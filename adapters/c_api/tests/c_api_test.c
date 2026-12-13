@@ -794,11 +794,11 @@ int x3d_c_test_tiles(void)
     struct tile_host host = {0};
     x3d_tileset_options opts = {0};
     x3d_tile_view views[2] = {
-        {sizeof(x3d_tile_view), {0, 0, 103}, 1.5707963267948966, 1000, NULL},
-        {sizeof(x3d_tile_view), {0, 0, 101}, 1.5707963267948966, 1000, NULL}
+        {sizeof(x3d_tile_view), {0, 0, 103}, 1.5707963267948966, 1000, NULL, X3D_CLIP_GL},
+        {sizeof(x3d_tile_view), {0, 0, 101}, 1.5707963267948966, 1000, NULL, X3D_CLIP_GL}
     };
-    x3d_tile_view far_view = {sizeof(x3d_tile_view), {0, 0, 100000}, 1, 10, NULL};
-    x3d_tile_view near_view = {sizeof(x3d_tile_view), {0, 0, 0}, 0.7853981633974483, 1080, NULL};
+    x3d_tile_view far_view = {sizeof(x3d_tile_view), {0, 0, 100000}, 1, 10, NULL, X3D_CLIP_GL};
+    x3d_tile_view near_view = {sizeof(x3d_tile_view), {0, 0, 0}, 0.7853981633974483, 1080, NULL, X3D_CLIP_GL};
     uint8_t root[1024], pending;
     size_t count, size;
     double matrix[16];

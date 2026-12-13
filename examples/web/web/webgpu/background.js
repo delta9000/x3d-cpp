@@ -12,7 +12,7 @@ struct Bg {
   ground : array<vec4f, 16>,
   faces : array<vec4f, 6>,            // CubeFace order: atlas row, width, height, bound
   faceWrap : array<vec4u, 6>,         // wrap s, wrap t, mag filter
-  capture : u32, opaquePanorama : u32,
+  capture : u32, opaquePanorama : u32, offset : vec2f,
 };
 @group(0) @binding(0) var<uniform> B : Bg;
 @group(0) @binding(1) var atlas : texture_2d<f32>;
@@ -49,7 +49,7 @@ fn wrapf(c : f32, m : u32, n : f32) -> f32 {
   let half = 0.5 / n; return clamp(c, half, 1.0 - half);
 }
 @fragment fn fs(v : VOut) -> @location(0) vec4f {
-  let ray = select(vec3f(v.ndc.x / B.projX, v.ndc.y / B.projY, -1.0), vec3f(0.0, 0.0, -1.0), B.ortho != 0u);
+  let ray = select(vec3f((v.ndc.x + B.offset.x) / B.projX, (v.ndc.y + B.offset.y) / B.projY, -1.0), vec3f(0.0, 0.0, -1.0), B.ortho != 0u);
   let dir = normalize((B.eyeToBg * vec4f(ray, 0.0)).xyz);
   var angle = acos(clamp(dir.y, -1.0, 1.0));
   if (B.capture != 0u) { angle = atan2(length(dir.xz), dir.y); }
@@ -147,6 +147,7 @@ export const backgroundMethods = {
     // a ground angle past the last colour still bounds the ground (CPU: groundAngle.back())
     if (e.groundAngle.length && e.groundColor.length / 3 <= e.groundAngle.length) f[88 + Math.min(15, e.groundAngle.length) * 4 + 3] = e.groundAngle[e.groundAngle.length - 1];
     const order = [0, 1, 3, 2, 4, 5];
+    f[202] = proj[8]; f[203] = proj[9];
     u[200] = capture ? 1 : 0;
     // A panorama composites over the clear colour and leaves an opaque pixel.
     u[201] = L.target && L.bgAtlas !== this.white ? 1 : 0;

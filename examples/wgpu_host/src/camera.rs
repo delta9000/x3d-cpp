@@ -79,6 +79,7 @@ pub fn dir(m: Mat4, p: Vec3) -> Vec3 {
 #[derive(Clone, Copy)]
 pub struct Camera {
     pub view: Mat4,
+    pub host_projection: Option<Mat4>,
     pub near: f64,
     pub far: f64,
     pub far_limited: bool,
@@ -89,6 +90,7 @@ pub struct Camera {
 impl From<x3d_camera_data> for Camera {
     fn from(c: x3d_camera_data) -> Self {
         Self {
+            host_projection: None,
             view: Mat4::from_cols_array(&c.view),
             near: c.near_plane as _,
             far: c.far_plane as _,
@@ -103,6 +105,7 @@ impl Camera {
     pub fn cube(self, view: Mat4) -> Self {
         Self {
             view,
+            host_projection: None,
             ortho: false,
             fov: std::f64::consts::FRAC_PI_2,
             ..self
@@ -171,6 +174,9 @@ impl Camera {
         self.far = (2. * self.near.max(depth)).min(f32::MAX as f64) as f32 as f64;
     }
     pub fn projection(self, r: Rect) -> Mat4 {
+        if let Some(p) = self.host_projection {
+            return p;
+        }
         let aspect = r.w as f64 / r.h as f64;
         let (n, f) = (self.near, self.far);
         let mut p = [0f64; 16];

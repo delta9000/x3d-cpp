@@ -32,7 +32,23 @@ function shadowRotation(axis) {
   return new Float32Array([s[0], u[0], -d[0], 0, s[1], u[1], -d[1], 0, s[2], u[2], -d[2], 0, 0, 0, 0, 1]);
 }
 
-function shadowFrusta(l, scoped) {
+// Match ShadowMap.hpp. Tighten receiver bounds against the host half-spaces,
+// retaining the full scope diagonal for off-screen caster depth.
+function clipReceivers(lo, hi, clip) {
+  for (const axis of [2, 0, 1]) for (const sign of [1, -1]) {
+    const plane = c => (axis === 2 && sign === 1 ? 0 : clip[4*c+3]) + sign * clip[4*c+axis];
+    let d = plane(3);
+    for (let i = 0; i < 3; ++i) d += plane(i) * (plane(i) > 0 ? hi[i] : lo[i]);
+    if (d < 0) return false;
+    for (let i = 0; i < 3; ++i) {
+      if (plane(i) > 0) lo[i] = Math.max(lo[i], f32(hi[i] - d / plane(i)));
+      if (plane(i) < 0) hi[i] = Math.min(hi[i], f32(lo[i] - d / plane(i)));
+    }
+  }
+  return true;
+}
+
+function shadowFrusta(l, scoped, clip) {
   const translate = p => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -p[0], -p[1], -p[2], 1]);
   const proj = new Float32Array(16);
   if (l.type === C.X3D_LIGHT_DIRECTIONAL) {
@@ -43,11 +59,13 @@ function shadowFrusta(l, scoped) {
         lo[i] = Math.min(lo[i], bounds.lo[i]); hi[i] = Math.max(hi[i], bounds.hi[i]);
       }
     }
+    const depth = clip && f32(f32(Math.hypot(...hi.map((v, i) => f32(v - lo[i])))) * (65 / 64));
+    if (clip && !clipReceivers(lo, hi, clip)) return [];
     const r = f32(f32(Math.hypot(...hi.map((v, i) => f32(v - lo[i])))) * (0.5 * 65 / 64));
     if (!(r > 0 && Number.isFinite(r) && Number.isFinite(f32(1 / r)) && Math.hypot(...l.direction) > 0)) return [];
     const center = lo.map((v, i) => f32(v + hi[i]) * 0.5);
     proj[0] = proj[5] = 1 / r;
-    proj[10] = -0.5 / r; proj[14] = 0.5; proj[15] = 1;
+    proj[10] = -0.5 / (clip ? depth : r); proj[14] = 0.5; proj[15] = 1;
     return [{ view: mul32(shadowRotation(l.direction), translate(center)), proj }];
   }
   const near = f32(l.radius / 4096);
@@ -236,7 +254,8 @@ export const lightingMethods = {
       const scoped = draws.filter(d => d.it.mesh.ib && d.it.mesh.count && d.it.lights.includes(i));
       const casters = scoped.filter(d => !d.blend && d.it.castShadow && d.it.mesh.topology === C.X3D_TRIANGLES);
       if (!casters.length) return;
-      const views = shadowFrusta(l, scoped);
+      const p = layer.camera.hostProjection;
+      const views = shadowFrusta(l, scoped, p && mul32(p, view));
       if (!views.length || faces.length + views.length > MAX_SHADOW_FACES) return;
       f[o + 19] = Math.min(1, l.shadow_intensity);
       u[o + 32] = faces.length; u[o + 33] = views.length;

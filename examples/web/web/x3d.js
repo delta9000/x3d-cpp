@@ -491,11 +491,14 @@ export class X3DBrowser extends EventTarget {
 
   // ---- render feed (for renderers) ----
   /** The changes since the last call (a full snapshot when `full`). Lists are copied. */
-  delta(full = false) {
+  delta(full = false, index = null) {
     const b = this.b;
     return b.scoped(a => {
       const out = a.out();
-      this._check((full ? b.fn.x3d_session_snapshot : b.fn.x3d_session_delta)(this.session, out));
+      if (index === null)
+        this._check((full ? b.fn.x3d_session_snapshot : b.fn.x3d_session_delta)(this.session, out));
+      else
+        this._check((full ? b.fn.x3d_session_snapshot_view : b.fn.x3d_session_delta_view)(this.session, index, out));
       const dp = b.u32(out), view = a.struct('x3d_render_changes');
       try {
         this._check(b.fn.x3d_delta_view(dp, view));

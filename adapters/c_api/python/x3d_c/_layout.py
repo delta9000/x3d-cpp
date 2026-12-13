@@ -134,9 +134,10 @@ class x3d_tile_view(C.Structure):
         ("vertical_fov", C.c_double),
         ("height_pixels", C.c_double),
         ("world_to_clip", C.POINTER(C.c_float)),
+        ("clip_depth", C.c_uint32),
     ]
 
-_verify(x3d_tile_view, 56, 8, (0, 8, 32, 40, 48))
+_verify(x3d_tile_view, 64, 8, (0, 8, 32, 40, 48, 56))
 
 
 class x3d_tile_content(C.Structure):

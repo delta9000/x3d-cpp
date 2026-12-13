@@ -63,8 +63,22 @@ void X3DExecutionContext::setSurface(const layout::Surface &surface) { state_->s
 
 const layout::Surface &X3DExecutionContext::surface() const { return state_->surface_; }
 
-layout::FrameSource X3DExecutionContext::frameSource() const {
-  return {[this](const X3DNode *layer) { return cameraOf(layer); }, state_->surface_};
+layout::Surface X3DExecutionContext::viewSurface(std::optional<std::size_t> index) const {
+  auto result = surface();
+  if (index && viewEye(*index)) {
+    const auto &v = views_[*index];
+    if (v.pixels.width) {
+      result.width = v.pixels.width;
+      result.height = v.pixels.height;
+      result.clip = v.clip;
+      result.eye = v.eye->position;
+    }
+  }
+  return result;
+}
+
+layout::FrameSource X3DExecutionContext::frameSource(std::optional<std::size_t> index) const {
+  return {[this](const X3DNode *layer) { return cameraOf(layer); }, viewSurface(index)};
 }
 
 Mat4 X3DExecutionContext::viewMatrix(const X3DNode *layer) const {
@@ -419,10 +433,14 @@ std::optional<ViewEye> perspectiveEye(const Mat4 &clip) {
 } // namespace
 
 bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
-                                         std::span<const ViewEye> eyes) {
+                                         std::span<const ViewEye> eyes, ClipDepth depth,
+                                         std::span<const ViewPixels> pixels) {
   auto *system = findSystem<ViewDependentSystem>();
   if (!system || worldToClip.size() > ViewDependentSystem::kMaxViewVolumes ||
       (!eyes.empty() && eyes.size() != worldToClip.size())) return false;
+  if (!pixels.empty() && pixels.size() != worldToClip.size()) return false;
+  for (auto p : pixels)
+    if (p.width <= 0 || p.height <= 0) return false;
   for (const auto &eye : eyes)
     if (!finiteVector(eye.position) || !finiteVector(eye.up) || eye.up == SFVec3f{})
       return false;
@@ -432,13 +450,15 @@ bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
   for (std::size_t i = 0; i < views_.size(); ++i) {
     auto &view = views_[i];
     const auto &matrix = worldToClip[i];
+    view.clip = matrix;
+    view.pixels = pixels.empty() ? ViewPixels{} : pixels[i];
     if (!std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); }))
       view.eye.reset();
     else
       view.eye = eyes.empty() ? perspectiveEye(matrix) : eyes[i];
     if (!view.eye) view.levels.clear();
   }
-  return system->setViewVolumes(worldToClip);
+  return system->setViewVolumes(worldToClip, depth);
 }
 
 const ViewEye *X3DExecutionContext::viewEye(std::size_t index) const {

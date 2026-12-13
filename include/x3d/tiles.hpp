@@ -42,6 +42,7 @@ struct View {
   double verticalFov = 0.7853981633974483;
   double heightPixels = 1080;
   std::optional<runtime::Mat4> worldToClip;
+  runtime::ClipDepth depth = runtime::ClipDepth::MinusOneToOne;
 };
 
 struct Content {

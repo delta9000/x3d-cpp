@@ -156,6 +156,7 @@ X3D_C_5 {
     x3d_session_set_surface;
     x3d_session_set_view_offset;
     x3d_session_set_view_volumes;
+    x3d_session_set_view_volumes_ex;
     x3d_session_set_view_volumes_with_eyes;
     x3d_session_snapshot;
     x3d_session_snapshot_view;

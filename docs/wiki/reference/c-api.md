@@ -159,9 +159,10 @@ bytes. It must include `asset_user`. Malformed root JSON returns
 `x3d_tileset_tick(tileset, views, count, maximum_error_pixels, &selection)`
 accepts up to 16 `x3d_tile_view` records. Set each `struct_size` to the
 array stride in bytes, including at least `height_pixels`. Supply a
-world-space `eye`, a `vertical_fov` in radians
-between zero and π, a positive `height_pixels` and an optional
-`world_to_clip` pointer to 16 column-major floats. The error threshold
+world-space `eye` and positive `height_pixels`. A `world_to_clip` pointer to 16
+column-major floats supplies both frustum and focal scale. Set `clip_depth`
+to `X3D_CLIP_GL` (zero or omitted) or `X3D_CLIP_ZERO_TO_ONE`. Without a
+matrix, supply `vertical_fov` in radians between zero and π. The error threshold
 must be nonnegative. All numbers must be finite. The largest visible error
 governs refinement. Zero views releases resident content and permits NULL.
 
@@ -192,7 +193,7 @@ returns `X3D_ERR_NOT_FOUND`. A table of the wrong node type returns
 | `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `disable_physics` opts out of [rigid-body physics](#rigid-body-physics). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](#audio). |
-| `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes` | Supply [view volumes and optional eyes](#multiple-views) before ticking. |
+| `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes`, `x3d_session_set_view_volumes_ex` | Supply [view volumes and optional eyes](#multiple-views) before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
@@ -220,6 +221,13 @@ matrix. For a parallel projection or an explicit eye, use
 Each copied `x3d_view_eye` has world-space `position[3]` and `up[3]` arrays.
 A missing array with positive count, a non-finite eye component or a zero up
 vector returns `X3D_ERR_ARGUMENT` and preserves the previous list.
+
+`x3d_session_set_view_volumes_ex(session, matrices16, eyes, pixels2, count, depth)`
+accepts optional eyes and an optional array of `count` positive width-height
+pairs (`int32_t`) for indexed layout and picking. Both arrays are copied.
+Choose `X3D_CLIP_GL` or `X3D_CLIP_ZERO_TO_ONE` for signed or unsigned clip Z.
+Reversed depth and infinite far work with either convention. Invalid sizes
+or depth return `X3D_ERR_ARGUMENT` without changing the list.
 
 Pass a zero-based index to `x3d_session_snapshot_view(session, i, &delta)`,
 `x3d_session_delta_view(session, i, &delta)` or

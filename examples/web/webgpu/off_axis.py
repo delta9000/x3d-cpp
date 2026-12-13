@@ -1,0 +1,80 @@
+"""Byte-exact off-axis gate shared by the browser and native wgpu hosts."""
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def camera(eye, shift, infinite=False):
+    # Parallel stereo axes. At near=1 the wall spans [shift-.5, shift+.5].
+    view = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -eye, 0, -8, 1]
+    a = 0 if infinite else 1 / 15
+    projection = [2, 0, 0, 0, 0, 2, 0, 0, 2*shift, .125, a, -1, 0, 0, 1+a, 0]
+    return ' '.join(map(str, view + projection))
+
+
+SCENE = """<X3D profile="Full" version="4.0"><Scene>
+<Viewpoint position="50 0 10" fieldOfView="0.2"/>
+<NavigationInfo headlight="false"/>
+<Background skyColor="0 0 0"/>
+<DirectionalLight direction="1 0 -1" shadows="{}" shadowIntensity="1"/>
+<Shape castShadow="false">
+  <Appearance><Material diffuseColor="1 1 1"/></Appearance>
+  <Box size="14 7 0.25"/>
+</Shape>
+<Transform translation="-1 0 2">
+  <Shape><Appearance><Material diffuseColor="1 0 0"/></Appearance>
+    <Box size="1.5 2 0.5"/></Shape>
+</Transform>
+<Transform translation="-8 9 -12">
+  <Shape><Appearance><Material emissiveColor="0 1 0"/></Appearance>
+    <Box size="3 1 1"/></Shape>
+</Transform>
+</Scene></X3D>"""
+
+
+def run(cpu, gpu, root, samples):
+    def render(binary, name, matrices, shadows):
+        scene = root / 'scene.x3d'
+        scene.write_text(SCENE.format(str(shadows).lower()))
+        path = root / 'camera.txt'
+        path.write_text(matrices)
+        out = root / f'{name}.ppm'
+        subprocess.run([binary, scene, '--camera', path, '-o', out, '-w', '96',
+                        '-H', '96', '--samples', str(samples)], check=True, timeout=300)
+        rgb = out.read_bytes().split(b'\n', 3)[3]
+        if len(rgb) != 96*96*3 or len(set(zip(*[iter(rgb)]*3))) < 3:
+            raise ValueError(f'{name} missing foreground or background')
+        return rgb
+
+    images = {}
+    for name, matrices in [
+        ('wall', camera(.5, .21875)),
+        ('left', camera(-.25, .03125)),
+        ('right', camera(.25, -.03125)),
+        ('finite', camera(-.5, -.1875)),
+        ('infinite', camera(-.5, -.1875, True)),
+        ('shadow', camera(.5, .21875)),
+    ]:
+        ref = images[name] = render(cpu, name, matrices, name == 'shadow')
+        if gpu:
+            actual = render(gpu, name + '-gpu', matrices, name == 'shadow')
+            count = sum(ref[i:i+3] != actual[i:i+3] for i in range(0, len(ref), 3))
+            print(f'{samples}x {name}: {count} differing pixels')
+            if count:
+                raise ValueError(name)
+    for a, b in [('left', 'right'), ('wall', 'shadow'), ('finite', 'infinite')]:
+        count = sum(images[a][i:i+3] != images[b][i:i+3] for i in range(0, 96*96*3, 3))
+        print(f'{samples}x CPU {a} vs {b}: {count} differing pixels')
+        if not count:
+            raise ValueError(f'{a} and {b} unexpectedly identical')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('cpu')
+    parser.add_argument('gpu', nargs='?')
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        for samples in (1, 4):
+            run(args.cpu, args.gpu, Path(tmp), samples)

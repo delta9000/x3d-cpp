@@ -46,7 +46,7 @@ export function perspectiveProjection(camera, aspect) {
 
 export function tileWorldToClip(camera, aspect) {
   const p = perspectiveProjection(camera, aspect);
-  // Bound::visible tests -w <= z <= w. Map z to 2z - w so the far
+  // Use the default signed clip range. Map z to 2z - w so the far
   // half-space of an unlimited view is the constant 2 * near >= 0.
   p[10] = 2 * p[10] - p[11];
   p[14] *= 2;

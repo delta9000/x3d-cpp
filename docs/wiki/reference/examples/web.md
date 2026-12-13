@@ -133,6 +133,13 @@ in an iframe, and `scenes/` with each lesson's JSON, scenes and assets.
 `_site/viewer/`, the layout the lesson pages expect; serve `_site` over http
 to try them. The `Pages` workflow publishes that site ([gates](../gates.md)).
 
+## Host camera
+
+Pass `hostCamera: { view, projection, width, height }` to `X3DWebGPUView`, or call
+`view.setHostCamera(camera)` before ticking and syncing each eye. Pass `null`
+to restore the bound camera. Use the [CPU renderer's matrix convention](cpu-raster.md#host-camera).
+The browser gate client accepts the same `--camera FILE` option.
+
 ## 3D Tiles
 
 `tiles.html` loads a tileset through `X3DTileset` ([3D Tiles](../subsystems/3d-tiles.md)).
@@ -143,8 +150,7 @@ world-to-clip matrix select content against `?error=` pixels (default 16).
 The perspective frustum uses the renderer's projection with depth mapped to
 the tile selector's signed clip range. An unlimited camera keeps the near
 and side planes and has no far cutoff. A finite camera culls tiles beyond
-`far_plane`. Screen-space error still uses the vertical field of view,
-viewport height and distance to the tile.
+`far_plane`. Screen-space error uses the matrix focal scale, viewport height and distance to the tile.
 
 New content becomes a session of its own (`X3DBrowser.loadDocument`) with an
 `X3DWebGPUView` that the world's view draws at the content's placements, under the

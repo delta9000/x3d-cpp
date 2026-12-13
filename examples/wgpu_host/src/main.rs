@@ -27,7 +27,15 @@ mod shadow;
 mod splats;
 mod volume;
 
-fn render(g: &gpu::Gpu, path: &str, output: &str, w: u32, h: u32, n: u32) -> Result<()> {
+fn render(
+    g: &gpu::Gpu,
+    path: &str,
+    output: &str,
+    w: u32,
+    h: u32,
+    n: u32,
+    camera_file: Option<&str>,
+) -> Result<()> {
     let limit = g.device.limits().max_texture_dimension_2d;
     ensure!(
         w > 0 && h > 0 && w <= limit && h <= limit && w as u64 * h as u64 <= 1 << 24,
@@ -35,8 +43,38 @@ fn render(g: &gpu::Gpu, path: &str, output: &str, w: u32, h: u32, n: u32) -> Res
     );
     ensure!(matches!(n, 1 | 4), "expected 1 or 4 samples");
     let mut session = feed::Session::load(Path::new(path), w, h)?;
-    let scene = session.tick(g, 0.)?;
-    let pixels = scene.pixels(g, w, h, n, &mut material::Captures::new())?;
+    let host = if let Some(file) = camera_file {
+        let values = std::fs::read_to_string(file)?
+            .split_whitespace()
+            .map(str::parse::<f32>)
+            .collect::<Result<Vec<_>, _>>()?;
+        ensure!(
+            values.len() == 32 && values.iter().all(|x| x.is_finite()),
+            "expected 32 finite camera values"
+        );
+        let view = glam::Mat4::from_cols_slice(&values);
+        let projection = glam::Mat4::from_cols_slice(&values[16..]);
+        let pose = camera::inverse(view);
+        let eye = ffi::x3d_view_eye {
+            position: pose.w_axis.truncate().to_array(),
+            up: pose.y_axis.truncate().to_array(),
+        };
+        unsafe {
+            feed::check(ffi::x3d_session_set_view_volumes_ex(
+                session.raw,
+                (projection * view).to_cols_array().as_ptr(),
+                &eye,
+                [w as i32, h as i32].as_ptr(),
+                1,
+                1,
+            ))?;
+        }
+        Some((view, projection))
+    } else {
+        None
+    };
+    let scene = session.tick(g, 0., host.is_some())?;
+    let pixels = scene.pixels(g, w, h, n, host, &mut material::Captures::new())?;
     let mut file = File::create(output)?;
     write!(file, "P6\n{w} {h}\n255\n")?;
     file.write_all(&pixels)?;
@@ -44,9 +82,9 @@ fn render(g: &gpu::Gpu, path: &str, output: &str, w: u32, h: u32, n: u32) -> Res
 }
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
-    let path = args
-        .next()
-        .context("usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4]")?;
+    let path = args.next().context(
+        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file]",
+    )?;
     let g = gpu::Gpu::new()?;
     if path == "--batch" {
         // One tab-separated request per line. Reuse the device and pipelines,
@@ -57,7 +95,7 @@ fn main() -> Result<()> {
             let [path, out, w, h, n] = fields.as_slice() else {
                 bail!("expected scene, output, width, height and samples")
             };
-            render(&g, path, out, w.parse()?, h.parse()?, n.parse()?)
+            render(&g, path, out, w.parse()?, h.parse()?, n.parse()?, None)
                 .with_context(|| path.to_string())?;
             println!("ok");
             io::stdout().flush()?;
@@ -66,15 +104,25 @@ fn main() -> Result<()> {
     }
     let (mut w, mut h, mut n) = (96, 96, 1);
     let mut output = None;
+    let mut camera = None;
     while let Some(key) = args.next() {
         let value = args.next().context("missing option value")?;
         match key.as_str() {
             "-w" => w = value.parse()?,
             "-H" => h = value.parse()?,
             "--samples" => n = value.parse()?,
+            "--camera" => camera = Some(value),
             "-o" => output = Some(value),
             _ => bail!("unknown option {key}"),
         }
     }
-    render(&g, &path, &output.context("missing -o")?, w, h, n)
+    render(
+        &g,
+        &path,
+        &output.context("missing -o")?,
+        w,
+        h,
+        n,
+        camera.as_deref(),
+    )
 }

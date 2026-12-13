@@ -245,11 +245,20 @@ impl Session {
             Ok(this)
         }
     }
-    pub fn tick(&mut self, g: &Gpu, time: f64) -> Result<Scene<'_>> {
+    pub fn tick(&mut self, g: &Gpu, time: f64, indexed: bool) -> Result<Scene<'_>> {
         let s = self.raw;
         unsafe {
             check(x3d_session_tick(s, time))?;
-            let delta = Owned(out(|p| x3d_session_snapshot(s, p))?, x3d_delta_free);
+            let delta = Owned(
+                out(|p| {
+                    if indexed {
+                        x3d_session_snapshot_view(s, 0, p)
+                    } else {
+                        x3d_session_snapshot(s, p)
+                    }
+                })?,
+                x3d_delta_free,
+            );
             ensure!(
                 out(|p| x3d_delta_truncated(delta.0, p))? == 0,
                 "truncated snapshot"

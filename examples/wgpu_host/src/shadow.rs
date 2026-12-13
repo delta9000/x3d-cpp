@@ -17,7 +17,40 @@ fn rotation(axis: Vec3) -> Mat4 {
     )
     .transpose()
 }
-fn frusta(l: &x3d_light_data, scoped: &[&Draw]) -> Vec<(Mat4, Mat4)> {
+// Same conservative receiver bounds as ShadowMap.hpp. Never divide by
+// an infinite far plane's zero normal.
+fn clip_receivers(lo: &mut Vec3, hi: &mut Vec3, clip: Mat4) -> bool {
+    let m = clip.to_cols_array();
+    for axis in [2, 0, 1] {
+        for sign in [1., -1.] {
+            let plane = |c: usize| {
+                (if axis == 2 && sign == 1. {
+                    0.
+                } else {
+                    m[4 * c + 3] as f64
+                }) + sign * m[4 * c + axis] as f64
+            };
+            let mut d = plane(3);
+            for i in 0..3 {
+                d += plane(i) * (if plane(i) > 0. { hi[i] } else { lo[i] }) as f64;
+            }
+            if d < 0. {
+                return false;
+            }
+            for i in 0..3 {
+                if plane(i) > 0. {
+                    lo[i] = lo[i].max((hi[i] as f64 - d / plane(i)) as f32);
+                }
+                if plane(i) < 0. {
+                    hi[i] = hi[i].min((lo[i] as f64 - d / plane(i)) as f32);
+                }
+            }
+        }
+    }
+    true
+}
+
+fn frusta(l: &x3d_light_data, scoped: &[&Draw], clip: Option<Mat4>) -> Vec<(Mat4, Mat4)> {
     let mut p = Mat4::ZERO;
     let direction = l.direction.into();
     if l.type_ == X3D_LIGHT_DIRECTIONAL {
@@ -31,6 +64,12 @@ fn frusta(l: &x3d_light_data, scoped: &[&Draw]) -> Vec<(Mat4, Mat4)> {
                 }
             }
         }
+        let depth = (hi - lo).as_dvec3().length() as f32 * (65. / 64.);
+        if let Some(m) = clip {
+            if !clip_receivers(&mut lo, &mut hi, m) {
+                return vec![];
+            }
+        }
         let radius = (hi - lo).as_dvec3().length() as f32 * (0.5 * 65. / 64.);
         if !(radius > 0. && radius.is_finite() && radius.recip().is_finite())
             || direction == Vec3::ZERO
@@ -39,7 +78,7 @@ fn frusta(l: &x3d_light_data, scoped: &[&Draw]) -> Vec<(Mat4, Mat4)> {
         }
         p.x_axis.x = radius.recip();
         p.y_axis.y = p.x_axis.x;
-        p.z_axis.z = -0.5 / radius;
+        p.z_axis.z = -0.5 / if clip.is_some() { depth } else { radius };
         p.w_axis.z = 0.5;
         p.w_axis.w = 1.;
         return vec![(
@@ -82,6 +121,7 @@ impl Lights {
         illum: &Illumination,
         view: Mat4,
         draws: &[Draw],
+        clip: Option<Mat4>,
     ) -> Shadows {
         let inv = inverse(view);
         let mut data = vec![0.; (self.list.len() + 1) * LIGHT_BYTES / 4];
@@ -135,7 +175,7 @@ impl Lights {
             if casters.is_empty() {
                 continue;
             }
-            let views = frusta(l, &scoped);
+            let views = frusta(l, &scoped, clip);
             if views.is_empty() || faces.len() + views.len() > MAX_SHADOW_FACES {
                 continue;
             }

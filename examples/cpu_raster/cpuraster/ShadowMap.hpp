@@ -21,8 +21,31 @@ struct Frustum {
   runtime::Mat4 projection;
 };
 
+// Conservatively intersect the light scope with each camera half-space.
+// The maximum plane distance bounds how far any coordinate can move from
+// the supporting corner. Constant planes (infinite far) need no division.
+inline runtime::Aabb receivers(const runtime::Aabb &box, const runtime::Mat4 &clip) {
+  float lo[]{box.min.x, box.min.y, box.min.z}, hi[]{box.max.x, box.max.y, box.max.z};
+  for (int axis : {2, 0, 1}) {
+    for (int sign : {1, -1}) {
+      auto plane = [&](int c) {
+        return (axis == 2 && sign == 1 ? 0.0 : double(clip.m[4*c+3])) +
+               sign * double(clip.m[4*c+axis]);
+      };
+      double d = plane(3);
+      for (int i = 0; i < 3; ++i) d += plane(i) * (plane(i) > 0 ? hi[i] : lo[i]);
+      if (d < 0) return {};
+      for (int i = 0; i < 3; ++i) {
+        if (plane(i) > 0) lo[i] = std::max(lo[i], float(hi[i] - d / plane(i)));
+        if (plane(i) < 0) hi[i] = std::min(hi[i], float(lo[i] - d / plane(i)));
+      }
+    }
+  }
+  return {{lo[0],lo[1],lo[2]}, {hi[0],hi[1],hi[2]}, false};
+}
+
 inline std::vector<Frustum> frusta(const runtime::extract::LightDesc &light,
-                                   const runtime::Aabb &bounds) {
+                                   const runtime::Aabb &bounds, const runtime::Mat4 *clip = nullptr) {
   using Type = runtime::extract::LightDesc::Type;
   using runtime::Mat4;
   using core::SFVec3f;
@@ -34,16 +57,20 @@ inline std::vector<Frustum> frusta(const runtime::extract::LightDesc &light,
   if (light.type == Type::Directional) {
     // Fit a sphere around both casters and receivers. A non-casting floor
     // still has to be inside the depth range.
-    const auto size = bounds.size();
+    const auto visible = clip ? receivers(bounds, *clip) : bounds;
+    const auto size = visible.size();
     const float r = std::hypot(size.x, size.y, size.z) * (0.5f * 65 / 64);
     if (!(r > 0 && std::isfinite(1 / r) && std::isfinite(r))) return {};
     if (!(runtime::vec3::length(light.worldDirection) > 0)) return {};
-    const auto center = bounds.center();
+    const auto center = visible.center();
     const auto view = orient(light.worldDirection) *
                       Mat4::translation({-center.x, -center.y, -center.z});
     auto proj = Mat4::identity();
     proj.m[0] = proj.m[5] = 1 / r;
-    proj.m[10] = -0.5f / r;
+    // Off-screen casters still need the entire light-space depth span.
+    const auto span = bounds.size();
+    const float depth = clip ? std::hypot(span.x, span.y, span.z) * (65.0f / 64) : r;
+    proj.m[10] = -0.5f / depth;
     proj.m[14] = 0.5f;
     return {{view, proj}};
   }

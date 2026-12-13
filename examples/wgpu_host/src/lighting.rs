@@ -128,6 +128,8 @@ impl Environment {
         );
         f[16] = proj.x_axis.x;
         f[17] = proj.y_axis.y;
+        f[202] = proj.z_axis.x;
+        f[203] = proj.z_axis.y;
         uint(&mut f, 18, &[camera.ortho as _]);
         uint(&mut f, 200, &[capture as _]);
         Some(g.group(

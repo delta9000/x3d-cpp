@@ -49,6 +49,14 @@ static void depthAndLookup() {
 }
 
 static void cubeFaces() {
+  // A narrow asymmetric eye sees x in [-2, 6] at depth 8. An off-screen
+  // caster may still shadow the visible part of this broad receiver.
+  const rt::Mat4 wall{{2,0,0,0, 0,2,0,0, 0.5f,0,0,-1, 0,0,1,0}};
+  const rt::Aabb floor{{-100,-100,-8},{100,100,-8},false};
+  const auto visible = shadow::receivers(floor, wall);
+  CHECK(!visible.empty && visible.min.x == -2 && visible.max.x == 6);
+  CHECK(visible.min.y == -4 && visible.max.y == 4);
+
   rt::extract::LightDesc light;
   light.type = rt::extract::LightDesc::Type::Point;
   light.radius = 8;
