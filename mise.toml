@@ -233,6 +233,10 @@ uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webg
   --models LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,IsoContour,VolumeNormals,GaussianSplats
 """
 
+[tasks.wgpu-pixels]
+description = "Build the native wgpu host, validate shared WGSL and compare pixel models and scenes with cpu_raster on Vulkan lavapipe."
+run = "bash examples/wgpu_host/check.sh"
+
 [tasks.web-scripts]
 description = "Check Scripts on the page's JavaScript engine (x3d_viewer_pagejs, Workers) in headless Chromium: sandbox escape probes, runaway and memory-bomb Scripts, field traces against the QuickJS build. Needs `mise run web` and Node with playwright. Not part of ci."
 run = "node examples/web/script-sandbox/run.mjs"
