@@ -2,7 +2,7 @@
 import ctypes as C
 from enum import IntEnum
 
-X3D_C_API_VERSION = 5
+X3D_C_API_VERSION = 6
 if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
