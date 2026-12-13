@@ -405,6 +405,9 @@ TEST_CASE("placement visibility agrees with fresh bounds across sparse and skipp
   check();
   REQUIRE(f.event(coord, "point", MFVec3f{{-5, 0, 0}, {-4, 0, 0}, {-5, 1, 0}}).updatedGeometry.size() == 1);
   check();
+  // Transform-only refresh must use the replacement mesh's local interval.
+  REQUIRE(f.event(moving, "translation", SFVec3f{9, 0, 0}).updatedTransform.size() == 1);
+  check();
   REQUIRE(f.event(coord, "point", MFVec3f{}).removed.size() == 1);
   check();
   f.event(coord, "point", triangle);

@@ -211,29 +211,43 @@ void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
     for (unsigned pending = block.dirty; pending; pending &= pending - 1) {
       const auto i = std::countr_zero(pending);
       const auto id = static_cast<RenderItemId>(index * size + i);
-      block.active &= ~(1u << i);
-      cache.special.erase(id);
-      cache.particles.erase(id);
-      cache.skins.erase(id);
       const auto *previous = block.meshes[i];
       const bool live = liveIds_.contains(id);
       const auto *item = live ? &extractor.item(id) : nullptr;
       const auto *mesh = item && !item->shaderProgram && !item->volume && !item->skin && !item->particles
           ? item->mesh.get() : nullptr;
-      if (previous != mesh) {
-        if (previous) {
-          auto entry = cache.meshes.find(previous);
-          if (--entry->second.users == 0) cache.meshes.erase(entry);
+      VisibilityPlacement placement;
+      const auto &owner = block.owners[i];
+      if ((block.active & (1u << i)) && mesh && mesh == previous &&
+          !owner.owner_before(item->mesh) && !item->mesh.owner_before(owner)) {
+        // Same immutable triangle mesh. Only its world bounds can change.
+        placement.world = visibilityBounds(block.local[i], item->worldTransform);
+      } else {
+        block.owners[i].reset();
+        block.active &= ~(1u << i);
+        cache.special.erase(id);
+        cache.particles.erase(id);
+        cache.skins.erase(id);
+        if (previous != mesh) {
+          if (previous) {
+            auto entry = cache.meshes.find(previous);
+            if (--entry->second.users == 0) cache.meshes.erase(entry);
+          }
+          if (mesh) ++cache.meshes[mesh].users;
+          block.meshes[i] = mesh;
         }
-        if (mesh) ++cache.meshes[mesh].users;
-        block.meshes[i] = mesh;
+        if (!item) continue;
+        if (item->particles) cache.particles.insert(id);
+        if (item->skin) cache.skins.insert(id);
+        placement = visibilityPlacement(extractor, id, *item);
+        if (mesh && !placement.world.empty && !placement.pixels && !placement.splatRadius) {
+          block.owners[i] = item->mesh;
+          block.local[i] = cache.meshes.at(mesh).local;
+        }
       }
-      if (!item) continue;
-      if (item->particles) cache.particles.insert(id);
-      if (item->skin) cache.skins.insert(id);
-      auto placement = visibilityPlacement(extractor, id, *item);
       const auto &world = placement.world;
       if (world.empty || placement.pixels || placement.splatRadius) {
+        block.active &= ~(1u << i);
         cache.special.emplace(id, placement);
         continue;
       }

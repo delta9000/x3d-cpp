@@ -656,6 +656,10 @@ struct SceneExtractor::Impl {
     using Axis = std::array<double, size>;
     std::array<Axis, 3> low{}, high{}, extent{};
     std::array<const MeshData *, size> meshes{};
+    // Keep ordinary bounds contiguous for animated placements. Compare
+    // ownership as well as address in case a retired mesh was replaced.
+    std::array<std::weak_ptr<const MeshData>, size> owners{};
+    std::array<Aabb, size> local{};
     unsigned active = 0, dirty = 0;
     Aabb bounds;
     void refit();

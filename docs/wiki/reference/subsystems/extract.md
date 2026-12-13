@@ -52,7 +52,10 @@ The pipeline answers one question per frame: "given the current scene graph stat
 placement ID. Allocate `itemCount()` entries. Each bit corresponds to one of
 up to sixteen world-to-clip matrices. The extractor caches local bounds and
 splat radii by immutable mesh identity across queries and deltas. The first query
-builds world bounds. Later queries refresh added, transformed, remeshed
+builds world bounds. For ordinary triangle placements, each block keeps a copy
+of the local bounds and a weak mesh reference. When the address and ownership
+still match, a transform update only recomputes the world bounds and refits
+the block. Later queries refresh added, transformed, remeshed
 and pose-changed placements, retire removed IDs and refit affected blocks.
 Material changes refresh shader and screen-size exceptions. Particle bounds
 refresh on the first query each tick, as do skin bounds if the query precedes
