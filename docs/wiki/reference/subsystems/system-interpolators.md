@@ -106,7 +106,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - `attach(node, ctx)` installs a `set_fraction` handler that reads the live `key` and `keyValue` fields on each input. PositionInterpolator and OrientationInterpolator queue `value_changed` through `postInterpolatorOutput`. Other linear interpolators use `postOutputEvent`. The [event cascade](event-cascade.md) admits each output before updating readback, notifying observers or following ROUTEs.
 
-- The standard OrientationInterpolator handler reuses the previous SLERP result when both endpoint rotations and the segment parameter match bit for bit under round-to-nearest. It still queues a separate output for each sample.
+- Under round-to-nearest, the standard OrientationInterpolator handler reuses the previous endpoint quaternions when the live rotations match bit for bit. If the segment parameter also matches bit for bit, it reuses the SLERP result. It still queues a separate output for each sample.
 
 - [TimeSensor System](system-time.md) as upstream source — in production, a TimeSensor emits `fraction_changed` (an `SFFloat`), which is ROUTEd to an interpolator's `set_fraction`. The Interpolator System does not depend on TimeSensor directly; the ROUTE graph wires them.
 

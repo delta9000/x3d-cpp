@@ -53,7 +53,11 @@ Selection deltas are decided in
 ## View-dependent placements
 
 - `delta()` checks recorded LOD selections in each placement's current world
-  frame, including selections whose branch emits no mesh.
+  frame, including selections whose branch emits no mesh. When every selector
+  is an LOD under ordinary Groups or Transforms, the extractor reuses inverse
+  placement matrices across viewer motion. It still reads the current eye,
+  ranges, centers and children. Transform edits invalidate the matrices.
+  Nested selectors and view-dependent ancestors use the full path calculation.
 - Switch and LOD selection changes re-walk only the switched placements'
   subtrees, retaining path IDs and immutable mesh caches. A scene with lights,
   LocalFogs, RenderedTextures, ClipPlanes, layout nodes, H-Anim nodes or DIS

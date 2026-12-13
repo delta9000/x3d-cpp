@@ -56,15 +56,21 @@ inline std::vector<std::shared_ptr<System>> makeInterpolatorSystems() {
         // array addresses. Only reuse results computed in the default mode.
         struct Sample {
           SFRotation a, b;
+          Quat from, to;
           float t;
           SFRotation value;
         };
         thread_local std::optional<Sample> last;
         if (std::fegetround() != FE_TONEAREST) return slerpRotation(a, b, t);
-        if (!last || std::memcmp(&last->t, &t, sizeof(t)) != 0 ||
-            std::memcmp(&last->a, &a, sizeof(a)) != 0 ||
-            std::memcmp(&last->b, &b, sizeof(b)) != 0)
-          last = Sample{a, b, t, slerpRotation(a, b, t)};
+        // Tracks with different clocks can still share a key span.
+        if (!last || std::memcmp(&last->a, &a, sizeof(a)) != 0 ||
+            std::memcmp(&last->b, &b, sizeof(b)) != 0) {
+          last = Sample{a, b, quatFromRotation(a), quatFromRotation(b), t, {}};
+        } else if (std::memcmp(&last->t, &t, sizeof(t)) == 0) {
+          return last->value;
+        }
+        last->t = t;
+        last->value = rotationFromQuat(slerp(last->from, last->to, t));
         return last->value;
       }));
   systems.push_back(std::make_shared<MultiInterpolatorSystem<xn::CoordinateInterpolator, SFVec3f>>(
