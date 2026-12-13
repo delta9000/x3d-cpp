@@ -2,7 +2,7 @@
 title: SDK facade
 summary: The SDK umbrella and focused headers for documents, model import, extraction and sessions.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -162,6 +162,11 @@ handles values generically needs one switch instead of an `any_cast` per C++ typ
 | `ctx.writeField(node, field, FieldValue)`, `ctx.postEvent(node, field, FieldValue)` | As the `std::any` overloads, plus `TypeMismatch` when `type()` differs from the declared field type |
 | `FieldEvent::fieldValue()` | A listener's delivered value as a `FieldValue` |
 | `sdk::parseFieldValue(type, text)`, `sdk::formatFieldValue(v)` | The strict text codec ([codecs](codecs-writers.md#strict-text-codec)) |
+
+The C++ SDK is a source-level interface for code built with the runtime. Hosts
+outside the source tree use the [C API](../c-api.md), which lists the
+[C++ SDK features without a C entry point](../c-api.md#c-sdk-features-without-a-c-entry-point)
+([ADR-0122](../../explanation/decisions/0122-api-roles.md)).
 
 The public headers are in `include/x3d/`. The CMake targets are defined
 in `cmake/x3d/libraries.cmake`. The [native host contract](../native-host-contract.md)

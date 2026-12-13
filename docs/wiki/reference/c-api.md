@@ -2,10 +2,11 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
+  - ../explanation/decisions/0122-api-roles.md
 ---
 
 # C API
@@ -716,6 +717,33 @@ must not destroy the session it runs in.
 Release functions accept NULL. Outputs that receive an owned result must
 refer to an empty slot or uninitialized storage. Release the previous result
 before reusing its slot.
+
+## C++ SDK features without a C entry point
+
+The C ABI reaches every host-facing feature except the ones below
+([ADR-0122](../explanation/decisions/0122-api-roles.md)).
+
+These take or return C++ types and stay in the C++ SDK:
+
+| C++ SDK feature | What a C host has |
+|---|---|
+| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, glyph and shader callbacks in `x3d_session_options` |
+| Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | None |
+| Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](#node-and-field-introspection)) |
+| `X3DExecutionContext::TickTimings` | None |
+
+These have no C entry point:
+
+| C++ SDK feature | Nearest C call |
+|---|---|
+| glTF export (`sdk::writeGlb`) | None; `x3d_doc_write` writes the X3D encodings |
+| Model import as a document (`sdk::importFile`) | glTF loads through an Inline url or a 3D Tiles tileset |
+| H-Anim inverse kinematics, mass properties and name tables | `X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` |
+| `PhysicsSystem::bodyState` | Body transforms arrive as item transforms |
+| `NodePath` (`pathOf`, `findByPath`) | `x3d_session_find_def` |
+| `fittingProfile`, `profileShortfalls`, `requiredVersion` | `X3D_DIAGNOSTIC_PROFILE` and `X3D_DIAGNOSTIC_VERSION` from `x3d_doc_validate` |
+| `fitCamera`, `fitClipPlanes` | `x3d_session_nav_view_all` |
+| `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | None |
 
 ## Status codes and version
 
