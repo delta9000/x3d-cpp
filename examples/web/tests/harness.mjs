@@ -25,6 +25,12 @@ export function standIn(log = null, path = 'gpu') {
   });
 }
 
+// WebGPU's default limits for the ones the renderer sizes buffers by; any other limit reads as 1.
+const DEFAULT_LIMITS = { maxBufferSize: 268435456, maxStorageBufferBindingSize: 134217728,
+  maxUniformBufferBindingSize: 65536, minUniformBufferOffsetAlignment: 256, maxTextureDimension2D: 8192,
+  maxTextureArrayLayers: 256 };
+const limits = new Proxy(DEFAULT_LIMITS, { get: (t, k) => (k in t ? t[k] : 1) });
+
 // A device whose textures and buffers are plain objects (the renderer reads their fields) and
 // whose every other call is a stand-in.
 export function fakeDevice() {
@@ -42,6 +48,7 @@ export function fakeDevice() {
     get(_, key) {
       if (key === 'createTexture') return texture;
       if (key === 'createBuffer') return buffer;
+      if (key === 'limits') return limits;
       if (key === 'then') return undefined;
       return base[key];
     },
