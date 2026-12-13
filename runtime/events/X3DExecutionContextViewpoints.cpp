@@ -277,6 +277,32 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
   return out;
 }
 
+std::vector<ViewpointDesc> X3DExecutionContext::sceneViewpoints() {
+  auto out = viewpoints(nullptr);
+  const X3DNode *set = layerIndex().layerSet();
+  if (!set) return out;
+  // Layer zero's viewpoints under the roots that precede the LayerSet.
+  std::vector<std::weak_ptr<X3DNode>> before;
+  for (const auto &slot : sceneRoots_) {
+    if (const auto root = slot.lock(); root.get() == set) break;
+    before.push_back(slot);
+  }
+  const auto leading = groupChains(*this, nullptr, before, orderedProtoPeers());
+  const auto split = std::stable_partition(out.begin(), out.end(), [&](const ViewpointDesc &d) {
+    return leading.contains(d.node);
+  });
+  std::vector<ViewpointDesc> trailing(std::make_move_iterator(split),
+                                      std::make_move_iterator(out.end()));
+  out.erase(split, out.end());
+  for (const auto &layer : layering::read<layering::NodeList>(*set, "layers", {})) {
+    if (!layer) continue;
+    auto list = viewpoints(layer.get());
+    std::move(list.begin(), list.end(), std::back_inserter(out));
+  }
+  std::move(trailing.begin(), trailing.end(), std::back_inserter(out));
+  return out;
+}
+
 void X3DExecutionContext::applyViewpointProjection(extract::CameraDesc &cam, const X3DNode *vp,
                                                    const X3DNode *nav) {
   float nearD = -1.0f, farD = -1.0f;

@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -298,6 +298,7 @@ lists the layer's viewpoints.
 | `farPlane`, `farLimited` | Viewpoint `farDistance` when positive, else a non-zero `visibilityLimit`; `farLimited` says one applied. Otherwise 10000 and `farLimited` false: a host may push the plane out to its content |
 | `cameraChanged` | Differs from the previous camera handed out for the same layer |
 | `ctx.viewpoints(layer)` | Every Viewpoint / OrthoViewpoint of the layer in document order: `NodeId`, description, authored world pose (no navigation offset), the `CameraDesc` it gives when bound, whether it is bound, and its enclosing ViewpointGroups (§23.4.7: description, `displayed`, `retainUserOffsets`, `inRange` against the layer's viewer) with `usable` (every group in range) and `listed` (usable and every group displayed) |
+| `ctx.sceneViewpoints()` | Every layer's viewpoints in scene document order: layer zero's list, with each LayerSet layer's list where the LayerSet stands among the roots. `bound` is each viewpoint's state in its own layer. |
 | `verticalFov(cam, aspect)` | `fieldOfView` as a vertical angle: unchanged for a wide viewport, widened for a tall one |
 | `projection(cam, aspect)` | GL clip-space perspective or orthographic matrix (`CameraFit.hpp`) |
 | `lookAt(eye, target, up)` | World->camera matrix |

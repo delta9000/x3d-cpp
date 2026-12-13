@@ -2,7 +2,7 @@
 title: Viewpoint binding
 summary: Binding stacks for Viewpoint, NavigationInfo, Background, and Fog — ISO 19775-1 §23 bind semantics, bind-time offset rules, and animated viewpoint transitions.
 tags: [subsystem, viewpoint, binding-stack, navigation-info, background, fog]
-updated: 2026-12-08
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - system-navigation.md
@@ -117,6 +117,7 @@ CameraDesc cameraOf(const X3DNode *layer) const; // view matrix, fieldOfView or 
                                                  // planes: nearDistance/farDistance (§23.3.1), else the
                                                  // NavigationInfo avatarSize[0]/2 and visibilityLimit (§23.4.4)
 std::vector<ViewpointDesc> viewpoints(const X3DNode *layer); // the layer's viewpoints, document order
+std::vector<ViewpointDesc> sceneViewpoints();                // every layer's, document order
 std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp); // enclosing ViewpointGroups, outermost first
 
 const ViewpointOffset &viewpointOffset(X3DNode *vp) const;

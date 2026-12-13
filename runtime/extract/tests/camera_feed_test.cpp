@@ -328,6 +328,31 @@ TEST_CASE("camera feed: viewpoints() lists every viewpoint of the layer with its
   CHECK(near(list[1].camera.nearPlane, 0.5f));
 }
 
+TEST_CASE("camera feed: sceneViewpoints() lists every layer in document order") {
+  auto s = load("<Viewpoint DEF='Before' description='Before'/>"
+                "<LayerSet activeLayer='1' order='1 2'>"
+                "  <Layer><Viewpoint DEF='First' description='First'/></Layer>"
+                "  <Layer><Viewpoint DEF='Second' description='Second'/></Layer>"
+                "</LayerSet>"
+                "<Group><Viewpoint DEF='After' description='After'/></Group>");
+  auto &ctx = s->context();
+  const auto list = ctx.sceneViewpoints();
+  REQUIRE(list.size() == 4);
+  CHECK(list[0].description == "Before");
+  CHECK(list[1].description == "First");
+  CHECK(list[2].description == "Second");
+  CHECK(list[3].description == "After");
+  CHECK(list[1].bound); // each layer binds its own first viewpoint
+  CHECK(list[2].bound);
+  CHECK(ctx.viewpoints().size() == 1); // the active layer alone
+
+  auto plain = load("<Viewpoint description='A'/><Viewpoint description='B'/>");
+  const auto same = plain->context().sceneViewpoints();
+  REQUIRE(same.size() == 2);
+  CHECK(same[0].description == "A");
+  CHECK(same[1].description == "B");
+}
+
 TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed and proximity") {
   // §23.4.7: displayed hides a group from the list; a non-zero size limits the
   // group to a proximity box (center, size in the group's frame) around the viewer.
