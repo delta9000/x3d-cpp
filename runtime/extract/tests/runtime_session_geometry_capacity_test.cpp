@@ -6,6 +6,7 @@
 #include "x3d/nodes/Group.hpp"
 
 #include <algorithm>
+#include <any>
 #include <array>
 #include <initializer_list>
 #include <memory>
@@ -161,11 +162,11 @@ TEST_CASE("RuntimeSession: mesh extraction reaches the last geometric property a
 }
 
 TEST_CASE("CADInterchange accepts the geometric property limits and extracts the last indexed tuple") {
-  const auto store = [](auto &node, std::string_view field, auto values) {
+  const auto store = [](auto &node, std::string_view field, const std::any &values) {
     const auto *info = findField(node, field);
     REQUIRE(info);
     REQUIRE(info->set);
-    info->set(node, std::move(values));
+    info->set(node, values);
   };
   const auto exercise = [&]<class T>(std::string_view type, std::string_view field, std::size_t count,
                                      T filler, T tail, const auto &checkMesh) {
@@ -178,23 +179,23 @@ TEST_CASE("CADInterchange accepts the geometric property limits and extracts the
     auto doc = x3d::codec::parseDocument(xml);
     const auto property = doc.scene.resolve("Data");
     REQUIRE(property);
-    store(*property, field, std::vector<T>(count + 1, filler));
+    // The reflective setter copies its input. Keep the same array for the
+    // over-limit and exact-limit fixtures, changing only the boundary values.
+    std::any data;
+    auto &values = data.emplace<std::vector<T>>(count + 1, filler);
+    store(*property, field, data);
     const auto tooMany = validate(doc);
     REQUIRE(tooMany.diagnostics.size() == 1);
     CHECK(tooMany.diagnostics.front().category == DiagnosticCategory::Range);
     CHECK(tooMany.diagnostics.front().message.starts_with(std::string(type) + "." + std::string(field)));
+    values.pop_back();
+    values.back() = tail;
     if constexpr (std::is_same_v<T, SFVec3f>) {
-      if (isCoordinate) {
-        MFVec3f positions(count, filler);
-        positions[1] = {1, 0, 0};
-        positions.back() = tail;
-        store(*property, field, std::move(positions));
-      }
+      if (isCoordinate) values[1] = {1, 0, 0};
     }
+    store(*property, field, data);
+    data.reset();
     if (!isCoordinate) {
-      std::vector<T> values(count, filler);
-      values.back() = tail;
-      store(*property, field, std::move(values));
       const auto coord = doc.scene.resolve("Positions");
       REQUIRE(coord);
       MFVec3f positions(count);
@@ -412,31 +413,35 @@ void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
       normal->set(*geometry, SFBool{false});
     const auto *field = c.field.empty() ? nullptr : findField(*geometry, c.field);
     if (!c.field.empty()) REQUIRE(field);
-    const auto indices = [&](std::size_t length) {
-      MFInt32 values(length);
+    if (c.indexCount) {
+      // One index sequence supplies both lengths and, for IndexedLineSet,
+      // both fields. The node keeps its own copy at each write.
+      std::any indices;
+      auto &values = indices.emplace<MFInt32>(c.indexCount + 1);
       if (c.type == "IndexedTriangleFanSet") {
         // Keep vertex zero as the hub and alternate the two rim vertices
         // so every triangle has three distinct corners.
-        for (std::size_t i = 1; i < length; ++i)
+        for (std::size_t i = 1; i < values.size(); ++i)
           values[i] = 1 + static_cast<int>((i - 1) % 2);
       } else {
-        for (std::size_t i = 0; i < length; ++i)
+        for (std::size_t i = 0; i < values.size(); ++i)
           values[i] = static_cast<int>(i % static_cast<std::size_t>(c.groupSize));
       }
-      return values;
-    };
-    if (c.indexCount) {
       if (!c.browserFaceProbe) {
-        field->set(*geometry, indices(c.indexCount + 1));
+        field->set(*geometry, indices);
         CHECK_FALSE(validate(doc).valid());
       }
-      field->set(*geometry, indices(c.indexCount));
+      const auto extra = values.back();
+      values.pop_back();
+      field->set(*geometry, indices);
       if (c.type == "IndexedLineSet") {
         const auto *colorIndex = findField(*geometry, "colorIndex");
         REQUIRE(colorIndex);
-        colorIndex->set(*geometry, indices(c.indexCount + 1));
+        values.push_back(extra);
+        colorIndex->set(*geometry, indices);
         CHECK_FALSE(validate(doc).valid());
-        colorIndex->set(*geometry, indices(c.indexCount));
+        values.pop_back();
+        colorIndex->set(*geometry, indices);
       }
     } else if (field) {
       field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount + 1)});

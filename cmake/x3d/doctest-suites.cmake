@@ -1,6 +1,25 @@
 # cmake/x3d/doctest-suites.cmake — the grouped doctest binaries (math/scene, codecs,
 # parse, extract, events) and the namespace-taxonomy lock.
 
+# Each shard is a CTest name, relative cost and doctest case filter. Derive
+# the parent exclusion from those same filters, keeping any suite restriction
+# on both sides. New cases still run in the parent unless they match a shard.
+function(_x3d_doctest_shards out binary timeout)
+    cmake_parse_arguments(PARSE_ARGV 3 group "" "" "FILTERS;SHARDS")
+    if(NOT X3D_CPP_SAN)
+        set(_taken)
+        while(group_SHARDS)
+            list(POP_FRONT group_SHARDS _test _cost _cases)
+            add_test(NAME ${_test} COMMAND ${binary} ${group_FILTERS} "--test-case=${_cases}")
+            set_tests_properties(${_test} PROPERTIES LABELS behavior TIMEOUT ${timeout} COST ${_cost})
+            list(APPEND _taken "${_cases}")
+        endwhile()
+        string(JOIN "," _excluded ${_taken})
+        list(APPEND group_FILTERS "--test-case-exclude=${_excluded}")
+    endif()
+    set(${out} "${group_FILTERS}" PARENT_SCOPE)
+endfunction()
+
 # Math and scene doctest suite.
 if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     add_executable(x3d_geometry_scene_tests
@@ -56,8 +75,11 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_compile_definitions(x3d_geometry_scene_tests PRIVATE
         "X3D_POC_TRIANGLE_ASSET=\"${CMAKE_CURRENT_SOURCE_DIR}/examples/poc_renderer/assets/triangle.x3d\"")
     string(JOIN "," _x3d_view_dependent_theme_suites ${_x3d_view_dependent_suites})
-    add_test(NAME x3d_geometry_scene COMMAND x3d_geometry_scene_tests
-        "--test-suite-exclude=${_x3d_view_dependent_theme_suites}")
+    _x3d_doctest_shards(_scene_filters x3d_geometry_scene_tests 120
+        FILTERS "--test-suite-exclude=${_x3d_view_dependent_theme_suites}"
+        SHARDS
+            x3d_geometry_scene_deep_session 5 "deep chain: a running session*")
+    add_test(NAME x3d_geometry_scene COMMAND x3d_geometry_scene_tests ${_scene_filters})
     set_tests_properties(x3d_geometry_scene PROPERTIES TIMEOUT 120)
     set(X3D_VIEW_DEPENDENT_THEME_TESTS)
     foreach(_suite IN LISTS _x3d_view_dependent_suites)
@@ -153,7 +175,10 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         x3d_cpp::sdk x3d_doctest_main)
     target_include_directories(x3d_parse_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
-    add_test(NAME x3d_parse_tests COMMAND x3d_parse_tests)
+    _x3d_doctest_shards(_parse_filters x3d_parse_tests 180 SHARDS
+        x3d_parse_tests_wide 2 "readers attach many children to one parent in order"
+        x3d_parse_tests_dom 2 "JsonLite DOM stays within a fixed multiple of its input")
+    add_test(NAME x3d_parse_tests COMMAND x3d_parse_tests ${_parse_filters})
     set_tests_properties(x3d_parse_tests PROPERTIES TIMEOUT 180)
 endif()
 
@@ -308,23 +333,34 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     set(_x3d_extract_capacity_cad_prefix "RuntimeSession: CADInterchange geometry limits: ")
     set(_x3d_extract_capacity_cad_properties
         "CADInterchange accepts the geometric property limits and extracts the last indexed tuple")
-    string(JOIN "," _x3d_extract_capacity_profile_fixtures
-        "Full profile extracts NURBS geometry and texture coordinates at order 30"
-        "Annex grouping limits count authored placements and keep 500 shared shapes"
-        "Full profile extracts the last of 16000 authored grid heights"
+    set(_profile_nurbs "Full profile extracts NURBS geometry and texture coordinates at order 30")
+    string(JOIN "," _profile_validation
         "validate checks profile-specific geometric property array limits"
-        "Annex profile arrays count typed tuples and times across encodings"
+        "Annex profile arrays count typed tuples and times across encodings")
+    string(JOIN "," _profile_mesh
         "RuntimeSession: PointSet reaches the authored capacity of each profile"
         "RuntimeSession: mesh extraction reaches the last geometric property at profile capacity")
+    string(JOIN "," _profile_fixtures
+        "Annex grouping limits count authored placements and keep 500 shared shapes"
+        "Full profile extracts the last of 16000 authored grid heights")
+    set(_profile_groups fixtures nurbs validation mesh)
+    set(_profile_cases)
+    foreach(_group IN LISTS _profile_groups)
+        list(APPEND _profile_cases "${_profile_${_group}}")
+    endforeach()
     string(JOIN "," _x3d_extract_capacity_cases
         "${_x3d_extract_capacity_authored}"
         "${_x3d_extract_capacity_cad_prefix}*"
         "${_x3d_extract_capacity_cad_properties}"
-        "${_x3d_extract_capacity_profile_fixtures}")
+        ${_profile_cases})
     string(JOIN "," _x3d_extract_theme_suites
         ${_x3d_validate_suites} ${_x3d_runtime_session_suites} ${_x3d_gltf_writer_suites})
-    add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests
-        "--test-suite-exclude=${_x3d_extract_theme_suites}")
+    _x3d_doctest_shards(_extract_filters x3d_extract_tests 180
+        FILTERS "--test-suite-exclude=${_x3d_extract_theme_suites}"
+        SHARDS
+            x3d_extract_tests_spine 2 "untrusted input: a long coincident spine is checked in one pass"
+            x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*")
+    add_test(NAME x3d_extract_tests COMMAND x3d_extract_tests ${_extract_filters})
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
     set(X3D_EXTRACT_THEME_TESTS)
     foreach(_suite IN LISTS _x3d_validate_suites _x3d_runtime_session_suites _x3d_gltf_writer_suites)
@@ -354,12 +390,18 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     set_tests_properties(${X3D_EXTRACT_CAPACITY_TESTS} PROPERTIES TIMEOUT 300)
     add_test(NAME x3d_extract_capacity_cad_properties COMMAND x3d_extract_tests
         "--test-case=${_x3d_extract_capacity_cad_properties}")
-    add_test(NAME x3d_extract_capacity_profile_fixtures COMMAND x3d_extract_tests
-        "--test-case=${_x3d_extract_capacity_profile_fixtures}")
-    set_tests_properties(x3d_extract_capacity_cad_properties x3d_extract_capacity_profile_fixtures
-        PROPERTIES TIMEOUT 180)
-    list(APPEND X3D_EXTRACT_CAPACITY_TESTS
-        x3d_extract_capacity_cad_properties x3d_extract_capacity_profile_fixtures)
+    set_tests_properties(x3d_extract_capacity_cad_properties PROPERTIES TIMEOUT 180)
+    list(APPEND X3D_EXTRACT_CAPACITY_TESTS x3d_extract_capacity_cad_properties)
+    if(X3D_CPP_SAN)
+        string(JOIN "," _profile_fixtures ${_profile_cases})
+        set(_profile_groups fixtures)
+    endif()
+    foreach(_group IN LISTS _profile_groups)
+        set(_test x3d_extract_capacity_profile_${_group})
+        add_test(NAME ${_test} COMMAND x3d_extract_tests "--test-case=${_profile_${_group}}")
+        set_tests_properties(${_test} PROPERTIES TIMEOUT 180)
+        list(APPEND X3D_EXTRACT_CAPACITY_TESTS ${_test})
+    endforeach()
 endif()
 
 if(X3D_CPP_BUILD_TESTS AND X3D_CPP_BUILD_CPURASTER)
@@ -438,7 +480,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     endif()
     target_include_directories(x3d_events_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
-    add_test(NAME x3d_events_tests COMMAND x3d_events_tests)
+    _x3d_doctest_shards(_event_filters x3d_events_tests 180 SHARDS
+        x3d_events_tests_chaser 1 "CoordinateChaser ends older transitions early*")
+    add_test(NAME x3d_events_tests COMMAND x3d_events_tests ${_event_filters})
     set_tests_properties(x3d_events_tests PROPERTIES TIMEOUT 180)
 endif()
 
@@ -491,4 +535,30 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
                 COMPILE_OPTIONS "-O2"
                 SKIP_PRECOMPILE_HEADERS ON)
     endif()
+endif()
+
+# Fresh CI builds have no CTest timing history. Give the long scene runs
+# and large mesh cases a head start, leaving short tests to fill free slots.
+if(X3D_CPP_BUILD_TESTS AND NOT X3D_CPP_SAN)
+    foreach(_test IN LISTS _x3d_spec_model_tests)
+        if(_test MATCHES "_run_(3|6|7)$")
+            set_tests_properties(${_test} PROPERTIES COST 85)
+        elseif(_test MATCHES "_run_")
+            set_tests_properties(${_test} PROPERTIES COST 60)
+        else()
+            set_tests_properties(${_test} PROPERTIES COST 10)
+        endif()
+    endforeach()
+    set_tests_properties(x3d_scene_relations x3d_scene_suite x3d_scene_suite_mutation
+        PROPERTIES COST 25)
+    set_tests_properties(x3d_cli_test x3d_extract_capacity_strip_quad_faces
+        x3d_extract_capacity_coordinate_sets x3d_extract_capacity_indexed_sets
+        PROPERTIES COST 15)
+    set_tests_properties(x3d_extract_capacity_cad_properties x3d_extract_capacity_indexed_faces
+        x3d_extract_capacity_lines PROPERTIES COST 8)
+    set_tests_properties(x3d_geometry_scene x3d_parse_tests x3d_extract_tests x3d_events_tests
+        x3d_extract_capacity_profile_nurbs x3d_extract_capacity_profile_mesh
+        x3d_extract_capacity_profile_validation x3d_extract_capacity_profile_fixtures
+        x3d_extract_tests_validate_field_limits x3d_extract_tests_validate_geometry
+        PROPERTIES COST 3)
 endif()

@@ -180,10 +180,10 @@ jobs:
         run: ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
       - name: Backend tests (stb_image vs wuffs; Duktape vs QuickJS; libcurl; stbtt; open-dis + asio; pl_mpeg)
         if: ${{ !cancelled() }}
-        run: ctest --preset ci --output-on-failure -R 'x3d_texture|x3d_quickjs(_backend|_swap)|x3d_assetresolver(_backend|_swap)|x3d_http_address_guard|x3d_text_|x3d_dis_udp|x3d_movie_tests'
+        run: ctest --preset ci --output-on-failure -j "$(nproc)" -R 'x3d_texture|x3d_quickjs(_backend|_swap)|x3d_assetresolver(_backend|_swap)|x3d_http_address_guard|x3d_text_|x3d_dis_udp|x3d_movie_tests'
       - name: CTest (java label)
         if: ${{ !cancelled() }}
-        run: ctest --preset ci -L java --output-on-failure
+        run: ctest --preset ci -L java --output-on-failure -j "$(nproc)"
 
   # Build variants that each need their own tree, one after another on one
   # runner: the opt-in runtime/ext extensions (`mise run build-ext`), the

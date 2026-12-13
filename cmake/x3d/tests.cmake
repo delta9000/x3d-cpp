@@ -562,6 +562,7 @@ if(X3D_CPP_BUILD_TESTS)
                     "${CMAKE_CURRENT_BINARY_DIR}/install-embed-smoke"
                     "${CMAKE_GENERATOR}"
                     "${CMAKE_CXX_COMPILER_LAUNCHER}")
+        set_tests_properties(x3d_install_embed_smoke PROPERTIES COST 60)
     endif()
 
     # Check minor-version and pointer-size compatibility without a cross-compiler.
@@ -604,6 +605,9 @@ if(X3D_CPP_BUILD_TESTS)
                     "-DX3D_CPP_BUILD_EXAMPLES=${_examples}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/test_selection/check.cmake")
     endforeach()
+
+    set_tests_properties(x3d_test_selection_examples_on x3d_test_selection_examples_off
+        PROPERTIES COST 4)
 
     # Configure-only regression: the documented install build (tests off,
     # examples on) must not reference the test-only doctest main.
