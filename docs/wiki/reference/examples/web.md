@@ -286,6 +286,9 @@ no cube map. `texturesReady()` waits for the decode.
 Set `splatLod: { pixels: 1, budget: 400000 }` in the view options for a
 [1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and at most 400000 splats per layer.
 Both values must be positive. Omit the option for full detail.
+With LOD enabled, `view.splatBuildMs` accumulates hierarchy construction
+time in milliseconds during sync (zero on cache hits, undefined before
+the first build). `view.splatSelected` reports the last layer’s cut size.
 
 GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md).
 The renderer estimates the capture pitch from each splat's smallest local

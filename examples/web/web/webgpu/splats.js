@@ -195,6 +195,58 @@ function spread(x) {
   return (x | x << 2) & 0x09249249;
 }
 
+// Mirror principalAxes in SplatLod.hpp. Rotate in xy, yz, zx order.
+function principalAxes(c, scales, rotations, index) {
+  const q = [0, 0, 0, 1];
+  for (let sweep = 0; sweep < 6; sweep++) {
+    let changed = false;
+    for (let i = 0; i < 3; i++) {
+      const j = (i+1)%3, k = (i+2)%3, off = c[3*i+j];
+      if (Math.abs(off) <= 1e-15*Math.sqrt(Math.abs(c[4*i]*c[4*j]))) continue;
+      changed = true;
+      const d = (c[4*i]-c[4*j])/(2*off);
+      const t = (d < 0 ? -1 : 1)/(Math.abs(d)+Math.sqrt(1+d*d));
+      const cos = 1/Math.sqrt(1+t*t), sin = t*cos;
+      c[4*i] += t*off;
+      c[4*j] -= t*off;
+      c[3*i+j] = c[3*j+i] = 0;
+      const a = c[3*i+k], b = c[3*j+k];
+      c[3*i+k] = c[3*k+i] = cos*a + sin*b;
+      c[3*j+k] = c[3*k+j] = cos*b - sin*a;
+      const u = Math.sqrt((1+cos)/2), v = sin/(2*u);
+      const x = q[i], z = q[k];
+      q[i] = u*x + v*q[j];
+      q[j] = u*q[j] - v*x;
+      q[k] = u*z + v*q[3];
+      q[3] = u*q[3] - v*z;
+    }
+    if (!changed) break;
+  }
+  for (let i = 0; i < 3; i++) scales[3*index+i] = Math.sqrt(Math.max(0,c[4*i]));
+  rotations.set(q,4*index);
+}
+
+// Independent views copy the same browser item out of Wasm. IDs can be
+// reused, so verify the payload before sharing a live tree across copies.
+const browserTrees = new WeakMap();
+function prepareTree(view, item) {
+  const s = item.splats;
+  if (s.tree || !s.count) return;
+  let trees = browserTrees.get(view.browser);
+  if (!trees) browserTrees.set(view.browser, trees = new Map());
+  const old = trees.get(item.id)?.deref();
+  if (old && old.linear === s.linear && old.degree === s.degree && old.count === s.count &&
+      ['centres','scales','rotations','opacities','sh'].every(key =>
+        s[key].every((x,i) => x === old[key][i]))) {
+    item.splats = old;
+    return;
+  }
+  const start = performance.now();
+  s.tree = splatTree(item);
+  view.splatBuildMs = (view.splatBuildMs ?? 0) + performance.now() - start;
+  trees.set(item.id, new WeakRef(s));
+}
+
 function splatTree({ splats: s, mesh: { lo, hi } }) {
   const n = s.count, stride = 3 * s.per;
   const leaves = new Uint32Array(n), keys = new Uint32Array(n);
@@ -206,27 +258,46 @@ function splatTree({ splats: s, mesh: { lo, hi } }) {
   leaves.sort((a, b) => keys[a]-keys[b] || a-b);
   const p = new Float32Array(6*n), v = new Float64Array(2*n), mass = new Float64Array(2*n);
   const sh = new Float32Array(s.sh.length);
+  const cov = new Float64Array(18*n), opacity = new Float64Array(n);
+  const area = i => {
+    const o = 9*i;
+    const xy = cov[o]*cov[o+4]-cov[o+1]*cov[o+1];
+    const yz = cov[o+4]*cov[o+8]-cov[o+5]*cov[o+5];
+    const zx = cov[o+8]*cov[o]-cov[o+2]*cov[o+2];
+    return Math.sqrt(Math.max(0,(xy+yz+zx)/3));
+  };
   for (let i = n; i < 2*n; i++) {
-    const j = leaves[i-n], x = s.scales[3*j], y = s.scales[3*j+1], z = s.scales[3*j+2];
-    v[i] = (x*x+y*y+z*z)/3;
-    mass[i] = s.opacities[j]*v[i];
+    const j = leaves[i-n];
+    const x = s.rotations[4*j], y = s.rotations[4*j+1], z = s.rotations[4*j+2], w = s.rotations[4*j+3];
+    const r = [1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y),
+      2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x),
+      2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)];
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let k = 0; k < 3; k++) {
+      const scale = s.scales[3*j+k];
+      cov[9*i+3*a+b] += (r[3*a+k]*scale)*(r[3*b+k]*scale);
+    }
+    mass[i] = s.opacities[j]*area(i);
     for (let k = 0; k < 3; k++) p[3*i+k] = s.centres[3*j+k];
   }
+  const delta = new Float64Array(3);
   const coeff = (i, k) => i < n ? sh[stride*i+k] : s.sh[stride*leaves[i-n]+k];
   for (let i = n-1; i; i--) {
     const a = 2*i, b = a+1;
-    mass[i] = mass[a]+mass[b];
-    const t = mass[i] > 0 ? mass[b]/mass[i] : 0.5;
-    let distance2 = 0;
+    const weight = mass[a]+mass[b];
+    const t = weight > 0 ? mass[b]/weight : 0.5;
     for (let k = 0; k < 3; k++) {
       const x = p[3*a+k], y = p[3*b+k];
       p[3*i+k] = x*(1-t)+y*t;
-      distance2 += (x-y)*(x-y);
+      delta[k] = x-y;
     }
-    v[i] = (1-t)*v[a]+t*v[b]+t*(1-t)*distance2/3;
+    for (let k = 0; k < 9; k++)
+      cov[9*i+k] = (1-t)*cov[9*a+k]+t*cov[9*b+k]+t*(1-t)*delta[Math.floor(k/3)]*delta[k%3];
+    v[i] = (cov[9*i]+cov[9*i+4]+cov[9*i+8])/3;
+    opacity[i] = v[i] > 0 ? Math.min(1,weight/v[i]) : 0;
+    mass[i] = opacity[i]*area(i);
     for (let k = 0; k < stride; k++) sh[stride*i+k] = coeff(a,k)*(1-t)+coeff(b,k)*t;
   }
-  return { leaves, p, v, mass, coeff };
+  return { leaves, p, v, cov, opacity, coeff };
 }
 
 function cutSplats(items, view, proj, { width, height }, { pixels, budget }) {
@@ -234,7 +305,7 @@ function cutSplats(items, view, proj, { width, height }, { pixels, budget }) {
     throw new RangeError('invalid splatLod pixels or budget');
   const focal = Math.max(Math.abs(proj[0])*width, Math.abs(proj[5])*height);
   const groups = items.filter(it => it.splats.count).slice(0, budget).map(it => {
-    const m = it.model, tree = it.splats.tree ??= splatTree(it);
+    const m = it.model, tree = it.splats.tree;
     const scale = Math.max(...[0,4,8].map(k => Math.sqrt(m[k]*m[k]+m[k+1]*m[k+1]+m[k+2]*m[k+2])));
     return { it, tree, scale, cut: [] };
   });
@@ -294,9 +365,8 @@ function cutSplats(items, view, proj, { width, height }, { pixels, budget }) {
         rotations.set(s.rotations.subarray(4*j,4*j+4),4*k);
         opacities[k] = s.opacities[j];
       } else {
-        scales.fill(Math.sqrt(tree.v[i]),3*k,3*k+3);
-        rotations[4*k+3] = 1;
-        opacities[k] = tree.v[i] > 0 ? Math.min(1,tree.mass[i]/tree.v[i]) : 0;
+        principalAxes(tree.cov.slice(9*i,9*i+9), scales, rotations, k);
+        opacities[k] = tree.opacity[i];
       }
       for (let c = 0; c < stride; c++) sh[k*stride+c] = tree.coeff(i,c);
     });
@@ -324,8 +394,10 @@ export const splatMethods = {
     });
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < centres.length; i++) { lo[i % 3] = Math.min(lo[i % 3], centres[i]); hi[i % 3] = Math.max(hi[i % 3], centres[i]); }
-    return { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer, target: info.target,
+    const item = { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer, target: info.target,
       viewport: Array.from(info.viewport), tex: { texSlots: [] } };
+    if (this.options.splatLod) prepareTree(this, item);
+    return item;
   },
 
   // Flatten one layer in placement and mesh order, including invisible splats.
@@ -426,8 +498,10 @@ export const splatMethods = {
     if (inputs.camera) {
       const { items, view, camera } = inputs, region = step.region;
       const proj = this._projection.call({ camera }, region.width / region.height);
+      for (const it of items) prepareTree(this, it);
       const cut = cutSplats(items, view, proj, region, this.options.splatLod);
       count = cut.reduce((sum, it) => sum + it.splats.count, 0);
+      this.splatSelected = count;
       const resources = this._splatResources(encoder, cut, count);
       this.frameResources.push(resources);
       resources.sort(encoder, splatEye(view));
