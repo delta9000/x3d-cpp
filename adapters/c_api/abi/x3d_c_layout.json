@@ -1,5 +1,5 @@
 {
- "abi": 5,
+ "abi": 6,
  "pointer": 8,
  "structs": {
   "x3d_buffer": {

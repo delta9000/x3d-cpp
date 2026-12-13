@@ -1,5 +1,6 @@
 #include "view_dependent_test_detail.hpp"
 
+#include "LayoutFrames.hpp"
 #include "SceneExtractor.hpp"
 #include "ViewDependentSystem.hpp"
 #include "X3DDocument.hpp"
@@ -17,6 +18,32 @@ using x3d::test::setF;
 using x3d::test::view_dependent_detail::getF;
 
 TEST_SUITE_BEGIN("view_dependent_visibility");
+
+TEST_CASE("view dependent: fallback visibility expands only the longer viewport axis") {
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(SFVec3f{0.2f, 0.2f, 0.2f}));
+  auto vp = createX3DNode("Viewpoint");
+  setF(vp, "position", std::any(SFVec3f{0, 0, 10}));
+  setF(vp, "fieldOfView", std::any(1.5707963f));
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+
+  // At depth 10 the 90-degree field spans +/-10 on the short axis and +/-20 on the long one.
+  ctx.setSurface({1200, 600});
+  setF(vs, "center", std::any(SFVec3f{19, 0, 0}));
+  ctx.tick(1);
+  CHECK(getF<bool>(vs, "isActive"));
+  ctx.setSurface({600, 1200});
+  ctx.tick(2);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+  setF(vs, "center", std::any(SFVec3f{0, 19, 0}));
+  ctx.tick(3);
+  CHECK(getF<bool>(vs, "isActive"));
+  ctx.setSurface({1200, 600});
+  ctx.tick(4);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+}
 
 TEST_CASE("view dependent: empty view volumes preserve visibility events") {
   auto vs = createX3DNode("VisibilitySensor");

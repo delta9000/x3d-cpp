@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 5u
+#define X3D_C_API_VERSION 6u
 
 typedef int32_t x3d_status;
 enum {

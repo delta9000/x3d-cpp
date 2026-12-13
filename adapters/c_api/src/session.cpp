@@ -6,9 +6,19 @@
 #include "io/file/FileResolver.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <iterator>
 #include <span>
+
+// ABI 6: these unversioned outputs embed the reverse-Z camera layout.
+static_assert(sizeof(x3d_camera_data) == 100);
+static_assert(offsetof(x3d_camera_data, far_limited) == 96);
+static_assert(sizeof(x3d_layer_data) == 124);
+static_assert(offsetof(x3d_layer_data, camera) == 24);
+static_assert(sizeof(x3d_rendered_texture_data) == (sizeof(void *) == 8 ? 160 : 144));
+static_assert(offsetof(x3d_rendered_texture_data, camera) == 24);
+static_assert(offsetof(x3d_rendered_texture_data, write) == 124);
 
 using namespace x3d::c_api;
 

@@ -965,6 +965,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Breaking C ABI change.** Reverse-Z added `x3d_camera_data.far_limited`,
+  increasing the sizes of `x3d_camera_data` and `x3d_layer_data` and moving
+  `x3d_rendered_texture_data.write`. Rebuild clients and regenerate bindings
+  for ABI 6 (`libx3d_c.so.6`, ELF symbol version `X3D_C_6`).
+
 - **LayerSet compatibility.** Closed `LAY-ORDINAL-BASE` as an intentional
   deviation. Layer 0 holds content outside the LayerSet, and the first
   explicit layer is 1. Layering and Layout fixtures enforce that convention.
