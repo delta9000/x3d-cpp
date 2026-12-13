@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-11
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -269,8 +269,8 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 `pickClosest` no longer walks the whole scene graph per pick. `PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and tests them with the same `rayAabb` broad phase and existing `narrowPhase`. The index is built lazily on the first pick and thereafter:
 
 - re-enumerated only when `TransformSystem::structureRevision()` changes (a hierarchy re-index) or the caller passes a different `maxVisits` budget;
-- refit along the cached paths when only `TransformSystem::revision()` changes (an animated transform): each placement's world matrix is rebuilt from `TransformSystem::cachedLocal()`, and its world AABB only if the matrix moved or bounds changed;
-- refit only when `BoundsSystem::revision()` changes (a geometry/bounds edit with no transform change);
+- refit from `TransformSystem::cachedLocal()` when the transform revision changes. Within one refit, consecutive placements reuse accumulated world matrices up to their last common ancestor. A shared node below different parents still gets a separate world matrix for each path. Moved placements and placements with changed bounds get new world boxes. The refit selects the two extreme corners for each output axis by coefficient sign and falls back to checking all eight corners for non-finite results.
+- When only `BoundsSystem::revision()` changes, the index refreshes boxes using the existing world matrices.
 - tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry, geometric-property, trim contour, control curve, rational texture coordinate or GaussianSplats node (`PickSystem::invalidateMeshes()`, called by the context), a bounds change, or a re-enumeration;
 - Billboard-affected placements are view-dependent and therefore never cached: they live in a separate list whose world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
