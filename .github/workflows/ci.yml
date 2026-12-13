@@ -54,6 +54,7 @@ jobs:
       skip: ${{ steps.s.outputs.skip }}
       quickjs: ${{ steps.f.outputs.quickjs }}
       examples: ${{ steps.f.outputs.examples }}
+      webgpu: ${{ steps.f.outputs.webgpu }}
       physics: ${{ steps.f.outputs.physics }}
       wasm: ${{ steps.f.outputs.wasm }}
       cpp: ${{ steps.f.outputs.cpp }}
@@ -530,19 +531,24 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-wasm-${{ github.sha }}
 
-  # The WebGPU renderer (examples/web) against the pixel models in headless
-  # Chromium on SwiftShader, on the schedules and on dispatch. `mise run web` and
-  # `mise run web-webgpu` locally.
+  # The WebGPU renderer (examples/web) in headless Chromium on SwiftShader
+  # against x3d_cpu_raster, the reference renderer: the scene suite at 1 and
+  # 4 samples per scene against examples/web/webgpu/suite_baseline.json, and
+  # the pixel models it covers (1 seed on pull requests, 4 on the schedules).
+  # Runs on PRs in the `webgpu` class, on the schedules and on dispatch, not
+  # on merges. `mise run web-webgpu-suite` and `mise run web-webgpu` locally.
   examples-webgpu-pixels:
-    name: WebGPU pixel models (main + nightly)
+    name: WebGPU vs cpu_raster (suite + pixel models)
     needs: changes
-    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.examples == 'true'
+    if: needs.changes.outputs.webgpu == 'true' && github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 60
     env:
       EMSDK_VERSION: "7.0.4"
       PLAYWRIGHT_VERSION: "1.63.0"
-      X3D_WEBGPU_SEEDS: "4"
+      X3D_WEBGPU_SEEDS: ${{ github.event_name == 'pull_request' && '1' || '4' }}
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
@@ -551,9 +557,10 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
-      - name: emsdk and Emscripten cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: Restore emsdk
+        id: emsdk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/emsdk
           key: emsdk-${{ env.EMSDK_VERSION }}
@@ -562,21 +569,56 @@ jobs:
           [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
           ~/emsdk/emsdk install "$EMSDK_VERSION"
           ~/emsdk/emsdk activate "$EMSDK_VERSION"
+      - name: Save emsdk
+        if: steps.emsdk.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-webgpu-${{ github.sha }}
+          restore-keys: ccache-webgpu-
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
           npx playwright install --with-deps chromium
-      - name: Build the wasm viewer
+      - name: Build the wasm viewer and x3d_cpu_raster
         run: |
           source ~/emsdk/emsdk_env.sh
           uv sync
+          ccache --max-size=1G --zero-stats
+          cmake -S . -B build-cpuraster -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_TESTS=OFF
+          cmake --build build-cpuraster --target x3d_cpu_raster -j2 &
+          cpu=$!
           mise run web
+          wait "$cpu"
+          ccache --show-stats
       - name: Validate WebGPU shaders with naga
         run: |
           cargo install naga-cli --version 31.0.1 --locked
           mise run web-wgsl
+      - name: Scene suite against x3d_cpu_raster (1 and 4 samples)
+        run: mise run web-webgpu-suite
       - name: Run the WebGPU pixel models
+        if: ${{ !cancelled() }}
         run: mise run web-webgpu
+      - name: Upload suite images on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: webgpu-suite-${{ github.run_id }}
+          path: build-web/suite-*/
+          retention-days: 7
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-webgpu-${{ github.sha }}
 
   # Exploratory macOS/MSVC smoke on the schedules and on dispatch; failures do
   # not fail the run.

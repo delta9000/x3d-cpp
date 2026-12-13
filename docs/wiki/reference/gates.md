@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - scene-suite.md
   - spec-models.md
@@ -28,7 +28,9 @@ run only on the schedules and on dispatch. On pull requests, the change
 classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
 changes, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
-adapter, the importer (glTF, 3D Tiles), the web build and its page modules. Pushes, schedules and
+adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
+`webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`, the
+public headers, the suite scenes and the pixel models. Pushes, schedules and
 dispatch select every class.
 
 | Job | Pull request | Push to `main` | Schedules and dispatch |
@@ -37,9 +39,9 @@ dispatch select every class.
 | `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 15 min per harness in the nightly run, 45 s otherwise) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
-| `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (schedules build it in `examples-webgpu-pixels`) |
+| `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
 | `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
-| `examples-webgpu-pixels` (WebGPU renderer pixel models, SwiftShader) | no | no | yes |
+| `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | no | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
@@ -61,7 +63,7 @@ before merging a risky change.
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The full 500-case GL pixel model tests (`-L gl_pixel_models`: `x3d_poc_spec_pixels_gl`, `x3d_poc_spec_texture_pixels_gl`, `x3d_poc_spec_layout_pixels_gl`) |
 | `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
-| `examples-webgpu-pixels` | `mise run web` and `mise run web-webgpu` at 4 seeds × 25 cases: the [WebGPU renderer](examples/web.md) against 21 pixel models in headless Chromium (emsdk and Playwright pinned in the job) |
+| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/web.md#suite-gate)) and `mise run web-webgpu` (23 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
 
 A new push to a pull request cancels that pull request's older run. Pushes to
 `main` share one concurrency group that never cancels a running run: one runs at
