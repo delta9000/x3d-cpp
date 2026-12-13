@@ -288,6 +288,8 @@ struct SceneExtractor::Impl {
   // Counts remain per placement and include refusals during refresh.
   void countGeometryRefusal(const X3DNode *geom, ExternalGeometryStatus status);
 
+  void refreshGeometries(const std::unordered_map<const X3DNode *, GeometryChange> &changes,
+                         RenderDelta &delta, LocalXfCache &localXf);
   void refreshGeometry(const X3DNode *geom, const GeometryChange &change,
                        RenderDelta &delta, LocalXfCache &localXf);
 
@@ -687,7 +689,12 @@ struct SceneExtractor::Impl {
   DepMap transformDeps_;
   std::vector<std::uint64_t> transformGeneration_;
   std::unordered_set<RenderItemId> viewDependentItems_;
-  std::unordered_map<PathKey, const X3DNode *, PathKeyHash, PathKeyEqual> selectionPlacements_;
+  struct SelectionPlacement {
+    const X3DNode *child;
+    std::uint64_t order;
+  };
+  std::uint64_t nextDiscoveryOrder_ = 0;
+  std::unordered_map<PathKey, SelectionPlacement, PathKeyHash, PathKeyEqual> selectionPlacements_;
   // Same order as selectionPlacements_. Entries borrow the map's stable
   // records so scoped updates to the selected child are immediately visible.
   struct LodFrame {
@@ -772,6 +779,7 @@ struct SceneExtractor::Impl {
   std::unordered_map<const X3DNode *,
                      std::unordered_map<const MeshData *, std::uint32_t>> meshContentVersions_;
   struct UnplacedGeometry {
+    std::uint64_t order;
     PathKey path;
     std::vector<ClipPlaneDesc> clips;
     const X3DNode *skinHumanoid = nullptr;
