@@ -28,6 +28,8 @@ namespace x3d::runtime::extract {
 struct TextureCoordinateBake;
 class LocalFogSystem;
 
+struct Frustum;
+
 struct SceneExtractor::Impl {
   Impl(const X3DExecutionContext &ctx, const Scene &scene, MeshBuildOptions &&meshOptions,
        TextureResolver &&textureResolver, TextureResolverWithBase &&textureResolverWithBase,
@@ -55,7 +57,7 @@ struct SceneExtractor::Impl {
   RenderDelta snapshot(bool retainPaths);
 
   // `truncated` for the walk that produced `d`; checks the caller budget first.
-  RenderDelta finished(RenderDelta d) const;
+  RenderDelta finished(RenderDelta d);
 
   RenderDelta deltaWalk(std::optional<std::size_t> view);
 
@@ -640,17 +642,35 @@ struct SceneExtractor::Impl {
     std::weak_ptr<const MeshData> owner;
     Aabb local;
     double radius = 0;
-    bool used = false;
+    std::size_t users = 0;
   };
   struct VisibilityPlacement {
-    RenderItemId id;
     Aabb world;
     double pixels = 0;
     std::optional<double> splatRadius;
   };
-  std::unordered_map<const MeshData *, VisibilityMesh> visibilityMeshes_;
-  std::vector<VisibilityPlacement> visibilityPlacements_;
-  mutable std::optional<std::uint64_t> visibilityGeneration_;
+  struct VisibilityBlock {
+    static constexpr unsigned size = 16;
+    using Axis = std::array<double, size>;
+    std::array<Axis, 3> low{}, high{}, extent{};
+    std::array<const MeshData *, size> meshes{};
+    unsigned active = 0, dirty = 0;
+    Aabb bounds;
+    void refit();
+    void query(const Frustum &frustum, unsigned bit, std::uint16_t *masks) const;
+  };
+  struct VisibilityCache {
+    std::unordered_map<const MeshData *, VisibilityMesh> meshes;
+    std::vector<VisibilityBlock> blocks;
+    std::unordered_map<RenderItemId, VisibilityPlacement> special;
+    std::unordered_set<RenderItemId> particles, skins;
+    std::vector<std::size_t> dirtyBlocks;
+    void invalidate(RenderItemId id);
+    std::uint64_t generation = 0;
+  };
+  std::optional<VisibilityCache> visibilityCache_;
+  VisibilityPlacement visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
+                                          const RenderItem &item);
   void prepareVisibility(const SceneExtractor &extractor);
 
   struct StoredItem : RenderItem {

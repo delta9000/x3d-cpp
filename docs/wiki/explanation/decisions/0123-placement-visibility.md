@@ -41,9 +41,20 @@ a plane beyond a floating-point error allowance to reject the box.
 
 Cache local position bounds and splat radii by immutable mesh identity.
 A replacement mesh gets a new entry. Weak ownership detects address reuse
-and the next bounds build drops unused entries. Share world bounds between
-views until the next tick or extraction. Use the current skin pose and
-expanded particles. Matrices and results remain local to each query.
+and the last placement to release a mesh drops its entry. Allocate the
+world-bound cache on the first query. Accumulate changed IDs across deltas
+and refresh them from the current live set on demand. A full snapshot
+discards the cache. Skin pose deltas invalidate deformed bounds. A query
+before delta reads the current joints directly. Particle frames can change
+on every tick without a geometry delta.
+
+Store ordinary world boxes by axis in blocks of sixteen placement IDs.
+Refit each changed block once. A union outside a plane rejects the block
+because its support value and rounding allowance are each at least as large
+as any member's. A nonnegative minimum satisfies the plane for every member.
+For crossing planes, test each box in the original double-precision term
+order with the same allowance. Screen-sized and uncertain bounds bypass
+block rejection. Matrices and results remain local to each query.
 For sprites, half the sum of the absolute side lengths bounds each coordinate
 for every pair of normalized camera axes. Widen side planes for point and line
 diameters in pixels, including rounding. Keep screen-sized primitives when
