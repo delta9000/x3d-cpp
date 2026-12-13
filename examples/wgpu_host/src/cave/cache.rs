@@ -38,48 +38,85 @@ struct Quantize {
     groups: [BindGroup; 2],
     pipeline: RenderPipeline,
 }
-// Pack the transform delta into a single queue write. Copies into the
-// existing item uniforms precede the first retained pass of the frame.
+// Compact slots are independent of SDK IDs and survive scene reordering.
+// Only membership growth beyond capacity requires rebuilding the bindings.
 type Matrices = [[f32; 16]; 2];
-const MATRIX_BYTES: u64 = std::mem::size_of::<Matrices>() as u64;
+fn matrices(it: &Item) -> Matrices {
+    [
+        it.model.to_cols_array(),
+        inverse(it.model).transpose().to_cols_array(),
+    ]
+}
+
+// WGSL Update has a 16-byte aligned stride. The first record also carries
+// the dispatch length so the final workgroup ignores stale upload data.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::NoUninit)]
+struct Update {
+    matrices: Matrices,
+    slot: u32,
+    count: u32,
+    padding: [u32; 2],
+}
 struct Updates {
+    table: Buffer,
     upload: Buffer,
-    ids: Vec<u32>,
-    data: Vec<Matrices>,
+    pipeline: wgpu::ComputePipeline,
+    group: BindGroup,
+    free: Vec<u32>,
+    data: Vec<Update>,
 }
 impl Updates {
-    fn new(g: &Gpu, n: usize) -> Self {
+    fn new(g: &Gpu, items: &[Item]) -> Self {
+        let n = items.len().next_power_of_two();
+        let mut initial = vec![[[0.; 16]; 2]; n];
+        for (dst, it) in initial.iter_mut().zip(items) {
+            *dst = matrices(it);
+        }
+        let table = g.storage(&initial);
+        let upload = g.writable((n * size_of::<Update>()) as u64, Usage::STORAGE);
+        let pipeline = g.compute("scatter", "scatter");
+        let group = g.group(
+            &pipeline.get_bind_group_layout(0),
+            &[upload.as_entire_binding(), table.as_entire_binding()],
+        );
         Self {
-            upload: g.writable(n as u64 * MATRIX_BYTES, Usage::COPY_SRC),
-            ids: Vec::with_capacity(n),
+            table,
+            upload,
+            pipeline,
+            group,
+            free: (0..n as u32).rev().collect(),
             data: Vec::with_capacity(n),
         }
     }
-    fn apply(
-        &mut self,
-        g: &Gpu,
-        enc: &mut wgpu::CommandEncoder,
-        placements: &HashMap<u32, Placement>,
-    ) {
-        if self.ids.is_empty() {
+    fn apply(&mut self, g: &Gpu, enc: &mut wgpu::CommandEncoder) {
+        let count = self.data.len() as u32;
+        if count == 0 {
             return;
         }
-        g.queue
-            .write_buffer(&self.upload, 0, bytemuck::cast_slice(&self.data));
-        for (i, id) in self.ids.drain(..).enumerate() {
-            enc.copy_buffer_to_buffer(
-                &self.upload,
-                i as u64 * MATRIX_BYTES,
-                &placements[&id].uniform,
-                0,
-                MATRIX_BYTES,
-            );
-        }
+        self.data[0].count = count;
+        write_buffer(g, &self.upload, 0, bytemuck::cast_slice(&self.data));
+        let mut pass = enc.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.dispatch_workgroups(count.div_ceil(64), 1, 1);
         self.data.clear();
     }
 }
 
+thread_local! { static WRITES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+pub(super) fn writes() -> u64 {
+    WRITES.get()
+}
+fn write_buffer(g: &Gpu, buffer: &Buffer, offset: u64, bytes: &[u8]) {
+    WRITES.set(writes() + 1);
+    g.queue.write_buffer(buffer, offset, bytes);
+}
+
 struct Placement {
+    slot: u32,
+    id: u32,
+    flipped: bool,
     uniform: Buffer,
     item: BindGroup,
     material: BindGroup,
@@ -98,7 +135,8 @@ pub(super) struct Cache {
     lights: Buffer,
     background: Option<Background>,
     quantize: Option<Quantize>,
-    placements: HashMap<u32, Placement>,
+    placements: Vec<Placement>,
+    indices: HashMap<u32, usize>,
     visible: Vec<(usize, f32)>,
     plain: BindGroup,
     color: TextureView,
@@ -153,13 +191,14 @@ impl Cache {
             &[BindingResource::TextureView(&color)],
         );
         let mut cache = Self {
-            updates: Updates::new(g, s.items.len()),
+            updates: Updates::new(g, &s.items),
             frames: Vec::new(),
             illumination,
             lights,
             background,
             quantize: None,
-            placements: Default::default(),
+            placements: Vec::with_capacity(s.items.len()),
+            indices: HashMap::with_capacity(s.items.len()),
             visible: Vec::with_capacity(s.items.len()),
             plain: crate::material::Material::default().group(g, images),
             color,
@@ -178,7 +217,23 @@ impl Cache {
     }
 
     pub fn remove(&mut self, id: u32) {
-        self.placements.remove(&id);
+        if let Some(i) = self.indices.remove(&id) {
+            self.updates.free.push(self.placements.swap_remove(i).slot);
+            if let Some(moved) = self.placements.get(i) {
+                self.indices.insert(moved.id, i);
+            }
+        }
+    }
+    // Restore scene order after membership changes. Draws can then walk
+    // contiguous placements without hashing every visible ID for every eye.
+    pub fn reindex(&mut self) {
+        self.placements.sort_unstable_by_key(|p| p.id);
+        for (i, p) in self.placements.iter().enumerate() {
+            self.indices.insert(p.id, i);
+        }
+    }
+    pub fn index(&self, id: u32) -> Option<usize> {
+        self.indices.get(&id).copied()
     }
     pub fn insert(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
         let Content::Surface(surface) = &it.content else {
@@ -241,9 +296,26 @@ impl Cache {
         }
         let shape = mesh.shape(&mat.front);
         let primitive = mesh.primitive(g, &mat.front);
-        let f = item_data(s, &s.layers[0], SIDE, it, mesh, mat, blend);
-        let uniform = g.buffer(&f, Usage::UNIFORM | Usage::COPY_DST);
-        let item = g.group(&g.item, &[uniform.as_entire_binding()]);
+        let slot = match self.index(it.id) {
+            Some(i) => self.placements[i].slot,
+            None => {
+                let Some(slot) = self.updates.free.pop() else {
+                    return false;
+                };
+                slot
+            }
+        };
+        // Replace the two uniform matrices with one aligned slot header.
+        let mut f = item_data(s, &s.layers[0], SIDE, it, mesh, mat, blend);
+        f[28] = f32::from_bits(slot);
+        let uniform = g.buffer(&f[28..], Usage::UNIFORM | Usage::COPY_DST);
+        let item = g.group(
+            &g.retained,
+            &[
+                uniform.as_entire_binding(),
+                self.updates.table.as_entire_binding(),
+            ],
+        );
         let material = if mat.textured() {
             mat.group(g, images)
         } else {
@@ -252,6 +324,7 @@ impl Cache {
         let pipelines = [false, true].map(|flip| {
             g.pipeline(
                 Kind::Surface {
+                    retained: true,
                     shape,
                     solid: triangles && mesh.solid,
                     ccw: !triangles || mesh.ccw != flip,
@@ -261,25 +334,31 @@ impl Cache {
                 1,
             )
         });
-        self.placements.insert(
-            it.id,
-            Placement {
-                uniform,
-                item,
-                material,
-                primitive,
-                viewport,
-                clip,
-                shape,
-                blend,
-                pipelines,
-                count: if triangles || mesh.ib.is_some() {
-                    mesh.count()
-                } else {
-                    0
-                },
+        let placement = Placement {
+            slot,
+            id: it.id,
+            flipped: it.model.determinant() < 0.,
+            uniform,
+            item,
+            material,
+            primitive,
+            viewport,
+            clip,
+            shape,
+            blend,
+            pipelines,
+            count: if triangles || mesh.ib.is_some() {
+                mesh.count()
+            } else {
+                0
             },
-        );
+        };
+        if let Some(i) = self.index(it.id) {
+            self.placements[i] = placement;
+        } else {
+            self.indices.insert(it.id, self.placements.len());
+            self.placements.push(placement);
+        }
         true
     }
     pub fn material(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
@@ -287,33 +366,31 @@ impl Cache {
             return false;
         };
         let (mesh, mat) = surface.as_ref();
-        if mat.blended(mesh) || self.placements[&it.id].blend || mesh.topology == X3D_LINES {
+        if mat.blended(mesh)
+            || self.placements[self.indices[&it.id]].blend
+            || mesh.topology == X3D_LINES
+        {
             return self.insert(g, s, it, images);
         }
-        let p = self.placements.get_mut(&it.id).unwrap();
+        let p = &mut self.placements[self.indices[&it.id]];
         p.material = if mat.textured() {
             mat.group(g, images)
         } else {
             self.plain.clone()
         };
         let data = item_data(s, &s.layers[0], SIDE, it, mesh, mat, false);
-        g.queue
-            .write_buffer(&p.uniform, MATRIX_BYTES, bytemuck::cast_slice(&data[32..]));
+        write_buffer(g, &p.uniform, 16, bytemuck::cast_slice(&data[32..]));
         true
     }
-    pub fn begin_updates(&mut self, g: &Gpu, n: usize) {
-        debug_assert!(self.updates.ids.is_empty());
-        if n as u64 * MATRIX_BYTES > self.updates.upload.size() {
-            self.updates = Updates::new(g, n.next_power_of_two());
-        }
-        self.visible.reserve(n.saturating_sub(self.visible.len()));
-    }
     pub fn transform(&mut self, it: &Item) {
-        self.updates.ids.push(it.id);
-        self.updates.data.push([
-            it.model.to_cols_array(),
-            inverse(it.model).transpose().to_cols_array(),
-        ]);
+        let p = &mut self.placements[self.indices[&it.id]];
+        p.flipped = it.model.determinant() < 0.;
+        self.updates.data.push(Update {
+            matrices: matrices(it),
+            slot: p.slot,
+            count: 0,
+            padding: [0; 2],
+        });
     }
 
     pub fn draw(
@@ -337,14 +414,14 @@ impl Cache {
         let start = cpu();
         self.visible.clear();
         let mut transparent = false;
-        for (i, it) in s.items.iter().enumerate() {
-            let p = &self.placements[&it.id];
-            if p.count == 0 || !p.clip.valid() || self.frames[p.viewport].masks[it.id as usize] == 0
+        for (i, p) in self.placements.iter().enumerate() {
+            if p.count == 0 || !p.clip.valid() || self.frames[p.viewport].masks[p.id as usize] == 0
             {
                 continue;
             }
             let z = if p.blend {
                 transparent = true;
+                let it = &s.items[i];
                 point(view, point(it.model, it.center)).z
             } else {
                 f32::NEG_INFINITY
@@ -360,7 +437,8 @@ impl Cache {
         camera.host_projection = Some(projection);
         camera.ortho = projection.w_axis.w != 0.;
         if !s.lights.list.is_empty() {
-            g.queue.write_buffer(
+            write_buffer(
+                g,
                 &self.lights,
                 0,
                 bytemuck::cast_slice(&s.lights.light_data(view)),
@@ -368,8 +446,7 @@ impl Cache {
         }
         if let Some(bg) = &self.background {
             let data = layer.env.background_data(camera, region, false).unwrap();
-            g.queue
-                .write_buffer(&bg.uniform, 0, bytemuck::cast_slice(&data));
+            write_buffer(g, &bg.uniform, 0, bytemuck::cast_slice(&data));
         }
         for frame in &mut self.frames {
             if !frame.rect.valid() {
@@ -384,14 +461,13 @@ impl Cache {
                 None,
             );
             if bytemuck::cast_slice::<_, u8>(&eye.previous) != bytemuck::cast_slice(&data) {
-                g.queue
-                    .write_buffer(&eye.uniform, 0, bytemuck::cast_slice(&data));
+                write_buffer(g, &eye.uniform, 0, bytemuck::cast_slice(&data));
                 eye.previous = data;
             }
         }
         times.groups += cpu() - start;
         let mut enc = g.device.create_command_encoder(&Default::default());
-        self.updates.apply(g, &mut enc, &self.placements);
+        self.updates.apply(g, &mut enc);
         times.prepared += self.visible.len();
         times.drawn += self.visible.len();
 
@@ -411,9 +487,10 @@ impl Cache {
             }
             let mut blended = false;
             let mut current = None;
+            let mut pipeline = None;
+            let mut material = None;
             for &(i, _) in &self.visible {
-                let it = &s.items[i];
-                let p = &self.placements[&it.id];
+                let p = &self.placements[i];
                 if blended && p.blend {
                     drop(pass);
                     let q = self.quantize.as_ref().unwrap();
@@ -435,6 +512,8 @@ impl Cache {
                         ..Default::default()
                     });
                     current = None;
+                    pipeline = None;
+                    material = None;
                 }
                 blended |= p.blend;
                 let frame = &self.frames[p.viewport];
@@ -443,9 +522,16 @@ impl Cache {
                     pass.set_bind_group(0, &frame.eyes[index].group, &[]);
                     current = Some((p.viewport, p.clip));
                 }
-                pass.set_pipeline(&p.pipelines[(it.model.determinant() < 0.) as usize]);
+                let next = &p.pipelines[p.flipped as usize];
+                if pipeline != Some(next) {
+                    pass.set_pipeline(next);
+                    pipeline = Some(next);
+                }
                 pass.set_bind_group(1, &p.item, &[]);
-                pass.set_bind_group(2, &p.material, &[]);
+                if material != Some(&p.material) {
+                    pass.set_bind_group(2, &p.material, &[]);
+                    material = Some(&p.material);
+                }
                 pass.set_bind_group(3, &p.primitive, &[]);
                 p.shape.draw(&mut pass, p.count, frame.rect, 1);
             }
@@ -499,8 +585,14 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
         let before = created();
         super::advance(g, &mut scene, &mut cache, &images, t)?;
         let c = cache.as_mut().expect("expected persistent surfaces");
+        if path.ends_with("mixed.x3d") {
+            // A single nonzero slot moves among static placements.
+            assert_eq!(c.updates.data.len(), 1);
+            assert_ne!(c.updates.data[0].slot, 0);
+        }
         let camera = cameras[index];
         c.draw(g, &scene, index, camera, &mut Times::default())?;
+        assert!(c.updates.data.is_empty());
         assert_eq!(created(), before);
         let actual = Scene::readback(
             g,
