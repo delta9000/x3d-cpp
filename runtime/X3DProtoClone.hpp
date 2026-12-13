@@ -79,8 +79,9 @@ public:
 private:
   SFNode cloneGeneric(const SFNode &src) {
     SFNode dst;
-    if (typeid(*src) == typeid(UnknownNode)) {
-      const auto &unknown = static_cast<const UnknownNode &>(*src);
+    const auto &source = *src;
+    if (typeid(source) == typeid(UnknownNode)) {
+      const auto &unknown = static_cast<const UnknownNode &>(source);
       auto copy = std::make_shared<UnknownNode>(unknown.typeName);
       copy->containerField = unknown.containerField;
       copy->attributes = unknown.attributes;

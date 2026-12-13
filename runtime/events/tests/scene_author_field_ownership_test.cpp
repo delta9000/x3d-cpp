@@ -180,7 +180,9 @@ TEST_CASE("typed clone matches reflection for every stored field of every concre
     clone_detail::NodeRemap remap(clones, context);
     auto actual = x3d::nodes::factory_detail::tryClone(*src, remap);
     REQUIRE(actual);
-    REQUIRE(typeid(*actual) == typeid(*src));
+    const auto &clone = *actual;
+    const auto &source = *src;
+    REQUIRE(typeid(clone) == typeid(source));
     REQUIRE(clones.at(src.get()) == actual);
     REQUIRE(clones.size() == children + 1);
     clone_detail::copyReflectedFields(*src, *expected, remap);

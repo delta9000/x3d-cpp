@@ -272,8 +272,9 @@ SkinPose evaluatePose(const SkinBinding &b,
     Mat4 &m = it->second;
     // Only exact generated joints have fixed field accessors. Read the live
     // transform and children directly without copying the child list.
-    if (typeid(*n) == typeid(HAnimJoint)) {
-      const auto &joint = x3d::core::nodeCast<const HAnimJoint>(*n);
+    const auto &node = *n;
+    if (typeid(node) == typeid(HAnimJoint)) {
+      const auto &joint = x3d::core::nodeCast<const HAnimJoint>(node);
       m = parent * transformMatrix(joint.getTranslation(), joint.getRotation(), joint.getScale(),
                                    joint.getCenter(), joint.getScaleOrientation());
       for (const auto &c : joint.getChildren()) self(self, c, m);
