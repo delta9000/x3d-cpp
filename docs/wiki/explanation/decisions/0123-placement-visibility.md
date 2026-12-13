@@ -26,7 +26,7 @@ Some hosts already perform visibility tests on the GPU.
 
 Keep snapshots and deltas complete. A host can query the current placements
 with its own column-major world-to-clip matrices after extraction. This
-stateless query neither reads nor changes the view volumes used for traversal.
+query neither reads nor changes the view volumes used for traversal.
 The batched query is the CAVE path. Supply one matrix per wall and eye,
 up to sixteen, with the same pixel dimensions or the smallest width and
 height in the batch. Each dense placement ID indexes a 16-bit mask.

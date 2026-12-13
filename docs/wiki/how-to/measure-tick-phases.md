@@ -2,7 +2,7 @@
 title: Measure tick phases
 summary: Get per-phase tick timings from the profile tool or from your own host.
 tags: [how-to, execution, performance]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../reference/native-host-contract.md
 ---
@@ -77,7 +77,9 @@ with `frame_budget_ms` for the default loop.
 ### 12-view CAVE frame
 
 Use `--cave` to measure the host CPU work for six walls and two eyes.
-The benchmark advances simulated time at 90 Hz without sleeping. It pushes
+The benchmark advances simulated time at 90 Hz without sleeping. All walls share
+one feed with [LOD and Billboard selection](../reference/subsystems/system-viewdependent.md#multiple-views)
+for the tracked viewer. The benchmark pushes
 one scripted head pose per frame, disables the wand and always picks one
 pixel. These settings override the rate, wand and pick options. The walk
 moves the whole room while sway and yaw move the eyes inside it.
@@ -99,7 +101,7 @@ fields in frame order. Each includes p50 and p99 over the measured frames.
 | Field | Work per frame |
 |---|---|
 | `pose_push_us` | Generate the head pose and call `setViewerWorldPose` (microseconds) |
-| `view_volumes_ms` | Build 12 world-to-clip matrices with `offAxisProjection * offAxisView` and submit them with eye poses and 1024 × 1024 surfaces via `setViewVolumes` using `ClipDepth::ZeroToOne`. The cube is 2 m across and the eyes are 64 mm apart |
+| `view_volumes_ms` | Build 12 world-to-clip matrices with `offAxisProjection * offAxisView` and submit them with eye poses and 1024 × 1024 surfaces via `setViewVolumes` using `ClipDepth::ZeroToOne`. The cube is 2 m across and the eyes are 64 mm apart. Forward depth spans 0.05 to 1000 m |
 | `tick_ms`, `delta_ms` | One shared tick and delta |
 | `visible_placements_ms` | Size the reusable mask buffer and call `visiblePlacements` once for all 12 views |
 | `host_pick_ms` | One `pickPixel` sweeping the front wall for the left eye |

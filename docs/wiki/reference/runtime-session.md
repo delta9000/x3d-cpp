@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-12-02
+updated: 2026-12-13
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -11,7 +11,7 @@ related:
 
 # RuntimeSession and SessionOptions
 
-Header: `x3d/sdk.hpp`; namespace: `x3d::sdk`; target: `x3d_cpp::sdk`.
+Header: `x3d/session.hpp` or `x3d/sdk.hpp`; namespace: `x3d::sdk`; target: `x3d_cpp::sdk`.
 The declarations are in `runtime/extract/RuntimeSession.hpp` and the definitions in `runtime/extract/RuntimeSession.cpp`.
 
 `RuntimeSession` owns a document, execution context and extractor together.
@@ -38,8 +38,11 @@ void tick(double now, X3DExecutionContext::TickTimings *timings,
           const std::vector<X3DExecutionContext::RetainedInput> &ingress,
           std::vector<X3DExecutionContext::IngressOutcome> *outcomes);
 
-RenderDelta fullSnapshot();
-RenderDelta delta();
+bool setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes = {},
+                    ClipDepth depth = ClipDepth::MinusOneToOne,
+                    std::span<const ViewPixels> pixels = {});
+RenderDelta fullSnapshot(std::optional<std::size_t> view = std::nullopt);
+RenderDelta delta(std::optional<std::size_t> view = std::nullopt);
 ```
 
 | Method | Contract |
@@ -49,6 +52,7 @@ RenderDelta delta();
 | `tick` with `ingress` | Supplies a retained batch before systems run. The batch is checked whole first and throws before the tick advances if any entry fails; rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
 | `tick` with `outcomes` | Also reports one `IngressOutcome` (`Applied` or `Filtered`) per ingress entry |
 | `tick` with `timings` | Fills phase timings when the pointer is non-null. A null pointer disables those clock reads; see [Measure tick phases](../how-to/measure-tick-phases.md) |
+| `setViewVolumes` | Register [display views](subsystems/system-viewdependent.md#multiple-views) before ticking. Indexed snapshots and deltas share one baseline. Changing the view replaces the live set. |
 | `fullSnapshot` | Returns every current placement in `added` and replaces the extraction baseline |
 | `delta` | Returns changes for the latest settled tick. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). See the [delta contract](subsystems/extract.md#one-delta-per-tick-contract) for baseline and pull timing rules |
 
@@ -211,6 +215,8 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
 | `scripts() const` | `const std::shared_ptr<runtime::ScriptSystem> &` | Null unless `SessionOptions::scripts` named an engine |
 | `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend and the scene has a RigidBodyCollection. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |
+| `pickAll(ray, capacity, view) const` | `PickHits` | One surface per placement, nearest first. Omit the ray to use the present pointer. An optional view index selects the navigation layer. |
+| `pickPixel(view, x, y, capacity) const` | `PickHits` | Pick through a lower-left pixel of a [registered view](subsystems/system-viewdependent.md#multiple-views). Both pick methods default to `kMaxGraphWalkVisits` hits. |
 | `pointingSensors(const PickResult &) const` | `std::vector<X3DNode *>` | Enabled sensors at a current pick's lowest applicable scope; a geometric query that does not require installed sensor systems or alter pointer/grab state |
 | `interactionTargets(const PickResult &) const` | `InteractionTargets` | The current pick's sensor and Anchor candidates for the installed interaction systems. See [Host-owned navigation](subsystems/system-pointing.md#host-owned-navigation) |
 | `anchorDiagnostics() const` | `const std::vector<runtime::extract::ResourceDiagnostic> &` | Reports accumulated by this session for missed in-scene Anchor viewpoint URLs, in attempt order. Empty when there are no misses or Anchor activation is disabled |

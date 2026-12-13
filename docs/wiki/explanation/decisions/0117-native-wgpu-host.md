@@ -2,7 +2,7 @@
 title: "ADR-0117: One WGSL source for the browser and native wgpu hosts"
 summary: "The native example captures the browser renderer’s shader modules at build time and consumes the native C render feed."
 tags: [adr, rendering, webgpu, c-api]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../reference/examples/wgpu-host.md
   - ../../reference/examples/web.md
@@ -39,7 +39,7 @@ arithmetic order for texture filtering and volume blending.
 The surface, capture and resolve variants account for blending into a
 floating-point attachment and converting individual samples to bytes.
 Naga validates the variants before the build embeds them alongside the
-five unmodified modules. Both the original and adapted sources remain
+seven unmodified modules. Both the original and adapted sources remain
 available in the build directory.
 
 The native host links `x3d_c`. Bindgen reads the same public header as the

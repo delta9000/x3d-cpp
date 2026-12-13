@@ -2,7 +2,7 @@
 title: Gaussian splats
 summary: How X3D 4.1 GaussianSplats reach the render feed, glTF, picking and the example renderers.
 tags: [subsystem, extract, gaussian-splats, x3d-4.1]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - extract.md
   - gltf-export.md
@@ -86,10 +86,10 @@ colour seen along the view direction with the opacity.
 | Colour | Spherical harmonics along the eye-to-centre direction rotated into the node's frame (the placement's normalised axes); negative channels clamp to 0, the result to 1 |
 | Culling | Splats behind the eye, outside the depth range or off screen are left out |
 
-A renderer draws each splat as a quad of `radius` pixels with
-`alpha = opacity * exp(-0.5 dᵀ C d)`, discarding fragments beyond 3 sigma
-(exponent below -4.5), depth-tested without depth writes, after opaque and
-blended items.
+The OpenGL example draws a quad extending `radius` pixels from the centre.
+It uses `alpha = min(0.99, opacity * exp(-0.5 dᵀ C d))` and discards fragments
+beyond three sigma or below 1/255 alpha. Splats follow transparent surfaces
+with depth testing enabled and depth writes disabled.
 
 ## glTF
 
@@ -110,12 +110,13 @@ blended items.
 
 | Renderer | Drawing |
 |---|---|
-| CPU reference (`SplatRender.hpp`) | Rasterises `projectSplats` output per pixel |
-| OpenGL PoC | Instanced quads from `projectSplats` output, uploaded each frame |
+| [CPU reference](../examples/cpu-raster.md) | `drawSplats` projects and filters the selected splats in `SplatRender.hpp`. |
+| [Browser WebGPU](../examples/web.md) and [native wgpu](../examples/wgpu-host.md) | Shared WGSL projects splats and composites them by tile. |
+| [OpenGL PoC](../examples/poc-renderer.md) | Instanced quads from `projectSplats`. The fragment shader encodes `LIN_REC709_DISPLAY` to sRGB before blending. |
 
-Both encode `LIN_REC709_DISPLAY` colours to sRGB per splat before blending into
-their sRGB framebuffer, rather than blending in linear space and converting the
-result.
+The CPU and both WebGPU hosts [blend in linear light](../../explanation/decisions/0120-linear-splat-blending.md)
+and encode once per layer. The CPU and browser also support
+[optional splat LOD](../../explanation/decisions/0121-splat-lod.md).
 
 ## How it is tested
 
