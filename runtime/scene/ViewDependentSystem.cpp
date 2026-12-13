@@ -504,14 +504,20 @@ bool ViewDependentSystem::boxInFrustum(const Mat4 &w, const SFVec3f &center, con
   if (vec3::length(r) < 1e-6f) r = vec3::normalizeOrZero(vec3::cross(f, SFVec3f{0, 0, 1}), 1e-9f);
   X3DNode *vp = ctx.boundViewpoint(layer);
   const float fov = vp ? geombounds::getField<float>(*vp, "fieldOfView", 0.7854f) : 0.7854f;
+  // Viewpoint.fieldOfView spans the smaller viewport dimension.
+  const auto &surface = ctx.surface();
+  const float aspect = surface.width > 0 && surface.height > 0
+      ? static_cast<float>(surface.width) / static_cast<float>(surface.height) : 1.0f;
   const float slope = std::tan(fov * 0.5f);
+  const float slopeX = aspect >= 1.0f ? slope * aspect : slope;
+  const float slopeY = aspect >= 1.0f ? slope : slope / aspect;
   // Four side planes and a near plane through the eye.
   const SFVec3f planes[5] = {
       f,
-      {f.x * slope - r.x, f.y * slope - r.y, f.z * slope - r.z}, // right
-      {f.x * slope + r.x, f.y * slope + r.y, f.z * slope + r.z}, // left
-      {f.x * slope - u.x, f.y * slope - u.y, f.z * slope - u.z}, // top
-      {f.x * slope + u.x, f.y * slope + u.y, f.z * slope + u.z}, // bottom
+      {f.x * slopeX - r.x, f.y * slopeX - r.y, f.z * slopeX - r.z}, // right
+      {f.x * slopeX + r.x, f.y * slopeX + r.y, f.z * slopeX + r.z}, // left
+      {f.x * slopeY - u.x, f.y * slopeY - u.y, f.z * slopeY - u.z}, // top
+      {f.x * slopeY + u.x, f.y * slopeY + u.y, f.z * slopeY + u.z}, // bottom
   };
   for (const SFVec3f &p : planes) {
     if (std::ranges::none_of(corners, [&](const SFVec3f &corner) {
