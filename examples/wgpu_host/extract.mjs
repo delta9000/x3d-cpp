@@ -63,7 +63,7 @@ Object.assign(device, {
 const step = { region: { width: 1, height: 1 }, splats: { inputs: [], count: 1, tile: 16 } };
 for (samples of [1, 4]) {
   try {
-    splatMethods._compositeSplats.call({ ...view, frameResources: [] }, encoder, step,
+    splatMethods._compositeSplats.call({ ...view, options: {}, frameResources: [] }, encoder, step,
       null, null, null, null, view.format, samples);
   } catch (e) { if (e === captured) continue; throw e; }
   throw Error('splat composite was not reached');
