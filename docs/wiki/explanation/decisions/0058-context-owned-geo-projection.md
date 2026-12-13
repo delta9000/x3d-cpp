@@ -2,7 +2,7 @@
 title: "ADR-0058: Context-Owned Immutable Geospatial Projection"
 summary: Retain one constructor-fixed projection backend per execution context and pass it explicitly through every geographic rendering and behavior path, preventing independent worlds from changing one another's conversions or backend lifetime.
 tags: [adr, geospatial, ownership, runtime]
-updated: 2026-10-07
+updated: 2026-12-12
 related:
   - 0053-geo-projection-seam.md
   - 0057-scene-owned-author-fields.md
@@ -48,8 +48,8 @@ TransformSystem and PickSystem retain fixed owners where needed; BoundsSystem
 uses its supplied TransformSystem's projection. SceneExtractor always uses the
 context owner, including cached rebuilds. Navigation, sensors, interpolators,
 Inline/GeoLOD adoption, camera and collision paths use the same choice. Retained
-node handlers preserve their existing weak context/system guards and do not
-capture a strong world or projection owner.
+node handlers share [revocation state](../../reference/subsystems/activation-ownership.md)
+with their owners without retaining a world or projection backend.
 
 Because selection cannot change during a world's lifetime, no projection-switch
 cache invalidation protocol is needed. To use another projection, construct a

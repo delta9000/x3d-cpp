@@ -2,7 +2,7 @@
 title: Activation ownership
 summary: Which context owns activated scene state, how it retires, who owns author fields, and the process-wide diagnostics.
 tags: [subsystem, execution, lifetime]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - execution-context.md
   - ../runtime-session.md
@@ -19,8 +19,9 @@ teardown; there is no hidden event loop and no concurrent-destruction guarantee.
 node `shared_ptr` beyond the session, but that does not retain its runtime.
 
 - Native-installed bindable, interpolator (including spline, NURBS and
-  geospatial), follower, event-utility and H-Anim motion input handlers carry
-  weak lifetime leases.
+  geospatial), follower, event-utility and H-Anim motion input handlers share
+  a revocation flag and an in-flight count with each owner. The shared state
+  has no pointers to owners or nodes.
 - Behavior handlers require both the context and the individual `System` to
   survive; bindable handlers require their context-owned `BindingSystem`.
 - Context-owned timing filters and key/trigger write listeners are guarded

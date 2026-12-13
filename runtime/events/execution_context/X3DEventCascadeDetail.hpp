@@ -45,7 +45,9 @@ struct EventCascade::BoundRoutes {
   std::span<const std::size_t> edges() const;
 };
 
-struct EventCascade::Dispatch {
+// A typed arrival needs both the node at the front of this record and
+// the short fan-out at the back. Keep them on one cache line on x86-64.
+struct alignas(64) EventCascade::Dispatch {
   X3DNode *node = nullptr;
   std::uint64_t produced = 0;
   std::size_t binding = noIndex;

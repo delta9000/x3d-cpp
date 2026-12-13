@@ -85,10 +85,13 @@ applies only to `startTime` and `stopTime`.
 Both paths check node lifetime and static membership, share production and
 edge stamps, and snapshot destinations before calling handlers. Consecutive
 plain setters on one node can reuse the same dirty mark until a handler or
-listener runs. Dirty flags are visible to field listeners. Listeners and
+listener runs. Typed delivery checks for listeners again after either call.
+Dirty flags are visible to field listeners. Listeners and
 PROTO interface forwarding receive the admitted value through the normal
-notification path. Each destination is queued separately, so a typed source
-can feed a Script and a built-in input in the same fan-out. See
+notification path. When a generated animation field takes the reflected
+path, its unchanged inline value can still travel to every destination.
+Each destination checks eligibility when it reaches the front of the queue,
+so a source can feed a Script and a built-in input in the same fan-out. See
 [ADR-0114](../../explanation/decisions/0114-typed-animation-delivery.md).
 
 ## inputOnly fields beside an initializeOnly field

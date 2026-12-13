@@ -26,7 +26,10 @@
 #include "x3d/nodes/SplineScalarInterpolator.hpp"
 #include "x3d/nodes/SquadOrientationInterpolator.hpp"
 
+#include <cfenv>
+#include <cstring>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -47,7 +50,23 @@ inline std::vector<std::shared_ptr<System>> makeInterpolatorSystems() {
   systems.push_back(std::make_shared<InterpolatorSystem<xn::ColorInterpolator, SFColor>>(
       [](const SFColor &a, const SFColor &b, float t) { return lerpColorHsv(a, b, t); }));
   systems.push_back(std::make_shared<InterpolatorSystem<xn::OrientationInterpolator, SFRotation>>(
-      [](const SFRotation &a, const SFRotation &b, float t) { return slerpRotation(a, b, t); }));
+      [](const SFRotation &a, const SFRotation &b, float t) {
+        // Synchronized tracks often sample the same rotation. Compare the
+        // live operands bit for bit (including signed zeros), never node or
+        // array addresses. Only reuse results computed in the default mode.
+        struct Sample {
+          SFRotation a, b;
+          float t;
+          SFRotation value;
+        };
+        thread_local std::optional<Sample> last;
+        if (std::fegetround() != FE_TONEAREST) return slerpRotation(a, b, t);
+        if (!last || std::memcmp(&last->t, &t, sizeof(t)) != 0 ||
+            std::memcmp(&last->a, &a, sizeof(a)) != 0 ||
+            std::memcmp(&last->b, &b, sizeof(b)) != 0)
+          last = Sample{a, b, t, slerpRotation(a, b, t)};
+        return last->value;
+      }));
   systems.push_back(std::make_shared<MultiInterpolatorSystem<xn::CoordinateInterpolator, SFVec3f>>(
       [](const SFVec3f &a, const SFVec3f &b, float t) { return lerpVec3(a, b, t); }));
   systems.push_back(std::make_shared<MultiInterpolatorSystem<xn::CoordinateInterpolator2D, SFVec2f>>(

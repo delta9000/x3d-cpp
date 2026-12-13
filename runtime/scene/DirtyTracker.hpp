@@ -15,6 +15,7 @@
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
+namespace extract { class SceneExtractor; }
 using x3d::nodes::X3DNode;
 
 enum DirtyFlags : unsigned {
@@ -41,10 +42,17 @@ public:
       entries_[next].flags = flags;
       return;
     }
+    // Interpolator outputs and propagated world transforms often revisit
+    // a run of first writes in order. Only merge into the live prefix.
+    if (repeat_ < next && entries_[repeat_].node == n) {
+      entries_[repeat_++].flags |= flags;
+      return;
+    }
     if (slots_.empty()) slots_.assign(16, vacant);
     auto i = slotFor(n);
     if (slots_[i] < next) {
       entries_[slots_[i]].flags |= flags;
+      repeat_ = slots_[i] + 1;
       return;
     }
     // A different first-write order retires the unused suffix once. Repeated
@@ -89,6 +97,7 @@ public:
 private:
   friend class TransformSystem;
   friend class BoundsSystem;
+  friend class extract::SceneExtractor;
 
   struct Entry {
     const X3DNode *node;
@@ -118,6 +127,7 @@ private:
   std::vector<std::size_t> slots_;
   std::vector<Entry> entries_;
   std::vector<const X3DNode *> changed_;
+  std::size_t repeat_ = 0;
 };
 
 } // namespace x3d::runtime
