@@ -14,6 +14,7 @@ foreach(_suite IN ITEMS x3d_behavior_tests x3d_sanitizer_tests)
             x3d_example_01_load_validate_convert
             x3d_example_02_extract_render_feed
             x3d_example_03_attach_behavior_tick
+            x3d_cave_bench
             x3d_corpus_sweep x3d_corpus_audit x3d_corpus_audit_selftest)
         if(X3D_CPP_BUILD_EXAMPLES)
             if(NOT TARGET ${_target} OR NOT _target IN_LIST _deps)

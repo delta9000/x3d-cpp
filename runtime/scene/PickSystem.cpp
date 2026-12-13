@@ -16,6 +16,8 @@
 
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/Layer.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
@@ -297,8 +299,79 @@ SFVec2f PickSystem::boxTexCoord(const SFVec3f &p, const SFVec3f &half, SFVec3f &
   }
 }
 
-// `cache`, when given, keeps tessellated meshes between picks: a pointer
-// resting on a large IndexedFaceSet otherwise rebuilds it every frame.
+// A rejection here skips exact triangle tests. Use double slabs like the
+// triangle test, including tiny nonzero directions, and allow roundoff at
+// shared edges and zero-thickness boxes.
+static bool mayHitBlock(const Ray &ray, const Aabb &box) {
+  double nearT = 0, farT = std::numeric_limits<double>::infinity();
+  for (auto axis : {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z}) {
+    const double origin = ray.origin.*axis, direction = ray.direction.*axis;
+    const double lo = box.min.*axis, hi = box.max.*axis;
+    if (direction == 0) {
+      if (origin < lo || origin > hi) return false;
+      continue;
+    }
+    double a = (lo - origin) / direction, b = (hi - origin) / direction;
+    if (a > b) std::swap(a, b);
+    nearT = std::max(nearT, a);
+    farT = std::min(farT, b);
+  }
+  return nearT <= farT + std::abs(farT) * 8 * std::numeric_limits<double>::epsilon();
+}
+
+// Already triangulated IndexedFaceSets need no expanded render attributes or
+// crease smoothing. Scan source-order blocks directly, without retaining
+// references into mutable fields. Return false to use the general tessellator.
+static bool pickTriangleList(const X3DNode *geom, const Ray &ray,
+                             extract::MeshData &winner, std::uint32_t &triangle) {
+  const auto *ifs = dynamic_cast<const x3d::nodes::IndexedFaceSet *>(geom);
+  if (!ifs || !ifs->getConvex() || ifs->getTexCoord()) return false;
+  const auto *coord = dynamic_cast<const x3d::nodes::Coordinate *>(ifs->getCoord().get());
+  if (!coord) return false;
+  const auto &points = coord->getPoint();
+  const auto &idx = ifs->getCoordIndex();
+  const auto count = idx.size() / 4;
+  if (!count || idx.size() % 4 || count > extract::MeshBuildOptions{}.maxMeshVertices / 3)
+    return false;
+
+  Aabb bounds;
+  float nearest = std::numeric_limits<float>::infinity();
+  constexpr std::size_t blockSize = 64;
+  for (std::size_t first = 0; first < count; first += blockSize) {
+    Aabb box;
+    const auto end = std::min(first + blockSize, count);
+    for (auto i = first; i < end; ++i) {
+      if (idx[4 * i + 3] != -1) return false;
+      for (std::size_t k = 0; k < 3; ++k) {
+        const auto j = static_cast<std::size_t>(idx[4 * i + k]);
+        if (j >= points.size()) return false;
+        const auto &p = points[j];
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+        box.expand(p);
+      }
+    }
+    bounds.unionWith(box);
+    if (!mayHitBlock(ray, box)) continue;
+    for (auto i = first; i < end; ++i) {
+      const auto *face = &idx[4 * i];
+      auto t = rayTriangle(ray, points[face[0]], points[face[1]], points[face[2]]);
+      if (t && *t < nearest) {
+        nearest = *t;
+        triangle = static_cast<std::uint32_t>(i);
+      }
+    }
+  }
+  if (std::isfinite(nearest)) {
+    // Include the extremes of all emitted corners for the default UV
+    // projection, but intersect only the winning face.
+    const auto *face = &idx[4 * triangle];
+    winner.positions = {bounds.min, bounds.max, points[face[0]], points[face[1]], points[face[2]]};
+    winner.indices = {2, 3, 4};
+    extract::mesh_detail::generateDefaultTexCoords(winner);
+  }
+  return true;
+}
+
 // The nearest triangle of a mesh: face normal and interpolated texcoord.
 std::optional<NarrowHit> PickSystem::rayMesh(const extract::MeshData &mesh, const Ray &local) {
   if (mesh.topology != extract::Topology::Triangles) return std::nullopt;
@@ -440,6 +513,15 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
     return hit;
   }
   if (isMeshType(t)) {
+    if (t == "IndexedFaceSet" && (!cache || !cache->contains(geom))) {
+      extract::MeshData winner;
+      std::uint32_t triangle = 0;
+      if (pickTriangleList(geom, local, winner, triangle)) {
+        auto result = rayMesh(winner, local);
+        if (result) result->triangleIndex = triangle;
+        return result;
+      }
+    }
     auto build = [&] {
       extract::MeshBuildOptions options;
       options.nurbsWeightMode = mode;
