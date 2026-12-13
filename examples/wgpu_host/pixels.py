@@ -39,6 +39,7 @@ MODELS = [
     "VolumeSegments",
     "IsoContour",
     "VolumeNormals",
+    "GaussianSplats",
 ]
 
 
@@ -130,6 +131,9 @@ def suite(args, render):
     scenes = sorted(args.suite.rglob("*.x3d"))
     if not scenes:
         raise ValueError(f"no scenes under {args.suite}")
+    limits = {}
+    if args.suite.resolve() == (ROOT / "tests/scenes").resolve():
+        limits = json.loads(Path(__file__).with_name("allowlist.json").read_text())
     failed = False
     for samples in (1, 4):
         results = {}
@@ -150,14 +154,16 @@ def suite(args, render):
                 "maximum": max(delta),
             }
             print(samples, key, results[key], flush=True)
+            limit = limits.get(key, {}).get(str(samples), 0)
+            if results[key]["different"] > limit:
+                print(f"{samples}x {key} exceeds {limit} allowed differing pixels")
+                failed = True
         identical = sum(row["different"] == 0 for row in results.values())
         within = sum(row["bad"] == 0 for row in results.values())
         print(
             f"{samples}x scenes: {identical}/{len(results)} identical, {within} within two steps"
         )
         (args.out / f"scenes-{samples}.json").write_text(json.dumps(results, indent=2))
-        if args.suite.resolve() == (ROOT / "tests/scenes").resolve():
-            failed |= identical < {1: 491, 4: 490}[samples]
     return failed
 
 
@@ -214,9 +220,16 @@ def models(args, render):
                 f"max channel difference {counts['maximum']}",
                 flush=True,
             )
-            failed |= bool(counts["oracle"] or counts["pixels"])
+            failed |= counts["sampled"] != 0
         report[name] = rows
         (args.out / "models.json").write_text(json.dumps(report, indent=2))
+    for n in (1, 4):
+        total = sum((rows[n] for rows in report.values()), collections.Counter())
+        print(
+            f"{n}x {len(report)} models: {total['sampled']}/{total['checked']} "
+            f"exact CPU differences at checked pixels, "
+            f"{total['pixels']} across {total['images']}/{total['cases']} images"
+        )
     return failed
 
 

@@ -120,7 +120,7 @@ impl Environment {
     ) -> Option<BindGroup> {
         let (tex, orientation, data) = self.background.as_ref()?;
         let mut f = *data;
-        let proj = camera.projection(r, false);
+        let proj = camera.projection(r);
         put(
             &mut f,
             0,
@@ -558,7 +558,7 @@ impl Lights {
         let mut f = [0.; FRAME_BYTES / 4];
         let view = cam.view;
         put(&mut f, 0, &view.to_cols_array());
-        put(&mut f, 16, &cam.projection(r, splat).to_cols_array());
+        put(&mut f, 16, &cam.projection(r).to_cols_array());
         uint(
             &mut f,
             32,

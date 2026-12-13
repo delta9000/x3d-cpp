@@ -81,6 +81,7 @@ pub struct Camera {
     pub view: Mat4,
     pub near: f64,
     pub far: f64,
+    pub far_limited: bool,
     fov: f64,
     pub ortho: bool,
     extent: [f64; 4],
@@ -91,6 +92,7 @@ impl From<x3d_camera_data> for Camera {
             view: Mat4::from_cols_array(&c.view),
             near: c.near_plane as _,
             far: c.far_plane as _,
+            far_limited: c.far_limited != 0,
             fov: c.field_of_view as _,
             ortho: c.ortho != 0,
             extent: c.ortho_extent.map(f64::from),
@@ -106,57 +108,71 @@ impl Camera {
             ..self
         }
     }
-    pub fn fit(&mut self, items: &[&Item], move_eye: bool) {
+    fn world_bounds(
+        bounds: impl IntoIterator<Item = (Mat4, Vec3, Vec3)>,
+    ) -> Option<(DVec3, DVec3)> {
         let (mut lo, mut hi) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
-        for it in items {
-            if it.lo.x > it.hi.x {
+        for (model, min, max) in bounds {
+            if min.x > max.x {
                 continue;
             }
             for i in 0..8 {
                 let p = DVec3::from_array(std::array::from_fn(|j| {
                     if i & (1 << j) == 0 {
-                        it.lo[j] as _
+                        min[j] as _
                     } else {
-                        it.hi[j] as _
+                        max[j] as _
                     }
                 }));
-                let p = it.model.as_dmat4().transform_point3(p);
+                let p = model.as_dmat4().transform_point3(p);
                 lo = lo.min(p);
                 hi = hi.max(p);
             }
         }
-        if lo.x > hi.x {
+        (lo.x <= hi.x).then_some((lo, hi))
+    }
+    pub fn fit(&mut self, items: &[&Item]) {
+        let Some((lo, hi)) = Self::world_bounds(items.iter().map(|it| (it.model, it.lo, it.hi)))
+        else {
             return;
-        }
+        };
         let center = (lo + hi) * 0.5;
         let diag = (hi - lo).length();
-        if move_eye {
-            if !(0.0 < self.fov && self.fov < std::f64::consts::PI) {
-                self.fov = std::f64::consts::FRAC_PI_4;
-            }
-            let radius = if diag > 0. { diag * 0.5 } else { 1. };
-            let mut eye = center
-                + DVec3::new(0.45, 0.35, 1.).normalize()
-                    * (radius / (self.fov.max(0.1) * 0.5).sin() * 1.25);
-            for k in 0..3 {
-                if eye[k] as f32 == center[k] as f32 {
-                    eye[k] = center[k];
-                }
-            }
-            if eye != center {
-                self.view = glam::dcamera::rh::view::look_at_mat4(eye, center, DVec3::Y).as_mat4();
+        if !(0.0 < self.fov && self.fov < std::f64::consts::PI) {
+            self.fov = 0.7854;
+        }
+        let radius = if diag > 0. { diag * 0.5 } else { 1. };
+        let mut eye = center
+            + DVec3::new(0.45, 0.35, 1.).normalize()
+                * (radius / (self.fov.max(0.1) * 0.5).sin() * 1.25);
+        for k in 0..3 {
+            if eye[k] as f32 == center[k] as f32 {
+                eye[k] = center[k];
             }
         }
-        if diag > 0. {
-            self.near = (diag * 0.001).max(f32::MIN_POSITIVE as f64);
-            self.far =
-                (diag * 100.).max(self.view.as_dmat4().transform_point3(center).length() + diag);
+        if eye != center {
+            self.view = glam::dcamera::rh::view::look_at_mat4(eye, center, DVec3::Y).as_mat4();
+        }
+        if diag > 0. && !self.far_limited {
+            self.near = (diag * 0.001).max(f32::MIN_POSITIVE as f64) as f32 as f64;
         }
     }
-    pub fn projection(self, r: Rect, splat_depth: bool) -> Mat4 {
+    pub fn fit_far(&mut self, bounds: impl IntoIterator<Item = (Mat4, Vec3, Vec3)>) {
+        let Some((lo, hi)) = Self::world_bounds(bounds) else {
+            return;
+        };
+        // Farthest corner along -eye Z. For infinite perspective this
+        // sets only the depth image's white point.
+        let view = self.view.as_dmat4();
+        let back = DVec3::from_array(std::array::from_fn(|k| {
+            if view.col(k).z < 0. { hi[k] } else { lo[k] }
+        }));
+        let depth = -view.transform_point3(back).z;
+        self.far = (2. * self.near.max(depth)).min(f32::MAX as f64) as f32 as f64;
+    }
+    pub fn projection(self, r: Rect) -> Mat4 {
         let aspect = r.w as f64 / r.h as f64;
-        let n = if self.near > 0. { self.near } else { 0.1 };
-        let f = if self.far > n { self.far } else { 1000. };
+        let (n, f) = (self.near, self.far);
         let mut p = [0f64; 16];
         if self.ortho {
             let [l, b, right, t] = self.extent;
@@ -170,8 +186,8 @@ impl Camera {
             p[5] = 1. / hh;
             p[12] = -(l + right) * 0.5 / hw;
             p[13] = -(b + t) * 0.5 / hh;
-            p[10] = 1. / (n - f);
-            p[14] = n / (n - f);
+            p[10] = 1. / (f - n);
+            p[14] = f / (f - n);
             p[15] = 1.;
         } else {
             let fov = if self.fov > 0. {
@@ -182,13 +198,9 @@ impl Camera {
             let scale = 1. / (fov * 0.5).tan();
             p[0] = scale / aspect.max(1.);
             p[5] = scale * aspect.min(1.);
-            p[10] = f / (n - f);
+            p[10] = if self.far_limited { n / (f - n) } else { 0. };
             p[11] = -1.;
-            p[14] = n * f / (n - f);
-        }
-        if splat_depth {
-            p[10] = if self.ortho { 2. } else { f + n } / (n - f);
-            p[14] = if self.ortho { f + n } else { 2. * n * f } / (n - f);
+            p[14] = if self.far_limited { n * f / (f - n) } else { n };
         }
         DMat4::from_cols_array(&p).as_mat4()
     }

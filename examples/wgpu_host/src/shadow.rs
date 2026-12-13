@@ -175,7 +175,7 @@ impl Lights {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
                 depth_stencil_attachment: Some(depth(
                     &level(&result.depth, layer as _, 0),
-                    true,
+                    Some(1.),
                     false,
                 )),
                 ..Default::default()

@@ -410,8 +410,10 @@ impl Gpu {
                         depth_write_enabled: Some(blend.is_none() && kind != Volume),
                         depth_compare: Some(if matches!(kind, Clear | Volume | Background) {
                             CompareFunction::Always
-                        } else {
+                        } else if shadow {
                             CompareFunction::Less
+                        } else {
+                            CompareFunction::Greater
                         }),
                         stencil: Default::default(),
                         bias: DepthBiasState {
@@ -480,18 +482,14 @@ pub fn color(view: &TextureView, clear: Option<Color>) -> RenderPassColorAttachm
 }
 pub fn depth(
     view: &TextureView,
-    clear: bool,
+    clear: Option<f32>,
     read_only: bool,
 ) -> RenderPassDepthStencilAttachment<'_> {
     RenderPassDepthStencilAttachment {
         view,
         stencil_ops: None,
         depth_ops: (!read_only).then_some(Operations {
-            load: if clear {
-                LoadOp::Clear(1.)
-            } else {
-                LoadOp::Load
-            },
+            load: clear.map_or(LoadOp::Load, LoadOp::Clear),
             store: StoreOp::Store,
         }),
     }

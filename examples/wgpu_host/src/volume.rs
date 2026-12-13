@@ -317,7 +317,7 @@ impl Volume {
         put(
             &mut f,
             0,
-            &inverse(mul(camera.projection(r, false), camera.view)).to_cols_array(),
+            &inverse(mul(camera.projection(r), camera.view)).to_cols_array(),
         );
         put(&mut f, 16, &inv.to_cols_array());
         put(&mut f, 32, &it.model.to_cols_array());

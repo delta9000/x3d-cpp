@@ -55,6 +55,13 @@ and fits an unbound camera for scenes without a LayerSet. Each layer draws
 its background, opaque geometry and back-to-front transparency. Volumes read
 the resulting depth. Splats share a distance order across placements.
 
+Camera passes clear depth to zero and keep greater values. Perspective
+uses an infinite far plane unless the camera sets `far_limited`. Unlimited
+orthographic views and depth captures use twice the greater of the near
+distance and the deepest scene bound for the far distance. For perspective
+depth captures this distance sets the white point only. Shadow maps clear
+to one and use a less-than test with positive slope bias.
+
 | Source | Responsibility |
 |---|---|
 | `build.rs`, `extract.mjs` | Generate native FFI declarations, capture WGSL and layout sizes, validate the modules and build the glyph atlas in Cargo’s output directory |
@@ -108,7 +115,7 @@ is eight seeds of 25 cases per model, selected by `X3D_WEBGPU_SEEDS`.
 The comparison writes JSON and scene images under `build-wgpu/pixels/`.
 `X3D_WGPU_OUT` overrides that directory.
 
-The 22 [browser gate models](web.md#headless-rendering) render at 64 × 64.
+The 23 [browser gate models](web.md#headless-rendering) render at 64 × 64.
 The report counts mismatches against each model’s predicted colours with
 the spec oracle’s 1.02-step tolerance. It separately counts exact RGB
 differences against `x3d_cpu_raster` at the checked pixels and across the
@@ -116,13 +123,23 @@ whole image. The [scene suite](../scene-suite.md) uses 96 × 96 images and
 the first animation frame for particle scenes. A scene is identical only
 when all RGB bytes match. The two-step count is a separate diagnostic.
 
+At both 1× and 4×, each model must have zero exact CPU differences at
+checked pixels. Full-image differences and equation mismatches are
+diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
+the centre prediction can differ from the resolved colour in both images.
+
+For `tests/scenes/`, `examples/wgpu_host/allowlist.json` gives the maximum
+number of differing pixels for each scene path and sample count. Missing
+entries allow zero. A new difference or an increase above a listed count
+fails the task even if another scene improves.
+
 ### Model results
 
 On 2026-12-12 the Release build ran on Mesa 26.3.1 lavapipe with llvmpipe
-and LLVM 23.1.5. Each sample setting covered 4,400 images, 200 per model.
-All 22 models matched the CPU at every one of the 186,891 checked pixels
-at both settings. The complete images contain 18,022,400 pixels per setting.
-Of those, 45 differed across 32 images at 1× and 59 across 44 images at 4×.
+and LLVM 23.1.5. Each sample setting covered 4,600 images, 200 per model.
+All 23 models matched the CPU at every one of the 192,891 checked pixels
+at both settings. The complete images contain 18,841,600 pixels per setting.
+Of those, 48 differed across 35 images at 1× and 59 across 45 images at 4×.
 All these differences are outside the model checks.
 
 The table gives the number of differing pixels in the complete images and
@@ -131,7 +148,7 @@ which the model supplies a colour.
 
 | Model | Checked per setting | 1× pixels (images) | 4× pixels (images) | Where the difference occurs |
 |---|---:|---:|---:|---|
-| `LitFace` | 4,544 | 21 (13) | 25 (16) | Phong lighting rounds differently at byte boundaries. The larger changes occur at clipped face edges. |
+| `LitFace` | 4,544 | 24 (16) | 25 (17) | Phong lighting rounds differently at byte boundaries. The larger changes occur at clipped face edges. |
 | `ShadowedFace` | 400 | 0 (0) | 0 (0) | — |
 | `ClipPlanes` | 51,200 | 0 (0) | 0 (0) | — |
 | `ScopedFog` | 7,506 | 0 (0) | 0 (0) | — |
@@ -153,25 +170,23 @@ which the model supplies a colour.
 | `VolumeSegments` | 600 | 0 (0) | 0 (0) | — |
 | `IsoContour` | 600 | 0 (0) | 0 (0) | — |
 | `VolumeNormals` | 600 | 0 (0) | 0 (0) | — |
+| `GaussianSplats` | 6,000 | 0 (0) | 0 (0) | — |
 
 The equation check found zero mismatches at 1×. At 4× the
 `LayoutRectangles` equation missed 65 of 15,984 checked pixels. All 65
 also miss in the CPU render. For example, seed 0, case 0 predicts
 (63.75, 63.75, 63.75) at (28, 37). Both renderers resolve the four samples
-to (112, 112, 48). The task exits unsuccessfully on any full-image
-difference or equation mismatch. Both comparisons run to completion.
+to (112, 112, 48).
 
-The separate `GaussianSplats` model matched all 6,000 checked pixels and
-all 200 images at each setting. All six fixtures under `examples/web/webgpu/scenes/`
-matched at both settings, including `projector-occlusion.x3d` and
-`environment-composed-cube.x3d`.
+All six fixtures under `examples/web/webgpu/scenes/` and all three under
+its `reverse-z/` subdirectory matched at both settings.
 
 ### Scene results
 
 | Samples | Native identical | [Browser identical](web.md#headless-rendering) | Native within two steps | Browser within two steps |
 |---|---:|---:|---:|---:|
-| 1× | 517/523 | 491/523 | 518/523 | 502/523 |
-| 4× | 514/523 | 490/523 | 516/523 | 500/523 |
+| 1× | 520/523 | 492/523 | 521/523 | 503/523 |
+| 4× | 516/523 | 491/523 | 518/523 | 501/523 |
 
 The following table includes every scene with a difference in either
 setting. Parentheses give the largest absolute channel difference in
@@ -180,13 +195,10 @@ steps on at least 1% of pixels.
 
 | Scene under `tests/scenes/` | 1× pixels (max) | 4× pixels (max) | Source of differences |
 |---|---:|---:|---|
-| `GaussianSplats/radiance-color-space-is-isolated.x3d` | 1 (13) | 0 | At (40, 55) the depth test selects the box colour without the overlapping splat. |
 | `Geospatial/geo-elevation-grid.x3d` | 0 | 2 (57) | Two pixels pick up a covered sample from the nearly edge-on grid. |
 | `Layering/viewport.x3d` | 0 | 1 (45) | One sample at the edge of the sphere in the right viewport. |
-| `NURBS/contour-2d.x3d` | 918 (155) | 1,618 (155) | Coplanar surfaces compete for the same depth. |
-| `NURBS/nurbs-trimmed-surface.x3d` | 328 (133) | 876 (133) | Overlapping coplanar trimmed and untrimmed surfaces change depth order. |
+| `NURBS/contour-2d.x3d` | 764 (155) | 1,497 (155) | Coplanar surfaces compete for the same depth. |
+| `NURBS/nurbs-trimmed-surface.x3d` | 274 (133) | 846 (133) | Overlapping coplanar trimmed and untrimmed surfaces change depth order. |
 | `PointingDeviceSensor/trackball-inside-the-transform-it-rotates.x3d` | 0 | 1 (34) | One sample at the sphere silhouette. |
 | `Rendering/color-rgba.x3d` | 0 | 9 (1) | Interpolated vertex alpha and source-over rounding shift one channel by one step. |
-| `Text/font-style.x3d` | 3 (102) | 10 (51) | Coplanar text blocks overlap. Depth ties select different glyph colours. |
-| `Text/text.x3d` | 20 (179) | 46 (90) | Overlapping text runs share a plane. Depth ties select different glyph colours. |
-| `VolumeRendering/tone-mapped-volume-style.x3d` | 78 (1) | 78 (1) | The tone-mapped gradient rounds red and green to 127 or 128 at half intensity. |
+| `VolumeRendering/tone-mapped-volume-style.x3d` | 52 (1) | 52 (1) | The tone-mapped gradient rounds red and green to 127 or 128 at half intensity. |

@@ -185,7 +185,7 @@ fn surface(code: &str) -> String {
     );
     for (from, to) in [
         (
-            "primVertex(ids[i % 3u]).clip",
+            "captureVertex(ids[i % 3u]).clip",
             "vertexScreen(8u * ids[i % 3u] + 4u)",
         ),
         ("captureScreen(A.clip)", "vertexScreen(8u * t.ids.x)"),

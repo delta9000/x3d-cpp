@@ -254,7 +254,7 @@ impl View<'_> {
         let n = self.samples;
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
             color_attachments: &[Some(color(color_view, clear))],
-            depth_stencil_attachment: Some(depth(depth_view, clear.is_some(), false)),
+            depth_stencil_attachment: Some(depth(depth_view, clear.map(|_| 0.), false)),
             ..Default::default()
         });
         self.region.set(self.region, &mut pass, self.height);
@@ -275,7 +275,6 @@ impl View<'_> {
             }
         }
         let mut frames = std::collections::HashMap::new();
-        let mut splat_depth = false;
         let mut blended = false;
         let mut intermediate = None;
         let make_intermediate = || {
@@ -312,16 +311,13 @@ impl View<'_> {
                 g.fullscreen(enc, Kind::Quantize, color_view, &[Tex(temp)]);
                 pass = enc.begin_render_pass(&RenderPassDescriptor {
                     color_attachments: &[Some(color(color_view, None))],
-                    depth_stencil_attachment: Some(depth(depth_view, false, false)),
+                    depth_stencil_attachment: Some(depth(depth_view, None, false)),
                     ..Default::default()
                 });
             }
             blended |= d.blend;
             r.set(clip, &mut pass, self.height);
-            // On the capture path WGSL computes each sample depth in
-            // [-1, 1] and maps it back into WebGPU's [0, 1] range.
             let per_sample = mesh.topology == X3D_TRIANGLES;
-            splat_depth |= per_sample;
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
                 let mut f = lights.camera(self.camera, r, headlight, per_sample, scale);
                 put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
@@ -346,12 +342,8 @@ impl View<'_> {
             pass.set_bind_group(0, &*frame, &[]);
             pass.set_bind_group(1, &d.item, &[]);
             pass.set_bind_group(2, &d.textures, &[]);
-            let (prim, count) = mesh.primitive(
-                g,
-                &m,
-                self.camera.projection(r, per_sample) * (view * it.model),
-                r,
-            )?;
+            let (prim, count) =
+                mesh.primitive(g, &m, self.camera.projection(r) * (view * it.model), r)?;
             pass.set_bind_group(3, &prim, &[]);
             match shape {
                 Shape::Lines(wide) => pass.draw(
@@ -368,7 +360,7 @@ impl View<'_> {
             g.fullscreen(enc, Kind::Quantize, temp, &[Tex(color_view)]);
             pass = enc.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(color(color_view, None))],
-                depth_stencil_attachment: Some(depth(depth_view, false, true)),
+                depth_stencil_attachment: Some(depth(depth_view, None, true)),
                 ..Default::default()
             });
             self.region.set(self.region, &mut pass, self.height);
@@ -380,7 +372,7 @@ impl View<'_> {
                 self.camera,
                 self.region.flip(self.height),
                 headlight,
-                splat_depth,
+                false,
                 None,
             );
             batch.draw(
@@ -394,6 +386,32 @@ impl View<'_> {
     }
 }
 impl Scene<'_> {
+    fn fit_depth(
+        &self,
+        g: &Gpu,
+        camera: &mut Camera,
+        items: &[&Item],
+        depth_map: bool,
+    ) -> Result<()> {
+        if camera.far_limited || !(camera.ortho || depth_map) {
+            return Ok(());
+        }
+        let mut bounds = Vec::new();
+        for it in items {
+            bounds.push((it.model, it.lo, it.hi));
+            if let Content::Surface(surface) = &it.content {
+                let (lo, hi) = if it.info.kind == X3D_ITEM_PARTICLES {
+                    Mesh::read(g, self.session, it.id, Some(inverse(camera.view)))?.bounds
+                } else {
+                    surface.0.bounds
+                };
+                bounds.push((it.model, lo, hi));
+            }
+        }
+        camera.fit_far(bounds);
+        Ok(())
+    }
+
     pub fn pixels(
         &self,
         g: &Gpu,
@@ -417,8 +435,9 @@ impl Scene<'_> {
                 .filter(|it| it.target == 0 && it.info.layer == layer.data.ordinal)
                 .collect::<Vec<_>>();
             if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
-                camera.fit(&items, true);
+                camera.fit(&items);
             }
+            self.fit_depth(g, &mut camera, &items, false)?;
             layers.push(View {
                 scene: self,
                 layer,
@@ -442,7 +461,7 @@ impl Scene<'_> {
                 .iter()
                 .filter(|it| it.target == t.target)
                 .collect::<Vec<_>>();
-            camera.fit(&items, false);
+            self.fit_depth(g, &mut camera, &items, t.channels == 0)?;
             let view = View {
                 scene: self,
                 layer: &t.layer,
@@ -621,7 +640,13 @@ impl View<'_> {
             self.camera.near as _,
             self.camera.far as _,
             channels as _,
-            self.camera.ortho as u8 as _,
+            if self.camera.ortho {
+                1.
+            } else if self.camera.far_limited {
+                0.
+            } else {
+                -1.
+            },
         ]);
         g.fullscreen(
             enc,

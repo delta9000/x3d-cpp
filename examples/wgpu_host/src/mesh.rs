@@ -4,6 +4,7 @@ use glam::{Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
 
 pub struct Mesh {
+    pub bounds: (Vec3, Vec3),
     pub topology: u32,
     pub solid: bool,
     pub ccw: bool,
@@ -111,6 +112,7 @@ impl Mesh {
             let ib =
                 (!indices.is_empty()).then(|| g.buffer(&indices, Usage::STORAGE | Usage::INDEX));
             Ok(Self {
+                bounds: (lo, hi),
                 topology: m.topology,
                 ccw: m.ccw != 0,
                 solid: m.solid != 0 && m.glyph_mesh == 0,
@@ -154,7 +156,7 @@ impl Mesh {
             .iter()
             .map(|v| mvp * Vec3::from_slice(v).extend(1.))
             .collect();
-        let distance = |v: Vec4| v.z + v.w;
+        let distance = |v: Vec4| v.w - v.z;
         let mut vb = self.vb.clone();
         let mut ib = self.ib.as_ref().unwrap_or(&g.empty).clone();
         let mut count = self.count();
