@@ -86,9 +86,9 @@ Pending. It emits:
 
 | File | Role |
 |---|---|
-| `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp` | `selectShader()` — §31.2.2.3 selection, part source resolution, field values |
+| `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp` | `selectShader()` — §31.2.2.3 selection, part source resolution, field values and `structuralShaderValidation()` |
 | `runtime/extract/ShaderDataUrl.cpp` | Base64 and percent decoding for `data:` URLs |
-| `runtime/extract/ShaderOptions.hpp` | `ShaderOptions` (resolver + validator), `ShaderValidation`, `structuralShaderValidation()` |
+| `runtime/extract/ShaderOptions.hpp` | `ShaderOptions` (resolver, compiler and validator), `ShaderValidation` and the default validator declaration |
 | `runtime/events/ShaderSystem.hpp` | `isSelected` / `isValid` events and `activate`; attached by `attachShaders()` / `attachStandardRuntime()` |
 | `runtime/extract/RenderItemShader.hpp` | Defines `ShaderStageDesc` and `ShaderProgramDesc` for stage validation and forward-declares `ShaderFieldBinding` |
 | `runtime/extract/RenderItem.hpp` | Defines `ShaderFieldBinding` and `TextureRef`. Include it to construct a program or access its field bindings. |

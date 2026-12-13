@@ -1,5 +1,5 @@
 // CPU-only RuntimeSession probe: fixed authored viewer, ticks at 30 Hz from t=0.
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 
 #include <chrono>
 #include <iomanip>

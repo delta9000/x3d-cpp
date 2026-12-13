@@ -50,6 +50,13 @@ public:
   /// (0 0 0 1) for homogeneous vectors.
   explicit FieldValue(core::X3DFieldType type = core::X3DFieldType::SFBool);
 
+  // Instantiate the variant's per-alternative operations once in the library.
+  FieldValue(const FieldValue &);
+  FieldValue(FieldValue &&) noexcept;
+  FieldValue &operator=(const FieldValue &);
+  FieldValue &operator=(FieldValue &&) noexcept;
+  ~FieldValue();
+
   /// A value of `type` holding `v`. Throws std::invalid_argument when `T` is
   /// not the storage type of `type` (for example a double for an SFFloat).
   template <class T> static FieldValue of(core::X3DFieldType type, T v) {

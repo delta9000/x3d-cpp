@@ -3,7 +3,7 @@
 #ifndef X3D_TOOLS_CORPUS_AUDIT_HPP
 #define X3D_TOOLS_CORPUS_AUDIT_HPP
 
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 #include "InlineResolver.hpp"   // InlinePendingError, InlineCycleError
 #include "X3DProtoResolver.hpp" // ProtoPendingError
 

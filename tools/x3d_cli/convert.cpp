@@ -1,6 +1,6 @@
 #include "detail.hpp"
 
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 
 #include <cassert>
 #include <exception>

@@ -1,5 +1,6 @@
 // SDK navigation in a session: what the viewer-dependent nodes see of it.
-#include <x3d/sdk.hpp>
+#include <x3d/session.hpp>
+#include "GeometryFields.hpp"
 #include "NavigationSystem.hpp"
 #include "CameraFit.hpp"
 #include "Vec3.hpp"

@@ -2,8 +2,9 @@
 // document its url names (the fragment's node, else the first geometry) stands
 // in the Shape's geometry slot, takes solid and smooth, round-trips as the
 // InlineGeometry, and follows url and load changes at run time.
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 #include "AssetDocumentResolvers.hpp"
+#include "GeometryFields.hpp"
 #include "XmlWriter.hpp"
 #include "doctest/doctest.h"
 

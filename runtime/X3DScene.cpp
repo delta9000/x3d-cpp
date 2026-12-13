@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 namespace x3d::runtime {
@@ -94,6 +95,87 @@ const MFNode *inlineRoots(const Scene::InlineScenes &scenes, const X3DNode &node
 
 bool hasChildScope(const X3DNode &node) {
   return node.nodeTypeName() == "Inline" || findField(node, "children") != nullptr;
+
+void ProtoBody::recordChildNode(const std::shared_ptr<X3DNode> &parent,
+                                const std::string &field,
+                                const std::shared_ptr<X3DNode> &child) {
+  nodeStatements[parent].push_back(
+      {ProtoBodyStatement::Kind::Node, child, 0, {}, {}, field});
+}
+
+void ProtoBody::recordChildInstance(const std::shared_ptr<X3DNode> &parent,
+                                    const std::string &field, std::size_t index) {
+  nodeStatements[parent].push_back(
+      {ProtoBodyStatement::Kind::Instance, {}, index, {}, {}, field});
+}
+
+void ProtoBody::recordChildProto(const std::shared_ptr<X3DNode> &parent,
+                                 const std::shared_ptr<ProtoDeclaration> &decl) {
+  nodeStatements[parent].push_back(
+      {ProtoBodyStatement::Kind::Proto, {}, 0, decl, {}});
+}
+
+void ProtoBody::recordChildExternProto(
+    const std::shared_ptr<X3DNode> &parent,
+    const std::shared_ptr<ExternProtoDeclaration> &decl) {
+  nodeStatements[parent].push_back(
+      {ProtoBodyStatement::Kind::ExternProto, {}, 0, {}, decl});
+}
+
+void ProtoBody::recordNode(const std::shared_ptr<X3DNode> &node) {
+  statements.push_back({ProtoBodyStatement::Kind::Node, node, 0, {}, {}});
+}
+
+void ProtoBody::recordInstance(std::size_t index) {
+  statements.push_back({ProtoBodyStatement::Kind::Instance, {}, index, {}, {}});
+}
+
+void ProtoBody::recordProto(const std::shared_ptr<ProtoDeclaration> &decl) {
+  statements.push_back({ProtoBodyStatement::Kind::Proto, {}, 0, decl, {}});
+}
+
+void ProtoBody::recordExternProto(const std::shared_ptr<ExternProtoDeclaration> &decl) {
+  statements.push_back({ProtoBodyStatement::Kind::ExternProto, {}, 0, {}, decl});
+}
+
+std::vector<ProtoBodyStatement> ProtoBody::orderedStatements() const {
+  std::vector<ProtoBodyStatement> result;
+  std::unordered_map<const X3DNode *, std::size_t> availableNodes;
+  std::unordered_map<const X3DNode *, std::size_t> consumedNodes;
+  std::unordered_set<std::size_t> seenInstances;
+  for (const auto &node : nodes)
+    if (node) ++availableNodes[node.get()];
+  for (const auto &entry : statements) {
+    if (entry.kind == ProtoBodyStatement::Kind::Node) {
+      if (!entry.node) continue;
+      if (consumedNodes[entry.node.get()] >= availableNodes[entry.node.get()])
+        continue;
+      ++consumedNodes[entry.node.get()];
+    }
+    if (entry.kind == ProtoBodyStatement::Kind::Instance) {
+      if (entry.instanceIndex >= nestedInstances.size() ||
+          nestedInstances[entry.instanceIndex].parent.lock())
+        continue;
+      seenInstances.insert(entry.instanceIndex);
+    }
+    if (entry.kind == ProtoBodyStatement::Kind::Proto && !entry.proto)
+      continue;
+    if (entry.kind == ProtoBodyStatement::Kind::ExternProto && !entry.externProto)
+      continue;
+    result.push_back(entry);
+  }
+  for (const auto &node : nodes) {
+    if (!node) continue;
+    if (consumedNodes[node.get()] > 0) {
+      --consumedNodes[node.get()];
+      continue;
+    }
+    result.push_back({ProtoBodyStatement::Kind::Node, node, 0, {}, {}});
+  }
+  for (std::size_t i = 0; i < nestedInstances.size(); ++i)
+    if (!nestedInstances[i].parent.lock() && !seenInstances.contains(i))
+      result.push_back({ProtoBodyStatement::Kind::Instance, {}, i, {}, {}});
+  return result;
 }
 
 } // namespace x3d::runtime

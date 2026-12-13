@@ -1,8 +1,8 @@
 ---
 title: SDK facade
-summary: The x3d/sdk.hpp entry point and its curated aliases, node-inspection helpers and package boundaries.
+summary: The SDK umbrella and focused headers for documents, model import, extraction and sessions.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -12,11 +12,19 @@ related:
 
 # SDK facade
 
-Include `x3d/sdk.hpp` and link `x3d_cpp::sdk`. The façade re-exports selected
-runtime types into `x3d::sdk` and adds header-only helpers, including
-[node inspection](#node-inspection) and
-[glyph preparation](extract-text.md#glyph-preparation).
-The linked node and runtime libraries supply compiled definitions.
+Link `x3d_cpp::sdk` and include the header for the operations you use.
+Every header below includes the document operations in `x3d::sdk`.
+
+| Header | SDK surface |
+|---|---|
+| `x3d/document.hpp` | Parse, load, validate, check profile fit and serialize documents |
+| `x3d/import.hpp` | Import models and resolve inline meshes |
+| `x3d/extract.hpp` | Inspect nodes, drive an execution context, extract render items, prepare glyphs and write glTF |
+| `x3d/session.hpp` | Use the extraction API, run a session with interaction, physics and Script options, and access node paths and typed field values |
+| `x3d/sdk.hpp` | All of the above plus `SceneBuilder`, range and version checks and H-Anim |
+
+The [node inspection](#node-inspection) helpers are templates.
+The runtime library implements [glyph preparation](extract-text.md#glyph-preparation).
 
 ## Loading and execution
 
@@ -83,8 +91,8 @@ backend factories have their own headers and build options.
 [Authoring and SceneBuilder](authoring.md#scenebuilder). `sdk.hpp` re-exports the builder as
 `sdk::SceneBuilder`.
 
-`x3d_cpp::import` includes the glTF and BVH backends. `sdk.hpp` re-exports it as
-`sdk::importer`, `sdk::importFile`, `sdk::ImportOptions` and `sdk::ImportResult`; the
+`x3d_cpp::import` includes the glTF and BVH backends. `x3d/import.hpp` exposes
+`sdk::importer`, `sdk::importFile`, `sdk::ImportOptions` and `sdk::ImportResult`. The
 Assimp and USD backends are source-tree libraries. See [Mesh import](asset-import.md).
 
 Extensions use `x3d/ext.hpp` and the separate opt-in extension target.
@@ -155,8 +163,8 @@ handles values generically needs one switch instead of an `any_cast` per C++ typ
 | `FieldEvent::fieldValue()` | A listener's delivered value as a `FieldValue` |
 | `sdk::parseFieldValue(type, text)`, `sdk::formatFieldValue(v)` | The strict text codec ([codecs](codecs-writers.md#strict-text-codec)) |
 
-The public aliases are declared in `include/x3d/sdk.hpp`; their CMake wiring
-is in `cmake/x3d/libraries.cmake`. The [native host contract](../native-host-contract.md)
+The public headers are in `include/x3d/`. The CMake targets are defined
+in `cmake/x3d/libraries.cmake`. The [native host contract](../native-host-contract.md)
 describes the experimental render-feed boundary.
 
 ## Related

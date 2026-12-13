@@ -30,15 +30,15 @@ The old dated specs and plans are at
 | [generator](subsystems/generator.md) | `src/x3d_cpp_gen/` |
 | [templates](subsystems/templates.md) | `src/x3d_cpp_gen/templates/` |
 | [generated-bindings](subsystems/generated-bindings.md) | `generated_cpp_bindings/` |
-| [scene-graph](subsystems/scene-graph.md) | `runtime/X3DScene.hpp`, `runtime/X3DDocument.hpp`, `runtime/X3DRuntime.hpp`, `runtime/scene/` |
+| [scene-graph](subsystems/scene-graph.md) | `runtime/X3DScene.hpp`, `runtime/X3DScene.cpp`, `runtime/X3DDocument.hpp`, `runtime/X3DRuntime.hpp`, `runtime/scene/` |
 | [hanim](subsystems/hanim.md) | `runtime/hanim/`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
-| [reflection](subsystems/reflection.md) | `src/x3d_cpp_gen/emit/` |
+| [reflection](subsystems/reflection.md) | `src/x3d_cpp_gen/emit/`, `runtime/X3DRangeValidate.hpp`, `runtime/X3DRangeValidate.cpp` |
 | [execution-context](subsystems/execution-context.md) | `runtime/events/X3DExecutionContext.hpp`, `runtime/events/X3DExecutionContext.cpp`, `runtime/events/X3DSceneBridge.hpp` |
 | [activation-ownership](subsystems/activation-ownership.md) | `runtime/events/X3DExecutionContext.hpp` |
 | [dirty-bounds-transform](subsystems/dirty-bounds-transform.md) | `runtime/scene/` |
-| [codecs-writers](subsystems/codecs-writers.md) | `runtime/codecs/` |
+| [codecs-writers](subsystems/codecs-writers.md) | `runtime/codecs/`, `runtime/FieldValue.hpp`, `runtime/FieldValue.cpp` |
 | [canonical-xml](subsystems/canonical-xml.md) | `runtime/codecs/CanonicalXmlWriter.hpp`, `runtime/codecs/CanonicalXmlWriter.cpp`, `runtime/codecs/XmlGraphBuilder.cpp` |
-| [parse-readers](subsystems/parse-readers.md) | `runtime/parse/`, `runtime/X3DAuthoredScalarFields.hpp` |
+| [parse-readers](subsystems/parse-readers.md) | `runtime/parse/`, `runtime/X3DAuthoredScalarFields.hpp`, `runtime/X3DVersionFit.hpp`, `runtime/X3DVersionFit.cpp` |
 | [asset-loader-policy](subsystems/asset-loader-policy.md) | `runtime/parse/` |
 | [proto-expand](subsystems/proto-expand.md) | `runtime/X3DProtoExpand.hpp`, `runtime/X3DProtoExpand.cpp`, `runtime/X3DProtoClone.hpp`, `runtime/X3DProto.hpp`, `runtime/parse/X3DProtoResolver.hpp` |
 | [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/InlineExpand.cpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/events/InlineRuntimeSystem.cpp`, `runtime/X3DImportExport.hpp` |
@@ -66,16 +66,16 @@ The old dated specs and plans are at
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneExtractorQueries.cpp`, `runtime/extract/RenderPlacement.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/RenderItemView.hpp`, `runtime/extract/RenderItem.cpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.cpp` |
 | [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/MeshBuilder.cpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/NurbsEval.cpp`, `runtime/extract/ConstrainedTriangulation.hpp`, `runtime/extract/PackedMeshView.hpp` |
 | [extract-volume](subsystems/extract-volume.md) | `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/VolumeTrace.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
-| [particles](subsystems/particles.md) | `runtime/events/ParticleSystemSim.hpp`, `runtime/extract/Particles.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
+| [particles](subsystems/particles.md) | `runtime/events/ParticleSystemSim.hpp`, `runtime/extract/Particles.hpp`, `runtime/extract/Particles.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [dis](subsystems/dis.md) | `runtime/dis/`, `runtime/events/DisSystem.hpp`, `runtime/io/dis/` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
 | [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
-| [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
+| [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextGlyphRequest.cpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp`, `runtime/extract/RenderItemMesh.hpp` |
 | [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
 | [room-and-device-input](subsystems/room-and-device-input.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
 | [math](subsystems/math.md) | `runtime/math/` |
-| [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp` |
+| [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp`, `include/x3d/document.hpp`, `include/x3d/import.hpp`, `include/x3d/extract.hpp`, `include/x3d/session.hpp` |
 | [cli-suite](subsystems/cli-suite.md) | `tools/x3d_cli.cpp` (dispatch), `tools/x3d_cli/` (handlers and shared helpers), `tools/x3d-cli/` (support code and tests) |
 | [x3drc-server](subsystems/x3drc-server.md) | `adapters/x3drc/`, `cmake/x3d/x3drc.cmake` |
 | [conformance-infra](subsystems/conformance-infra.md) | `scripts/conformance_view.py`, `src/x3d_cpp_gen/conformance/`, `docs/conformance/`, `tools/corpus_sweep.cpp` |

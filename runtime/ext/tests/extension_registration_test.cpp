@@ -1,5 +1,5 @@
 #include "x3d/ext.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Material.hpp"
