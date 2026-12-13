@@ -438,7 +438,7 @@ and report `X3D_ERR_DETACHED` after detachment.
 
 ### Render feed
 
-ABI 5 exposes `x3d_camera_data.far_limited` for `x3d_session_camera`,
+ABI 6 exposes `x3d_camera_data.far_limited` for `x3d_session_camera`,
 each `x3d_layer_data.camera` and each `x3d_rendered_texture_data.camera`.
 Use the camera's own `near_plane` and check `far_limited` before using
 `far_plane` as a clipping distance. A value of 1 means a positive
@@ -847,7 +847,7 @@ the adapter.
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
-(`libx3d_c.so.5`) and ELF symbol version (`X3D_C_5`) are the same number. The
+(`libx3d_c.so.6`) and ELF symbol version (`X3D_C_6`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
 `adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
 the size, alignment and member offsets of every public struct on LP64 targets.
@@ -868,5 +868,10 @@ Major 5 added [3D Tiles](#3d-tiles), item metadata and feature property lookup,
 appended `point_sprite` to `x3d_material_data` and `world_to_falloff` to
 `x3d_light_data`, and exposed the point-sprite texture matrix through
 `x3d_texture_data.generated_transform`.
+Major 6 added `far_limited` at byte offset 96 for reverse-Z projection.
+This grew `x3d_camera_data` from 96 to 100 bytes and `x3d_layer_data` from
+120 to 124 bytes. In `x3d_rendered_texture_data`, `write` moved from byte
+offset 120 to 124. None of these structs has a leading `struct_size`.
+Rebuild native clients and regenerate bindings before using ABI 6.
 See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

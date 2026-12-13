@@ -124,11 +124,19 @@ def main() -> int:
     if current["pointer"] != 8:
         print("c_abi_layout: the record is for LP64 targets; skipped", file=sys.stderr)
         return 0
+    record = json.loads(RECORD.read_text(encoding="utf-8")) if RECORD.exists() else None
     if args.update:
+        # Do not let regeneration erase evidence of an incompatible change.
+        if record and record["abi"] == major and problems(record, current, major):
+            print("c_abi_layout: breaking layout change, bump X3D_C_API_VERSION before --update",
+                  file=sys.stderr)
+            return 1
         RECORD.write_text(json.dumps({"abi": major, **current}, indent=1) + "\n", encoding="utf-8")
         print(f"c_abi_layout: wrote {RECORD.relative_to(ROOT)} ({len(current['structs'])} structs)")
         return 0
-    issues = problems(json.loads(RECORD.read_text(encoding="utf-8")), current, major)
+    if record is None:
+        raise SystemExit(f"missing ABI record: {RECORD}")
+    issues = problems(record, current, major)
     for issue in issues:
         print(f"c_abi_layout: {issue}", file=sys.stderr)
     if not issues:

@@ -47,3 +47,20 @@ def test_rules_reject_breaking_changes_and_allow_versioned_growth() -> None:
     assert layout.problems(_one(versioned), _one(versioned + [["c", 16]], 24), 2) == []
     assert layout.problems(_one(versioned), _one(versioned, 8), 2)            # shrank
     assert layout.problems(_one(plain), {"abi": 2, "structs": {}}, 2)          # removed
+
+
+def test_update_requires_major_bump_for_breaking_change(tmp_path, monkeypatch) -> None:
+    record = tmp_path / "layout.json"
+    old = _one([["a", 0]])
+    record.write_text(json.dumps(old))
+    current = {"pointer": 8, "structs": _one([["a", 0], ["b", 16]], 24)["structs"]}
+    monkeypatch.setattr(layout, "ROOT", tmp_path)
+    monkeypatch.setattr(layout, "RECORD", record)
+    monkeypatch.setattr(layout, "measure", lambda text: current)
+    monkeypatch.setattr(layout.sys, "argv", ["c_abi_layout.py", "--update"])
+    monkeypatch.setattr(layout, "abi_major", lambda text: 2)
+    assert layout.main() == 1
+    assert json.loads(record.read_text()) == old
+    monkeypatch.setattr(layout, "abi_major", lambda text: 3)
+    assert layout.main() == 0
+    assert json.loads(record.read_text()) == {"abi": 3, **current}
