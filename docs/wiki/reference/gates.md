@@ -70,12 +70,34 @@ so the next run covers both merges. Scheduled and dispatch runs are never
 cancelled. Run `mise run build-san` locally before pushing a change with
 memory-safety risk.
 
+### GCC build
+
+The `cpp` job configures `ci-backends` and builds the selected targets together
+with the `ci` build preset. Both presets use `build-ci/` and treat warnings as
+errors. On GCC, `ci-backends` enables `X3D_CPP_CI_BATCHES` by default.
+This option adds unity batches for the runtime, adapters,
+tools and large test suites. Configuring `ci` again restores the usual batches.
+
+With `X3D_CPP_TEST_PCH` on, the doctest suites share a precompiled header for
+the execution context and parser. The suites that exercise sessions share a
+version that also includes `RuntimeSession.hpp`. The C API suite precompiles
+doctest only for its C++ sources. Tools and examples share a separate
+precompiled `x3d/sdk.hpp`.
+
+Header isolation compiles one translation unit per header. Only generated
+headers that start with the same literal include of `X3Dtypes.hpp` share that
+precompiled prefix. CMake rechecks the prefix when a generated header changes.
+
+The CLI and scene runner share the runner objects. Both tools and the sound
+tests share the DSP objects. Seven sound tests run the same executable with
+a separate doctest source-file filter for each CTest name.
+
 ### Caches
 
 | Rule | Why |
 |---|---|
 | Only runs on `main` (push, schedules, dispatch) save ccache and fuzz-corpus caches; pull requests restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
-| `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | Without it ccache refuses every compile that uses the doctest suites' precompiled headers (`X3D_CPP_TEST_PCH`), about half of the `cpp` job's compiles |
+| `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | ccache requires these settings to reuse objects compiled with a precompiled header |
 
 `cpp-san` builds `x3d_sanitizer_tests` once (45-minute limit) and uploads the
 build tree without object files. The two `cpp-san-test` jobs download it and

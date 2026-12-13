@@ -181,7 +181,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/navigation_session_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/viewpoint_transition_session_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/shader_selection_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_callback_retirement_test.cpp"
+        ${_x3d_callback_retirement}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_diagnostic_counters_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_diagnostic_counter_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/material_system_test.cpp"
@@ -407,7 +407,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/navigation_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/navigation_gestures_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/collision_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/events_misc_test.cpp"
+        ${_x3d_events_misc}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/media_time_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/nav_pointer_screen_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/viewpoint_offset_test.cpp"
@@ -446,7 +446,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     option(X3D_CPP_TEST_PCH
         "Precompile stable STL, doctest, and core headers for grouped doctest binaries"
         ON)
-    if(X3D_CPP_TEST_PCH)
+    if(X3D_CPP_TEST_PCH AND NOT _x3d_ci_batches)
         foreach(_suite_target IN ITEMS
                 x3d_geometry_scene_tests
                 x3d_codecs_tests

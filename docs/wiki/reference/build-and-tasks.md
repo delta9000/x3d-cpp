@@ -62,6 +62,7 @@ at configure time; optional backends that fetch sources do so at configure time.
 | `X3D_CPP_BUILD_TESTS` | ON at top level | Test suites and compile contracts |
 | `X3D_CPP_PER_HEADER_CHECKS` | ON | One isolation translation unit per listed header (off in `dev`) |
 | `X3D_CPP_TEST_PCH` | ON | Precompiled headers for the grouped doctest binaries |
+| `X3D_CPP_CI_BATCHES` | ON | Use unity batches, shared objects and grouped sound tests in the [GCC `ci-backends` build](gates.md#gcc-build) |
 | `X3D_CPP_BUILD_EXAMPLES` | ON at top level | SDK examples, benchmark and profile tools |
 | `X3D_CPP_SHARED_NODES` | ON except Windows | Node and runtime libraries as shared libraries |
 | `X3D_CPP_BUILD_C_API` | OFF | Shared and static C API (`adapters/c_api`) |
