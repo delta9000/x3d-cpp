@@ -58,6 +58,7 @@ pub struct Gpu {
     pub frame: BindGroupLayout,
     pub item: BindGroupLayout,
     pub retained: BindGroupLayout,
+    pub instances: BindGroupLayout,
     pub material: BindGroupLayout,
     pub prim: BindGroupLayout,
     pub sort: BindGroupLayout,
@@ -154,6 +155,11 @@ impl Gpu {
             ],
         );
         let retained = layout(&device, "retained", &[(v | f, uniform), (v | f, read)]);
+        let instances = layout(
+            &device,
+            "instances",
+            &[(v | f, read), (v | f, read), (v, read)],
+        );
         let item = layout(&device, "item", &[(v | f, uniform)]);
         let mut slots = [(f, array); SLOTS + 1];
         slots[0] = (f, uniform);
@@ -204,6 +210,7 @@ impl Gpu {
             compute: RefCell::default(),
             frame,
             item,
+            instances,
             retained,
             material,
             prim,
@@ -291,10 +298,17 @@ impl Gpu {
                 blend: alpha,
                 env,
             } => {
+                let instanced = retained && shape == Capture && !alpha;
                 shadow = matches!(shape, Depth | Shadow);
                 groups.extend([
                     Some(&self.frame),
-                    Some(if retained { &self.retained } else { &self.item }),
+                    Some(if instanced {
+                        &self.instances
+                    } else if retained {
+                        &self.retained
+                    } else {
+                        &self.item
+                    }),
                 ]);
                 if shape != Depth {
                     groups.push(Some(&self.material));
@@ -345,7 +359,13 @@ impl Gpu {
                     ("shadowPass", shadow as u8 as f64),
                     ("byteTarget", (!shadow) as u8 as f64),
                 ]);
-                if retained { "retained" } else { "surface" }
+                if instanced {
+                    "instances"
+                } else if retained {
+                    "retained"
+                } else {
+                    "surface"
+                }
             }
             Clear => "clear",
             Background => {

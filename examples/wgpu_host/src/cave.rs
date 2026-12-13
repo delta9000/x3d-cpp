@@ -13,6 +13,9 @@ pub struct Times {
     pub submit: f64,
     pub prepared: usize,
     pub drawn: usize,
+    pub pipelines: usize,
+    pub bindings: usize,
+    pub calls: usize,
 }
 
 pub fn cpu() -> f64 {
@@ -214,7 +217,9 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
     );
     let mut images = Captures::new();
     let mut cache = Cache::new(g, &scene, &images)?;
-    println!("feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes");
+    println!(
+        "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"
+    );
     for f in 1..=frames + 2 {
         let initial_writes = cache::writes();
         let before = crate::gpu::created();
@@ -225,10 +230,10 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         let feed = cpu() - start;
         let mut times = Times::default();
         let mut total = feed;
-        for (index, camera) in cameras.into_iter().enumerate() {
+        for camera in cameras {
             let begin = cpu();
             if let Some(c) = cache.as_mut() {
-                c.draw(g, &scene, index, camera, &mut times)?;
+                c.draw(g, &scene, camera, &mut times)?;
             } else {
                 scene.pixels(
                     g,
@@ -252,10 +257,13 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
                 submit,
                 prepared,
                 drawn,
+                pipelines,
+                bindings,
+                calls,
             } = times;
             let encode = total - feed - visible - groups - submit;
             println!(
-                "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn},{objects},{writes}"
+                "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn},{objects},{writes},{pipelines},{bindings},{calls}"
             );
         }
     }
