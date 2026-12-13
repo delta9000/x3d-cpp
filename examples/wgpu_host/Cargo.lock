@@ -1338,6 +1338,7 @@ dependencies = [
  "dds",
  "glam 0.34.3",
  "image",
+ "libc",
  "naga",
  "pollster",
  "wgpu",

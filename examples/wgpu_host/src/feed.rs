@@ -132,7 +132,7 @@ unsafe extern "C" fn resource(
 pub struct Session {
     pub raw: *mut x3d_session,
     pub resources: Box<Resources>,
-    fit: bool,
+    pub fit: bool,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -364,8 +364,10 @@ impl Session {
                 fogs.push(out(|p| x3d_session_local_fog(s, i, p))?);
             }
             let mut fit = self.fit;
-            for i in 0..out(|p| x3d_session_viewpoint_count(s, p))? {
-                fit &= out(|p| x3d_session_viewpoint(s, i, p))?.bound == 0;
+            if fit {
+                for i in 0..out(|p| x3d_session_viewpoint_count(s, p))? {
+                    fit &= out(|p| x3d_session_viewpoint(s, i, p))?.bound == 0;
+                }
             }
             let mut layers = Vec::new();
             for i in 0..out(|p| x3d_session_layer_count(s, p))? {
