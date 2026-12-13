@@ -42,8 +42,8 @@ supplies the extracted geometry, scope and light fields.
   Apply §17.2.1.2 scope (`lightApplies`) to both casters and receivers,
   including the full path to a reused group. Generated cube views omit
   placements sampling that cube. Rebuild maps for each view and frame.
-  Off-camera geometry can cast. Camera clipping, viewport and layout
-  scissor do not crop the light's view.
+  Off-camera geometry can cast. Viewport and layout scissor leave the
+  light's view unchanged.
 - Draw both sides of visible, in-scope triangle meshes with `castShadow TRUE`
   (the Shape default). Use the colour pass's world transforms, deformed
   skin positions and expanded particles, including camera-facing sprites.
@@ -73,6 +73,12 @@ or +X if `abs(d.y) > 0.99`. View-space distance along the axis is
 | Directional | Centre the view on the world-axis bounding box of all finite, in-scope mesh positions, including non-casters and excluding volumes and splats. Look along the world light direction. Let `r` be half the box diagonal times 65/64. Use `(x/r, y/r, 0.5 + t/(2r), 1)`. |
 | Point | Subtract `worldLocation` and apply the linear part of `worldToFalloff`. Use six 90° square perspective views in this frame with `k = 1`. |
 | Spot | Use the point light frame. Below a `cutOffAngle` of 1.4 radians look along the normalized transformed world direction with `k = 1/tan(cutOffAngle)`. At or above 1.4 use the point light cube. The spot factor still limits illumination to the cone. |
+
+With a host camera, tighten the directional receiver box against the
+eye's depth and side planes before computing its centre and radius.
+Keep the full scope diagonal times 65/64 as the depth half-span around
+that centre so off-screen geometry can cast into the visible area.
+An infinite far plane imposes no constraint.
 
 For perspective views the far distance is the extracted radius, the near
 distance `n` is radius/4096 and `a = 4096/4095`. The clip vector is

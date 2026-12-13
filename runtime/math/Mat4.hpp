@@ -17,6 +17,8 @@
 namespace x3d::runtime {
 
 
+enum class ClipDepth { MinusOneToOne, ZeroToOne };
+
 struct Mat4 {
   std::array<float, 16> m{}; // column-major; default zero
 

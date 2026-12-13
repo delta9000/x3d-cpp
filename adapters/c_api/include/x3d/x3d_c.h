@@ -218,6 +218,13 @@ typedef struct x3d_view_eye {
  * changing any views. Both arrays are copied. Call before ticking. */
 X3D_C_API x3d_status x3d_session_set_view_volumes_with_eyes(
     x3d_session *session, const float *matrices16, const x3d_view_eye *eyes, uint32_t count);
+/* Optional eyes and optional count pairs of positive viewport widths and heights.
+ * Both depth ranges support forward or reversed depth and infinite far. */
+#define X3D_CLIP_GL 0
+#define X3D_CLIP_ZERO_TO_ONE 1
+X3D_C_API x3d_status x3d_session_set_view_volumes_ex(
+    x3d_session *session, const float *matrices16, const x3d_view_eye *eyes,
+    const int32_t *pixels2, uint32_t count, uint32_t depth);
 X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
 /* Pull from the first audio destination into caller-owned storage for
  * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
@@ -1654,9 +1661,10 @@ typedef struct x3d_tileset_options {
 typedef struct x3d_tile_view {
   uint32_t struct_size;          /* Array stride in bytes. Must cover height_pixels. */
   double eye[3];                 /* X3D world coordinates. */
-  double vertical_fov;           /* Radians, strictly between zero and pi. */
+  double vertical_fov;           /* Without a matrix, radians strictly between zero and pi. */
   double height_pixels;
   const float *world_to_clip;    /* Optional 16 column-major floats. */
+  uint32_t clip_depth;           /* X3D_CLIP_GL (default) or X3D_CLIP_ZERO_TO_ONE. */
 } x3d_tile_view;
 
 typedef struct x3d_tile_content {

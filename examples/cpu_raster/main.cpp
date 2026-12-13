@@ -46,6 +46,7 @@ const char *const kUsage =
     "  -w, --width <px>       image width (default 800)\n"
     "  -H, --height <px>      image height (default 600)\n"
     "  --splat-lod PX COUNT   refine splats above PX up to COUNT per layer\n"
+    "  --camera <file>        view then reverse-Z projection, 32 column-major floats\n"
     "  --samples <1|4>        samples per pixel; 4 is 4x multisample antialiasing\n"
     "  --frag <file.glsl>     run an author fragment shader through the interpreter\n"
     "  --headless             extract and self-check only; print counts, no image\n"
@@ -105,6 +106,7 @@ int main(int argc, char **argv) {
   std::string framesDir;
   int samples = 1;
 
+  cr::RenderOptions opt;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     if ((a == "-o" || a == "--out") && i + 1 < argc) outPath = argv[++i];
@@ -117,6 +119,17 @@ int main(int argc, char **argv) {
       if (*end || !(lod.pixels > 0) || !std::isfinite(lod.pixels)) return 1;
       lod.budget = std::strtoull(argv[++i], &end, 10);
       if (*end || !lod.budget || lod.budget > 0xffffffffu) return 1;
+    }
+    else if (a == "--camera" && i + 1 < argc) {
+      std::ifstream file(argv[++i]);
+      auto &host = opt.hostCamera.emplace();
+      for (auto *matrix : {&host.view, &host.projection})
+        for (float &value : matrix->m)
+          if (!(file >> value) || !std::isfinite(value)) {
+            std::fprintf(stderr, "Expected 32 finite camera values\n");
+            return 2;
+          }
+      if (!file.eof() && (file >> std::ws).peek() != EOF) return 2;
     }
     else if (a == "--samples" && i + 1 < argc) samples = std::atoi(argv[++i]);
     else if (a == "--frag" && i + 1 < argc) fragPath = argv[++i];
@@ -192,12 +205,24 @@ int main(int argc, char **argv) {
   meshOpts.shaders.validator = cr::interpreterShaderValidator();
   if (animate)
     x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOpts.shaders);
+  std::optional<std::size_t> viewIndex;
+  if (opt.hostCamera) {
+    using namespace x3d::runtime;
+    if (!animate) attachViewDependent(scene, ctx);
+    const auto &host = *opt.hostCamera;
+    const auto pose = host.view.tryInverse();
+    if (!pose || !host.projection.tryInverse()) return 2;
+    const ViewEye eye{pose->transformPoint({}), pose->transformDirection({0,1,0})};
+    if (!ctx.setViewVolumes(std::array{host.projection * host.view}, std::array{eye},
+                            ClipDepth::ZeroToOne, std::array{ViewPixels{width, height}})) return 2;
+    viewIndex = 0;
+  }
   ctx.setSurface({std::max(1, width), std::max(1, height)});
   ctx.tick(0.0); // resolve bindings + initial transforms/bounds.
 
   ex::SceneExtractor extractor(
       ctx, scene, meshOpts, cr::makeTextureResolver(dirOf(scenePath), fetch));
-  ex::RenderDelta snap = extractor.fullSnapshot();
+  ex::RenderDelta snap = extractor.fullSnapshot(viewIndex);
   const std::size_t items = extractor.itemCount();
 
   if (headless) {
@@ -225,7 +250,6 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  cr::RenderOptions opt;
   opt.width = width;
   opt.height = height;
   opt.samples = samples;
@@ -290,7 +314,7 @@ int main(int argc, char **argv) {
     }
     for (int f = 0; f < nFrames; ++f) {
       ctx.tick(static_cast<double>(f) / fps);
-      extractor.fullSnapshot();
+      extractor.fullSnapshot(viewIndex);
       cr::Framebuffer frame = cr::renderScene(ctx, extractor, opt);
       char suffix[32];
       std::snprintf(suffix, sizeof suffix, "/frame_%04d.ppm", f);

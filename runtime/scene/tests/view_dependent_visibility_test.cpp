@@ -44,6 +44,29 @@ TEST_CASE("view dependent: empty view volumes preserve visibility events") {
   CHECK(getF<SFTime>(vs, "exitTime") == 2.0);
 }
 
+TEST_CASE("off-axis reverse Z clips finite far and keeps infinite far") {
+  auto sensor = createX3DNode("VisibilitySensor");
+  setF(sensor, "size", std::any(SFVec3f{0.1f,0.1f,0.1f}));
+  setF(sensor, "center", std::any(SFVec3f{15,0,-12}));
+  Scene scene;
+  scene.addRootNode(sensor);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  Mat4 p{{1,0,0,0, 0,1,0,0, 0.5f,0,0.125f,-1, 0,0,1.125f,0}};
+  REQUIRE(ctx.setViewVolumes(std::array{p}));
+  ctx.tick(1);
+  CHECK(getF<bool>(sensor, "isActive"));
+  REQUIRE(ctx.setViewVolumes(std::array{p}, {}, ClipDepth::ZeroToOne));
+  ctx.tick(2);
+  CHECK_FALSE(getF<bool>(sensor, "isActive"));
+  p.m[10] = 0;
+  p.m[14] = 1;
+  REQUIRE(ctx.setViewVolumes(std::array{p}, {}, ClipDepth::ZeroToOne));
+  ctx.tick(3);
+  CHECK(getF<bool>(sensor, "isActive"));
+}
+
 static Mat4 visibilityProjection(float left, float right, float bottom, float top) {
   // Perspective bounds at the near plane. Clip depth is -w to +w.
   constexpr float near = 1.0f, far = 20.0f;

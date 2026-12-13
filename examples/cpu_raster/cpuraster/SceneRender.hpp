@@ -52,7 +52,12 @@ struct RenderedTextureCache {
   std::unordered_map<const void *, rt::extract::TexturePixelsRef> images;
 };
 
+struct HostCamera {
+  rt::Mat4 view, projection; // right-handed, reverse Z in [0,w]
+};
+
 struct RenderOptions {
+  std::optional<HostCamera> hostCamera{};
   int width = 800;
   int height = 600;
   glsl::vec3 clearColor{0.10f, 0.12f, 0.18f}; // overridden by bound Background.
@@ -386,7 +391,7 @@ inline void drawBackground(Framebuffer &fb, const rt::extract::BackgroundDesc &b
         const float xn = 2.0f * (x + 0.5f) / region.width - 1.0f;
         const float yn = 2.0f * (y + 0.5f) / region.height - 1.0f;
         const SFVec3f ray = ortho ? SFVec3f{0, 0, -1}
-                                 : SFVec3f{xn / proj.m[0], yn / proj.m[5], -1.0f};
+                                 : SFVec3f{(xn + proj.m[8]) / proj.m[0], (yn + proj.m[9]) / proj.m[5], -1.0f};
         const glsl::vec3 dir = v3norm(glsl::vec3(eyeToBackground.transformDirection(ray)));
         const float angle = std::acos(glsl::clampf(dir.y, -1.0f, 1.0f));
         color = skyGroundColor(angle, bg.skyColor, bg.skyAngle, bg.groundColor, bg.groundAngle);
@@ -474,7 +479,7 @@ inline std::vector<glsl::vec4> clipPlanes(const rt::extract::RenderItem &it,
 inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
                            const rt::extract::SceneExtractor &extractor,
                            const RenderOptions &opt, const examples::LayerPass &pass,
-                           const rt::Mat4 &cameraToWorld, const void *exclude,
+                           const rt::Mat4 &cameraToWorld, const void *exclude, const rt::Mat4 *hostClip,
                            const DrawnTextures &drawn, culling::MeshBounds &meshBounds) {
   namespace ex = rt::extract;
   const auto enabled = [](const auto &l) { return l.shadows && l.shadowIntensity > 0; };
@@ -517,7 +522,7 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
       if (item.casts) casters.push_back(item.id);
     }
     if (casters.empty()) continue;
-    const auto views = shadow::frusta(light, bounds);
+    const auto views = shadow::frusta(light, bounds, hostClip);
     if (views.empty() || views.size() > remaining) continue;
     remaining -= views.size();
     std::vector<Framebuffer> targets;
@@ -627,13 +632,13 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                        const rt::extract::CameraDesc &camera,
                        const rt::extract::ViewportRegion &region,
                        const void *exclude, const DrawnTextures &drawn, culling::MeshBounds &meshBounds,
-                       bool fixedRegion = false) {
+                       bool fixedRegion = false, const rt::Mat4 *hostProjection = nullptr) {
   namespace ex = rt::extract;
 
   const rt::Mat4 &viewRT = camera.viewMatrix;
   const glsl::mat4 viewG(viewRT);
   fb.clearDepth(region.x, region.y, region.width, region.height);
-  const auto projection = reverseProjection(camera, region.aspect);
+  const auto projection = hostProjection ? *hostProjection : reverseProjection(camera, region.aspect);
   drawBackground(fb, pass.layer.background, region, viewRT, projection);
   if (pass.items.empty()) return;
 
@@ -644,7 +649,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   const std::vector<EyeLight> environmentLights =
       buildEnvironmentLights(pass.environmentLights, viewRT, drawn.cubes);
   const rt::Mat4 cameraToWorld = viewRT.inverse();
-  drawShadowMaps(eyeLights, extractor, opt, pass, cameraToWorld, exclude, drawn, meshBounds);
+  const auto clip = hostProjection ? projection * viewRT : rt::Mat4{};
+  drawShadowMaps(eyeLights, extractor, opt, pass, cameraToWorld, exclude,
+                 hostProjection ? &clip : nullptr, drawn, meshBounds);
 
   // §42.3.1 texture projectors retain their eye-space ray test.
   if (std::any_of(projectors.begin(), projectors.end(), [](const auto &p) { return p.shadows; })) {
@@ -743,7 +750,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     // item can change the order of equal-depth neighbours.
     const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(source.viewport, fb.width(), fb.height());
     if (itemRegion.empty()) return;
-    const glsl::mat4 projG(reverseProjection(camera, itemRegion.aspect));
+    const glsl::mat4 projG(hostProjection ? projection : reverseProjection(camera, itemRegion.aspect));
     ex::MeshData deformed;
     const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
     if (mesh.positions.empty() || mesh.indices.empty()) return;
@@ -934,6 +941,10 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   for (auto &pass : passes) {
     auto &layer = pass.layer;
     auto &camera = layer.camera;
+    if (opt.hostCamera && layer.active) {
+      camera.viewMatrix = opt.hostCamera->view;
+      continue; // The host projection owns both depth planes.
+    }
     if (!layered && !ctx.boundViewpoint(layer.node)) {
       // Frame the scene when it provides no Viewpoint. A bound NavigationInfo
       // still supplies the clipping distances for this camera (§23.4.4).
@@ -1053,7 +1064,8 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
 
   for (const auto &pass : passes)
     renderView(fb, extractor, opt, pass, pass.layer.camera, pass.region, nullptr,
-               DrawnTextures{cache, images}, meshBounds);
+               DrawnTextures{cache, images}, meshBounds, false,
+               opt.hostCamera && pass.layer.active ? &opt.hostCamera->projection : nullptr);
   return fb;
 }
 

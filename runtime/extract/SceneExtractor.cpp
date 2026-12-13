@@ -117,10 +117,12 @@ bool SceneExtractor::Impl::selectView(std::optional<std::size_t> index) {
     if (!selected) throw std::out_of_range("view has no eye");
     eye = *selected;
   }
-  const bool replace = viewIndex_ != index ||
+  const auto surface = ctx_.viewSurface(index);
+  const bool replace = viewIndex_ != index || (index && surface != selectedSurface_) ||
       (lastDeltaGen_ == ctx_.tickGeneration() && selectedEye_ != eye);
   viewIndex_ = index;
   selectedEye_ = eye;
+  selectedSurface_ = surface;
   return replace;
 }
 
@@ -574,7 +576,8 @@ ViewportFractions SceneExtractor::Impl::layoutLayerClip(const X3DNode &layer,
                                                   const ViewportFractions &region) const {
   const auto layout = layout::layoutOf(layer);
   if (!layout) return {};
-  const auto px = viewportRegion(region, ctx_.surface().width, ctx_.surface().height);
+  const auto &surface = viewIndex_ && &layer == ctx_.activeLayer() ? selectedSurface_ : ctx_.surface();
+  const auto px = viewportRegion(region, surface.width, surface.height);
   const auto rect = layout::outermostRectangle(layout::LayoutParams::of(*layout),
                                                static_cast<float>(px.width),
                                                static_cast<float>(px.height));
@@ -726,7 +729,8 @@ Mat4 SceneExtractor::Impl::worldAlongPath(const PathKey &path, LocalXfCache &cac
   std::optional<layout::FrameWalker> walker;
   if ((!census_.valid || census_.scopedSelectionBlocked) &&
       std::any_of(path.begin(), path.end(), [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
-    walker.emplace(ctx_.cameraOf(layering::layerOfPath(path)), ctx_.surface());
+    walker.emplace(ctx_.cameraOf(layering::layerOfPath(path)),
+                   viewIndex_ && viewScopeOf(path) == ctx_.activeLayer() ? selectedSurface_ : ctx_.surface());
   for (std::size_t i = 0; i < path.size(); ++i) {
     const X3DNode *node = path[i];
     const LocalXf &local = localXfOf(node, cache);

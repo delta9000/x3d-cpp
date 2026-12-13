@@ -10,6 +10,7 @@
 #define X3D_RUNTIME_LAYOUT_FRAMES_HPP
 
 #include "FieldRead.hpp"
+#include "Vec3.hpp"
 #include "RenderItemView.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -35,6 +36,8 @@ struct Surface {
   int width = 800;
   int height = 600;
   float pixelsPerPoint = 96.0f / 72.0f;
+  std::optional<Mat4> clip{};
+  SFVec3f eye{};
   bool operator==(const Surface &) const = default;
 };
 
@@ -177,7 +180,22 @@ inline extract::ViewportFractions outermostRectangle(const LayoutParams &p, floa
 class FrameWalker {
 public:
   FrameWalker(const extract::CameraDesc &camera, const Surface &surface)
-      : camera_(camera), view_(camera.viewMatrix), surface_(surface) {}
+      : camera_(camera), view_(camera.viewMatrix), surface_(surface) {
+    if (!surface.clip) return;
+    // Inverse clip X and Y span the wall even for an asymmetric frustum.
+    const auto inv = surface.clip->tryInverse();
+    if (!inv) return;
+    const auto &m = inv->m;
+    const auto x = vec3::normalize(SFVec3f{m[0], m[1], m[2]});
+    const auto y = vec3::normalize(SFVec3f{m[4], m[5], m[6]});
+    const auto z = vec3::cross(x, y);
+    if (len(z) < 0.999f) return;
+    const auto &e = surface.eye;
+    view_ = Mat4{{x.x,y.x,z.x,0, x.y,y.y,z.y,0, x.z,y.z,z.z,0,
+                  -vec3::dot(x,e),-vec3::dot(y,e),-vec3::dot(z,e),1}};
+    projection_ = *surface.clip * view_.inverse();
+    camera_.ortho = projection_->m[11] == 0;
+  }
 
   // The frame `n` gives its children, from the frame above it. `next` is the
   // child the path continues into (a viewport slot is not a child region).
@@ -214,9 +232,14 @@ public:
 
   // Meters per pixel at eye depth `depth` (positive in front of the camera), in
   // the current viewport region.
-  float metersPerPixel(float depth) const {
+  float metersPerPixel(float depth, int axis = 1) const {
     const float wpx = pixelWidth(), hpx = pixelHeight();
     if (wpx <= 0 || hpx <= 0) return 0;
+    if (projection_) {
+      const auto &p = projection_->m;
+      const float w = std::max(1e-6f, p[15] - depth * p[11]);
+      return 2 * w / (std::abs(p[5 * axis]) * (axis ? hpx : wpx));
+    }
     if (camera_.ortho) {
       return static_cast<float>(2.0 * extract::orthoExtents(camera_, wpx / hpx).halfHeight /
                                 hpx);
@@ -260,7 +283,11 @@ private:
     const float depth = camera_.nearPlane < defaultDepth && defaultDepth < camera_.farPlane
         ? defaultDepth : std::midpoint(camera_.nearPlane, camera_.farPlane);
     Eye f{{0, 0, -depth}, {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {1, 1, 1}};
-    if (camera_.ortho && pixelWidth() > 0 && pixelHeight() > 0) {
+    if (projection_) {
+      const auto &p = projection_->m;
+      f.origin.x = (depth * p[8] - p[12]) / p[0];
+      f.origin.y = (depth * p[9] - p[13]) / p[5];
+    } else if (camera_.ortho && pixelWidth() > 0 && pixelHeight() > 0) {
       const auto size = extract::orthoExtents(camera_, pixelWidth() / pixelHeight());
       f.origin.x = static_cast<float>(size.centerX);
       f.origin.y = static_cast<float>(size.centerY);
@@ -294,7 +321,7 @@ private:
       f.axis[2] = {0, 0, 1};
     }
     const float s = metersPerPixel(depthOf(f)) * unitsInPixels;
-    const float scale[3] = {s, s, s};
+    const float scale[3] = {metersPerPixel(depthOf(f), 0) * unitsInPixels, s, s};
     return world(f, SFVec3f{0, 0, 0}, scale);
   }
 
@@ -323,11 +350,11 @@ private:
   Mat4 layoutFrame(const X3DNode &layoutNode, const Mat4 &above) {
     const LayoutParams p = LayoutParams::of(layoutNode);
     const Eye f = rects_.empty() ? viewportFrame() : eyeFrame(above);
-    const float mpp = metersPerPixel(depthOf(f));
+    const float mpp[] = {metersPerPixel(depthOf(f), 0), metersPerPixel(depthOf(f))};
     float parent[2];
     if (rects_.empty()) {
-      parent[0] = mpp * pixelWidth();
-      parent[1] = mpp * pixelHeight();
+      parent[0] = mpp[0] * pixelWidth();
+      parent[1] = mpp[1] * pixelHeight();
     } else {
       parent[0] = rects_.back().size[0];
       parent[1] = rects_.back().size[1];
@@ -339,17 +366,17 @@ private:
     float scale[3] = {f.scale[0], f.scale[1], 1.0f}; // depth keeps eye meters
     for (int a = 0; a < 2; ++a) {
       const Unit su = resolveSize(p, a);
-      rect.size[a] = su == Unit::Pixel ? p.size[a] * mpp : p.size[a] * parent[a];
+      rect.size[a] = su == Unit::Pixel ? p.size[a] * mpp[a] : p.size[a] * parent[a];
       *shiftAxis[a] = static_cast<float>(align[a]) * (parent[a] - rect.size[a]) * 0.5f;
       const Unit ou = resolveOffset(p, a);
-      *shiftAxis[a] += ou == Unit::Pixel ? p.offset[a] * mpp : p.offset[a] * parent[a];
+      *shiftAxis[a] += ou == Unit::Pixel ? p.offset[a] * mpp[a] : p.offset[a] * parent[a];
     }
     Scale mode[2] = {p.scaleMode[0], p.scaleMode[1]};
     for (int a = 0; a < 2; ++a) {
       // NONE keeps the inherited scale; the outermost layout has none, so FRACTION.
       if (mode[a] == Scale::None && rects_.empty()) mode[a] = Scale::Fraction;
       if (mode[a] == Scale::Fraction) scale[a] = rect.size[a];
-      if (mode[a] == Scale::Pixel) scale[a] = mpp;
+      if (mode[a] == Scale::Pixel) scale[a] = mpp[a];
     }
     // STRETCH keeps the aspect ratio: it takes the other axis's scale, or, with
     // both axes STRETCH, the larger rectangle side for both.
@@ -365,6 +392,7 @@ private:
 
   extract::CameraDesc camera_;
   Mat4 view_;
+  std::optional<Mat4> projection_;
   Surface surface_;
   extract::ViewportFractions viewport_;
   const X3DNode *screenAlignedChild_ = nullptr;

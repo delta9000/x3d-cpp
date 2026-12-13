@@ -10,7 +10,7 @@ const runtime = await loadRuntime();
 const device = await requestDevice();
 device.addEventListener('uncapturederror', e => console.error('webgpu:', e.error.message));
 // Render one scene at time zero, with a fresh browser per call.
-window.renderScene = async (text, baseURL, w, h, samples = 1) => {
+window.renderScene = async (text, baseURL, w, h, samples = 1, matrices = null) => {
   const browser = runtime.createBrowser();
   browser.interactive = false;      // a still render: no avatar collision, as x3d_cpu_raster
   browser.glyphs = font.metrics;
@@ -19,7 +19,8 @@ window.renderScene = async (text, baseURL, w, h, samples = 1) => {
     await browser.loadString(text, baseURL, baseURL);
     browser.setSurface(w, h);         // ScreenGroup and Layout PIXEL units measure this image
     // x3d_cpu_raster frames a scene without a bound Viewpoint, unless it has a LayerSet.
-    view = new X3DWebGPUView(device, browser, 'rgba8unorm', { fitCamera: !/\bLayerSet\b/.test(text), glyphAtlas: font.atlas, samples });
+    const hostCamera = matrices && { view: matrices.slice(0, 16), projection: matrices.slice(16), width: w, height: h };
+    view = new X3DWebGPUView(device, browser, 'rgba8unorm', { hostCamera, fitCamera: !/\bLayerSet\b/.test(text), glyphAtlas: font.atlas, samples });
     let px;
     for (let i = 0; i <= 8; i++) {
       await browser.resourcesSettled();

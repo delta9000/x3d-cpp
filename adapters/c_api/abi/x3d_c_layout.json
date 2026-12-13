@@ -2159,7 +2159,7 @@
    ]
   },
   "x3d_tile_view": {
-   "size": 56,
+   "size": 64,
    "align": 8,
    "members": [
     [
@@ -2181,6 +2181,10 @@
     [
      "world_to_clip",
      48
+    ],
+    [
+     "clip_depth",
+     56
     ]
    ]
   },

@@ -251,6 +251,7 @@ struct SceneExtractor::Impl {
   // Keep the last feed's eye for associated light and placement queries.
   std::optional<std::size_t> viewIndex_;
   std::optional<ViewEye> selectedEye_;
+  layout::Surface selectedSurface_;
   bool selectView(std::optional<std::size_t> index);
   mutable std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewMemo_;
 

@@ -46,7 +46,7 @@ public:
 
   static constexpr std::size_t kMaxViewVolumes = 16;
 
-  bool setViewVolumes(std::span<const Mat4> worldToClip);
+  bool setViewVolumes(std::span<const Mat4> worldToClip, ClipDepth depth = ClipDepth::MinusOneToOne);
   void update(double now, X3DExecutionContext &ctx) override;
   void endTick(double, X3DExecutionContext &ctx) override;
 

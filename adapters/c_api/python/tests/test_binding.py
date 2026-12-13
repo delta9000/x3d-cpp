@@ -47,6 +47,20 @@ class BindingTests(unittest.TestCase):
                 item, = scene.delta().added
                 self.assertEqual(scene.item_transform(item)[12], canonical)
 
+    def test_screen_group_view_pixels(self):
+        clip = (2,0,0,0, 0,2,0,0, .5,0,0,-1, -4,0,1,8)
+        xml = "<X3D><Scene><ScreenGroup><Shape><Box/></Shape></ScreenGroup></Scene></X3D>"
+        with LIB.load_string(xml) as scene:
+            scene.set_view_volumes([clip, clip], zero_to_one=True, pixels=[(400, 400), (800, 800)])
+            scene.tick(0)
+            for i, scale in enumerate((.02, .01)):
+                item, = scene.snapshot(view=i).added
+                self.assertAlmostEqual(scene.item_transform(item)[0], scale)
+                hit = scene.pick((.015, 0, 8), (0, 0, -1), view=i)
+                self.assertEqual(hit is not None, i == 0)
+            with self.assertRaises(ValueError):
+                scene.set_view_volumes([clip], pixels=[(0, 1)])
+
     def test_cave_wall_billboards(self):
         identity = (1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)
         for xml, eyes, boxes in wall_cases():
@@ -204,6 +218,16 @@ class TilesTests(unittest.TestCase):
                 return selected
             selected.close()
         self.fail("tileset did not settle")
+
+    def test_tile_reverse_depth(self):
+        # Eye at z=103, near=1, far=9. Signed clip Z admits the distant root.
+        clip = (1,0,0,0, 0,1,0,0, .5,0,.125,-1, -51.5,0,-11.75,103)
+        with LIB.load_tileset(self.explicit, "city/root.json", resolver=lambda *_: self.cloud) as tiles:
+            with self.settle(tiles, [TileView(self.far.eye, 1, 1000, clip)], 20) as signed:
+                self.assertEqual([c.uri for c in signed.contents], ["city/coarse"])
+            view = TileView(self.far.eye, 1, 1000, clip, zero_to_one=True)
+            with self.settle(tiles, [view], 20) as reversed_z:
+                self.assertEqual(reversed_z.contents, ())
 
     def test_explicit_replace_and_picked_point(self):
         # Same sphere, threshold and eye distances as the C++ REPLACE case.

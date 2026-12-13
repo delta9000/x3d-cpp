@@ -120,7 +120,7 @@ std::string modelDataUri(Bytes b) {
 }
 
 bool visible(const Bound &b, const View &v) {
-  return !v.worldToClip || b.visible(*v.worldToClip);
+  return !v.worldToClip || b.visible(*v.worldToClip, v.depth);
 }
 
 detail::Tile documentTree(json::Document doc,const Limits &limits,std::size_t depth,
@@ -399,7 +399,17 @@ struct Tileset::Impl {
         seen = true;
         if (!refine && tile.error > 0) {
           const double distance = tile.bound.distance(v.eye);
-          const double focalLength = v.heightPixels / (2*std::tan(v.verticalFov/2));
+          double focalLength = 0;
+          if (v.worldToClip) {
+            // Remove the asymmetric centre (row W) before measuring row Y.
+            const auto &m = v.worldToClip->m;
+            const double x = m[3], y = m[7], z = m[11];
+            const double ww = x*x + y*y + z*z;
+            const double k = ww ? (m[1]*x + m[5]*y + m[9]*z)/ww : 0;
+            focalLength = std::hypot(m[1]-k*x, m[5]-k*y, m[9]-k*z) * v.heightPixels / 2;
+          } else {
+            focalLength = v.heightPixels / (2*std::tan(v.verticalFov/2));
+          }
           // Rounding tan(pi/4) and projecting can move an exact threshold
           // outward by one representable pixel value.
           const double limit = std::nextafter(threshold,std::numeric_limits<double>::infinity());
@@ -463,7 +473,7 @@ struct Tileset::Impl {
     if (views.size()>16 || !std::isfinite(threshold) || threshold<0) detail::invalid("invalid selection parameters");
     for (auto &v : views) {
       if (!std::isfinite(v.eye.x) || !std::isfinite(v.eye.y) || !std::isfinite(v.eye.z) ||
-          !(v.verticalFov>0 && v.verticalFov<std::numbers::pi) || !(v.heightPixels>0) ||
+          (!v.worldToClip && !(v.verticalFov>0 && v.verticalFov<std::numbers::pi)) || !(v.heightPixels>0) ||
           !std::isfinite(v.heightPixels) || (v.worldToClip && !std::ranges::all_of(v.worldToClip->m,
           [](float n){return std::isfinite(n);}))) detail::invalid("invalid perspective view");
     }

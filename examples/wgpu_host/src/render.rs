@@ -3,7 +3,7 @@ use crate::{
     mesh::Mesh, splats::Batch,
 };
 use anyhow::{Result, ensure};
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 use wgpu::{
     BindGroup, BindingResource::TextureView as Tex, BufferUsages, Color, CommandEncoder,
     RenderPassDescriptor, TextureView,
@@ -250,7 +250,14 @@ impl View<'_> {
             self.bounds_items.unwrap_or(&self.items),
             view,
         )?;
-        let shadows = lights.shadows(g, enc, illum, view, &draws);
+        let shadows = lights.shadows(
+            g,
+            enc,
+            illum,
+            view,
+            &draws,
+            self.camera.host_projection.map(|p| p * view),
+        );
         let n = self.samples;
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
             color_attachments: &[Some(color(color_view, clear))],
@@ -388,7 +395,7 @@ impl Scene<'_> {
         items: &[&Item],
         depth_map: bool,
     ) -> Result<()> {
-        if camera.far_limited || !(camera.ortho || depth_map) {
+        if camera.host_projection.is_some() || camera.far_limited || !(camera.ortho || depth_map) {
             return Ok(());
         }
         let mut bounds = Vec::new();
@@ -413,6 +420,7 @@ impl Scene<'_> {
         w: u32,
         h: u32,
         n: u32,
+        host: Option<(Mat4, Mat4)>,
         images: &mut Captures,
     ) -> Result<Vec<u8>> {
         let full = Rect::full(w, h);
@@ -429,7 +437,11 @@ impl Scene<'_> {
                 .iter()
                 .filter(|it| it.target == 0 && it.info.layer == layer.data.ordinal)
                 .collect::<Vec<_>>();
-            if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
+            if let Some((view, projection)) = host.filter(|_| layer.data.active != 0) {
+                camera.view = view;
+                camera.host_projection = Some(projection);
+                camera.ortho = projection.w_axis.w != 0.;
+            } else if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
                 camera.fit(&items);
             }
             self.fit_depth(g, &mut camera, &items, false)?;

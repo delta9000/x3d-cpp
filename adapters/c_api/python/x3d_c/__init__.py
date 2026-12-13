@@ -85,6 +85,7 @@ class TileView:
     vertical_fov: float = 0.7853981633974483
     height_pixels: float = 1080
     world_to_clip: Sequence[float] | None = None
+    zero_to_one: bool = False
 
 
 def _unsigned(value, ctype=C.c_size_t):
@@ -281,7 +282,9 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
 
     def set_view_volumes(self, matrices: Sequence[Sequence[float]],
-                         eyes: Sequence[ViewEye] | None = None):
+                         eyes: Sequence[ViewEye] | None = None, *,
+                         zero_to_one: bool = False,
+                         pixels: Sequence[tuple[int, int]] | None = None):
         """Replace up to 16 column-major world-to-clip matrices before ticking."""
         count = len(matrices)
         if count > 16:
@@ -289,17 +292,24 @@ class Session(_Handle):
         data = (C.c_float * (16 * count))()
         for i, matrix in enumerate(matrices):
             data[i*16:(i+1)*16] = _vector(matrix, 16, C.c_float)
-        if eyes is None:
-            self._check(self._lib.x3d_session_set_view_volumes(self._handle, data, count))
-            return
-        if len(eyes) != count:
-            raise ValueError("expected one eye per view volume")
-        native = (abi.x3d_view_eye * count)()
-        for src, dst in zip(eyes, native):
-            dst.position = _vector(src.position, 3, C.c_float)
-            dst.up = _vector(src.up, 3, C.c_float)
-        self._check(self._lib.x3d_session_set_view_volumes_with_eyes(
-            self._handle, data, native, count))
+        native = sizes = None
+        if eyes is not None:
+            if len(eyes) != count:
+                raise ValueError("expected one eye per view volume")
+            native = (abi.x3d_view_eye * count)()
+            for src, dst in zip(eyes, native):
+                dst.position = _vector(src.position, 3, C.c_float)
+                dst.up = _vector(src.up, 3, C.c_float)
+        if pixels is not None:
+            if len(pixels) != count:
+                raise ValueError("expected one pixel size per view volume")
+            sizes = (C.c_int32 * (2 * count))()
+            for i, (w, h) in enumerate(pixels):
+                if not (0 < w < 2**31 and 0 < h < 2**31):
+                    raise ValueError("invalid pixel dimensions")
+                sizes[2*i:2*i+2] = w, h
+        self._check(self._lib.x3d_session_set_view_volumes_ex(
+            self._handle, data, native, sizes, count, int(zero_to_one)))
 
     def snapshot(self, view: int | None = None) -> RenderChanges:
         if view is not None:
@@ -447,6 +457,7 @@ class Tileset(_Handle):
             native.struct_size = C.sizeof(native)
             native.eye = _vector(v.eye, 3)
             native.vertical_fov = v.vertical_fov
+            native.clip_depth = int(v.zero_to_one)
             native.height_pixels = v.height_pixels
             if v.world_to_clip is not None:
                 native.world_to_clip = _vector(v.world_to_clip, 16, C.c_float)

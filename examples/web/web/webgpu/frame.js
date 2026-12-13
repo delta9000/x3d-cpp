@@ -15,6 +15,7 @@ export const frameMethods = {
   // clip distances independently for each layer and capture.
   _projection(aspect) {
     const c = this.camera, near = c.near_plane, far = c.far_plane;
+    if (c.hostProjection) return c.hostProjection;
     if (!c.ortho) return perspectiveProjection(c, aspect);
     const p = new Float32Array(16);
     const [l, b, r, t] = c.ortho_extent;
@@ -50,7 +51,7 @@ export const frameMethods = {
   // Orthographic projection and linear depth images need a finite span.
   // For an unlimited perspective depth image this only sets the white point.
   _depthCamera(camera, items, depthMap = false) {
-    if (camera.far_limited || !(camera.ortho || depthMap)) return camera;
+    if (camera.hostProjection || camera.far_limited || !(camera.ortho || depthMap)) return camera;
     const { lo, hi, diag } = this._bounds(items, false, camera.view);
     if (diag < 0) return camera;
     const v = camera.view;
@@ -184,7 +185,8 @@ export const frameMethods = {
       if (!region.width || !region.height) continue;
       const mine = main.filter(it => it.layer === L.ordinal);
       let camera = L.camera;
-      if (this.layers.length === 1 && !L.ordinal && this.options.fitCamera && this.unbound) {
+      if (this.hostCamera && L.active) camera = { ...camera, ...this.hostCamera };
+      else if (this.layers.length === 1 && !L.ordinal && this.options.fitCamera && this.unbound) {
         // Attached views have independent feeds and can move without a sync here.
         const bounds = this.attached.size ? this._bounds(main) : (this.sceneBounds ??= this._bounds(main));
         camera = this._fittedCamera(camera, bounds);
@@ -207,7 +209,7 @@ export const frameMethods = {
       const layer = layers.find(L => this.environmentLights.some(e => !e.target && e.layer === L.ordinal &&
         (e.diffuse?.target === cube.target || e.specular?.target === cube.target))) ||
         layers.find(L => L.items.some(it => it.id === first)) || layers[0];
-      const cameras = cubeFaceViews(cube.origin).map(view => ({ ...layer.camera, view, ortho: false, field_of_view: Math.PI / 2 }));
+      const cameras = cubeFaceViews(cube.origin).map(view => ({ ...layer.camera, hostProjection: null, view, ortho: false, field_of_view: Math.PI / 2 }));
       captures.push({ desc: cube, layer, items: layer.items.filter(it => !cube.users.has(it.id)), cameras,
         w: side(cube.size), h: side(cube.size) });
     }

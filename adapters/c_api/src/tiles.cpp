@@ -179,6 +179,9 @@ x3d_status x3d_tileset_tick(x3d_tileset *pointer, const x3d_tile_view *views, si
                   std::min(stride, sizeof v));
       require(v.struct_size == stride, X3D_ERR_ARGUMENT, "tile view sizes differ");
       input[i] = {{v.eye[0], v.eye[1], v.eye[2]}, v.vertical_fov, v.height_pixels, {}};
+      const auto depth = optionField(&v, offsetof(x3d_tile_view, clip_depth), v.clip_depth).value_or(0);
+      require(depth <= X3D_CLIP_ZERO_TO_ONE, X3D_ERR_ARGUMENT, "invalid tile clip depth");
+      if (depth) input[i].depth = x3d::runtime::ClipDepth::ZeroToOne;
       if (const float *m = optionField(&v, offsetof(x3d_tile_view, world_to_clip),
                                        v.world_to_clip).value_or(nullptr))
         std::copy_n(m, 16, input[i].worldToClip.emplace().m.begin());

@@ -61,8 +61,8 @@ deepest distance of the view's world bounding box in eye space. This puts
 the back of the box inside the depth range. An empty view keeps the feed's
 finite fallback.
 
-The 3D Tiles selector tests `−w ≤ z ≤ w`. For perspective selection,
-convert WebGPU clip depth to `2z − w` before applying the view matrix.
+The 3D Tiles selector defaults to `−w ≤ z ≤ w` and also accepts `0 ≤ z ≤ w`.
+The browser tile example uses the default and converts WebGPU clip depth to `2z − w` before applying the view matrix.
 The far half-space of an unlimited camera then reduces to `2n ≥ 0`.
 The near and side planes still reject out-of-view content.
 

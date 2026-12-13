@@ -419,6 +419,33 @@ TEST_CASE("LayoutLayer: its rectangle clips its content, nested viewports includ
   }
 }
 
+TEST_CASE("indexed asymmetric walls size ScreenGroup and Layout independently") {
+  auto s = session("<ScreenGroup>" + box("Px") + "</ScreenGroup>"
+                   "<LayoutGroup><Layout scaleMode='&quot;PIXEL&quot; &quot;PIXEL&quot;'/>" +
+                   box("Panel") + "</LayoutGroup>");
+  auto &ex = s->extractor();
+  Mat4 p{{2,0,0,0, 0,4,0,0, 0.5f,-0.25f,0,-1, 0,0,1,0}};
+  const std::array clips{p * Mat4::translation({0,0,-6}), p * Mat4::translation({0,0,-8})};
+  std::array sizes{ViewPixels{600,300}, ViewPixels{400,400}};
+  REQUIRE(s->setViewVolumes(clips, {}, ClipDepth::ZeroToOne, sizes));
+  for (unsigned i : {0u, 1u}) {
+    auto d = ex.fullSnapshot(i);
+    REQUIRE(d.added.size() == 2);
+    for (auto id : d.added) {
+      const auto &item = ex.item(id);
+      const auto &m = item.worldTransform.m;
+      const bool panel = item.path.back()->getDEF() == "Panel";
+      const float depth = panel ? 10.f : (i ? 8.f : 6.f);
+      CHECK(m[0] == doctest::Approx(depth / sizes[i].width));
+      CHECK(m[5] == doctest::Approx(depth / (2 * sizes[i].height)));
+      if (panel) CHECK(m[12] == doctest::Approx(2.5));
+    }
+  }
+  sizes[1].width = 800;
+  REQUIRE(s->setViewVolumes(clips, {}, ClipDepth::ZeroToOne, sizes));
+  CHECK_FALSE(ex.delta(1).added.empty());
+}
+
 TEST_CASE("ScreenGroup keeps one unit per pixel while the camera moves") {
   auto s = session(
       "<Viewpoint DEF='VP' position='0 0 10' fieldOfView='0.7854'/>"
