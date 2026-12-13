@@ -8,34 +8,10 @@ using namespace x3d::c_api;
 
 namespace {
 
-// The GLSL uniform form of a shader field (Annex I Table I.3), as the
-// x3d_shader_field_data comment lists it; 0 for a type without one.
+// A shader field's wire tag: that of its GLSL uniform form, 0 without one.
 x3d_field_type uniformTag(x3d::core::X3DFieldType type) {
-  using T = x3d::core::X3DFieldType;
-  switch (type) {
-  case T::SFFloat: case T::SFDouble: case T::SFTime: return X3D_SFFLOAT;
-  case T::MFFloat: case T::MFDouble: case T::MFTime: return X3D_MFFLOAT;
-  case T::SFInt32: return X3D_SFINT32;
-  case T::MFInt32: case T::SFImage: case T::MFImage: return X3D_MFINT32;
-  case T::SFBool: return X3D_SFBOOL;
-  case T::MFBool: return X3D_MFBOOL;
-  case T::SFString: return X3D_SFSTRING;
-  case T::SFVec2f: case T::SFVec2d: return X3D_SFVEC2F;
-  case T::MFVec2f: case T::MFVec2d: return X3D_MFVEC2F;
-  case T::SFVec3f: case T::SFVec3d: return X3D_SFVEC3F;
-  case T::MFVec3f: case T::MFVec3d: return X3D_MFVEC3F;
-  case T::SFVec4f: case T::SFVec4d: case T::SFRotation: case T::SFQuaternion: return X3D_SFVEC4F;
-  case T::MFVec4f: case T::MFVec4d: case T::MFRotation: case T::MFQuaternion: return X3D_MFVEC4F;
-  case T::SFColor: return X3D_SFCOLOR;
-  case T::MFColor: return X3D_MFCOLOR;
-  case T::SFColorRGBA: return X3D_SFCOLORRGBA;
-  case T::MFColorRGBA: return X3D_MFCOLORRGBA;
-  case T::SFMatrix3f: case T::SFMatrix3d: return X3D_SFMATRIX3F;
-  case T::MFMatrix3f: case T::MFMatrix3d: return X3D_MFMATRIX3F;
-  case T::SFMatrix4f: case T::SFMatrix4d: return X3D_SFMATRIX4F;
-  case T::MFMatrix4f: case T::MFMatrix4d: return X3D_MFMATRIX4F;
-  default: return 0;
-  }
+  const auto uniform = runtime::extract::uniformFieldType(type);
+  return uniform ? typeTag(*uniform) : 0;
 }
 
 x3d_field_value uniformValue(const runtime::extract::ShaderFieldBinding &binding) {

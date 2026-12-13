@@ -15,6 +15,7 @@
 #include <vector>
 
 namespace x3d::nodes { class MetadataSet; }
+namespace x3d::runtime { class X3DDocument; }
 
 namespace x3d::tiles {
 
@@ -54,6 +55,12 @@ struct Content {
 // Look up an already resolved feature ID in a batch or structural property table.
 std::shared_ptr<nodes::MetadataSet> featureProperties(const nodes::MetadataSet &propertyTable,
                                                       std::size_t featureId);
+
+// An independent document of a displayed tile's graph, for a session of its
+// own: cloned nodes (shared nodes stay shared), DEF names, base URLs and
+// scene-level ROUTEs. PROTO declarations, Inline loader state and the
+// tileset's resolvers are not carried over.
+runtime::X3DDocument documentOf(const runtime::Scene &scene);
 
 struct Selection {
   std::vector<std::shared_ptr<const Content>> contents;

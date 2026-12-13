@@ -393,6 +393,15 @@ struct MaterialDesc {
   SFColorRGBA unlitGeometryRGBA() const;
 };
 
+/// Texture coordinate sets of `m` with one coordinate per position. A glyph
+/// mesh's atlas coordinates are not a set.
+std::size_t texcoordSetCount(const MeshData &m);
+
+/// §18.4.3: a texture whose channel is past the last of `sets` coordinate sets
+/// uses the last one. Applies to MultiTexture stages, cube faces, 3D slices
+/// and the back material.
+void clampTextureChannels(MaterialDesc &material, std::size_t sets);
+
 // Current value and texture bindings of an author-declared shader field.
 struct ShaderFieldBinding {
   std::string name;
@@ -414,6 +423,12 @@ struct ShaderFieldBinding {
   std::vector<TextureRef> textures;
   bool operator==(const ShaderFieldBinding &) const = default;
 };
+
+/// The type whose value form a shader field takes as a GLSL uniform (Annex I
+/// Table I.3): double precision and time as single precision, rotations and
+/// quaternions as four floats, images as MFInt32. Empty for a type without a
+/// uniform form (MFString, node and enumeration fields).
+std::optional<X3DFieldType> uniformFieldType(X3DFieldType type);
 
 // LightDesc — a light resolved to world space at collection time (sidesteps the
 // first-path  issue: each light is accumulated fresh down its placement).

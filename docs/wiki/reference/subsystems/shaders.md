@@ -2,7 +2,7 @@
 title: Shaders
 summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; cpu_raster and the GL PoC run the program."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - materials.md
@@ -138,6 +138,9 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
   `int[]`: width, height, component count, then one int per pixel with its
   components most significant first (`0xRRGGBB` for three); an MFImage lists
   its images one after another.
+- `uniformFieldType(type)` names the type whose value form a field takes
+  (SFTime gives SFFloat, SFRotation SFVec4f, SFImage MFInt32), or nothing for
+  a type without a uniform form (MFString, node and enumeration fields).
 - SFString and MFString have no GLSL form (Table I.3) and stay empty.
 - SFNode/MFNode fields fill `textures` with their X3DTextureNodes (other nodes
   are skipped), resolved through the session `TextureResolver` like material

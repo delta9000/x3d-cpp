@@ -2,6 +2,7 @@
 #include "Vec3.hpp"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <functional>
 
@@ -334,6 +335,57 @@ Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
   if (len > 0.0f) d = SFVec3f{d.x / len, d.y / len, d.z / len};
   ray.direction = d;
   return ray;
+}
+
+std::size_t texcoordSetCount(const MeshData &m) {
+  const std::size_t n = m.positions.size();
+  if (m.texcoordSets.empty())
+    return !m.isGlyphMesh && m.texcoords.size() == n && n ? 1 : 0;
+  return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
+                                                [n](const auto &set) { return set.size() == n; }));
+}
+
+namespace {
+void clampChannel(TextureRef &ref, int last) {
+  ref.channel = std::min(ref.channel, last);
+  for (auto &stage : ref.multiStages) clampChannel(stage, last);
+  for (auto &face : ref.cubeFaces) clampChannel(face, last);
+  for (auto &slice : ref.tex3dSlices) clampChannel(slice, last);
+}
+} // namespace
+
+void clampTextureChannels(MaterialDesc &material, std::size_t sets) {
+  const int last = sets ? static_cast<int>(std::min<std::size_t>(sets - 1, INT_MAX)) : 0;
+  for (auto &ref : material.textures) clampChannel(ref, last);
+  if (material.backMaterial) clampTextureChannels(*material.backMaterial, sets);
+}
+
+std::optional<X3DFieldType> uniformFieldType(X3DFieldType type) {
+  using T = X3DFieldType;
+  switch (type) {
+  case T::SFFloat: case T::SFDouble: case T::SFTime: return T::SFFloat;
+  case T::MFFloat: case T::MFDouble: case T::MFTime: return T::MFFloat;
+  case T::SFInt32: return T::SFInt32;
+  case T::MFInt32: case T::SFImage: case T::MFImage: return T::MFInt32;
+  case T::SFBool: return T::SFBool;
+  case T::MFBool: return T::MFBool;
+  case T::SFString: return T::SFString;
+  case T::SFVec2f: case T::SFVec2d: return T::SFVec2f;
+  case T::MFVec2f: case T::MFVec2d: return T::MFVec2f;
+  case T::SFVec3f: case T::SFVec3d: return T::SFVec3f;
+  case T::MFVec3f: case T::MFVec3d: return T::MFVec3f;
+  case T::SFVec4f: case T::SFVec4d: case T::SFRotation: case T::SFQuaternion: return T::SFVec4f;
+  case T::MFVec4f: case T::MFVec4d: case T::MFRotation: case T::MFQuaternion: return T::MFVec4f;
+  case T::SFColor: return T::SFColor;
+  case T::MFColor: return T::MFColor;
+  case T::SFColorRGBA: return T::SFColorRGBA;
+  case T::MFColorRGBA: return T::MFColorRGBA;
+  case T::SFMatrix3f: case T::SFMatrix3d: return T::SFMatrix3f;
+  case T::MFMatrix3f: case T::MFMatrix3d: return T::MFMatrix3f;
+  case T::SFMatrix4f: case T::SFMatrix4d: return T::SFMatrix4f;
+  case T::MFMatrix4f: case T::MFMatrix4d: return T::MFMatrix4f;
+  default: return std::nullopt;
+  }
 }
 
 bool BackgroundDesc::authoredFace(const TextureRef &r) {

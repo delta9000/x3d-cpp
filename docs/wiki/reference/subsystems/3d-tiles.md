@@ -2,7 +2,7 @@
 title: 3D Tiles
 summary: "Load a tileset and select X3D content for one or more perspective views."
 tags: [reference, subsystem, geospatial, import]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../explanation/decisions/0112-3d-tiles.md
   - geospatial.md
@@ -23,7 +23,7 @@ for (const auto &content : selected.contents) {
 }
 ```
 
-Here `host.place` attaches or draws one placement in the embedding application. Each content record owns an X3D scene, its resolved tile URI, the declaring tileset URI, the optional content group index in the declaring document, and column-major model-to-world matrices. A composite can yield several records with the same URI. Hosts replace their displayed set at each tick and release old selections when finished. See [ADR-0112](../../explanation/decisions/0112-3d-tiles.md).
+Here `host.place` attaches or draws one placement in the embedding application. Each content record owns an X3D scene, its resolved tile URI, the declaring tileset URI, the optional content group index in the declaring document, and column-major model-to-world matrices. A composite can yield several records with the same URI. Hosts replace their displayed set at each tick and release old selections when finished. `tiles::documentOf(*content->scene)` returns an independent `X3DDocument` for a session of its own: cloned nodes with sharing kept, DEF names, base URLs and scene-level ROUTEs, without PROTO declarations, Inline loader state or the tileset's resolvers. See [ADR-0112](../../explanation/decisions/0112-3d-tiles.md).
 
 ## From C and Python
 
@@ -34,7 +34,7 @@ the asset handler without one. The adapter imports glTF itself, embedded
 GLBs included, through `assetResolversWithGltf`
 ([Asset import](asset-import.md#inline-and-inlinegeometry-urls)). Both
 handlers use the resource callback's ready, pending and failed responses. Each `x3d_tile_selection_document`
-call gives the host a new document for the selected content.
+call gives the host a new document for the selected content, from `tiles::documentOf`.
 
 In the browser, `examples/web/web/x3d-tiles.js` drives the same calls from the
 bound camera and draws each selected content with the WebGPU renderer

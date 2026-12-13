@@ -86,3 +86,53 @@ TEST_CASE("render item: POD contracts") {
     CHECK((feq(cam.fieldOfView, 0.7854f))); // X3D default min-dimension FOV.
   }
 }
+
+TEST_CASE("render item: texture channels clamp to the mesh's coordinate sets (§18.4.3)") {
+  MeshData mesh;
+  mesh.positions.resize(3);
+  CHECK(texcoordSetCount(mesh) == 0);
+  mesh.texcoords.resize(3);
+  CHECK(texcoordSetCount(mesh) == 1);
+  mesh.isGlyphMesh = true; // atlas coordinates are not a set
+  CHECK(texcoordSetCount(mesh) == 0);
+  mesh.isGlyphMesh = false;
+  mesh.texcoordSets.assign(3, std::vector<SFVec2f>(3));
+  mesh.texcoordSets[2].resize(1); // not one coordinate per position
+  CHECK(texcoordSetCount(mesh) == 2);
+
+  MaterialDesc material;
+  TextureRef multi;
+  multi.source = TextureRef::Source::Multi;
+  multi.multiStages.resize(3);
+  for (int i = 0; i < 3; ++i) multi.multiStages[i].channel = i;
+  material.textures.push_back(multi);
+  material.backMaterial = std::make_unique<MaterialDesc>();
+  material.backMaterial->textures.emplace_back().channel = 5;
+
+  clampTextureChannels(material, texcoordSetCount(mesh));
+  CHECK(material.textures[0].multiStages[0].channel == 0);
+  CHECK(material.textures[0].multiStages[1].channel == 1);
+  CHECK(material.textures[0].multiStages[2].channel == 1);
+  CHECK(material.backMaterial->textures[0].channel == 1);
+
+  clampTextureChannels(material, 0); // no sets: every texture names set 0
+  CHECK(material.textures[0].multiStages[1].channel == 0);
+}
+
+TEST_CASE("render item: GLSL uniform form of a shader field type (Annex I Table I.3)") {
+  using T = X3DFieldType;
+  CHECK(uniformFieldType(T::SFFloat) == T::SFFloat);
+  CHECK(uniformFieldType(T::SFTime) == T::SFFloat);
+  CHECK(uniformFieldType(T::MFDouble) == T::MFFloat);
+  CHECK(uniformFieldType(T::SFVec3d) == T::SFVec3f);
+  CHECK(uniformFieldType(T::SFRotation) == T::SFVec4f);
+  CHECK(uniformFieldType(T::MFRotation) == T::MFVec4f);
+  CHECK(uniformFieldType(T::SFMatrix4d) == T::SFMatrix4f);
+  CHECK(uniformFieldType(T::SFImage) == T::MFInt32);
+  CHECK(uniformFieldType(T::MFImage) == T::MFInt32);
+  CHECK(uniformFieldType(T::SFColorRGBA) == T::SFColorRGBA);
+  CHECK(uniformFieldType(T::SFString) == T::SFString);
+  CHECK_FALSE(uniformFieldType(T::MFString));
+  CHECK_FALSE(uniformFieldType(T::SFNode));
+  CHECK_FALSE(uniformFieldType(T::MFNode));
+}
