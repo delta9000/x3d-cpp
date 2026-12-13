@@ -34,15 +34,27 @@
 #include "X3DVersionFit.hpp"
 
 // Keep the concrete nodes available to umbrella consumers.
+#include "x3d/nodes/BallJoint.hpp"
 #include "x3d/nodes/CollidableOffset.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/CollisionCollection.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
 #include "x3d/nodes/CollisionSpace.hpp"
 #include "x3d/nodes/Contact.hpp"
+#include "x3d/nodes/DoubleAxisHingeJoint.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimMotion.hpp"
+#include "x3d/nodes/HAnimSegment.hpp"
+#include "x3d/nodes/HAnimSite.hpp"
+#include "x3d/nodes/MotorJoint.hpp"
 #include "x3d/nodes/RigidBody.hpp"
+#include "x3d/nodes/RigidBodyCollection.hpp"
+#include "x3d/nodes/SingleAxisHingeJoint.hpp"
+#include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/UniversalJoint.hpp"
 
 namespace x3d::sdk {
 
