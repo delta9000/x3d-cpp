@@ -1,7 +1,7 @@
 #include "LightSystem.hpp"
 
 #include "EnvironmentLight.hpp"
-#include "MaterialSystem.hpp"
+#include "TextureExtract.hpp"
 #include "Vec3.hpp"
 
 #include <algorithm>
