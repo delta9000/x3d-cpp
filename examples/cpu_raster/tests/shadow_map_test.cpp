@@ -23,7 +23,8 @@ static int failures = 0;
 static void depthAndLookup() {
   // Depth rises from 1/4 to 3/4 across four pixels. At the first
   // texel centre the stored depth is 1/4 + 1/16 + slope bias 1/8.
-  Framebuffer fb(4, 4);
+  Framebuffer fb(4, 4, 1, Framebuffer::Attachments::DepthOnly);
+  CHECK(fb.depth(0, 0) == 1);
   const auto identity = g::mat4::identity();
   Rasterizer(fb).drawTriangles({{{-1, -1, 0.25f}}, {{1, -1, 0.75f}}, {{-1, 1, 0.25f}}},
                                {0, 1, 2}, identity, identity, identity, g::mat3::identity(),

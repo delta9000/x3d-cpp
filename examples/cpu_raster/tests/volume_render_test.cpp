@@ -27,10 +27,10 @@ static int failures = 0;
     }                                                                          \
   } while (0)
 
-static Framebuffer draw(const std::string &body) {
+static Framebuffer draw(const std::string &body, int visibilityLimit = 0) {
   auto s = rt::RuntimeSession::create(x3d::codec::parseDocument(
       "<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 10'/>"
-      "<NavigationInfo headlight='false'/>" +
+      "<NavigationInfo headlight='false' visibilityLimit='" + std::to_string(visibilityLimit) + "'/>" +
       body + "</Scene></X3D>"));
   s->fullSnapshot();
   RenderOptions opt;
@@ -64,6 +64,12 @@ int main() {
     CHECK(near(fb.colorAt(64, 64).xyz(), magenta));
     CHECK(near(fb.colorAt(64 + 12, 64 - 12).xyz(), magenta));
     CHECK(near(fb.colorAt(64 + 25, 64).xyz(), clear)); // outside the box
+  }
+  {
+    // A clear depth sample unprojects to the far plane for a limited
+    // camera. The volume starts at distance 9.
+    CHECK(near(draw(volume(255, kMagenta), 8).colorAt(64, 64).xyz(), clear));
+    CHECK(near(draw(volume(255, kMagenta), 12).colorAt(64, 64).xyz(), magenta));
   }
   {
     // An opaque Box in front of the volume hides it.

@@ -1,10 +1,10 @@
 // Rasterizer.hpp — the headless CPU triangle rasterizer.
 //
-// Pipeline (mirrors a GL forward renderer, so output matches the PoC):
+// Pipeline (ADR-0119):
 //   1. Vertex stage: localPos -> eye space (view*model) + clip space
 //      (proj*view*model); normals -> eye space via the inverse-transpose mat3.
-//   2. Near-plane clip in CLIP space against z >= -w (GL clip-z in [-1,1]),
-//      splitting a straddling triangle so nothing divides by w<=0.
+//   2. Clip against 0 <= z <= w before dividing by w. The camera near
+//      plane is z = w. Light views retain ADR-0113's forward depth.
 //   3. Perspective divide -> NDC -> screen (origin bottom-left = GL).
 //   4. Back-face cull from screen-space winding honoring MeshData.ccw/solid.
 //   5. Scan-convert in 2x2 QUADS so screen-space derivatives dFdx/dFdy are
@@ -125,7 +125,15 @@ public:
     const bool frontCCW = ccw != (det < 0.0f);
     const auto raster = fb_.samples() == 1 ? &Rasterizer::rasterTriangle<1>
                                            : &Rasterizer::rasterTriangle<4>;
-    const auto nearDistance = [](const auto &c) { return c.z + c.w; };
+    // Keep off-screen edges intact on both sides of a shared diagonal,
+    // even when only one triangle crosses near or far. The viewport clips
+    // coverage. A guard band bounds 1/16-pixel edge products in int64 at
+    // the maximum 16384-pixel image size. Shadow maps clip to the face.
+    const float side = blend == BlendMode::ShadowDepth ? 1.0f : 2048.0f;
+    const auto inside = [side](const auto &c) {
+      return c.w > 0 && c.z >= 0 && c.z <= c.w &&
+             std::abs(c.x) <= side * c.w && std::abs(c.y) <= side * c.w;
+    };
     std::array<ClipVertex, 3> tri;
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
       for (int k = 0; k < 3; ++k) {
@@ -143,15 +151,12 @@ public:
         cv.texcoordSets = v.texcoordSets;
         cv.texcoordSets3 = v.texcoordSets3;
       }
-      // Most triangles are wholly in front of the near plane. Keep their
-      // vertices in place instead of copying them through a polygon vector.
-      if (blend != BlendMode::ShadowDepth && nearDistance(tri[0].clip) >= 0 &&
-          nearDistance(tri[1].clip) >= 0 && nearDistance(tri[2].clip) >= 0) {
+      // Keep the common unclipped case out of the polygon vector.
+      if (inside(tri[0].clip) && inside(tri[1].clip) && inside(tri[2].clip)) {
         (this->*raster)(tri[0], tri[1], tri[2], frontCCW, solid, blend, fs, fill, clipPlanesEye);
         continue;
       }
-      auto poly = blend == BlendMode::ShadowDepth ? clipShadow(tri)
-                                                  : clipPlane(tri, nearDistance);
+      auto poly = clipFrustum(tri, side);
       for (std::size_t t = 0; t + 2 < poly.size(); ++t)
         (this->*raster)(poly[0], poly[t + 1], poly[t + 2], frontCCW, solid,
                         blend, fs, fill, clipPlanesEye);
@@ -214,8 +219,11 @@ public:
       float enter = 0, leave = 1;
       for (int axis = 0; axis < 3; ++axis) {
         for (int sign : {-1, 1}) {
-          const double da = static_cast<double>(ca.w) + sign * ca[axis];
-          const double db = static_cast<double>(cb.w) + sign * cb[axis];
+          const auto distance = [&](const glsl::vec4 &c) -> double {
+            if (axis == 2 && sign == 1) return c.z;
+            return static_cast<double>(c.w) + sign * c[axis];
+          };
+          const double da = distance(ca), db = distance(cb);
           if (da < 0 && db < 0) leave = -1;
           else if (da < 0) enter = std::max(enter, static_cast<float>(da / (da - db)));
           else if (db < 0) leave = std::min(leave, static_cast<float>(da / (da - db)));
@@ -264,7 +272,7 @@ public:
       if (!(c.w > 0) || std::abs(c.x) > c.w || std::abs(c.y) > c.w) continue;
       float sx, sy, sz;
       toScreen(c, sx, sy, sz);
-      if (sz < -1.0f || sz > 1.0f) continue;
+      if (sz <= 0.0f || sz > 1.0f) continue;
       const float d = glsl::length(eye.xyz());
       const float denominator = attenuation.x + attenuation.y * d + attenuation.z * d * d;
       const float size = denominator > 0.0f
@@ -312,7 +320,7 @@ private:
       for (int px = x0; px < x1; ++px) {
         // A stamp pixel covers every sample; it is shaded when any sample is behind it.
         bool nearer = false;
-        for (int k = 0; k < fb_.samples() && !nearer; ++k) nearer = depth < fb_.sampleDepth(px, py, k);
+        for (int k = 0; k < fb_.samples() && !nearer; ++k) nearer = depth > fb_.sampleDepth(px, py, k);
         if (!nearer) continue;
         auto shaded = color;
         if (sprite) {
@@ -384,9 +392,9 @@ private:
     return out;
   }
 
-  // A light can sit inside a caster. Clip to the whole face before
-  // perspective division so the fixed-point edge tests stay bounded.
-  static std::vector<ClipVertex> clipShadow(const std::array<ClipVertex, 3> &tri) {
+  // A light or camera can sit inside a triangle. Clip straddlers
+  // before perspective division so the fixed-point edge tests stay bounded.
+  static std::vector<ClipVertex> clipFrustum(const std::array<ClipVertex, 3> &tri, float side) {
     std::vector<ClipVertex> poly(tri.begin(), tri.end());
     const auto clip = [&](auto dist) {
       if (std::any_of(poly.begin(), poly.end(), [&](const auto &v) { return dist(v.clip) < 0; }))
@@ -396,19 +404,19 @@ private:
     clip([](const auto &c) { return double(c.w) - c.z; });
     for (int axis : {0, 1})
       for (int sign : {1, -1})
-        clip([=](const auto &c) { return double(c.w) + sign * c[axis]; });
+        clip([=](const auto &c) { return double(c.w) * side + sign * c[axis]; });
     for (auto &v : poly) {
       auto &c = v.clip;
       if (!(c.w > 0 && std::isfinite(1 / c.w) && std::isfinite(c.w) &&
             std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z))) return {};
-      c.x = std::clamp(c.x, -c.w, c.w);
-      c.y = std::clamp(c.y, -c.w, c.w);
+      c.x = std::clamp(c.x, -side * c.w, side * c.w);
+      c.y = std::clamp(c.y, -side * c.w, side * c.w);
       c.z = std::clamp(c.z, 0.0f, c.w);
     }
     return poly;
   }
 
-  // clip -> screen. sx,sy in pixels (origin bottom-left); sz is NDC z in [-1,1].
+  // clip -> screen. sx,sy in pixels (origin bottom-left); sz is NDC z in [0,1].
   void toScreen(const glsl::vec4 &clip, float &sx, float &sy, float &sz) const {
     const float invw = 1.0f / clip.w;
     const float nx = clip.x * invw, ny = clip.y * invw, nz = clip.z * invw;
@@ -575,19 +583,26 @@ private:
             if (!inside && !covers(px * 16LL + offset.snappedX, py * 16LL + offset.snappedY))
               continue;
             const auto bc = barycentric(px + offset.x, py + offset.y);
-            float depth = bc.x * z[0] + bc.y * z[1] + bc.z * z[2];
-            if (blend == BlendMode::ShadowDepth) depth = std::clamp(depth + slope, 0.0f, 1.0f);
-            if (depthOnly) {
-              if (depth < storedDepth[k]) storedDepth[k] = depth;
-              continue;
+            // Interpolate z/w affinely at the unsnapped sample. Differences
+            // preserve a constant plane exactly, including ties with stamps.
+            float depth;
+            if (blend == BlendMode::ShadowDepth) {
+              depth = bc.x * z[0] + bc.y * z[1] + bc.z * z[2];
+              depth = std::clamp(depth + slope, 0.0f, 1.0f);
+              if (!(depth < storedDepth[k])) continue;
+              if (depthOnly) {
+                storedDepth[k] = depth;
+                continue;
+              }
+            } else {
+              depth = z[0] + bc.y * (z[1] - z[0]) + bc.z * (z[2] - z[0]);
+              if (!(depth > storedDepth[k] && depth <= 1.0f)) continue;
             }
-            // Test before interpolation, but defer writes until after discard.
-            if (depth <= 1.0f && depth < storedDepth[k]) {
-              if constexpr (samples == 1) centre[sub] = bc;
-              sampleDepth[sub][k] = depth;
-              covered[sub] |= 1u << k;
-              anyCovered = true;
-            }
+            // Test before shading, but defer writes until after discard.
+            if constexpr (samples == 1) centre[sub] = bc;
+            sampleDepth[sub][k] = depth;
+            covered[sub] |= 1u << k;
+            anyCovered = true;
           }
         }
         if (!anyCovered) continue;
@@ -717,7 +732,7 @@ private:
       const int cx = (int)std::lround(ax + (bx - ax) * t);
       const int cy = (int)std::lround(ay + (by - ay) * t);
       const float pz = az + (bz - az) * t;
-      if (pz < -1.0f || pz > 1.0f) continue;
+      if (pz <= 0.0f || pz > 1.0f) continue;
       glsl::vec4 col = cola + (colb - cola) * t;
       if (fs) {
         FragmentInput f;

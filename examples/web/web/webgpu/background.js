@@ -94,7 +94,7 @@ fn wrapf(c : f32, m : u32, n : f32) -> f32 {
 // Clears depth inside a layer's viewport (§35: each layer starts with an empty depth buffer).
 const FULLSCREEN_VS = /* wgsl */`
 @vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
-  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - vec2f(1.0), 1.0, 1.0);
+  return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - vec2f(1.0), 0.0, 1.0);
 }
 `;
 const CLEAR_WGSL = FULLSCREEN_VS + '@fragment fn fs() -> @location(0) vec4f { return vec4f(0.0); }';

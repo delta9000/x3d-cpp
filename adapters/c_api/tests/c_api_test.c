@@ -608,6 +608,7 @@ int x3d_c_test_render_feed(void)
     OK(x3d_session_camera(session, &camera));
     CHECK_C(camera.view[14] == -7 && camera.field_of_view == 0.6f && !camera.ortho);
     CHECK_C(camera.near_plane > 0 && camera.far_plane > camera.near_plane);
+    CHECK_C(camera.far_limited == 0);
 
     /* Lights and per-placement scope. */
     OK(x3d_session_lights(session, &lights));

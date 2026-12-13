@@ -8,6 +8,29 @@ using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_layers");
 
+TEST_CASE("C feed: each camera distinguishes a visibility limit from the same fallback distance") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <NavigationInfo visibilityLimit='0'/><Viewpoint/>
+    <LayerSet order='0 1 2' activeLayer='2'>
+      <Layer><NavigationInfo visibilityLimit='10000'/><Viewpoint/></Layer>
+      <Layer><NavigationInfo visibilityLimit='500'/><Viewpoint farDistance='80'/></Layer>
+    </LayerSet>
+  </Scene></X3D>)");
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(s.session, &camera) == X3D_OK);
+  CHECK(camera.far_limited == 1);
+  CHECK(camera.far_plane == 80);
+  x3d_layer_data base{}, inactive{}, active{};
+  REQUIRE(x3d_session_layer(s.session, 0, &base) == X3D_OK);
+  REQUIRE(x3d_session_layer(s.session, 1, &inactive) == X3D_OK);
+  REQUIRE(x3d_session_layer(s.session, 2, &active) == X3D_OK);
+  CHECK(base.camera.far_limited == 0);
+  CHECK(inactive.camera.far_limited == 1);
+  CHECK(inactive.camera.far_plane == 10000);
+  CHECK(active.camera.far_limited == camera.far_limited);
+  CHECK(active.camera.far_plane == camera.far_plane);
+}
+
 TEST_CASE("C feed: layers, viewports, LocalFog, clip planes and castShadow") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <LayerSet order='0 1 2' activeLayer='2'>

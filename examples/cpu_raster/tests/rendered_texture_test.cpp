@@ -104,6 +104,30 @@ int main() {
     CHECK(near(edge, white));
   }
 
+  // The front face is at eye distance 4. An unlimited capture uses twice
+  // the back distance (6) for white. A limited one keeps its authored far.
+  for (const bool ortho : {false, true}) {
+    const std::string original = "<Viewpoint position='0 0 5'/>";
+    for (const int far : {-1, 3, 10}) {
+      auto input = scene("depthMap='true'");
+      input.replace(input.find(original), original.size(),
+                    std::string(ortho ? "<OrthoViewpoint" : "<Viewpoint") +
+                        " position='0 0 5' nearDistance='2' farDistance='" +
+                        std::to_string(far) + "'/>");
+      auto d = rt::RuntimeSession::create(x3d::codec::parseDocument(input));
+      d->fullSnapshot();
+      d->tick(0);
+      d->delta();
+      RenderedTextureCache depth;
+      draw(*d, &depth);
+      CHECK(depth.images.size() == 1);
+      if (depth.images.empty()) continue;
+      const auto &rgba = depth.images.begin()->second->rgba;
+      // Linear (4 - 2) / (white - 2), or empty if clipped.
+      CHECK(rgba[4 * (16 * 32 + 16)] == (far == 3 ? 255 : far == 10 ? 64 : 51));
+    }
+  }
+
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
   else std::printf("rendered_texture_test: OK\n");
   return failures ? 1 : 0;
