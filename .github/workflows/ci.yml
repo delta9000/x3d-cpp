@@ -523,6 +523,22 @@ jobs:
       - name: Run the WebGPU pixel models
         run: mise run web-webgpu
 
+  examples-wgpu-pixels:
+    name: Native wgpu pixel models and scenes (lavapipe)
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build and compare on Mesa software Vulkan
+        run: |
+          podman run --rm -v "$PWD:/src" -w /src -e CMAKE_BUILD_PARALLEL_LEVEL=4 \
+            docker.io/library/fedora:44 bash -ec '
+              dnf -y install gcc-c++ cmake ninja-build clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader
+              bash examples/wgpu_host/check.sh
+            '
+
   # Exploratory macOS/MSVC smoke on the schedules and on dispatch; failures do
   # not fail the run.
   cross-platform-smoke:

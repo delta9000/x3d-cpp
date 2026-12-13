@@ -113,6 +113,7 @@ nav:
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
           - Browser viewer and WebGPU renderer: reference/examples/web.md
+          - Native wgpu host: reference/examples/wgpu-host.md
       - Subsystems:
           - Generator and bindings:
               - Generator pipeline: reference/subsystems/generator.md
@@ -317,3 +318,4 @@ nav:
           - "ADR-0113: Reference shadow maps": explanation/decisions/0113-reference-shadow-maps.md
           - "ADR-0114: Typed animation delivery in the event cascade": explanation/decisions/0114-typed-animation-delivery.md
           - "ADR-0115: Mip-Splatting for GaussianSplats": explanation/decisions/0115-mip-splatting.md
+          - "ADR-0117: One WGSL source for the browser and native wgpu hosts": explanation/decisions/0117-native-wgpu-host.md

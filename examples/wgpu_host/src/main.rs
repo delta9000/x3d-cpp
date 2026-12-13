@@ -1,0 +1,80 @@
+use anyhow::{Context, Result, bail, ensure};
+use std::{
+    env,
+    fs::File,
+    io::{self, BufRead, Write},
+    path::Path,
+};
+
+#[allow(
+    dead_code,
+    non_camel_case_types,
+    non_upper_case_globals,
+    non_snake_case
+)]
+mod ffi {
+    include!(concat!(env!("OUT_DIR"), "/ffi.rs"));
+}
+mod camera;
+mod feed;
+mod gpu;
+mod images;
+mod lighting;
+mod material;
+mod mesh;
+mod render;
+mod shadow;
+mod splats;
+mod volume;
+
+fn render(g: &gpu::Gpu, path: &str, output: &str, w: u32, h: u32, n: u32) -> Result<()> {
+    let limit = g.device.limits().max_texture_dimension_2d;
+    ensure!(
+        w > 0 && h > 0 && w <= limit && h <= limit && w as u64 * h as u64 <= 1 << 24,
+        "invalid image dimensions"
+    );
+    ensure!(matches!(n, 1 | 4), "expected 1 or 4 samples");
+    let mut session = feed::Session::load(Path::new(path), w, h)?;
+    let scene = session.tick(g, 0.)?;
+    let pixels = scene.pixels(g, w, h, n, &mut material::Captures::new())?;
+    let mut file = File::create(output)?;
+    write!(file, "P6\n{w} {h}\n255\n")?;
+    file.write_all(&pixels)?;
+    Ok(())
+}
+fn main() -> Result<()> {
+    let mut args = env::args().skip(1);
+    let path = args
+        .next()
+        .context("usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4]")?;
+    let g = gpu::Gpu::new()?;
+    if path == "--batch" {
+        // One tab-separated request per line. Reuse the device and pipelines,
+        // but create an independent session and set of captures for each.
+        for line in io::stdin().lock().lines() {
+            let line = line?;
+            let fields = line.split('\t').collect::<Vec<_>>();
+            let [path, out, w, h, n] = fields.as_slice() else {
+                bail!("expected scene, output, width, height and samples")
+            };
+            render(&g, path, out, w.parse()?, h.parse()?, n.parse()?)
+                .with_context(|| path.to_string())?;
+            println!("ok");
+            io::stdout().flush()?;
+        }
+        return Ok(());
+    }
+    let (mut w, mut h, mut n) = (96, 96, 1);
+    let mut output = None;
+    while let Some(key) = args.next() {
+        let value = args.next().context("missing option value")?;
+        match key.as_str() {
+            "-w" => w = value.parse()?,
+            "-H" => h = value.parse()?,
+            "--samples" => n = value.parse()?,
+            "-o" => output = Some(value),
+            _ => bail!("unknown option {key}"),
+        }
+    }
+    render(&g, &path, &output.context("missing -o")?, w, h, n)
+}

@@ -1,0 +1,19 @@
+[package]
+name = "x3d-wgpu"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+bytemuck = "1"
+data-url = "=0.3.2"
+dds = { version = "0.2", default-features = false }
+glam = { version = "0.34", features = ["scalar-math"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+pollster = "1"
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
+
+[build-dependencies]
+bindgen = "0.73"
+naga = { version = "=31.0.1", features = ["wgsl-in"] }
