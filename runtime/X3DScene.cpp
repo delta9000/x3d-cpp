@@ -95,6 +95,7 @@ const MFNode *inlineRoots(const Scene::InlineScenes &scenes, const X3DNode &node
 
 bool hasChildScope(const X3DNode &node) {
   return node.nodeTypeName() == "Inline" || findField(node, "children") != nullptr;
+}
 
 void ProtoBody::recordChildNode(const std::shared_ptr<X3DNode> &parent,
                                 const std::string &field,
