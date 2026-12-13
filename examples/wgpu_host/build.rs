@@ -113,6 +113,7 @@ fn main() {
                 "{MATRICES}\n@group(1) @binding(1) var<storage, read> placements : array<Matrices>;\n{retained}"
             );
             for (key, src) in [
+                ("instances", instances(&retained)),
                 ("retained", retained),
                 ("scatter", format!("{MATRICES}{SCATTER}")),
             ] {
@@ -381,3 +382,40 @@ fn scatter(@builtin(global_invocation_id) id : vec3u) {
     }
 }
 "#;
+
+// Retained opaque capture is single-sample. Carry the placement through
+// the flat sample varying so clipping and fragment reconstruction agree.
+fn instances(source: &str) -> String {
+    let src = replace_once(
+        source,
+        "var<uniform> I : Item;",
+        "var<storage, read> items : array<Item>;
+@group(1) @binding(2) var<storage, read> slots : array<u32>;
+var<private> placement : u32;",
+    )
+    .replace("I.", "items[placement].");
+    let src = replace_once(
+        &src,
+        "let first = (i / 6u) * 3u;",
+        "placement = slots[sampleIndex];
+    if (placement == 0xffffffffu) {
+        var hidden : Triangle;
+        hidden.clip = vec4f(0., 0., -1., 1.);
+        return hidden;
+    }
+    let first = (i / 6u) * 3u;",
+    );
+    let src = replace_once(
+        &src,
+        "return clippedTriangle(ids, i, sampleIndex);",
+        "return clippedTriangle(ids, i, placement);",
+    );
+    let src = replace_once(
+        &src,
+        "-> Fragment {",
+        "-> Fragment {
+    placement = t.sampleIndex;",
+    );
+    src.replace("p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)", "p")
+        .replace("1u << t.sampleIndex", "1u")
+}

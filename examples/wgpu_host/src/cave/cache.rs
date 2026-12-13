@@ -25,7 +25,7 @@ struct Frame {
 struct Viewport {
     rect: Rect,
     triangles: bool,
-    eyes: Vec<Frame>,
+    camera: Frame,
     masks: Vec<u16>,
 }
 struct Background {
@@ -113,11 +113,21 @@ fn write_buffer(g: &Gpu, buffer: &Buffer, offset: u64, bytes: &[u8]) {
     g.queue.write_buffer(buffer, offset, bytes);
 }
 
+// Item without its two matrices, plus the aligned slot header.
+const STRIDE_BYTES: u64 = ITEM_BYTES as u64 - 112;
+struct Bundle {
+    commands: wgpu::RenderBundle,
+    viewport: usize,
+    clip: Rect,
+    members: Vec<usize>,
+    draws: usize,
+    active: bool,
+}
 struct Placement {
     slot: u32,
     id: u32,
     flipped: bool,
-    uniform: Buffer,
+    uniform: Option<Buffer>,
     item: BindGroup,
     material: BindGroup,
     primitive: BindGroup,
@@ -130,6 +140,12 @@ struct Placement {
 }
 pub(super) struct Cache {
     updates: Updates,
+    items: Buffer,
+    slots: Buffer,
+    instances: BindGroup,
+    selection: Vec<u32>,
+    bundles: Vec<Bundle>,
+    dirty: bool,
     frames: Vec<Viewport>,
     illumination: Illumination,
     lights: Buffer,
@@ -137,7 +153,7 @@ pub(super) struct Cache {
     quantize: Option<Quantize>,
     placements: Vec<Placement>,
     indices: HashMap<u32, usize>,
-    visible: Vec<(usize, f32)>,
+    transparent: Vec<(usize, f32)>,
     plain: BindGroup,
     color: TextureView,
     depth: TextureView,
@@ -190,8 +206,29 @@ impl Cache {
             &encode.get_bind_group_layout(0),
             &[BindingResource::TextureView(&color)],
         );
+        let capacity = s.items.len().next_power_of_two() as u64;
+        if capacity * STRIDE_BYTES > g.device.limits().max_storage_buffer_binding_size as u64 {
+            return Ok(None);
+        }
+        let updates = Updates::new(g, &s.items);
+        let items = g.writable(capacity * STRIDE_BYTES, Usage::STORAGE);
+        let slots = g.writable(capacity * 4, Usage::STORAGE);
+        let instances = g.group(
+            &g.instances,
+            &[
+                items.as_entire_binding(),
+                updates.table.as_entire_binding(),
+                slots.as_entire_binding(),
+            ],
+        );
         let mut cache = Self {
-            updates: Updates::new(g, &s.items),
+            updates,
+            items,
+            slots,
+            instances,
+            selection: Vec::with_capacity(capacity as usize),
+            bundles: Vec::new(),
+            dirty: true,
             frames: Vec::new(),
             illumination,
             lights,
@@ -199,7 +236,7 @@ impl Cache {
             quantize: None,
             placements: Vec::with_capacity(s.items.len()),
             indices: HashMap::with_capacity(s.items.len()),
-            visible: Vec::with_capacity(s.items.len()),
+            transparent: Vec::with_capacity(s.items.len()),
             plain: crate::material::Material::default().group(g, images),
             color,
             depth: target(DEPTH),
@@ -218,6 +255,7 @@ impl Cache {
 
     pub fn remove(&mut self, id: u32) {
         if let Some(i) = self.indices.remove(&id) {
+            self.dirty = true;
             self.updates.free.push(self.placements.swap_remove(i).slot);
             if let Some(moved) = self.placements.get(i) {
                 self.indices.insert(moved.id, i);
@@ -255,28 +293,26 @@ impl Cache {
             .iter()
             .position(|f| f.rect == rect && f.triangles == triangles)
             .unwrap_or_else(|| {
-                let eyes = (0..12)
-                    .map(|_| {
-                        let uniform = g.writable(FRAME_BYTES as _, Usage::UNIFORM);
-                        let group = s.lights.frame(
-                            g,
-                            &self.illumination,
-                            &uniform,
-                            &self.lights,
-                            &g.empty_depth,
-                            &g.empty,
-                        );
-                        Frame {
-                            uniform,
-                            group,
-                            previous: [0.; FRAME_BYTES / 4],
-                        }
-                    })
-                    .collect();
+                let camera = {
+                    let uniform = g.writable(FRAME_BYTES as _, Usage::UNIFORM);
+                    let group = s.lights.frame(
+                        g,
+                        &self.illumination,
+                        &uniform,
+                        &self.lights,
+                        &g.empty_depth,
+                        &g.empty,
+                    );
+                    Frame {
+                        uniform,
+                        group,
+                        previous: [0.; FRAME_BYTES / 4],
+                    }
+                };
                 self.frames.push(Viewport {
                     rect,
                     triangles,
-                    eyes,
+                    camera,
                     masks: Vec::new(),
                 });
                 self.frames.len() - 1
@@ -308,14 +344,26 @@ impl Cache {
         // Replace the two uniform matrices with one aligned slot header.
         let mut f = item_data(s, &s.layers[0], SIDE, it, mesh, mat, blend);
         f[28] = f32::from_bits(slot);
-        let uniform = g.buffer(&f[28..], Usage::UNIFORM | Usage::COPY_DST);
-        let item = g.group(
-            &g.retained,
-            &[
-                uniform.as_entire_binding(),
-                self.updates.table.as_entire_binding(),
-            ],
-        );
+        self.dirty |= !blend || self.index(it.id).is_some_and(|i| !self.placements[i].blend);
+        let (uniform, item) = if triangles && !blend {
+            write_buffer(
+                g,
+                &self.items,
+                slot as u64 * STRIDE_BYTES,
+                bytemuck::cast_slice(&f[28..]),
+            );
+            (None, self.instances.clone())
+        } else {
+            let uniform = g.buffer(&f[28..], Usage::UNIFORM | Usage::COPY_DST);
+            let item = g.group(
+                &g.retained,
+                &[
+                    uniform.as_entire_binding(),
+                    self.updates.table.as_entire_binding(),
+                ],
+            );
+            (Some(uniform), item)
+        };
         let material = if mat.textured() {
             mat.group(g, images)
         } else {
@@ -373,18 +421,25 @@ impl Cache {
             return self.insert(g, s, it, images);
         }
         let p = &mut self.placements[self.indices[&it.id]];
+        self.dirty |= mat.textured() || p.material != self.plain;
         p.material = if mat.textured() {
             mat.group(g, images)
         } else {
             self.plain.clone()
         };
         let data = item_data(s, &s.layers[0], SIDE, it, mesh, mat, false);
-        write_buffer(g, &p.uniform, 16, bytemuck::cast_slice(&data[32..]));
+        let (buffer, offset) = match &p.uniform {
+            Some(buf) => (buf, 0),
+            None => (&self.items, p.slot as u64 * STRIDE_BYTES),
+        };
+        write_buffer(g, buffer, offset + 16, bytemuck::cast_slice(&data[32..]));
         true
     }
     pub fn transform(&mut self, it: &Item) {
         let p = &mut self.placements[self.indices[&it.id]];
-        p.flipped = it.model.determinant() < 0.;
+        let flip = it.model.determinant() < 0.;
+        self.dirty |= !p.blend && flip != p.flipped && p.pipelines[0] != p.pipelines[1];
+        p.flipped = flip;
         self.updates.data.push(Update {
             matrices: matrices(it),
             slot: p.slot,
@@ -393,11 +448,103 @@ impl Cache {
         });
     }
 
+    // Bundles cannot inherit bindings from a pass. Queue writes before each
+    // eye's submit update the same bound camera and visibility buffers.
+    fn record(&mut self, g: &Gpu, s: &Scene) {
+        self.bundles.clear();
+        let mut groups = std::collections::BTreeMap::new();
+        for (i, p) in self.placements.iter().enumerate() {
+            if p.blend || p.count == 0 || !p.clip.valid() {
+                continue;
+            }
+            let pipeline = &p.pipelines[p.flipped as usize];
+            let r = p.clip;
+            // Lines and points already use instance_index for their geometry.
+            let key = (
+                pipeline,
+                &p.material,
+                p.viewport,
+                [r.x, r.y, r.w, r.h],
+                p.uniform.as_ref().map(|_| i),
+            );
+            groups.entry(key).or_insert_with(Vec::new).push(i);
+        }
+        let mut first = 0;
+        for ((pipeline, material, viewport, _, _), indices) in groups {
+            let frame = &self.frames[viewport];
+            let head = &self.placements[indices[0]];
+            let mut encoder =
+                g.device
+                    .create_render_bundle_encoder(&wgpu::RenderBundleEncoderDescriptor {
+                        label: None,
+                        color_formats: &[Some(TARGET)],
+                        depth_stencil: Some(wgpu::RenderBundleDepthStencil {
+                            format: DEPTH,
+                            depth_read_only: false,
+                            stencil_read_only: true,
+                        }),
+                        sample_count: 1,
+                        multiview: None,
+                    });
+            encoder.set_pipeline(pipeline);
+            encoder.set_bind_group(0, &frame.camera.group, &[]);
+            encoder.set_bind_group(1, &head.item, &[]);
+            encoder.set_bind_group(2, material, &[]);
+            // Compare full packed vertex and index data, preserving first
+            // occurrence order and scene order within each instance run.
+            let mut meshes = HashMap::new();
+            let mut runs = Vec::<Vec<usize>>::new();
+            for i in indices {
+                let Content::Surface(surface) = &s.items[i].content else {
+                    unreachable!()
+                };
+                let mesh = &surface.0;
+                let key = (
+                    bytemuck::cast_slice::<_, u8>(&mesh.vertices),
+                    mesh.indices.as_slice(),
+                );
+                let run = *meshes.entry(key).or_insert_with(|| {
+                    runs.push(Vec::new());
+                    runs.len() - 1
+                });
+                runs[run].push(i);
+            }
+            let draws = runs.len();
+            let mut members = Vec::new();
+            for run in runs {
+                let p = &self.placements[run[0]];
+                encoder.set_bind_group(3, &p.primitive, &[]);
+                match p.shape {
+                    Shape::Capture => {
+                        let end = first + run.len() as u32;
+                        encoder.draw(0..p.count * 2, first..end);
+                        first = end;
+                    }
+                    Shape::Lines(wide) => encoder.draw(
+                        0..(frame.rect.w.max(frame.rect.h) + 2) * if wide { 6 } else { 1 },
+                        0..p.count / 2,
+                    ),
+                    Shape::Points => encoder.draw(0..4, 0..p.count),
+                    _ => unreachable!(),
+                }
+                members.extend(run);
+            }
+            self.bundles.push(Bundle {
+                commands: encoder.finish(&Default::default()),
+                viewport,
+                clip: head.clip,
+                members,
+                draws,
+                active: false,
+            });
+        }
+        self.dirty = false;
+    }
+
     pub fn draw(
         &mut self,
         g: &Gpu,
         s: &Scene,
-        index: usize,
         (view, projection): (Mat4, Mat4),
         times: &mut Times,
     ) -> Result<()> {
@@ -412,24 +559,43 @@ impl Cache {
         }
         times.visible += cpu() - start;
         let start = cpu();
-        self.visible.clear();
-        let mut transparent = false;
-        for (i, p) in self.placements.iter().enumerate() {
-            if p.count == 0 || !p.clip.valid() || self.frames[p.viewport].masks[p.id as usize] == 0
-            {
-                continue;
-            }
-            let z = if p.blend {
-                transparent = true;
-                let it = &s.items[i];
-                point(view, point(it.model, it.center)).z
-            } else {
-                f32::NEG_INFINITY
-            };
-            self.visible.push((i, z));
+        self.transparent.clear();
+        if self.dirty {
+            self.record(g, s);
         }
-        if transparent {
-            self.visible
+        self.selection.clear();
+        let mut opaque = 0;
+        let mut upload = false;
+        for bundle in &mut self.bundles {
+            let masks = &self.frames[bundle.viewport].masks;
+            bundle.active = false;
+            for &i in &bundle.members {
+                let p = &self.placements[i];
+                let visible = masks[p.id as usize] != 0;
+                opaque += visible as usize;
+                bundle.active |= visible;
+                if p.shape == Shape::Capture {
+                    self.selection.push(if visible { p.slot } else { u32::MAX });
+                    upload |= visible;
+                }
+            }
+        }
+        if upload {
+            write_buffer(g, &self.slots, 0, bytemuck::cast_slice(&self.selection));
+        }
+        if self.quantize.is_some() {
+            for (i, p) in self.placements.iter().enumerate() {
+                if p.blend
+                    && p.count != 0
+                    && p.clip.valid()
+                    && self.frames[p.viewport].masks[p.id as usize] != 0
+                {
+                    let it = &s.items[i];
+                    self.transparent
+                        .push((i, point(view, point(it.model, it.center)).z));
+                }
+            }
+            self.transparent
                 .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         }
         let mut camera = Camera::from(layer.data.camera);
@@ -452,7 +618,7 @@ impl Cache {
             if !frame.rect.valid() {
                 continue;
             }
-            let eye = &mut frame.eyes[index];
+            let eye = &mut frame.camera;
             let data = s.lights.camera(
                 camera,
                 frame.rect,
@@ -468,8 +634,8 @@ impl Cache {
         times.groups += cpu() - start;
         let mut enc = g.device.create_command_encoder(&Default::default());
         self.updates.apply(g, &mut enc);
-        times.prepared += self.visible.len();
-        times.drawn += self.visible.len();
+        times.prepared += opaque + self.transparent.len();
+        times.drawn += opaque + self.transparent.len();
 
         {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
@@ -485,13 +651,21 @@ impl Cache {
                 pass.set_bind_group(0, &bg.group, &[]);
                 pass.draw(0..3, 0..1);
             }
-            let mut blended = false;
-            let mut current = None;
-            let mut pipeline = None;
-            let mut material = None;
-            for &(i, _) in &self.visible {
+            for bundle in &self.bundles {
+                if bundle.active {
+                    self.frames[bundle.viewport]
+                        .rect
+                        .set(bundle.clip, &mut pass, SIDE);
+                    pass.execute_bundles([&bundle.commands]);
+                    times.pipelines += 1;
+                    times.bindings += 3 + bundle.draws;
+                    times.calls += bundle.draws;
+                }
+            }
+            // Quantization between transparent draws starts a fresh pass.
+            for (order, &(i, _)) in self.transparent.iter().enumerate() {
                 let p = &self.placements[i];
-                if blended && p.blend {
+                if order != 0 {
                     drop(pass);
                     let q = self.quantize.as_ref().unwrap();
                     for (target, group) in [&q.temp, &self.color].into_iter().zip(&q.groups) {
@@ -511,27 +685,16 @@ impl Cache {
                         depth_stencil_attachment: Some(depth(&self.depth, None, false)),
                         ..Default::default()
                     });
-                    current = None;
-                    pipeline = None;
-                    material = None;
                 }
-                blended |= p.blend;
                 let frame = &self.frames[p.viewport];
-                if current != Some((p.viewport, p.clip)) {
-                    frame.rect.set(p.clip, &mut pass, SIDE);
-                    pass.set_bind_group(0, &frame.eyes[index].group, &[]);
-                    current = Some((p.viewport, p.clip));
-                }
-                let next = &p.pipelines[p.flipped as usize];
-                if pipeline != Some(next) {
-                    pass.set_pipeline(next);
-                    pipeline = Some(next);
-                }
+                frame.rect.set(p.clip, &mut pass, SIDE);
+                times.pipelines += 1;
+                times.bindings += 4;
+                times.calls += 1;
+                pass.set_pipeline(&p.pipelines[p.flipped as usize]);
+                pass.set_bind_group(0, &frame.camera.group, &[]);
                 pass.set_bind_group(1, &p.item, &[]);
-                if material != Some(&p.material) {
-                    pass.set_bind_group(2, &p.material, &[]);
-                    material = Some(&p.material);
-                }
+                pass.set_bind_group(2, &p.material, &[]);
                 pass.set_bind_group(3, &p.primitive, &[]);
                 p.shape.draw(&mut pass, p.count, frame.rect, 1);
             }
@@ -566,6 +729,17 @@ fn retained_pixels() -> Result<()> {
     Ok(())
 }
 
+#[test]
+#[ignore = "requires Vulkan and generated city100 and inline80 in X3D_BENCH_DIR"]
+fn retained_multi_mesh() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("X3D_BENCH_DIR")?);
+    let g = Gpu::new()?;
+    for scene in ["city100.x3d", "inline80.x3d"] {
+        compare_retained(&g, &dir.join(scene))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     let mut session = Session::load(path, SIDE, SIDE)?;
@@ -591,7 +765,15 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
             assert_ne!(c.updates.data[0].slot, 0);
         }
         let camera = cameras[index];
-        c.draw(g, &scene, index, camera, &mut Times::default())?;
+        let mut times = Times::default();
+        if previous.is_some() {
+            assert!(!c.dirty, "ordinary motion must reuse recorded commands");
+        }
+        c.draw(g, &scene, camera, &mut times)?;
+        if path.ends_with("animated50.x3d") && index == 0 {
+            assert_eq!(times.drawn, 2500);
+            assert_eq!((times.pipelines, times.bindings, times.calls), (1, 4, 1));
+        }
         assert!(c.updates.data.is_empty());
         assert_eq!(created(), before);
         let actual = Scene::readback(
