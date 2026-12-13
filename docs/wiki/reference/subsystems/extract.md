@@ -439,9 +439,11 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - A transform source with one dependent placement records its ID directly.
   Other sources use the reverse index. Each affected item gets one transform
   update per tick even when several dirty ancestors reach it.
-- For a Shape under a verified, unshared chain of plain Transform and Group
+- For a Shape under a verified, unshared chain of plain Transform, Group and Inline
   nodes, `delta()` can copy the last Transform's world matrix when propagation
-  marked it `DirtyWorldTransform`. The sharing check includes inactive paths.
+  marked it `DirtyWorldTransform`. The sharing check counts inactive paths
+  and implicit edges from Inline nodes to mounted roots. If the context and
+  extractor disagree on mounts, placements use their stored paths.
   A hierarchy revision invalidates this index.
 - Shared or unverified paths accumulate their own products. Consecutive
   placements can reuse the product of their common path prefix, and

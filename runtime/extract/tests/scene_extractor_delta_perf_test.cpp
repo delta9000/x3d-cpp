@@ -305,3 +305,45 @@ TEST_CASE("matrix deltas follow dirty order and keep hidden USE paths distinct")
   ctx.tick(5);
   CHECK(ex.delta().added.size() == baseline.added.size());
 }
+
+TEST_CASE("matrix deltas distinguish shared Inline roots from unique mounted transforms") {
+  Scene scene;
+  auto shared = createX3DNode("Transform");
+  addChild(shared, makeTriShape());
+  MFNode moving;
+  for (float x : {3.f, 50.f}) {
+    auto parent = createX3DNode("Transform");
+    setF(parent, "translation", SFVec3f{x, 0, 0});
+    auto mount = createX3DNode("Inline");
+    addChild(parent, mount);
+    scene.addRootNode(parent);
+    auto child = std::make_shared<Scene>();
+    child->addRootNode(shared);
+    for (int i = 0; i < 8; ++i) {
+      auto frame = createX3DNode("Transform");
+      addChild(frame, makeTriShape());
+      child->addRootNode(frame);
+      moving.push_back(frame);
+    }
+    scene.expandedInlineScenes.emplace(mount, child);
+  }
+
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  REQUIRE(ex.fullSnapshot().added.size() == moving.size() + 2);
+  for (const auto &frame : moving)
+    ctx.postEvent(frame.get(), "translation", SFVec3f{0, 4, 0});
+  ctx.postEvent(shared.get(), "translation", SFVec3f{0, 4, 0});
+  ctx.tick(1);
+  const auto before = TransformSystem::localMatrixCallCount();
+  const auto delta = ex.delta();
+  // Only the two shared paths need local matrices after propagation.
+  CHECK(TransformSystem::localMatrixCallCount() - before < moving.size());
+  REQUIRE(delta.updatedTransform.size() == moving.size() + 2);
+  for (auto id : delta.updatedTransform) {
+    const auto &item = ex.item(id);
+    const float x = item.path.front() == scene.rootNodes.front().get() ? 3.f : 50.f;
+    CHECK(item.worldTransform == Mat4::translation({x, 4, 0}));
+  }
+}
