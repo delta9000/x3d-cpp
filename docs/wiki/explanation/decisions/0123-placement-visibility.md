@@ -39,8 +39,11 @@ No symmetry or field of view enters the test. Infinite reverse Z makes z
 constant, leaving five planes. A support corner must lie strictly outside
 a plane beyond a floating-point error allowance to reject the box.
 
-Share local position bounds per immutable mesh, then transform the box once
-per placement for all views. Use the current skin pose and expanded particles.
+Cache local position bounds and splat radii by immutable mesh identity.
+A replacement mesh gets a new entry. Weak ownership detects address reuse
+and the next bounds build drops unused entries. Share world bounds between
+views until the next tick or extraction. Use the current skin pose and
+expanded particles. Matrices and results remain local to each query.
 For sprites, half the sum of the absolute side lengths bounds each coordinate
 for every pair of normalized camera axes. Widen side planes for point and line
 diameters in pixels, including rounding. Keep screen-sized primitives when

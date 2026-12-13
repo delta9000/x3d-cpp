@@ -398,4 +398,92 @@ TEST_CASE("C feed visibility: wide line, filtered splat and distant cloud") {
   CHECK(mask[3] == 1);
 }
 
+TEST_CASE("C feed visibility: repeated queries follow shared mesh and splat deltas") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape DEF='Face'><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate DEF='Points' point='0 0 .5 .1 0 .5 0 .1 .5'/>
+    </IndexedFaceSet></Shape>
+    <Transform translation='-4 0 0'><Shape USE='Face'/></Transform>
+    <GaussianSplats DEF='Cloud' positions='1.5 0 .5' orientations='0 0 0 1'
+      scales='.01 .01 .01' opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+  </Scene></X3D>)");
+  auto query = [&](float offset, unsigned expected) {
+    float clip[16]{};
+    clip[0] = clip[5] = clip[10] = clip[15] = 1;
+    clip[12] = offset;
+    uint16_t mask[3]{};
+    size_t n;
+    REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 100, 100, mask, 3, &n) == X3D_OK);
+    REQUIRE(n == 3);
+    CHECK((mask[0] | mask[1] << 1 | mask[2] << 2) == expected);
+  };
+  query(0, 1);
+  query(4, 2);
+  query(0, 1);
+
+  const float points[]{4, 0, .5, 4.1f, 0, .5, 4, .1f, .5};
+  const float scales[]{.3f, .3f, .3f};
+  const x3d_value coordinates{X3D_MFVEC3F, 3, points}, spread{X3D_MFVEC3F, 1, scales};
+  REQUIRE(x3d_session_set_field(s.session, named(s.session, "Points"), "point", &coordinates) == X3D_OK);
+  REQUIRE(x3d_session_set_field(s.session, named(s.session, "Cloud"), "scales", &spread) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  query(0, 6);
+  query(-4, 1);
+  query(0, 6);
+}
+
+TEST_CASE("C feed visibility: tick refreshes particle bounds without a mesh delta") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ParticleSystem geometryType='SPRITE' maxParticles='4' particleLifetime='10'
+                    lifetimeVariation='0' particleSize='0.5 0.25'>
+      <PointEmitter containerField='emitter' speed='1' variation='0' direction='0 1 0' mass='1'/>
+    </ParticleSystem>
+  </Scene></X3D>)");
+  float clip[16]{};
+  clip[0] = clip[5] = clip[10] = clip[15] = 1;
+  clip[12] = 10;
+  auto mask = [&] {
+    uint16_t bits{};
+    size_t count;
+    REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 100, 100, &bits, 1, &count) == X3D_OK);
+    REQUIRE(count == 1);
+    return bits;
+  };
+  CHECK(mask() == 1); // No particles yet, so the bounds are unknown.
+  for (int i = 1; i <= 30; ++i) REQUIRE(x3d_session_tick(s.session, i * 0.1) == X3D_OK);
+  CHECK(mask() == 0);
+  clip[12] = 1.1f;
+  clip[5] = .1f;
+  CHECK(mask() == 1); // The sprite footprint reaches the side plane.
+}
+
+TEST_CASE("C feed visibility: a skin pose changes bounds without replacing its mesh") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene><HAnimHumanoid>
+    <HAnimJoint DEF='Joint' containerField='skeleton' skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'/>
+    <HAnimJoint USE='Joint' containerField='joints'/>
+    <Coordinate DEF='Skin' containerField='skinCoord' point='0 0 .5 .1 0 .5 0 .1 .5'/>
+    <Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate USE='Skin'/></IndexedFaceSet></Shape>
+  </HAnimHumanoid></Scene></X3D>)");
+  float clip[16]{};
+  clip[0] = clip[5] = clip[10] = clip[15] = 1;
+  uint16_t bits{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 0, 0, &bits, 1, &n) == X3D_OK);
+  REQUIRE(n == 1);
+  CHECK(bits == 1);
+  const float shift[]{4, 0, 0};
+  const x3d_value translation{X3D_SFVEC3F, 1, shift};
+  REQUIRE(x3d_session_set_field(s.session, named(s.session, "Joint"), "translation", &translation) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 0, 0, &bits, 1, &n) == X3D_OK);
+  CHECK(bits == 0);
+}
+
 TEST_SUITE_END();

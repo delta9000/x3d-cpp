@@ -2,6 +2,7 @@ import { C } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
 import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection } from './math.js';
 import { BG_BYTES } from './background.js';
+import { shadowEnabled } from './lighting.js';
 
 // ExtractTypes viewportRegion (truncating edges) and clipRegion (rounded edges), lower-left origin.
 function viewportRegion(f, W, H, round = false) {
@@ -245,9 +246,12 @@ export const frameMethods = {
       const target = this._captureTarget(desc, c.w, c.h, cameras.length, !cube && mipmaps.has(desc.target));
       const color = target.color.createView(), depth = target.depth.createView();
       const region = { x: 0, y: 0, width: c.w, height: c.h };
+      // Cube faces share the viewport. Query the six clip matrices together.
+      const masks = cube && this._visibility(cameras.map(camera =>
+        mul(this._projection.call({ camera }, c.w / c.h), camera.view)), c.w, c.h);
       for (const [face, camera] of cameras.entries()) {
         // All six faces of a generated cube share one eye and splat order.
-        const layer = { ...c.layer, items: c.items, boundsItems: c.layer.items, camera, region, splatTarget: desc.target };
+        const layer = { ...c.layer, items: c.items, boundsItems: c.layer.items, camera, region, splatTarget: desc.target, masks, face };
         this._drawLayers(encoder, [layer], color, depth, c.w, c.h, undefined, used, true, cube ? sky : [0, 0, 0, 0]);
         this._storeCapture(encoder, target.output, face, color, depth, camera, cube ? 3 : desc.depth_map ? 0 : desc.color_depth, used);
       }
@@ -285,14 +289,21 @@ export const frameMethods = {
       const step = { region, bg: null, draws: [] };
       if (L.env.hasBackground && L.bgAtlas)
         step.bg = this._writeBackground(L, cameraToWorld, proj, this._pooled(this.bgPool, used.backgrounds++, BG_BYTES), capture);
+      let mainMasks = L.masks;
       const visibility = new Map();
-      const visible = r => {
+      const visible = (it, r) => {
+        // Attached scenes have their own ID space and a host-side transform.
+        if (it.sourceBrowser) return true;
+        if (r.width === region.width && r.height === region.height) {
+          mainMasks ||= this._visibility([mul(proj, view)], r.width, r.height);
+          return mainMasks[it.id] & (1 << (L.face ?? 0));
+        }
         const key = r.width + ',' + r.height;
         if (!visibility.has(key)) {
           const clip = mul(this._projection(r.width / r.height), view);
           visibility.set(key, this._visibility([clip], r.width, r.height));
         }
-        return visibility.get(key);
+        return visibility.get(key)[it.id];
       };
       const mine = L.items;
       const opaque = [], blended = [], splats = [], volumes = [];
@@ -313,7 +324,7 @@ export const frameMethods = {
       }
       // The group is one draw. Preserve every input to the LOD budget and
       // equal-distance tie sort, including across faces sharing a cube eye.
-      if (splats.some(it => it.sourceBrowser || visible(region)[it.id])) {
+      if (splats.some(it => visible(it, region))) {
         const count = splats.reduce((sum, it) => sum + it.splats.count, 0);
         if (count) {
           const key = capture ? L.splatTarget : L.ordinal; // bigint target or numeric layer ordinal
@@ -336,6 +347,7 @@ export const frameMethods = {
       // Prepare both passes before camera viewport and Layout clipping.
       // Expand sprites with the colour camera's right and up axes.
       const draws = [];
+      const fitShadows = this.lights.some(shadowEnabled);
       // Upload each contiguous run of changed slots in one queue operation.
       let start = used.items;
       const flush = end => {
@@ -345,6 +357,11 @@ export const frameMethods = {
       for (let i = 0; i < opaque.length + blended.length; i++) {
         const blend = i >= opaque.length;  // partition on the template, before expanding particles
         let it = blend ? blended[i - opaque.length] : opaque[i];
+        // Sorting is complete. Only shadow fitting and casting still need
+        // camera-invisible draws. Projector rays use the original layer list.
+        const r = capture ? region : viewportRegion(it.viewport, w, h);
+        const inView = r.width && r.height && visible(it, r);
+        if (!inView && !fitShadows) continue;
         if (it.particles) {
           const m = this._readMesh(it.id, cameraToWorld);
           if (!m.indices?.length) continue;
@@ -363,17 +380,14 @@ export const frameMethods = {
         // from unsnapped vertices, as Rasterizer::rasterTriangle does.
         const preciseSurface = (it.backMaterial || it.material.hatched) &&
           (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
-        draws.push({ it, blend, slot, texGroup, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
+        draws.push({ it, blend, slot, texGroup, region: inView ? r : null, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
       }
       flush(used.items);
       step.lighting = this._lighting(draws, L, view, cameraToWorld, used);
       const groups = new Map();
       for (const draw of draws) {
-        const it = draw.it;
-        const r = capture ? region : viewportRegion(it.viewport, w, h);
-        if (!r.width || !r.height) continue;
-        // Attached scenes have their own ID space and a host-side transform.
-        if (!it.sourceBrowser && !visible(r)[it.id]) continue;
+        const { it, region: r } = draw;
+        if (!r) continue;
         // A coplanar splat must tie the opaque face at either sample count.
         const splatDepth = !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
         const key = `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;
