@@ -99,6 +99,30 @@ fn main() {
                 "(vec4f(vec4u(bytes) << vec4u(8u)) + bytes * (256.0 / 255.0)) * (1.0 / 65536.0)",
             );
         }
+        if name == "surface" {
+            // Retained draws share a table across eyes. Snapshot and shadow
+            // pipelines keep the ordinary uniform-only surface layout.
+            let retained = replace_once(
+                &native,
+                "model : mat4x4f, normalModel : mat4x4f,",
+                "slot : u32,",
+            )
+            .replace("I.model", "placements[I.slot].model")
+            .replace("I.normalModel", "placements[I.slot].normalModel");
+            let retained = format!(
+                "{MATRICES}\n@group(1) @binding(1) var<storage, read> placements : array<Matrices>;\n{retained}"
+            );
+            for (key, src) in [
+                ("instances", instances(&retained)),
+                ("retained", retained),
+                ("scatter", format!("{MATRICES}{SCATTER}")),
+            ] {
+                validate(key, &src);
+                validated.push(key.to_owned());
+                fs::write(out.join(format!("{key}.wgsl")), src).unwrap();
+                shaders.push_str(&format!("({key:?}, include_str!(\"{key}.wgsl\")),\n"));
+            }
+        }
         let source = if native == code {
             name.to_string()
         } else {
@@ -344,4 +368,54 @@ fn volume_blend(code: &str, msaa: bool) -> String {
          return vec4f(rgb, dst.a + c.a * (1.0 - dst.a));
 }",
     )
+}
+
+const MATRICES: &str = "struct Matrices { model : mat4x4f, normalModel : mat4x4f }";
+const SCATTER: &str = r#"
+struct Update { matrices : Matrices, slot : u32, count : u32 }
+@group(0) @binding(0) var<storage, read> updates : array<Update>;
+@group(0) @binding(1) var<storage, read_write> table : array<Matrices>;
+@compute @workgroup_size(64)
+fn scatter(@builtin(global_invocation_id) id : vec3u) {
+    if id.x < updates[0].count {
+        table[updates[id.x].slot] = updates[id.x].matrices;
+    }
+}
+"#;
+
+// Retained opaque capture is single-sample. Carry the placement through
+// the flat sample varying so clipping and fragment reconstruction agree.
+fn instances(source: &str) -> String {
+    let src = replace_once(
+        source,
+        "var<uniform> I : Item;",
+        "var<storage, read> items : array<Item>;
+@group(1) @binding(2) var<storage, read> slots : array<u32>;
+var<private> placement : u32;",
+    )
+    .replace("I.", "items[placement].");
+    let src = replace_once(
+        &src,
+        "let first = (i / 6u) * 3u;",
+        "placement = slots[sampleIndex];
+    if (placement == 0xffffffffu) {
+        var hidden : Triangle;
+        hidden.clip = vec4f(0., 0., -1., 1.);
+        return hidden;
+    }
+    let first = (i / 6u) * 3u;",
+    );
+    let src = replace_once(
+        &src,
+        "return clippedTriangle(ids, i, sampleIndex);",
+        "return clippedTriangle(ids, i, placement);",
+    );
+    let src = replace_once(
+        &src,
+        "-> Fragment {",
+        "-> Fragment {
+    placement = t.sampleIndex;",
+    );
+    src.replace("p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)", "p")
+        .replace("1u << t.sampleIndex", "1u")
 }

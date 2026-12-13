@@ -13,6 +13,9 @@ pub struct Times {
     pub submit: f64,
     pub prepared: usize,
     pub drawn: usize,
+    pub pipelines: usize,
+    pub bindings: usize,
+    pub calls: usize,
 }
 
 pub fn cpu() -> f64 {
@@ -151,15 +154,20 @@ fn advance(
             });
             for &id in &changed {
                 if let Some(item) = scene.session.read_item(g, id)? {
-                    if let Some(c) = cache.as_mut()
-                        && !c.insert(g, scene, &item, images)
-                    {
-                        *cache = None;
+                    if let Some(c) = cache.as_mut() {
+                        if c.insert(g, scene, &item, images) {
+                            c.transform(&item);
+                        } else {
+                            *cache = None;
+                        }
                     }
                     scene.items.push(item);
                 }
             }
             scene.items.sort_unstable_by_key(|it| it.id);
+            if let Some(c) = cache.as_mut() {
+                c.reindex();
+            }
         }
         if (cache.is_none() || scene.lights.scoped())
             && (!changed.is_empty() || d.removed.count != 0)
@@ -167,14 +175,14 @@ fn advance(
             scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
             *cache = Cache::new(g, scene, images)?;
         }
-        if let Some(c) = cache.as_mut() {
-            c.begin_updates(g, scene.items.len());
-        }
         for &id in ids(d.updated_transform) {
             if changed.contains(&id) {
                 continue;
             }
-            let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id) else {
+            let Some(i) = (match cache {
+                Some(c) => c.index(id),
+                None => scene.items.binary_search_by_key(&id, |it| it.id).ok(),
+            }) else {
                 continue;
             };
             let mut m = [0.; 16];
@@ -209,8 +217,11 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
     );
     let mut images = Captures::new();
     let mut cache = Cache::new(g, &scene, &images)?;
-    println!("feed,visible,groups,encode,submit,total,prepared,drawn,objects");
+    println!(
+        "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"
+    );
     for f in 1..=frames + 2 {
+        let initial_writes = cache::writes();
         let before = crate::gpu::created();
         let t = f as f64 / 90.;
         let start = cpu();
@@ -219,10 +230,10 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         let feed = cpu() - start;
         let mut times = Times::default();
         let mut total = feed;
-        for (index, camera) in cameras.into_iter().enumerate() {
+        for camera in cameras {
             let begin = cpu();
             if let Some(c) = cache.as_mut() {
-                c.draw(g, &scene, index, camera, &mut times)?;
+                c.draw(g, &scene, camera, &mut times)?;
             } else {
                 scene.pixels(
                     g,
@@ -238,6 +249,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
             g.device.poll(wgpu::PollType::wait_indefinitely())?;
         }
         if f > 2 {
+            let writes = cache::writes() - initial_writes;
             let objects = crate::gpu::created() - before;
             let Times {
                 visible,
@@ -245,10 +257,13 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
                 submit,
                 prepared,
                 drawn,
+                pipelines,
+                bindings,
+                calls,
             } = times;
             let encode = total - feed - visible - groups - submit;
             println!(
-                "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn},{objects}"
+                "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn},{objects},{writes},{pipelines},{bindings},{calls}"
             );
         }
     }

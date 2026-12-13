@@ -6,12 +6,23 @@
     <Appearance><Material transparency="0.3" diffuseColor="1 0 0"/></Appearance>
     <Box/>
   </Shape>
-  <Transform translation="0.5 0 1">
+  <Transform DEF="Moving" translation="0.5 0 1">
     <Shape>
       <Appearance><Material transparency="0.5" diffuseColor="0 1 0"/></Appearance>
       <Sphere/>
     </Shape>
   </Transform>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <PositionInterpolator DEF="Path" key="0 1" keyValue="0.5 0 1, -0.5 0 1"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+  <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+  <!-- Different meshes and colors exercise a nonzero first instance. -->
+  <Transform translation="-1.5 0 0"><Shape><Box size="0.6 0.6 0.6"/></Shape></Transform>
+  <Transform translation="1.5 0 0"><Shape><Sphere radius="0.3"/></Shape></Transform>
+  <Transform translation="0 1.5 0"><Shape>
+    <Appearance><Material diffuseColor="0 0 1"/></Appearance>
+    <Box size="0.6 0.6 0.6"/>
+  </Shape></Transform>
   <Viewport clipBoundary="0 0.75 0 1">
     <Shape>
       <Appearance><LineProperties applied="true" linetype="2" linewidthScaleFactor="2"/></Appearance>
