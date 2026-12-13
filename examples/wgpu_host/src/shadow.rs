@@ -245,6 +245,7 @@ impl Lights {
                     || m.alpha_mode == X3D_ALPHA_MASK;
                 pass.set_pipeline(&g.pipeline(
                     Kind::Surface {
+                        retained: false,
                         shape: if discard { Shape::Shadow } else { Shape::Depth },
                         solid: false,
                         ccw: d.mesh.ccw,

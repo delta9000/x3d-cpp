@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-bytemuck = "1"
+bytemuck = { version = "1", features = ["derive"] }
 data-url = "=0.3.2"
 dds = { version = "0.2", default-features = false }
 glam = { version = "0.34", features = ["scalar-math"] }

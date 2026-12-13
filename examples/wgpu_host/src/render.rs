@@ -402,6 +402,7 @@ impl View<'_> {
             let shape = mesh.shape(&m);
             pass.set_pipeline(&g.pipeline(
                 Kind::Surface {
+                    retained: false,
                     shape,
                     solid: per_sample && mesh.solid,
                     ccw: !per_sample || (mesh.ccw != (it.model.determinant() < 0.)),

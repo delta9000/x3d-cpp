@@ -13,6 +13,7 @@ pub const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
 pub enum Kind {
     Surface {
+        retained: bool,
         shape: Shape,
         solid: bool,
         ccw: bool,
@@ -56,6 +57,7 @@ pub struct Gpu {
     compute: RefCell<HashMap<(&'static str, &'static str), ComputePipeline>>,
     pub frame: BindGroupLayout,
     pub item: BindGroupLayout,
+    pub retained: BindGroupLayout,
     pub material: BindGroupLayout,
     pub prim: BindGroupLayout,
     pub sort: BindGroupLayout,
@@ -151,6 +153,7 @@ impl Gpu {
                 (f, read),
             ],
         );
+        let retained = layout(&device, "retained", &[(v | f, uniform), (v | f, read)]);
         let item = layout(&device, "item", &[(v | f, uniform)]);
         let mut slots = [(f, array); SLOTS + 1];
         slots[0] = (f, uniform);
@@ -201,6 +204,7 @@ impl Gpu {
             compute: RefCell::default(),
             frame,
             item,
+            retained,
             material,
             prim,
             sort,
@@ -280,6 +284,7 @@ impl Gpu {
         let mut shadow = false;
         let module = match kind {
             Kind::Surface {
+                retained,
                 shape,
                 solid,
                 ccw,
@@ -287,7 +292,10 @@ impl Gpu {
                 env,
             } => {
                 shadow = matches!(shape, Depth | Shadow);
-                groups.extend([Some(&self.frame), Some(&self.item)]);
+                groups.extend([
+                    Some(&self.frame),
+                    Some(if retained { &self.retained } else { &self.item }),
+                ]);
                 if shape != Depth {
                     groups.push(Some(&self.material));
                 }
@@ -337,7 +345,7 @@ impl Gpu {
                     ("shadowPass", shadow as u8 as f64),
                     ("byteTarget", (!shadow) as u8 as f64),
                 ]);
-                "surface"
+                if retained { "retained" } else { "surface" }
             }
             Clear => "clear",
             Background => {
