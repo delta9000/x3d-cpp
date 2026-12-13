@@ -147,6 +147,14 @@ EXPLORE orbits like EXAMINE, with the modifiers selecting the other gestures:
 
 ### Gestures, viewAll and reset
 
+With [host views](system-viewdependent.md#multiple-views), a full pivot pan
+covers the union of the walls at pivot depth, measured separately across and up.
+`viewAll` and LOOKAT fit the bounding sphere between the outer edges of that
+union, shifting the eye for an off-centre wall. The envelope spans any gaps
+between walls. Refresh the world-to-clip matrices when the viewer moves.
+
+Without host projections the Viewpoint supplies the extents.
+
 - Pan offsets a pivot held with the user offset, so EXAMINE keeps orbiting the
   point that was under the view centre. The pan distance per screen unit is the
   visible span at the pivot (perspective) or the OrthoViewpoint extent.

@@ -754,3 +754,26 @@ TEST_CASE("CPU renderer keeps a Layout rectangle at fixed viewport pixels across
     checkPixel(frame, 24, 39, {0, 0, 1});
   }
 }
+
+TEST_CASE("layer pointer uses the off-axis near plane and wall clip range exactly once") {
+  namespace layers = x3d::examples;
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D><Scene><Viewpoint position='0 0 10'/><Transform translation='5 0 0'>"
+      "<Shape><Box/></Shape></Transform></Scene></X3D>"));
+  auto &ctx = session->context();
+  // Same wall, first with far distance 5, then reverse Z with infinite far.
+  for (bool infinite : {false, true}) {
+    rt::Mat4 wall{{2,0,0,0, 0,2,0,0, 1,0,-1.25f,-1, 0,0,-1.25f,0}};
+    if (infinite) {
+      wall.m[10] = 0;
+      wall.m[14] = 1;
+    }
+    const auto clip = wall * rt::Mat4::translation({0,0,-10});
+    REQUIRE(session->setViewVolumes(std::span(&clip, 1), {}, rt::ClipDepth::ZeroToOne));
+    session->fullSnapshot(0);
+    auto passes = layers::planLayers(session->extractor(), 128, 96, [](auto) { return true; });
+    layers::feedLayerPointer(ctx, passes, 32, 24, 64, 48, 128, 96);
+    CHECK(ctx.pointerState().ray.origin.z == doctest::Approx(9));
+    CHECK(ctx.pickPointer().hit == infinite);
+  }
+}

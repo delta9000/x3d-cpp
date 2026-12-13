@@ -96,6 +96,13 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 
 The `Ray` carries a world-space origin and direction. The consumer is responsible for constructing this from its viewport / window coordinates before calling `tick`.
 
+For [host views](system-viewdependent.md#multiple-views), obtain the navigation
+camera with `ctx.cameraOf(ctx.activeLayer(), i)`. Pass lower-left pixel coordinates
+to `cameraRay(camera, region, px, py, &range)`. The host size takes precedence
+over the region size. The ray starts on the near plane and `range` gives the
+distance to the far plane, including infinity. Without a usable host projection
+the Viewpoint supplies the ray and leaves `range` untouched.
+
 ### PointerState
 
 `PointerState` is a plain struct owned by `X3DExecutionContext`. `PointingSensorSystem` reads it via `ctx.pointerState()` each tick and skips processing when `ps.revision == lastRevision_`. `X3DExecutionContext::tick` takes the tick's state from the front of `edges` before the systems run.

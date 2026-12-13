@@ -5,6 +5,7 @@ from dataclasses import asdict
 import gc
 import json
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -46,6 +47,32 @@ class BindingTests(unittest.TestCase):
                     scene.delta(view=0)
                 item, = scene.delta().added
                 self.assertEqual(scene.item_transform(item)[12], canonical)
+
+    def test_missing_wall_volumes_warn_once(self):
+        xml = """<X3D><Scene><Viewpoint position="0 0 10"/>
+          <VisibilitySensor DEF="V" center="8 0 0" size="1 1 1"/></Scene></X3D>"""
+        wall = (2,0,0,0, 0,2,0,0, 1,0,-1,-1, -10,0,8,10)
+        with LIB.load_string(xml) as scene:
+            scene.tick(0)
+            self.assertFalse(scene.get_field("V", "isActive"))
+            # Capture native stderr, including calls through the C boundary.
+            read, write = os.pipe()
+            saved = os.dup(2)
+            try:
+                os.dup2(write, 2)
+                os.close(write)
+                for draw in (scene.snapshot, scene.delta):
+                    with self.assertRaises(X3DError):
+                        draw(view=1)
+            finally:
+                os.dup2(saved, 2)
+                os.close(saved)
+            with os.fdopen(read) as output:
+                self.assertEqual(output.read().count("VisibilitySensor"), 1)
+            scene.set_view_volumes([wall, wall])
+            scene.tick(1)
+            scene.snapshot(view=1)
+            self.assertTrue(scene.get_field("V", "isActive"))
 
     def test_screen_group_view_pixels(self):
         clip = (2,0,0,0, 0,2,0,0, .5,0,0,-1, -4,0,1,8)

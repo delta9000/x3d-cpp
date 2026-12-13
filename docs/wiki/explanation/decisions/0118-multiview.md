@@ -43,7 +43,9 @@ SDK convention.
 Switch and LOD gate sensor paths using the canonical hierarchy. Pointer
 events, picking sensors, navigation, ViewpointGroup range tests, viewAll,
 and sound use the same viewer so interaction and simulation do not change
-between draws. Avatar collision retains its most detailed LOD and treats
+between draws. Pixel rays use the selected wall projection. Navigation measures
+pivot pans and framing against the union of walls in the viewer frame.
+Avatar collision retains its most detailed LOD and treats
 Billboard as a group (§23.4.2).
 
 Lights, projectors, clip planes and local fog below an indexed LOD or

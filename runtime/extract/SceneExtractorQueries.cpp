@@ -100,7 +100,7 @@ const Scene &SceneExtractor::scene() const { return impl_->scene_; }
 
 CameraDesc SceneExtractor::camera() const { return camera(context().activeLayer()); }
 CameraDesc SceneExtractor::camera(const X3DNode *layer) const {
-  return Impl::handOut(context().cameraOf(layer), impl_->handedCameras_[layer]);
+  return Impl::handOut(context().cameraOf(layer, impl_->viewIndex_.value_or(0)), impl_->handedCameras_[layer]);
 }
 
 std::vector<LightDesc> SceneExtractor::lights() const { return lights(nullptr); }

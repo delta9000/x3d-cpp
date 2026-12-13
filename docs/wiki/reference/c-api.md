@@ -229,6 +229,12 @@ Choose `X3D_CLIP_GL` or `X3D_CLIP_ZERO_TO_ONE` for signed or unsigned clip Z.
 Reversed depth and infinite far work with either convention. Invalid sizes
 or depth return `X3D_ERR_ARGUMENT` without changing the list.
 
+Set the volumes before drawing multiple views. Requesting a second indexed
+view with an empty list warns once per session on stderr because VisibilitySensor
+falls back to the symmetric Viewpoint frustum. The runtime cannot detect a host
+drawing one unindexed feed several times. Pivot pans and scene framing use the
+[combined view extents](subsystems/system-navigation.md#gestures-viewall-and-reset).
+
 Pass a zero-based index to `x3d_session_snapshot_view(session, i, &delta)`,
 `x3d_session_delta_view(session, i, &delta)` or
 `x3d_session_pick_view(session, i, ray, hits, capacity, &count)`.

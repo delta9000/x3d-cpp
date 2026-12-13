@@ -6,6 +6,7 @@
 #include "Ray.hpp"
 
 #include <vector>
+#include <optional>
 
 namespace x3d::runtime::extract {
 
@@ -59,6 +60,15 @@ ViewportRegion clipRegion(const ViewportFractions &f, int surfaceWidth,
 // The pixels both regions cover; empty when they do not overlap.
 ViewportRegion intersect(const ViewportRegion &a, const ViewportRegion &b);
 
+struct HostProjection {
+  Mat4 inverseClip;
+  ClipDepth depth;
+  int width, height;
+  bool operator==(const HostProjection &) const = default;
+  // Lower-left normalized device coordinates. Origin lies on the near plane.
+  std::optional<Ray> ray(float x, float y, float *range = nullptr) const;
+};
+
 // CameraDesc — the bound viewpoint resolved for the frame.
 //
 //   * fieldOfView is X3D's MIN-dimension FOV (default 0.7854). A consumer maps
@@ -85,6 +95,7 @@ struct CameraDesc {
   // True when the camera differs from the previous one handed out for the
   // same layer (camera(layer), or the previous delta() for RenderDelta).
   bool cameraChanged = false;
+  std::optional<HostProjection> projection;
 
   // Value equality over everything above except cameraChanged.
   bool sameValue(const CameraDesc &o) const;
@@ -100,11 +111,13 @@ OrthoExtents orthoExtents(const CameraDesc &camera, double aspect);
 // cameraRay — the world-space ray through pixel (px, py) of `region` (pixel
 // coordinates on the surface, lower-left origin, as viewportRegion() returns)
 // for `camera`. A layered host builds one per layer under the cursor for
-// X3DExecutionContext::setPointerLayerRays. Perspective: fieldOfView spans the
+// X3DExecutionContext::setPointerLayerRays. A host projection starts on
+// its near plane and writes the distance to its far plane to hostRange.
+// Otherwise hostRange is left alone. Perspective: fieldOfView spans the
 // region's shorter side. Ortho: orthoFieldOfView {l, b, r, t} (default
 // -1 -1 1 1), widened along the longer side to keep the region's aspect.
 Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
-              float py);
+              float py, float *hostRange = nullptr);
 
 } // namespace x3d::runtime::extract
 

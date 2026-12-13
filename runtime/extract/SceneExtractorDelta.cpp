@@ -118,7 +118,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // The live fields and paths can already differ from the last completed
   // tick. Wait for derived state before reading them through the baseline.
   if (ctx_.hasPendingFieldChanges()) {
-    if (index && !ctx_.viewEye(*index)) throw std::out_of_range("view has no eye");
+    if (index && !ctx_.drawViewEye(*index)) throw std::out_of_range("view has no eye");
     return {};
   }
   const bool replaceView = selectView(index);
@@ -433,7 +433,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // Exact: each flag says the navigation layer's value differs from the one
   // the previous delta() or fullSnapshot() saw.
   {
-    const CameraDesc cam = ctx_.cameraOf(ctx_.activeLayer());
+    const CameraDesc cam = ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0));
     delta.cameraChanged = !deltaCamera_ || !cam.sameValue(*deltaCamera_);
     deltaCamera_ = cam;
   }

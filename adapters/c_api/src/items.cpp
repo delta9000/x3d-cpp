@@ -50,7 +50,7 @@ x3d_status extract(x3d_session *pointer, x3d_delta **out, bool snapshot,
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     requireIdle(session);
-    require(!view || session.runtime->context().viewEye(*view), X3D_ERR_ARGUMENT, "view has no eye");
+    require(!view || session.runtime->context().drawViewEye(*view), X3D_ERR_ARGUMENT, "view has no eye");
     require(snapshot || !session.needsSnapshot, X3D_ERR_CANCELLED,
             "an extraction was cancelled: call x3d_session_snapshot");
     auto delta = std::make_unique<x3d_delta>();

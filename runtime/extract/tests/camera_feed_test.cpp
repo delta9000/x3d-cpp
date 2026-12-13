@@ -11,6 +11,7 @@
 #include "doctest/doctest.h"
 
 #include <any>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -497,4 +498,38 @@ TEST_CASE("camera feed: declared angle units produce the same perspective projec
   const auto camera = degrees->extractor().camera();
   CHECK(camera.fieldOfView == doctest::Approx(std::numbers::pi_v<float> / 2.0f));
   CHECK(projection(camera, 2.0f).m == projection(radians->extractor().camera(), 2.0f).m);
+}
+
+TEST_CASE("camera feed: indexed pixel rays follow the selected wall and its finite clip range") {
+  auto session = load("<Viewpoint position='0 0 10'/>");
+  // Zero-to-one perspective with near 1 and far 5, shifted horizontally.
+  Mat4 wall{{2,0,0,0, 0,2,0,0, -.5f,0,-1.25f,-1, 0,0,-1.25f,0}};
+  auto left = wall * Mat4::translation({0,0,-10});
+  wall.m[8] = .5f;
+  auto right = wall * Mat4::translation({0,0,-10});
+  REQUIRE(session->setViewVolumes(std::array{left, right}, {}, ClipDepth::ZeroToOne,
+                                  std::array{ViewPixels{200,200}, ViewPixels{600,400}}));
+  session->tick(0);
+  for (unsigned i : {1u, 0u}) {
+    session->fullSnapshot(i);
+    auto camera = session->extractor().camera();
+    float range = 0;
+    auto ray = cameraRay(camera, {10,20,800,600}, i ? 310 : 110, i ? 220 : 120, &range);
+    CHECK(near(ray.origin.x, i ? .25f : -.25f));
+    CHECK(near(ray.origin.y, 0));
+    CHECK(near(ray.origin.z, 9));
+    CHECK(near(ray.pointAt(range).z, 5));
+  }
+}
+
+TEST_CASE("camera feed: parallel walls unproject reversed depth without a perspective eye") {
+  auto session = load("<Viewpoint/>");
+  Mat4 clip{{.5f,0,0,0, 0,.5f,0,0, 0,0,.25f,0, -2,0,-1.25f,1}};
+  REQUIRE(session->setViewVolumes(std::array{clip}, {}, ClipDepth::ZeroToOne));
+  float range = 0;
+  const auto ray = cameraRay(session->extractor().camera(), {0,0,100,100}, 50, 50, &range);
+  CHECK(near(ray.origin.x, 4));
+  CHECK(near(ray.origin.z, 9));
+  CHECK(near(ray.direction.z, -1));
+  CHECK(near(range, 4));
 }
