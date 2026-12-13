@@ -5,7 +5,9 @@
 #include "x3d/session.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstdint>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -75,11 +77,12 @@ struct Options {
   bool wand = true;     // pointer ray present, sweeping
   bool pressEvery = true; // press the wand trigger for 1 s of every 3 s
   bool pick = true;     // also time the host's own pick + pointingSensors per frame
+  bool cave = false;
   int warmup = 30;
 };
 
 [[noreturn]] void usage() {
-  std::cerr << "usage: x3d_cave_bench FILE [--frames N] [--hz F] [--tracker-hz T]\n"
+  std::cerr << "usage: x3d_cave_bench FILE [--cave] [--frames N] [--hz F] [--tracker-hz T]\n"
                "                      [--walk METRES] [--no-wand] [--no-press] [--no-pick]\n";
   std::exit(2);
 }
@@ -107,6 +110,46 @@ rt::Mat4 headPose(double t, float walkPerSec) {
   return g_room * m;
 }
 
+struct Cave {
+  // Lower left, lower right and upper left as seen from inside the cube.
+  struct Wall { rt::SFVec3f ll, lr, ul; };
+  static constexpr Wall walls[] = {
+      {{-1,-1,-1}, { 1,-1,-1}, {-1, 1,-1}}, // front
+      {{ 1,-1, 1}, {-1,-1, 1}, { 1, 1, 1}}, // back
+      {{-1,-1, 1}, {-1,-1,-1}, {-1, 1, 1}}, // left
+      {{ 1,-1,-1}, { 1,-1, 1}, { 1, 1,-1}}, // right
+      {{-1, 1,-1}, { 1, 1,-1}, {-1, 1, 1}}, // ceiling
+      {{-1,-1, 1}, { 1,-1, 1}, {-1,-1,-1}}, // floor
+  };
+  static constexpr int side = 1024;
+  static constexpr std::size_t count = 2 * std::size(walls);
+  std::array<rt::Mat4, count> clips;
+  std::vector<std::uint16_t> masks;
+
+  void submit(sdk::RuntimeSession &session, const rt::Mat4 &head, float distance) {
+    // Locomotion moves the room. Tracked sway and yaw move only the eyes.
+    const auto room = g_room * rt::Mat4::translation({0, 0, -distance});
+    std::array<rt::ViewEye, count> eyes;
+    std::array<rt::ViewPixels, count> pixels;
+    std::size_t i = 0;
+    for (const auto &wall : walls) {
+      const auto ll = room.transformPoint(wall.ll);
+      const auto lr = room.transformPoint(wall.lr);
+      const auto ul = room.transformPoint(wall.ul);
+      for (float offset : {-0.032f, 0.032f}) {
+        const auto eye = head.transformPoint({offset, 0, 0});
+        const auto view = sdk::offAxisView(eye, ll, lr, ul);
+        clips[i] = sdk::offAxisProjection(eye, ll, lr, ul, 0.05, 1000, true) * view;
+        eyes[i] = {eye, {view.m[1], view.m[5], view.m[9]}};
+        pixels[i] = {side, side};
+        ++i;
+      }
+    }
+    if (!session.setViewVolumes(clips, eyes, rt::ClipDepth::ZeroToOne, pixels))
+      throw std::runtime_error("CAVE view submission failed");
+  }
+};
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -116,7 +159,8 @@ int main(int argc, char **argv) {
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     auto next = [&]() -> const char * { if (i + 1 >= argc) usage(); return argv[++i]; };
-    if (a == "--frames") o.frames = int(num(next()));
+    if (a == "--cave") o.cave = true;
+    else if (a == "--frames") o.frames = int(num(next()));
     else if (a == "--hz") o.frameHz = num(next());
     else if (a == "--tracker-hz") o.trackerHz = num(next());
     else if (a == "--walk") o.walk = float(num(next()));
@@ -126,6 +170,11 @@ int main(int argc, char **argv) {
     else usage();
   }
   if (o.frames < 1 || o.frameHz <= 0 || o.trackerHz <= 0) usage();
+
+  if (o.cave) {
+    o.frameHz = o.trackerHz = 90;
+    o.wand = false;
+  }
 
   try {
     auto t = Clock::now();
@@ -156,6 +205,8 @@ int main(int argc, char **argv) {
     (void)session->delta();
     const double firstTickMs = msSince(t);
 
+    Cave cave;
+    Stats volumes, visibility, caveFrame;
     Stats poseUs, tick, deltaMs, frame, pickMs, phaseCascade, phaseXform, phaseBounds, phasePost;
     std::size_t added = 0, removed = 0, xformUpd = 0, geomUpd = 0, matUpd = 0, picks = 0, hits = 0;
     const int pushesPerFrame = std::max(1, int(std::lround(o.trackerHz / o.frameHz)));
@@ -164,13 +215,14 @@ int main(int argc, char **argv) {
       const double now = f / o.frameHz;
       const bool measured = f > o.warmup;
       // Tracker pushes between frames: the host writes the newest pose each time.
+      rt::Mat4 head;
       auto tp = Clock::now();
       for (int k = pushesPerFrame - 1; k >= 0; --k) {
         const double ts = now - k / o.trackerHz;
-        ctx.setViewerWorldPose(headPose(ts, walkPerSec));
+        head = headPose(ts, walkPerSec);
+        ctx.setViewerWorldPose(head);
         if (o.wand) {
           const float a = float(std::sin(ts * 0.9)) * 0.6f, b = float(std::cos(ts * 0.7)) * 0.4f;
-          const rt::Mat4 head = headPose(ts, walkPerSec);
           const rt::SFVec3f origin = head.transformPoint({0.2f, -0.4f, -0.3f});
           ctx.setPointer(rt::Ray{origin, rt::SFVec3f{a, b, -1.0f}});
         }
@@ -181,6 +233,13 @@ int main(int argc, char **argv) {
       }
       const double pushMs = msSince(tp);
 
+      double volumeMs = 0;
+      if (o.cave) {
+        const auto start = Clock::now();
+        cave.submit(*session, head, walkPerSec * float(now));
+        volumeMs = msSince(start);
+      }
+
       sdk::X3DExecutionContext::TickTimings phases;
       auto tt = Clock::now();
       session->tick(now, &phases);
@@ -188,12 +247,23 @@ int main(int argc, char **argv) {
       tt = Clock::now();
       auto d = session->delta();
       const double dMs = msSince(tt);
-      double pMs = 0;
-      if (o.pick && o.wand) {
+      double pMs = 0, visibleMs = 0;
+      if (o.cave) {
+        tt = Clock::now();
+        auto &extractor = session->extractor();
+        cave.masks.resize(extractor.itemCount());
+        extractor.visiblePlacements(cave.clips, cave.masks, Cave::side, Cave::side, false);
+        visibleMs = msSince(tt);
+        tt = Clock::now();
+        const float x = Cave::side * (0.5f + 0.25f * float(std::sin(now * 2.3)));
+        const float y = Cave::side * (0.5f + 0.2f * float(std::cos(now * 1.7)));
+        const auto hit = session->pickPixel(0, x, y);
+        pMs = msSince(tt);
+        if (measured && hit.total) ++hits;
+      } else if (o.pick && o.wand) {
         // The host's own query, as a wand-event handler issues it.
         tt = Clock::now();
         const float a = float(std::sin(now * 0.9)) * 0.6f, b = float(std::cos(now * 0.7)) * 0.4f;
-        const rt::Mat4 head = headPose(now, walkPerSec);
         auto hit = ctx.pick(rt::Ray{head.transformPoint({0.2f, -0.4f, -0.3f}), rt::SFVec3f{a, b, -1.0f}});
         if (hit.hit) { ++hits; (void)session->pointingSensors(hit); }
         pMs = msSince(tt);
@@ -203,8 +273,13 @@ int main(int argc, char **argv) {
       poseUs.add(pushMs * 1000.0 / pushesPerFrame);
       tick.add(tickMs);
       deltaMs.add(dMs);
-      frame.add(pushMs + tickMs + dMs);
-      if (o.pick && o.wand) { pickMs.add(pMs); ++picks; }
+      frame.add(pushMs + volumeMs + tickMs + dMs);
+      if (o.cave) {
+        volumes.add(volumeMs);
+        visibility.add(visibleMs);
+        caveFrame.add(pushMs + volumeMs + tickMs + dMs + visibleMs + pMs);
+      }
+      if (o.cave || (o.pick && o.wand)) { pickMs.add(pMs); ++picks; }
       phaseCascade.add(phases.systemsAndCascadeMs);
       phasePost.add(phases.postCascadeMs);
       phaseXform.add(phases.transformsMs);
@@ -223,6 +298,9 @@ int main(int argc, char **argv) {
                 " \"tracker_to_feed_ms\":%s,\n \"host_pick_ms\":%s,\n",
                 budget, poseUs.json().c_str(), tick.json().c_str(), deltaMs.json().c_str(),
                 frame.json().c_str(), pickMs.json().c_str());
+    if (o.cave)
+      std::printf(" \"views\":%zu,\"view_volumes_ms\":%s,\"visible_placements_ms\":%s,\"cave_frame_ms\":%s,\n",
+                  Cave::count, volumes.json().c_str(), visibility.json().c_str(), caveFrame.json().c_str());
     std::printf(" \"phases_ms\":{\"systems_cascade\":%s,\"post_cascade\":%s,\"transforms\":%s,\"bounds\":%s},\n",
                 phaseCascade.json().c_str(), phasePost.json().c_str(), phaseXform.json().c_str(),
                 phaseBounds.json().c_str());

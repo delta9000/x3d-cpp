@@ -10,6 +10,7 @@ Scenes (all by default):
 
   city100     10,000 primitive Shapes on a 100 x 100 grid, no ROUTEs
   lodfield60  3,600 three-level LODs on a 60 x 60 grid along the walk
+  animated50  same 50 x 50 workload as b10
   b10         2,500 Boxes, each animated by its own looping TimeSensor and
               five-key Position/Orientation interpolators
   cad300      300 IndexedFaceSets of 20k-60k triangles (noise-displaced
@@ -203,6 +204,7 @@ SCENES: dict[str, Callable[[Path], None]] = {
     "city100": lambda out: write(out / "city100.x3d", city()),
     "lodfield60": lambda out: write(out / "lodfield60.x3d", lodfield()),
     "b10": lambda out: write(out / "b10.x3d", b10()),
+    "animated50": lambda out: write(out / "animated50.x3d", b10()),
     "cad300": lambda out: write(out / "cad300.x3d", cad()),
     "inline80": write_inline80,
 }
