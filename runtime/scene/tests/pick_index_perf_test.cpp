@@ -113,3 +113,38 @@ TEST_CASE("pick_index_refits_on_transform_revision") {
   CHECK((c.hit && feq(c.point.x, 20)));
   CHECK(ps.lastIndexVisits() > 0); // the hierarchy changed: rebuilt
 }
+
+TEST_CASE("pick_index_refits_shared_branches_under_mirrored_parent") {
+  auto root = createX3DNode("Transform");
+  auto shared = createX3DNode("Transform");
+  auto shape = shapeWith(createX3DNode("Box"));
+  addChild(shared, shape);
+  for (float x : {-3.f, 3.f}) {
+    auto branch = createX3DNode("Transform");
+    setF(branch, "translation", std::any(SFVec3f{x, 0, 0}));
+    addChild(branch, shared);
+    addChild(root, branch);
+  }
+  // A shorter path follows both instances.
+  auto center = shapeWith(createX3DNode("Box"));
+  addChild(root, center);
+  Scene sc; sc.addRootNode(root);
+  TransformSystem ts; ts.buildIndex(sc);
+  BoundsSystem bs; bs.buildBounds(sc, ts);
+  PickSystem ps; ps.build(sc);
+  auto pick = [&](float x) {
+    return ps.pickClosest(Ray{{x, 0, 10}, {0, 0, -1}}, bs, {}, {0, 1, 0},
+                          x3d::kMaxGraphWalkVisits, &ts);
+  };
+  REQUIRE(pick(0).node == center.get());
+  setF(root, "scale", std::any(SFVec3f{-2, 1, 1}));
+  DirtyTracker dirty;
+  dirty.markDirty(root.get(), DirtyLocalTransform);
+  ts.propagate(dirty);
+
+  CHECK(pick(-7.9f).node == shape.get());
+  CHECK(ps.lastIndexVisits() == 0);
+  CHECK(pick(7.9f).node == shape.get());
+  CHECK(pick(1.9f).node == center.get());
+  CHECK_FALSE(pick(3).hit);
+}
