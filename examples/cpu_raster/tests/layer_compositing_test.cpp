@@ -28,13 +28,14 @@ void replace(std::string &text, const std::string &from,
 }
 
 cr::Framebuffer render(const std::string &xml, int width = 64,
-                       int height = 48) {
+                       int height = 48, int samples = 1) {
   auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
   session->context().setSurface({width, height});
   session->extractor().fullSnapshot();
   cr::RenderOptions options;
   options.width = width;
   options.height = height;
+  options.samples = samples;
   return cr::renderScene(session->context(), session->extractor(), options);
 }
 
@@ -49,6 +50,46 @@ void checkPixel(const cr::Framebuffer &frame, int x, int y,
 }
 
 } // namespace
+
+TEST_CASE("reverse depth preserves distant detail and honours finite limits") {
+  const auto dir = std::string(X3D_CPURASTER_TEST_DIR) + "/../../web/webgpu/scenes/reverse-z/";
+  for (int samples : {1, 4}) {
+    CAPTURE(samples);
+    auto xml = readFile(dir + "ten-km.x3d");
+    const auto pair = render(xml, 96, 96, samples);
+    replace(xml, "visibilityLimit=\"50000\"", "visibilityLimit=\"0\"");
+    const auto infinitePair = render(xml, 96, 96, samples);
+    const auto unlimited = render(readFile(dir + "unlimited.x3d"), 96, 96, samples);
+    const auto finite = render(readFile(dir + "finite.x3d"), 96, 96, samples);
+    for (int k = 0; k < samples; ++k) {
+      CHECK(pair.sampleDepth(48, 48, k) * 10000 ==
+            doctest::Approx(0.1 * 40000 / 49999.9).epsilon(1e-7));
+      CHECK(infinitePair.sampleDepth(48, 48, k) * 10000 == doctest::Approx(0.1).epsilon(1e-7));
+      CHECK(unlimited.sampleDepth(48, 48, k) * 5000 == doctest::Approx(0.1).epsilon(1e-7));
+      CHECK(unlimited.sampleDepth(84, 48, k) * 50000 == doctest::Approx(0.1).epsilon(1e-7));
+      CHECK(finite.sampleDepth(72, 48, k) == 0);
+    }
+    checkPixel(pair, 48, 48, {0, 1, 0});
+    checkPixel(infinitePair, 48, 48, {0, 1, 0});
+    checkPixel(unlimited, 48, 48, {0, 1, 0});
+    checkPixel(unlimited, 84, 48, {0, 0, 1});
+    checkPixel(finite, 24, 48, {0, 1, 0});
+    checkPixel(finite, 72, 48, {0, 0, 0});
+  }
+}
+
+TEST_CASE("orthographic depth fits each unlimited view and respects a finite farDistance") {
+  std::string scene = R"(<X3D profile='Full' version='4.1'><Scene>
+    <OrthoViewpoint position='0 0 50000' nearDistance='1'/>
+    <Background skyColor='0 0 0'/>
+    <Shape><Appearance><UnlitMaterial emissiveColor='0 1 0'/></Appearance><Rectangle2D/></Shape>
+  </Scene></X3D>)";
+  const auto frame = render(scene);
+  checkPixel(frame, 32, 24, {0, 1, 0});
+  CHECK(frame.depth(32, 24) == doctest::Approx(50000.0 / 99999.0));
+  replace(scene, "<OrthoViewpoint", "<OrthoViewpoint farDistance='40000'");
+  checkPixel(render(scene), 32, 24, {0, 0, 0});
+}
 
 TEST_CASE("CPU renderer depth-tests off-axis Billboard ScreenGroup pixels") {
   std::string scene = R"(<X3D profile='Full' version='4.0'><Scene>
@@ -546,7 +587,7 @@ TEST_CASE("regional clears intersect each framebuffer row") {
   frame.clearDepth(3, 1, std::numeric_limits<int>::max(), 1);
   checkPixel(frame, 0, 0, {0, 0, 0});
   checkPixel(frame, 2, 0, {0, 1, 0});
-  CHECK(std::isinf(frame.depth(2, 0)));
+  CHECK(frame.depth(2, 0) == 0);
   CHECK(frame.depth(1, 0) == 1);
   CHECK(frame.depth(0, 1) == 1);
   CHECK(frame.depth(2, 1) == 1);
@@ -557,7 +598,12 @@ TEST_CASE("line and point footprints stay in their composed viewport") {
   frame.clear({0, 0, 0});
   cr::Rasterizer raster(frame, {3, 1, 6, 6, 1});
   const auto identity = cr::glsl::mat4::identity();
-  const cr::glsl::mat4 projection(x3d::runtime::extract::perspective(1.5f, 1, 1, 10));
+  rt::extract::CameraDesc camera;
+  camera.fieldOfView = 1.5f;
+  camera.nearPlane = 1;
+  camera.farPlane = 10;
+  camera.farLimited = true;
+  const cr::glsl::mat4 projection(cr::render_detail::reverseProjection(camera, 1));
   std::vector<cr::Vertex> vertices(2);
   vertices[0].pos = {0, 0, 2}; // behind the eye
   vertices[1].pos = {0, 0, -3};

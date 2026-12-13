@@ -6,7 +6,7 @@ import { splatSortPipelines, gpuSplatSort, splatEye, cpuSplatOrder } from './spl
 // and spherical-harmonic colour are evaluated here; depth tested, not written.
 const SPLAT_BATCH = 4096;
 const SPLAT_WGSL = /* wgsl */`
-struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec3u, splatDepth : u32, viewport : vec4f };
+struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec4u, viewport : vec4f };
 @group(0) @binding(0) var<uniform> F : Frame;
 struct Shape { s0 : vec4f, s1 : vec2f, placement : u32, sh : u32 };
 struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
@@ -26,12 +26,12 @@ fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(
   let w = F.viewport.x; let h = F.viewport.y;
   let t = (F.view * vec4f(centre.xyz, 1.0)).xyz;
   let z = -t.z;
-  if (z <= 1e-4 || centre.w <= 0.0) { return o; }
+  if (z <= 0.0 || centre.w <= 0.0) { return o; }
   let clip = F.proj * vec4f(t, 1.0);
-  if (clip.w <= 1e-6) { return o; }
-  var ndc = clip.xyz / clip.w;
-  if (F.splatDepth != 0u) { ndc.z = ndc.z * 0.5 + 0.5; }
-  if (ndc.z < 0.0 || ndc.z > 1.0) { return o; }
+  if (clip.w <= 0.0) { return o; }
+  // Use the same rounded reciprocal as the triangle's per-sample test.
+  let ndc = vec3f(clip.xy / clip.w, clip.z * (1.0 / clip.w));
+  if (!(ndc.z > 0.0 && ndc.z <= 1.0)) { return o; }
   let sx = (ndc.x * 0.5 + 0.5) * w; let sy = (ndc.y * 0.5 + 0.5) * h;
   let V = mat3x3f(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz);
   let sp = shapes[index];

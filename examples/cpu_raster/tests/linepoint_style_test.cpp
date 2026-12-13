@@ -61,19 +61,21 @@ static std::vector<Vertex> hline() {
 
 int main() {
   const g::mat4 I = g::mat4::identity();
+  auto projection = I; // eye z in [-1, 1] maps to reverse depth [0, 1]
+  projection.m[10] = projection.m[14] = 0.5f;
 
   // Line width: a wider line covers more pixels
   {
     Framebuffer fb1(32, 32);
     fb1.clear({0, 0, 0});
     Rasterizer r1(fb1);
-    r1.drawLines(hline(), {0, 1}, I, I, I, {1, 0, 0, 1}, false, /*lineWidth=*/1.0f);
+    r1.drawLines(hline(), {0, 1}, I, I, projection, {1, 0, 0, 1}, false, /*lineWidth=*/1.0f);
     const int thin = covered(fb1);
 
     Framebuffer fb5(32, 32);
     fb5.clear({0, 0, 0});
     Rasterizer r5(fb5);
-    r5.drawLines(hline(), {0, 1}, I, I, I, {1, 0, 0, 1}, false, /*lineWidth=*/5.0f);
+    r5.drawLines(hline(), {0, 1}, I, I, projection, {1, 0, 0, 1}, false, /*lineWidth=*/5.0f);
     const int thick = covered(fb5);
 
     std::fprintf(stderr, "line px: w=1 -> %d, w=5 -> %d\n", thin, thick);
@@ -92,7 +94,7 @@ int main() {
           {{-1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
           {{ 1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
       };
-      r.drawLines(line, {0, 1}, I, I, I, {1, 1, 1, 1}, false, width, {}, linetype);
+      r.drawLines(line, {0, 1}, I, I, projection, {1, 1, 1, 1}, false, width, {}, linetype);
       int lit = 0, onRuns = 0;
       bool prev = false;
       for (int x = 0; x < fb.width(); ++x) {
@@ -128,8 +130,8 @@ int main() {
         {{ 1.0f, 0.0f, 0.0f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
     };
     Rasterizer rw(whole), rh(halves);
-    rw.drawLines(three, {0, 2}, I, I, I, {1, 1, 1, 1}, false, 1, {}, 2);
-    rh.drawLines(three, {0, 1, 1, 2}, I, I, I, {1, 1, 1, 1}, false, 1, {}, 2);
+    rw.drawLines(three, {0, 2}, I, I, projection, {1, 1, 1, 1}, false, 1, {}, 2);
+    rh.drawLines(three, {0, 1, 1, 2}, I, I, projection, {1, 1, 1, 1}, false, 1, {}, 2);
     int differ = 0;
     for (int x = 0; x < 64; ++x)
       differ += (whole.colorAt(x, 4).x > 0.5f) != (halves.colorAt(x, 4).x > 0.5f);
@@ -142,7 +144,7 @@ int main() {
     Framebuffer fb1(32, 32);
     fb1.clear({0, 0, 0});
     Rasterizer r1(fb1);
-    r1.drawPoints(pt, {0}, I, I, I, {0, 1, 0, 1}, false, /*scale=*/1.0f,
+    r1.drawPoints(pt, {0}, I, I, projection, {0, 1, 0, 1}, false, /*scale=*/1.0f,
                   /*atten=*/{1, 0, 0}, /*min=*/1.0f, /*max=*/1.0f);
     const int one = covered(fb1);
 
@@ -150,7 +152,7 @@ int main() {
     fb7.clear({0, 0, 0});
     Rasterizer r7(fb7);
     // scale 7 with min/max wide enough to pass: 7x7 = 49 px.
-    r7.drawPoints(pt, {0}, I, I, I, {0, 1, 0, 1}, false, /*scale=*/7.0f,
+    r7.drawPoints(pt, {0}, I, I, projection, {0, 1, 0, 1}, false, /*scale=*/7.0f,
                   /*atten=*/{1, 0, 0}, /*min=*/1.0f, /*max=*/64.0f);
     const int big = covered(fb7);
 
@@ -158,7 +160,7 @@ int main() {
     Framebuffer fbc(32, 32);
     fbc.clear({0, 0, 0});
     Rasterizer rc(fbc);
-    rc.drawPoints(pt, {0}, I, I, I, {0, 1, 0, 1}, false, /*scale=*/7.0f,
+    rc.drawPoints(pt, {0}, I, I, projection, {0, 1, 0, 1}, false, /*scale=*/7.0f,
                   /*atten=*/{1, 0, 0}, /*min=*/1.0f, /*max=*/3.0f);
     const int clamped = covered(fbc);
 
@@ -178,7 +180,7 @@ int main() {
       Rasterizer raster(image);
       auto point = hline();
       point.front().pos = {0, 0, z};
-      raster.drawPoints(point, {0}, I, I, I, {1, 0, 0, 1}, false, 8, attenuation, lo, hi);
+      raster.drawPoints(point, {0}, I, I, projection, {1, 0, 0, 1}, false, 8, attenuation, lo, hi);
       return covered(image);
     };
     CHECK(footprint(-0.25f, {0, 4, 0}, 1, 12) == 64);
@@ -232,7 +234,7 @@ int main() {
     Framebuffer lineFb(32, 32);
     lineFb.clear({0, 0, 0});
     Rasterizer lineRaster(lineFb);
-    lineRaster.drawLines(hline(), {0, 1}, I, I, I, {1, 0, 0, 1}, false,
+    lineRaster.drawLines(hline(), {0, 1}, I, I, projection, {1, 0, 0, 1}, false,
                          1.0f, lit);
     CHECK(lineFb.colorAt(16, 8).y > 0.9f);
 
@@ -241,7 +243,7 @@ int main() {
     Rasterizer pointRaster(pointFb);
     const std::vector<Vertex> point = {{{0, 0, 0}, {0, 0, 1},
                                         {1, 1, 1, 1}, {0, 0}}};
-    pointRaster.drawPoints(point, {0}, I, I, I, {1, 0, 0, 1}, false,
+    pointRaster.drawPoints(point, {0}, I, I, projection, {1, 0, 0, 1}, false,
                            1.0f, {1, 0, 0}, 1.0f, 1.0f, lit);
     CHECK(pointFb.colorAt(16, 16).y > 0.9f);
   }

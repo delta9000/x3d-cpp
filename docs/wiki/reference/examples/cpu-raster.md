@@ -10,6 +10,7 @@ related:
   - ../../explanation/decisions/0027-reference-lighting-evaluator.md
   - ../../explanation/decisions/0113-reference-shadow-maps.md
   - ../../explanation/decisions/0116-mip-splatting.md
+  - ../../explanation/decisions/0119-reverse-z.md
 ---
 
 # Headless CPU rasterizer
@@ -57,6 +58,22 @@ where N·L = 4/5. A box at (1.5, 0, 2) blocks that path. The pixel is black
 at full shadow intensity and (0.4, 0.2, 0.1) at half intensity. With the
 shadow near plane beyond the receiver it is (0.8, 0.4, 0.2). Pixel (43, 31)
 sees the point directly below the light and receives (1, 0.5, 0.25).
+
+### Camera depth
+
+[ADR-0119](../../explanation/decisions/0119-reverse-z.md) defines the
+reference depth test. The rasterizer clips to `0 ≤ z ≤ w` before the
+perspective divide. Near maps to 1. Far maps to 0. Each layer clears
+depth to 0 and keeps the first writer on a tie. Depth is affine in screen
+space at each covered sample. The test is strictly greater at both sample
+counts, including for LineSet, PointSet and GaussianSplats.
+
+A positive `farDistance` overrides `visibilityLimit`. Without either
+limit, perspective depth equals the near distance divided by eye distance.
+Orthographic views use the layer's scene bound for their finite range.
+RenderedTexture `depthMap` stores linear eye depth from black at near to
+white at far, with empty pixels white. Unlimited captures use the scene
+bound for white. Shadow maps keep their own forward depth test.
 
 ## What it covers
 
