@@ -61,7 +61,7 @@ TEST_CASE("extrusion_scp_collinear_spine_rotates_plus_y_onto_the_spine") {
   setF(g, "spine", std::any(MFVec3f{{0, 0, 0}, {4, 0, 0}}));
   MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
   REQUIRE((!m.positions.empty()));
-  SFVec3f p;
+  SFVec3f p{};
   REQUIRE(cornerPos(m, 0, p));
   CHECK(feq(p.x, 0.0f));
   CHECK(feq(p.y, -1.0f));
@@ -103,7 +103,7 @@ TEST_CASE("extrusion_orientation_rotates_within_the_scp") {
   setF(g, "beginCap", std::any(false));
   setF(g, "endCap", std::any(false));
   MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
-  SFVec3f p;
+  SFVec3f p{};
   REQUIRE(cornerPos(m, 3, p)); // section 1, crossSection vertex 0
   CHECK(feq(p.x, 0.0f));
   CHECK(feq(p.y, 2.0f));
@@ -122,7 +122,7 @@ TEST_CASE("extrusion_coincident_spine_points_share_one_scp") {
   MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
   const float h = 0.70710678f;
   for (std::uint32_t lid : {3u, 6u}) {
-    SFVec3f p;
+    SFVec3f p{};
     REQUIRE(cornerPos(m, lid, p));
     CHECK(feq(p.x, -h));
     CHECK(feq(p.y, 2.0f + h));
