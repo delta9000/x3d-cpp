@@ -32,7 +32,9 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -40,26 +42,15 @@ namespace x3d::runtime {
 namespace range_detail {
 
 /// Fixed-tuple view of the legacy MFFloat OrthoViewpoint field; absent if malformed.
-inline std::optional<x3d::core::SFVec4f> orthoFieldOfView4(
-    const x3d::nodes::OrthoViewpoint &node) {
-  const auto &v = node.getFieldOfView();
-  if (v.size() != 4) return std::nullopt;
-  return x3d::core::SFVec4f{v[0], v[1], v[2], v[3]};
-}
+std::optional<x3d::core::SFVec4f> orthoFieldOfView4(
+    const x3d::nodes::OrthoViewpoint &node);
 
-inline void add(const x3d::nodes::X3DNode &node, const std::string &field,
-                const std::string &code, const std::string &detail,
-                std::vector<x3d::core::RangeDiagnostic> &out) {
-  out.push_back({node.nodeTypeName(), {}, field, code + ": " + detail});
-}
+void add(const x3d::nodes::X3DNode &node, const std::string &field,
+         const std::string &code, const std::string &detail,
+         std::vector<x3d::core::RangeDiagnostic> &out);
 
-inline std::optional<x3d::core::RangeDiagnostic> spotAngleIssue(
-    const x3d::nodes::SpotLight &node, std::string_view field, float value, double radiansPerUnit) {
-  const auto radians = static_cast<float>(value * radiansPerUnit);
-  if (radians > 0.0f && radians <= std::numbers::pi_v<float> / 2.0f) return std::nullopt;
-  return x3d::core::RangeDiagnostic{node.nodeTypeName(), node.getDEF(), std::string(field),
-      "SPOT_LIGHT_ANGLE: expected an angle above zero and at most pi/2"};
-}
+std::optional<x3d::core::RangeDiagnostic> spotAngleIssue(
+    const x3d::nodes::SpotLight &node, std::string_view field, float value, double radiansPerUnit);
 
 using SpecialChecks = validation_detail::NodeTypeChecks<
     nodes::TimeSensor, nodes::X3DSequencerNode, nodes::X3DInterpolatorNode,
@@ -234,63 +225,26 @@ struct Walk {
 /// USE sites reach it. The walk is iterative and visit-once: a USE of an
 /// ancestor (a cycle) or of a shared subtree (a DAG that doubles per level)
 /// costs nothing extra, and deep chains do not grow the native stack.
-inline void collect(Walk &walk, const nodes::X3DNode &root, std::vector<core::RangeDiagnostic> &out,
-                    const core::SFNode &rootOwner = {},
-                    const AuthoredScalarFields *authored = nullptr, double angleScale = 1.0) {
-  if (!walk.seen.insert(&root).second)
-    return;
-  const auto visit = [&](const x3d::nodes::X3DNode &node, const core::SFNode &owner) {
-    const auto firstWarning = out.size();
-    node.validateRanges(out);
-    const auto angleScaleOf = [&](const char *field) {
-      return angleScale != 1.0 && authored && authored->contains(owner, field) ? angleScale : 1.0;
-    };
-    validateSpecial(walk.checks(node), out, firstWarning, angleScaleOf);
-    walk.children.clear();
-    forEachChildNode(node, [&](const auto &, const core::SFNode &child) {
-      walk.children.push_back(child);
-    });
-    // Reverse onto the stack so diagnostics come out in depth-first field order.
-    for (auto it = walk.children.rbegin(); it != walk.children.rend(); ++it)
-      if (walk.seen.insert(it->get()).second)
-        walk.stack.push_back(std::move(*it));
-  };
-  visit(root, rootOwner);
-  while (!walk.stack.empty()) {
-    auto node = std::move(walk.stack.back());
-    walk.stack.pop_back();
-    visit(*node, node);
-  }
-}
+void collect(Walk &walk, const nodes::X3DNode &root, std::vector<core::RangeDiagnostic> &out,
+             const core::SFNode &rootOwner = {},
+             const AuthoredScalarFields *authored = nullptr, double angleScale = 1.0);
 
 } // namespace range_detail
 
 /// Append every node's range diagnostics, over SFNode/MFNode fields. A
 /// DEF/USE-shared node is checked once, and a cyclic graph (USE of an
 /// ancestor) terminates (see range_detail::collect).
-inline void collectRangeWarnings(const x3d::nodes::X3DNode &node,
-                                 std::vector<x3d::core::RangeDiagnostic> &out) {
-  range_detail::Walk walk;
-  range_detail::collect(walk, node, out);
-}
+void collectRangeWarnings(const x3d::nodes::X3DNode &node,
+                          std::vector<x3d::core::RangeDiagnostic> &out);
 
 /// Every root's diagnostics, each node checked once across all roots.
-inline void collectRangeWarnings(const std::vector<std::shared_ptr<x3d::nodes::X3DNode>> &roots,
-                                 std::vector<x3d::core::RangeDiagnostic> &out,
-                                 const AuthoredScalarFields *authored = nullptr,
-                                 double angleScale = 1.0) {
-  range_detail::Walk walk;
-  for (const auto &root : roots)
-    if (root)
-      range_detail::collect(walk, *root, out, root, authored, angleScale);
-}
+void collectRangeWarnings(const std::vector<std::shared_ptr<x3d::nodes::X3DNode>> &roots,
+                          std::vector<x3d::core::RangeDiagnostic> &out,
+                          const AuthoredScalarFields *authored = nullptr,
+                          double angleScale = 1.0);
 
 /// Convenience overload returning a fresh vector.
-inline std::vector<x3d::core::RangeDiagnostic> collectRangeWarnings(const x3d::nodes::X3DNode &root) {
-  std::vector<x3d::core::RangeDiagnostic> out;
-  collectRangeWarnings(root, out);
-  return out;
-}
+std::vector<x3d::core::RangeDiagnostic> collectRangeWarnings(const x3d::nodes::X3DNode &root);
 
 } // namespace x3d::runtime
 

@@ -33,7 +33,7 @@ also omits `children` and `enabled`; they are added as cited field additions
 
 ## Decision
 
-1. **A ref the consumer draws.** `MaterialSystem::refOf` maps RenderedTexture to
+1. **A ref the consumer draws.** `matsys::refOf` maps RenderedTexture to
    `TextureRef::Source::Rendered` (appended to the enum) carrying
    `TextureRef::rendered` (node, width, height, depthMap). The SDK draws nothing,
    as for GeneratedCubeMapTexture (ADR-0060).

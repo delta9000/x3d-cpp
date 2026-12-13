@@ -1,9 +1,10 @@
 #include "detail.hpp"
 
 #include "io/file/FileResolver.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 #ifdef X3D_SIM_HAVE_SCRIPT
 #include "EcmaScriptBackend.hpp"
+#include "ScriptSystem.hpp"
 #endif
 
 #include <exception>

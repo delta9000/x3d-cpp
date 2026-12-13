@@ -5,6 +5,7 @@
 #include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
 #include "StbTextureResolver.hpp"
+#include "TextureExtract.hpp"
 #include "Validate.hpp"
 #include "VrmlWriter.hpp"
 #include "XmlWriter.hpp"

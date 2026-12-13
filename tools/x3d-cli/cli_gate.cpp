@@ -1,7 +1,7 @@
 // Compare SDK validation verdicts with X3DJSAIL references and check encoding round trips.
 // --gate rejects regressions against the saved baseline; --write-baseline saves results.
 #include "scene_equiv.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 #include "Encoding.hpp"
 
 #include <algorithm>

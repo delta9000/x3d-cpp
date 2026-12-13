@@ -9,7 +9,7 @@
 // stays headless (no GL) so it runs in CI.
 //
 // Run: 02_extract_render_feed [path/to/scene]
-#include "x3d/sdk.hpp"
+#include "x3d/extract.hpp"
 
 #include <iostream>
 #include <string>

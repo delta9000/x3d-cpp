@@ -24,7 +24,7 @@ X3DRC control protocol all call it.
 | `sdk::categoryName(c)`, `sdk::severityName(s)` | The stable tokens below, e.g. `"route"`, `"error"` |
 | `sdk::fittingProfile(scene, candidates)` | The first candidate profile whose components cover the scene; with no candidates, the smallest of all profiles. Also in `x3d/authoring.hpp`. |
 | `sdk::profileShortfalls(scene, profile, components)` | Each component the scene uses above `profile` plus the `<component>` statements, with up to three node types. Also in `x3d/authoring.hpp`. |
-| `sdk::requiredVersion(scene)` | The lowest X3D version covering the scene (`X3DVersionFit.hpp`) |
+| `sdk::requiredVersion(scene)` | The lowest X3D version covering the scene (`X3DVersionFit.hpp`, `X3DVersionFit.cpp`) |
 | `sdk::isValidDefName(name)` | Whether a name is an XML Name |
 | `sdk::loadFile(path)`, `sdk::loadDocument(text, encoding)` | `parseFile` and `parseDocument` returning a `LoadResult` instead of throwing |
 

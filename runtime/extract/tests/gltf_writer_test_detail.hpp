@@ -1,6 +1,6 @@
 #pragma once
 
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 #include "JsonLite.hpp"
 
 #include "doctest/doctest.h"

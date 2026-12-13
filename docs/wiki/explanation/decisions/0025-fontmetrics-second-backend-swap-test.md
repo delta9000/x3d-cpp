@@ -2,7 +2,7 @@
 title: "ADR-0025: Second FontMetrics Backend (FreeType) + Advance Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — applied to the FontMetrics seam by adding a FreeType backend alongside an stb_truetype backend and a CI-gated swap-test asserting exact bit-identical advanceEm over Liberation font fixtures (PLAIN style). The pattern from ADR-0022 / ADR-0023 / ADR-0024; completes the font-metrics pipeline (layout engine calls the seam, both backends return the same advance).
 tags: [adr, seam, genericity, fontmetrics, freetype, stb-truetype, swap-test, ci-gate, thesis]
-updated: 2026-12-02
+updated: 2026-12-12
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -23,7 +23,7 @@ Backend B (FreeType via vcpkg, `runtime/io/freetype/FreetypeFontMetrics.cpp`,
 `-DX3D_CPP_BUILD_FREETYPE=ON`) return **exact bit-identical `advanceEm`** for every
 PLAIN-style codepoint in the Liberation font fixtures, asserted by the `x3d_text_tests`
 swap-test, gated by the `fontmetrics-swap` CI job. The seam is frozen `[STABLE]` in
-`include/x3d/sdk.hpp`.
+the [seam matrix](../../reference/seam-matrix.md#fontmetrics).
 
 ## Context
 
@@ -122,7 +122,7 @@ Concretely, for the `FontMetrics` seam:
   flag-gated `-DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_FREETYPE=ON`,
   scoped build of only the `x3d_text_tests` target, `ctest -R x3d_text`.
 - Because the interface carried two backends with no signature change, it is promoted
-  `[EXPERIMENTAL]` → `[STABLE]` in `include/x3d/sdk.hpp` — the whole `FontMetrics` /
+  `[EXPERIMENTAL]` → `[STABLE]` in the [seam matrix](../../reference/seam-matrix.md#fontmetrics) — the whole `FontMetrics` /
   `FontKey` / `GlyphMetrics` / `GlyphResult` / `GlyphStatus` / `makeMonospaceStub` surface as
   one frozen seam.
 - **Attribution:** `NOTICE` lists `stb_truetype.h` (MIT OR Public Domain) and the Liberation

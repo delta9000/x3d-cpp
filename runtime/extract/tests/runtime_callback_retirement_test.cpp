@@ -23,6 +23,8 @@
 #include "x3d/nodes/EaseInEaseOut.hpp"
 #include "x3d/nodes/GeoPositionInterpolator.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/IntegerSequencer.hpp"
 #include "x3d/nodes/IntegerTrigger.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"

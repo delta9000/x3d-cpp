@@ -2,7 +2,7 @@
 title: API stability
 summary: What x3d-cpp promises about API, ABI, interface status and CMake target names before 1.0.
 tags: [reference, stability, packaging]
-updated: 2026-12-06
+updated: 2026-12-12
 related:
   - seam-matrix.md
   - c-api.md
@@ -26,10 +26,9 @@ The [C API](c-api.md) publishes its own ABI major for C consumers.
 
 ## Interface status
 
-`include/x3d/sdk.hpp` marks selected features `[EXPERIMENTAL]`: node inspection
-and the contextual asset/texture resolver variants. These features may change.
-The header has no `[STABLE]` annotations; an unmarked alias is not itself a
-compatibility promise.
+`include/x3d/extract.hpp` marks node inspection and the contextual asset and
+texture resolvers `[EXPERIMENTAL]`. These features may change.
+Unmarked aliases carry no separate compatibility promise.
 
 The [seam matrix](seam-matrix.md) states the status of each interface. Those
 per-interface labels do not extend package API or ABI compatibility beyond the

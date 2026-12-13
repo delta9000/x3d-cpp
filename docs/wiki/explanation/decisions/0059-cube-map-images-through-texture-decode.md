@@ -24,7 +24,7 @@ read DDS, so the node never rendered (REQ-CUBE).
 
 ## Decision
 
-- `MaterialSystem::refOf` maps ImageCubeMapTexture to `TextureRef::Source::Cube`
+- `matsys::refOf` maps ImageCubeMapTexture to `TextureRef::Source::Cube`
   with its `url` (honouring `load`) and no `cubeFaces`. `resolveTextureRefs`
   resolves such a ref through the embedder's `TextureResolver` like a url ref;
   a ComposedCubeMapTexture (with `cubeFaces`) still resolves face by face.

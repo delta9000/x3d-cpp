@@ -118,7 +118,9 @@ is built, before placement.
 
 ## Binding and pose
 
-`runtime/hanim/HAnimSkin.hpp` is the contract; `HAnimSkinImpl.hpp` implements it.
+`runtime/hanim/HAnimSkin.hpp` declares the skinning contract.
+`HAnimSkinImpl.cpp` implements it, and `HAnimSkinImpl.hpp` declares the
+deformation helpers used by mesh extraction.
 
 `compileBinding()` builds an immutable `SkinBinding` for one HAnimHumanoid:
 
@@ -247,8 +249,9 @@ humanoid scale `1 1 -1`.
 
 ## Motion
 
-`HAnimMotionSystem` (`runtime/hanim/HAnimMotionSystem.hpp`, registered by
-`attachStandardRuntime`) plays each motion in `HAnimHumanoid.motions`.
+`attachStandardRuntime` registers `HAnimMotionSystem` to play each motion in
+`HAnimHumanoid.motions`. The system is declared in
+`runtime/hanim/HAnimMotionSystem.hpp` and implemented in `HAnimMotionSystem.cpp`.
 
 Motions list. `HAnimHumanoid.motions` is `[in,out]`. When it changes, the
 system re-syncs on the next tick: new motions start, removed ones stop, and

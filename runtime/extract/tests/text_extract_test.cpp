@@ -8,7 +8,7 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 
-#include "x3d/sdk.hpp"
+#include "x3d/session.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 

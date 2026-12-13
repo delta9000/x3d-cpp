@@ -6,12 +6,13 @@
 #include "x3d/core/X3Dtypes.hpp"  // SFVec3f, SFRotation — the runtime's own field types
 
 #include <cstdint>
-#include <utility>
 #include <vector>
-#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
+using x3d::core::SFMatrix3f;
+using x3d::core::SFRotation;
+using x3d::core::SFVec3f;
 
 /**
  * @brief Opaque physics-world handle. Zero is invalid; return it only to the
@@ -82,36 +83,6 @@ struct ShapePart {
   SFVec3f translation{0, 0, 0};
   SFRotation rotation{0, 0, 1, 0};
 };
-
-inline ShapeDesc ShapeDesc::box(const SFVec3f &halfExtents) {
-  ShapeDesc d;
-  d.kind = Kind::Box;
-  d.boxHalfExtents = halfExtents;
-  return d;
-}
-
-inline ShapeDesc ShapeDesc::sphere(float radius) {
-  ShapeDesc d;
-  d.kind = Kind::Sphere;
-  d.sphereRadius = radius;
-  return d;
-}
-
-inline ShapeDesc ShapeDesc::cylinder(float radius, float halfHeight) {
-  ShapeDesc d;
-  d.kind = Kind::Cylinder;
-  d.cylinderRadius = radius;
-  d.cylinderHalfHeight = halfHeight;
-  return d;
-}
-
-inline ShapeDesc ShapeDesc::mesh(std::vector<SFVec3f> points, std::vector<std::uint32_t> triangles) {
-  ShapeDesc d;
-  d.kind = Kind::TriangleMesh;
-  d.points = std::move(points);
-  d.triangles = std::move(triangles);
-  return d;
-}
 
 /**
  * @brief Joint parameters in world space.
@@ -270,7 +241,7 @@ struct SolverSettings {
  */
 class PhysicsBackend {
 public:
-  virtual ~PhysicsBackend() = default;
+  virtual ~PhysicsBackend();
 
   /**
    * @brief Create a physics world with the given gravity vector (m/s^2).
@@ -283,14 +254,14 @@ public:
    *        invalid. Called when the RigidBodyCollection leaves the scene. A
    *        backend that keeps worlds until its own destruction may ignore it.
    */
-  virtual void destroyWorld(WorldHandle /*world*/) {}
+  virtual void destroyWorld(WorldHandle world);
 
   /**
    * @brief Remove one body, and any constraint attached to it, from its world.
    *        Called when a RigidBody leaves the scene while its collection stays,
    *        so the body no longer moves or collides. Default: ignored.
    */
-  virtual void removeBody(WorldHandle /*world*/, BodyHandle /*body*/) {}
+  virtual void removeBody(WorldHandle world, BodyHandle body);
 
   /**
    * @brief Add one rigid body to a world.
@@ -354,10 +325,7 @@ public:
    *        (§37.4.11 RigidBodyCollection.gravity changed at run time).
    *        Default: ignored.
    */
-  virtual void setGravity(WorldHandle world, const SFVec3f &gravity) {
-    (void)world;
-    (void)gravity;
-  }
+  virtual void setGravity(WorldHandle world, const SFVec3f &gravity);
 
   /**
    * @brief Give a body a new shape, mass properties and fixed flag in place
@@ -371,14 +339,7 @@ public:
    *         was). Default: false.
    */
   virtual bool rebuildBody(WorldHandle world, BodyHandle body, const ShapeDesc &shape,
-                           const MassProperties &mass, bool fixed) {
-    (void)world;
-    (void)body;
-    (void)shape;
-    (void)mass;
-    (void)fixed;
-    return false;
-  }
+                           const MassProperties &mass, bool fixed);
 
   /**
    * @brief Take a body out of the simulation, or put it back (§37.4.10
@@ -389,11 +350,7 @@ public:
    *          where it was, for the caller to set its pose and velocity.
    *          Default: ignored.
    */
-  virtual void setBodyEnabled(WorldHandle world, BodyHandle body, bool enabled) {
-    (void)world;
-    (void)body;
-    (void)enabled;
-  }
+  virtual void setBodyEnabled(WorldHandle world, BodyHandle body, bool enabled);
 
   /**
    * @brief Put a body to sleep (stop integrating it until a contact, joint
@@ -402,22 +359,14 @@ public:
    *          thresholds it tracks per body; a backend never puts a body to
    *          sleep on its own. Default: ignored.
    */
-  virtual void setBodyActive(WorldHandle world, BodyHandle body, bool active) {
-    (void)world;
-    (void)body;
-    (void)active;
-  }
+  virtual void setBodyActive(WorldHandle world, BodyHandle body, bool active);
 
   /**
    * @brief Whether a body is currently awake (still integrated each step).
    * @details The observable sleeping state behind §37 autoDisable. Default: true
    *          (a backend without sleeping reports every body awake).
    */
-  virtual bool isBodyActive(WorldHandle world, BodyHandle body) const {
-    (void)world;
-    (void)body;
-    return true;
-  }
+  virtual bool isBodyActive(WorldHandle world, BodyHandle body) const;
 
   /**
    * @brief Set a world's per-contact combined friction + restitution.
@@ -428,20 +377,13 @@ public:
    *          parameter. Default: no-op (backends without contacts ignore it).
    */
   virtual void setContactResponse(WorldHandle world, float friction,
-                                  float restitution) {
-    (void)world;
-    (void)friction;
-    (void)restitution;
-  }
+                                  float restitution);
 
   /**
    * @brief Set the softness of a world's engine-generated contacts.
    * @details Default: no-op (backends without contacts ignore it).
    */
-  virtual void setContactSoftness(WorldHandle world, const ContactSoftness &softness) {
-    (void)world;
-    (void)softness;
-  }
+  virtual void setContactSoftness(WorldHandle world, const ContactSoftness &softness);
 
   /**
    * @brief Read back a body's current linear + angular velocity.
@@ -458,9 +400,7 @@ public:
    *        author write to position or orientation). Default: ignored.
    */
   virtual void setBodyTransform(WorldHandle world, BodyHandle body,
-                                const SFVec3f &pos, const SFRotation &ori) {
-    (void)world; (void)body; (void)pos; (void)ori;
-  }
+                                const SFVec3f &pos, const SFRotation &ori);
 
   /**
    * @brief Drive a fixed body kinematically so it reaches `pos`/`ori` after
@@ -472,19 +412,14 @@ public:
    *          or setBodyVelocity(). Default: teleport with setBodyTransform().
    */
   virtual void setKinematicTarget(WorldHandle world, BodyHandle body,
-                                  const SFVec3f &pos, const SFRotation &ori, double dt) {
-    (void)dt;
-    setBodyTransform(world, body, pos, ori);
-  }
+                                  const SFVec3f &pos, const SFRotation &ori, double dt);
 
   /**
    * @brief Reset a body's velocities for the next step (§37.4.10: an author
    *        write to linearVelocity or angularVelocity). Default: ignored.
    */
   virtual void setBodyVelocity(WorldHandle world, BodyHandle body,
-                               const SFVec3f &lin, const SFVec3f &ang) {
-    (void)world; (void)body; (void)lin; (void)ang;
-  }
+                               const SFVec3f &lin, const SFVec3f &ang);
 
   /**
    * @brief Read a body's centre of mass, velocities and inverse mass
@@ -492,12 +427,7 @@ public:
    * @return false when the backend cannot report them; the solver then
    *         leaves Contacts naming the body unapplied. Default: false.
    */
-  virtual bool getBodyDynamics(WorldHandle world, BodyHandle body, BodyDynamics &out) const {
-    (void)world;
-    (void)body;
-    (void)out;
-    return false;
-  }
+  virtual bool getBodyDynamics(WorldHandle world, BodyHandle body, BodyDynamics &out) const;
 
   /**
    * @brief Change a body's velocities by an impulse at its centre of mass:
@@ -506,12 +436,7 @@ public:
    *        Default: ignored.
    */
   virtual void applyImpulse(WorldHandle world, BodyHandle body, const SFVec3f &linear,
-                            const SFVec3f &angular) {
-    (void)world;
-    (void)body;
-    (void)linear;
-    (void)angular;
-  }
+                            const SFVec3f &angular);
 
   /**
    * @brief Replace a body's collision shape, keeping its mass, inertia, centre
@@ -521,12 +446,7 @@ public:
    * @return false when the backend cannot replace it (the old shape stays).
    *         Default: false.
    */
-  virtual bool setBodyShape(WorldHandle world, BodyHandle body, const ShapeDesc &shape) {
-    (void)world;
-    (void)body;
-    (void)shape;
-    return false;
-  }
+  virtual bool setBodyShape(WorldHandle world, BodyHandle body, const ShapeDesc &shape);
 
   /**
    * @brief Advance `world` by `dt` seconds (one integration step).
@@ -545,10 +465,7 @@ public:
 
   /** Move out contacts buffered by step() since the previous drain.
    *  Default: no contacts. */
-  virtual void drainContacts(WorldHandle world, std::vector<ContactPoint> &out) {
-    (void)world;
-    out.clear();
-  }
+  virtual void drainContacts(WorldHandle world, std::vector<ContactPoint> &out);
 
   /**
    * @brief Apply §37 solver tuning to a world.
@@ -561,10 +478,7 @@ public:
    *          Default: no-op (a backend without a tunable solver ignores it).
    */
   virtual void setSolverSettings(WorldHandle world,
-                                 const SolverSettings &settings) {
-    (void)world;
-    (void)settings;
-  }
+                                 const SolverSettings &settings);
 
   /**
    * @brief Change a constraint's limits, stops, motors or suspension in place.
@@ -574,12 +488,7 @@ public:
    *          Returns false when the backend cannot update it. Default: false.
    */
   virtual bool updateConstraint(WorldHandle world, ConstraintHandle constraint,
-                                const ConstraintDesc &desc) {
-    (void)world;
-    (void)constraint;
-    (void)desc;
-    return false;
-  }
+                                const ConstraintDesc &desc);
 
   /**
    * @brief Re-create a constraint from `desc`, keeping its handle.
@@ -589,12 +498,7 @@ public:
    *          constraint stays). Default: false.
    */
   virtual bool replaceConstraint(WorldHandle world, ConstraintHandle constraint,
-                                 const ConstraintDesc &desc) {
-    (void)world;
-    (void)constraint;
-    (void)desc;
-    return false;
-  }
+                                 const ConstraintDesc &desc);
 };
 
 } // namespace x3d::runtime

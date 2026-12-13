@@ -5,7 +5,7 @@
 
 #include "PhysicsBackend.hpp"
 
-#include "x3d/core/X3Dtypes.hpp"
+#include "CoreTypes.hpp"
 
 #include <cstddef>
 #include <unordered_set>

@@ -346,7 +346,7 @@ enum class Param {
  */
 class AudioBackend {
 public:
-  virtual ~AudioBackend() = default;
+  virtual ~AudioBackend();
 
   /**
    * @brief Create one audio-graph node of the given kind with initial params.
@@ -356,7 +356,7 @@ public:
 
   /** @brief Release a detached node and its edges. Fixed-graph backends can
    *         retain the silent handle until their own destruction. */
-  virtual void removeNode(NodeHandle node) { setParam(node, Param::Gain, 0.0f); }
+  virtual void removeNode(NodeHandle node);
 
   /**
    * @brief Wire `src` as an input feeding into `dst` (§16 children = inputs).
@@ -390,25 +390,23 @@ public:
    * @brief Replace a Convolver's authored mono impulse response.
    * @details The backend copies it and starts with empty convolution history.
    */
-  virtual void setImpulseResponse(NodeHandle, const std::vector<float> &) {}
+  virtual void setImpulseResponse(NodeHandle, const std::vector<float> &);
 
   /** @brief Set a WaveShaper's transfer curve. An empty curve bypasses shaping. */
-  virtual void setWaveShaperCurve(NodeHandle, const std::vector<float> &) {}
+  virtual void setWaveShaperCurve(NodeHandle, const std::vector<float> &);
 
   /** @brief Supply the current elapsed scene time of an active decoded clip.
    * @details A backend can align the next block to this clock after skipped
    *          pulls. Repeating the same scene time leaves continuous pulls alone. */
-  virtual void setBufferClock(NodeHandle, double) {}
+  virtual void setBufferClock(NodeHandle, double);
 
   /** @brief Replace a Stream source's live input (null = silent). */
-  virtual void setAudioInput(NodeHandle, AudioInputCallback) {}
+  virtual void setAudioInput(NodeHandle, AudioInputCallback);
 
   /** @brief Copy the Analyser data from the latest nonempty render, if any. */
-  virtual std::optional<AnalyserData> analyserData(NodeHandle) const {
-    return std::nullopt;
-  }
+  virtual std::optional<AnalyserData> analyserData(NodeHandle) const;
 
-  virtual AudioMeasurements measurements(NodeHandle) const { return {}; }
+  virtual AudioMeasurements measurements(NodeHandle) const;
 
   /**
    * @brief Render `frames` mono samples pulled through the graph from
@@ -440,18 +438,7 @@ public:
    *          the first two channels and leaves the rest silent.
    */
   virtual void renderChannels(NodeHandle destination, int frames, float sampleRate,
-                              int channels, std::vector<float> &out) {
-    channels = channels < 1 ? 1 : channels > kMaxAudioChannels ? kMaxAudioChannels : channels;
-    if (channels == 1) return render(destination, frames, sampleRate, out);
-    std::vector<float> lr;
-    renderStereo(destination, frames, sampleRate, lr);
-    const std::size_t count = lr.size() / 2;
-    out.assign(count * static_cast<std::size_t>(channels), 0.0f);
-    for (std::size_t i = 0; i < count; ++i) {
-      out[i * channels] = lr[2 * i];
-      out[i * channels + 1] = lr[2 * i + 1];
-    }
-  }
+                              int channels, std::vector<float> &out);
 
   /**
    * @brief Render one block for a set of destinations in the given order.
@@ -461,11 +448,7 @@ public:
    */
   virtual void renderChannelsBatch(std::span<const NodeHandle> destinations,
                                    int frames, float sampleRate, int channels,
-                                   std::vector<std::vector<float>> &out) {
-    out.resize(destinations.size());
-    for (std::size_t i = 0; i < destinations.size(); ++i)
-      renderChannels(destinations[i], frames, sampleRate, channels, out[i]);
-  }
+                                   std::vector<std::vector<float>> &out);
 };
 
 } // namespace x3d::runtime

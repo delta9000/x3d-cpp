@@ -296,6 +296,7 @@ bool X3DExecutionContext::hasFieldListeners() const {
 std::size_t EventCascade::processAnimation() {
   std::size_t produced = 0;
   X3DNode *lastMarked = nullptr;
+  bool observed = context_->hasFieldListeners();
   while (!pending_.empty()) {
     const auto &d = pending_.front();
     const auto *payload = std::get_if<AnimationValue>(&d.payload);
@@ -311,8 +312,8 @@ std::size_t EventCascade::processAnimation() {
         (!frozen_.empty() && frozen_.contains(n)) || destroyed(n)) break;
     // Same order as AnimationValue. Incompatible programmatic ROUTEs
     // retain the reflected setter's type checks and error behaviour.
-    constexpr X3DFieldType types[] = {X3DFieldType::SFTime, X3DFieldType::SFFloat,
-                                      X3DFieldType::SFVec3f, X3DFieldType::SFRotation};
+    static constexpr X3DFieldType types[] = {X3DFieldType::SFTime, X3DFieldType::SFFloat,
+                                             X3DFieldType::SFVec3f, X3DFieldType::SFRotation};
     if (target.produced == timestamp_ || target.binding == noIndex ||
         !target.routes.revision || target.routes.revision != graph_.revision_) break;
     const auto &binding = generated_[target.binding];
@@ -331,25 +332,36 @@ std::size_t EventCascade::processAnimation() {
     OriginGuard guard{deliveryOrigin_, deliveryOrigin_};
     deliveryOrigin_ = d.origin;
     pending_.pop_front();
-    auto &node = *n;
+    // The exact type check above proves the slot's concrete type. Recover
+    // the complete object from its virtual X3DNode base once.
+    void *instance = dynamic_cast<void *>(n);
     // Call the installed input handler, which may itself post, drain,
     // replace a handler or edit ROUTEs. Outputs still wait for their turn.
-    using x3d::core::nodeCast;
+    const auto setFraction = [&](auto *interp) {
+#if defined(__GNUC__) || defined(__clang__)
+      // Start the two independent reads together before the guarded
+      // handler locates a span and then uses it to index the values.
+      __builtin_prefetch(interp->getKey().data());
+      __builtin_prefetch(interp->getKeyValue().data());
+#endif
+      interp->onSet_fraction(std::get<SFFloat>(value));
+      lastMarked = nullptr;
+      observed = context_->hasFieldListeners();
+    };
     switch (slot) {
-    case Slot::ElapsedTime: nodeCast<nodes::TimeSensor>(node).emitElapsedTime(std::get<SFTime>(value)); break;
-    case Slot::Time: nodeCast<nodes::TimeSensor>(node).emitTime(std::get<SFTime>(value)); break;
-    case Slot::Fraction: nodeCast<nodes::TimeSensor>(node).emitFraction_changed(std::get<SFFloat>(value)); break;
-    case Slot::PositionInput: nodeCast<nodes::PositionInterpolator>(node).onSet_fraction(std::get<SFFloat>(value)); break;
-    case Slot::OrientationInput: nodeCast<nodes::OrientationInterpolator>(node).onSet_fraction(std::get<SFFloat>(value)); break;
-    case Slot::PositionOutput: nodeCast<nodes::PositionInterpolator>(node).emitValue_changed(std::get<SFVec3f>(value)); break;
-    case Slot::OrientationOutput: nodeCast<nodes::OrientationInterpolator>(node).emitValue_changed(std::get<SFRotation>(value)); break;
-    case Slot::Translation: nodeCast<nodes::Transform>(node).setTranslation(std::get<SFVec3f>(value)); break;
-    case Slot::Rotation: nodeCast<nodes::Transform>(node).setRotation(std::get<SFRotation>(value)); break;
+    case Slot::ElapsedTime: static_cast<nodes::TimeSensor *>(instance)->emitElapsedTime(std::get<SFTime>(value)); break;
+    case Slot::Time: static_cast<nodes::TimeSensor *>(instance)->emitTime(std::get<SFTime>(value)); break;
+    case Slot::Fraction: static_cast<nodes::TimeSensor *>(instance)->emitFraction_changed(std::get<SFFloat>(value)); break;
+    case Slot::PositionInput: setFraction(static_cast<nodes::PositionInterpolator *>(instance)); break;
+    case Slot::OrientationInput: setFraction(static_cast<nodes::OrientationInterpolator *>(instance)); break;
+    case Slot::PositionOutput: static_cast<nodes::PositionInterpolator *>(instance)->emitValue_changed(std::get<SFVec3f>(value)); break;
+    case Slot::OrientationOutput: static_cast<nodes::OrientationInterpolator *>(instance)->emitValue_changed(std::get<SFRotation>(value)); break;
+    case Slot::Translation: static_cast<nodes::Transform *>(instance)->setTranslation(std::get<SFVec3f>(value)); break;
+    case Slot::Rotation: static_cast<nodes::Transform *>(instance)->setRotation(std::get<SFRotation>(value)); break;
     case Slot::Generic: break;
     }
     // Consecutive clock outputs (or transform writes) mark the same
     // dirty bit. Only reuse a mark across plain setters with no observers.
-    if (slot == Slot::PositionInput || slot == Slot::OrientationInput) lastMarked = nullptr;
     if (n != lastMarked) {
       if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->state_->vpWorldValid_)) {
         context_->dirty_.markDirty(n, flags);
@@ -359,9 +371,10 @@ std::size_t EventCascade::processAnimation() {
         context_->classifyDirty(endpoints_[index].address, nullptr, &effect);
         lastMarked = nullptr;
       }
-      if (context_->hasFieldListeners()) {
+      if (observed) {
         lastMarked = nullptr;
         context_->notifyFieldListeners(endpoints_[index].address, box(value));
+        observed = context_->hasFieldListeners();
       }
     }
     for (const auto i : edges) {

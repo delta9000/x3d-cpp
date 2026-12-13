@@ -10,7 +10,7 @@
 //   6. Equal scenes with ROUTEs are equivalent (order-insensitive).
 #include "doctest/doctest.h"
 #include "scene_equiv.hpp"
-#include "x3d/sdk.hpp"
+#include "x3d/document.hpp"
 #include "Encoding.hpp"
 
 #include <cassert>

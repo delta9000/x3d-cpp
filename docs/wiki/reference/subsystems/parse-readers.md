@@ -163,7 +163,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - `preserved` is true when nothing was discarded (an opaque unknown node, a recovered missing `}`, an assumed header). `x3d convert` refuses a document with a discarded node, field or syntax recovery unless `--allow-lossy` is given.
     - `Vrml97Reader::warnings()` keeps its own string list of the same recoveries for strict mode.
 
-- Version fit (ADR-0077, `runtime/X3DVersionFit.hpp`) — the front door runs `collectVersionWarnings(doc)` after the read and before PROTO and Inline expansion, so only authored content counts.
+- Version fit (ADR-0077, `runtime/X3DVersionFit.cpp`) — the front door runs `collectVersionWarnings(doc)` after the read and before PROTO and Inline expansion, so only authored content counts.
 
     | Piece | Behaviour |
     |---|---|

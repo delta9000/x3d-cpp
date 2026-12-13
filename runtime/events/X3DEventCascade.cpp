@@ -191,9 +191,10 @@ std::size_t EventCascade::process(bool freshTimestamp) {
     pending_.pop_front();
     const auto &posted = endpoints_[d.target].address;
     if (removed_.count(posted.node) || frozen_.count(posted.node) || destroyed(posted.node)) continue;
-    if (const auto *value = std::get_if<AnimationValue>(&d.payload))
-      d.payload = Boxed{box(*value)};
-    auto &[value, previousNodes] = std::get<Boxed>(d.payload);
+    const auto *animation = std::get_if<AnimationValue>(&d.payload);
+    Boxed reflectedValue;
+    if (animation) reflectedValue.value = box(*animation);
+    auto &[value, previousNodes] = animation ? reflectedValue : std::get<Boxed>(d.payload);
     // An empty value is a re-read request (editNodeList): deliver the
     // field's value as it stands now.
     if (!value.has_value() && posted.node) {
@@ -306,7 +307,12 @@ std::size_t EventCascade::process(bool freshTimestamp) {
     for (std::size_t i = 0; i < edges.size(); ++i) {
       auto &edge = boundEdges_[edges[i]];
       if (!fire(edge)) continue;
-      if (i + 1 == edges.size())
+      // A wide fan-out takes the reflected path, but native animation
+      // fields never normalize the payload. Keep its inline representation
+      // so each destination can check typed delivery on its own turn.
+      if (animation && effects && effects->animationValue)
+        pending_.emplace_back(edge.target, Origin::Route, *animation);
+      else if (i + 1 == edges.size())
         pending_.emplace_back(edge.target, std::move(routeValue), Origin::Route);
       else
         pending_.emplace_back(edge.target, routeValue, Origin::Route);

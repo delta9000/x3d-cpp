@@ -2,7 +2,7 @@
 title: Authoring and SceneBuilder
 summary: The footprint-gated x3d_cpp::authoring target and SceneBuilder, the checked way to build or edit an X3D document in code.
 tags: [subsystem, authoring, scenebuilder, cmake]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/decisions/0042-authoring-target.md
   - ../../how-to/build-a-scene-in-code.md
@@ -23,9 +23,9 @@ same runtime and links no parser either.
 
 ## SceneBuilder
 
-`runtime/SceneBuilder.hpp` (header-only, namespace `x3d::authoring`) builds an
-`X3DDocument` with checks at the call site. It works through reflection, so it
-covers every generated node type.
+`x3d::authoring::SceneBuilder` builds an `X3DDocument` and checks each edit
+through reflection. It supports every generated node type. Link
+`x3d_cpp::authoring` or `x3d_cpp::sdk` for the compiled builder.
 
 | Call | Does | Throws `std::invalid_argument` when |
 |---|---|---|
@@ -64,7 +64,8 @@ content is not re-checked. Test: `include/x3d/tests/authoring_builder_test.cpp`.
 | Source | Role |
 |---|---|
 | `include/x3d/authoring.hpp` | Authoring façade |
-| `runtime/SceneBuilder.hpp` | Checked scene construction |
+| `runtime/SceneBuilder.hpp` | Builder interface and typed `Node<T>` handles |
+| `runtime/SceneBuilder.cpp` | Field checks, graph edits, ROUTE validation and explicit template instantiations |
 | `runtime/DefName.hpp` | DEF-name grammar and `NameAllocator` |
 | `scripts/authoring-footprint.sh` | Symbol gate |
 
