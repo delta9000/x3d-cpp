@@ -72,7 +72,7 @@ struct Surface { int width = 800, height = 600; float pixelsPerPoint = 96.0f / 7
 
 // runtime/events/X3DExecutionContext.hpp
 void setSurface(const layout::Surface &);
-extract::CameraDesc cameraOf(const X3DNode *layer) const;
+extract::CameraDesc cameraOf(const X3DNode *layer, std::size_t view = 0) const;
 Mat4 worldOf(const X3DNode *node, const extract::PathKey &viaPath) const;
 Mat4 frameOf(const X3DNode *node) const;  // first-path frame with layout frames
 ```

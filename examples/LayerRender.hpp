@@ -109,21 +109,23 @@ inline void feedLayerPointer(runtime::X3DExecutionContext &ctx, std::span<const 
                         topY >= bottom - region.height && topY < bottom;
     present |= inside;
     const auto &camera = pass.layer.camera;
-    auto ray = ex::cameraRay(camera, region, x, y);
-    // Start the bearing on the near plane. Computing its extent in eye space
-    // avoids inverting a projection whose far plane rounds to infinity.
-    const auto dir = ray.direction;
-    const float depth = -camera.viewMatrix.transformDirection(dir).z;
-    if (!(depth > 0)) continue;
-    const float t = camera.nearPlane / depth;
-    ray.origin = ray.pointAt(t);
+    float range = 0;
+    auto ray = ex::cameraRay(camera, region, x, y, &range);
+    if (range == 0) {
+      // Viewpoint bearings start at the eye. Host bearings already start
+      // on their near plane, which may be oblique to the Viewpoint.
+      const auto dir = ray.direction;
+      const float depth = -camera.viewMatrix.transformDirection(dir).z;
+      if (!(depth > 0)) continue;
+      ray.origin = ray.pointAt(camera.nearPlane / depth);
+      const float length = std::hypot(dir.x, dir.y, dir.z);
+      range = (camera.farPlane - camera.nearPlane) * (length / depth);
+    }
     if (pass.layer.active) {
       ctx.setPointerScreen((x - region.x) / region.width, (y - region.y) / region.height);
       ctx.setPointer(ray);
     }
-    const float length = std::hypot(dir.x, dir.y, dir.z);
-    const float range = inside && pass.layer.pickable
-                            ? (camera.farPlane - camera.nearPlane) * (length / depth) : 0;
+    if (!inside || !pass.layer.pickable) range = 0;
     rays.push_back({pass.layer.node, ray, range});
   }
   ctx.setPointerPresent(present);

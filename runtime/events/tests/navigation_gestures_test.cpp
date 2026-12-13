@@ -7,6 +7,7 @@
 // Viewpoint.viewAll field (§23.4.6).
 
 #include "NavigationSystem.hpp"
+#include "ViewDependentSystem.hpp"
 #include "PointingSensorSystem.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
@@ -18,6 +19,7 @@
 #include "x3d/nodes/Viewpoint.hpp"
 
 #include <any>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -317,4 +319,82 @@ TEST_CASE("navigation gestures: gestures with no bound viewpoint are dropped") {
   w->ctx.tick(0.064);
   REQUIRE(w->ctx.boundViewpoint() == w->vp.get());
   CHECK(feq(camPos(w->ctx).z, 10.0f, 1e-3f));
+}
+
+TEST_CASE("navigation gestures: wall pixel hits the off-axis TouchSensor across depth conventions") {
+  for (bool reversed : {false, true}) for (bool zero : {false, true}) {
+    auto w = makeWorld({"EXAMINE"}, {0,0,10}, {5,0,0}, "Viewpoint", true);
+    auto &ctx = w->ctx;
+    ctx.addSystem(std::make_shared<ViewDependentSystem>());
+    ctx.tick(0);
+    const extract::ViewportRegion region{0,0,800,400};
+    auto pixel = [&] { return extract::cameraRay(ctx.cameraOf(ctx.activeLayer()), region, 400, 200); };
+    CHECK_FALSE(ctx.pick(pixel()).hit);
+    // Near 1, infinite far. The centre of the wall looks five units right.
+    const float low = zero ? 0.f : -1.f;
+    const float nearZ = reversed ? 1.f : low, farZ = reversed ? low : 1.f;
+    Mat4 wall{{2,0,0,0, 0,2,0,0, 1,0,-farZ,-1, 0,0,nearZ-farZ,0}};
+    REQUIRE(ctx.setViewVolumes(std::array{wall * ctx.viewMatrix()}, {},
+                               zero ? ClipDepth::ZeroToOne : ClipDepth::MinusOneToOne));
+    CHECK(feq(pixel().origin.z, 9));
+    pointAt(ctx, pixel(), true);
+    ctx.tick(.016);
+    CHECK(dynamic_cast<TouchSensor &>(*w->touch).getIsActive());
+    REQUIRE(ctx.setViewVolumes({}));
+    CHECK_FALSE(ctx.pick(pixel()).hit);
+  }
+}
+
+TEST_CASE("navigation gestures: stereo pixels converge and pan spans both views") {
+  auto w = makeWorld({"EXAMINE"});
+  auto &ctx = w->ctx;
+  ctx.addSystem(std::make_shared<ViewDependentSystem>());
+  ctx.tick(0);
+  const auto eye = [](float sign) {
+    Mat4 wall{{2,0,0,0, 0,2,0,0, sign*.3f,0,0,-1, 0,0,1,0}};
+    return wall * Mat4::translation({-sign*.5f,0,-10});
+  };
+  REQUIRE(ctx.setViewVolumes(std::array{eye(-1), eye(1)}, {}, ClipDepth::ZeroToOne,
+                             std::array{ViewPixels{400,300}, ViewPixels{800,600}}));
+  for (unsigned i : {0u, 1u}) {
+    auto ray = extract::cameraRay(ctx.cameraOf(ctx.activeLayer(), i), {0,0,100,100},
+                                  i ? 240 : 280, i ? 300 : 150);
+    CHECK(feq(ray.pointAt(-ray.origin.z / ray.direction.z).x, 0));
+    CHECK(ctx.pickForView(ray, i).hit);
+  }
+  // At depth ten the two walls cover [-7,3] and [-3,7].
+  w->navSys->pan(.1f, .1f);
+  ctx.tick(.016);
+  CHECK(feq(camPos(ctx).x, -1.4f));
+  CHECK(feq(camPos(ctx).y, -1));
+}
+
+TEST_CASE("navigation gestures: viewAll fits the outer edges of adjacent walls") {
+  auto w = makeWorld({"EXAMINE"});
+  auto &ctx = w->ctx;
+  ctx.addSystem(std::make_shared<ViewDependentSystem>());
+  ctx.tick(0);
+  Mat4 wall{{4,0,0,0, 0,1,0,0, -1,0,-1,-1, 0,0,-2,0}};
+  const auto left = wall * ctx.viewMatrix();
+  wall.m[8] = 1;
+  REQUIRE(ctx.setViewVolumes(std::array{left, wall * ctx.viewMatrix()}));
+  w->navSys->viewAll();
+  ctx.tick(.016);
+  // Horizontal slopes +/-0.5, sphere radius sqrt(3).
+  CHECK(feq(camPos(ctx).z, std::sqrt(15.f)));
+  CHECK(feq(camPos(ctx).x, 0));
+}
+
+TEST_CASE("navigation gestures: LOOKAT centres the picked sphere inside an asymmetric wall") {
+  auto w = makeWorld({"LOOKAT"});
+  auto &ctx = w->ctx;
+  ctx.addSystem(std::make_shared<ViewDependentSystem>());
+  dynamic_cast<NavigationInfo &>(*w->nav).setTransitionTime(0);
+  ctx.tick(0);
+  Mat4 wall{{1,0,0,0, 0,2,0,0, .5f,0,-1,-1, 0,0,-2,0}};
+  REQUIRE(ctx.setViewVolumes(std::array{wall * ctx.viewMatrix()}));
+  pointAt(ctx, extract::cameraRay(ctx.cameraOf(ctx.activeLayer()), {0,0,400,400}, 100, 200), true);
+  ctx.tick(.016);
+  CHECK(feq(camPos(ctx).z, std::sqrt(15.f)));
+  CHECK(camPos(ctx).x < -1);
 }

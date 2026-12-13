@@ -387,18 +387,78 @@ void NavigationSystem::examineZoom(X3DExecutionContext &ctx, X3DNode *vp, float 
   commitEye(ctx, vp, eye, effOri(ctx, vp));
 }
 
-// Height of the view at the pivot, in viewpoint-local units: what a
-// full-screen pan moves.
-float NavigationSystem::viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const {
+// Each corner projects to a line x or y = intercept + slope * depth in
+// the navigation camera frame. For pan return the union width and height.
+// For framing inset each side by the sphere radius along its normal and
+// find the first depth where the opposing sides leave room for the centre.
+std::optional<SFVec3f> NavigationSystem::hostFrame(X3DExecutionContext &ctx, X3DNode *vp,
+                                                  float depth, float radius) {
+  if (ctx.views_.empty()) return {};
+  const auto inverse = (navigationParentFrame(ctx, vp) * Mat4::translation(effPos(ctx, vp)) *
+                        Mat4::rotation(effOri(ctx, vp))).tryInverse();
+  if (!inverse) return {};
+  struct Line { float slope, intercept, inset; };
+  std::vector<Line> axes[2];
+  for (const auto &view : ctx.views_) {
+    if (!view.projection) continue;
+    for (float x : {-1.f, 1.f}) for (float y : {-1.f, 1.f}) {
+      const auto ray = view.projection->ray(x, y);
+      if (!ray) continue;
+      const auto p = inverse->transformPoint(ray->origin);
+      const auto d = inverse->transformDirection(ray->direction);
+      if (!(d.z < 0)) continue;
+      const auto line = [&](float origin, float direction) {
+        const float slope = -direction / d.z;
+        return Line{slope, origin + slope * p.z, radius * std::hypot(1.f, slope)};
+      };
+      axes[0].push_back(line(p.x, d.x));
+      axes[1].push_back(line(p.y, d.y));
+    }
+  }
+  constexpr float infinity = std::numeric_limits<float>::infinity();
+  if (radius > 0) {
+    depth = radius;
+    for (const auto &axis : axes) {
+      float fit = infinity;
+      for (const auto &a : axis) for (const auto &b : axis) {
+        const float gap = a.intercept - b.intercept + a.inset + b.inset;
+        if (b.slope > a.slope) fit = std::min(fit, gap / (b.slope - a.slope));
+        else if (b.slope == a.slope && gap <= 0) fit = std::min(fit, radius * 2);
+      }
+      if (!std::isfinite(fit)) return {};
+      depth = std::max(depth, fit);
+    }
+  }
+  const auto extent = [&](const auto &axis) {
+    float lo = infinity, hi = -infinity;
+    for (const auto &line : axis) {
+      const float v = line.intercept + line.slope * depth;
+      lo = std::min(lo, v + line.inset);
+      hi = std::max(hi, v - line.inset);
+    }
+    return radius > 0 ? (lo + hi) / 2 : hi - lo;
+  };
+  SFVec3f result{extent(axes[0]), extent(axes[1]), depth};
+  if (!finitePosition(result) || (!radius && (result.x <= 0 || result.y <= 0))) return {};
+  return result;
+}
+
+SFVec2f NavigationSystem::viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const {
+  const auto toEye = vec3::sub(effPos(ctx, vp), pivot(ctx, vp));
+  if (!ctx.views_.empty()) {
+    const auto back = rotateByQuat(quatFromRotation(effOri(ctx, vp)), {0, 0, 1});
+    if (auto span = hostFrame(ctx, vp, vec3::dot(toEye, back), 0)) return {span->x, span->y};
+  }
+  float span = 2.0f;
   if (vp->nodeTypeName() == "OrthoViewpoint") {
     const auto fov = geombounds::getField<MFFloat>(*vp, "fieldOfView", MFFloat{});
-    if (fov.size() == 4 && fov[3] > fov[1]) return fov[3] - fov[1];
-    return 2.0f;
+    if (fov.size() == 4 && fov[3] > fov[1]) span = fov[3] - fov[1];
+  } else {
+    float fov = geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
+    if (fov <= 0.0f || fov >= kPi) fov = kPi * 0.25f;
+    span = 2.0f * vec3::length(toEye) * std::tan(fov * 0.5f);
   }
-  float fov = geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
-  if (fov <= 0.0f || fov >= kPi) fov = kPi * 0.25f;
-  const float d = vec3::length(vec3::sub(effPos(ctx, vp), pivot(ctx, vp)));
-  return 2.0f * d * std::tan(fov * 0.5f);
+  return {span, span};
 }
 
 // Grab-the-world pan: the eye and the pivot move together across the view.
@@ -406,9 +466,9 @@ void NavigationSystem::examinePan(X3DExecutionContext &ctx, X3DNode *vp, float d
   if (dx == 0.0f && dy == 0.0f) return;
   const SFRotation ori = effOri(ctx, vp);
   const Quat q = quatFromRotation(ori);
-  const float span = viewSpanAtPivot(ctx, vp);
-  const SFVec3f t = vec3::add(vec3::scale(rotateByQuat(q, SFVec3f{1, 0, 0}), -dx * span),
-                              vec3::scale(rotateByQuat(q, SFVec3f{0, 1, 0}), -dy * span));
+  const auto span = viewSpanAtPivot(ctx, vp);
+  const SFVec3f t = vec3::add(vec3::scale(rotateByQuat(q, SFVec3f{1, 0, 0}), -dx * span.x),
+                              vec3::scale(rotateByQuat(q, SFVec3f{0, 1, 0}), -dy * span.y));
   const SFVec3f eye = vec3::add(effPos(ctx, vp), t);
   const SFVec3f pivotOffset = vec3::add(panPivot_, t);
   if (!finitePosition(eye) || !finitePosition(pivotOffset)) return;
@@ -501,7 +561,9 @@ bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
   // when already looking straight down.
   fwd = vec3::normalize(fwd);
   float distance;
-  if (vp->nodeTypeName() == "OrthoViewpoint") {
+  const auto frame = hostFrame(ctx, vp, 0, radius);
+  if (frame) distance = frame->z;
+  else if (vp->nodeTypeName() == "OrthoViewpoint") {
     distance = 2.0f * radius;
     writeViewpointField(ctx, vp, "fieldOfView", std::any(MFFloat{-radius, -radius, radius, radius}));
   } else {
@@ -514,7 +576,9 @@ bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
   if (geombounds::getField<bool>(*vp, "viewAll", false) &&
       (vp->nodeTypeName() == "Viewpoint" || vp->nodeTypeName() == "OrthoViewpoint"))
     writeViewpointField(ctx, vp, "orientation", std::any(orientation));
-  commitEye(ctx, vp, vec3::sub(C, vec3::scale(fwd, distance)), orientation);
+  SFVec3f offset = vec3::scale(fwd, distance);
+  if (frame) offset = rotateByQuat(quatFromRotation(orientation), {frame->x, frame->y, -distance});
+  commitEye(ctx, vp, vec3::sub(C, offset), orientation);
   const auto camera = ctx.cameraOf(ctx.activeLayer());
   const Aabb viewBox = box.transformed(camera.viewMatrix);
   if (!viewBox.empty) {
@@ -934,6 +998,15 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
   SFVec3f upLocal = vec3::normalize(parentInv.transformDirection(SFVec3f{0,1,0}));
   SFRotation targetOri = lookRotation(dirLocal, upLocal);
 
+  if (!ctx.views_.empty()) {
+    const auto size = wb.transformed(parentInv).size();
+    float localRadius = 0.5f * std::hypot(size.x, size.y, size.z);
+    if (localRadius < 1e-4f) localRadius = 1.0f;
+    if (auto frame = hostFrame(ctx, vp, 0, localRadius)) {
+      const auto offset = rotateByQuat(quatFromRotation(targetOri), {frame->x, frame->y, -frame->z});
+      targetLocal = vec3::sub(centerLocal, offset);
+    }
+  }
   writeCenterOfRotation(ctx, vp, centerLocal);
 
   // Begin transition from the current effective eye (offset-aware).

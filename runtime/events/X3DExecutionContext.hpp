@@ -461,7 +461,9 @@ public:
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
   static Mat4 layoutLayerView();
 
-  extract::CameraDesc cameraOf(const X3DNode *layer) const;
+  extract::CameraDesc cameraOf(const X3DNode *layer, std::size_t view = 0) const;
+  /// Validate an indexed draw and warn once when a second view lacks volumes.
+  const ViewEye *drawViewEye(std::size_t index) const;
   /// Document order, with authored poses and the camera each binding would give.
   std::vector<ViewpointDesc> viewpoints(const X3DNode *layer);
   std::vector<ViewpointDesc> viewpoints();
@@ -562,9 +564,12 @@ private:
     std::optional<ViewEye> eye;
     Mat4 clip;
     ViewPixels pixels{};
+    std::optional<extract::HostProjection> projection;
     std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels;
   };
+  friend class NavigationSystem;
   std::vector<IndexedView> views_;
+  mutable bool warnedMissingVolumes_ = false;
   friend class InlineRuntimeSystem;
   friend class extract::SceneExtractor;
   // Valid only across the exact revision interval. Never dereference retired identities.

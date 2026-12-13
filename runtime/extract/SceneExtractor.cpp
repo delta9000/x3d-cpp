@@ -113,7 +113,7 @@ RenderDelta SceneExtractor::delta(std::optional<std::size_t> view) {
 bool SceneExtractor::Impl::selectView(std::optional<std::size_t> index) {
   std::optional<ViewEye> eye;
   if (index) {
-    const auto *selected = ctx_.viewEye(*index);
+    const auto *selected = ctx_.drawViewEye(*index);
     if (!selected) throw std::out_of_range("view has no eye");
     eye = *selected;
   }
@@ -472,7 +472,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     // camera / background / fog against the previous delta's baseline after
     // the walk; only a full baseline replaces those values here.
     publishedLights_ = lights_;
-    deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer());
+    deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0));
     deltaBackgroundRevision_ = refreshBackground();
     deltaFog_ = currentFog(ctx_.activeLayer());
   }
