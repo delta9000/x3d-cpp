@@ -577,11 +577,22 @@ Mat4 SceneExtractor::Impl::frameAlong(const PathKey &path) const {
 
 LightSystem SceneExtractor::Impl::lightSystem() const {
   LightSystem ls;
-  ls.forcedLodLevels = &ctx_.forcedLodLevels();
+  ls.forcedLodLevels = &ctx_.forcedLodLevels(viewIndex_);
   ls.renderedView = [this](const X3DNode *texture) {
     return std::make_pair(eyeWorld(texture), upWorld(texture));
   };
+  if (selectedEye_ && ctx_.layerIndex().layerSet())
+    ls.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
   return ls;
+}
+
+LocalFogSystem SceneExtractor::Impl::localFogSystem() const {
+  LocalFogSystem fog;
+  fog.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
+  fog.forcedLodLevels = &ctx_.forcedLodLevels(viewIndex_);
+  if (selectedEye_)
+    fog.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
+  return fog;
 }
 
 FogDesc SceneExtractor::Impl::fogOf(const X3DNode *n, const Mat4 &world) const {
@@ -643,12 +654,13 @@ Aabb SceneExtractor::sceneWorldBounds() const {
 
 bool SceneExtractor::visitVisiblePlacements(const VisiblePlacementVisitor &visit) const {
   return Impl::visitVisiblePlacements(context(), visit, &scene(),
-                                      WalkBudget(meshOptions().maxWalkVisits, &meshOptions().budget));
+                                      WalkBudget(meshOptions().maxWalkVisits, &meshOptions().budget),
+                                      impl_.get());
 }
 
 bool SceneExtractor::Impl::visitVisiblePlacements(const X3DExecutionContext &ctx,
                                             const VisiblePlacementVisitor &visit,
-                                            const Scene *scene, WalkBudget budget) {
+                                            const Scene *scene, WalkBudget budget, const Impl *feed) {
   PathKey path;
   auto peers = scene ? protoPeersInSceneOrder(*scene) : ProtoPeersByPrimary{};
   if (scene)
@@ -665,6 +677,7 @@ bool SceneExtractor::Impl::visitVisiblePlacements(const X3DExecutionContext &ctx
       for (const auto *peer : found->second) self(self, peer, seen, emit, depth + 1);
   };
   std::unordered_map<const X3DNode *, SFVec3f> eyes;
+  const auto &levels = ctx.forcedLodLevels(feed ? feed->viewIndex_ : std::nullopt);
   const auto walk = [&](auto &self, const X3DNode *node, Mat4 here, const X3DNode *layer,
                         bool inSkin, bool inLayout) -> void {
     if (scene && node && path.size() >= kMaxNestingDepth) { budget.tripped = true; return; }
@@ -675,21 +688,23 @@ bool SceneExtractor::Impl::visitVisiblePlacements(const X3DExecutionContext &ctx
 
     path.push_back(node);
     auto [view, firstOnLayer] = eyes.try_emplace(layer);
-    if (firstOnLayer) view->second = ctx.cameraWorldPosition(layer);
+    const auto *selected = feed && feed->selectedEye_ && layer == ctx.activeLayer()
+        ? &*feed->selectedEye_ : nullptr;
+    if (firstOnLayer) view->second = selected ? selected->position : ctx.cameraWorldPosition(layer);
     const SFVec3f eye = view->second;
     inLayout = inLayout || layout::isLayoutFrame(node);
     if (inLayout) {
-      here = ctx.layoutPathFrame(path, node);
+      here = ctx.layoutPathFrame(path, node, selected);
     } else if (TransformSystem::isTransform(node)) {
       here = here * TransformSystem::localMatrix(node, ctx.geoProjection());
     } else if (const auto *billboard = dynamic_cast<const x3d::nodes::Billboard *>(node)) {
-      here = here * billboardLocalMatrix(here, eye, ctx.cameraWorldUp(layer),
+      here = here * billboardLocalMatrix(here, eye, selected ? selected->up : ctx.cameraWorldUp(layer),
                                          billboard->getAxisOfRotation());
     }
 
     if (visit(path, here, layer, inSkin)) {
       std::unordered_set<const X3DNode *> siblings;
-      visitPlacementChildren(*node, here, path, eye, ctx.forcedLodLevels(), false, ctx.inlineScenes(),
+      visitPlacementChildren(*node, here, path, eye, levels, false, ctx.inlineScenes(),
           [&](const X3DNode *child, PlacementBranch branch) {
             const auto *childLayer = path.size() == 1 && layering::isLayerSet(node)
                 ? child : layer;

@@ -26,6 +26,7 @@ namespace x3d::nodes { class Transform; }
 namespace x3d::runtime::extract {
 
 struct TextureCoordinateBake;
+class LocalFogSystem;
 
 struct SceneExtractor::Impl {
   Impl(const X3DExecutionContext &ctx, const Scene &scene, MeshBuildOptions &&meshOptions,
@@ -56,7 +57,7 @@ struct SceneExtractor::Impl {
   // `truncated` for the walk that produced `d`; checks the caller budget first.
   RenderDelta finished(RenderDelta d) const;
 
-  RenderDelta deltaWalk();
+  RenderDelta deltaWalk(std::optional<std::size_t> view);
 
   // Dirty lists from successive animation ticks often contain the same nodes
   // in the same positions. A slot hit avoids looking up that node in every
@@ -118,6 +119,7 @@ struct SceneExtractor::Impl {
 
   // A LightSystem whose RenderedTexture scenes are seen by their own cameras.
   LightSystem lightSystem() const;
+  LocalFogSystem localFogSystem() const;
 
   // The value of Fog `n` (null: none) whose world transform is `world`.
   FogDesc fogOf(const X3DNode *n, const Mat4 &world) const;
@@ -245,6 +247,10 @@ struct SceneExtractor::Impl {
   SFVec3f eyeWorld(const PathKey &path) const;
   SFVec3f upWorld(const PathKey &path) const;
   mutable int viewScopes_ = 0;
+  // Keep the last feed's eye for associated light and placement queries.
+  std::optional<std::size_t> viewIndex_;
+  std::optional<ViewEye> selectedEye_;
+  bool selectView(std::optional<std::size_t> index);
   mutable std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewMemo_;
 
   // Per-layer visibility-limit inputs (§23.4.4 with §35 per-layer viewers).
@@ -325,7 +331,8 @@ struct SceneExtractor::Impl {
   static bool visitVisiblePlacements(const X3DExecutionContext &ctx,
                                      const VisiblePlacementVisitor &visit,
                                      const Scene *scene = nullptr,
-                                     WalkBudget budget = WalkBudget(kMaxGraphWalkVisits));
+                                     WalkBudget budget = WalkBudget(kMaxGraphWalkVisits),
+                                     const Impl *feed = nullptr);
 
   enum class PlacementBranch { Child, Ordered, Selection, Skin };
   using PlacementVisitor = std::function<void(const X3DNode *, PlacementBranch)>;

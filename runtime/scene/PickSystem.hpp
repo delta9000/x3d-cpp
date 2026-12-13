@@ -37,6 +37,7 @@ namespace layout { struct FrameSource; }
 struct PickLayer {
   bool restrict = false;
   const X3DNode *layer = nullptr;
+  const ForcedLodLevels *levels = nullptr; // indexed view, otherwise the canonical table
 };
 
 struct PickResult {
@@ -223,12 +224,13 @@ private:
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const;
   bool pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
-                  const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const;
+                  const SFVec3f &cameraUp, const ForcedLodLevels *levels,
+                  const layout::FrameSource *frames) const;
   void evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
                 const Aabb &worldAabb, const extract::PathKey &path,
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
-                PickResult &hit,
-                const layout::FrameSource *frames = nullptr) const;
+                PickResult &hit, const ForcedLodLevels *levels,
+                const layout::FrameSource *frames) const;
   void rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const;
   void refitWorld(const BoundsSystem &bounds, bool boundsChanged,
                   const TransformSystem &ts) const;

@@ -151,6 +151,41 @@ class x3d_tile_content(C.Structure):
 _verify(x3d_tile_content, 56, 8, (0, 16, 32, 40, 48))
 
 
+class x3d_view_eye(C.Structure):
+    _fields_ = [
+        ("position", C.c_float * 3),
+        ("up", C.c_float * 3),
+    ]
+
+_verify(x3d_view_eye, 24, 4, (0, 12))
+
+
+class x3d_ray(C.Structure):
+    _fields_ = [
+        ("origin", C.c_float * 3),
+        ("direction", C.c_float * 3),
+    ]
+
+_verify(x3d_ray, 24, 4, (0, 12))
+
+
+class x3d_pick_hit(C.Structure):
+    _fields_ = [
+        ("item_id", C.c_uint32),
+        ("triangle_index", C.c_uint32),
+        ("barycentric", C.c_float * 3),
+        ("distance", C.c_float),
+        ("point", C.c_float * 3),
+        ("normal", C.c_float * 3),
+        ("shape", C.c_void_p),
+        ("geometry", C.c_void_p),
+        ("path", C.c_void_p),
+        ("path_count", C.c_size_t),
+    ]
+
+_verify(x3d_pick_hit, 80, 8, (0, 4, 8, 20, 24, 36, 48, 56, 64, 72))
+
+
 class FieldType(IntEnum):
     SFBOOL = 1
     MFBOOL = 2

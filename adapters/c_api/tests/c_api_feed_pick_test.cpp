@@ -22,6 +22,56 @@ using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_pick");
 
+TEST_CASE("C API indexed view round trip shares one live feed with picks") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Billboard><LOD range='5'>
+      <Shape DEF='Near'><Box/></Shape>
+      <Shape DEF='Far'><Sphere/></Shape>
+    </LOD></Billboard>
+  </Scene></X3D>)");
+  const float matrices[] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1,
+                            1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+  x3d_view_eye eyes[] = {{{0,0,4}, {0,1,0}}, {{6,0,0}, {0,1,0}}};
+  auto *session = s.session;
+  REQUIRE(x3d_session_set_view_volumes_with_eyes(session, matrices, eyes, 2) == X3D_OK);
+  eyes[0].position[2] = std::numeric_limits<float>::infinity();
+  CHECK(x3d_session_set_view_volumes_with_eyes(session, matrices, eyes, 2) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_view_volumes_with_eyes(session, matrices, nullptr, 2) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_view_volumes_with_eyes(session, matrices, eyes, 17) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  const x3d_ray ray{{0,0,10}, {0,0,-1}};
+  x3d_pick_hit hit{};
+  size_t count = 0;
+  for (uint32_t i = 0; i < 2; ++i) {
+    REQUIRE((i ? x3d_session_delta_view(session, i, &delta)
+               : x3d_session_snapshot_view(session, i, &delta)) == X3D_OK);
+    x3d_render_changes changes{};
+    REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+    REQUIRE(changes.added.count == 1);
+    CHECK(changes.removed.count == i);
+    const auto id = changes.added.data[0];
+    x3d_delta_free(delta);
+    delta = nullptr;
+    CHECK(x3d_session_snapshot_view(session, 2, &delta) == X3D_ERR_ARGUMENT);
+    CHECK(delta == nullptr);
+    float world[16];
+    REQUIRE(x3d_session_item_transform(session, id, world) == X3D_OK);
+    CHECK(world[i ? 8 : 10] == doctest::Approx(1));
+    REQUIRE(x3d_session_pick_view(session, i, &ray, &hit, 1, &count) == X3D_OK);
+    REQUIRE(count == 1);
+    CHECK(hit.shape == named(session, i ? "Far" : "Near"));
+    CHECK(hit.item_id == id);
+  }
+  REQUIRE(x3d_session_set_view_volumes_with_eyes(session, nullptr, nullptr, 0) == X3D_OK);
+  CHECK(x3d_session_pick_view(session, 0, &ray, &hit, 1, &count) == X3D_ERR_ARGUMENT);
+  CHECK(count == 0);
+  CHECK(x3d_session_delta_view(session, 0, &delta) == X3D_ERR_ARGUMENT);
+  s.snapshot();
+  REQUIRE(x3d_session_pick(session, &ray, &hit, 1, &count) == X3D_OK);
+  CHECK(hit.shape == named(session, "Far"));
+}
+
 TEST_CASE("C pick: USE shares handles, preserves slots and returns the nearest prefix") {
   const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
     <Transform DEF='Far' translation='0 0 -1'>

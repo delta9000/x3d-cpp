@@ -215,15 +215,19 @@ public:
             const std::vector<X3DExecutionContext::RetainedInput> &ingress,
             std::vector<X3DExecutionContext::IngressOutcome> *outcomes);
 
+  /// Supply world-to-clip matrices before ticking, optionally with explicit
+  /// world eyes and up vectors. See X3DExecutionContext::setViewVolumes.
+  bool setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes = {});
+
   /// Every item, all in `added` — the frame-0 upload. Also re-baselines the
   /// incremental channel, so a later delta() diffs against this walk.
-  extract::RenderDelta fullSnapshot();
+  extract::RenderDelta fullSnapshot(std::optional<std::size_t> view = std::nullopt);
 
   /// This tick's incremental changes and any queued glyph atlas invalidations.
   /// Before the first snapshot, this returns a full snapshot. Pending
   /// between-tick writes defer both until the next tick. See
   /// SceneExtractor::delta().
-  extract::RenderDelta delta();
+  extract::RenderDelta delta(std::optional<std::size_t> view = std::nullopt);
 
   X3DExecutionContext &context() { return ctx_; }
   const X3DExecutionContext &context() const { return ctx_; }
@@ -255,8 +259,10 @@ public:
   /// present pointer (the topmost hit layer for per-layer rays). Item IDs
   /// refer to the last extraction, or kInvalidRenderItemId for an unlisted
   /// placement. Nodes and scope information borrow the current scene.
+  /// An indexed query tests the navigation layer from that view's eye.
   PickHits pickAll(std::optional<Ray> ray = std::nullopt,
-                   std::size_t capacity = kMaxGraphWalkVisits) const;
+                   std::size_t capacity = kMaxGraphWalkVisits,
+                   std::optional<std::size_t> view = std::nullopt) const;
 
   /// Inline diagnostics appended since `cursor`, an index into
   /// document().inlineWarnings that the host keeps (start it at 0 to include

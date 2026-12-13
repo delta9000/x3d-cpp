@@ -42,6 +42,20 @@ class RenderChanges:
 
 
 @dataclass(frozen=True)
+class ViewEye:
+    position: tuple[float, float, float]
+    up: tuple[float, float, float] = (0, 1, 0)
+
+
+@dataclass(frozen=True)
+class PickHit:
+    item_id: int | None
+    distance: float
+    point: tuple[float, float, float]
+    normal: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
 class TileLimits:
     """Zero keeps the corresponding SDK budget."""
     json_bytes: int = 0
@@ -266,16 +280,64 @@ class Session(_Handle):
     def tick(self, now_seconds: float):
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
 
-    def snapshot(self) -> RenderChanges:
+    def set_view_volumes(self, matrices: Sequence[Sequence[float]],
+                         eyes: Sequence[ViewEye] | None = None):
+        """Replace up to 16 column-major world-to-clip matrices before ticking."""
+        count = len(matrices)
+        if count > 16:
+            raise ValueError("at most 16 view volumes")
+        data = (C.c_float * (16 * count))()
+        for i, matrix in enumerate(matrices):
+            data[i*16:(i+1)*16] = _vector(matrix, 16, C.c_float)
+        if eyes is None:
+            self._check(self._lib.x3d_session_set_view_volumes(self._handle, data, count))
+            return
+        if len(eyes) != count:
+            raise ValueError("expected one eye per view volume")
+        native = (abi.x3d_view_eye * count)()
+        for src, dst in zip(eyes, native):
+            dst.position = _vector(src.position, 3, C.c_float)
+            dst.up = _vector(src.up, 3, C.c_float)
+        self._check(self._lib.x3d_session_set_view_volumes_with_eyes(
+            self._handle, data, native, count))
+
+    def snapshot(self, view: int | None = None) -> RenderChanges:
+        if view is not None:
+            return self._changes(self._lib.x3d_session_snapshot_view, _unsigned(view, C.c_uint32))
         return self._changes(self._lib.x3d_session_snapshot)
 
-    def delta(self) -> RenderChanges:
+    def delta(self, view: int | None = None) -> RenderChanges:
+        if view is not None:
+            return self._changes(self._lib.x3d_session_delta_view, _unsigned(view, C.c_uint32))
         return self._changes(self._lib.x3d_session_delta)
 
-    def _changes(self, extract):
+    def item_transform(self, item: int) -> tuple[float, ...]:
+        """Column-major world matrix from the latest snapshot or delta."""
+        matrix = (C.c_float * 16)()
+        self._check(self._lib.x3d_session_item_transform(
+            self._handle, _unsigned(item, C.c_uint32), matrix))
+        return tuple(matrix)
+
+    def pick(self, origin, direction, view: int | None = None) -> PickHit | None:
+        """Nearest hit on a world ray. An indexed ray tests the navigation layer."""
+        ray = abi.x3d_ray(_vector(origin, 3, C.c_float), _vector(direction, 3, C.c_float))
+        hit = abi.x3d_pick_hit()
+        count = C.c_size_t()
+        args = C.byref(ray), C.byref(hit), 1, C.byref(count)
+        if view is None:
+            self._check(self._lib.x3d_session_pick(self._handle, *args))
+        else:
+            self._check(self._lib.x3d_session_pick_view(
+                self._handle, _unsigned(view, C.c_uint32), *args))
+        if not count.value:
+            return None
+        item = None if hit.item_id == 0xffffffff else hit.item_id
+        return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal))
+
+    def _changes(self, extract, *args):
         delta = C.c_void_p()
         try:
-            self._check(extract(self._handle, C.byref(delta)))
+            self._check(extract(self._handle, *args, C.byref(delta)))
             view = abi.x3d_render_changes()
             self._check(self._lib.x3d_delta_view(delta, C.byref(view)))
             truncated = C.c_uint8()

@@ -96,6 +96,20 @@
     ]
    ]
   },
+  "x3d_view_eye": {
+   "size": 24,
+   "align": 4,
+   "members": [
+    [
+     "position",
+     0
+    ],
+    [
+     "up",
+     12
+    ]
+   ]
+  },
   "x3d_string": {
    "size": 16,
    "align": 8,
