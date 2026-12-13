@@ -1,5 +1,6 @@
 // optional origin-distance hints must travel through advertised channels.
 #include "SceneExtractor.hpp"
+#include "Visibility.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "doctest/doctest.h"
@@ -108,6 +109,27 @@ struct Fixture {
     return mirror.begin()->second;
   }
 };
+// Scalar reference. Recompute the padded intervals from vertices on each call.
+Aabb referenceBounds(const Aabb &box, const Mat4 &model) {
+  const float lo[]{box.min.x, box.min.y, box.min.z, 1};
+  const float hi[]{box.max.x, box.max.y, box.max.z, 1};
+  float lower[3], upper[3];
+  for (int row = 0; row < 3; ++row) {
+    double a = 0, b = 0, scale = 0;
+    for (int col = 0; col < 4; ++col) {
+      const double m = model.m[4 * col + row];
+      a += m * (m < 0 ? hi[col] : lo[col]);
+      b += m * (m < 0 ? lo[col] : hi[col]);
+      scale += std::abs(m) * std::max(std::abs(lo[col]), std::abs(hi[col]));
+    }
+    if (!(scale < std::numeric_limits<float>::max() / 4)) return {};
+    const double pad = 32 * std::numeric_limits<float>::epsilon() * scale;
+    lower[row] = static_cast<float>(a - pad);
+    upper[row] = static_cast<float>(b + pad);
+  }
+  return {{lower[0], lower[1], lower[2]}, {upper[0], upper[1], upper[2]}, false};
+}
+
 void replacement(const RenderDelta &delta, std::size_t count) {
   CHECK(delta.removed.size() == count);
   CHECK(delta.added.size() == count);
@@ -349,4 +371,44 @@ TEST_CASE("visibility hint delta: Billboard crossings use current child origins"
   f.ctx.setHeadPose({0, 0, 0}, {0, 1, 0, 0});
   replacement(f.tick(), 1);
   CHECK_FALSE(f.under(box).beyondVisibilityLimit);
+}
+
+TEST_CASE("placement visibility agrees with fresh bounds across sparse and skipped deltas") {
+  auto coord = createX3DNode("Coordinate");
+  auto geometry = createX3DNode("TriangleSet");
+  set(geometry, "coord", coord);
+  auto moving = frame({shape(geometry)});
+  std::vector<Node> roots{moving};
+  for (int i = -9; i <= 9; ++i) roots.push_back(frame({shape()}, {float(i), 0, 0}));
+  Fixture f(std::move(roots));
+  std::array<Mat4, 16> views;
+  for (int i = 0; i < 16; ++i) views[i] = Mat4::translation({float(i - 8), 0, 0});
+  views[0].m[12] = 2.000001f; // Inside the rounding allowance.
+  auto check = [&] {
+    for (bool gl : {false, true}) {
+      std::vector<std::uint16_t> expected(f.ex.itemCount()), actual(expected.size(), 0xffff);
+      for (const auto &[id, item] : f.mirror) {
+        auto box = referenceBounds(MeshBounds::compute(*item.mesh), item.worldTransform);
+        for (unsigned i = 0; i < views.size(); ++i)
+          if (Frustum(views[i], 1, 1, gl).visible(box))
+            expected[id] |= static_cast<std::uint16_t>(1u << i);
+      }
+      f.ex.visiblePlacements(views, actual, 640, 480, gl);
+      CHECK(actual == expected);
+    }
+  };
+  check();
+  const MFVec3f triangle{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+  REQUIRE(f.event(coord, "point", triangle).added.size() == 1);
+  check();
+  REQUIRE(f.event(moving, "translation", SFVec3f{5, 0, 0}).updatedTransform.size() == 1);
+  check();
+  REQUIRE(f.event(coord, "point", MFVec3f{{-5, 0, 0}, {-4, 0, 0}, {-5, 1, 0}}).updatedGeometry.size() == 1);
+  check();
+  REQUIRE(f.event(coord, "point", MFVec3f{}).removed.size() == 1);
+  check();
+  f.event(coord, "point", triangle);
+  f.event(moving, "translation", SFVec3f{-4, 0, 0});
+  f.tick();
+  check();
 }

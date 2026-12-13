@@ -262,6 +262,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   syncSkinChanges();
   visibility_ = currentVisibilityInputs();
   if (!retainPaths) {
+    visibilityCache_.reset();
     items_.clear();
     index_.clear();
     scopedPaths_.clear();
@@ -488,10 +489,17 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   return delta;
 }
 
-RenderDelta SceneExtractor::Impl::finished(RenderDelta d) const {
-  // A replacement or a same-tick delta can change a placement without
-  // advancing the simulation generation.
-  visibilityGeneration_.reset();
+RenderDelta SceneExtractor::Impl::finished(RenderDelta d) {
+  // Queries can skip any number of deltas, including remove/add of the same ID.
+  if (visibilityCache_) {
+    auto &cache = *visibilityCache_;
+    for (const auto *ids : {&d.removed, &d.added, &d.updatedTransform, &d.updatedGeometry,
+                            &d.updatedSkinPose})
+      for (auto id : *ids) cache.invalidate(id);
+    // Ordinary triangle bounds are independent of material colours and textures.
+    for (auto id : d.updatedMaterial)
+      if (cache.special.contains(id) || items_[id].shaderProgram) cache.invalidate(id);
+  }
   d.truncated = budgetExceeded() || !sizeDropped_.empty();
   return d;
 }

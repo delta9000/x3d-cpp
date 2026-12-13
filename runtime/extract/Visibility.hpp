@@ -50,9 +50,15 @@ struct ClipPlaneEquation {
       maximum += coefficient[i] * (coefficient[i] < 0 ? lo[i] : hi[i]);
       magnitude += scale[i] * std::max(std::abs(lo[i]), std::abs(hi[i]));
     }
+    return reject(maximum, magnitude);
+  }
+
+  // Combine independent comparisons without a branch so a whole block can
+  // use packed comparisons, including the overflow guard.
+  static unsigned reject(double maximum, double magnitude) {
     constexpr double tolerance = 32 * std::numeric_limits<float>::epsilon();
-    return magnitude < std::numeric_limits<float>::max() / 4 &&
-           maximum < -tolerance * std::max(1.0, magnitude);
+    return unsigned(magnitude < std::numeric_limits<float>::max() / 4) &
+           unsigned(maximum < -tolerance * std::max(1.0, magnitude));
   }
 };
 
