@@ -21,6 +21,34 @@ runtime and exports only the C entry points. On other platforms,
 runtime libraries beside it. With `X3D_CPP_SHARED_NODES=OFF`, the shared
 adapter embeds the SDK implementation.
 
+## Host feature coverage
+
+The [host boundary decision](../explanation/decisions/0122-api-roles.md)
+applies to each feature. The four focused headers in #514 redistribute the
+existing `sdk.hpp` declarations. Including one of them changes which
+declarations a C++ translation unit sees.
+
+| Feature | C++ entry | C entry or scope |
+|---|---|---|
+| Host view volumes and eyes (#512) | `RuntimeSession::setViewVolumes`, `ViewEye` | `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes` |
+| Per-view LOD, Billboard and picking (#512) | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | `x3d_session_snapshot_view`, `x3d_session_delta_view`, `x3d_session_pick_view` |
+| Per-view pixel dimensions (#522) | `RuntimeSession::setViewVolumes` with `ViewPixels` | `x3d_session_set_view_volumes_ex` with `pixels2` |
+| Reverse-Z camera limits (#513) | `CameraDesc::nearPlane`, `farPlane`, `farLimited` | `x3d_camera_data.near_plane`, `far_plane`, `far_limited` from `x3d_session_camera`, `x3d_session_layer` and `x3d_session_rendered_texture`. The host chooses the projection. |
+| Clip depth convention (#522) | `ClipDepth` in `setViewVolumes` | `x3d_session_set_view_volumes_ex` takes `X3D_CLIP_GL` or `X3D_CLIP_ZERO_TO_ONE` |
+| Tile projections (#522) | `x3d::tiles::Tileset::tick`, `View::worldToClip` and `depth` | `x3d_tileset_tick` with `x3d_tile_view.world_to_clip` and `clip_depth` |
+| Indexed pixel picking through host views (#523) | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick_pixel` |
+| Pan and fit across host views (#523) | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` and pointer input use registered views |
+| VisibilitySensor fallback diagnostic (#523) | `X3DExecutionContext::drawViewEye` | `x3d_session_snapshot_view` and `x3d_session_delta_view` warn once per session on stderr when a nonzero view is requested without registered volumes. |
+| Environment light texture stages (#507) | `EnvironmentLightDesc::diffuseTexture` and `specularTexture` | `x3d_environment_lights_texture_stage` |
+| Linear splat blending (#517) | `drawSplats` in the CPU renderer | `x3d_session_item_splats` and `x3d_splats_view` supply attributes. [Linear blending](../explanation/decisions/0120-linear-splat-blending.md) is renderer policy with no SDK switch. |
+| Splat LOD (#518) | CPU renderer `--splat-lod` | `x3d_session_item_splats` supplies full detail. The [LOD budget](../explanation/decisions/0121-splat-lod.md) belongs to the renderer. |
+| Document header (#514) | `x3d/document.hpp`, `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` |
+| Session header (#514) | `x3d/session.hpp`, `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` |
+| Extraction header (#514) | `x3d/extract.hpp`, `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries |
+| Import header (#514) | `x3d/import.hpp`, `importFile`, `importGltf` | C++ only for standalone import. These return SDK document and resolver types. C hosts can load glTF through Inline or 3D Tiles. |
+
+See also [C++ SDK features without a C entry point](#c-sdk-features-without-a-c-entry-point).
+
 ## Functions
 
 ### Documents and diagnostics
@@ -246,6 +274,15 @@ draws, picks and LOD events use the tracked viewer. VisibilitySensor
 tests the union of frusta. See
 [multiple views](subsystems/system-viewdependent.md#multiple-views).
 
+`x3d_session_pick_pixel(session, i, x, y, hits, capacity, &count)` uses
+finite pixel coordinates measured from the lower left of view `i`. Its centre
+is `(width / 2, height / 2)`. Without a per-view size the session surface
+supplies the dimensions. Hit distance starts at the host near plane and
+hits beyond a finite far plane are excluded. If an explicit eye has no
+usable inverse projection, the bound camera supplies the ray. The call
+uses the [usual hit buffer](#selecting-placements) and leaves pointer state
+unchanged. An explicit world ray remains unbounded.
+
 There is one live feed. Read items before extracting the next view. A
 change of view in a delta, including a return to the unindexed viewer,
 removes the previous live set and adds the new one. An indexed pick leaves
@@ -325,6 +362,7 @@ apply on the next tick.
 |---|---|
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
+| `x3d_session_pick_pixel` | [Pick through a registered view](#multiple-views) without setting the pointer. |
 | `x3d_session_pick`, `x3d_session_pick_view` | [Select placements](#selecting-placements) under the pointer or along a world ray. An [indexed pick](#multiple-views) tests the navigation layer. Both work without installed sensors and leave pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
 | `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |

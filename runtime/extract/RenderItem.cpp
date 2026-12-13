@@ -300,10 +300,15 @@ bool CameraDesc::sameValue(const CameraDesc &o) const {
          ortho == o.ortho && orthoFieldOfView == o.orthoFieldOfView;
 }
 
+std::array<float, 4> CameraDesc::orthoBounds() const {
+  std::array<float, 4> bounds{-1, -1, 1, 1};
+  std::copy_n(orthoFieldOfView.begin(), std::min(bounds.size(), orthoFieldOfView.size()), bounds.begin());
+  return bounds;
+}
+
 OrthoExtents orthoExtents(const CameraDesc &camera, double aspect) {
-  const auto &f = camera.orthoFieldOfView;
-  const double left = f.size() > 0 ? f[0] : -1, bottom = f.size() > 1 ? f[1] : -1;
-  const double right = f.size() > 2 ? f[2] : 1, top = f.size() > 3 ? f[3] : 1;
+  const auto f = camera.orthoBounds();
+  const double left = f[0], bottom = f[1], right = f[2], top = f[3];
   if (!(right > left && top > bottom) ||
       !std::isfinite(right - left) || !std::isfinite(top - bottom))
     return {0, 0, std::max(1.0, aspect), std::max(1.0, 1.0 / aspect)};

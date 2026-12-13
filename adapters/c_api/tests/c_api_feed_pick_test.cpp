@@ -1,6 +1,7 @@
 #include "c_api_feed_test_detail.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace {
@@ -21,6 +22,79 @@ std::string nodeType(x3d_session *session, const x3d_node *node) {
 using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_pick");
+
+TEST_CASE("C pixel picks and pivot pans share the registered stereo views") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint/><Shape DEF='Target'><Box/></Shape>
+  </Scene></X3D>)", &options);
+  auto *s = scene.session;
+  // Reversed infinite Z. At depth ten the walls span [-7,3] and [-3,7].
+  const float walls[] = {2,0,0,0, 0,2,0,0, -.3f,0,0,-1, 4,0,1,10,
+                         2,0,0,0, 0,2,0,0,  .3f,0,0,-1, -4,0,1,10};
+  const int32_t sizes[] = {400,300, 800,600};
+  REQUIRE(x3d_session_set_view_volumes_ex(s, walls, nullptr, sizes, 2, X3D_CLIP_ZERO_TO_ONE) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, .01) == X3D_OK);
+  size_t count = 0;
+  x3d_pick_hit hit{};
+  for (uint32_t i : {0u, 1u}) {
+    const float x = i ? 240 : 280, y = i ? 300 : 150;
+    REQUIRE(x3d_session_pick_pixel(s, i, x, y, nullptr, 0, &count) == X3D_OK);
+    CHECK(count == 1);
+    REQUIRE(x3d_session_pick_pixel(s, i, x, y, &hit, 1, &count) == X3D_OK);
+    REQUIRE(count == 1);
+    CHECK(hit.shape == named(s, "Target"));
+    CHECK(hit.point[2] == doctest::Approx(1));
+    REQUIRE(x3d_session_pick_pixel(s, i, x, 0, &hit, 1, &count) == X3D_OK);
+    CHECK(count == 0);
+  }
+  CHECK(x3d_session_pick_pixel(s, 2, 0, 0, nullptr, 0, &count) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_pick_pixel(s, 0, std::numeric_limits<float>::infinity(), 0,
+                               nullptr, 0, &count) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_nav_pan(s, .1f, .1f) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, .02) == X3D_OK);
+  scene.snapshot();
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(s, &camera) == X3D_OK);
+  CHECK(camera.view[12] == doctest::Approx(1.4));
+  CHECK(camera.view[13] == doctest::Approx(1));
+}
+
+TEST_CASE("C viewAll frames the box against both outer wall edges") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint/><Shape><Box/></Shape>
+  </Scene></X3D>)", &options);
+  auto *s = scene.session;
+  const float walls[] = {4,0,0,0, 0,1,0,0, -1,0,-1,-1, 10,0,8,10,
+                         4,0,0,0, 0,1,0,0,  1,0,-1,-1, -10,0,8,10};
+  REQUIRE(x3d_session_set_view_volumes(s, walls, 2) == X3D_OK);
+  REQUIRE(x3d_session_nav_view_all(s) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, .01) == X3D_OK);
+  scene.snapshot();
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(s, &camera) == X3D_OK);
+  // The outer slopes are +/-0.5 and the box's bounding radius is sqrt(3).
+  CHECK(camera.view[14] == doctest::Approx(-std::sqrt(15.f)));
+}
+
+TEST_CASE("C pixel picks stop at a finite GL far plane without clipping explicit rays") {
+  Session scene("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>");
+  auto *s = scene.session;
+  const float wall[] = {1,0,0,0, 0,1,0,0, 0,0,-1,0, 0,0,8,1};
+  const x3d_view_eye eye{{0,0,10}, {0,1,0}};
+  REQUIRE(x3d_session_set_view_volumes_with_eyes(s, wall, &eye, 1) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_pick_pixel(s, 0, 400, 300, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 0);
+  const x3d_ray ray{{0,0,9}, {0,0,-1}};
+  REQUIRE(x3d_session_pick_view(s, 0, &ray, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 1);
+}
 
 TEST_CASE("C API indexed view round trip shares one live feed with picks") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>

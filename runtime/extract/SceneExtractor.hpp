@@ -264,6 +264,8 @@ public:
   // `backgroundChanged` says whether it differs from the previous background()
   // call's.
   BackgroundDesc background() const;
+  // NavigationInfo headlight on the active layer.
+  bool headlight() const;
   // Read the active layer's background without consuming its change flag.
   BackgroundDesc currentBackground() const;
   // §35: the Background bound in `layer` (null = layer 0). The navigation

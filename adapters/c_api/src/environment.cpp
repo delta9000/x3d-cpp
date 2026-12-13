@@ -58,10 +58,8 @@ void cameraData(const runtime::extract::CameraDesc &camera, x3d_camera_data &res
   result.far_plane = camera.farPlane;
   result.far_limited = camera.farLimited;
   result.ortho = camera.ortho;
-  const float defaults[4] = {-1, -1, 1, 1};
-  for (std::size_t i = 0; i < 4; ++i)
-    result.ortho_extent[i] =
-        i < camera.orthoFieldOfView.size() ? camera.orthoFieldOfView[i] : defaults[i];
+  const auto bounds = camera.orthoBounds();
+  std::copy(bounds.begin(), bounds.end(), result.ortho_extent);
 }
 
 std::unique_ptr<x3d_environment> makeEnvironment(const runtime::extract::BackgroundDesc &bg,
@@ -256,10 +254,7 @@ x3d_status x3d_session_environment(const x3d_session *pointer, x3d_environment *
     auto &result = output(out);
     const auto &session = checkedSession(pointer);
     const auto &extractor = session.runtime->extractor();
-    bool headlight = true;
-    if (const auto *nav = session.runtime->context().boundNavigationInfo())
-      headlight = runtime::geombounds::getField<bool>(*nav, "headlight", true);
-    result = makeEnvironment(extractor.background(), extractor.fog(), headlight).release();
+    result = makeEnvironment(extractor.background(), extractor.fog(), extractor.headlight()).release();
   });
 }
 
@@ -582,9 +577,9 @@ x3d_status x3d_session_rendered_texture(const x3d_session *pointer, size_t index
     for (const auto &url : t.output.urls) session.renderedTextureUrls.push_back({url.data(), url.size()});
     result = x3d_rendered_texture_data{};
     result.target = reinterpret_cast<std::uintptr_t>(t.node);
-    result.width = static_cast<uint32_t>(std::max(0, t.width));
-    result.height = static_cast<uint32_t>(std::max(0, t.height));
-    result.color_depth = static_cast<uint32_t>(std::clamp(t.colorDepth, 1, 4));
+    result.width = static_cast<uint32_t>(t.width);
+    result.height = static_cast<uint32_t>(t.height);
+    result.color_depth = static_cast<uint32_t>(t.colorDepth);
     result.depth_map = t.depthMap;
     result.render = t.render;
     result.headlight = t.headlight;

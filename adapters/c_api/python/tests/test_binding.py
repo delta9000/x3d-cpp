@@ -83,6 +83,9 @@ class BindingTests(unittest.TestCase):
             for i, scale in enumerate((.02, .01)):
                 item, = scene.snapshot(view=i).added
                 self.assertAlmostEqual(scene.item_transform(item)[0], scale)
+                # The off-axis projection puts the origin at NDC (-0.5, 0).
+                self.assertEqual(scene.pick_pixel(i, 100 << i, 200 << i).item_id, item)
+                self.assertIsNone(scene.pick_pixel(i, 0, 0))
                 hit = scene.pick((.015, 0, 8), (0, 0, -1), view=i)
                 self.assertEqual(hit is not None, i == 0)
             with self.assertRaises(ValueError):

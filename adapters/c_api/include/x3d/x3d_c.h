@@ -1657,6 +1657,13 @@ X3D_C_API x3d_status x3d_session_pick_view(const x3d_session *session, uint32_t 
                                          const x3d_ray *ray, x3d_pick_hit *hits,
                                          size_t capacity, size_t *count);
 
+/* As pick_view, through a pixel measured from the lower left of the indexed
+ * view. Uses its pixel size (otherwise the session surface) and clip range.
+ * Does not require interactive input or change the pointer. */
+X3D_C_API x3d_status x3d_session_pick_pixel(const x3d_session *session, uint32_t view,
+                                          float x, float y, x3d_pick_hit *hits,
+                                          size_t capacity, size_t *count);
+
 /* OGC 3D Tiles. Both handlers use the resource contract above. The asset
  * handler supplies original tile bytes. The Inline handler, or the asset
  * handler without one, supplies model bytes: glTF/GLB is imported by the
