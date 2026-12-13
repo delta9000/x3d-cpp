@@ -112,6 +112,33 @@ TEST_CASE("animation: warmed routes keep their snapshot and share admission with
   CHECK(second.getTranslation().x == 4);
 }
 
+TEST_CASE("animation: a fraction handler subscribes after a cached listener miss") {
+  TimeSensor clock;
+  clock.setLoop(true);
+  PositionInterpolator path;
+  X3DExecutionContext ctx;
+  auto clocks = std::make_shared<TimeSensorSystem>();
+  clocks->attach(&clock, ctx);
+  ctx.addSystem(clocks);
+  ctx.addRoute({&clock, "fraction_changed"}, {&path, "set_fraction"});
+  ctx.addNodeFieldWriteListener(&clock, [](const FieldAddress &) {});
+  ctx.tick(0);
+  ctx.tick(0.25);
+
+  std::vector<float> writes;
+  X3DExecutionContext::ListenerId id = 0;
+  path.setOnSet_fractionHandler([&](float f) {
+    if (f == 0.5f)
+      id = ctx.addNodeFieldWriteListener(&path, [&](const X3DExecutionContext::FieldEvent &event) {
+        writes.push_back(std::any_cast<float>(event.value));
+      });
+  });
+  ctx.tick(0.5);
+  REQUIRE(ctx.removeListener(id));
+  ctx.tick(0.75);
+  CHECK(writes == std::vector<float>{0.5f});
+}
+
 TEST_CASE("animation: a listener can filter the remaining clock sample and replace an input handler") {
   TimeSensor clock;
   clock.setLoop(true);

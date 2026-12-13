@@ -38,15 +38,18 @@ inline double lodDistance(const x3d::core::SFVec3f &eyeLocal, const x3d::core::S
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-inline int lodChildIndex(const x3d::nodes::LOD &lod, const Mat4 &world,
-                         const x3d::core::SFVec3f &eyeWorld) {
+inline int lodChildAtLocalEye(const x3d::nodes::LOD &lod, const x3d::core::SFVec3f &eye) {
   const auto &children = lod.getChildren();
   if (children.empty()) return -1;
-  const auto eye = world.inverse().transformPoint(eyeWorld);
   const double distance = lodDistance(eye, lod.getCenter());
   int level = 0;
   for (float r : lod.getRange()) { if (distance >= static_cast<double>(r)) ++level; else break; }
   return std::min(level, static_cast<int>(children.size()) - 1);
+}
+
+inline int lodChildIndex(const x3d::nodes::LOD &lod, const Mat4 &world,
+                         const x3d::core::SFVec3f &eyeWorld) {
+  return lod.getChildren().empty() ? -1 : lodChildAtLocalEye(lod, world.inverse().transformPoint(eyeWorld));
 }
 
 inline int activeLodChildIndex(const x3d::nodes::LOD &lod, const Mat4 &world,

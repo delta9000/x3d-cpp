@@ -170,6 +170,10 @@ TEST_CASE("selection delta: LOD announces the level selected after simultaneous 
   REQUIRE(snap.added.size() == 1);
   CHECK(s->extractor().item(snap.added.front()).path.back() == s->scene().resolve("Near").get());
 
+  // Warm the placement frame before editing its ancestor.
+  s->tick(0.5);
+  CHECK(s->delta().added.empty());
+
   // Moving only the viewer to x=4 leaves the LOD close. Moving the ancestor
   // as well places it exactly at the second boundary in its scaled frame.
   auto &ctx = s->context();
