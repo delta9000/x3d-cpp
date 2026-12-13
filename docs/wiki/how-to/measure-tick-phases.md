@@ -85,8 +85,8 @@ moves the whole room while sway and yaw move the eyes inside it.
 ```sh
 cmake --preset bench
 cmake --build --preset bench --target x3d_cave_bench
-python3 scripts/gen_bench_scenes.py bench-scenes city100 cad300 lodfield60 animated50
-for scene in city100 cad300 lodfield60 animated50; do
+python3 scripts/gen_bench_scenes.py bench-scenes city100 cad300 lodfield60 animated50 deep6x5 inline80
+for scene in city100 cad300 lodfield60 animated50 deep6x5 inline80; do
   walk=0
   if [ "$scene" = lodfield60 ]; then walk=180; fi
   ./build-bench/x3d_cave_bench "bench-scenes/$scene.x3d" --cave --frames 600 --walk "$walk" > "$scene.json"
@@ -111,7 +111,7 @@ latency are outside this measurement.
 
 ## Reproduce the runtime benchmarks
 
-The runtime performance work is measured on five generated scenes.
+The runtime performance work is measured on six generated scenes.
 `scripts/gen_bench_scenes.py` writes them deterministically: the same
 arguments give byte-identical files. The scenes reconstruct the workloads
 described in earlier performance work; they are not byte-identical copies of
@@ -127,6 +127,7 @@ Inline mount or structural-edit experiments.
 | `lodfield60` | 3,600 three-level LODs on a 60 x 60 grid along the walk | `--frames 600 --no-wand --no-pick --walk 180` |
 | `b10` | 2,500 Boxes, each animated by its own looping TimeSensor (cycle 2 + 0.01 i seconds) and five-key Position and Orientation interpolators | `--frames 600 --no-wand --no-pick` |
 | `cad300` | 300 IndexedFaceSets of 20k-60k triangles, creaseAngle 0.5, half with per-vertex colour indices, every third a USE, Groups six deep; about 240 MB | `--frames 60 --no-wand --no-pick` |
+| `deep6x5` | Six Transform levels with five branches each, alternating X and Y offsets, 15,625 Box leaves | `--frames 600 --cave` |
 | `inline80` | 80 Inlines over 20 child files of 50-200 Shapes, each child with Viewpoints and an animated ROUTE | `--frames 600 --no-wand --no-pick` |
 
 Build the `bench` preset (Release, frame pointers kept, tests off) at the

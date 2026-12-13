@@ -52,7 +52,10 @@ The pipeline answers one question per frame: "given the current scene graph stat
 placement ID. Allocate `itemCount()` entries. Each bit corresponds to one of
 up to sixteen world-to-clip matrices. The extractor caches local bounds and
 splat radii by immutable mesh identity across queries and deltas. The first query
-builds world bounds. Later queries refresh added, transformed, remeshed
+builds world bounds. For ordinary triangle placements, each block keeps a copy
+of the local bounds and a weak mesh reference. When the address and ownership
+still match, a transform update only recomputes the world bounds and refits
+the block. Later queries refresh added, transformed, remeshed
 and pose-changed placements, retire removed IDs and refit affected blocks.
 Material changes refresh shader and screen-size exceptions. Particle bounds
 refresh on the first query each tick, as do skin bounds if the query precedes
@@ -436,9 +439,11 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - A transform source with one dependent placement records its ID directly.
   Other sources use the reverse index. Each affected item gets one transform
   update per tick even when several dirty ancestors reach it.
-- For a Shape under a verified, unshared chain of plain Transform and Group
+- For a Shape under a verified, unshared chain of plain Transform, Group and Inline
   nodes, `delta()` can copy the last Transform's world matrix when propagation
-  marked it `DirtyWorldTransform`. The sharing check includes inactive paths.
+  marked it `DirtyWorldTransform`. The sharing check counts inactive paths
+  and implicit edges from Inline nodes to mounted roots. If the context and
+  extractor disagree on mounts, placements use their stored paths.
   A hierarchy revision invalidates this index.
 - Shared or unverified paths accumulate their own products. Consecutive
   placements can reuse the product of their common path prefix, and

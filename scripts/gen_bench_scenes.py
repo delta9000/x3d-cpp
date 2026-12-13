@@ -18,6 +18,7 @@ Scenes (all by default):
               into a 16-colour palette, every third a USE under another
               Transform, Groups six deep;
               about 240 MB, under the default 256 MiB ParseLimits input cap
+  deep6x5     six Transform levels, five branches per level, 15,625 Boxes
   inline80    80 Inlines over 20 child files (inline80/child_NN.x3d), each
               child 50-200 Shapes, Viewpoints and an animated ROUTE
 """
@@ -187,6 +188,25 @@ def inline_root(n: int = 80, children: int = 20) -> Iterator[str]:
     yield TAIL
 
 
+def deep6x5() -> Iterator[str]:
+    def tree(depth: int) -> Iterator[str]:
+        if depth == 0:
+            yield "<Shape><Box/></Shape>"
+            return
+        # Alternate X and Y, shrinking the spacing after each pair of levels.
+        spacing = 3 * 5 ** ((depth - 1) // 2)
+        for offset in range(-2, 3):
+            x, y = (0, offset * spacing) if depth % 2 else (offset * spacing, 0)
+            yield f"<Transform translation='{x} {y} 0'>"
+            yield from tree(depth - 1)
+            yield "</Transform>\n"
+
+    yield HEAD
+    yield "<Viewpoint position='0 0 400'/>"
+    yield from tree(6)
+    yield TAIL
+
+
 def write(path: Path, chunks: Iterator[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as out:
@@ -206,6 +226,7 @@ SCENES: dict[str, Callable[[Path], None]] = {
     "b10": lambda out: write(out / "b10.x3d", b10()),
     "animated50": lambda out: write(out / "animated50.x3d", b10()),
     "cad300": lambda out: write(out / "cad300.x3d", cad()),
+    "deep6x5": lambda out: write(out / "deep6x5.x3d", deep6x5()),
     "inline80": write_inline80,
 }
 
