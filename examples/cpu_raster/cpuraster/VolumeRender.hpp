@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -38,13 +39,7 @@ inline void drawVolumes(Framebuffer &fb,
   const runtime::Mat4 invView = view.inverse();
   ex::LightDesc viewerLight;
   viewerLight.worldDirection = invView.transformDirection({0, 0, -1});
-  // Clip-space point back to world (perspective divide).
-  auto unproject = [&](float x, float y, float z) {
-    const auto &m = invVP->m;
-    const float w = m[3] * x + m[7] * y + m[11] * z + m[15];
-    const SFVec3f p = invVP->transformPoint({x, y, z});
-    return w != 0 ? SFVec3f{p.x / w, p.y / w, p.z / w} : p;
-  };
+  const glsl::mat4 unproject(*invVP);
   // Back to front by eye depth of the placement origin.
   std::vector<std::pair<float, const ex::RenderItem *>> order;
   for (const ex::RenderItem *it : items) {
@@ -106,13 +101,21 @@ inline void drawVolumes(Framebuffer &fb,
       for (int px = x0; px < x1; ++px) {
         const float nx = (static_cast<float>(px - region.x) + 0.5f) / region.width * 2 - 1;
         const float ny = (static_cast<float>(py - region.y) + 0.5f) / region.height * 2 - 1;
-        const float depth = std::min(1.0f, fb.depth(px, py));   // sample 0 under multisampling
-        const SFVec3f nearW = unproject(nx, ny, -1);
-        const SFVec3f endW = unproject(nx, ny, depth);
-        const SFVec3f o = invWorld->transformPoint(nearW);
-        const SFVec3f e = invWorld->transformPoint(endW);
-        const SFColorRGBA c =
-            tracer.trace(o, {e.x - o.x, e.y - o.y, e.z - o.z}, 1.0f);
+        const float depth = fb.depth(px, py); // sample 0 under multisampling
+        if (depth >= 1.0f) continue;
+        const auto start = unproject * glsl::vec4{nx, ny, 1, 1};
+        const auto end = unproject * glsl::vec4{nx, ny, depth, 1};
+        const auto o = invWorld->transformPoint((start.xyz() / start.w).toSF());
+        // At infinity the homogeneous endpoint is a direction. Only the
+        // volume box bounds the ray, even when the camera is translated.
+        SFColorRGBA c;
+        if (end.w == 0) {
+          const auto dir = invWorld->transformDirection(end.xyz().toSF());
+          c = tracer.trace(o, dir, std::numeric_limits<float>::infinity());
+        } else {
+          const auto e = invWorld->transformPoint((end.xyz() / end.w).toSF());
+          c = tracer.trace(o, {e.x - o.x, e.y - o.y, e.z - o.z}, 1.0f);
+        }
         if (c.a < 1.0f / 255.0f) continue;
         fb.blendColor(px, py, glsl::vec4{c.r, c.g, c.b, c.a});
       }

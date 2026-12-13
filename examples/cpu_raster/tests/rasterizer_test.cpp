@@ -7,7 +7,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <limits>
 #include <vector>
 
 using namespace x3d::cpuraster;
@@ -45,7 +44,7 @@ int main() {
     fb.clear({0, 0, 0});
     Rasterizer r(fb);
     auto red = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 1}; return true; };
-    r.drawTriangles(quad(0.0f), quadIdx(), I, I, I, I3, /*ccw=*/true,
+    r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, /*ccw=*/true,
                     /*solid=*/true, BlendMode::Opaque, red);
     g::vec4 ctr = fb.colorAt(8, 8);
     CHECK(near(ctr.x, 1.0f) && near(ctr.y, 0.0f) && near(ctr.z, 0.0f));
@@ -63,14 +62,77 @@ int main() {
     auto blue = [](const FragmentInput &, g::vec4 &o) { o = {0, 0, 1, 1}; return true; };
     r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, true, true,
                     BlendMode::Opaque, red); // farther (z=0.5)
-    r.drawTriangles(quad(-0.5f), quadIdx(), I, I, I, I3, true, true,
-                    BlendMode::Opaque, blue); // nearer (z=-0.5)
+    r.drawTriangles(quad(0.75f), quadIdx(), I, I, I, I3, true, true,
+                    BlendMode::Opaque, blue); // nearer (z=0.75)
     g::vec4 ctr = fb.colorAt(8, 8);
     CHECK(near(ctr.z, 1.0f) && near(ctr.x, 0.0f)); // blue, red occluded.
     // Draw red again farther — must not overwrite the nearer blue.
-    r.drawTriangles(quad(0.9f), quadIdx(), I, I, I, I3, true, true,
+    r.drawTriangles(quad(0.25f), quadIdx(), I, I, I, I3, true, true,
                     BlendMode::Opaque, red);
     CHECK(near(fb.colorAt(8, 8).z, 1.0f));
+  }
+
+  // The first opaque writer wins ties, including between triangles,
+  // whole-pixel stamps and transparent fragments. Depth zero ties the clear.
+  for (int samples : {1, 4}) {
+    Framebuffer fb(13, 11, samples);
+    Rasterizer r(fb);
+    auto red = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 1}; return true; };
+    auto blue = [](const FragmentInput &, g::vec4 &o) { o = {0, 0, 1, 1}; return true; };
+    for (float z : {-0.25f, 0.0f, 1.25f})
+      r.drawTriangles(quad(z), quadIdx(), I, I, I, I3, true, true, BlendMode::Opaque, blue);
+    CHECK(fb.colorAt(3, 4).z == 0);
+    constexpr float z = 0.1f / 10000;
+    r.drawTriangles(quad(z), quadIdx(), I, I, I, I3, true, true, BlendMode::Opaque, red);
+    for (auto mode : {BlendMode::Opaque, BlendMode::Blend})
+      r.drawTriangles(quad(z), {0, 1, 3, 1, 2, 3}, I, I, I, I3, true, true, mode, blue);
+    fb.fragment(3, 4, z, {0, 0, 1, 1}, false);
+    for (int k = 0; k < samples; ++k) {
+      CHECK(fb.sampleDepth(3, 4, k) == z);
+      CHECK(fb.sampleColor(3, 4, k).x == 1);
+    }
+    // Straddle both z planes. From left to right, z goes from 1.5 to -0.5.
+    auto strip = quad(1.5f);
+    strip[1].pos.z = strip[2].pos.z = -0.5f;
+    fb.clear({0, 0, 0});
+    r.drawTriangles(strip, quadIdx(), I, I, I, I3, true, true, BlendMode::Opaque, red);
+    for (int k = 0; k < samples; ++k) {
+      CHECK(fb.sampleDepth(1, 4, k) == 0);
+      CHECK(fb.sampleDepth(11, 4, k) == 0);
+      CHECK(near(fb.sampleDepth(6, 4, k), 1.5f - 2 * (6 + fb.sampleX(k)) / 13, 1e-6f));
+    }
+
+    // Infinite perspective with near = 0.5. The apex lies behind the eye.
+    // Its two edges meet the near plane at y = 0, halfway up the viewport.
+    g::mat4 perspective;
+    perspective.m[0] = perspective.m[5] = 1;
+    perspective.m[11] = -1;
+    perspective.m[14] = 0.5f;
+    auto triangle = quad(-1);
+    triangle[2].pos = {0, 2, 0.5f};
+    fb.clear({0, 0, 0});
+    r.drawTriangles(triangle, {0, 1, 2}, I, I, perspective, I3, true, true, BlendMode::Opaque, red);
+    for (int k = 0; k < samples; ++k) {
+      CHECK(near(fb.sampleDepth(6, 3, k), 0.5f + (3 + fb.sampleY(k)) / 11, 1e-6f));
+      CHECK(fb.sampleDepth(6, 7, k) == 0);
+    }
+  }
+
+  // Only the upper triangle crosses the near plane. Clipping its diagonal
+  // to the viewport before snapping would leave a crack at (11, 11).
+  {
+    Framebuffer fb(13, 13, 4);
+    Rasterizer r(fb);
+    auto vertices = quad(0.5f);
+    vertices[0].pos = {-3, -3, 0.5f};
+    vertices[1].pos = {3, -3, 0.5f};
+    vertices[2].pos = {3.125f, 3, 0.5f};
+    vertices[3].pos = {-3, 3, 1.25f};
+    auto red = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 0.5f}; return true; };
+    r.drawTriangles(vertices, quadIdx(), I, I, I, I3, true, true, BlendMode::Blend, red);
+    for (int y = 0; y < 13; ++y)
+      for (int x = 0; x < 13; ++x)
+        for (int k = 0; k < 4; ++k) CHECK(near(fb.sampleColor(x, y, k).x, 0.5f));
   }
 
   // Back-face cull: a CW (back-facing) solid quad draws nothing
@@ -81,11 +143,11 @@ int main() {
     auto white = [](const FragmentInput &, g::vec4 &o) { o = {1, 1, 1, 1}; return true; };
     // Reverse winding -> back-facing for ccw=true + solid=true => culled.
     std::vector<std::uint32_t> cw = {0, 2, 1, 0, 3, 2};
-    r.drawTriangles(quad(0.0f), cw, I, I, I, I3, /*ccw=*/true, /*solid=*/true,
+    r.drawTriangles(quad(0.5f), cw, I, I, I, I3, /*ccw=*/true, /*solid=*/true,
                     BlendMode::Opaque, white);
     CHECK(near(fb.colorAt(8, 8).x, 0.0f)); // nothing drawn.
     // solid=false (double-sided) draws it regardless of winding.
-    r.drawTriangles(quad(0.0f), cw, I, I, I, I3, true, /*solid=*/false,
+    r.drawTriangles(quad(0.5f), cw, I, I, I, I3, true, /*solid=*/false,
                     BlendMode::Opaque, white);
     CHECK(near(fb.colorAt(8, 8).x, 1.0f));
   }
@@ -99,9 +161,11 @@ int main() {
     const g::mat4 mirror(x3d::runtime::Mat4::scale({1, 1, -1}));
     auto red = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 1}; return true; };
     auto green = [](const FragmentInput &, g::vec4 &o) { o = {0, 1, 0, 1}; return true; };
-    r.drawTriangles(quad(-0.5f), {0, 2, 1, 0, 3, 2}, mirror, I, I, I3,
+    auto projection = I;
+    projection.m[10] = projection.m[14] = 0.5f;
+    r.drawTriangles(quad(-0.5f), {0, 2, 1, 0, 3, 2}, mirror, I, projection, I3,
                     true, true, BlendMode::Opaque, green);
-    r.drawTriangles(quad(0.5f), quadIdx(), mirror, I, I, I3,
+    r.drawTriangles(quad(0.5f), quadIdx(), mirror, I, projection, I3,
                     true, true, BlendMode::Opaque, red);
     CHECK(near(fb.colorAt(8, 8).y, 1.0f));
   }
@@ -116,7 +180,7 @@ int main() {
       o = {f.texcoord.x, f.texcoord.y, 0, 1};
       return true;
     };
-    r.drawTriangles(quad(0.0f), quadIdx(), I, I, I, I3, true, true,
+    r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, true, true,
                     BlendMode::Opaque, uv);
     g::vec4 ctr = fb.colorAt(16, 16);
     CHECK(near(ctr.x, 0.5f, 0.05f) && near(ctr.y, 0.5f, 0.05f));
@@ -141,15 +205,15 @@ int main() {
         fill.hatched = hatched;
         fill.hatchColor = {1, 0, 0};
         const bool opaque = opacity == 1.0f;
-        r.drawTriangles(quad(0), quadIdx(), I, I, I, I3, true, true,
+        r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, true, true,
                         opaque ? BlendMode::Opaque : BlendMode::Blend,
                         withFillProperties(baseFill, fill, {}), fill);
         // (4,8) lies on a horizontal hatch; (4,9) lies between lines.
         CHECK(near(fb.colorAt(4, 8).x, hatched ? opacity : 0.0f));
         CHECK(near(fb.colorAt(4, 8).z, !hatched && filled ? opacity : 0.0f));
         CHECK(near(fb.colorAt(4, 9).z, filled ? opacity : 0.0f));
-        CHECK(std::isinf(fb.depth(4, 9)) == !(opaque && filled));
-        CHECK(std::isinf(fb.depth(4, 8)) == !(opaque && (filled || hatched)));
+        CHECK(fb.depth(4, 9) == (opaque && filled ? 0.5f : 0.0f));
+        CHECK(fb.depth(4, 8) == (opaque && (filled || hatched) ? 0.5f : 0.0f));
       }
     }
     for (int style : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 99}) {
@@ -157,7 +221,7 @@ int main() {
       Rasterizer r(fb);
       x3d::runtime::extract::FillPropertiesDesc fill;
       fill.filled = false; fill.hatched = true; fill.hatchStyle = style;
-      r.drawTriangles(quad(0), quadIdx(), I, I, I, I3, true, true,
+      r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, true, true,
                       BlendMode::Opaque, blue, fill);
       auto line = [](int n) { return n % 8 == 0; };
       for (int y = 2; y < 14; ++y) for (int x = 2; x < 14; ++x) {
@@ -166,7 +230,7 @@ int main() {
                             style == 4 ? n : style == 5 ? h || v :
                             style == 6 ? p || n : h;
         CHECK((fb.colorAt(x, y).x > 0.9f) == expect);
-        CHECK(std::isinf(fb.depth(x, y)) == !expect);
+        CHECK(fb.depth(x, y) == (expect ? 0.5f : 0.0f));
       }
     }
   }
@@ -183,11 +247,11 @@ int main() {
       out = {0, 1, 0, 0.5f}; return true;
     };
     auto shader = withFillProperties(halfAlpha, fill, {});
-    r.drawTriangles(quad(0), quadIdx(), I, I, I, I3, true, true,
+    r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, true, true,
                     BlendMode::Blend, shader, fill);
     CHECK(near(fb.colorAt(4, 8).x, 0.5f));
     CHECK(near(fb.colorAt(4, 8).y, 0.0f));
-    CHECK(std::isinf(fb.depth(4, 8)));
+    CHECK(fb.depth(4, 8) == 0);
     CHECK(near(fb.colorAt(4, 9).x, 0.0f));
     shader = withFillProperties(halfAlpha, fill, fog);
     FragmentInput fragment; fragment.hatch = true; fragment.posEye = {0, 0, -5};
@@ -204,7 +268,7 @@ int main() {
     fb.clear({0, 0, 0});
     Rasterizer r(fb);
     auto halfRed = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 0.5f}; return true; };
-    r.drawTriangles(quad(0.0f), quadIdx(), I, I, I, I3, true, true, BlendMode::Blend, halfRed);
+    r.drawTriangles(quad(0.5f), quadIdx(), I, I, I, I3, true, true, BlendMode::Blend, halfRed);
     for (int k = 0; k < 16; ++k) CHECK(near(fb.colorAt(k, k).x, 0.5f));
   }
 
@@ -217,10 +281,10 @@ int main() {
     Rasterizer r(fb);
     auto red = [](const FragmentInput &, g::vec4 &o) { o = {1, 0, 0, 1}; return true; };
     const float right = 8.5f / 16.0f * 2.0f - 1.0f;
-    const std::vector<Vertex> half = {{{-1, -1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
-                                      {{right, -1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {1, 0}},
-                                      {{right, 1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {1, 1}},
-                                      {{-1, 1, 0}, {0, 0, 1}, {1, 1, 1, 1}, {0, 1}}};
+    const std::vector<Vertex> half = {{{-1, -1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 0}},
+                                      {{right, -1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {1, 0}},
+                                      {{right, 1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {1, 1}},
+                                      {{-1, 1, 0.5f}, {0, 0, 1}, {1, 1, 1, 1}, {0, 1}}};
     r.drawTriangles(half, quadIdx(), I, I, I, I3, true, true, BlendMode::Opaque, red);
     CHECK(near(fb.colorAt(7, 4).x, 1.0f));
     CHECK(near(fb.colorAt(9, 4).x, 0.0f));

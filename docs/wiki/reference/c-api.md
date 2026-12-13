@@ -361,6 +361,15 @@ and report `X3D_ERR_DETACHED` after detachment.
 
 ### Render feed
 
+ABI 5 exposes `x3d_camera_data.far_limited` for `x3d_session_camera`,
+each `x3d_layer_data.camera` and each `x3d_rendered_texture_data.camera`.
+Use the camera's own `near_plane` and check `far_limited` before using
+`far_plane` as a clipping distance. A value of 1 means a positive
+Viewpoint `farDistance` or, in its absence, a positive NavigationInfo
+`visibilityLimit`. Zero means unlimited even though `far_plane` contains a
+finite hint. The [reference cameras](../explanation/decisions/0119-reverse-z.md)
+use an infinite perspective projection in this case.
+
 | Function | Behavior |
 |---|---|
 | `x3d_session_snapshot` | Starts a fresh baseline and returns all live placement IDs in `added`. |

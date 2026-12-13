@@ -96,7 +96,8 @@ and X over Y. Each face is sampled independently.
 2. Clear to 1 and keep the minimum depth using LESS. Add
    `max(abs(∂depth/∂x), abs(∂depth/∂y))` in texel units before clamping
    to [0, 1]. This is a slope scale of 1 with zero constant raster bias.
-   The CPU's untouched +∞ depth sentinel gives the same comparison.
+   Both renderers keep this forward convention for the light maps.
+   [Camera depth](0119-reverse-z.md) runs in the opposite direction.
 3. Transform the fragment's eye position with
    `projection × (lightView × inverse(cameraView))`. Reject faces outside
    the same closed clip volume or with nonpositive `w`. A receiver

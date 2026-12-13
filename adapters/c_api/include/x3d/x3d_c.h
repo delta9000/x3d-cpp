@@ -627,6 +627,8 @@ typedef struct x3d_camera_data {
   float near_plane, far_plane;
   uint8_t ortho;
   float ortho_extent[4];      /* OrthoViewpoint left, bottom, right, top. */
+  uint8_t far_limited;        /* far_plane is a scene limit (farDistance or
+                                 visibilityLimit). If zero, it is only a hint. */
 } x3d_camera_data;
 
 /* The bound viewpoint of the navigation layer in the last extraction. */

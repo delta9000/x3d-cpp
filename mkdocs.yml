@@ -332,3 +332,4 @@ nav:
           - "ADR-0115: Reuse the initial scene walk and defer duplicate mesh copies": explanation/decisions/0115-session-load.md
           - "ADR-0116: Mip-Splatting for GaussianSplats": explanation/decisions/0116-mip-splatting.md
           - "ADR-0118: Multiple views of one viewer": explanation/decisions/0118-multiview.md
+          - "ADR-0119: Reverse Z for reference cameras": explanation/decisions/0119-reverse-z.md

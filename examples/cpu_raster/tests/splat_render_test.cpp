@@ -45,9 +45,9 @@ static std::string splat(const std::string &position, const std::string &scale,
          color + "' " + extra + "/>";
 }
 
-static Framebuffer draw(const std::string &body, int samples = 1) {
+static Framebuffer draw(const std::string &body, int samples = 1, const std::string &viewFields = "") {
   auto s = rt::RuntimeSession::create(x3d::codec::parseDocument(
-      "<X3D profile='Full' version='4.1'><Scene><Viewpoint position='0 0 10'/>"
+      "<X3D profile='Full' version='4.1'><Scene><Viewpoint position='0 0 10' " + viewFields + "/>"
       "<NavigationInfo headlight='false'/>" +
       body + "</Scene></X3D>"));
   s->fullSnapshot();
@@ -105,6 +105,19 @@ int main() {
     for (int k = 0; k < 4; ++k) {
       const auto c = msaa.sampleColor(74, 64, k).xyz();
       CHECK(k == 2 ? rgb(c, 0, 0, 255) : rgb(c, 47, 28, 42));
+    }
+  }
+  {
+    // At distance 8.8, 0.1 / w rounds one step above 0.1 * (1 / w).
+    // An exactly coplanar splat ties the face and never blends over it.
+    const auto body = splat("0 0 1.2", "0.3 0.3 0.3", redDc) +
+                      "<Transform translation='0 0 1.2'><Shape><Appearance>"
+                      "<UnlitMaterial emissiveColor='0 0 1'/></Appearance>"
+                      "<Rectangle2D/></Shape></Transform>";
+    for (int samples : {1, 4}) {
+      const auto fb = draw(body, samples, "nearDistance='0.1'");
+      for (int k = 0; k < samples; ++k)
+        CHECK(rgb(fb.sampleColor(64, 64, k).xyz(), 0, 0, 255));
     }
   }
   {
