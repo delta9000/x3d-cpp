@@ -197,6 +197,7 @@ impl Batch {
 }
 
 fn storage(g: &Gpu, size: u32) -> Buffer {
+    crate::gpu::record_creation();
     g.device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
         size: size as _,

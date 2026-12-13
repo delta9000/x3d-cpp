@@ -10,7 +10,7 @@ use wgpu::{
     RenderPassDescriptor, TextureView,
 };
 
-const SKY: Color = Color {
+pub(crate) const SKY: Color = Color {
     r: 26. / 255.,
     g: 31. / 255.,
     b: 46. / 255.,
@@ -58,128 +58,135 @@ fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
         ],
     );
 }
-impl View<'_> {
-    fn item(&self, g: &Gpu, it: &Item, mesh: &Mesh, mat: &Material, blend: bool) -> BindGroup {
-        let mut f = [0.; ITEM_BYTES / 4];
-        let m = &mat.front;
-        let unlit = m.model == X3D_MATERIAL_UNLIT;
-        let phys = m.model == X3D_MATERIAL_PHYSICAL;
-        let tris = mesh.topology == X3D_TRIANGLES;
-        put(&mut f, 0, &it.model.to_cols_array());
-        put(&mut f, 16, &inverse(it.model).transpose().to_cols_array());
-        pack_surface(&mut f[32..], m, phys);
-        if let Some(back) = &mat.back {
-            pack_surface(&mut f[48..], back, phys);
-        }
-        let model = if unlit || (!tris && !mesh.normals) {
-            1
-        } else if phys {
-            2
+pub fn item_data(
+    scene: &Scene,
+    layer: &Layer,
+    height: u32,
+    it: &Item,
+    mesh: &Mesh,
+    mat: &Material,
+    blend: bool,
+) -> [f32; ITEM_BYTES / 4] {
+    let mut f = [0.; ITEM_BYTES / 4];
+    let m = &mat.front;
+    let unlit = m.model == X3D_MATERIAL_UNLIT;
+    let phys = m.model == X3D_MATERIAL_PHYSICAL;
+    let tris = mesh.topology == X3D_TRIANGLES;
+    put(&mut f, 0, &it.model.to_cols_array());
+    put(&mut f, 16, &inverse(it.model).transpose().to_cols_array());
+    pack_surface(&mut f[32..], m, phys);
+    if let Some(back) = &mat.back {
+        pack_surface(&mut f[48..], back, phys);
+    }
+    let model = if unlit || (!tris && !mesh.normals) {
+        1
+    } else if phys {
+        2
+    } else {
+        0
+    };
+    uint(
+        &mut f,
+        64,
+        &[model, mesh.colors, it.light_start, mesh.normals as _],
+    );
+    let fog = scene
+        .fogs
+        .get(it.info.local_fog as usize)
+        .unwrap_or(&layer.env.fog);
+    if fog.visibility_range > 0. {
+        put(&mut f, 68, &fog.color);
+        f[71] = if fog.fog_type == X3D_FOG_EXPONENTIAL {
+            2.
         } else {
-            0
+            1.
         };
-        uint(
-            &mut f,
-            64,
-            &[model, mesh.colors, it.light_start, mesh.normals as _],
-        );
-        let fog = self
-            .scene
-            .fogs
-            .get(it.info.local_fog as usize)
-            .unwrap_or(&self.layer.env.fog);
-        if fog.visibility_range > 0. {
-            put(&mut f, 68, &fog.color);
-            f[71] = if fog.fog_type == X3D_FOG_EXPONENTIAL {
-                2.
+        f[72] = fog.visibility_range;
+    }
+    uint(
+        &mut f,
+        73,
+        &[
+            if tris {
+                it.info.clip_plane_count.min(6)
+            } else {
+                0
+            },
+            if m.alpha_mode == X3D_ALPHA_MASK { 2 } else { 0 },
+        ],
+    );
+    f[75] = m.alpha_cutoff;
+    uint(
+        &mut f,
+        76,
+        &[
+            if mesh.tc3 {
+                1
+            } else if mat.box_default {
+                2
+            } else {
+                0
+            },
+            it.projectors,
+            mesh.glyph as _,
+            mat.textured() as _,
+        ],
+    );
+    put(&mut f, 80, &it.info.clip_planes);
+    put(
+        &mut f,
+        104,
+        if unlit {
+            &m.emissive
+        } else if phys {
+            &m.base_color
+        } else {
+            &m.diffuse
+        },
+    );
+    f[107] = 1. - m.transparency;
+    put(&mut f, 108, &m.hatch_color);
+    uint(
+        &mut f,
+        111,
+        &[
+            m.hatch_style as _,
+            (!tris || m.filled != 0) as _,
+            (tris && m.hatched != 0) as _,
+            (mat.back.is_some() && !mesh.solid) as _,
+            height,
+        ],
+    );
+    put(&mut f, 116, &m.point_attenuation);
+    put(
+        &mut f,
+        119,
+        &[
+            if m.line_applied != 0 {
+                m.linewidth_scale
             } else {
                 1.
-            };
-            f[72] = fog.visibility_range;
-        }
-        uint(
-            &mut f,
-            73,
-            &[
-                if tris {
-                    it.info.clip_plane_count.min(6)
-                } else {
-                    0
-                },
-                if m.alpha_mode == X3D_ALPHA_MASK { 2 } else { 0 },
-            ],
-        );
-        f[75] = m.alpha_cutoff;
-        uint(
-            &mut f,
-            76,
-            &[
-                if mesh.tc3 {
-                    1
-                } else if mat.box_default {
-                    2
-                } else {
-                    0
-                },
-                it.projectors,
-                mesh.glyph as _,
-                mat.textured() as _,
-            ],
-        );
-        put(&mut f, 80, &it.info.clip_planes);
-        put(
-            &mut f,
-            104,
-            if unlit {
-                &m.emissive
-            } else if phys {
-                &m.base_color
-            } else {
-                &m.diffuse
             },
-        );
-        f[107] = 1. - m.transparency;
-        put(&mut f, 108, &m.hatch_color);
-        uint(
-            &mut f,
-            111,
-            &[
-                m.hatch_style as _,
-                (!tris || m.filled != 0) as _,
-                (tris && m.hatched != 0) as _,
-                (mat.back.is_some() && !mesh.solid) as _,
-                self.height,
-            ],
-        );
-        put(&mut f, 116, &m.point_attenuation);
-        put(
-            &mut f,
-            119,
-            &[
-                if m.line_applied != 0 {
-                    m.linewidth_scale
-                } else {
-                    1.
-                },
-                m.point_size_scale,
-                m.point_size_min,
-                m.point_size_max,
-            ],
-        );
-        uint(
-            &mut f,
-            123,
-            &[
-                m.point_sprite as _,
-                blend as _,
-                it.env_range[0],
-                it.env_range[1],
-                mesh.ib.is_some() as _,
-            ],
-        );
-        g.group(&g.item, &[g.uniform(&f).as_entire_binding()])
-    }
+            m.point_size_scale,
+            m.point_size_min,
+            m.point_size_max,
+        ],
+    );
+    uint(
+        &mut f,
+        123,
+        &[
+            m.point_sprite as _,
+            blend as _,
+            it.env_range[0],
+            it.env_range[1],
+            mesh.ib.is_some() as _,
+        ],
+    );
+    f
+}
 
+impl View<'_> {
     fn draw(
         &self,
         g: &Gpu,
@@ -251,7 +258,8 @@ impl View<'_> {
                         continue;
                     }
                     let blend = mat.blended(base);
-                    let item = self.item(g, it, mesh, mat, blend);
+                    let f = item_data(self.scene, self.layer, self.height, it, mesh, mat, blend);
+                    let item = g.group(&g.item, &[g.uniform(&f).as_entire_binding()]);
                     let textures = mat.group(g, images);
                     draws.push(Draw {
                         it,
@@ -378,7 +386,14 @@ impl View<'_> {
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
                 let mut f = lights.camera(self.camera, r, headlight, per_sample, scale);
                 put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
-                lights.frame(g, illum, &f, &shadows.lights, &shadows.depth, &triangles)
+                lights.frame(
+                    g,
+                    illum,
+                    &g.uniform(&f),
+                    &shadows.lights,
+                    &shadows.depth,
+                    &triangles,
+                )
             });
             let env = it.env_range[1] > 0;
             let shape = match mesh.topology {
@@ -632,12 +647,21 @@ impl Scene<'_> {
             stats.submit += cpu() - start;
             return Ok(Vec::new());
         }
+        Self::readback(g, enc, &resolved)
+    }
+    pub(crate) fn readback(
+        g: &Gpu,
+        mut enc: CommandEncoder,
+        resolved: &wgpu::Texture,
+    ) -> Result<Vec<u8>> {
+        let (w, h) = (resolved.width(), resolved.height());
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let size = row as u64 * h as u64;
         ensure!(
             size <= g.device.limits().max_buffer_size,
             "readback too large"
         );
+        crate::gpu::record_creation();
         let readback = g.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size,

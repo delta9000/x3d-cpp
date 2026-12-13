@@ -269,6 +269,73 @@ impl Session {
             Ok(this)
         }
     }
+    pub fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
+        let s = self.raw;
+        unsafe {
+            let info = out(|p| x3d_session_item_info(s, id, p))?;
+            if info.role != X3D_ITEM_VISUAL {
+                return Ok(None);
+            }
+            let mut matrix = [0.; 16];
+            check(x3d_session_item_transform(s, id, matrix.as_mut_ptr()))?;
+            let model = Mat4::from_cols_array(&matrix);
+            let target = out(|p| x3d_session_item_render_target(s, id, p))?;
+            let mut clip = [0.; 4];
+            check(x3d_session_item_clip(s, id, clip.as_mut_ptr()))?;
+            let lights = indices(|p, n, c| x3d_session_item_lights(s, id, p, n, c))?;
+            let (content, lo, hi, center) = match info.kind {
+                X3D_ITEM_VOLUME => {
+                    let vol = Volume::read(g, self, id)?;
+                    let half = Vec3::from(vol.dims) * 0.5;
+                    (Content::Volume(Box::new(vol)), -half, half, Vec3::ZERO)
+                }
+                X3D_ITEM_SPLATS | X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
+                    let base = Owned(out(|p| x3d_session_item_mesh(s, id, p))?, x3d_mesh_free);
+                    let data = out(|p| x3d_mesh_view(base.0, p))?;
+                    let positions =
+                        slice(&base, data.positions.cast::<[f32; 3]>(), data.vertex_count);
+                    let (mut lo, mut hi, mut sum) =
+                        (Vec3::INFINITY, Vec3::NEG_INFINITY, glam::DVec3::ZERO);
+                    for &xyz in positions {
+                        let p = Vec3::from(xyz);
+                        lo = lo.min(p);
+                        hi = hi.max(p);
+                        sum += p.as_dvec3();
+                    }
+                    let content = if info.kind == X3D_ITEM_SPLATS {
+                        Content::Splats(Splats::read(self, id, positions)?)
+                    } else {
+                        let mesh = Mesh::read(g, self, id, None)?;
+                        let mat =
+                            Material::read(g, self, id, &mesh, info.kind == X3D_ITEM_PARTICLES)?;
+                        Content::Surface(Box::new((mesh, mat)))
+                    };
+                    (
+                        content,
+                        lo,
+                        hi,
+                        (sum / positions.len().max(1) as f64).as_vec3(),
+                    )
+                }
+                _ => return Ok(None),
+            };
+            Ok(Some(Item {
+                id,
+                info,
+                model,
+                clip,
+                target,
+                lo,
+                hi,
+                center,
+                lights,
+                light_start: 0,
+                env_range: [0; 2],
+                projectors: 0,
+                content,
+            }))
+        }
+    }
     pub fn tick(&mut self, g: &Gpu, time: f64, indexed: bool) -> Result<Scene<'_>> {
         let s = self.raw;
         unsafe {
@@ -290,73 +357,9 @@ impl Session {
             let ids = out(|p| x3d_delta_view(delta.0, p))?.added;
             let mut items = Vec::new();
             for &id in slice(&delta, ids.data, ids.count) {
-                let info = out(|p| x3d_session_item_info(s, id, p))?;
-                if info.role != X3D_ITEM_VISUAL {
-                    continue;
+                if let Some(item) = self.read_item(g, id)? {
+                    items.push(item);
                 }
-                let mut matrix = [0.; 16];
-                check(x3d_session_item_transform(s, id, matrix.as_mut_ptr()))?;
-                let model = Mat4::from_cols_array(&matrix);
-                let target = out(|p| x3d_session_item_render_target(s, id, p))?;
-                let mut clip = [0.; 4];
-                check(x3d_session_item_clip(s, id, clip.as_mut_ptr()))?;
-                let lights = indices(|p, n, c| x3d_session_item_lights(s, id, p, n, c))?;
-                let (content, lo, hi, center) = match info.kind {
-                    X3D_ITEM_VOLUME => {
-                        let vol = Volume::read(g, self, id)?;
-                        let half = Vec3::from(vol.dims) * 0.5;
-                        (Content::Volume(Box::new(vol)), -half, half, Vec3::ZERO)
-                    }
-                    X3D_ITEM_SPLATS | X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
-                        let base = Owned(out(|p| x3d_session_item_mesh(s, id, p))?, x3d_mesh_free);
-                        let data = out(|p| x3d_mesh_view(base.0, p))?;
-                        let positions =
-                            slice(&base, data.positions.cast::<[f32; 3]>(), data.vertex_count);
-                        let (mut lo, mut hi, mut sum) =
-                            (Vec3::INFINITY, Vec3::NEG_INFINITY, glam::DVec3::ZERO);
-                        for &xyz in positions {
-                            let p = Vec3::from(xyz);
-                            lo = lo.min(p);
-                            hi = hi.max(p);
-                            sum += p.as_dvec3();
-                        }
-                        let content = if info.kind == X3D_ITEM_SPLATS {
-                            Content::Splats(Splats::read(self, id, positions)?)
-                        } else {
-                            let mesh = Mesh::read(g, self, id, None)?;
-                            let mat = Material::read(
-                                g,
-                                self,
-                                id,
-                                &mesh,
-                                info.kind == X3D_ITEM_PARTICLES,
-                            )?;
-                            Content::Surface(Box::new((mesh, mat)))
-                        };
-                        (
-                            content,
-                            lo,
-                            hi,
-                            (sum / positions.len().max(1) as f64).as_vec3(),
-                        )
-                    }
-                    _ => continue,
-                };
-                items.push(Item {
-                    id,
-                    info,
-                    model,
-                    clip,
-                    target,
-                    lo,
-                    hi,
-                    center,
-                    lights,
-                    light_start: 0,
-                    env_range: [0; 2],
-                    projectors: 0,
-                    content,
-                });
             }
             let lights = Lights::read(g, self, &mut items)?;
             let mut fogs = Vec::new();
