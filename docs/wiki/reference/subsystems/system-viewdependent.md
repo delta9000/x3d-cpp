@@ -110,7 +110,8 @@ The [C API](../c-api.md#multiple-views) uses the same indices. In Python,
 call `session.set_view_volumes(matrices, eyes)` with an optional sequence
 of `ViewEye` values. Use keyword arguments `zero_to_one=True` and
 `pixels=[(width, height), ...]` for zero-to-one depth and per-view sizing. Pass `view=i` to `snapshot`, `delta` or
-`pick(origin, direction)`. Read each placement's column-major world matrix
+`pick(origin, direction)`. Use `session.pick_pixel(i, x, y)` for a lower-left
+pixel in view `i`. Read each placement's column-major world matrix
 with `session.item_transform(item_id)` while that feed is live.
 
 See [ADR-0118](../../explanation/decisions/0118-multiview.md) for the rules

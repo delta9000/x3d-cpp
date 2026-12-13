@@ -98,6 +98,12 @@ const std::vector<LocalFogDesc> &SceneExtractor::snapshotLocalFogs() const {
 const X3DExecutionContext &SceneExtractor::context() const { return impl_->ctx_; }
 const Scene &SceneExtractor::scene() const { return impl_->scene_; }
 
+static bool headlightOf(const X3DNode *nav) {
+  return !nav || geombounds::getField<bool>(*nav, "headlight", true);
+}
+
+bool SceneExtractor::headlight() const { return headlightOf(context().boundNavigationInfo()); }
+
 CameraDesc SceneExtractor::camera() const { return camera(context().activeLayer()); }
 CameraDesc SceneExtractor::camera(const X3DNode *layer) const {
   return Impl::handOut(context().cameraOf(layer, impl_->viewIndex_.value_or(0)), impl_->handedCameras_[layer]);
@@ -428,7 +434,7 @@ std::vector<RenderedTextureDesc> SceneExtractor::Impl::renderedTextures() const 
     d.fog = handOut(d.fog, handedFogs_[t]);
     if (auto nav = findInRenderedScene(
             t, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; }))
-      d.headlight = geombounds::getField<bool>(*nav->back(), "headlight", true);
+      d.headlight = headlightOf(nav->back());
     RenderedTextureSystem::Capture capture;
     if (schedule) capture = schedule->capture(t);
     else capture.render = geombounds::getField<bool>(*t, "enabled", true);
@@ -981,8 +987,7 @@ std::vector<LayerDesc> SceneExtractor::layers() const {
     d.background = background(layer);
     d.fog = fog(layer);
     d.navigationInfo = context().boundNavigationInfo(layer);
-    d.headlight = !d.navigationInfo ||
-                  geombounds::getField<bool>(*d.navigationInfo, "headlight", true);
+    d.headlight = headlightOf(d.navigationInfo);
     return d;
   };
   if (!set) {

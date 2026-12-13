@@ -331,14 +331,19 @@ class Session(_Handle):
     def pick(self, origin, direction, view: int | None = None) -> PickHit | None:
         """Nearest hit on a world ray. An indexed ray tests the navigation layer."""
         ray = abi.x3d_ray(_vector(origin, 3, C.c_float), _vector(direction, 3, C.c_float))
+        if view is None:
+            return self._nearest(self._lib.x3d_session_pick, C.byref(ray))
+        return self._nearest(self._lib.x3d_session_pick_view,
+                             _unsigned(view, C.c_uint32), C.byref(ray))
+
+    def pick_pixel(self, view: int, x: float, y: float) -> PickHit | None:
+        """Nearest hit through a lower-left pixel of a registered view."""
+        return self._nearest(self._lib.x3d_session_pick_pixel, _unsigned(view, C.c_uint32), x, y)
+
+    def _nearest(self, query, *args):
         hit = abi.x3d_pick_hit()
         count = C.c_size_t()
-        args = C.byref(ray), C.byref(hit), 1, C.byref(count)
-        if view is None:
-            self._check(self._lib.x3d_session_pick(self._handle, *args))
-        else:
-            self._check(self._lib.x3d_session_pick_view(
-                self._handle, _unsigned(view, C.c_uint32), *args))
+        self._check(query(self._handle, *args, C.byref(hit), 1, C.byref(count)))
         if not count.value:
             return None
         item = None if hit.item_id == 0xffffffff else hit.item_id

@@ -5,6 +5,8 @@
 #include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "ProfileFit.hpp"
+#include "GeometryBounds.hpp"
+#include "NavigationMode.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
 #include "TextSystem.hpp"
@@ -201,8 +203,58 @@ void indexPickSlots(ChildSlots &slots, const Scene &scene, const X3DNode *parent
 
 } // namespace
 
+RuntimeSession::NavigationState RuntimeSession::navigationState() {
+  NavigationState state;
+  const auto *info = dynamic_cast<const x3d::nodes::NavigationInfo *>(ctx_.boundNavigationInfo());
+  state.offered = offeredNavigationModes(info);
+  if (info) {
+    state.speed = info->getSpeed();
+    const auto &avatar = info->getAvatarSize();
+    std::copy_n(avatar.begin(), std::min<std::size_t>(avatar.size(), 3), state.avatarSize);
+    state.visibilityLimit = info->getVisibilityLimit();
+  }
+  if (const auto *vp = ctx_.boundViewpoint()) {
+    state.nearDistance = geombounds::getField<float>(*vp, "nearDistance", -1);
+    state.farDistance = geombounds::getField<float>(*vp, "farDistance", -1);
+    const auto viewpoints = ctx_.sceneViewpoints();
+    for (std::size_t i = 0; i < viewpoints.size(); ++i)
+      if (viewpoints[i].node == vp) state.boundViewpoint = static_cast<int>(i);
+  }
+  return state;
+}
+
+RuntimeSession::PointerTarget RuntimeSession::pointerTarget() const {
+  PointerTarget result;
+  if (!ctx_.pointerState().present) return result;
+  const auto pick = ctx_.pickPointer();
+  if (!pick.hit) return result;
+  result.hit = true;
+  result.point = pick.point;
+  if (ctx_.pointerReservedForNavigation()) return result;
+  const auto targets = interactionTargets(pick);
+  result.sensor = !targets.sensors.empty();
+  result.anchor = targets.anchor && !result.sensor;
+  if (result.anchor)
+    result.description = geombounds::getField<std::string>(*targets.anchor, "description", {});
+  return result;
+}
+
+PickHits RuntimeSession::pickPixel(std::size_t view, float x, float y, std::size_t capacity) const {
+  if (!ctx_.viewEye(view)) throw std::out_of_range("view has no eye");
+  const auto surface = ctx_.viewSurface(view);
+  const auto camera = ctx_.cameraOf(ctx_.activeLayer(), view);
+  float range = std::numeric_limits<float>::infinity();
+  const auto ray = extract::cameraRay(camera, {0, 0, surface.width, surface.height}, x, y, &range);
+  return collectPicks(ray, capacity, view, range);
+}
+
 PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity,
                                  std::optional<std::size_t> view) const {
+  return collectPicks(ray, capacity, view, std::numeric_limits<float>::infinity());
+}
+
+PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capacity,
+                                      std::optional<std::size_t> view, float range) const {
   const auto *selected = view ? ctx_.viewEye(*view) : nullptr;
   if (view && !selected) throw std::out_of_range("view has no eye");
   PickHits result;
@@ -248,7 +300,7 @@ PickHits RuntimeSession::pickAll(std::optional<Ray> ray, std::size_t capacity,
         });
   };
   if (ray || pointer.layerRays.empty()) {
-    collect(ray ? *ray : pointer.ray, {}, std::numeric_limits<float>::infinity());
+    collect(ray ? *ray : pointer.ray, {}, range);
   } else {
     for (auto it = pointer.layerRays.rbegin(); it != pointer.layerRays.rend(); ++it) {
       collect(it->ray, {true, it->layer}, it->pickDistance);

@@ -10,31 +10,20 @@ x3d_status x3d_session_pointer_target(const x3d_session *pointer, x3d_pointer_ta
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
+    const auto target = session.runtime->pointerTarget();
+    session.targetDescription = target.description;
     result = {};
-    session.targetDescription.clear();
     result.description = session.targetDescription.c_str();
-    auto &ctx = session.runtime->context();
-    if (!ctx.pointerState().present) return;
-    const auto pick = ctx.pickPointer();
-    if (!pick.hit) return;
-    result.hit = 1;
-    result.point[0] = pick.point.x;
-    result.point[1] = pick.point.y;
-    result.point[2] = pick.point.z;
-    if (ctx.pointerReservedForNavigation()) return;
-    const auto targets = session.runtime->interactionTargets(pick);
-    result.sensor = !targets.sensors.empty();
-    if (targets.anchor && targets.sensors.empty()) {
-      result.anchor = 1;
-      session.targetDescription =
-          sdk::readField<x3d::core::SFString>(*targets.anchor, "description").value_or("");
-      result.description = session.targetDescription.c_str();
-    }
+    result.hit = target.hit;
+    result.sensor = target.sensor;
+    result.anchor = target.anchor;
+    copy3(result.point, target.point);
   });
 }
 
 static x3d_status pick(const x3d_session *pointer, std::optional<std::size_t> view,
-                       const x3d_ray *ray, x3d_pick_hit *hits, size_t capacity, size_t *count) {
+                       const x3d_ray *ray, x3d_pick_hit *hits, size_t capacity, size_t *count,
+                       std::optional<x3d::core::SFVec2f> pixel = {}) {
   return boundary([&] {
     auto &total = output(count);
     require(hits || !capacity, X3D_ERR_ARGUMENT, "hit buffer is null");
@@ -51,7 +40,11 @@ static x3d_status pick(const x3d_session *pointer, std::optional<std::size_t> vi
       const auto &d = bearing->direction;
       require(d.x != 0 || d.y != 0 || d.z != 0, X3D_ERR_ARGUMENT, "ray direction is zero");
     }
-    const auto picks = session.runtime->pickAll(bearing, capacity, view);
+    if (pixel)
+      require(std::isfinite(pixel->x) && std::isfinite(pixel->y),
+              X3D_ERR_ARGUMENT, "pixel must be finite");
+    const auto picks = pixel ? session.runtime->pickPixel(*view, pixel->x, pixel->y, capacity)
+                             : session.runtime->pickAll(bearing, capacity, view);
     require(!picks.budgetExceeded, X3D_ERR_LIMIT, "pick traversal exceeded its visit limit");
     const auto &ctx = session.runtime->context();
     const auto handle = [&](const sdk::X3DNode *node) -> const x3d_node * {
@@ -96,6 +89,11 @@ static x3d_status pick(const x3d_session *pointer, std::optional<std::size_t> vi
 x3d_status x3d_session_pick(const x3d_session *session, const x3d_ray *ray,
                             x3d_pick_hit *hits, size_t capacity, size_t *count) {
   return pick(session, std::nullopt, ray, hits, capacity, count);
+}
+
+x3d_status x3d_session_pick_pixel(const x3d_session *session, uint32_t view, float x, float y,
+                                  x3d_pick_hit *hits, size_t capacity, size_t *count) {
+  return pick(session, view, nullptr, hits, capacity, count, x3d::core::SFVec2f{x, y});
 }
 
 x3d_status x3d_session_pick_view(const x3d_session *session, uint32_t view, const x3d_ray *ray,

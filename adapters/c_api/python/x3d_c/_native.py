@@ -59,6 +59,8 @@ def open_library(path):
         "x3d_session_item_transform": (status, ptr, C.c_uint32, C.POINTER(C.c_float)),
         "x3d_session_pick": (status, ptr, C.POINTER(abi.x3d_ray), C.POINTER(abi.x3d_pick_hit),
                              C.c_size_t, C.POINTER(C.c_size_t)),
+        "x3d_session_pick_pixel": (status, ptr, C.c_uint32, C.c_float, C.c_float,
+                                   C.POINTER(abi.x3d_pick_hit), C.c_size_t, C.POINTER(C.c_size_t)),
         "x3d_session_pick_view": (status, ptr, C.c_uint32, C.POINTER(abi.x3d_ray),
                                   C.POINTER(abi.x3d_pick_hit), C.c_size_t, C.POINTER(C.c_size_t)),
         "x3d_delta_view": (status, ptr, C.POINTER(abi.x3d_render_changes)),
