@@ -96,6 +96,15 @@ int main() {
                           "<Box size='0.5 0.5 0.5'/></Shape></Transform>";
   const auto white = plane("<Material diffuseColor='1 1 1'/>");
   for (int samples : {1, 4}) {
+    // The caster is entirely to the right of the camera. Only the light
+    // sees it, and sees the back of the solid face.
+    const auto offscreen = render(
+        "<DirectionalLight direction='-6 0 -4' shadows='true' global='true'/>" + white +
+        "<Transform translation='6 0 4'><Shape><TriangleSet solid='true'>"
+        "<Coordinate point='-1 -1 0, 0 1 0, 1 -1 0'/></TriangleSet></Shape></Transform>", samples);
+    CHECK(offscreen.colorAt(16, 16).x == 0);
+    CHECK(offscreen.colorAt(8, 16).x > 0.5f);
+
     // This edge crosses the centre pixel at x = -1/16. The leftmost
     // MSAA sample is outside the shadow but shares the centre's colour.
     const auto edge = render(sun + white + "<Transform translation='0.375 0 0'>" +

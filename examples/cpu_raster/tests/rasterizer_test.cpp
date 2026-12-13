@@ -170,6 +170,30 @@ int main() {
     CHECK(near(fb.colorAt(8, 8).y, 1.0f));
   }
 
+  // The third vertex lies behind the eye. Dividing it by w before clipping
+  // reverses the apparent winding. Both triangles of the clipped fan face us.
+  for (int samples : {1, 4}) {
+    Framebuffer fb(32, 32, samples);
+    Rasterizer r(fb);
+    g::mat4 proj;
+    proj.m[0] = proj.m[5] = proj.m[14] = 1;
+    proj.m[11] = -1;
+    const std::vector<Vertex> tri = {{{-1, -1, -2}}, {{1, -1, -2}}, {{0, 2, 1}}};
+    auto facing = [](const FragmentInput &f, g::vec4 &o) {
+      o = f.frontFacing ? g::vec4{1, 0, 0, 1} : g::vec4{0, 1, 0, 1};
+      return true;
+    };
+    fb.clear({0, 0, 0});
+    r.drawTriangles(tri, {0, 1, 2}, I, I, proj, I3, true, true, BlendMode::Opaque, facing);
+    CHECK(near(fb.colorAt(10, 12).x, 1));
+    CHECK(near(fb.colorAt(21, 12).x, 1));
+    fb.clear({0, 0, 0});
+    r.drawTriangles(tri, {0, 1, 2}, I, I, proj, I3, false, true, BlendMode::Opaque, facing);
+    CHECK(fb.depth(10, 12) == 0);
+    r.drawTriangles(tri, {0, 1, 2}, I, I, proj, I3, false, false, BlendMode::Opaque, facing);
+    CHECK(near(fb.colorAt(10, 12).y, 1));
+  }
+
   // Perspective-correct varying: interpolate texcoord across the quad
   {
     Framebuffer fb(32, 32);
