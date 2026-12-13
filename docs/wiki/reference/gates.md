@@ -70,6 +70,19 @@ so the next run covers both merges. Scheduled and dispatch runs are never
 cancelled. Run `mise run build-san` locally before pushing a change with
 memory-safety risk.
 
+### GCC test scheduling
+
+The `cpp` job runs behavior, compile contracts, backends and Java in separate
+CTest steps. Each step uses one slot per runner CPU. CTest uses the `COST`
+properties to start expensive tests early on a fresh runner.
+
+In unsanitized builds, CMake splits the largest groups in the scene, parser,
+extraction and event binaries by doctest case. The parent entry excludes the
+same cases its shards select. The extraction capacity entries also divide the
+profile fixtures by case. Use `ctest --preset ci -L behavior -j4` to include
+all behavior shards. To inspect a single entry, run its command from
+`ctest --preset ci -N -V` with `--list-test-cases` appended.
+
 ### Caches
 
 | Rule | Why |

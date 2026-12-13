@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <thread>
 
 TEST_SUITE_BEGIN("c_api_work_limits");
@@ -24,7 +25,8 @@ std::string protoBomb() {
 } // namespace
 
 TEST_CASE("C API load options: cancel, timeout and work limits") {
-  const auto bomb = protoBomb();
+  static const auto payload = protoBomb();
+  std::string_view bomb = payload;
   x3d_doc *doc = nullptr;
   x3d_load_options options{};
   options.struct_size = sizeof options;
@@ -47,14 +49,21 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
     x3d_cancel *cancel = nullptr;
     REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
     options.cancel = cancel;
-    std::thread watchdog([cancel] {
-      std::this_thread::sleep_for(std::chrono::milliseconds(50));
-      x3d_cancel_request(cancel);
-    });
+    // Fetch the same payload as an Inline. The callback runs during the
+    // load, so the other thread can cancel without guessing when it started.
+    bomb = R"(<X3D><Scene><Inline url='"payload.x3d"'/></Scene></X3D>)";
+    options.resource_user = cancel;
+    options.resource_handler = [](void *user, const char *, x3d_resource_kind,
+                                  const uint8_t **data, size_t *size) -> x3d_resource_status {
+      *data = reinterpret_cast<const uint8_t *>(payload.data());
+      *size = payload.size();
+      std::thread watchdog(x3d_cancel_request, static_cast<x3d_cancel *>(user));
+      watchdog.join();
+      return X3D_RESOURCE_READY;
+    };
     const auto start = std::chrono::steady_clock::now();
     CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_CANCELLED);
-    watchdog.join();
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     x3d_cancel_free(cancel);
   }
