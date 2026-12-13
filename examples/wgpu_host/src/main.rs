@@ -16,6 +16,7 @@ mod ffi {
     include!(concat!(env!("OUT_DIR"), "/ffi.rs"));
 }
 mod camera;
+mod cave;
 mod feed;
 mod gpu;
 mod images;
@@ -74,7 +75,7 @@ fn render(
         None
     };
     let scene = session.tick(g, 0., host.is_some())?;
-    let pixels = scene.pixels(g, w, h, n, host, &mut material::Captures::new())?;
+    let pixels = scene.pixels(g, w, h, n, host, &mut material::Captures::new(), None)?;
     let mut file = File::create(output)?;
     write!(file, "P6\n{w} {h}\n255\n")?;
     file.write_all(&pixels)?;
@@ -83,9 +84,16 @@ fn render(
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let path = args.next().context(
-        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file]",
+        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file] or x3d-wgpu --cave scene.x3d FRAMES",
     )?;
     let g = gpu::Gpu::new()?;
+    if path == "--cave" {
+        return cave::run(
+            &g,
+            Path::new(&args.next().context("missing scene")?),
+            args.next().context("missing frame count")?.parse()?,
+        );
+    }
     if path == "--batch" {
         // One tab-separated request per line. Reuse the device and pipelines,
         // but create an independent session and set of captures for each.

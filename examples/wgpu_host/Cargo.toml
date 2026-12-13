@@ -11,6 +11,7 @@ data-url = "=0.3.2"
 dds = { version = "0.2", default-features = false }
 glam = { version = "0.34", features = ["scalar-math"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+libc = "0.2"
 pollster = "1"
 wgpu = { version = "=31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
 
