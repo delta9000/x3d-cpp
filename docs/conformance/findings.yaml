@@ -345,8 +345,8 @@
   clause: "22.4.3"
   severity: minor
   status: closed
-  summary: Cone (not frustum) test → false isActive=FALSE in wide-aspect periphery.
-  note: Six view-frustum planes from Viewpoint.fieldOfView (smaller angle) + ViewVolume aspect; per-axis so wide aspect widens only the horizontal half-angle.
+  summary: A single fallback slope excluded visible boxes near the longer viewport axis’s edges.
+  note: Without host matrices, the four side planes use Viewpoint.fieldOfView on the shorter surface dimension and scale the other slope by the ratio of longer to shorter dimension. The fifth plane passes through the eye.
 - id: ENV-06
   nodes: [ProximitySensor, VisibilitySensor]
   clause: "22.4.1, 22.4.3"
