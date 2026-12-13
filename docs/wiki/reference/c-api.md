@@ -38,6 +38,8 @@ declarations a C++ translation unit sees.
 | Tile projections (#522) | `x3d::tiles::Tileset::tick`, `View::worldToClip` and `depth` | `x3d_tileset_tick` with `x3d_tile_view.world_to_clip` and `clip_depth` |
 | Indexed pixel picking through host views (#523) | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick_pixel` |
 | Pan and fit across host views (#523) | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` and pointer input use registered views |
+| Placement visibility for host views | `SceneExtractor::visiblePlacements` | `x3d_session_visible_items` (one bit per view, up to 16; see [ADR-0123](../explanation/decisions/0123-placement-visibility.md)) |
+| Reverse-Z and off-axis projections | `reverseProjection`, `offAxisProjection`, `reverseOffAxisProjection`, `offAxisView` | `x3d_reverse_projection`, `x3d_off_axis_projection` |
 | VisibilitySensor fallback diagnostic (#523) | `X3DExecutionContext::drawViewEye` | `x3d_session_snapshot_view` and `x3d_session_delta_view` warn once per session on stderr when a nonzero view is requested without registered volumes. |
 | Environment light texture stages (#507) | `EnvironmentLightDesc::diffuseTexture` and `specularTexture` | `x3d_environment_lights_texture_stage` |
 | Linear splat blending (#517) | `drawSplats` in the CPU renderer | `x3d_session_item_splats` and `x3d_splats_view` supply attributes. [Linear blending](../explanation/decisions/0120-linear-splat-blending.md) is renderer policy with no SDK switch. |
