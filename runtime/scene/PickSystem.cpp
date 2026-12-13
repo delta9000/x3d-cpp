@@ -165,7 +165,8 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     if (!allowed(c.p->path)) continue;
     ++lastCandidateTests_;
     PickResult hit;
-    evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, hit, frames);
+    evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, hit,
+             layerSelect.levels ? layerSelect.levels : forcedLodLevels_, frames);
     if (hit.hit) {
       hit.layer = layering::layerOfPath(c.p->path);
       limit = visit(std::move(hit), c.p->path, c.order);
@@ -575,7 +576,8 @@ Mat4 PickSystem::liveWorldM(const extract::PathKey &path, const SFVec3f &cameraP
 // ViewDependentSystem does), so the walk accumulates matrices only up to the
 // last LOD on the path and reads children by reference.
 bool PickSystem::pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
-                            const SFVec3f &cameraUp, const layout::FrameSource *frames) const {
+                            const SFVec3f &cameraUp, const ForcedLodLevels *levels,
+                            const layout::FrameSource *frames) const {
   std::size_t lastLod = 0;
   bool anyLod = false;
   for (std::size_t i = 0; i + 1 < path.size(); ++i)
@@ -603,8 +605,8 @@ bool PickSystem::pathActive(const extract::PathKey &path, const SFVec3f &cameraP
           kids[static_cast<std::size_t>(selected)].get() != path[i + 1]) return false;
     } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
       const MFNode &kids = lod->getChildren();
-      const int selected = forcedLodLevels_ && lod->getForceTransitions()
-          ? activeLodChildIndex(*lod, world, cameraPos, forcedLodLevels_,
+      const int selected = levels && lod->getForceTransitions()
+          ? activeLodChildIndex(*lod, world, cameraPos, levels,
                                 extract::PathKey(path.begin(), path.begin() + i + 1))
           : lodChildIndex(*lod, world, cameraPos);
       if (selected < 0 || kids[static_cast<std::size_t>(selected)].get() != path[i + 1])
@@ -625,13 +627,13 @@ bool PickSystem::pathActive(const extract::PathKey &path, const SFVec3f &cameraP
 void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
                           const Aabb &worldAabb, const extract::PathKey &path,
                           const SFVec3f &cameraPos, const SFVec3f &cameraUp,
-                          PickResult &hit,
+                          PickResult &hit, const ForcedLodLevels *levels,
                           const layout::FrameSource *frames) const {
   // The ray/AABB test is the cheap reject; the path checks walk the whole
   // ancestor chain. Every test must pass, so their order changes nothing but
   // cost (a CAVE pointer picks thousands of placements every frame).
   if (!rayAabb(worldRay, worldAabb)) return;
-  if (!pathActive(path, cameraPos, cameraUp, frames)) return;
+  if (!pathActive(path, cameraPos, cameraUp, levels, frames)) return;
   // Layer.pickable is inputOutput: inspect the retained path on every pick so
   // toggling it takes effect without invalidating the geometry placement cache.
   for (const X3DNode *n : path)

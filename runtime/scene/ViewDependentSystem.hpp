@@ -17,6 +17,7 @@
 #include <functional>
 #include <list>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -54,6 +55,7 @@ private:
   std::function<void(X3DNode *, bool, double)> sensorHook_;
 
   void announceLevel(X3DNode *node, int level, int &last, X3DExecutionContext &ctx);
+  void advanceLevels(X3DExecutionContext &ctx, std::optional<std::size_t> view);
   void rebuildSensorBelow(X3DExecutionContext &ctx);
   void deactivateIfActive(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx);
   void leaveHierarchy(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx);

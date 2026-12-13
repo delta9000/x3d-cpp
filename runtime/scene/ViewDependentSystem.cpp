@@ -176,17 +176,31 @@ void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
 void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
   if (forcedLodCount_ == 0) {
     if (!ctx.forcedLodLevels().empty()) ctx.publishForcedLodLevels({});
+    for (auto &view : ctx.views_) view.levels.clear();
     return;
   }
   // One step per SDK tick. The event cascade can call update() several
   // times at one timestamp, and consumers can read a frame repeatedly.
+  advanceLevels(ctx, std::nullopt);
+  for (std::size_t i = 0; i < ctx.views_.size(); ++i)
+    if (ctx.viewEye(i)) advanceLevels(ctx, i);
+}
+
+void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<std::size_t> view) {
   ForcedLodLevels next;
-  const auto &previous = ctx.forcedLodLevels();
+  const auto &previous = ctx.forcedLodLevels(view);
+  const auto *overrideEye = view ? ctx.viewEye(*view) : nullptr;
+  const auto *activeLayer = ctx.activeLayer();
   std::unordered_set<const X3DNode *> announced;
   std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewers;
   const auto viewOf = [&](const X3DNode *layer) -> const auto & {
     auto [entry, inserted] = viewers.try_emplace(layer);
-    if (inserted) entry->second = {ctx.cameraWorldPosition(layer), ctx.cameraWorldUp(layer)};
+    if (inserted) {
+      if (overrideEye && layer == activeLayer)
+        entry->second = {overrideEye->position, overrideEye->up};
+      else
+        entry->second = {ctx.cameraWorldPosition(layer), ctx.cameraWorldUp(layer)};
+    }
     return entry->second;
   };
   extract::PathKey path;
@@ -202,7 +216,7 @@ void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
     if (TransformSystem::isTransform(node))
       world = world * TransformSystem::localMatrix(node, ctx.geoProjection());
     if (layoutHere) {
-      world = ctx.layoutPathFrame(path, node);
+      world = ctx.layoutPathFrame(path, node, layer == activeLayer ? overrideEye : nullptr);
     } else if (dynamic_cast<const x3d::nodes::Billboard *>(node)) {
       const auto &[eye, up] = viewOf(layer);
       world = world * billboardLocalMatrix(world, eye, up,
@@ -216,17 +230,22 @@ void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
       int level = lodChildIndex(*lod, world, viewOf(layer).first);
       if (level >= 0 && lod->getForceTransitions()) {
         const auto last = previous.find(path);
-        if (last != previous.end()) {
+        if (view && layer != activeLayer) {
+          // A newly added view must join other layers mid-transition.
+          if (auto current = ctx.forcedLodLevels().find(path); current != ctx.forcedLodLevels().end())
+            level = current->second;
+        } else if (last != previous.end()) {
           const int prior = std::min(last->second, static_cast<int>(lod->getChildren().size()) - 1);
           level = std::clamp(level, prior - 1, prior + 1);
         }
-        if (next.try_emplace(path, level).second &&
-            (last == previous.end() || last->second != level))
-          ctx.markActiveChildChanged(const_cast<X3DNode *>(node));
-        auto *live = const_cast<X3DNode *>(node);
-        if (const auto state = lodLevel_.find(live);
-            state != lodLevel_.end() && announced.insert(node).second)
-          announceLevel(live, level, state->second, ctx);
+        if (next.try_emplace(path, level).second && !view) {
+          auto *live = const_cast<X3DNode *>(node);
+          if (last == previous.end() || last->second != level)
+            ctx.markActiveChildChanged(live);
+          if (const auto state = lodLevel_.find(live);
+              state != lodLevel_.end() && announced.insert(node).second)
+            announceLevel(live, level, state->second, ctx);
+        }
       }
       if (level >= 0) descend(lod->getChildren()[static_cast<std::size_t>(level)].get());
     } else if (const auto *sw = dynamic_cast<const x3d::nodes::Switch *>(node)) {
@@ -261,6 +280,10 @@ void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
   for (const X3DNode *root : ctx.sceneRoots())
     if (root == layerSet || layering::listed(layerSet, nullptr))
       visit(visit, root, Mat4::identity(), nullptr, false);
+  if (view) {
+    ctx.views_[*view].levels = std::move(next);
+    return;
+  }
   for (auto &[node, level] : lodLevel_)
     if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
         lod && lod->getForceTransitions() && !announced.contains(node))

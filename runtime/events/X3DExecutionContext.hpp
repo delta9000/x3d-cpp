@@ -61,6 +61,13 @@ struct AnchorActivation;
 struct InteractionOptions;
 class NavigationSystem;
 
+/// World-space inputs for distance selection and viewer-aligned Billboards.
+struct ViewEye {
+  SFVec3f position{};
+  SFVec3f up{0, 1, 0};
+  bool operator==(const ViewEye &) const = default;
+};
+
 /// Failed writes leave both the field and dirty tracker unchanged.
 enum class FieldWriteResult {
   Ok,           ///< Written, and the dirty-tracker was updated.
@@ -283,7 +290,8 @@ public:
   bool hasPendingFieldChanges() const;
   void markActiveChildChanged(X3DNode *n);
   const Scene::InlineScenes &inlineScenes() const;
-  const std::unordered_map<extract::PathKey, int, extract::PathKeyHash> &forcedLodLevels() const;
+  const std::unordered_map<extract::PathKey, int, extract::PathKeyHash> &forcedLodLevels(
+      std::optional<std::size_t> view = std::nullopt) const;
   void publishForcedLodLevels(std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels);
   void markContentRefreshed(const X3DNode *n);
 
@@ -422,7 +430,8 @@ public:
   /// worldOf(node) uses the first path. frameOf and layoutPathFrame include layout frames.
   Mat4 worldOf(const X3DNode *node) const;
   Mat4 frameOf(const X3DNode *node) const;
-  Mat4 layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const;
+  Mat4 layoutPathFrame(const extract::PathKey &path, const X3DNode *node,
+                       const ViewEye *eye = nullptr) const;
   Mat4 worldOf(const X3DNode *node, const extract::PathKey &viaPath) const;
 
   /// Process-wide diagnostic count of whole-scene picks.
@@ -483,8 +492,13 @@ public:
   static constexpr float kViewerPoseTolerance = 1e-3f;
   bool setViewerWorldPose(const Mat4 &pose);
   void clearViewerWorldPose();
-  /// Up to 16 world-to-clip matrices. An empty list restores the viewpoint frustum.
-  bool setViewVolumes(std::span<const Mat4> worldToClip);
+  /// Up to 16 world-to-clip matrices. Supply one eye per matrix or let perspective
+  /// matrices define the eyes. An empty list restores the viewpoint frustum.
+  bool setViewVolumes(std::span<const Mat4> worldToClip, std::span<const ViewEye> eyes = {});
+  /// Null for an absent index or a matrix without a usable eye.
+  const ViewEye *viewEye(std::size_t index) const;
+  /// Pick the navigation layer with an indexed eye. Throws if the index has no eye.
+  PickResult pickForView(const Ray &worldRay, std::size_t index) const;
   /// Head tracking applies after navigation when no world override is active.
   void setHeadPose(const SFVec3f &pos, const SFRotation &ori);
   const HeadPose &headPose() const;
@@ -534,6 +548,12 @@ private:
 
   struct InitialTree;
   friend class RuntimeSession;
+  friend class ViewDependentSystem;
+  struct IndexedView {
+    std::optional<ViewEye> eye;
+    std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels;
+  };
+  std::vector<IndexedView> views_;
   friend class InlineRuntimeSystem;
   friend class extract::SceneExtractor;
   // Valid only across the exact revision interval. Never dereference retired identities.

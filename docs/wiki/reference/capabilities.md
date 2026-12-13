@@ -2,7 +2,7 @@
 title: SDK capabilities
 summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - native-host-contract.md
   - seam-matrix.md
@@ -43,6 +43,7 @@ resource, and identity rules.
 | Followers | Chasers and dampers registered through the standard runtime. | [Followers](subsystems/system-followers.md) |
 | Navigation | EXAMINE, EXPLORE, FLY, WALK, LOOKAT, NONE; zoom, pan and analog-move gestures; Viewpoint.viewAll and a viewAll/reset request; reading and restoring the user offset; host head pose, an absolute viewer world-pose override, and a default viewer at the Viewpoint default position (0 0 10) when no Viewpoint is bound. | [Navigation](subsystems/system-navigation.md) |
 | Input and sensors | Pointer, drag, key-device, environmental, and load-state systems. | [Input and sensors](subsystems/sensors.md) |
+| Multiple views | Up to 16 world-to-clip matrices, derived or explicit eyes, indexed LOD and Billboard snapshots, deltas and ray picks in C++, C and Python. The tracked viewer drives events and VisibilitySensor uses the union of frusta. | [View-dependent behaviour](subsystems/system-viewdependent.md#multiple-views) |
 | Pick sensors | Line, Point, Primitive and Volume pick sensors with BOUNDS and exact GEOMETRY tests, sort order, and PickableGroup, Layer and LayoutLayer `objectType` and `pickable` filtering. | [Pick sensors](subsystems/system-picksensor.md) |
 | Pointer interaction | Independent installation of pointing sensors, Anchors and SDK navigation, a target query for host-owned navigation, and a provenance-aware Anchor callback. | [Session options](runtime-session.md#behavior-and-input) |
 | Extraction | Per-path render items, shared meshes, packed output, and incremental deltas. Materials carry AcousticProperties for a host acoustic engine. Switch and LOD selection changes keep unaffected placement IDs and GeomIds. Camera data: clip planes from the bound Viewpoint or NavigationInfo, `cameraChanged`/`backgroundChanged`/`fogChanged` set only on a change, a viewpoint list with world poses and ViewpointGroup nesting, `displayed` and proximity, and shared projection, look-at and view-all helpers (`CameraFit.hpp`). Walk-visit and per-mesh size caps report partial views through `RenderDelta::truncated`, and a caller cancel flag or deadline stops sessions, extraction and glTF export. | [Extraction pipeline](subsystems/extract.md) |
