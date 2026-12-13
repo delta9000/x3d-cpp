@@ -199,6 +199,10 @@ private:
 
   class EndpointTable {
   public:
+    // A negative node-listener lookup survives removals, but not registrations.
+    template<class Listeners>
+    inline bool listens(std::size_t index, std::uint64_t generation,
+                        const Listeners &listeners, const X3DNode *node);
     inline Dispatch &dispatch(std::size_t i);
     Endpoint &operator[](std::size_t i);
     const Endpoint &operator[](std::size_t i) const;

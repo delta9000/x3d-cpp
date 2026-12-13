@@ -113,6 +113,26 @@ void SceneExtractor::Impl::indexWorldSources() {
   }
 }
 
+// Plain grouping paths have no per-view transforms or layer overrides.
+// Cache their inverse frames across head motion. Mixed selections use the
+// general walk, including nested selectors and Billboard/Layout frames.
+void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
+  if (lodFrames_.size() == selectionPlacements_.size()) return;
+  lodFrames_.clear();
+  for (const auto &[path, child] : selectionPlacements_) {
+    if (typeid(*path.back()) != typeid(nodes::LOD)) return;
+    for (const auto *ancestor : std::span(path).first(path.size() - 1))
+      if (typeid(*ancestor) != typeid(nodes::Transform) && typeid(*ancestor) != typeid(nodes::Group))
+        return;
+  }
+  lodFrames_.reserve(selectionPlacements_.size());
+  for (const auto &entry : selectionPlacements_) {
+    const auto &path = entry.first;
+    const auto &lod = core::nodeCast<const nodes::LOD>(*path.back());
+    lodFrames_.push_back({&entry, &lod, worldAlongPath(path, cache).inverse()});
+  }
+}
+
 RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   meshOptions_.budget.check("delta");
   // The live fields and paths can already differ from the last completed
@@ -178,6 +198,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
       const bool zero = source.plain ? hasZeroScale(*source.plain) : zeroScale(n);
       if (zero != zeroScaled_.contains(n)) return replacementSnapshot();
     }
+    if ((f & (DirtyLocalTransform | DirtyField)) && source.localFrame) lodFrames_.clear();
     if (!localXf.empty() && (f & (DirtyLocalTransform | DirtyField))) {
       if (source.geoOrigin) localXf.clear();
       else if (source.localFrame) {
@@ -189,17 +210,32 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // Selection is per placement; a node's level_changed announcement
   // cannot describe every USE path. Retain even empty selections and compare
   // their current per-path choice before consuming this tick's baseline.
-  bool selectionChanged = false;
   std::vector<PathKey> changedSelections;
-  for (const auto &[path, previous] : selectionPlacements_) {
-    auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
-                                   eyeWorld(path), &ctx_.forcedLodLevels(viewIndex_), path);
-    if (selected.get() != previous) {
-      if (structural) return replacementSnapshot();
-      selectionChanged = true;
-      changedSelections.push_back(path);
+  prepareLodFrames(localXf);
+  const auto &levels = ctx_.forcedLodLevels(viewIndex_);
+  if (lodFrames_.empty()) {
+    for (const auto &[path, previous] : selectionPlacements_) {
+      auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
+                                     eyeWorld(path), &levels, path);
+      if (selected.get() != previous) changedSelections.push_back(path);
+    }
+  } else {
+    const auto eye = eyeWorld(nullptr);
+    for (const auto &frame : lodFrames_) {
+      const auto &lod = *frame.lod;
+      const auto &[path, previous] = *frame.placement;
+      const X3DNode *selected = nullptr;
+      if (lod.getForceTransitions()) {
+        selected = traversedChild(*path.back(), worldAlongPath(path, localXf), eye, &levels, path).get();
+      } else {
+        const int choice = lodChildAtLocalEye(lod, frame.inverse.transformPoint(eye));
+        if (choice >= 0) selected = lod.getChildren()[choice].get();
+      }
+      if (selected != previous) changedSelections.push_back(path);
     }
   }
+  const bool selectionChanged = !changedSelections.empty();
+  if (selectionChanged && structural) return replacementSnapshot();
 
   // Clip planes and local fog below a Billboard depend on the eye/up, which
   // need not dirty any scene node. Per-item transform updates cannot publish

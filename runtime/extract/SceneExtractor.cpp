@@ -269,6 +269,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   }
   transformDeps_.clear();
   viewDependentItems_.clear();
+  lodFrames_.clear();
   selectionPlacements_.clear();
   deltaLocalXf_.clear();
   deltaSources_.clear();

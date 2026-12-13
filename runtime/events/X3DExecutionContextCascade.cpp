@@ -296,7 +296,15 @@ bool X3DExecutionContext::hasFieldListeners() const {
 std::size_t EventCascade::processAnimation() {
   std::size_t produced = 0;
   X3DNode *lastMarked = nullptr;
-  bool observed = context_->hasFieldListeners();
+  const auto &state = *context_->state_;
+  // A scene can have thousands of Appearance listeners and no subscribers
+  // to animation writes. Check after the handler, which may register one.
+  const auto observed = [&](std::size_t index, X3DNode *node) {
+    return !state.fieldWriteListeners_->empty() || !state.fieldObservers_->empty() ||
+           !context_->protoOutputsBySource_.empty() ||
+           (!state.nodeFieldWriteListeners_->empty() &&
+            endpoints_.listens(index, state.nextListenerId_, *state.nodeFieldWriteListeners_, node));
+  };
   while (!pending_.empty()) {
     const auto &d = pending_.front();
     const auto *payload = std::get_if<AnimationValue>(&d.payload);
@@ -306,6 +314,10 @@ std::size_t EventCascade::processAnimation() {
     if (d.origin != Origin::Output &&
         (hasGeneralFilters_ || !context_->retiringBindingSources_.empty())) break;
     const auto index = d.target;
+#if defined(__GNUC__) || defined(__clang__)
+    // Bring upcoming node headers into cache while prior deliveries run.
+    if (pending_.size() > 8) __builtin_prefetch(endpoints_.dispatch(pending_[8].target).node);
+#endif
     auto &target = endpoints_.dispatch(index);
     auto *n = target.node;
     if ((!removed_.empty() && removed_.contains(n)) ||
@@ -346,7 +358,6 @@ std::size_t EventCascade::processAnimation() {
 #endif
       interp->onSet_fraction(std::get<SFFloat>(value));
       lastMarked = nullptr;
-      observed = context_->hasFieldListeners();
     };
     switch (slot) {
     case Slot::ElapsedTime: static_cast<nodes::TimeSensor *>(instance)->emitElapsedTime(std::get<SFTime>(value)); break;
@@ -371,10 +382,9 @@ std::size_t EventCascade::processAnimation() {
         context_->classifyDirty(endpoints_[index].address, nullptr, &effect);
         lastMarked = nullptr;
       }
-      if (observed) {
+      if (observed(index, n)) {
         lastMarked = nullptr;
         context_->notifyFieldListeners(endpoints_[index].address, box(value));
-        observed = context_->hasFieldListeners();
       }
     }
     for (const auto i : edges) {

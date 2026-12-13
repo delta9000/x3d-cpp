@@ -688,6 +688,15 @@ struct SceneExtractor::Impl {
   std::vector<std::uint64_t> transformGeneration_;
   std::unordered_set<RenderItemId> viewDependentItems_;
   std::unordered_map<PathKey, const X3DNode *, PathKeyHash, PathKeyEqual> selectionPlacements_;
+  // Same order as selectionPlacements_. Entries borrow the map's stable
+  // records so scoped updates to the selected child are immediately visible.
+  struct LodFrame {
+    const decltype(selectionPlacements_)::value_type *placement;
+    const nodes::LOD *lod;
+    Mat4 inverse;
+  };
+  std::vector<LodFrame> lodFrames_;
+  void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
   struct BaseLookup {
     const X3DNode *node = nullptr;

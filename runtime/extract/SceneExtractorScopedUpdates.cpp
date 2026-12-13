@@ -201,6 +201,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   worldSources_.clear();
   worldSourcesRevision_.reset();
   deltaLocalXf_.clear();
+  lodFrames_.clear();
   return refreshSelectionScoped(delta, {std::move(path)}, children);
 }
 
@@ -356,8 +357,12 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   applyDepRetire();
 
   if (retirePaths) {
-    for (auto it = selectionPlacements_.begin(); it != selectionPlacements_.end();)
-      it = belowAny(it->first) ? selectionPlacements_.erase(it) : std::next(it);
+    // Plain LOD paths cannot contain another selection. Structural
+    // edits have already released all borrowed placement records.
+    if (lodFrames_.empty()) {
+      for (auto it = selectionPlacements_.begin(); it != selectionPlacements_.end();)
+        it = belowAny(it->first) ? selectionPlacements_.erase(it) : std::next(it);
+    }
     for (auto it = unplacedPaths_.begin(); it != unplacedPaths_.end();)
       it = belowAny(*it) ? unplacedPaths_.erase(it) : std::next(it);
     for (auto it = unplacedGeometry_.begin(); it != unplacedGeometry_.end();) {
