@@ -50,8 +50,11 @@ The pipeline answers one question per frame: "given the current scene graph stat
 
 `SceneExtractor::visiblePlacements` fills a span of 16-bit masks indexed by
 placement ID. Allocate `itemCount()` entries. Each bit corresponds to one of
-up to sixteen world-to-clip matrices. Local bounds are shared within the
-call and world bounds are computed once per placement. The query leaves
+up to sixteen world-to-clip matrices. The extractor caches local bounds and
+splat radii by immutable mesh identity across queries and deltas. It rebuilds
+world bounds, skin poses and particle bounds on the first query after a tick
+or extraction. All calls on one extractor, including const queries, belong to
+the same thread. The query leaves
 the delta baseline intact. [ADR-0123](../../explanation/decisions/0123-placement-visibility.md)
 defines conservative expansion and the CAVE path.
 

@@ -15,7 +15,6 @@
 #include "UrlRefreshSystem.hpp"
 #include "Volume.hpp"
 #include "Visibility.hpp"
-#include <stdexcept>
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
@@ -30,6 +29,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
 
 namespace x3d::runtime::extract {
 
@@ -138,24 +138,21 @@ bool splatsVisible(const Mat4 &view, const Mat4 &model, const Aabb &world, doubl
 
 } // namespace
 
-void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
-                                       unsigned width, unsigned height, bool glDepth) const {
-  if (views.empty() || views.size() > 16 || masks.size() < itemCount())
-    throw std::invalid_argument("invalid visibility batch");
-  std::fill_n(masks.begin(), itemCount(), 0);
-  std::vector<Frustum> frusta;
-  for (const auto &view : views) frusta.emplace_back(view, 1, 1, glDepth);
-  MeshBounds bounds;
-  std::unordered_map<const MeshData *, double> radii;
+void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
+  const auto generation = ctx_.tickGeneration();
+  if (visibilityGeneration_ == generation) return;
+  visibilityGeneration_.reset();
+  visibilityPlacements_.clear();
+  visibilityPlacements_.reserve(liveIds_.size());
   for (auto id : liveIds_) {
-    const auto &it = item(id);
-    auto &bits = masks[id];
-    bits = static_cast<std::uint16_t>((1u << views.size()) - 1);
+    const auto &it = extractor.item(id);
+    auto &placement = visibilityPlacements_.emplace_back();
+    placement.id = id;
     if (it.shaderProgram || it.volume) continue;
     Aabb box;
     auto topology = it.mesh->topology;
     if (it.particles && it.particles->type == ParticleGeometry::Sprite) {
-      const auto *frame = particleFrame(id);
+      const auto *frame = extractor.particleFrame(id);
       if (!frame) continue;
       if (frame->sizes.size() != frame->size()) continue;
       for (std::size_t i = 0; i < frame->size(); ++i) {
@@ -173,31 +170,60 @@ void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<st
       }
       topology = Topology::Triangles;
     } else if (it.skin || it.particles) {
-      const auto mesh = it.skin ? deformedMesh(id) : particleMesh(id);
-      box = bounds.get(it, mesh);
+      const auto mesh = it.skin ? extractor.deformedMesh(id) : extractor.particleMesh(id);
+      box = MeshBounds::compute(mesh);
       topology = mesh.topology;
     } else {
-      box = bounds.get(it, *it.mesh);
+      auto &cached = visibilityMeshes_[it.mesh.get()];
+      if (cached.owner.expired()) {
+        cached.local = MeshBounds::compute(*it.mesh);
+        if (it.mesh->splats) cached.radius = splatRadius(*it.mesh, cached.local);
+        cached.owner = it.mesh;
+      }
+      cached.used = true;
+      box = cached.local;
+      if (it.mesh->splats) placement.splatRadius = cached.radius;
     }
     if (box.empty) continue;
-    const auto world = visibilityBounds(box, it.worldTransform);
+    placement.world = visibilityBounds(box, it.worldTransform);
+    if (topology == Topology::Points)
+      placement.pixels = std::max({1.f, it.material.point.pointSizeMaxValue, it.material.point.pointSizeMinValue});
+    if (topology == Topology::Lines)
+      placement.pixels = std::max(1.f, it.material.line.linewidthScaleFactor);
+  }
+  // Also retire meshes held alive by a host after removal from the feed.
+  for (auto it = visibilityMeshes_.begin(); it != visibilityMeshes_.end();) {
+    if (it->second.used) {
+      it->second.used = false;
+      ++it;
+    } else {
+      it = visibilityMeshes_.erase(it);
+    }
+  }
+  visibilityGeneration_ = generation;
+}
+
+void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
+                                       unsigned width, unsigned height, bool glDepth) const {
+  if (views.empty() || views.size() > 16 || masks.size() < itemCount())
+    throw std::invalid_argument("invalid visibility batch");
+  std::fill_n(masks.begin(), itemCount(), 0);
+  std::vector<Frustum> frusta;
+  for (const auto &view : views) frusta.emplace_back(view, 1, 1, glDepth);
+  impl_->prepareVisibility(*this);
+  for (const auto &[id, world, pixels, radius] : impl_->visibilityPlacements_) {
+    auto &bits = masks[id];
+    bits = static_cast<std::uint16_t>((1u << views.size()) - 1);
     if (world.empty) continue;
-    if (it.mesh->splats) {
+    if (radius) {
       if (!width || !height) continue;
-      auto [entry, inserted] = radii.try_emplace(it.mesh.get());
-      if (inserted) entry->second = splatRadius(*it.mesh, box);
-      const double radius = entry->second;
       bits = 0;
+      const auto &model = item(id).worldTransform;
       for (std::size_t i = 0; i < views.size(); ++i)
-        if (splatsVisible(views[i], it.worldTransform, world, radius, width, height, glDepth))
+        if (splatsVisible(views[i], model, world, *radius, width, height, glDepth))
           bits |= static_cast<std::uint16_t>(1u << i);
       continue;
     }
-    double pixels = 0;
-    if (topology == Topology::Points)
-      pixels = std::max({1.f, it.material.point.pointSizeMaxValue, it.material.point.pointSizeMinValue});
-    if (topology == Topology::Lines)
-      pixels = std::max(1.f, it.material.line.linewidthScaleFactor);
     if (pixels && (!width || !height)) continue;
     bits = 0;
     for (std::size_t i = 0; i < views.size(); ++i) {

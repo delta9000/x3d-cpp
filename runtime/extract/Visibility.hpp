@@ -23,7 +23,6 @@ public:
     return it->second;
   }
 
-private:
   static Aabb compute(const MeshData &mesh) {
     Aabb box;
     for (const auto &p : mesh.positions) {
@@ -32,6 +31,8 @@ private:
     }
     return box;
   }
+
+private:
   std::unordered_map<const MeshData *, Aabb> local_;
 };
 

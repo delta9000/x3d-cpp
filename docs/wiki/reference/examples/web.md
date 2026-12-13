@@ -354,6 +354,8 @@ as the CPU rasterizer does. Without a Background, `clearColor` (default
 
 WebGPU reads [placement masks](../c-api.md#placement-visibility) for each
 layer viewport, RenderedTexture, generated cube face and shadow face.
+A generated cube uses one six-view query. With no shadow maps, the renderer
+skips invisible items before particle expansion and uniform uploads.
 Light fitting, projector tests and transparency sorting see the full input.
 Attached tile sessions use host transforms and bypass the parent mask.
 Splat LOD selection retains its shared budget across placements.
