@@ -54,6 +54,12 @@ snapshot. It uses the built-in 8×8 glyphs, disables interactive navigation
 and fits an unbound camera for scenes without a LayerSet. Each layer draws
 its background, opaque geometry and back-to-front transparency. Volumes read
 the resulting depth. Splats share a distance order across placements.
+A compute pass projects them and marks candidate splats per tile. A fullscreen
+pass reads the layer’s RGBA8Unorm colour and Depth32Float depth per sample,
+accumulates source-over in linear light and encodes to sRGB once per layer
+([ADR-0120](../../explanation/decisions/0120-linear-splat-blending.md)).
+The host copies the byte samples back to the float attachment for subsequent
+layers, preserving all four samples until resolve.
 
 Camera passes clear depth to zero and keep greater values. Perspective
 uses an infinite far plane unless the camera sets `far_limited`. Unlimited
@@ -85,19 +91,19 @@ diagonal. Blended shapes and casters outside the projector’s scope contribute
 before particle expansion, clipping and material tests. Each triangle uses
 48 bytes. Author GLSL programs are outside the WebGPU material model.
 
-The shader constructors for capture, irradiance, splat sorting and byte resolve
-run lazily. The extractor supplies WebGPU constants and a device that records
-`createShaderModule` calls. It stops each lazy path at shader creation, before
-any command submission. The frame pipelines supply the two volume depth
-variants. The extractor also reads the renderer’s layout constants and
+The shader constructors for capture, irradiance, splat sorting, projection,
+compositing and byte resolve run lazily. The extractor records
+`createShaderModule` calls for both sample counts without submitting GPU
+commands. The frame pipelines supply the two volume depth variants.
+The extractor also reads the renderer’s layout constants and
 MultiTexture mode order. See [ADR-0117](../../explanation/decisions/0117-native-wgpu-host.md).
 
 ### Vulkan modules
 
-Naga 31.0.1 parses and validates all ten captured modules and five derived
-modules. Cargo embeds the original background, clear, splat, splat-sort and
-irradiance modules. The other five use the following adaptations in
-`OUT_DIR`. Both versions remain there for inspection.
+Naga 31.0.1 parses and validates all twelve captured modules and five derived
+modules. Cargo embeds the original background, clear, irradiance,
+splat-sort, splat-project and both splat-composite modules. The other five use
+the following adaptations in `OUT_DIR`. Both versions remain there for inspection.
 
 | Modules | Native behaviour |
 |---|---|

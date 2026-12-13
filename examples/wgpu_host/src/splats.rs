@@ -1,7 +1,9 @@
 use crate::{feed::*, ffi::*, gpu::*};
 use anyhow::{Result, ensure};
 use glam::{DMat3, DQuat, Mat4, Vec3};
-use wgpu::{BindGroup, Buffer, BufferUsages as Usage, CommandEncoder, IndexFormat, RenderPass};
+use wgpu::{
+    BindingResource::TextureView as Tex, Buffer, BufferUsages as Usage, CommandEncoder, TextureView,
+};
 
 pub struct Splats {
     positions: Vec<[f32; 3]>,
@@ -48,8 +50,7 @@ impl Splats {
     }
 }
 pub struct Batch {
-    group: BindGroup,
-    indices: Buffer,
+    inputs: [Buffer; 5],
     count: u32,
 }
 impl Batch {
@@ -65,7 +66,7 @@ impl Batch {
         }
         let limit = g.device.limits().max_storage_buffer_binding_size as usize;
         ensure!(
-            n <= limit / 32
+            n <= limit / 48
                 && items.len() <= limit / 48
                 && items.iter().map(|(_, s)| s.sh.len()).sum::<usize>() <= limit / 4,
             "splat attributes exceed storage limit"
@@ -115,41 +116,95 @@ impl Batch {
         }
         let centers = g.storage(&centers);
         let order = sort(g, enc, &centers, n as u32, eye(view))?;
-        let group = g.group(
-            &g.splats,
-            &[
-                order.as_entire_binding(),
-                centers.as_entire_binding(),
-                g.storage(&shapes).as_entire_binding(),
-                g.storage(&placements).as_entire_binding(),
-                g.storage(&sh).as_entire_binding(),
-            ],
-        );
-        let indices: Vec<_> = (0..SPLAT_BATCH as u16)
-            .flat_map(|i| [0, 1, 2, 2, 1, 3].map(|j| 4 * i + j))
-            .collect();
         Ok(Some(Self {
-            group,
-            indices: g.buffer(&indices, Usage::INDEX),
+            inputs: [
+                order,
+                centers,
+                g.storage(&shapes),
+                g.storage(&placements),
+                g.storage(&sh),
+            ],
             count: n as u32,
         }))
     }
-    pub fn draw(&self, g: &Gpu, pass: &mut RenderPass, frame: &BindGroup, samples: u32) {
-        pass.set_pipeline(&g.pipeline(Kind::Splat, samples));
-        pass.set_bind_group(0, frame, &[]);
-        pass.set_bind_group(1, &self.group, &[]);
-        pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint16);
-        let batch = SPLAT_BATCH as u32;
-        let n = self.count / batch;
-        let tail = self.count % batch;
-        if n > 0 {
-            pass.draw_indexed(0..6 * batch, 0, 0..n);
+
+    pub fn composite(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        mut frame: [f32; FRAME_BYTES / 4],
+        color: &TextureView,
+        depth: &TextureView,
+    ) {
+        let [w, h] = [frame[36] as u32, frame[37] as u32];
+        let words = self.count.div_ceil(32) as u64;
+        let mask_size = |tile| 4 * words * w.div_ceil(tile) as u64 * h.div_ceil(tile) as u64;
+        let mut tile = 16;
+        while mask_size(tile) > g.device.limits().max_storage_buffer_binding_size as u64 {
+            tile *= 2;
         }
-        if tail > 0 {
-            pass.draw_indexed(0..6 * tail, 0, n..n + 1);
-        }
+        uint(&mut frame, 35, &[tile]);
+        let frame = g.uniform(&frame);
+        let projected = storage(g, self.count * 48);
+        let masks = storage(g, mask_size(tile) as u32);
+        let pipeline = g.compute("splat-project", "project");
+        let inputs = [&frame]
+            .into_iter()
+            .chain(&self.inputs)
+            .chain([&projected, &masks])
+            .map(Buffer::as_entire_binding)
+            .collect::<Vec<_>>();
+        let group = g.group(&pipeline.get_bind_group_layout(0), &inputs);
+        let mut pass = enc.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        let groups = self.count.div_ceil(64);
+        pass.dispatch_workgroups(groups.min(65535), groups.div_ceil(65535), 1);
+        drop(pass);
+
+        // Bridge the native float attachment to the browser's byte samples.
+        // Keep each sample separate until the scene's final resolve.
+        let scratch = || {
+            level(
+                &texture(
+                    &g.device,
+                    [color.texture().width(), color.texture().height(), 1],
+                    COLOR,
+                    color.texture().sample_count(),
+                    1,
+                ),
+                0,
+                0,
+            )
+        };
+        let scene = scratch();
+        let target = scratch();
+        g.fullscreen(enc, Kind::Encode, &scene, &[Tex(color)]);
+        g.fullscreen(
+            enc,
+            Kind::Splat,
+            &target,
+            &[
+                frame.as_entire_binding(),
+                projected.as_entire_binding(),
+                masks.as_entire_binding(),
+                Tex(&scene),
+                Tex(depth),
+            ],
+        );
+        g.fullscreen(enc, Kind::Quantize, color, &[Tex(&target)]);
     }
 }
+
+fn storage(g: &Gpu, size: u32) -> Buffer {
+    g.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: size as _,
+        usage: Usage::STORAGE,
+        mapped_at_creation: false,
+    })
+}
+
 // Use the same affine cofactor order as the reference. Eye rounding
 // determines which equal-distance splats need the tie pass.
 fn eye(view: Mat4) -> [f32; 4] {
@@ -186,19 +241,11 @@ fn sort(
     let capacity = n.div_ceil(1024);
     let depth = 2 * n.ilog2();
     let leaves = n.min(1 + 2 * capacity * depth);
-    let storage = |size: u32| {
-        g.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: size as _,
-            usage: Usage::STORAGE,
-            mapped_at_creation: false,
-        })
-    };
-    let order = storage(n * 8);
-    let tmp = storage(n * 8);
-    let offsets = storage(tiles * 64);
-    let scratch = storage(n * 8);
-    let jobs = storage((1 + 2 * capacity + leaves) * 16);
+    let order = storage(g, n * 8);
+    let tmp = storage(g, n * 8);
+    let offsets = storage(g, tiles * 64);
+    let scratch = storage(g, n * 8);
+    let jobs = storage(g, (1 + 2 * capacity + leaves) * 16);
     let dispatch = [0, 1].map(|_| {
         g.buffer(
             &vec![[0u32, 1, 1]; depth.max(1) as usize],
@@ -231,7 +278,7 @@ fn sort(
     };
     let mut pass = enc.begin_compute_pass(&Default::default());
     let run = |pass: &mut wgpu::ComputePass, entry, n| {
-        pass.set_pipeline(&g.compute(entry));
+        pass.set_pipeline(&g.compute("splat-sort", entry));
         pass.dispatch_workgroups(n, 1, 1);
     };
     pass.set_bind_group(0, &group(0, false, 0), &[]);
@@ -249,7 +296,7 @@ fn sort(
             for i in 0..depth {
                 let k = i as usize % 2;
                 pass.set_bind_group(0, &group(i, false, 1 - k), &[]);
-                pass.set_pipeline(&g.compute("partitionRange"));
+                pass.set_pipeline(&g.compute("splat-sort", "partitionRange"));
                 pass.dispatch_workgroups_indirect(&dispatch[k], 12 * i as u64);
             }
         }

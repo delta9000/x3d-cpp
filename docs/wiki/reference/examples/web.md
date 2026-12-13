@@ -287,9 +287,17 @@ GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splattin
 The renderer estimates the capture pitch from each splat's smallest local
 spread. It uploads smoothed world covariances, compensated opacities, centres
 and spherical harmonics in mesh order and reuses them as the camera moves.
-The vertex shader projects each ellipse, adds 0.3 px² per axis and scales
+The compute shader projects each ellipse, adds 0.3 px² per axis and scales
 opacity by the ratio of projected areas before and after filtering. At both
 sample counts the fragment shader evaluates the ellipse at the pixel centre.
+
+After surfaces and volumes, the fragment shader reads the scene colour and
+depth per sample. It walks the set bits of a tile mask in sorted order,
+[blends in linear f32](../../explanation/decisions/0120-linear-splat-blending.md)
+and encodes the result to sRGB once. Projected records use 48 bytes per
+splat. Each tile uses one bit per splat rounded up to whole 32-bit words.
+Tiles start at 16 × 16 pixels and grow to keep the masks within the device
+storage binding limit.
 
 Splats share one draw order per layer or capture target.
 A WGSL radix sort orders indices by decreasing

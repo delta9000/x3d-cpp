@@ -366,21 +366,16 @@ impl View<'_> {
             self.region.set(self.region, &mut pass, self.height);
             vol.draw(g, &mut pass, self, it, depth_view, temp);
         }
+        drop(pass);
         if let Some(batch) = splats {
-            self.region.set(self.region, &mut pass, self.height);
-            let f = lights.camera(
+            let frame = lights.camera(
                 self.camera,
                 self.region.flip(self.height),
                 headlight,
                 false,
                 None,
             );
-            batch.draw(
-                g,
-                &mut pass,
-                &lights.frame(g, illum, &f, &g.empty, &g.empty_depth, &g.empty),
-                n,
-            );
+            batch.composite(g, enc, frame, color_view, depth_view);
         }
         Ok(())
     }

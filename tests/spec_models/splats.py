@@ -9,6 +9,7 @@ import math
 import random
 
 from .framework import Rule
+from .pbr import decode_srgb, encode_srgb
 from .pixels import SIZE, PixelModel
 
 
@@ -68,9 +69,8 @@ class GaussianSplats(PixelModel):
         alpha = min(0.99, peak * math.exp(-radius2 / 2))
         if radius2 > 9 or alpha < 1 / 255:
             alpha = 0
-        # The degree-zero colour (1, 0.5, 0) and alpha enter the blend as bytes.
-        alpha = math.floor(255 * alpha + 0.5) / 255
-        return alpha, (128 / 255) * alpha, 0
+        # Degree-zero sRGB over black, with linear source-over (ADR-0120).
+        return encode_srgb(alpha), encode_srgb(decode_srgb(0.5) * alpha), 0
 
 
 MODELS = [GaussianSplats]
