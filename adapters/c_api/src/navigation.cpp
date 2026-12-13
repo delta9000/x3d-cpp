@@ -3,13 +3,10 @@
 #include "GeometryBounds.hpp"
 #include "NavigationSystem.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
-#include "x3d/nodes/X3DViewpointNode.hpp"
 
 #include <cmath>
-#include <functional>
 
 using namespace x3d::c_api;
-using x3d::core::FieldInfo;
 
 namespace {
 
@@ -21,55 +18,15 @@ runtime::NavigationSystem &navigationOf(const x3d_session &session) {
 
 void requireInteractive(const x3d_session &session) { (void)navigationOf(session); }
 
-// The scene's viewpoints in document order (each node once). Every call walks
-// the current scene, so indices from count, enumeration, binding and
+// The scene's viewpoints (X3DExecutionContext::sceneViewpoints). Every call
+// reads the current scene, so indices from count, enumeration, binding and
 // x3d_navigation_data::bound_viewpoint always agree.
 std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &session) {
+  auto &context = session.runtime->context();
   std::vector<std::shared_ptr<sdk::X3DNode>> viewpoints;
-  std::unordered_set<const sdk::X3DNode *> seen;
-  const auto &scene = session.runtime->scene();
-  const auto &context = session.runtime->context();
-  const auto peers = runtime::protoPeersInSceneOrder(scene);
-  std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
-      [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
-        if (!node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second) return;
-        if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node.get()))
-          viewpoints.push_back(node);
-        runtime::forEachSceneChild(scene.expandedInlineScenes, *node,
-            [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) { walk(c, depth + 1); });
-        const auto placement = peers.find(node.get());
-        if (placement != peers.end())
-          for (const auto *peer : placement->second) walk(context.sceneNodeRef(peer), depth + 1);
-      };
-  for (const auto &root : scene.rootNodes) walk(root, 0);
-  std::unordered_set<const sdk::X3DNode *> placed;
-  for (const auto &[primary, secondaries] : peers)
-    placed.insert(secondaries.begin(), secondaries.end());
-  for (const auto &peer : scene.protoPeerNodes)
-    if (!placed.contains(peer.get())) walk(peer, 0);
+  for (const auto &desc : context.sceneViewpoints())
+    if (auto node = context.sceneNodeRef(desc.node)) viewpoints.push_back(std::move(node));
   return viewpoints;
-}
-
-// The owning pointer of a ViewpointGroup the runtime reported, found in the
-// same scene walk viewpointsOf uses.
-std::shared_ptr<sdk::X3DNode> sceneNodeOf(const x3d_session &session, const sdk::X3DNode *target) {
-  std::shared_ptr<sdk::X3DNode> found;
-  std::unordered_set<const sdk::X3DNode *> seen;
-  const auto &scene = session.runtime->scene();
-  std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
-      [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
-        if (found || !node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second)
-          return;
-        if (node.get() == target) {
-          found = node;
-          return;
-        }
-        runtime::forEachSceneChild(scene.expandedInlineScenes, *node,
-            [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) { walk(c, depth + 1); });
-      };
-  for (const auto &root : scene.rootNodes) walk(root, 0);
-  for (const auto &peer : scene.protoPeerNodes) walk(peer, 0);
-  return found;
 }
 
 x3d_nav_mode navModeOf(runtime::NavigationMode mode) {
@@ -327,7 +284,7 @@ x3d_status x3d_session_viewpoint_group(const x3d_session *pointer, size_t index,
     const auto groups = ctx.viewpointGroupsOf(viewpoints[index].get());
     require(depth < groups.size(), X3D_ERR_NOT_FOUND, "viewpoint group depth is out of range");
     const auto &group = groups[depth];
-    const auto node = sceneNodeOf(session, group.node);
+    const auto node = ctx.sceneNodeRef(group.node);
     require(node != nullptr, X3D_ERR_INTERNAL, "viewpoint group is not in the scene");
     session.viewpointDescription = group.description;
     result = {handleFor(session, node), session.viewpointDescription.c_str(),

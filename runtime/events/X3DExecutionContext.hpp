@@ -463,6 +463,10 @@ public:
   /// Document order, with authored poses and the camera each binding would give.
   std::vector<ViewpointDesc> viewpoints(const X3DNode *layer);
   std::vector<ViewpointDesc> viewpoints();
+  /// Every layer's viewpoints in scene document order: layer zero's list, with
+  /// each LayerSet layer's list where the LayerSet stands among the roots.
+  /// `bound` is each viewpoint's state in its own layer.
+  std::vector<ViewpointDesc> sceneViewpoints();
   /// Outer to inner, preferring the first listed placement, then the first usable one.
   std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp);
   bool viewpointRetainsOffsets(const X3DNode *vp);

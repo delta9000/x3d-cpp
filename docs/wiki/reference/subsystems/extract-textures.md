@@ -2,7 +2,7 @@
 title: Texture, material and light extraction
 summary: Texture descriptor extraction, material system, light extraction, and the asset-resolver seam used by rendering consumers.
 tags: [subsystem, extract, textures, materials, lights, asset-resolver]
-updated: 2026-12-12
+updated: 2026-12-13
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -106,6 +106,8 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 |---|---|
 | `volumeOf(ref)` | The RGBA8 `Volume3D` (width x height x depth, x fastest) of a PixelTexture3D, ImageTexture3D or ComposedTexture3D ref; nullopt while a file or slice is pending, or when the texels present are fewer than the size claims (the count is checked before it can wrap). A slice of another size is sampled (nearest) to the first slice's size. |
 | `sampleVolume(v, s, t, r, repeatS, repeatT, repeatR, linear)` | Trilinear or nearest sample, each axis repeating or clamped. A non-finite coordinate samples 0. |
+| `texcoordSetCount(mesh)` | The mesh's 2D coordinate sets that have one coordinate per position. A glyph mesh's atlas coordinates are not a set. |
+| `clampTextureChannels(material, sets)` | §18.4.3: every texture whose `channel` is past the last of `sets` coordinate sets uses the last one, in MultiTexture stages, cube faces, 3D slices and the back material. The C API reports channels after this clamp. |
 | `texture3DBoxDefault(textures)` | True when Appearance.texture is a 3D texture or a MultiTexture whose first stage is one (`TextureRef::appearanceTexture`, channel 0): the only case §33.2.4's 3D default applies. |
 | `texCoords3Of(mesh, boxDefault)` | `MeshData::texcoords3`; else with `boxDefault` the §33.2.4 default over the bounding box (S along x, T along y, R from front (+z) to back (-z), each in [0, 1]); else the 2D coordinates with r = 0. |
 | `applyTexture3DMatrix(ref, c)` | (s, t, r) after `texture3DMatrix`, dividing by a non-unit w. |

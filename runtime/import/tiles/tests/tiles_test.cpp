@@ -1,6 +1,7 @@
 #include "x3d/tiles.hpp"
 #include "../TileData.hpp"
 #include "AssetImport.hpp"
+#include "X3DDocument.hpp"
 #include "ShaderExtract.hpp"
 #include "x3d/nodes/ColorRGBA.hpp"
 #include "x3d/nodes/Coordinate.hpp"
@@ -86,6 +87,32 @@ std::vector<std::string> urls(const Selection &s) {
   std::ranges::sort(result);
   return result;
 }
+TEST_CASE("tiles: documentOf clones the graph, keeping sharing, DEF names and ROUTEs") {
+  Scene source;
+  auto group=std::make_shared<x3d::nodes::Group>();
+  auto shape=std::make_shared<x3d::nodes::Shape>();
+  group->setChildren({shape,shape});
+  source.rootNodes.push_back(group);
+  source.define("G",group);
+  source.define("S",shape);
+  source.routes.emplace_back("G","bboxSize","S","bboxSize");
+
+  const x3d::runtime::X3DDocument doc=documentOf(source);
+  REQUIRE(doc.scene.rootNodes.size()==1);
+  const auto copy=std::dynamic_pointer_cast<x3d::nodes::Group>(doc.scene.rootNodes[0]);
+  REQUIRE(copy);
+  CHECK(copy!=group);
+  const auto children=copy->getChildren();
+  REQUIRE(children.size()==2);
+  CHECK(children[0]==children[1]);
+  CHECK(children[0]!=std::static_pointer_cast<x3d::nodes::X3DNode>(shape));
+  CHECK(doc.scene.defs.at("G")==doc.scene.rootNodes[0]);
+  CHECK(doc.scene.defs.at("S")==children[0]);
+  REQUIRE(doc.scene.routes.size()==1);
+  CHECK(doc.scene.routes[0].fromNode=="G");
+  CHECK(doc.scene.routes[0].toField=="bboxSize");
+}
+
 TEST_CASE("tiles: screen-space error, REPLACE fallback and ADD selection") {
   for (bool add : {false,true}) {
     bool pending=true;

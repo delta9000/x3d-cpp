@@ -191,27 +191,6 @@ static_assert(int(ex::TextureCompression::Nicest) + 1 == X3D_TEXTURE_COMPRESSION
 
 namespace {
 
-/// The texture coordinate sets copyMesh keeps for `m`.
-std::size_t texcoordSetCount(const runtime::extract::MeshData &m) {
-  const std::size_t n = m.positions.size();
-  if (m.texcoordSets.empty())
-    return !m.isGlyphMesh && m.texcoords.size() == n && n ? 1 : 0;
-  return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
-                                                [n](const auto &set) { return set.size() == n; }));
-}
-
-/// Point every texture at a set the mesh has: a stage past the last set uses
-/// the last one (§18.4.3), as the SDK's own samplers do.
-void clampTexcoordSets(x3d_material &material, std::size_t sets) {
-  const uint32_t last = sets ? static_cast<uint32_t>(sets - 1) : 0;
-  std::function<void(x3d::c_api::TextureCopy &)> clamp = [&](x3d::c_api::TextureCopy &t) {
-    t.texcoordSet = std::min(t.texcoordSet, last);
-    for (auto &stage : t.stages) clamp(stage);
-  };
-  for (auto &t : material.textures) clamp(t);
-  if (material.back) clampTexcoordSets(*material.back, sets);
-}
-
 std::unique_ptr<x3d_material> copyMaterial(const runtime::extract::MaterialDesc &desc,
                                            bool volumeBoxDefault) {
   auto material = std::make_unique<x3d_material>();
@@ -232,10 +211,10 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
-    auto material = copyMaterial(item.material,
-                                 runtime::extract::texture3DBoxDefault(item.material.textures));
-    clampTexcoordSets(*material, item.mesh ? texcoordSetCount(*item.mesh) : 0);
-    result = material.release();
+    auto desc = item.material;
+    runtime::extract::clampTextureChannels(
+        desc, item.mesh ? runtime::extract::texcoordSetCount(*item.mesh) : 0);
+    result = copyMaterial(desc, runtime::extract::texture3DBoxDefault(desc.textures)).release();
   });
 }
 

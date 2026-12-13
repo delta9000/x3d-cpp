@@ -2,6 +2,8 @@
 #include "x3d/nodes/Group.hpp"
 
 #include "AssetDocumentResolvers.hpp"
+#include "X3DDocument.hpp"
+#include "X3DProtoClone.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/ColorRGBA.hpp"
 #include "x3d/nodes/Coordinate.hpp"
@@ -15,6 +17,32 @@
 #include <numbers>
 
 namespace x3d::tiles {
+
+// A Scene copy aliases mutable nodes, including cached property tables.
+runtime::X3DDocument documentOf(const runtime::Scene &source) {
+  runtime::X3DDocument doc;
+  doc.profile = source.sourceProfile.value_or(runtime::Profile::Full);
+  if (source.sourceVersion) doc.version = source.sourceVersion->str();
+  doc.head.components = source.sourceComponents;
+  doc.head.units = source.sourceUnits;
+  auto &scene = doc.scene;
+  std::unordered_map<const nodes::X3DNode *, core::SFNode> clones;
+  const runtime::CloneContext context{source.authorFields.get(), scene.authorFields.get(), {}};
+  for (const auto &root : source.rootNodes)
+    scene.rootNodes.push_back(runtime::deepClone(root, clones, context));
+  for (const auto &[name, node] : source.defs)
+    if (auto it = clones.find(node.get()); it != clones.end()) scene.define(name, it->second);
+  for (const auto &[weak, base] : source.nodeBaseUrls) {
+    if (auto node = weak.lock()) {
+      if (auto it = clones.find(node.get()); it != clones.end())
+        scene.nodeBaseUrls[it->second] = base;
+    }
+  }
+  for (const auto &route : source.routes)
+    scene.routes.emplace_back(route.fromNode, route.fromField, route.toNode, route.toField);
+  return doc;
+}
+
 namespace detail {
 // Each loaded document shares one source directory and ancestry chain across
 // its children, including queued requests.
