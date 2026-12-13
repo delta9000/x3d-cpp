@@ -338,3 +338,4 @@ nav:
           - "ADR-0120: Linear-light blending for GaussianSplats": explanation/decisions/0120-linear-splat-blending.md
           - "ADR-0121: Screen-space level of detail for GaussianSplats": explanation/decisions/0121-splat-lod.md
           - "ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary": explanation/decisions/0122-api-roles.md
+          - "ADR-0123: Per-view placement visibility": explanation/decisions/0123-placement-visibility.md

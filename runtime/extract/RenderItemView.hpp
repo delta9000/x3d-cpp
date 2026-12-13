@@ -5,6 +5,7 @@
 #include "Mat4.hpp"
 #include "Ray.hpp"
 
+#include <array>
 #include <vector>
 #include <optional>
 
@@ -91,6 +92,7 @@ struct CameraDesc {
   bool ortho = false;
   // OrthoViewpoint fieldOfView is an MFFloat {l,b,r,t}; surfaced here when ortho.
   std::vector<float> orthoFieldOfView;
+  std::array<float, 4> orthoBounds() const;
 
   // True when the camera differs from the previous one handed out for the
   // same layer (camera(layer), or the previous delta() for RenderDelta).

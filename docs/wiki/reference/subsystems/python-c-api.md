@@ -2,7 +2,7 @@
 title: Python C API binding
 summary: Load a scene in Python, drive its clock, read render changes and supply resource bytes.
 tags: [reference, subsystem, python, c-api]
-updated: 2026-12-11
+updated: 2026-12-13
 related:
   - ../c-api.md
 ---
@@ -33,8 +33,11 @@ session. A context manager releases the native session on exit. Call
 | `load_file(path, resolver=None)` | Loads the document and initial Inline and EXTERNPROTO files from disk, relative to the document. The resolver handles subsequent session requests. |
 | `load_string(source, base_dir=None, resolver=None)` | Accepts UTF-8 text or exact bytes and detects XML, Classic or JSON. Relative URLs resolve from `base_dir`, which defaults to the current directory. The resolver handles load-time and session requests. |
 | `scene.tick(now_seconds)` | Advances the session to the supplied absolute time and delivers queued writes. |
-| `scene.snapshot()` | Starts a new placement ID baseline. Its `added` tuple lists the current placements. |
-| `scene.delta()` | Returns changes since the last extraction. The first delta starts a baseline. Apply removals before additions, since IDs can be reused. |
+| `scene.set_view_volumes(matrices, eyes=None, *, zero_to_one=False, pixels=None)` | Register [host views](../c-api.md#multiple-views) before ticking. An empty list clears them. |
+| `scene.pick_pixel(view, x, y)` | Return the nearest hit through a registered view in lower-left pixels, or `None`. |
+| `scene.pick(origin, direction, view=None)` | Return the nearest hit along a world ray, or `None`. |
+| `scene.snapshot(view=None)` | Starts a new placement ID baseline. Its `added` tuple lists the current placements. |
+| `scene.delta(view=None)` | Returns changes since the last extraction. The first delta starts a baseline. Apply removals before additions, since IDs can be reused. |
 | `scene.get_field(def_name, field)` | Reads the named node's field into a Python value. |
 | `scene.set_field(def_name, field, value)` | Looks up the field's C type and queues a write to an inputOutput field. |
 

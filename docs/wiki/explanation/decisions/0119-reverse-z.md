@@ -66,6 +66,17 @@ The browser tile example uses the default and converts WebGPU clip depth to `2z 
 The far half-space of an unlimited camera then reduces to `2n ≥ 0`.
 The near and side planes still reject out-of-view content.
 
+### Off-axis walls
+
+For a rectangular wall, Kooima's generalized perspective uses the normalized
+lower and left edges as right and up. Their cross product points toward the
+eye. `offAxisView` expresses the world in this eye-centred basis.
+`offAxisProjection` scales by twice the perpendicular eye distance divided
+by each wall dimension. The skew terms are the sums of the eye-relative
+edge coordinates divided by their differences. `reverseOffAxisProjection`
+preserves both terms and uses the same depth row as `reverseProjection`.
+Multiply projection by view for each eye and wall.
+
 ### Clipping, sampling and ties
 
 1. Clip in homogeneous coordinates before dividing by positive `w`.

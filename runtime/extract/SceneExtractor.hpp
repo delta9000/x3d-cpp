@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -141,6 +142,11 @@ public:
   // track the live set. Initially empty placements allocate no slot.
   std::size_t itemCount() const;
 
+  // Dense ID -> bit i for each of up to 16 independent clip transforms.
+  // Zero surface dimensions mean unknown screen-space expansion.
+  void visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
+                         unsigned width = 0, unsigned height = 0, bool glDepth = false) const;
+
   // The tessellation options every buildLocalMesh() call uses, so a caller
   // re-tessellating a geometry (glTF morph targets) matches the items' meshes.
   const MeshBuildOptions &meshOptions() const;
@@ -258,6 +264,8 @@ public:
   // `backgroundChanged` says whether it differs from the previous background()
   // call's.
   BackgroundDesc background() const;
+  // NavigationInfo headlight on the active layer.
+  bool headlight() const;
   // Read the active layer's background without consuming its change flag.
   BackgroundDesc currentBackground() const;
   // §35: the Background bound in `layer` (null = layer 0). The navigation

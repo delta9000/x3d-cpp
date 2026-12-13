@@ -66,6 +66,63 @@ inline Mat4 projection(const CameraDesc &camera, float aspect) {
   return proj;
 }
 
+// ADR-0119. Keep the SDK's X3D framing in x and y. Replace the depth
+// row directly, without subtracting a rounded forward depth from one.
+inline Mat4 reverseProjection(const CameraDesc &camera, float aspect) {
+  auto p = projection(camera, aspect);
+  const double n = camera.nearPlane, f = camera.farPlane;
+  if (camera.ortho) {
+    p.m[10] = static_cast<float>(1 / (f - n));
+    p.m[14] = static_cast<float>(f / (f - n));
+  } else {
+    p.m[10] = camera.farLimited ? static_cast<float>(n / (f - n)) : 0;
+    p.m[14] = camera.farLimited ? static_cast<float>(n * f / (f - n)) : camera.nearPlane;
+  }
+  return p;
+}
+
+/// Generalized perspective for a rectangular screen, in wall-aligned eye
+/// coordinates. Compose with offAxisView for a world-to-clip transform.
+inline Mat4 offAxisView(SFVec3f eye, SFVec3f ll, SFVec3f lr, SFVec3f ul) {
+  const auto right = vec3::normalize(vec3::sub(lr, ll));
+  const auto up = vec3::normalize(vec3::sub(ul, ll));
+  const auto normal = vec3::normalize(vec3::cross(right, up));
+  Mat4 view = Mat4::identity();
+  int row = 0;
+  for (auto axis : {right, up, normal}) {
+    view.m[row] = axis.x;
+    view.m[row + 4] = axis.y;
+    view.m[row + 8] = axis.z;
+    view.m[row + 12] = -vec3::dot(axis, eye);
+    ++row;
+  }
+  return view;
+}
+
+inline Mat4 offAxisProjection(SFVec3f eye, SFVec3f ll, SFVec3f lr, SFVec3f ul,
+                              double n, double f, bool limited, bool reverse = false) {
+  const auto view = offAxisView(eye, ll, lr, ul);
+  const auto a = view.transformPoint(ll);
+  const double w = view.transformDirection(vec3::sub(lr, ll)).x;
+  const double h = view.transformDirection(vec3::sub(ul, ll)).y;
+  if (!(w > 0 && h > 0 && a.z < 0 && n > 0 && (!limited || f > n))) return {};
+  Mat4 p{};
+  p.m[0] = static_cast<float>(-2 * a.z / w);
+  p.m[5] = static_cast<float>(-2 * a.z / h);
+  p.m[8] = static_cast<float>(1 + 2 * a.x / w);
+  p.m[9] = static_cast<float>(1 + 2 * a.y / h);
+  p.m[11] = -1;
+  const double scale = limited ? f / (f - n) : 1;
+  p.m[10] = static_cast<float>(reverse ? (limited ? n / (f - n) : 0) : -scale);
+  p.m[14] = static_cast<float>((reverse ? n : -n) * scale);
+  return p;
+}
+
+inline Mat4 reverseOffAxisProjection(SFVec3f eye, SFVec3f ll, SFVec3f lr, SFVec3f ul,
+                                     float n, float f, bool limited) {
+  return offAxisProjection(eye, ll, lr, ul, n, f, limited, true);
+}
+
 /// World->camera matrix of an eye at `eye` looking at `center`, `up` roughly up.
 inline Mat4 lookAt(const SFVec3f &eye, const SFVec3f &center, const SFVec3f &up) {
   const SFVec3f f = vec3::normalize(vec3::sub(center, eye));

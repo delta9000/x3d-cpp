@@ -1,6 +1,7 @@
 #include "c_api_internal.hpp"
 
 #include "Layering.hpp"
+#include "CameraFit.hpp"
 
 #include <cmath>
 
@@ -57,10 +58,8 @@ void cameraData(const runtime::extract::CameraDesc &camera, x3d_camera_data &res
   result.far_plane = camera.farPlane;
   result.far_limited = camera.farLimited;
   result.ortho = camera.ortho;
-  const float defaults[4] = {-1, -1, 1, 1};
-  for (std::size_t i = 0; i < 4; ++i)
-    result.ortho_extent[i] =
-        i < camera.orthoFieldOfView.size() ? camera.orthoFieldOfView[i] : defaults[i];
+  const auto bounds = camera.orthoBounds();
+  std::copy(bounds.begin(), bounds.end(), result.ortho_extent);
 }
 
 std::unique_ptr<x3d_environment> makeEnvironment(const runtime::extract::BackgroundDesc &bg,
@@ -136,6 +135,56 @@ runtime::extract::RenderedTextureDesc renderedTextureAt(const x3d_session &sessi
 
 extern "C" {
 
+x3d_status x3d_session_visible_items(const x3d_session *pointer, const float *matrices,
+    uint32_t views, uint32_t flags, uint32_t width, uint32_t height,
+    uint16_t *masks, size_t capacity, size_t *count) {
+  return boundary([&] {
+    const auto &ex = checkedSession(pointer).runtime->extractor();
+    require(matrices && views && views <= 16 && flags <= X3D_VISIBILITY_GL_DEPTH &&
+            (masks || !capacity), X3D_ERR_ARGUMENT, "invalid visibility arguments");
+    output(count) = ex.itemCount();
+    if (capacity < ex.itemCount()) return;
+    std::array<runtime::Mat4, 16> batch;
+    for (uint32_t i = 0; i < views; ++i)
+      std::copy_n(matrices + 16 * i, 16, batch[i].m.begin());
+    ex.visiblePlacements({batch.data(), views}, {masks, ex.itemCount()}, width, height, flags != 0);
+  });
+}
+
+x3d_status x3d_reverse_projection(const x3d_camera_data *c, float aspect, float *out) {
+  return boundary([&] {
+    require(c && out && aspect > 0 && std::isfinite(aspect) &&
+            (c->ortho || c->near_plane > 0) &&
+            (!(c->ortho || c->far_limited) || c->far_plane > c->near_plane),
+            X3D_ERR_ARGUMENT, "invalid camera projection");
+    sdk::CameraDesc camera;
+    camera.ortho = c->ortho;
+    camera.orthoFieldOfView.assign(c->ortho_extent, c->ortho_extent + 4);
+    camera.fieldOfView = c->field_of_view;
+    camera.nearPlane = c->near_plane;
+    camera.farPlane = c->far_plane;
+    camera.farLimited = c->far_limited;
+    const auto p = runtime::extract::reverseProjection(camera, aspect);
+    std::copy_n(p.m.data(), 16, out);
+  });
+}
+
+x3d_status x3d_off_axis_projection(const float *eye, const float *ll, const float *lr,
+    const float *ul, float n, float f, uint32_t limited, uint32_t reverse, float *proj, float *view) {
+  return boundary([&] {
+    require(eye && ll && lr && ul && proj && view && limited <= 1 && reverse <= 1,
+            X3D_ERR_ARGUMENT, "invalid wall arguments");
+    auto point = [](const float *v) { return x3d::core::SFVec3f{v[0], v[1], v[2]}; };
+    const auto p = runtime::extract::offAxisProjection(point(eye), point(ll), point(lr), point(ul),
+                                                       n, f, limited, reverse);
+    const auto v = runtime::extract::offAxisView(point(eye), point(ll), point(lr), point(ul));
+    require(p.m[11] == -1 && std::ranges::all_of(p.m, [](float x) { return std::isfinite(x); }),
+            X3D_ERR_ARGUMENT, "invalid wall projection");
+    std::copy_n(p.m.data(), 16, proj);
+    std::copy_n(v.m.data(), 16, view);
+  });
+}
+
 x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) {
   return boundary([&] {
     auto &result = output(out);
@@ -205,10 +254,7 @@ x3d_status x3d_session_environment(const x3d_session *pointer, x3d_environment *
     auto &result = output(out);
     const auto &session = checkedSession(pointer);
     const auto &extractor = session.runtime->extractor();
-    bool headlight = true;
-    if (const auto *nav = session.runtime->context().boundNavigationInfo())
-      headlight = runtime::geombounds::getField<bool>(*nav, "headlight", true);
-    result = makeEnvironment(extractor.background(), extractor.fog(), headlight).release();
+    result = makeEnvironment(extractor.background(), extractor.fog(), extractor.headlight()).release();
   });
 }
 
@@ -531,9 +577,9 @@ x3d_status x3d_session_rendered_texture(const x3d_session *pointer, size_t index
     for (const auto &url : t.output.urls) session.renderedTextureUrls.push_back({url.data(), url.size()});
     result = x3d_rendered_texture_data{};
     result.target = reinterpret_cast<std::uintptr_t>(t.node);
-    result.width = static_cast<uint32_t>(std::max(0, t.width));
-    result.height = static_cast<uint32_t>(std::max(0, t.height));
-    result.color_depth = static_cast<uint32_t>(std::clamp(t.colorDepth, 1, 4));
+    result.width = static_cast<uint32_t>(t.width);
+    result.height = static_cast<uint32_t>(t.height);
+    result.color_depth = static_cast<uint32_t>(t.colorDepth);
     result.depth_map = t.depthMap;
     result.render = t.render;
     result.headlight = t.headlight;

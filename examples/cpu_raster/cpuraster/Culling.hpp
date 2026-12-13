@@ -2,7 +2,7 @@
 #ifndef X3D_CPURASTER_CULLING_HPP
 #define X3D_CPURASTER_CULLING_HPP
 
-#include "Aabb.hpp"
+#include "Visibility.hpp"
 #include "Rasterizer.hpp"
 #include "RenderPlacement.hpp"
 #include "glsl.hpp"
@@ -11,57 +11,12 @@
 #include <array>
 #include <cmath>
 #include <limits>
-#include <unordered_map>
 
 namespace x3d::cpuraster::culling {
 
 namespace ex = runtime::extract;
 
-// The feed shares immutable meshes across USE placements. Bound the positions
-// actually drawn, once per mesh per frame. Skins and particles have temporary,
-// view-dependent meshes whose addresses must never enter the table.
-class MeshBounds {
-public:
-  runtime::Aabb get(const ex::RenderItem &item, const ex::MeshData &mesh) {
-    if (&mesh != item.mesh.get()) return compute(mesh);
-    auto [it, inserted] = local_.try_emplace(&mesh);
-    if (inserted) it->second = compute(mesh);
-    return it->second;
-  }
-
-private:
-  static runtime::Aabb compute(const ex::MeshData &mesh) {
-    runtime::Aabb box;
-    for (const auto &p : mesh.positions) {
-      if (!(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z))) return {};
-      box.expand(p);
-    }
-    return box;
-  }
-
-  std::unordered_map<const ex::MeshData *, runtime::Aabb> local_;
-};
-
-// Test the transformed box by pulling the plane back into mesh space. Its
-// maximum is at the corner selected by the signs of the coefficients. Allow
-// for float dot products and clipping even when large terms cancel.
-inline bool outside(const runtime::Aabb &box, const glsl::mat4 &matrix, glsl::vec4 plane) {
-  const glsl::vec4 lo(box.min, 1), hi(box.max, 1);
-  double maximum = 0, magnitude = 0;
-  for (int col = 0; col < 4; ++col) {
-    double coefficient = 0, scale = 0;
-    for (int row = 0; row < 4; ++row) {
-      const double term = double(matrix.m[4 * col + row]) * plane[row];
-      coefficient += term;
-      scale += std::abs(term);
-    }
-    maximum += coefficient * (coefficient < 0 ? lo[col] : hi[col]);
-    magnitude += scale * std::max(std::abs(lo[col]), std::abs(hi[col]));
-  }
-  constexpr double tolerance = 32 * std::numeric_limits<float>::epsilon();
-  return magnitude < std::numeric_limits<float>::max() / 4 &&
-         maximum < -tolerance * std::max(1.0, magnitude);
-}
+using ex::MeshBounds;
 
 // Coverage uses vertices rounded to 1/16 pixel. A covered sample can therefore
 // lie 1/32 pixel outside the unsnapped triangle on each axis. At 4x the pixel
@@ -128,15 +83,13 @@ inline bool culled(const ex::RenderItem &item, const ex::MeshData &mesh,
   const auto mv = view * model;
   // Match the rasterizer's matrix association, including the line path.
   const auto mvp = mesh.topology == ex::Topology::Lines ? proj * view * model : proj * mv;
-  // Both reverse camera depth and forward shadow depth clip to 0 <= z <= w.
-  if (outside(box, mvp, {0, 0, 1, 0}) || outside(box, mvp, {0, 0, -1, 1}) ||
-      outside(box, mvp, {1, 0, 0, 1}) || outside(box, mvp, {-1, 0, 0, 1}) ||
-      outside(box, mvp, {0, 1, 0, 1}) || outside(box, mvp, {0, -1, 0, 1})) return true;
+  if (!item.shaderProgram && !ex::Frustum(runtime::Mat4{mvp.m}).visible(box)) return true;
   // Lines and points clip the segment or centre to the frustum before
   // stamping their footprint. Only triangles evaluate user clip planes.
   if (mesh.topology == ex::Topology::Triangles) {
     for (const auto &cp : item.clipPlanes) {
-      if (!outside(box, model, cp.planeWorld)) continue;
+      const glsl::vec4 p(cp.planeWorld);
+      if (!ex::pullPlane(item.worldTransform, {p.x, p.y, p.z, p.w}).outside(box)) continue;
       const glsl::vec4 eye(runtime::transformPlane(runtime::Mat4{view.m}, cp.planeWorld));
       if (rejectsFragments(mesh, mv, mvp, region, samples, shadow, eye)) return true;
     }

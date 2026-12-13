@@ -489,6 +489,9 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
 }
 
 RenderDelta SceneExtractor::Impl::finished(RenderDelta d) const {
+  // A replacement or a same-tick delta can change a placement without
+  // advancing the simulation generation.
+  visibilityGeneration_.reset();
   d.truncated = budgetExceeded() || !sizeDropped_.empty();
   return d;
 }

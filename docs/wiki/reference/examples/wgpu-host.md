@@ -99,6 +99,11 @@ commands. The frame pipelines supply the two volume depth variants.
 The extractor also reads the renderer’s layout constants and
 MultiTexture mode order. See [ADR-0117](../../explanation/decisions/0117-native-wgpu-host.md).
 
+The host queries [placement masks](../c-api.md#placement-visibility) per
+layer viewport, RenderedTexture and generated cube face. It batches each
+light's shadow faces after fitting them. Projector rays and transparent
+sorting use the full list before the host skips draws.
+
 ### Vulkan modules
 
 Naga 31.0.1 parses and validates all twelve captured modules and five derived

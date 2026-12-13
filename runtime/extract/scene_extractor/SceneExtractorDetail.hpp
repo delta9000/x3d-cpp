@@ -634,6 +634,25 @@ struct SceneExtractor::Impl {
   std::string baseUrl_;
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
+  // Populated only by visibility queries. Weak owners distinguish address
+  // reuse without retaining retired vertex buffers across extractions.
+  struct VisibilityMesh {
+    std::weak_ptr<const MeshData> owner;
+    Aabb local;
+    double radius = 0;
+    bool used = false;
+  };
+  struct VisibilityPlacement {
+    RenderItemId id;
+    Aabb world;
+    double pixels = 0;
+    std::optional<double> splatRadius;
+  };
+  std::unordered_map<const MeshData *, VisibilityMesh> visibilityMeshes_;
+  std::vector<VisibilityPlacement> visibilityPlacements_;
+  mutable std::optional<std::uint64_t> visibilityGeneration_;
+  void prepareVisibility(const SceneExtractor &extractor);
+
   struct StoredItem : RenderItem {
     std::shared_ptr<MeshPublication> publication;
   };

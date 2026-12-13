@@ -1,6 +1,7 @@
 #include "c_api_feed_test_detail.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace {
@@ -21,6 +22,79 @@ std::string nodeType(x3d_session *session, const x3d_node *node) {
 using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_pick");
+
+TEST_CASE("C pixel picks and pivot pans share the registered stereo views") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint/><Shape DEF='Target'><Box/></Shape>
+  </Scene></X3D>)", &options);
+  auto *s = scene.session;
+  // Reversed infinite Z. At depth ten the walls span [-7,3] and [-3,7].
+  const float walls[] = {2,0,0,0, 0,2,0,0, -.3f,0,0,-1, 4,0,1,10,
+                         2,0,0,0, 0,2,0,0,  .3f,0,0,-1, -4,0,1,10};
+  const int32_t sizes[] = {400,300, 800,600};
+  REQUIRE(x3d_session_set_view_volumes_ex(s, walls, nullptr, sizes, 2, X3D_CLIP_ZERO_TO_ONE) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, .01) == X3D_OK);
+  size_t count = 0;
+  x3d_pick_hit hit{};
+  for (uint32_t i : {0u, 1u}) {
+    const float x = i ? 240 : 280, y = i ? 300 : 150;
+    REQUIRE(x3d_session_pick_pixel(s, i, x, y, nullptr, 0, &count) == X3D_OK);
+    CHECK(count == 1);
+    REQUIRE(x3d_session_pick_pixel(s, i, x, y, &hit, 1, &count) == X3D_OK);
+    REQUIRE(count == 1);
+    CHECK(hit.shape == named(s, "Target"));
+    CHECK(hit.point[2] == doctest::Approx(1));
+    REQUIRE(x3d_session_pick_pixel(s, i, x, 0, &hit, 1, &count) == X3D_OK);
+    CHECK(count == 0);
+  }
+  CHECK(x3d_session_pick_pixel(s, 2, 0, 0, nullptr, 0, &count) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_pick_pixel(s, 0, std::numeric_limits<float>::infinity(), 0,
+                               nullptr, 0, &count) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_nav_pan(s, .1f, .1f) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, .02) == X3D_OK);
+  scene.snapshot();
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(s, &camera) == X3D_OK);
+  CHECK(camera.view[12] == doctest::Approx(1.4));
+  CHECK(camera.view[13] == doctest::Approx(1));
+}
+
+TEST_CASE("C viewAll frames the box against both outer wall edges") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint/><Shape><Box/></Shape>
+  </Scene></X3D>)", &options);
+  auto *s = scene.session;
+  const float walls[] = {4,0,0,0, 0,1,0,0, -1,0,-1,-1, 10,0,8,10,
+                         4,0,0,0, 0,1,0,0,  1,0,-1,-1, -10,0,8,10};
+  REQUIRE(x3d_session_set_view_volumes(s, walls, 2) == X3D_OK);
+  REQUIRE(x3d_session_nav_view_all(s) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, .01) == X3D_OK);
+  scene.snapshot();
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(s, &camera) == X3D_OK);
+  // The outer slopes are +/-0.5 and the box's bounding radius is sqrt(3).
+  CHECK(camera.view[14] == doctest::Approx(-std::sqrt(15.f)));
+}
+
+TEST_CASE("C pixel picks stop at a finite GL far plane without clipping explicit rays") {
+  Session scene("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>");
+  auto *s = scene.session;
+  const float wall[] = {1,0,0,0, 0,1,0,0, 0,0,-1,0, 0,0,8,1};
+  const x3d_view_eye eye{{0,0,10}, {0,1,0}};
+  REQUIRE(x3d_session_set_view_volumes_with_eyes(s, wall, &eye, 1) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_pick_pixel(s, 0, 400, 300, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 0);
+  const x3d_ray ray{{0,0,9}, {0,0,-1}};
+  REQUIRE(x3d_session_pick_view(s, 0, &ray, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 1);
+}
 
 TEST_CASE("C API indexed view round trip shares one live feed with picks") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
@@ -261,6 +335,229 @@ TEST_CASE("C pick: the active LOD and view-facing Billboard match the feed") {
   CHECK(hit.path[1].node == named(s.session, "Detail"));
   CHECK(hit.path[1].index == 0);
   x3d_delta_free(delta);
+}
+
+TEST_CASE("C feed visibility: asymmetric stereo, capacity and arguments") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='-2.3 0 -4'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+    <Transform translation='-2.6 0 -4'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+    <Transform translation='2.3 0 -4'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+    <Transform translation='-2.5 0 -4'><Shape><Box size='.2 .2 .2'/></Shape></Transform>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 4);
+  float matrices[32]{};
+  const float ll[]{-1, -1, -2}, lr[]{1, -1, -2}, ul[]{-1, 1, -2};
+  for (int i = 0; i < 2; ++i) {
+    float eye[]{i ? -.5f : .5f, 0, 0}, p[16], v[16];
+    REQUIRE(x3d_off_axis_projection(eye, ll, lr, ul, 1, 0, 0, 1, p, v) == X3D_OK);
+    CHECK(p[8] == -eye[0]);
+    for (int c = 0; c < 4; ++c)
+      for (int r = 0; r < 4; ++r)
+        for (int k = 0; k < 4; ++k)
+          matrices[16 * i + 4 * c + r] += p[4 * k + r] * v[4 * c + k];
+  }
+  uint16_t mask[4]{};
+  size_t n = 0;
+  auto query = [&](const x3d_session *session, const float *m, unsigned views, unsigned flags,
+                   uint16_t *out, size_t cap, size_t *count) {
+    return x3d_session_visible_items(session, m, views, flags, 100, 100, out, cap, count);
+  };
+  CHECK(query(nullptr, matrices, 2, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, nullptr, 2, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 2, 0, mask, 4, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 2, 0, nullptr, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 0, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 17, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(query(s.session, matrices, 2, 2, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  REQUIRE(query(s.session, matrices, 2, 0, mask, 3, &n) == X3D_OK);
+  CHECK(n == 4);
+  CHECK(mask[0] == 0);
+  REQUIRE(query(s.session, matrices, 2, 0, mask, 4, &n) == X3D_OK);
+  CHECK(mask[0] == 1);
+  CHECK(mask[1] == 0);
+  CHECK(mask[2] == 2);
+  CHECK(mask[3] == 1);
+}
+
+TEST_CASE("C feed visibility: reverse infinite, finite, orthographic and forward light depth") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='0 0 -100'><Shape><Box/></Shape></Transform>
+    <Transform translation='0 0 -3'><Shape><Box/></Shape></Transform>
+    <Transform translation='0 0 -.2'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+  </Scene></X3D>)");
+  x3d_camera_data c{};
+  c.field_of_view = 1;
+  c.near_plane = 1;
+  c.far_plane = 10;
+  float m[64]{};
+  REQUIRE(x3d_reverse_projection(&c, 1, m) == X3D_OK);
+  c.far_limited = 1;
+  REQUIRE(x3d_reverse_projection(&c, 1, m + 16) == X3D_OK);
+  c.ortho = 1;
+  c.ortho_extent[0] = c.ortho_extent[1] = -1;
+  c.ortho_extent[2] = c.ortho_extent[3] = 1;
+  REQUIRE(x3d_reverse_projection(&c, 1, m + 32) == X3D_OK);
+  const float eye[]{0, 0, 0}, ll[]{-1, -1, -2}, lr[]{1, -1, -2}, ul[]{-1, 1, -2};
+  float view[16];
+  REQUIRE(x3d_off_axis_projection(eye, ll, lr, ul, 1, 10, 1, 0, m + 48, view) == X3D_OK);
+  uint16_t mask[3]{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 4, 0, 0, 0, mask, 3, &n) == X3D_OK);
+  REQUIRE(n == 3);
+  CHECK(mask[0] == 1);
+  CHECK(mask[1] == 15);
+  CHECK(mask[2] == 0);
+}
+
+TEST_CASE("C feed visibility: wide footprints and displacing shaders") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><PointProperties pointSizeScaleFactor='12' pointSizeMaxValue='12'/></Appearance>
+      <PointSet><Coordinate point='1.05 0 .5'/></PointSet></Shape>
+    <GaussianSplats positions='1.1 0 .5' orientations='0 0 0 1' scales='.1 .1 .1'
+      opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+    <Transform translation='50 0 0'><Shape><Appearance><ComposedShader language='GLSL'>
+      <ShaderPart type='VERTEX'><![CDATA[void main(){ gl_Position = vec4(0.0); }]]></ShaderPart>
+      <ShaderPart type='FRAGMENT'><![CDATA[void main(){ gl_FragColor = vec4(1.0); }]]></ShaderPart>
+    </ComposedShader></Appearance><Box/></Shape></Transform>
+  </Scene></X3D>)");
+  float m[16]{};
+  m[0] = m[5] = m[10] = m[15] = 1;
+  uint16_t mask[3]{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 1, 0, 100, 100, mask, 3, &n) == X3D_OK);
+  REQUIRE(n == 3);
+  for (auto bits : mask) CHECK(bits == 1);
+}
+
+TEST_CASE("C feed visibility: signed depth, 16 views and uncertain transforms") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='0 0 -.5'><Shape><Box size='.1 .1 .1'/></Shape></Transform>
+  </Scene></X3D>)");
+  float m[16 * 16]{};
+  for (int i = 0; i < 16; ++i)
+    for (int j = 0; j < 4; ++j) m[16 * i + 5 * j] = 1;
+  m[15 * 16] = std::numeric_limits<float>::quiet_NaN();
+  uint16_t mask{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 16, 0, 0, 0, nullptr, 0, &n) == X3D_OK);
+  REQUIRE(n == 1);
+  REQUIRE(x3d_session_visible_items(s.session, m, 16, 0, 0, 0, &mask, 1, &n) == X3D_OK);
+  CHECK(mask == 0x8000);
+  REQUIRE(x3d_session_visible_items(s.session, m, 16, X3D_VISIBILITY_GL_DEPTH,
+                                    0, 0, &mask, 1, &n) == X3D_OK);
+  CHECK(mask == 0xffff);
+}
+
+TEST_CASE("C feed visibility: wide line, filtered splat and distant cloud") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><LineProperties linewidthScaleFactor='10'/></Appearance>
+      <LineSet vertexCount='2'><Coordinate point='1.08 0 .5 1.08 .5 .5'/></LineSet></Shape>
+    <GaussianSplats positions='1.02 0 .5' orientations='0 0 0 1' scales='.005 .005 .005'
+      opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+    <GaussianSplats positions='5 0 .5' orientations='0 0 0 1' scales='.1 .1 .1'
+      opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+    <GaussianSplats positions='1.1 0 .5 2.1 0 .5' orientations='0 0 0 1 0 0 0 1'
+      scales='.01 .01 .01 .01 .01 .01' opacities='1 1'
+      sphericalHarmonicsDegree0Coef0='1 1 1 1 1 1'/>
+  </Scene></X3D>)");
+  float m[16]{};
+  m[0] = m[5] = m[10] = m[15] = 1;
+  uint16_t mask[4]{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, m, 1, 0, 100, 100, mask, 4, &n) == X3D_OK);
+  REQUIRE(n == 4);
+  CHECK(mask[0] == 1);
+  CHECK(mask[1] == 1);
+  CHECK(mask[2] == 0);
+  CHECK(mask[3] == 1);
+}
+
+TEST_CASE("C feed visibility: repeated queries follow shared mesh and splat deltas") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape DEF='Face'><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate DEF='Points' point='0 0 .5 .1 0 .5 0 .1 .5'/>
+    </IndexedFaceSet></Shape>
+    <Transform translation='-4 0 0'><Shape USE='Face'/></Transform>
+    <GaussianSplats DEF='Cloud' positions='1.5 0 .5' orientations='0 0 0 1'
+      scales='.01 .01 .01' opacities='1' sphericalHarmonicsDegree0Coef0='1 1 1'/>
+  </Scene></X3D>)");
+  auto query = [&](float offset, unsigned expected) {
+    float clip[16]{};
+    clip[0] = clip[5] = clip[10] = clip[15] = 1;
+    clip[12] = offset;
+    uint16_t mask[3]{};
+    size_t n;
+    REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 100, 100, mask, 3, &n) == X3D_OK);
+    REQUIRE(n == 3);
+    CHECK((mask[0] | mask[1] << 1 | mask[2] << 2) == expected);
+  };
+  query(0, 1);
+  query(4, 2);
+  query(0, 1);
+
+  const float points[]{4, 0, .5, 4.1f, 0, .5, 4, .1f, .5};
+  const float scales[]{.3f, .3f, .3f};
+  const x3d_value coordinates{X3D_MFVEC3F, 3, points}, spread{X3D_MFVEC3F, 1, scales};
+  REQUIRE(x3d_session_set_field(s.session, named(s.session, "Points"), "point", &coordinates) == X3D_OK);
+  REQUIRE(x3d_session_set_field(s.session, named(s.session, "Cloud"), "scales", &spread) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  query(0, 6);
+  query(-4, 1);
+  query(0, 6);
+}
+
+TEST_CASE("C feed visibility: tick refreshes particle bounds without a mesh delta") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ParticleSystem geometryType='SPRITE' maxParticles='4' particleLifetime='10'
+                    lifetimeVariation='0' particleSize='0.5 0.25'>
+      <PointEmitter containerField='emitter' speed='1' variation='0' direction='0 1 0' mass='1'/>
+    </ParticleSystem>
+  </Scene></X3D>)");
+  float clip[16]{};
+  clip[0] = clip[5] = clip[10] = clip[15] = 1;
+  clip[12] = 10;
+  auto mask = [&] {
+    uint16_t bits{};
+    size_t count;
+    REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 100, 100, &bits, 1, &count) == X3D_OK);
+    REQUIRE(count == 1);
+    return bits;
+  };
+  CHECK(mask() == 1); // No particles yet, so the bounds are unknown.
+  for (int i = 1; i <= 30; ++i) REQUIRE(x3d_session_tick(s.session, i * 0.1) == X3D_OK);
+  CHECK(mask() == 0);
+  clip[12] = 1.1f;
+  clip[5] = .1f;
+  CHECK(mask() == 1); // The sprite footprint reaches the side plane.
+}
+
+TEST_CASE("C feed visibility: a skin pose changes bounds without replacing its mesh") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene><HAnimHumanoid>
+    <HAnimJoint DEF='Joint' containerField='skeleton' skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'/>
+    <HAnimJoint USE='Joint' containerField='joints'/>
+    <Coordinate DEF='Skin' containerField='skinCoord' point='0 0 .5 .1 0 .5 0 .1 .5'/>
+    <Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate USE='Skin'/></IndexedFaceSet></Shape>
+  </HAnimHumanoid></Scene></X3D>)");
+  float clip[16]{};
+  clip[0] = clip[5] = clip[10] = clip[15] = 1;
+  uint16_t bits{};
+  size_t n;
+  REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 0, 0, &bits, 1, &n) == X3D_OK);
+  REQUIRE(n == 1);
+  CHECK(bits == 1);
+  const float shift[]{4, 0, 0};
+  const x3d_value translation{X3D_SFVEC3F, 1, shift};
+  REQUIRE(x3d_session_set_field(s.session, named(s.session, "Joint"), "translation", &translation) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 0, 0, &bits, 1, &n) == X3D_OK);
+  CHECK(bits == 0);
 }
 
 TEST_SUITE_END();

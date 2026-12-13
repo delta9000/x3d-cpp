@@ -14,6 +14,7 @@
 #include "TransformSystem.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Volume.hpp"
+#include "Visibility.hpp"
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
 
 namespace x3d::runtime::extract {
 
@@ -69,6 +71,171 @@ bool GeoMetadataDesc::appliesToScene() const { return data.empty(); }
 
 std::size_t SceneExtractor::itemCount() const { return impl_->items_.size(); }
 
+namespace {
+
+// Transform the local intervals once for the entire batch. Keep the rounding
+// allowance proportional to the input terms even when a translation cancels.
+Aabb visibilityBounds(const Aabb &box, const Mat4 &model) {
+  const float lo[]{box.min.x, box.min.y, box.min.z, 1};
+  const float hi[]{box.max.x, box.max.y, box.max.z, 1};
+  float lower[3], upper[3];
+  for (int row = 0; row < 3; ++row) {
+    double a = 0, b = 0, scale = 0;
+    for (int col = 0; col < 4; ++col) {
+      const double m = model.m[4 * col + row];
+      a += m * (m < 0 ? hi[col] : lo[col]);
+      b += m * (m < 0 ? lo[col] : hi[col]);
+      scale += std::abs(m) * std::max(std::abs(lo[col]), std::abs(hi[col]));
+    }
+    if (!(scale < std::numeric_limits<float>::max() / 4)) return {};
+    const double pad = 32 * std::numeric_limits<float>::epsilon() * scale;
+    lower[row] = static_cast<float>(a - pad);
+    upper[row] = static_cast<float>(b + pad);
+  }
+  return {{lower[0], lower[1], lower[2]}, {upper[0], upper[1], upper[2]}, false};
+}
+
+// A moment-matched parent's covariance is the weighted mean of its leaf
+// covariances plus the variance of their centres. Bound the latter in every
+// direction by the squared diagonal. Mip smoothing adds at most 20%.
+double splatRadius(const MeshData &mesh, const Aabb &box) {
+  double largest = 0;
+  for (const auto &s : mesh.splats->scales) {
+    if (!(std::isfinite(s.x) && std::isfinite(s.y) && std::isfinite(s.z)))
+      return std::numeric_limits<double>::infinity();
+    largest = std::max<double>(largest, std::max({s.x, s.y, s.z}));
+  }
+  const auto d = box.size();
+  return 3 * std::sqrt(1.2) * std::hypot(largest, std::hypot(d.x, d.y, d.z));
+}
+
+// Bound the derivative of x/w and y/w over all possible parent centres.
+// For a screen coordinate u the local derivative is (row_u - u row_w)/w.
+// Keep the whole cloud when its centre interval reaches the eye plane.
+bool splatsVisible(const Mat4 &view, const Mat4 &model, const Aabb &world, double radius,
+                   unsigned width, unsigned height, bool glDepth) {
+  const auto m = view * model;
+  const auto norm = [&](int r) { return std::hypot(double(m.m[r]), m.m[r + 4], m.m[r + 8]); };
+  const auto extent = [&](int row, bool minimum) {
+    double value = view.m[row + 12];
+    auto term = [minimum](double a, double b, double c) {
+      return c * ((c < 0) == minimum ? b : a);
+    };
+    return value + term(world.min.x, world.max.x, view.m[row]) +
+           term(world.min.y, world.max.y, view.m[row + 4]) +
+           term(world.min.z, world.max.z, view.m[row + 8]);
+  };
+  const double w = extent(3, true);
+  if (!(w > 0)) return true;
+  auto side = [&](int r, unsigned size) {
+    const double u = std::max(std::abs(extent(r, false)), std::abs(extent(r, true))) / w;
+    // Three sigma of the 0.3 pixel-squared filter plus raster rounding.
+    return 1 + radius * (norm(r) + u * norm(3)) / w + 6.0 / size;
+  };
+  const double x = side(0, width), y = side(1, height);
+  return !std::isfinite(x + y) || Frustum(view, x, y, glDepth).visible(world);
+}
+
+} // namespace
+
+void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
+  const auto generation = ctx_.tickGeneration();
+  if (visibilityGeneration_ == generation) return;
+  visibilityGeneration_.reset();
+  visibilityPlacements_.clear();
+  visibilityPlacements_.reserve(liveIds_.size());
+  for (auto id : liveIds_) {
+    const auto &it = extractor.item(id);
+    auto &placement = visibilityPlacements_.emplace_back();
+    placement.id = id;
+    if (it.shaderProgram || it.volume) continue;
+    Aabb box;
+    auto topology = it.mesh->topology;
+    if (it.particles && it.particles->type == ParticleGeometry::Sprite) {
+      const auto *frame = extractor.particleFrame(id);
+      if (!frame) continue;
+      if (frame->sizes.size() != frame->size()) continue;
+      for (std::size_t i = 0; i < frame->size(); ++i) {
+        // Both axes are normalized in local space, even for a shadow
+        // rendered with a different colour camera.
+        const auto size = frame->sizes[i];
+        const float r = (std::abs(size.x) + std::abs(size.y)) * 0.5f;
+        const auto c = frame->positions[i];
+        if (!std::isfinite(std::max({std::abs(c.x), std::abs(c.y), std::abs(c.z)}) + r)) {
+          box = {};
+          break;
+        }
+        box.expand({c.x - r, c.y - r, c.z - r});
+        box.expand({c.x + r, c.y + r, c.z + r});
+      }
+      topology = Topology::Triangles;
+    } else if (it.skin || it.particles) {
+      const auto mesh = it.skin ? extractor.deformedMesh(id) : extractor.particleMesh(id);
+      box = MeshBounds::compute(mesh);
+      topology = mesh.topology;
+    } else {
+      auto &cached = visibilityMeshes_[it.mesh.get()];
+      if (cached.owner.expired()) {
+        cached.local = MeshBounds::compute(*it.mesh);
+        if (it.mesh->splats) cached.radius = splatRadius(*it.mesh, cached.local);
+        cached.owner = it.mesh;
+      }
+      cached.used = true;
+      box = cached.local;
+      if (it.mesh->splats) placement.splatRadius = cached.radius;
+    }
+    if (box.empty) continue;
+    placement.world = visibilityBounds(box, it.worldTransform);
+    if (topology == Topology::Points)
+      placement.pixels = std::max({1.f, it.material.point.pointSizeMaxValue, it.material.point.pointSizeMinValue});
+    if (topology == Topology::Lines)
+      placement.pixels = std::max(1.f, it.material.line.linewidthScaleFactor);
+  }
+  // Also retire meshes held alive by a host after removal from the feed.
+  for (auto it = visibilityMeshes_.begin(); it != visibilityMeshes_.end();) {
+    if (it->second.used) {
+      it->second.used = false;
+      ++it;
+    } else {
+      it = visibilityMeshes_.erase(it);
+    }
+  }
+  visibilityGeneration_ = generation;
+}
+
+void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
+                                       unsigned width, unsigned height, bool glDepth) const {
+  if (views.empty() || views.size() > 16 || masks.size() < itemCount())
+    throw std::invalid_argument("invalid visibility batch");
+  std::fill_n(masks.begin(), itemCount(), 0);
+  std::vector<Frustum> frusta;
+  for (const auto &view : views) frusta.emplace_back(view, 1, 1, glDepth);
+  impl_->prepareVisibility(*this);
+  for (const auto &[id, world, pixels, radius] : impl_->visibilityPlacements_) {
+    auto &bits = masks[id];
+    bits = static_cast<std::uint16_t>((1u << views.size()) - 1);
+    if (world.empty) continue;
+    if (radius) {
+      if (!width || !height) continue;
+      bits = 0;
+      const auto &model = item(id).worldTransform;
+      for (std::size_t i = 0; i < views.size(); ++i)
+        if (splatsVisible(views[i], model, world, *radius, width, height, glDepth))
+          bits |= static_cast<std::uint16_t>(1u << i);
+      continue;
+    }
+    if (pixels && (!width || !height)) continue;
+    bits = 0;
+    for (std::size_t i = 0; i < views.size(); ++i) {
+      // A pixel diameter D contributes D / viewportSize to the NDC radius.
+      // Allow an extra pixel on each edge for rounding and sample positions.
+      const bool visible = pixels ? Frustum(views[i], 1 + (pixels + 2) / width,
+          1 + (pixels + 2) / height, glDepth).visible(world) : frusta[i].visible(world);
+      if (visible) bits |= static_cast<std::uint16_t>(1u << i);
+    }
+  }
+}
+
 const MeshBuildOptions &SceneExtractor::meshOptions() const { return impl_->meshOptions_; }
 
 const std::vector<RenderItemId> &SceneExtractor::transformDepsOf(const X3DNode *n) const {
@@ -97,6 +264,12 @@ const std::vector<LocalFogDesc> &SceneExtractor::snapshotLocalFogs() const {
 
 const X3DExecutionContext &SceneExtractor::context() const { return impl_->ctx_; }
 const Scene &SceneExtractor::scene() const { return impl_->scene_; }
+
+static bool headlightOf(const X3DNode *nav) {
+  return !nav || geombounds::getField<bool>(*nav, "headlight", true);
+}
+
+bool SceneExtractor::headlight() const { return headlightOf(context().boundNavigationInfo()); }
 
 CameraDesc SceneExtractor::camera() const { return camera(context().activeLayer()); }
 CameraDesc SceneExtractor::camera(const X3DNode *layer) const {
@@ -428,7 +601,7 @@ std::vector<RenderedTextureDesc> SceneExtractor::Impl::renderedTextures() const 
     d.fog = handOut(d.fog, handedFogs_[t]);
     if (auto nav = findInRenderedScene(
             t, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; }))
-      d.headlight = geombounds::getField<bool>(*nav->back(), "headlight", true);
+      d.headlight = headlightOf(nav->back());
     RenderedTextureSystem::Capture capture;
     if (schedule) capture = schedule->capture(t);
     else capture.render = geombounds::getField<bool>(*t, "enabled", true);
@@ -981,8 +1154,7 @@ std::vector<LayerDesc> SceneExtractor::layers() const {
     d.background = background(layer);
     d.fog = fog(layer);
     d.navigationInfo = context().boundNavigationInfo(layer);
-    d.headlight = !d.navigationInfo ||
-                  geombounds::getField<bool>(*d.navigationInfo, "headlight", true);
+    d.headlight = headlightOf(d.navigationInfo);
     return d;
   };
   if (!set) {

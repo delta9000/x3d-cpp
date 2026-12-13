@@ -257,6 +257,10 @@ public:
     return x3d::runtime::findByPath(doc_.scene, path);
   }
 
+  /// Query a lower-left pixel on the navigation layer without changing input.
+  PickHits pickPixel(std::size_t view, float x, float y,
+                     std::size_t capacity = kMaxGraphWalkVisits) const;
+
   /// One surface per placement, nearest first. Without a ray, use the
   /// present pointer (the topmost hit layer for per-layer rays). Item IDs
   /// refer to the last extraction, or kInvalidRenderItemId for an unlisted
@@ -311,7 +315,25 @@ public:
   /// Missed in-scene #Viewpoint candidates, in activation order.
   const std::vector<extract::ResourceDiagnostic> &anchorDiagnostics() const;
 
+  struct NavigationState {
+    float speed = 1, avatarSize[3] = {0.25f, 1.6f, 0.75f}, visibilityLimit = 0;
+    float nearDistance = -1, farDistance = -1;
+    unsigned offered = 0;
+    int boundViewpoint = -1;
+  };
+  NavigationState navigationState();
+
+  struct PointerTarget {
+    bool hit = false, sensor = false, anchor = false;
+    SFVec3f point{};
+    std::string description;
+  };
+  PointerTarget pointerTarget() const;
+
 private:
+  PickHits collectPicks(std::optional<Ray> ray, std::size_t capacity,
+                        std::optional<std::size_t> view, float limit) const;
+
   // X3D 4.1 ImageTexture width/height/colorDepth: the extractor's resolved
   // surfaces become output events, delivered on the next tick().
   void reportTextureLoads() {

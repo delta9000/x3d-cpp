@@ -57,7 +57,9 @@ void NavigationSystem::zoom(float amount) { zoom_ += amount; }
 void NavigationSystem::pan(float dx, float dy) { panX_ += dx; panY_ += dy; }
 
 void NavigationSystem::setMove(float forward, float right, float up) {
-  moveF_ = forward; moveR_ = right; moveU_ = up;
+  moveF_ = std::clamp(forward, -1.f, 1.f);
+  moveR_ = std::clamp(right, -1.f, 1.f);
+  moveU_ = std::clamp(up, -1.f, 1.f);
 }
 
 void NavigationSystem::viewAll() { viewAllRequested_ = true; }
