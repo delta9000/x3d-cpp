@@ -114,19 +114,9 @@ pub struct Shadows {
     pub matrices: Vec<[f32; 16]>,
 }
 impl Lights {
-    pub fn shadows(
-        &self,
-        g: &Gpu,
-        enc: &mut CommandEncoder,
-        illum: &Illumination,
-        view: Mat4,
-        draws: &[Draw],
-        clip: Option<Mat4>,
-        session: &crate::feed::Session,
-    ) -> anyhow::Result<Shadows> {
+    pub fn light_data(&self, view: Mat4) -> Vec<f32> {
         let inv = inverse(view);
         let mut data = vec![0.; (self.list.len() + 1) * LIGHT_BYTES / 4];
-        let mut faces = Vec::new();
         let head = x3d_light_data {
             type_: X3D_LIGHT_DIRECTIONAL,
             direction: [0., 0., -1.],
@@ -159,6 +149,24 @@ impl Lights {
                     &(Mat4::from_cols_array(&l.world_to_falloff) * inv).to_cols_array()[..12],
                 );
             }
+        }
+        data
+    }
+    pub fn shadows(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        illum: &Illumination,
+        view: Mat4,
+        draws: &[Draw],
+        clip: Option<Mat4>,
+        session: &crate::feed::Session,
+    ) -> anyhow::Result<Shadows> {
+        let inv = inverse(view);
+        let mut data = self.light_data(view);
+        let mut faces = Vec::new();
+        for (i, l) in self.list.iter().enumerate() {
+            let f = &mut data[i * LIGHT_BYTES / 4..];
             if l.shadows == 0 || l.shadow_intensity <= 0. || faces.len() == MAX_SHADOW_FACES {
                 continue;
             }
