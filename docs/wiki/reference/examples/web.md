@@ -359,7 +359,7 @@ SwiftShader; no hardware adapter has been checked.
 | `bad`, `bad0`, `maxd` (pixels more than 2 steps apart, pixels that differ at all, largest channel difference) | Equal to the baseline entry; a scene with no entry is byte-identical. A rise fails, and so does a fall (the baseline is stale) |
 | Flat colour (one colour in the CPU image) | Matches the baseline's `blank` list, so a scene that stops or starts drawing fails |
 | Render failure (`cpu-fail`, `gpu-fail`, `timeout`, `error`) | Fails unless the baseline's `fail` list names the scene with that status |
-| Adapter and Chromium version | Equal to the baseline's; the adapter must be SwiftShader |
+| Adapter | SwiftShader (the baseline records the adapter and Chromium version it was taken on) |
 | Scene list | A baseline entry for a scene that no longer exists fails |
 
 A failing scene is rendered again; a different image is reported as
@@ -373,7 +373,9 @@ at 1 sample and 490 at 4; 502 and 500 were within two colour steps. Two
 scenes exceeded that on at least 1 % of pixels: they draw coplanar surfaces in
 `NURBS/contour-2d.x3d` and `NURBS/nurbs-trimmed-surface.x3d`. 260 scenes draw
 one flat colour at 1 sample; most are behaviour scenes with nothing to draw.
-Two runs, one in a fresh browser, gave identical images for every scene. The
+Two runs, one in a fresh browser, gave identical images for every scene, and
+CI's Chromium 153.0.8010.12 on a GitHub runner matched the baseline on every
+scene at both sample counts. The
 whole suite takes under a minute once the pipelines are compiled.
 
 The gate compares the two renderers, which draw from the same extraction, so

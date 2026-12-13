@@ -13,7 +13,7 @@ rerun with --update and commit it). `blank` lists the scenes whose CPU image is 
 colour (most are behaviour scenes with nothing to draw); a scene that starts or stops drawing fails until the
 baseline is updated. A scene whose CPU or WebGPU render fails, fails unless listed under
 `fail`. A failing scene is rendered again; a different result is reported as NONDETERMINISTIC.
-The baseline also pins the adapter and the browser version, so a browser bump needs --update.
+The adapter must be SwiftShader; the baseline records the adapter and browser it was taken on.
 Writes OUTDIR/results.json; exits 1 on any gate failure."""
 import argparse, concurrent.futures as cf, hashlib, json, pathlib, subprocess, sys, tempfile, urllib.request, os
 
@@ -168,9 +168,6 @@ def main():
     doc = json.loads(args.baseline.read_text())
     base = {'scenes': {}, 'blank': [], 'fail': {}, **doc.get(key, {})}
     failures = []
-    if (info['adapter'], info['browser']) != (doc.get('adapter'), doc.get('browser')):
-        failures.append(f"adapter/browser is {info['adapter']} / {info['browser']}, the baseline was taken on "
-                        f"{doc.get('adapter')} / {doc.get('browser')}; run --update")
     if 'swiftshader' not in info['adapter'].lower():
         failures.append(f"the adapter is not SwiftShader: {info['adapter']}")
     names = {str(s.relative_to(root)) for s in every}

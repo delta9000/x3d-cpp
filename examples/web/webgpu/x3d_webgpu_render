@@ -24,6 +24,10 @@ def up():
 
 if not up():
     lock = pathlib.Path(f"/tmp/x3d_webgpu_{PORT}.lock")
+    try:  # a lock with no server after 2 minutes is left from a killed server
+        if time.time() - lock.stat().st_mtime > 120: lock.unlink()
+    except FileNotFoundError:
+        pass
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL); os.close(fd)
         log = open(f"/tmp/x3d_webgpu_{PORT}.log", "a")

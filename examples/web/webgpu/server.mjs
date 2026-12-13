@@ -23,7 +23,9 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));
 const page = await browser.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.error('[page]', m.text()); });
 page.on('pageerror', e => console.error('[page]', e.message));
-let queue = Promise.resolve();
+// Renders wait until the page has loaded the runtime: the port opens first.
+let markReady;
+let queue = new Promise(resolve => { markReady = resolve; });
 let adapter = '';
 
 const server = http.createServer(async (req, res) => {
@@ -61,5 +63,6 @@ server.listen(PORT, '127.0.0.1', async () => {
   await page.goto(`http://localhost:${PORT}/render.html`);
   await page.waitForFunction(() => window.rendererReady === true, null, { timeout: 60000 });
   adapter = await page.evaluate(async () => { const a = await navigator.gpu.requestAdapter(); return `${a.info.vendor} ${a.info.architecture}`; });
+  markReady();
   console.log(`ready on ${PORT} (${adapter})`);
 });
