@@ -61,6 +61,7 @@ declarations a C++ translation unit sees.
 | H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_get`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` |
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` |
 | Camera fit | `sceneWorldBounds`, `fitCamera`, `fitClipPlanes` | `x3d_session_bounds`, `x3d_fit_camera`, `x3d_fit_clip_planes` |
+| [External geometry](#external-geometry) | `ext::install`, `MeshBuildOptions::externalGeometryResolverWithContext`, `PackedMesh` | `x3d_load_options.extensions`, `x3d_session_options.external_geometry`; `x3d_session_item_mesh` unpacks packed placements |
 
 See also [C++ SDK features without a C entry point](#c-sdk-features-without-a-c-entry-point).
 
@@ -188,6 +189,47 @@ first PENDING answer and keeps the bytes to answer later requests. On
 `X3D_PENDING` from the loader it waits for those fetches and loads again. Pass
 the same handler to the document loader and the session. See
 [ADR-0101](../explanation/decisions/0101-pending-inline-content.md).
+
+### External geometry
+
+`x3d_load_options.extensions` expands the SDK's extension EXTERNPROTOs
+([ADR-0001](../explanation/decisions/0001-ext-firewall.md)): an
+`urn:x3d-cpp-gen:ext:ExternalGeometry` instance becomes a native
+`ExternalGeometry` node, in the document, its Inline documents, and the
+Inlines its session loads later. Without a resource handler, those documents
+load from the local file system under the base directory. A library built
+without `X3D_CPP_BUILD_EXT` returns `X3D_ERR_UNSUPPORTED`.
+
+The session decodes geometry it does not tessellate itself once per node and
+shares the mesh among the node's placements. That covers `ExternalGeometry`
+and, with or without extensions, an instance of an EXTERNPROTO the loader
+could not resolve, such as a host's own binary geometry declaration.
+
+| `external_geometry` handler | Decoding |
+|---|---|
+| NULL | Binary STL for `ExternalGeometry`, from `.stl` url entries in authored order, through `resource_handler` as `X3D_RESOURCE_EXTERNAL_GEOMETRY` or from local files. Needs the ext layer. |
+| Set | `x3d_external_geometry_handler(user, request, &mesh)` receives the node, its type name (the PROTO name for an unresolved instance), `base_url` (the directory of the document that holds it, an Inline's own directory inside an Inline), and the MFString `url` and SFString `contentType` field or fieldValue, verbatim. Session calls from it return `X3D_ERR_BUSY`. |
+
+| Handler answer | Effect |
+|---|---|
+| `X3D_RESOURCE_READY` | The adapter copies the `x3d_packed_mesh` slabs before the call returns. A layout whose views overrun their slabs, disagree on `vertex_count`, use an unsupported component count or type, or index past `vertex_count` is a malformed failure and draws nothing. |
+| `X3D_RESOURCE_PENDING` | Nothing is drawn. The delta after each later tick asks again, and the answer that turns READY adds the placements. |
+| `X3D_RESOURCE_FAILED` | Nothing is drawn until a field edit of the node asks again. |
+
+`x3d_packed_mesh` follows glTF accessor layout: eight attribute slots
+(`X3D_PACKED_POSITION` to `X3D_PACKED_WEIGHTS`), each a little-endian slab with
+`byte_offset`, `byte_stride` (0 for tightly packed), `component_type` (the glTF
+constants `X3D_COMPONENT_BYTE` to `X3D_COMPONENT_FLOAT`), `components` and
+`normalized`, plus optional `X3D_COMPONENT_USHORT` or `_UINT` indices. `x3d_session_item_mesh` and `x3d_session_item_deformed_mesh` unpack a
+packed placement into the usual float arrays:
+
+| Packed slot | Mesh array |
+|---|---|
+| Position, normal, tangent | `positions`, `normals`, `tangents`, with normalized integers decoded |
+| Texcoord 0 and 1 | `texcoords` and `texcoord_set_count`: 1 with texcoord 0, 2 with both. Texcoord 1 alone is not a set. `x3d_session_item_material` clamps texture channels to this count. |
+| Colour | `colors`; `color_alpha` is 1 only for a four-component view. A three-component view gets alpha 1. |
+| Indices | `indices`, the trivial run for a non-indexed slab |
+| Joints, weights | Not exposed. Packed placements are not skinned. |
 
 ### 3D Tiles
 
@@ -491,7 +533,7 @@ use an infinite perspective projection in this case.
 | `x3d_delta_truncated` | 1 when the walk behind the delta stopped at the graph-walk or mesh-vertex budget, so the delta is a partial view ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)); 0 otherwise. The delta still applies. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
-| `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh. |
+| `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh, unpacking [external geometry](#external-geometry). |
 | `x3d_session_item_mesh_key` | The placement's mesh identity `(source, version)`. Placements with equal keys carry the same mesh, so a host uploads one buffer for every USE. |
 | `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
 | `x3d_session_item_render_target` | Returns 0 for a main-scene placement, or the target key of the RenderedTexture whose scene holds it. |

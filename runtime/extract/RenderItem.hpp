@@ -397,6 +397,17 @@ struct MaterialDesc {
 /// mesh's atlas coordinates are not a set.
 std::size_t texcoordSetCount(const MeshData &m);
 
+/// Texture coordinate sets of a packed mesh: TexCoord0, then TexCoord1 when
+/// set 0 is present too.
+std::size_t texcoordSetCount(const PackedMesh &m);
+
+/// A packed external mesh as MeshData: positions, normals, tangents, the
+/// texture coordinate sets texcoordSetCount counts, RGBA colours and explicit
+/// indices. Integer views decode as PackedMeshView does. A three-component
+/// Color view gets alpha 1 and colorsHaveAlpha false. Joints and Weights are
+/// not carried. A layout PackedMeshView rejects gives an empty mesh.
+MeshData unpackMesh(const PackedMesh &packed);
+
 /// §18.4.3: a texture whose channel is past the last of `sets` coordinate sets
 /// uses the last one. Applies to MultiTexture stages, cube faces, 3D slices
 /// and the back material.

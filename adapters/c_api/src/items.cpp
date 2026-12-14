@@ -137,6 +137,15 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   return mesh;
 }
 
+// The placement's geometry as MeshData. A packed external mesh carries an
+// empty placeholder in item.mesh, so its slabs are unpacked here.
+runtime::extract::MeshRef itemMesh(const runtime::extract::RenderItem &item) {
+  if (item.geometry_ext.is_packed() && item.geometry_ext.packed)
+    return std::make_shared<const sdk::MeshData>(
+        runtime::extract::unpackMesh(*item.geometry_ext.packed));
+  return item.mesh;
+}
+
 x3d_topology topology(sdk::Topology value) {
   switch (value) {
   case sdk::Topology::Triangles: return X3D_TRIANGLES;
@@ -206,7 +215,7 @@ x3d_status x3d_session_item_mesh(const x3d_session *pointer, uint32_t id, x3d_me
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
     require(bool(item.mesh), X3D_ERR_NOT_FOUND, "render item has no mesh");
-    result = copyMesh(item.mesh).release();
+    result = copyMesh(itemMesh(item)).release();
   });
 }
 
@@ -229,7 +238,7 @@ x3d_status x3d_session_item_deformed_mesh(const x3d_session *pointer, uint32_t i
     const auto &item = checkedItem(session, id);
     require(bool(item.mesh), X3D_ERR_NOT_FOUND, "render item has no mesh");
     if (!item.skin) {
-      result = copyMesh(item.mesh).release();
+      result = copyMesh(itemMesh(item)).release();
       return;
     }
     auto deformed = std::make_shared<const sdk::MeshData>(session.runtime->extractor().deformedMesh(id));

@@ -156,6 +156,14 @@ mesh. `triangleCount()` counts complete triangles for triangle topology.
 the resolver-supplied `PackedMesh::bounds`. The host can use these reads to
 build an AoS mesh or upload the original slabs directly.
 
+`unpackMesh(packed)` (`RenderItem.hpp`) builds that `MeshData`: positions,
+normals, tangents, texture coordinate sets, colours and explicit indices.
+`texcoordSetCount(packed)` counts TexCoord0, then TexCoord1 only beside it.
+A three-component colour view reads with alpha 1 and leaves `colorsHaveAlpha`
+false. Joints and weights are not carried, and a layout the view rejects gives
+an empty mesh. A packed placement's `RenderItem::mesh` stays the empty
+placeholder; the C adapter unpacks on mesh read ([C API](../c-api.md#external-geometry)).
+
 See [ADR-0085](../../explanation/decisions/0085-checked-external-geometry.md).
 
 ## NURBS

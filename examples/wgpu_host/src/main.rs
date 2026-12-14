@@ -88,11 +88,13 @@ fn main() -> Result<()> {
     )?;
     let g = gpu::Gpu::new()?;
     if path == "--cave" {
-        return cave::run(
+        cave::run(
             &g,
             Path::new(&args.next().context("missing scene")?),
             args.next().context("missing frame count")?.parse()?,
-        );
+        )?;
+        ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
+        return Ok(());
     }
     if path == "--batch" {
         // One tab-separated request per line. Reuse the device and pipelines,
@@ -103,8 +105,13 @@ fn main() -> Result<()> {
             let [path, out, w, h, n] = fields.as_slice() else {
                 bail!("expected scene, output, width, height and samples")
             };
+            let errors = gpu::validation_errors();
             render(&g, path, out, w.parse()?, h.parse()?, n.parse()?, None)
                 .with_context(|| path.to_string())?;
+            ensure!(
+                gpu::validation_errors() == errors,
+                "{path}: Vulkan validation errors"
+            );
             println!("ok");
             io::stdout().flush()?;
         }
@@ -132,5 +139,7 @@ fn main() -> Result<()> {
         h,
         n,
         camera.as_deref(),
-    )
+    )?;
+    ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
+    Ok(())
 }

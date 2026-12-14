@@ -13,6 +13,9 @@ if [[ -z ${VK_DRIVER_FILES:-} ]]; then
   done
 fi
 export X3D_REQUIRE_LAVAPIPE=1
+# Every render runs under the Khronos validation layer and fails on an error.
+# The layer's shader cache would skip modules it has already checked.
+export X3D_VULKAN_VALIDATION=1 VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING=false
 export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
 check=(python3 examples/wgpu_host/pixels.py "$CARGO_TARGET_DIR/release/x3d-wgpu"
        "$build/examples/cpu_raster/x3d_cpu_raster" "${X3D_WGPU_OUT:-$build/pixels}")
