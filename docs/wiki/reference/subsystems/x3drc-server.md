@@ -34,7 +34,7 @@ Windows the option is skipped with a configure warning.
 | `adapters/x3drc/include/x3drc/transport.hpp` | `WebSocketListener`, `StdioTransport` |
 | `adapters/x3drc/src/server.cpp` | Sessions, method dispatch, admission, queue, preflight, frames, faults |
 | `adapters/x3drc/src/codec.cpp` | Strict JSON value codec over `FieldValue` |
-| `adapters/x3drc/src/address.cpp` | Address grammar and `%XX` escapes |
+| `adapters/x3drc/src/address.cpp` | Address grammar: `$handle` and `#field` around a [node path text](execution-context.md#node-identity-and-paths) |
 | `adapters/x3drc/src/policy.cpp` | Policy file parsing |
 | `adapters/x3drc/src/websocket.cpp` | RFC 6455 listener: handshake checks, framing, console page |
 | `adapters/x3drc/src/stdio.cpp` | Line-framed transport over two file descriptors |

@@ -241,6 +241,18 @@ X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
  * A detached binding is reported as ERR_DETACHED when its handle is used. */
 X3D_C_API x3d_status x3d_session_find_def(const x3d_session *session, const char *def_name,
                                          const x3d_node **out);
+/* A node's path text: `[inline '::']* name` for a DEF or IMPORT AS name (the
+ * smallest in the root scene, else in a loaded Inline scene, whose DEF names
+ * are the contexts), else `/roots/n(/field/n)*`, its first position from the
+ * root nodes. Names write ':' '$' '/' '%' '#' '[' ']' as %XX. X3DRC addresses
+ * use the same text. ERR_NOT_FOUND when no root reaches the node. */
+X3D_C_API x3d_status x3d_session_node_path(const x3d_session *session, const x3d_node *node,
+                                          x3d_buffer *out);
+/* The node a path text names, as a borrowed handle valid until the session is
+ * destroyed. ERR_ARGUMENT for malformed text, ERR_NOT_FOUND when nothing (or a
+ * StaticGroup descendant) is there. */
+X3D_C_API x3d_status x3d_session_find_path(const x3d_session *session, const char *path,
+                                          const x3d_node **out);
 
 typedef uint32_t x3d_field_type;
 enum {
@@ -1312,6 +1324,43 @@ typedef x3d_resource_status (*x3d_anchor_candidate_handler)(
 X3D_C_API x3d_status x3d_session_check_anchor_world(const x3d_session *session,
                                                    const x3d_doc *world);
 
+/* Typed resource-load reports (ADR-0079). */
+typedef uint32_t x3d_resource_reason;
+enum {
+  X3D_RESOURCE_REASON_UNRESOLVED = 1,  /* no candidate resolved, or an Anchor #Viewpoint is missing */
+  X3D_RESOURCE_REASON_PENDING = 2,     /* PENDING where only READY or FAILED is legal */
+  X3D_RESOURCE_REASON_MALFORMED = 3,   /* bytes arrived but did not decode or parse */
+  X3D_RESOURCE_REASON_UNSUPPORTED = 4,
+  X3D_RESOURCE_REASON_CYCLE = 5,       /* the load would recurse into a loading document */
+  X3D_RESOURCE_REASON_SOURCE = 6,      /* a warning inside a fetched child document */
+  X3D_RESOURCE_REASON_CAPABILITY_MISMATCH = 7,
+  X3D_RESOURCE_REASON_INTERFACE_MISMATCH = 8
+};
+typedef struct x3d_resource_diagnostic {
+  x3d_resource_reason reason;
+  x3d_string source_url;  /* Base of the document that authored the request. */
+  x3d_string url;         /* The candidate concerned; empty for the whole list. */
+  x3d_string node_type;   /* "Inline", "Anchor", ... */
+  x3d_string node_def;    /* DEF of the authoring node; may be empty. */
+  x3d_string field;       /* Authoring field, e.g. "url". */
+  x3d_string detail;      /* Human-readable text. */
+} x3d_resource_diagnostic;
+typedef struct x3d_resource_diagnostics x3d_resource_diagnostics;
+/* Inline load reports appended since *cursor, which the host keeps (start it
+ * at 0 to include the parse-time ones); advances *cursor past them. Deferred
+ * Inline loads report during x3d_session_tick. */
+X3D_C_API x3d_status x3d_session_inline_diagnostics(const x3d_session *session, size_t *cursor,
+                                                   x3d_resource_diagnostics **out);
+/* Every in-scene #Viewpoint an Anchor activation missed, in activation order. */
+X3D_C_API x3d_status x3d_session_anchor_diagnostics(const x3d_session *session,
+                                                   x3d_resource_diagnostics **out);
+X3D_C_API x3d_status x3d_resource_diagnostics_count(const x3d_resource_diagnostics *diagnostics,
+                                                   size_t *out);
+/* Strings are borrowed until the list is freed. */
+X3D_C_API x3d_status x3d_resource_diagnostics_get(const x3d_resource_diagnostics *diagnostics,
+                                                 size_t index, x3d_resource_diagnostic *out);
+X3D_C_API void x3d_resource_diagnostics_free(x3d_resource_diagnostics *diagnostics);
+
 /* A Script's external Browser.loadURL or Browser.replaceWorld request.
  * The host loads the URL or makes the next session after the tick returns.
  * Every view is valid only during the callback, which runs inside
@@ -1489,6 +1538,19 @@ X3D_C_API x3d_status x3d_session_script_log(x3d_session *session, x3d_buffer *ou
 /* The linked rigid-body physics backend ("jolt"), or NULL when unavailable.
  * Static storage. */
 X3D_C_API const char *x3d_physics_backend(void);
+/* §37 RigidBody state from the physics engine, in world coordinates. */
+typedef struct x3d_body_state {
+  float position[3];
+  float orientation[4];       /* Axis and angle. */
+  float linear_velocity[3];
+  float angular_velocity[3];
+  uint8_t awake;              /* 0 while the engine has put the body to sleep (autoDisable). */
+} x3d_body_state;
+/* ERR_TYPE unless `body` is a RigidBody. ERR_NOT_FOUND when the engine does
+ * not simulate it: no backend, physics disabled, not in an enabled
+ * RigidBodyCollection, disabled, or dropped. */
+X3D_C_API x3d_status x3d_session_body_state(const x3d_session *session, const x3d_node *body,
+                                           x3d_body_state *out);
 /* x3d_session_create with options. NULL options behave as x3d_session_create. */
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,
                                                     const x3d_session_options *options,

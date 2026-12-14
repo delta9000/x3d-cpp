@@ -3,6 +3,7 @@
 
 #include <limits>
 #include <string>
+#include <utility>
 
 TEST_SUITE_BEGIN("c_api_interaction");
 
@@ -570,6 +571,53 @@ TEST_CASE("C API exposes inherited keyboard fields and delivers input to one own
   CHECK(booleanField(keys, "isActive"));
   CHECK_FALSE(booleanField(words, "enabled"));
   CHECK_FALSE(booleanField(words, "isActive"));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API reports an Anchor's missing #Viewpoint as a resource diagnostic") {
+  const char xml[] = "<X3D><Scene><Viewpoint position='0 0 10'/>"
+                     "<Anchor DEF='Link' url='\"#Missing\" \"next.x3d\"'>"
+                     "<Shape><Box size='2 2 2'/></Shape></Anchor></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  AnchorLog log;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  options.anchor_user = &log;
+  options.anchor_handler = [](void *user, const x3d_anchor_activation *) {
+    ++static_cast<AnchorLog *>(user)->calls;
+  };
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const auto diagnostics = [&] {
+    x3d_resource_diagnostics *list = nullptr;
+    REQUIRE(x3d_session_anchor_diagnostics(session, &list) == X3D_OK);
+    size_t count = 0;
+    REQUIRE(x3d_resource_diagnostics_count(list, &count) == X3D_OK);
+    std::string url;
+    if (count) {
+      x3d_resource_diagnostic d{};
+      REQUIRE(x3d_resource_diagnostics_get(list, 0, &d) == X3D_OK);
+      CHECK(d.reason == X3D_RESOURCE_REASON_UNRESOLVED);
+      url.assign(d.url.data, d.url.size);
+    }
+    x3d_resource_diagnostics_free(list);
+    return std::make_pair(count, url);
+  };
+  CHECK(diagnostics().first == 0);
+
+  x3d_pointer p = pointerAt(0.5f, 0.5f, 0, 0, 10, true);
+  REQUIRE(x3d_session_set_pointer(session, &p) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
+  p.button = 0;
+  REQUIRE(x3d_session_set_pointer(session, &p) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
+  CHECK(log.calls == 1);
+  const auto [count, url] = diagnostics();
+  CHECK(count == 1);
+  CHECK(url == "#Missing");
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

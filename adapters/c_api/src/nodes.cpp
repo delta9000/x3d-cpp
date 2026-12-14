@@ -47,8 +47,10 @@ const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk:
   return handleFor(session, session.runtime->idOf(node), node.get());
 }
 
-// A node the extractor reports by address (one it found in the scene).
+// A node the runtime reports by address (one it found in the scene). The
+// identity holds the node's owner, so an anonymous handle can lock it.
 const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node) {
+  if (auto owner = session.runtime->context().sceneNodeRef(node)) return handleFor(session, owner);
   return handleFor(session, session.runtime->idOf(node), node);
 }
 
@@ -111,6 +113,32 @@ x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name
     if (handles.empty() || handles.back()->id != id)
       handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def_name, id}));
     result = handles.back().get();
+  });
+}
+
+x3d_status x3d_session_node_path(const x3d_session *pointer, const x3d_node *handle, x3d_buffer *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    const auto path = session.runtime->pathOf(node.get());
+    require(path.has_value(), X3D_ERR_NOT_FOUND, "no root reaches the node");
+    result = ownedBuffer(runtime::formatNodePath(*path));
+  });
+}
+
+x3d_status x3d_session_find_path(const x3d_session *pointer, const char *text, const x3d_node **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    require(text, X3D_ERR_ARGUMENT, "path is null");
+    std::string error;
+    const auto path = runtime::parseNodePath(text, error);
+    if (!path) throw OwnedError{X3D_ERR_ARGUMENT, "malformed path: " + error};
+    auto *node = session.runtime->findByPath(*path);
+    require(node && !session.runtime->context().isStaticDescendant(node), X3D_ERR_NOT_FOUND,
+            "no node at the path");
+    result = handleFor(session, node);
   });
 }
 

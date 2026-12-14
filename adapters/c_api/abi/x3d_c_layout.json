@@ -1586,6 +1586,40 @@
     ]
    ]
   },
+  "x3d_resource_diagnostic": {
+   "size": 104,
+   "align": 8,
+   "members": [
+    [
+     "reason",
+     0
+    ],
+    [
+     "source_url",
+     8
+    ],
+    [
+     "url",
+     24
+    ],
+    [
+     "node_type",
+     40
+    ],
+    [
+     "node_def",
+     56
+    ],
+    [
+     "field",
+     72
+    ],
+    [
+     "detail",
+     88
+    ]
+   ]
+  },
   "x3d_browser_request": {
    "size": 64,
    "align": 8,
@@ -1837,6 +1871,32 @@
     [
      "enable_audio",
      168
+    ]
+   ]
+  },
+  "x3d_body_state": {
+   "size": 56,
+   "align": 4,
+   "members": [
+    [
+     "position",
+     0
+    ],
+    [
+     "orientation",
+     12
+    ],
+    [
+     "linear_velocity",
+     28
+    ],
+    [
+     "angular_velocity",
+     40
+    ],
+    [
+     "awake",
+     52
     ]
    ]
   },

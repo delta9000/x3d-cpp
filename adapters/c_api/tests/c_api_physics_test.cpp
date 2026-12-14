@@ -44,14 +44,25 @@ void checkRigidBodyMotion(const x3d_session_options *options, bool enabled) {
     return y;
   };
 
+  const x3d_node *ball = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Ball", &ball) == X3D_OK);
+  x3d_body_state state{};
+  CHECK(x3d_session_body_state(session, node, &state) == X3D_ERR_TYPE);
+
   CHECK(height() == 3.0f);
   for (int frame = 0; frame <= 20; ++frame)
     REQUIRE(x3d_session_tick(session, frame / 60.0) == X3D_OK);
   if (enabled) {
     CHECK(height() < 2.8f);
     CHECK(height() > 1.0f);
+    // The engine's state matches the routed position and is still falling.
+    REQUIRE(x3d_session_body_state(session, ball, &state) == X3D_OK);
+    CHECK(state.position[1] == doctest::Approx(height()));
+    CHECK(state.linear_velocity[1] < -1.0f);
+    CHECK(state.awake == 1);
   } else {
     CHECK(height() == 3.0f);
+    CHECK(x3d_session_body_state(session, ball, &state) == X3D_ERR_NOT_FOUND);
   }
   for (int frame = 21; frame <= 180; ++frame)
     REQUIRE(x3d_session_tick(session, frame / 60.0) == X3D_OK);

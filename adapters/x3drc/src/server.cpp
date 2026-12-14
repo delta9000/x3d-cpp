@@ -1081,7 +1081,7 @@ struct Server::Impl {
       auto path = rt.pathOf(n);
       nodes.raw(Obj()
                     .str("h", handleFor(s, ctx().idOf(n)))
-                    .raw("path", path ? quote(formatPath(*path)) : "null")
+                    .raw("path", path ? quote(runtime::formatNodePath(*path)) : "null")
                     .str("type", n->nodeTypeName())
                     .done());
     }
@@ -1125,7 +1125,7 @@ struct Server::Impl {
     auto path = rt.pathOf(t.node);
     return Obj()
         .str("h", handleFor(s, t.id))
-        .raw("path", path ? quote(formatPath(*path)) : "null")
+        .raw("path", path ? quote(runtime::formatNodePath(*path)) : "null")
         .str("type", t.node->nodeTypeName())
         .raw("fields", fields.done())
         .done();

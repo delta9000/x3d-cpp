@@ -238,10 +238,7 @@ x3d_status x3d_doc_write(const x3d_doc *doc, x3d_encoding encoding, x3d_buffer *
   return boundary([&] {
     auto &result = output(out);
     const auto text = serialize(required(doc).doc(), encoding);
-    auto *data = static_cast<char *>(std::malloc(text.size() + 1));
-    if (!data) throw std::bad_alloc();
-    std::memcpy(data, text.c_str(), text.size() + 1);
-    result = {data, text.size()};
+    result = ownedBuffer(text);
   });
 }
 

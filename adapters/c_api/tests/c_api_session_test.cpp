@@ -36,6 +36,49 @@ TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API names nodes by path and finds them again") {
+  const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"
+                     "<StaticGroup><Transform DEF='Hidden'/></StaticGroup>"
+                     "<Group><Transform/><Transform DEF='A%B'><Shape/></Transform></Group>"
+                     "</Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const auto pathOf = [&](const x3d_node *node) {
+    x3d_buffer text{};
+    REQUIRE(x3d_session_node_path(session, node, &text) == X3D_OK);
+    std::string result(text.data, text.size);
+    x3d_buffer_free(&text);
+    return result;
+  };
+
+  // A DEF name escapes the reserved characters; a nameless node gets its position.
+  const x3d_node *named = nullptr;
+  REQUIRE(x3d_session_find_def(session, "A%B", &named) == X3D_OK);
+  CHECK(pathOf(named) == "A%25B");
+  const x3d_node *found = nullptr;
+  REQUIRE(x3d_session_find_path(session, "A%25B", &found) == X3D_OK);
+  CHECK(found == named);
+  const x3d_node *shape = nullptr;
+  REQUIRE(x3d_session_find_path(session, "/roots/1/children/1/children/0", &shape) == X3D_OK);
+  CHECK(pathOf(shape) == "/roots/1/children/1/children/0");
+  x3d_string type{};
+  REQUIRE(x3d_session_node_type(session, shape, &type) == X3D_OK);
+  CHECK(std::string(type.data, type.size) == "Shape");
+
+  CHECK(x3d_session_find_path(session, "/roots/x", &found) == X3D_ERR_ARGUMENT);
+  CHECK(std::string(x3d_last_error()).find("malformed path") != std::string::npos);
+  CHECK(x3d_session_find_path(session, "A$B", &found) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_find_path(session, nullptr, &found) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_find_path(session, "/roots/9", &found) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_find_path(session, "/roots/0/children/0", &found) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_find_path(session, "Hidden", &found) == X3D_ERR_NOT_FOUND);
+  x3d_buffer none{};
+  CHECK(x3d_session_node_path(session, nullptr, &none) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API enforces session thread affinity and isolates last-error strings") {
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
   x3d_doc *doc = nullptr;

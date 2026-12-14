@@ -49,6 +49,9 @@ declarations a C++ translation unit sees.
 | Environment light texture stages (#507) | `EnvironmentLightDesc::diffuseTexture` and `specularTexture` | `x3d_environment_lights_texture_stage` |
 | Linear splat blending (#517) | `drawSplats` in the CPU renderer | `x3d_session_item_splats` and `x3d_splats_view` supply attributes. [Linear blending](../explanation/decisions/0120-linear-splat-blending.md) is renderer policy with no SDK switch. |
 | Splat LOD (#518) | CPU `--splat-lod` and [browser LOD](examples/web.md) | `x3d_session_item_splats` supplies full detail. The [LOD budget](../explanation/decisions/0121-splat-lod.md) belongs to the renderer. |
+| Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` |
+| Rigid-body state | `PhysicsSystem::bodyState` | `x3d_session_body_state` |
+| Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` |
 | Document header (#514) | `x3d/document.hpp`, `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` |
 | Session header (#514) | `x3d/session.hpp`, `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` |
 | Extraction header (#514) | `x3d/extract.hpp`, `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries |
@@ -231,6 +234,10 @@ returns `X3D_ERR_NOT_FOUND`. A table of the wrong node type returns
 | `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes`, `x3d_session_set_view_volumes_ex` | Supply [view volumes and optional eyes](#multiple-views) before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
+| `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
+| `x3d_session_inline_diagnostics` | Inline load reports appended since the host's cursor (start at 0 to include parse-time reports), advancing the cursor. Deferred loads report during ticks. |
+| `x3d_session_anchor_diagnostics` | Every in-scene `#Viewpoint` an Anchor activation missed, in activation order. |
+| `x3d_resource_diagnostics_count`, `x3d_resource_diagnostics_get`, `x3d_resource_diagnostics_free` | Read a report list: `reason` (`X3D_RESOURCE_REASON_UNRESOLVED`, `_PENDING`, `_MALFORMED`, `_UNSUPPORTED`, `_CYCLE`, `_SOURCE`, `_CAPABILITY_MISMATCH`, `_INTERFACE_MISMATCH`), `source_url`, `url`, `node_type`, `node_def`, `field` and `detail`, borrowed until the list is freed ([ADR-0079](../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md)). |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
 | `x3d_field_value_view`, `x3d_field_value_free` | Borrow the typed data from a read result, or release the result. |
 | `x3d_session_set_field` | Queues a value for an `inputOutput` field. |
@@ -674,7 +681,12 @@ to a nonzero value to disable physics for that session. Zero, an older
 `struct_size` that ends before the field, or omitted options keep the default.
 
 `x3d_physics_backend()` returns `"jolt"` when the library includes Jolt and
-NULL otherwise. A build without physics ignores `disable_physics`. The
+NULL otherwise. `x3d_session_body_state` reads a RigidBody's engine state in
+world coordinates: position, axis-angle orientation, linear and angular
+velocity, and `awake` (0 while the engine has put it to sleep). A node that is
+not a RigidBody is `X3D_ERR_TYPE`; a body the engine does not simulate (no
+backend, physics disabled, not in an enabled collection, disabled or dropped)
+is `X3D_ERR_NOT_FOUND`. A build without physics ignores `disable_physics`. The
 browser WebAssembly build omits Jolt. See [Physics](subsystems/physics.md).
 
 ## Audio
@@ -824,11 +836,8 @@ These have no C entry point:
 | glTF export (`sdk::writeGlb`) | None; `x3d_doc_write` writes the X3D encodings |
 | Model import as a document (`sdk::importFile`) | glTF loads through an Inline url or a 3D Tiles tileset |
 | H-Anim inverse kinematics, mass properties and name tables | `X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` |
-| `PhysicsSystem::bodyState` | Body transforms arrive as item transforms |
-| `NodePath` (`pathOf`, `findByPath`) | `x3d_session_find_def` |
 | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `X3D_DIAGNOSTIC_PROFILE` and `X3D_DIAGNOSTIC_VERSION` from `x3d_doc_validate` |
 | `fitCamera`, `fitClipPlanes` | `x3d_session_nav_view_all` |
-| `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | None |
 
 ## Status codes and version
 

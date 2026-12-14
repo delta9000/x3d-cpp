@@ -1,6 +1,6 @@
-// X3DRC addresses: `[context '::'] node ['#' field]`, where a node is a DEF or
-// IMPORT AS name, `$handle` or `/roots/n(/field/n)*`, and a context names an
-// Inline by DEF. Names write ':' '$' '/' '%' '#' '[' ']' as %XX.
+// X3DRC addresses: `node ['#' field]`, where a node is `$handle` or the text
+// form of a runtime::NodePath (runtime/NodePath.hpp: `[context '::']* name`
+// or `/roots/n(/field/n)*`, names writing ':' '$' '/' '%' '#' '[' ']' as %XX).
 #ifndef X3DRC_ADDRESS_HPP
 #define X3DRC_ADDRESS_HPP
 
@@ -21,12 +21,6 @@ struct Address {
 
 /// Parse `text`; on failure return nothing and set `error`.
 std::optional<Address> parseAddress(std::string_view text, std::string &error);
-
-/// `name` with the reserved characters written as %XX.
-std::string escapeName(std::string_view name);
-
-/// The text form of `path` (no field).
-std::string formatPath(const runtime::NodePath &path);
 
 /// Whether `handle` is 1 to 64 characters from A-Z a-z 0-9 _ -.
 bool isHandle(std::string_view handle);
