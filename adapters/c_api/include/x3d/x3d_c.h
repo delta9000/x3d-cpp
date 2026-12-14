@@ -180,7 +180,8 @@ enum {
   X3D_DIAGNOSTIC_COORD_INDEX = 10,    /* indexed geometry with points but no coordIndex */
   X3D_DIAGNOSTIC_HANIM = 11,
   X3D_DIAGNOSTIC_DEF_NAME = 12,
-  X3D_DIAGNOSTIC_SCRIPT = 13          /* a Script program the linked engine does not compile */
+  X3D_DIAGNOSTIC_SCRIPT = 13,         /* a Script program the linked engine does not compile */
+  X3D_DIAGNOSTIC_IMPORT = 14          /* model content an import could not map */
 };
 
 typedef uint32_t x3d_diagnostic_severity;
@@ -197,6 +198,68 @@ X3D_C_API x3d_status x3d_diagnostics_count(const x3d_diagnostics *diagnostics, s
 X3D_C_API x3d_status x3d_diagnostics_get(const x3d_diagnostics *diagnostics, size_t index,
                                         x3d_diagnostic *out);
 X3D_C_API void x3d_diagnostics_free(x3d_diagnostics *diagnostics);
+
+/* ---- Profile and version fit ---- */
+
+/* The first profile, from Core, Interchange, CADInterchange, Interactive,
+ * Immersive, MedicalInterchange and Full, whose components cover the scene.
+ * Static storage. ERR_NOT_FOUND when none does. */
+X3D_C_API x3d_status x3d_doc_fitting_profile(const x3d_doc *doc, const char **out);
+/* The lowest X3D version whose nodes and fields cover the authored content
+ * (3.0 at least). */
+X3D_C_API x3d_status x3d_doc_required_version(const x3d_doc *doc, uint32_t *major,
+                                             uint32_t *minor);
+typedef struct x3d_component_shortfall {
+  const char *component;
+  int32_t level;            /* The level the scene uses. */
+  const char *node_types;   /* Up to three node types in it, comma separated, then "...". */
+} x3d_component_shortfall;
+typedef struct x3d_shortfalls x3d_shortfalls;
+/* The components the scene uses above `profile` (a profile name; NULL: the
+ * declared one) plus the document's component statements, for its declared
+ * version, in component name order. ERR_ARGUMENT for an unknown profile name. */
+X3D_C_API x3d_status x3d_doc_profile_shortfalls(const x3d_doc *doc, const char *profile,
+                                               x3d_shortfalls **out);
+X3D_C_API x3d_status x3d_shortfalls_count(const x3d_shortfalls *shortfalls, size_t *out);
+/* Strings are borrowed until the list is freed. */
+X3D_C_API x3d_status x3d_shortfalls_get(const x3d_shortfalls *shortfalls, size_t index,
+                                       x3d_component_shortfall *out);
+X3D_C_API void x3d_shortfalls_free(x3d_shortfalls *shortfalls);
+
+/* ---- Model import ---- */
+
+typedef uint32_t x3d_import_autoplay;
+enum { X3D_AUTOPLAY_FIRST = 0, X3D_AUTOPLAY_ALL = 1, X3D_AUTOPLAY_NONE = 2 };
+/* Zero (or a struct_size that stops before a field) keeps the default. */
+typedef struct x3d_import_options {
+  uint32_t struct_size;
+  const char *backend;          /* "gltf" or "bvh"; NULL or empty: by file extension. */
+  const char *output_path;      /* Where the document will be written: texture urls are
+                                   relative to its directory. NULL: the current directory. */
+  const char *assets_root;      /* Textures go to <assets_root>/assets/; NULL: the output directory. */
+  const char *texture_root;     /* External textures are read only inside it; NULL: the model's directory. */
+  uint8_t no_textures;          /* Nonzero: no ImageTexture nodes and no files written. */
+  uint8_t hanim;                /* Nonzero: map skin joints to HAnim 2.0 names. */
+  x3d_import_autoplay autoplay; /* Which animations start (default FIRST). */
+  int32_t samples_per_interval; /* Linear steps per curve key interval (default 8). */
+  double bvh_metres_per_unit;   /* BVH length unit (default 0.01). */
+} x3d_import_options;
+/* A glTF (.gltf, .glb) or BVH model as a document. File import writes the
+ * model's texture images below the output directory. `warnings` (optional)
+ * receives X3D_DIAGNOSTIC_IMPORT warnings for content the backend could not
+ * map. ERR_IO when the file cannot be read, ERR_PARSE when no backend reads it. */
+X3D_C_API x3d_status x3d_doc_import_file(const char *path, const x3d_import_options *options,
+                                        x3d_doc **out, x3d_diagnostics **warnings);
+/* glTF bytes the host fetched, for use in place: nothing is written.
+ * Relative uris resolve against base_url. External buffers and metadata
+ * schemas come through `handler` as X3D_RESOURCE_INLINE (PENDING returns
+ * X3D_PENDING); images become ImageTexture urls (embedded images as data:
+ * urls) that the session resolves like any other texture. `name` labels the
+ * model (may be NULL). Only hanim, autoplay and samples_per_interval apply. */
+X3D_C_API x3d_status x3d_doc_import_gltf(const uint8_t *data, size_t size, const char *name,
+                                        const char *base_url, x3d_resource_handler handler,
+                                        void *user, const x3d_import_options *options,
+                                        x3d_doc **out, x3d_diagnostics **warnings);
 
 /* After argument checks, consumes *doc and clears it even if construction fails.
  * All session calls belong to the creating thread. */
@@ -348,6 +411,24 @@ X3D_C_API x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *
  * 0 otherwise. A truncated delta still applies, and its status is X3D_OK. */
 X3D_C_API x3d_status x3d_delta_truncated(const x3d_delta *delta, uint8_t *out);
 X3D_C_API void x3d_delta_free(x3d_delta *delta);
+
+/* Binary glTF 2.0 of the last extraction's placements, with its lights,
+ * cameras, background, fog and TimeSensor-driven animations. */
+typedef struct x3d_glb_options {
+  uint32_t struct_size;
+  /* Image bytes for texture urls, asked with X3D_RESOURCE_TEXTURE and the url
+   * resolved against its base. PNG and JPEG are embedded; anything else (or
+   * FAILED, PENDING, NULL handler) leaves the url as a reference. */
+  x3d_resource_handler image_handler;
+  void *image_user;
+  const x3d_cancel *cancel;     /* NULL: none. */
+  double timeout_seconds;       /* > 0: stop once this much time has passed. */
+  uint64_t max_bytes;           /* 0: no cap; a larger file returns X3D_ERR_LIMIT. */
+  const char *generator;        /* asset.generator; NULL: "x3d-cpp". */
+} x3d_glb_options;
+/* NULL options keep the defaults. *out holds the GLB bytes (it may contain NUL). */
+X3D_C_API x3d_status x3d_session_write_glb(const x3d_session *session, const x3d_glb_options *options,
+                                          x3d_buffer *out);
 
 typedef uint32_t x3d_topology;
 enum { X3D_TRIANGLES = 1, X3D_LINES = 2, X3D_POINTS = 3 };
@@ -657,6 +738,25 @@ X3D_C_API x3d_status x3d_session_camera(const x3d_session *session, x3d_camera_d
 X3D_C_API x3d_status x3d_reverse_projection(const x3d_camera_data *camera, float aspect, float *out16);
 /* Rectangular wall seen from the front. Writes separate projection and view
  * matrices. reverse_z selects near=1 instead of near=0. Both use depth 0..w. */
+/* An axis-aligned world box; `empty` when it holds nothing. */
+typedef struct x3d_bounds {
+  float min[3];
+  float max[3];
+  uint8_t empty;
+} x3d_bounds;
+/* The union of every placement's world box in the last extraction. */
+X3D_C_API x3d_status x3d_session_bounds(const x3d_session *session, x3d_bounds *out);
+/* A perspective camera that frames `bounds`: it looks at the centre from
+ * `direction` (centre toward eye; NULL: +Z), far enough for the bounding
+ * sphere to fit `field_of_view` (radians, the smaller side) times `margin`
+ * (<= 0: 1). Near and far as x3d_fit_clip_planes. An empty box frames the
+ * unit sphere at the origin. For hosts with no bound Viewpoint. */
+X3D_C_API x3d_status x3d_fit_camera(const x3d_bounds *bounds, float field_of_view,
+                                   const float *direction, float margin, x3d_camera_data *out);
+/* Sets near and far so `bounds` lies between them for the camera's view: far
+ * at least 100 diagonals past, near a thousandth of the diagonal. An empty or
+ * zero-size box leaves them. */
+X3D_C_API x3d_status x3d_fit_clip_planes(x3d_camera_data *camera, const x3d_bounds *bounds);
 X3D_C_API x3d_status x3d_off_axis_projection(const float *eye, const float *lower_left,
     const float *lower_right, const float *upper_left, float near_plane, float far_plane,
     uint32_t far_limited, uint32_t reverse_z, float *projection16, float *view16);

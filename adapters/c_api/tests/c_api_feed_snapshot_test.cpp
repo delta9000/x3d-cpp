@@ -3,6 +3,8 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#include <string>
+
 TEST_SUITE_BEGIN("c_api_feed_snapshot");
 
 TEST_CASE("C API render feed carries attributes, materials, textures, lights and environment") {
@@ -141,6 +143,93 @@ TEST_CASE("C API mesh keys are shared by USE placements") {
   CHECK(shared == 1);
   CHECK(x3d_session_item_mesh_key(session, 9999, &source[0], &version[0]) == X3D_ERR_NOT_FOUND);
   x3d_delta_free(delta);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
+  const char xml[] = "<X3D version='4.0' profile='Interchange'><Scene>"
+                     "<DirectionalLight/>"
+                     "<Transform translation='4 0 0'><Shape><Box size='2 2 2'/></Shape></Transform>"
+                     "<Transform translation='-4 0 0'><Shape><Appearance>"
+                     "<ImageTexture url='\"tex.png\"'/></Appearance><Sphere/></Shape></Transform>"
+                     "</Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, "/models", &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_bounds bounds{};
+  REQUIRE(x3d_session_bounds(session, &bounds) == X3D_OK);
+  CHECK(bounds.empty == 1); // nothing extracted yet
+  x3d_buffer glb{};
+  REQUIRE(x3d_session_write_glb(session, nullptr, &glb) == X3D_OK);
+  CHECK(glb.size > 12); // a valid file with no nodes
+  x3d_buffer_free(&glb);
+
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  REQUIRE(x3d_session_bounds(session, &bounds) == X3D_OK);
+  CHECK(bounds.empty == 0);
+  CHECK(bounds.min[0] == doctest::Approx(-5));
+  CHECK(bounds.max[0] == doctest::Approx(5));
+  CHECK(bounds.max[1] == doctest::Approx(1));
+
+  // A camera on +Z framing the box, its clip planes around it.
+  x3d_camera_data camera{};
+  REQUIRE(x3d_fit_camera(&bounds, 0.785398f, nullptr, 1, &camera) == X3D_OK);
+  CHECK(camera.view[12] == doctest::Approx(0).epsilon(1e-4));
+  CHECK(camera.view[14] < -5);       // the eye is in front of the box
+  CHECK(camera.near_plane > 0);
+  CHECK(camera.far_plane > -camera.view[14] + 5);
+  const float side[3] = {1, 0, 0};
+  REQUIRE(x3d_fit_camera(&bounds, 0.785398f, side, 2, &camera) == X3D_OK);
+  CHECK(camera.view[14] < -10);      // twice as far, along +X
+  camera.near_plane = 50;
+  camera.far_plane = 60;
+  REQUIRE(x3d_fit_clip_planes(&camera, &bounds) == X3D_OK);
+  CHECK(camera.near_plane < 1);
+  CHECK(camera.far_plane > 100);
+  x3d_bounds bad = bounds;
+  bad.min[0] = 9;
+  CHECK(x3d_fit_camera(&bad, 0.785398f, nullptr, 1, &camera) == X3D_ERR_ARGUMENT);
+  x3d_bounds none{};
+  none.empty = 1;
+  REQUIRE(x3d_fit_camera(&none, 0.785398f, nullptr, 1, &camera) == X3D_OK);
+
+  // GLB: header magic, version 2, and the host is asked for the texture.
+  struct Images {
+    std::string asked;
+  } images;
+  x3d_glb_options options{};
+  options.struct_size = sizeof options;
+  options.image_user = &images;
+  options.image_handler = [](void *user, const char *url, x3d_resource_kind kind, const uint8_t **,
+                             size_t *) -> x3d_resource_status {
+    CHECK(kind == X3D_RESOURCE_TEXTURE);
+    static_cast<Images *>(user)->asked = url;
+    return X3D_RESOURCE_FAILED;
+  };
+  options.generator = "c-test";
+  REQUIRE(x3d_session_write_glb(session, &options, &glb) == X3D_OK);
+  REQUIRE(glb.size > 20);
+  CHECK(std::string(glb.data, 4) == "glTF");
+  CHECK(glb.data[4] == 2);
+  CHECK(std::string(glb.data, glb.size).find("\"generator\":\"c-test\"") != std::string::npos);
+  CHECK(std::string(glb.data, glb.size).find("tex.png") != std::string::npos);
+  CHECK(images.asked == "/models/tex.png");
+  x3d_buffer_free(&glb);
+  options.max_bytes = 64;
+  CHECK(x3d_session_write_glb(session, &options, &glb) == X3D_ERR_LIMIT);
+  options.max_bytes = 0;
+  x3d_cancel *cancel = nullptr;
+  REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
+  x3d_cancel_request(cancel);
+  options.cancel = cancel;
+  CHECK(x3d_session_write_glb(session, &options, &glb) == X3D_ERR_CANCELLED);
+  x3d_cancel_free(cancel);
+  options.struct_size = 2;
+  CHECK(x3d_session_write_glb(session, &options, &glb) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

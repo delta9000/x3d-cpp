@@ -51,6 +51,19 @@ std::vector<float> flattenColors(const std::vector<x3d::core::SFColor> &colors) 
   return out;
 }
 
+runtime::Aabb boundsOf(const x3d_bounds &b) {
+  runtime::Aabb box;
+  box.empty = b.empty != 0;
+  if (box.empty) return box;
+  box.min = {b.min[0], b.min[1], b.min[2]};
+  box.max = {b.max[0], b.max[1], b.max[2]};
+  require(std::isfinite(box.min.x) && std::isfinite(box.min.y) && std::isfinite(box.min.z) &&
+              std::isfinite(box.max.x) && std::isfinite(box.max.y) && std::isfinite(box.max.z) &&
+              box.min.x <= box.max.x && box.min.y <= box.max.y && box.min.z <= box.max.z,
+          X3D_ERR_ARGUMENT, "bounds are not finite or min exceeds max");
+  return box;
+}
+
 void cameraData(const runtime::extract::CameraDesc &camera, x3d_camera_data &result) {
   std::copy(camera.viewMatrix.m.begin(), camera.viewMatrix.m.end(), result.view);
   result.field_of_view = camera.fieldOfView;
@@ -189,6 +202,47 @@ x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) 
   return boundary([&] {
     auto &result = output(out);
     cameraData(checkedSession(pointer).runtime->extractor().camera(), result);
+  });
+}
+
+x3d_status x3d_session_bounds(const x3d_session *pointer, x3d_bounds *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto box = checkedSession(pointer).runtime->extractor().sceneWorldBounds();
+    result.empty = box.empty ? 1 : 0;
+    if (box.empty) return;
+    copy3(result.min, box.min);
+    copy3(result.max, box.max);
+  });
+}
+
+x3d_status x3d_fit_camera(const x3d_bounds *bounds, float fov, const float *direction, float margin,
+                          x3d_camera_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto box = boundsOf(required(bounds));
+    x3d::core::SFVec3f dir{0, 0, 1};
+    if (direction) dir = {direction[0], direction[1], direction[2]};
+    require(std::isfinite(fov) && std::isfinite(margin) && std::isfinite(dir.x) &&
+                std::isfinite(dir.y) && std::isfinite(dir.z),
+            X3D_ERR_ARGUMENT, "field of view, direction and margin must be finite");
+    cameraData(runtime::extract::fitCamera(box, fov, dir, margin > 0 ? margin : 1.0f), result);
+  });
+}
+
+x3d_status x3d_fit_clip_planes(x3d_camera_data *camera, const x3d_bounds *bounds) {
+  return boundary([&] {
+    auto &c = required(camera);
+    const auto box = boundsOf(required(bounds));
+    require(std::ranges::all_of(c.view, [](float x) { return std::isfinite(x); }), X3D_ERR_ARGUMENT,
+            "camera view is not finite");
+    sdk::CameraDesc desc;
+    std::copy_n(c.view, 16, desc.viewMatrix.m.begin());
+    desc.nearPlane = c.near_plane;
+    desc.farPlane = c.far_plane;
+    runtime::extract::fitClipPlanes(desc, box);
+    c.near_plane = desc.nearPlane;
+    c.far_plane = desc.farPlane;
   });
 }
 

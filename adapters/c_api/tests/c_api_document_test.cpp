@@ -6,7 +6,10 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 TEST_SUITE_BEGIN("c_api_document");
 
@@ -92,6 +95,99 @@ TEST_CASE("C API validation reports the document checks and profile exceedance")
   CHECK((seen & (1u << X3D_DIAGNOSTIC_DUPLICATE_META)) != 0);
   CHECK((seen & (1u << X3D_DIAGNOSTIC_UNUSED_PROTO)) != 0);
   CHECK((seen & (1u << X3D_DIAGNOSTIC_DEF_NAME)) != 0);
+}
+
+TEST_CASE("C API fits a profile and version to a document and lists shortfalls") {
+  const char xml[] = "<X3D version='4.1' profile='Interchange'><Scene>"
+                     "<TouchSensor/><Shape><Box/></Shape></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  const char *profile = nullptr;
+  REQUIRE(x3d_doc_fitting_profile(doc, &profile) == X3D_OK);
+  CHECK(std::string(profile) == "Interactive");
+  uint32_t major = 0, minor = 0;
+  REQUIRE(x3d_doc_required_version(doc, &major, &minor) == X3D_OK);
+  CHECK(major == 3);
+  CHECK(minor == 0);
+
+  x3d_shortfalls *list = nullptr;
+  REQUIRE(x3d_doc_profile_shortfalls(doc, nullptr, &list) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_shortfalls_count(list, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  x3d_component_shortfall s{};
+  REQUIRE(x3d_shortfalls_get(list, 0, &s) == X3D_OK);
+  CHECK(std::string(s.component) == "PointingDeviceSensor");
+  CHECK(s.level == 1);
+  CHECK(std::string(s.node_types) == "TouchSensor");
+  CHECK(x3d_shortfalls_get(list, 1, &s) == X3D_ERR_NOT_FOUND);
+  x3d_shortfalls_free(list);
+  REQUIRE(x3d_doc_profile_shortfalls(doc, "Interactive", &list) == X3D_OK);
+  REQUIRE(x3d_shortfalls_count(list, &count) == X3D_OK);
+  CHECK(count == 0);
+  x3d_shortfalls_free(list);
+  CHECK(x3d_doc_profile_shortfalls(doc, "Everything", &list) == X3D_ERR_ARGUMENT);
+  CHECK(list == nullptr);
+  x3d_doc_free(doc);
+
+  // Newer content raises the required version.
+  const char newer[] = "<X3D version='4.1' profile='Full'><Scene>"
+                       "<Shape><PhysicalMaterial containerField='material'/></Shape></Scene></X3D>";
+  REQUIRE(x3d_doc_load_memory(newer, sizeof newer - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_doc_required_version(doc, &major, &minor) == X3D_OK);
+  CHECK(major == 4);
+  x3d_doc_free(doc);
+}
+
+TEST_CASE("C API imports glTF and BVH models as documents") {
+  const auto countNodes = [](x3d_doc *doc, const char *type) {
+    x3d_buffer out{};
+    REQUIRE(x3d_doc_write(doc, X3D_ENCODING_XML, &out) == X3D_OK);
+    const std::string xml(out.data, out.size);
+    x3d_buffer_free(&out);
+    size_t n = 0;
+    for (auto at = xml.find(std::string("<") + type); at != std::string::npos;
+         at = xml.find(std::string("<") + type, at + 1))
+      ++n;
+    return n;
+  };
+  x3d_import_options options{};
+  options.struct_size = sizeof options;
+  options.no_textures = 1;
+  x3d_doc *doc = nullptr;
+  x3d_diagnostics *warnings = nullptr;
+  REQUIRE(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, &warnings) == X3D_OK);
+  REQUIRE(warnings != nullptr);
+  x3d_diagnostics_free(warnings);
+  CHECK(countNodes(doc, "Shape") == 2);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+
+  // BVH by extension, with no warnings list.
+  REQUIRE(x3d_doc_import_file(X3D_C_TEST_BVH, nullptr, &doc, nullptr) == X3D_OK);
+  CHECK(countNodes(doc, "HAnimJoint") > 0);
+  x3d_doc_free(doc);
+
+  // The same glTF bytes a host fetched, in place.
+  std::ifstream file(X3D_C_TEST_GLB, std::ios::binary);
+  const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
+  REQUIRE(x3d_doc_import_gltf(bytes.data(), bytes.size(), "twobox.glb", "https://example.test/m",
+                              nullptr, nullptr, nullptr, &doc, nullptr) == X3D_OK);
+  CHECK(countNodes(doc, "Shape") == 2);
+  x3d_doc_free(doc);
+
+  // Failures.
+  CHECK(x3d_doc_import_file("/nonexistent/model.glb", nullptr, &doc, nullptr) == X3D_ERR_IO);
+  CHECK(doc == nullptr);
+  options.backend = "nosuch";
+  CHECK(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, nullptr) == X3D_ERR_PARSE);
+  options.backend = nullptr;
+  options.autoplay = 7;
+  CHECK(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, nullptr) == X3D_ERR_ARGUMENT);
+  const uint8_t junk[] = {1, 2, 3, 4};
+  CHECK(x3d_doc_import_gltf(junk, sizeof junk, nullptr, nullptr, nullptr, nullptr, nullptr, &doc,
+                            nullptr) == X3D_ERR_PARSE);
 }
 
 namespace {
