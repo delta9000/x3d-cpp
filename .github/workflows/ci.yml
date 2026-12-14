@@ -632,7 +632,7 @@ jobs:
         run: |
           podman run --rm -v "$PWD:/src" -w /src -e CMAKE_BUILD_PARALLEL_LEVEL=4 \
             docker.io/library/fedora:44 bash -ec '
-              dnf -y install gcc-c++ cmake ninja-build git clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader
+              dnf -y install gcc-c++ cmake ninja-build git clang clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader
               bash examples/wgpu_host/check.sh
             '
 
