@@ -1,8 +1,8 @@
 ---
 title: "ADR-0113: Reference shadow maps"
-summary: "The reference renderer uses single-sample depth maps and one hard comparison per light at the shaded position."
+summary: "The reference renderer uses single-sample depth maps, a one-texel normal offset and a 3 x 3 percentage-closer filter per light at the shaded position."
 tags: [adr, lighting, rendering, shadows]
-updated: 2026-12-11
+updated: 2026-12-14
 related:
   - 0027-reference-lighting-evaluator.md
   - 0028-shadow-visibility-seam.md
@@ -61,7 +61,7 @@ supplies the extracted geometry, scope and light fields.
 
 ### Light views
 
-Each layer is a 512 × 512 single-sample `depth32float` image. Use
+Each layer is a 1024 × 1024 single-sample `depth32float` image. Use
 column vectors and binary32 matrices. A view looking along unit vector
 `d` has rows `s = normalize(d × up)`, `s × d`, `−d` after subtracting
 the view origin. For directional and single-view spot lights use +Y up,
@@ -109,29 +109,36 @@ and X over Y. Each face is sampled independently.
    the same closed clip volume or with nonpositive `w`. A receiver
    outside all faces is unshadowed. This rule leaves the light's
    ordinary attenuation, radius and cone tests intact.
-4. For divided coordinates `(X,Y,Z)`, load the texel at
-   `floor(512 × (0.5 + X/2, 0.5 − Y/2))` from the top left, clamping
-   each index to [0, 511]. Use one unfiltered lookup, no PCF.
-   The receiver is occluded exactly when `Z − 2⁻²⁰ > storedDepth`.
-   Equality is lit.
-5. At 1× and 4× MSAA, triangles use the interpolated pixel centre once
+4. On the selected face, let `texel = 2w / (1024 × length(row₀))`, where
+   `row₀` is the first row of the face's 3 × 3 eye-to-clip linear part.
+   If the fragment's geometric eye normal has length in (0.5, 2), move
+   the eye position `texel` along it and transform again. A result with
+   nonpositive `w` is unshadowed. The face does not change.
+5. For divided coordinates `(X,Y,Z)`, the centre texel is
+   `floor(1024 × (0.5 + X/2, 0.5 − Y/2))` from the top left, clamped
+   to [0, 1023]. Compare the 3 × 3 block around it, clamping each index
+   to the map edge. A texel occludes exactly when
+   `Z − 2⁻²⁰ > storedDepth`; equality is lit. The occlusion is the
+   number of occluding texels divided by 9.
+6. At 1× and 4× MSAA, triangles use the interpolated pixel centre once
    per shaded primitive, including pixels covered only off-centre.
    All passing samples share that result. Coverage, colour-pass depth,
    blending and resolve keep their usual sample rules.
 
-For an occluded fragment multiply **only that light's** contribution
-(ambient, diffuse and specular) by `1 − clamp(shadowIntensity, 0, 1)`
-before summing lights. The factor is 1 otherwise. Emission, alpha and
+Multiply **only that light's** contribution (ambient, diffuse and
+specular) by `1 − clamp(shadowIntensity, 0, 1) × occlusion` before
+summing lights. Emission, alpha and
 other lights are independent. Physical lighting applies the factor in
 linear space before display encoding.
 
 ## Consequences
 
-A GPU can use a depth texture array, slope-scaled depth bias and one
-texel load per lookup. The fixed resolution bounds retained depth storage
-at 48 MiB per view. It also makes silhouettes step in texel increments.
-Slope bias reduces self-shadowing and can separate a shadow from a
-shallow contact. Geometry closer than a positional light's near plane
+A GPU can use a depth texture array, slope-scaled depth bias and nine
+texel loads per lookup. The fixed resolution bounds retained depth storage
+at 192 MiB per view. Silhouettes blend over three texels in nine steps
+instead of stepping in single texels. Slope bias and the normal offset
+remove self-shadowing on curved and grazing receivers, and can separate
+a shadow from a shallow contact by about one texel. Geometry closer than a positional light's near plane
 cannot cast into that face.
 
 ## Related

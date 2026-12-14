@@ -84,6 +84,10 @@ export class WebGPUCanvas {
     this._raf = requestAnimationFrame(() => this._frame());
     const br = this.browser;
     if (!br.session || !this.view || this.paused || this.waiting) return;
+    // At most two frames queued on the GPU: a browser whose GPU falls behind the
+    // animation frames would otherwise pile up staged uploads (skinned meshes
+    // write their vertices every frame) until the device runs out of memory.
+    if (this._inFlight >= 2) return;
     this._resize();
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
     br.tick(Math.max((performance.now() - this._t0) / 1000, br.time));
@@ -91,6 +95,8 @@ export class WebGPUCanvas {
     const enc = this.device.createCommandEncoder();
     this.view.render(enc, this.msaa.createView(), this.depth.createView(), this.size[0], this.size[1], this.ctx.getCurrentTexture().createView());
     this.device.queue.submit([enc.finish()]);
+    this._inFlight = (this._inFlight || 0) + 1;
+    Promise.resolve(this.device.queue.onSubmittedWorkDone()).finally(() => { this._inFlight--; });
     const now = performance.now();
     this.frames++; this.drawn = (this.drawn || 0) + 1;
     if (!this._fpsAt) this._fpsAt = now;

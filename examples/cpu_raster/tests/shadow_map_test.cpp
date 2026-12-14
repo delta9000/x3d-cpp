@@ -32,20 +32,31 @@ static void depthAndLookup() {
   CHECK(fb.depth(0, 0) == 7.0f / 16);
   CHECK(fb.depth(1, 0) == 9.0f / 16);
 
-  // At the crossing of four texels choose only the bottom-right one.
+  // At the crossing of four texels the receiver's texel is the bottom-right
+  // one, and the 3 x 3 block around it counts in ninths.
   shadow::Map map;
   constexpr int n = shadow::side;
   map.faces.push_back({identity, std::vector<float>(n * n, 1)});
   auto &depth = map.faces[0].depth;
   depth[(n / 2 - 1) * n + n / 2] = 0.5f;
-  CHECK(!map.occluded({0, 0, 0.5f + 0x1p-20f}));
-  CHECK(map.occluded({0, 0, 0.5f + 0x1p-19f}));
-  CHECK(!map.occluded({-0.5f / n, 0, 0.75f}));
-  CHECK(!map.occluded({0, 0.5f / n, 0.75f}));
-  CHECK(!map.occluded({0, 0, 1.01f}));
-  depth[n - 1] = 0;
-  CHECK(map.occluded({1, -1, 0.75f}));
-  CHECK(!map.occluded({1.01f, -1, 0.75f}));
+  CHECK(map.occlusion({0, 0, 0.5f + 0x1p-20f}) == 0);
+  CHECK(map.occlusion({0, 0, 0.5f + 0x1p-19f}) == 1.0f / 9);
+  CHECK(map.occlusion({-0.5f / n, 0, 0.75f}) == 1.0f / 9);
+  CHECK(map.occlusion({-2.5f / n, 0, 0.75f}) == 0);
+  CHECK(map.occlusion({3.0f / n, 0, 0.75f}) == 1.0f / 9);
+  CHECK(map.occlusion({5.0f / n, 0, 0.75f}) == 0);
+  CHECK(map.occlusion({0, 0, 1.01f}) == 0);
+  // The receiver moves one texel (2 / n here) along its normal first.
+  CHECK(map.occlusion({-4.0f / n, 0, 0.75f}, {1, 0, 0}) == 1.0f / 9);
+  CHECK(map.occlusion({-4.0f / n, 0, 0.75f}, {0.1f, 0, 0}) == 0); // Not a unit normal.
+  std::fill(depth.begin(), depth.end(), 0.5f);
+  CHECK(map.occlusion({0, 0, 0.75f}) == 1);
+  CHECK(map.occlusion({1, -1, 0.75f}) == 1); // Clamp to edge.
+  CHECK(map.occlusion({1.01f, -1, 0.75f}) == 0);
+  // A receiver just behind its own stored depth escapes when its normal
+  // faces the light.
+  CHECK(map.occlusion({0, 0, 0.5f + 0x1p-19f}) == 1);
+  CHECK(map.occlusion({0, 0, 0.5f + 0x1p-19f}, {0, 0, -1}) == 0);
 }
 
 static void cubeFaces() {
@@ -69,11 +80,12 @@ static void cubeFaces() {
   for (int i = 0; i < 6; ++i) {
     auto &d = cube.faces[i].depth;
     std::fill(d.begin(), d.end(), 0.5f);
-    for (int j = 0; j < 6; ++j) CHECK(cube.occluded(axes[j]) == (i == j));
-    CHECK(cube.occluded({1, -1, 1}) == (i == 1)); // Z wins a corner tie.
-    CHECK(cube.occluded({1, -1, 0}) == (i == 2)); // X wins a tie with Y.
-    CHECK(!cube.occluded(axes[i] * 9));
-    CHECK(!cube.occluded(axes[i] * 0.001f));
+    const auto full = [&](g::vec3 p) { return cube.occlusion(p) == 1; };
+    for (int j = 0; j < 6; ++j) CHECK(full(axes[j]) == (i == j));
+    CHECK(full({1, -1, 1}) == (i == 1)); // Z wins a corner tie.
+    CHECK(full({1, -1, 0}) == (i == 2)); // X wins a tie with Y.
+    CHECK(cube.occlusion(axes[i] * 9) == 0);
+    CHECK(cube.occlusion(axes[i] * 0.001f) == 0);
     std::fill(d.begin(), d.end(), 1);
   }
 }
