@@ -136,6 +136,15 @@ TEST_CASE("HAnimSite places an IK end effector and its accessory and bound camer
   const SFVec3f target{4, 1, 0};
   const auto solution = hanim::solveJointChainIK({joint}, siteOffset, parentWorld, target);
   REQUIRE(solution.size() == 1);
+  // The scene overload finds the same frame above the joint.
+  const auto inScene = hanim::solveJointChainIK(ctx, {joint}, siteOffset, target);
+  REQUIRE(inScene.size() == 1);
+  CHECK(near(inScene.front().rotation.x * inScene.front().rotation.angle,
+             solution.front().rotation.x * solution.front().rotation.angle));
+  CHECK(near(inScene.front().rotation.y * inScene.front().rotation.angle,
+             solution.front().rotation.y * solution.front().rotation.angle));
+  CHECK(near(inScene.front().rotation.z * inScene.front().rotation.angle,
+             solution.front().rotation.z * solution.front().rotation.angle));
   REQUIRE(ctx.postEvent(joint, "set_rotation", solution.front().rotation) == FieldWriteResult::Ok);
   s->tick(0.2);
   const auto delta = ex.delta();

@@ -60,6 +60,8 @@ X3D_C_6 {
     x3d_generated_cube_maps_free;
     x3d_generated_cube_maps_get;
     x3d_generated_cube_maps_users;
+    x3d_hanim_name_count;
+    x3d_hanim_name_get;
     x3d_last_error;
     x3d_lights_count;
     x3d_lights_free;
@@ -117,6 +119,8 @@ X3D_C_6 {
     x3d_session_find_path;
     x3d_session_generated_cube_maps;
     x3d_session_get_field;
+    x3d_session_hanim_ik;
+    x3d_session_hanim_mass;
     x3d_session_inline_diagnostics;
     x3d_session_invalidate_glyphs;
     x3d_session_item_clip;
@@ -181,6 +185,7 @@ X3D_C_6 {
     x3d_session_snapshot_view;
     x3d_session_string_key;
     x3d_session_tick;
+    x3d_session_tick_timed;
     x3d_session_view_offset;
     x3d_session_viewpoint;
     x3d_session_viewpoint_count;

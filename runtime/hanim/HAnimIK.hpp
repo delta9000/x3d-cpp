@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
+namespace x3d::runtime { class X3DExecutionContext; }
 
 namespace x3d::runtime::hanim {
 
@@ -37,6 +38,14 @@ struct IkOptions {
 std::vector<IkJointRotation> solveJointChainIK(const std::vector<const x3d::nodes::X3DNode *> &chain,
                                                const x3d::core::SFVec3f &effector,
                                                const Mat4 &parentWorld,
+                                               const x3d::core::SFVec3f &target,
+                                               IkOptions options = {});
+
+/// The same over joints in a running scene: the frame above the first joint
+/// is its first-path world transform without its own local transform.
+std::vector<IkJointRotation> solveJointChainIK(const X3DExecutionContext &ctx,
+                                               const std::vector<const x3d::nodes::X3DNode *> &chain,
+                                               const x3d::core::SFVec3f &effector,
                                                const x3d::core::SFVec3f &target,
                                                IkOptions options = {});
 
