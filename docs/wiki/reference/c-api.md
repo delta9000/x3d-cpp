@@ -55,7 +55,10 @@ declarations a C++ translation unit sees.
 | Document header (#514) | `x3d/document.hpp`, `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` |
 | Session header (#514) | `x3d/session.hpp`, `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` |
 | Extraction header (#514) | `x3d/extract.hpp`, `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries |
-| Import header (#514) | `x3d/import.hpp`, `importFile`, `importGltf` | C++ only for standalone import. These return SDK document and resolver types. C hosts can load glTF through Inline or 3D Tiles. |
+| Import header (#514) | `x3d/import.hpp`, `importFile`, `importGltf` | `x3d_doc_import_file`, `x3d_doc_import_gltf` |
+| glTF export | `writeGlb` | `x3d_session_write_glb` |
+| Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` |
+| Camera fit | `sceneWorldBounds`, `fitCamera`, `fitClipPlanes` | `x3d_session_bounds`, `x3d_fit_camera`, `x3d_fit_clip_planes` |
 
 See also [C++ SDK features without a C entry point](#c-sdk-features-without-a-c-entry-point).
 
@@ -70,9 +73,14 @@ See also [C++ SDK features without a C entry point](#c-sdk-features-without-a-c-
 | `x3d_doc_load_memory_with_resources` | The same, with every Inline and EXTERNPROTO document fetched through an `x3d_resource_handler` instead of the local file system. |
 | `x3d_doc_load_memory_with_options`, `x3d_doc_load_file_with_options` | The same loads with `x3d_load_options` (see [Load options and cancel](#load-options-and-cancel)). NULL options behave as `x3d_doc_load_memory` with `X3D_ENCODING_AUTO`, or as `x3d_doc_load_file`. |
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
-| `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
+| `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
+| `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
+| `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |
+| `x3d_doc_profile_shortfalls`, `x3d_shortfalls_count`, `x3d_shortfalls_get`, `x3d_shortfalls_free` | The components the scene uses above a profile (NULL: the declared one) plus the document's `component` statements, for its declared version (`profileShortfalls`): component, level and up to three node types. An unknown profile name is `X3D_ERR_ARGUMENT`. |
+| `x3d_doc_import_file` | Imports a glTF (`.gltf`, `.glb`) or BVH model as a document (`importFile` with the built-in backends; Assimp and USD are optional C++ backends). `x3d_import_options` sets the backend, output path (texture urls are relative to its directory, and the textures are written below it), assets and texture roots, `no_textures`, `hanim`, `autoplay`, `samples_per_interval` and `bvh_metres_per_unit`. The optional warnings list holds `X3D_DIAGNOSTIC_IMPORT` entries for content the backend could not map. `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
+| `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_INLINE` (`X3D_PENDING` while pending), and images become texture urls the session resolves. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
 
 ### Editing a document
@@ -322,6 +330,13 @@ flags or view counts return `X3D_ERR_ARGUMENT`.
 an infinite far plane when `far_limited` is zero. Orthographic projection
 preserves the extent centre and requires `far_plane > near_plane`.
 
+`x3d_session_bounds` returns the union of the last extraction's world
+placement boxes (`sceneWorldBounds`). `x3d_fit_camera` builds a perspective
+camera that frames an `x3d_bounds` from a direction (`fitCamera`), for hosts
+with no bound Viewpoint; `x3d_fit_clip_planes` sets a camera's near and far
+planes around a box (`fitClipPlanes`). Bounds that are not finite or have
+`min` above `max` are `X3D_ERR_ARGUMENT`.
+
 `x3d_off_axis_projection` takes four world-space triples
 (eye, lower left, lower right, upper left), near and far distances,
 `far_limited` and `reverse_z`. It writes separate projection and view
@@ -469,6 +484,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_snapshot_view`, `x3d_session_delta_view` | Snapshot or delta for a [specified view](#multiple-views). |
 | `x3d_session_delta` | Returns changes from the latest tick. The first call returns a baseline. Repeating the call with no changes returns an empty delta. Switching back from an indexed view replaces the live set. |
 | `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
+| `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. |
 | `x3d_delta_truncated` | 1 when the walk behind the delta stopped at the graph-walk or mesh-vertex budget, so the delta is a partial view ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)); 0 otherwise. The delta still applies. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
@@ -833,11 +849,7 @@ These have no C entry point:
 
 | C++ SDK feature | Nearest C call |
 |---|---|
-| glTF export (`sdk::writeGlb`) | None; `x3d_doc_write` writes the X3D encodings |
-| Model import as a document (`sdk::importFile`) | glTF loads through an Inline url or a 3D Tiles tileset |
 | H-Anim inverse kinematics, mass properties and name tables | `X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` |
-| `fittingProfile`, `profileShortfalls`, `requiredVersion` | `X3D_DIAGNOSTIC_PROFILE` and `X3D_DIAGNOSTIC_VERSION` from `x3d_doc_validate` |
-| `fitCamera`, `fitClipPlanes` | `x3d_session_nav_view_all` |
 
 ## Status codes and version
 

@@ -21,8 +21,11 @@ X3D_C_6 {
     x3d_doc_field_count;
     x3d_doc_field_desc;
     x3d_doc_find_def;
+    x3d_doc_fitting_profile;
     x3d_doc_free;
     x3d_doc_get_field_text;
+    x3d_doc_import_file;
+    x3d_doc_import_gltf;
     x3d_doc_insert;
     x3d_doc_load_file;
     x3d_doc_load_file_with_options;
@@ -30,8 +33,10 @@ X3D_C_6 {
     x3d_doc_load_memory_with_options;
     x3d_doc_load_memory_with_resources;
     x3d_doc_node_describe;
+    x3d_doc_profile_shortfalls;
     x3d_doc_remove;
     x3d_doc_remove_route;
+    x3d_doc_required_version;
     x3d_doc_route;
     x3d_doc_route_count;
     x3d_doc_set_def;
@@ -49,6 +54,8 @@ X3D_C_6 {
     x3d_environment_view;
     x3d_field_value_free;
     x3d_field_value_view;
+    x3d_fit_camera;
+    x3d_fit_clip_planes;
     x3d_generated_cube_maps_count;
     x3d_generated_cube_maps_free;
     x3d_generated_cube_maps_get;
@@ -92,6 +99,7 @@ X3D_C_6 {
     x3d_session_bbox_display_count;
     x3d_session_bind_viewpoint;
     x3d_session_body_state;
+    x3d_session_bounds;
     x3d_session_camera;
     x3d_session_check_anchor_world;
     x3d_session_create;
@@ -179,12 +187,16 @@ X3D_C_6 {
     x3d_session_viewpoint_group;
     x3d_session_viewpoint_group_count;
     x3d_session_visible_items;
+    x3d_session_write_glb;
     x3d_shader_field;
     x3d_shader_field_texture;
     x3d_shader_field_texture_stage;
     x3d_shader_free;
     x3d_shader_stage_get;
     x3d_shader_view;
+    x3d_shortfalls_count;
+    x3d_shortfalls_free;
+    x3d_shortfalls_get;
     x3d_splats_free;
     x3d_splats_view;
     x3d_tile_selection_count;

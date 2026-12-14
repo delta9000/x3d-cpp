@@ -12,15 +12,6 @@
 
 using namespace x3d::c_api;
 
-struct x3d_diagnostics {
-  struct Entry {
-    x3d_diagnostic_category category;
-    x3d_diagnostic_severity severity;
-    std::string message;
-  };
-  std::vector<Entry> entries;
-};
-
 namespace x3d::c_api {
 
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user,
@@ -55,6 +46,21 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     default: return runtime::extract::AssetResult::makeFailed();
     }
   };
+}
+
+x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout) {
+  x3d::Budget budget;
+  if (cancel) budget.cancel = &cancel->requested;
+  require(!std::isnan(timeout), X3D_ERR_ARGUMENT, "timeout_seconds is NaN");
+  if (timeout > 0) {
+    const auto now = std::chrono::steady_clock::now();
+    const auto room = std::chrono::duration<double>(
+        std::chrono::steady_clock::time_point::max() - now).count();
+    if (timeout < room)
+      budget.deadline = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                  std::chrono::duration<double>(timeout));
+  }
+  return budget;
 }
 
 } // namespace x3d::c_api
@@ -129,19 +135,8 @@ LoadSettings loadSettings(const x3d_load_options *opts) {
   settings.handler = X3D_LOAD_OPTION(opts, resource_handler).value_or(nullptr);
   settings.user = X3D_LOAD_OPTION(opts, resource_user).value_or(nullptr);
   settings.deferExternProtos = X3D_LOAD_OPTION(opts, defer_extern_protos).value_or(0) != 0;
-  if (const auto *cancel = X3D_LOAD_OPTION(opts, cancel).value_or(nullptr))
-    settings.limits.budget.cancel = &cancel->requested;
-  const double timeout = X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0);
-  require(!std::isnan(timeout), X3D_ERR_ARGUMENT, "timeout_seconds is NaN");
-  if (timeout > 0) {
-    const auto now = std::chrono::steady_clock::now();
-    const auto room = std::chrono::duration<double>(
-        std::chrono::steady_clock::time_point::max() - now).count();
-    if (timeout < room)
-      settings.limits.budget.deadline =
-          now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                    std::chrono::duration<double>(timeout));
-  }
+  settings.limits.budget = budgetFor(X3D_LOAD_OPTION(opts, cancel).value_or(nullptr),
+                                     X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0));
   auto limit = [](std::size_t &target, std::optional<uint64_t> value) {
     if (value && *value)
       target = static_cast<std::size_t>(

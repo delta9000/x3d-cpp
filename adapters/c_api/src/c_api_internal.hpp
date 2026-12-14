@@ -56,6 +56,15 @@ struct x3d_doc_node {
   std::shared_ptr<sdk::X3DNode> node;
 };
 
+struct x3d_diagnostics {
+  struct Entry {
+    x3d_diagnostic_category category;
+    x3d_diagnostic_severity severity;
+    std::string message;
+  };
+  std::vector<Entry> entries;
+};
+
 struct x3d_cancel {
   std::atomic<bool> requested{false};
 };
@@ -258,6 +267,9 @@ std::optional<T> optionField(const Options *opts, std::size_t offset, const T &v
 inline bool hasOption(const x3d_session_options *opts, std::size_t offset, std::size_t size) {
   return opts && opts->struct_size >= offset + size;
 }
+
+// A Budget from a caller's cancel flag and timeout (seconds; <= 0: none).
+x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout);
 
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user,
                                                  size_t limit = SIZE_MAX);

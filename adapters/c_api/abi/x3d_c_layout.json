@@ -96,6 +96,70 @@
     ]
    ]
   },
+  "x3d_component_shortfall": {
+   "size": 24,
+   "align": 8,
+   "members": [
+    [
+     "component",
+     0
+    ],
+    [
+     "level",
+     8
+    ],
+    [
+     "node_types",
+     16
+    ]
+   ]
+  },
+  "x3d_import_options": {
+   "size": 64,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "backend",
+     8
+    ],
+    [
+     "output_path",
+     16
+    ],
+    [
+     "assets_root",
+     24
+    ],
+    [
+     "texture_root",
+     32
+    ],
+    [
+     "no_textures",
+     40
+    ],
+    [
+     "hanim",
+     41
+    ],
+    [
+     "autoplay",
+     44
+    ],
+    [
+     "samples_per_interval",
+     48
+    ],
+    [
+     "bvh_metres_per_unit",
+     56
+    ]
+   ]
+  },
   "x3d_view_eye": {
    "size": 24,
    "align": 4,
@@ -199,6 +263,40 @@
     [
      "lights_changed",
      99
+    ]
+   ]
+  },
+  "x3d_glb_options": {
+   "size": 56,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "image_handler",
+     8
+    ],
+    [
+     "image_user",
+     16
+    ],
+    [
+     "cancel",
+     24
+    ],
+    [
+     "timeout_seconds",
+     32
+    ],
+    [
+     "max_bytes",
+     40
+    ],
+    [
+     "generator",
+     48
     ]
    ]
   },
@@ -631,6 +729,24 @@
     [
      "far_limited",
      96
+    ]
+   ]
+  },
+  "x3d_bounds": {
+   "size": 28,
+   "align": 4,
+   "members": [
+    [
+     "min",
+     0
+    ],
+    [
+     "max",
+     12
+    ],
+    [
+     "empty",
+     24
     ]
    ]
   },

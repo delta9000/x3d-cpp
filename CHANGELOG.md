@@ -12,6 +12,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   X3DRC path text now in `runtime/NodePath`), RigidBody engine state
   (`x3d_session_body_state`), and typed Inline and Anchor load reports
   (`x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics`).
+- C ABI: model import (`x3d_doc_import_file`, `x3d_doc_import_gltf`), glTF
+  export (`x3d_session_write_glb`), profile and version fit
+  (`x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`,
+  `x3d_doc_required_version`) and camera fit (`x3d_session_bounds`,
+  `x3d_fit_camera`, `x3d_fit_clip_planes`).
 - Learn X3D in the browser: ten wiki lessons, each embedding the X3D playground
   (`examples/web/web/playground.html`), a source editor beside the running world
   with validation, a Script console and exercises checked against the running
