@@ -908,14 +908,19 @@ auto NavigationSystem::avatarVolumes(const Frame &f, const Avatar &avatar, const
 void NavigationSystem::updateRestingContacts(double now, X3DExecutionContext &ctx, X3DNode *vp,
                                              NavigationInfo *nav, bool walk) {
   const auto revision = std::make_tuple(vp, ctx.transformRevision(), ctx.sceneTopologyRevision());
-  const auto &dirty = ctx.dirtyTracker();
-  const bool surfaceChanged = std::ranges::any_of(dirty.changedNodes(), [&](const auto *node) {
-    return (dirty.flags(node) & (DirtyBounds | DirtyActiveChild)) != 0 ||
-           node == nav || node->nodeTypeName() == "Collision";
-  });
-  // Once in contact, recheck each tick to clear the event on departure.
-  if (touched_.empty() && (!havePlaceRevision_ || revision != placeRevision_ ||
-                           surfaceChanged || !colliding_.empty())) {
+  const auto surfaceChanged = [&] {
+    const auto &dirty = ctx.dirtyTracker();
+    return std::ranges::any_of(dirty.changedNodes(), [&](const auto *node) {
+      return (dirty.flags(node) & (DirtyBounds | DirtyActiveChild)) != 0 ||
+             node == nav || node->nodeTypeName() == "Collision";
+    });
+  };
+  // Once in contact, recheck each tick to clear the event on departure. The
+  // zero-travel query only reports contacts with Collision groups, so a scene
+  // without one skips it; movement sweeps (stopAtCollision) do not.
+  if (touched_.empty() && sceneHasCollision(ctx) &&
+      (!havePlaceRevision_ || revision != placeRevision_ || !colliding_.empty() ||
+       surfaceChanged())) {
     const Frame frame = frameOf(ctx, vp);
     auto avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
     if (avatar.radius > 0.0f) {
@@ -936,6 +941,17 @@ void NavigationSystem::updateRestingContacts(double now, X3DExecutionContext &ct
   placeRevision_ = revision;
   havePlaceRevision_ = true;
   finishContacts(now, ctx);
+}
+
+bool NavigationSystem::sceneHasCollision(const X3DExecutionContext &ctx) {
+  const auto &nodes = ctx.sceneNodes();
+  const std::pair census{ctx.sceneTopologyRevision(), nodes.size()};
+  if (collisionCensus_ != census) {
+    sceneHasCollision_ = std::ranges::any_of(
+        nodes, [](const X3DNode *node) { return node->nodeTypeName() == "Collision"; });
+    collisionCensus_ = census;
+  }
+  return sceneHasCollision_;
 }
 
 // §23.4.2: isActive `TRUE` + collideTime when a Collision group's collision
