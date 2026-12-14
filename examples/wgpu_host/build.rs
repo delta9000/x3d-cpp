@@ -109,6 +109,16 @@ fn main() {
             )
             .replace("I.model", "placements[I.slot].model")
             .replace("I.normalModel", "placements[I.slot].normalModel");
+            // An 8-bit target clamps the blend source. Premultiplying in the
+            // shader keeps the float target's unclamped source-over, since any
+            // product above one also stores as one.
+            let retained = replace_once(
+                &retained,
+                "fn primColor(c : vec4f) -> vec4f {",
+                "override premultiply : bool = false;
+fn primColor(c : vec4f) -> vec4f {
+  if (premultiply && I.primitiveBlend != 0u) { return vec4f(c.rgb * c.a, c.a); }",
+            );
             let retained = format!(
                 "{MATRICES}\n@group(1) @binding(1) var<storage, read> placements : array<Matrices>;\n{retained}"
             );
@@ -416,6 +426,41 @@ var<private> placement : u32;",
         "-> Fragment {
     placement = t.sampleIndex;",
     );
-    src.replace("p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)", "p")
-        .replace("1u << t.sampleIndex", "1u")
+    let src = src
+        .replace("p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)", "p")
+        .replace("1u << t.sampleIndex", "1u");
+    live(&src)
+}
+
+// Live drawing uses the browser's vs and fs with hardware interpolation and
+// coverage. The instance selects a placement, and the fragment stage reads
+// the same placement from a flat varying.
+fn live(source: &str) -> String {
+    let src = replace_once(
+        source,
+        "@location(9) tc3 : vec3f,",
+        "@location(9) tc3 : vec3f,
+  @location(10) @interpolate(flat) slot : u32,",
+    );
+    format!(
+        "{src}
+@vertex fn vsLive(@location(0) p : vec3f, @location(1) n : vec3f, @location(2) c : vec4f,
+                  @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
+                  @location(6) tc3 : vec3f, @builtin(instance_index) k : u32) -> VOut {{
+    placement = slots[k];
+    if (placement == 0xffffffffu) {{
+        var hidden : VOut;
+        hidden.clip = vec4f(0., 0., -1., 1.);
+        return hidden;
+    }}
+    var o = triangleVertex(p, n, c, fd, uv01, uv23, tc3);
+    o.slot = placement;
+    return o;
+}}
+@fragment fn fsLive(v : VOut, @builtin(front_facing) front : bool) -> @location(0) vec4f {{
+    placement = v.slot;
+    return primColor(triangleColor(v, front));
+}}
+"
+    )
 }

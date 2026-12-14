@@ -33,6 +33,8 @@ pub enum Kind {
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
 pub enum Shape {
     Capture,
+    // Live vertex-buffer triangles drawn with the browser's vs and fs.
+    Triangles,
     Lines(bool),
     Points,
     Shadow,
@@ -53,7 +55,7 @@ pub struct Gpu {
     pub device: Device,
     pub queue: Queue,
     modules: HashMap<&'static str, ShaderModule>,
-    render: RefCell<HashMap<(Kind, u32), RenderPipeline>>,
+    render: RefCell<HashMap<(Kind, u32, TextureFormat), RenderPipeline>>,
     compute: RefCell<HashMap<(&'static str, &'static str), ComputePipeline>>,
     pub frame: BindGroupLayout,
     pub item: BindGroupLayout,
@@ -272,13 +274,24 @@ impl Gpu {
         })
     }
     pub fn pipeline(&self, kind: Kind, samples: u32) -> RenderPipeline {
+        use Kind::*;
+        let format = if matches!(kind, Splat | Resolve | Encode | Store | Mip) {
+            COLOR
+        } else {
+            TARGET
+        };
+        self.pipeline_for(kind, samples, format)
+    }
+    // The key holds the colour format and every shader specialization:
+    // Kind selects the module, entry points and override constants.
+    pub fn pipeline_for(&self, kind: Kind, samples: u32, format: TextureFormat) -> RenderPipeline {
         self.render
             .borrow_mut()
-            .entry((kind, samples))
-            .or_insert_with(|| self.make_pipeline(kind, samples))
+            .entry((kind, samples, format))
+            .or_insert_with(|| self.make_pipeline(kind, samples, format))
             .clone()
     }
-    fn make_pipeline(&self, kind: Kind, n: u32) -> RenderPipeline {
+    fn make_pipeline(&self, kind: Kind, n: u32, format: TextureFormat) -> RenderPipeline {
         use Kind::*;
         use Shape::*;
         let mut vert = "vs";
@@ -298,7 +311,7 @@ impl Gpu {
                 blend: alpha,
                 env,
             } => {
-                let instanced = retained && shape == Capture && !alpha;
+                let instanced = retained && matches!(shape, Capture | Triangles) && !alpha;
                 shadow = matches!(shape, Depth | Shadow);
                 groups.extend([
                     Some(&self.frame),
@@ -316,7 +329,10 @@ impl Gpu {
                 if matches!(shape, Capture | Lines(_) | Points) {
                     groups.push(Some(&self.prim));
                 }
-                if alpha {
+                if alpha && retained && format == COLOR {
+                    blend = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+                    constants.push(("premultiply", 1.));
+                } else if alpha {
                     blend = Some(BlendState::ALPHA_BLENDING);
                 }
                 if solid {
@@ -329,6 +345,13 @@ impl Gpu {
                     Capture => {
                         vert = "vsCapture";
                         frag = "fsCapture";
+                    }
+                    Triangles => {
+                        attrs = 7;
+                        if instanced {
+                            vert = "vsLive";
+                            frag = "fsLive";
+                        }
                     }
                     Lines(wide) => {
                         vert = "vsLine";
@@ -417,11 +440,7 @@ impl Gpu {
             attributes: &attributes[..attrs],
         })];
         let targets = [Some(ColorTargetState {
-            format: if matches!(kind, Splat | Resolve | Encode | Store | Mip) {
-                COLOR
-            } else {
-                TARGET
-            },
+            format,
             blend,
             write_mask: if kind == Clear {
                 ColorWrites::empty()

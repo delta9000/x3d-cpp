@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-13
+updated: 2026-12-14
 related:
   - index.md
   - web.md
@@ -47,6 +47,7 @@ path as a library search path. The host checks the ABI version at startup.
 | `--samples 1\|4` | One sample by default. At four samples the resolve averages the stored bytes and rounds ties up. |
 | `--camera FILE` | Supply a [host view and projection](cpu-raster.md#host-camera) for a single render. |
 | `--batch` | Read one tab-separated line per request with scene, output, width, height and samples. Print `ok` after each file. A batch shares the device and pipelines. Each request starts a fresh session. |
+| `--cave SCENE FRAMES [--live]` | Render [CAVE frames](#cave-frames) and print per-frame CPU times as CSV. `--live` selects live drawing. |
 
 ## Render path
 
@@ -106,6 +107,37 @@ layer viewport, RenderedTexture and generated cube face. It batches each
 light's shadow faces after fitting them. Projector rays and transparent
 sorting use the full list before the host skips draws.
 
+## CAVE frames
+
+`--cave` places six walls of a 2 m room around the bound viewpoint and renders
+two eyes per wall at 1024 × 1024, 12 views per frame. Each frame sets all 12
+view volumes, ticks once, applies the delta and draws each eye. The first two
+frames are warm-up and print nothing. Columns are CPU milliseconds for the
+feed, visibility, bind groups, encoding, submission and total, then counts of
+prepared and drawn items, created objects, buffer writes, pipelines, bindings
+and draw calls.
+
+`src/cave/cache.rs` keeps the layer's surfaces across frames. Placements have
+slots in a shared matrix table, transform updates scatter into it with one
+compute dispatch, and opaque placements replay render bundles grouped by
+pipeline, material, viewport and clip. A scene the cache cannot hold uses the
+full renderer for every eye: shadows, generated cube maps, RenderedTexture,
+volumes, splats, particles, more than one layer or any other render target.
+
+| Mode | Triangles | Target | Blending |
+|---|---|---|---|
+| Exact (default) | `vsCapture` and `fsCapture`, with the snapshot renderer's clipping and 1/16-pixel coverage | RGBA32Float, encoded to RGBA8 after the layer | Source-over in float, rounded to bytes before each later transparent draw |
+| Live (`--live`) | `vs` and `fs` from vertex and index buffers, hardware clipping and coverage | RGBA8Unorm | Source-over into bytes, sorted back to front without intermediate passes |
+
+Live drawing keeps the capture entry points for triangles with
+EnvironmentLight, image cube textures, back materials or hatching. Lines and
+points use the same entry points in both modes. Instanced live draws select a
+placement per instance and pass its slot to the fragment stage as a flat
+varying. Transparent live draws premultiply in the shader and blend with
+`one, one-minus-src-alpha`. Without this, the byte target would clamp a lit
+colour above one before blending, unlike the float target. Pipeline keys
+contain the kind, the specialization, the sample count and the colour format.
+
 ### Vulkan modules
 
 Naga 31.0.1 parses and validates all twelve captured modules and five derived
@@ -118,6 +150,7 @@ the following adaptations in `OUT_DIR`. Both versions remain there for inspectio
 | `surface` | The host clips triangles against the near plane and uploads both unsnapped positions for interpolation and positions snapped to 1/16 pixel for coverage. Triangles use the capture entry points. Shadow coverage uses the same grid. The clip-plane test runs after shading to avoid a lavapipe fault when a discard precedes derivatives. Bilinear sampling uses the CPU’s interpolation order. |
 | `surface`, `volume`, `volume-msaa` | An integer shift preserves the high part of the renderer’s split division by 255. This prevents folding to a single rounded reciprocal, which moves some texels across a half-byte boundary. |
 | `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
+| `retained`, `instances` | Retained draws read matrices from a slot table. `instances` reads item data and the visible slot per instance, and adds `vsLive` and `fsLive`. A `premultiply` override serves blending into byte targets. |
 | `surface`, `capture`, `resolve` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
 
 ## Pixel comparisons
@@ -142,6 +175,18 @@ At both 1× and 4×, each model must have zero exact CPU differences at
 checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
+
+The task also runs two CAVE tests. `retained_cave_views` requires exact
+equality with the full renderer for every eye of three generated benchmark
+scenes. `live_cave_views` compares live drawing with the exact full renderer
+for every eye of `tests/live.x3d`, `tests/mixed.x3d` and, from inside the
+grid, `animated50` and `city100`. The fixtures cover glyphs, nearest texture
+sampling, overlapping transparency, lines, points and motion. Pixels that
+match the most common reference colour in both images are background. For
+each other pixel the test takes the smallest largest-channel difference to
+the reference pixel and its eight neighbours. At most 0.2% of these pixels may
+differ by more than two steps. `X3D_LIVE_OUT` names a directory that receives
+both PPM images for each compared eye.
 
 For `tests/scenes/`, `examples/wgpu_host/allowlist.json` gives the maximum
 number of differing pixels for each scene path and sample count. Missing

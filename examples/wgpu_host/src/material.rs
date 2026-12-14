@@ -224,6 +224,17 @@ impl Material {
             Ok(mat)
         }
     }
+    // Live drawing interpolates in hardware. Image cube directions and
+    // back or hatched faces keep the exact capture reconstruction.
+    pub fn live(&self) -> bool {
+        self.back.is_none()
+            && self.front.hatched == 0
+            && !self.slots.iter().flatten().any(|s| {
+                s.texture
+                    .as_ref()
+                    .is_some_and(|t| t.depth_or_array_layers() == 6)
+            })
+    }
     pub fn textured(&self) -> bool {
         self.slots.iter().any(Option::is_some)
     }
