@@ -131,8 +131,10 @@ through wgpu, prints its warnings and errors on stderr, and fails a render, a
 `--batch` request or the retained CAVE test that raised an error. A missing
 layer also fails. Set `VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING=false`:
 the layer otherwise skips modules its on-disk cache already checked,
-including ones that failed. `check.sh` sets both, so every pixel model, suite
-scene and CAVE frame of the gate runs under validation.
+including ones that failed. `check.sh` sets both for every pixel model and
+suite scene. Its retained CAVE test runs without the layer, which takes about
+25 minutes per bench scene on lavapipe; run that test with the two variables
+set to check its pipelines.
 
 ## Pixel comparisons
 
