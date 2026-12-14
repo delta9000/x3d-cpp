@@ -2,10 +2,11 @@
 title: H-Anim
 summary: HAnim 2.0 skeleton validation, joint limits, motion and pose playback, and skin deformation.
 tags: [subsystem, hanim, skinning, motion, extraction]
-updated: 2026-12-12
+updated: 2026-12-14
 related:
   - ../../explanation/decisions/0055-hanim-skinning-descriptor.md
   - extract.md
+  - ../../tutorials/learn-x3d/11-characters.md
 ---
 
 # H-Anim
@@ -350,3 +351,4 @@ See the [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/
 ## Related
 
 - [Extraction pipeline](extract.md)
+- [Lesson 11: Characters with H-Anim](../../tutorials/learn-x3d/11-characters.md): a skinned walker and an editable humanoid in the browser

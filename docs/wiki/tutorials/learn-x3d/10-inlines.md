@@ -2,9 +2,10 @@
 title: "Lesson 10: Inlines and reuse"
 summary: Load one X3D file into another with Inline, share nodes with DEF and USE, and reach into an Inline with IMPORT and EXPORT.
 tags: [tutorial, x3d, browser, inline, reuse]
-updated: 2026-12-12
+updated: 2026-12-14
 related:
   - 09-scripts.md
+  - 11-characters.md
   - index.md
 hide: [toc]
 ---
@@ -40,6 +41,8 @@ and the outer world brings one in under a local name with `IMPORT`:
 ```
 
 After the IMPORT, `TreeLeaves` works in ROUTEs like any DEF name.
+
+Next: [Lesson 11: Characters with H-Anim](11-characters.md).
 
 ## Where next
 

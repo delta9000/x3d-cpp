@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x3d-cpp world</title>
+<style>
+html, body { margin: 0; height: 100%; background: #000; }
+x3d-viewer { height: 100%; }
+</style>
+</head>
+<body>
+<!-- One world, full size, for an iframe: embed.html?src=URL (a url of this site). -->
+<x3d-viewer id="viewer"></x3d-viewer>
+<script type="module">
+import './x3d-element.js';
+const viewer = document.getElementById('viewer');
+const src = new URLSearchParams(location.search).get('src');
+const url = src && new URL(src, document.baseURI);
+if (url && url.origin === location.origin) viewer.setAttribute('src', url.href);
+else viewer.ready.then(() => viewer._error(new Error(src ? `${src} is not on this site` : 'no ?src= world given')));
+</script>
+</body>
+</html>
