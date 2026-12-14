@@ -6,27 +6,7 @@ use std::{
     path::Path,
 };
 
-#[allow(
-    dead_code,
-    non_camel_case_types,
-    non_upper_case_globals,
-    non_snake_case
-)]
-mod ffi {
-    include!(concat!(env!("OUT_DIR"), "/ffi.rs"));
-}
-mod camera;
-mod cave;
-mod feed;
-mod gpu;
-mod images;
-mod lighting;
-mod material;
-mod mesh;
-mod render;
-mod shadow;
-mod splats;
-mod volume;
+use x3d_wgpu::{camera, cave, feed, ffi, gpu, material};
 
 fn render(
     g: &gpu::Gpu,

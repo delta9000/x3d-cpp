@@ -1,8 +1,14 @@
 //! Linux host-thread CPU benchmark for the twelve off-axis wall views.
 mod cache;
-use crate::{camera::inverse, feed::*, ffi::*, gpu::Gpu, material::Captures};
+use crate::{
+    camera::inverse,
+    feed::*,
+    ffi::*,
+    gpu::{COLOR, Gpu},
+    material::Captures,
+};
 use anyhow::{Result, ensure};
-use cache::Cache;
+pub use cache::Cache;
 pub use cache::Mode;
 use glam::{Mat4, Vec3};
 use std::{
@@ -165,6 +171,8 @@ impl Visibility {
 // Without a cache, every eye uses the full renderer.
 pub struct Target {
     pub side: u32,
+    // Rgba8Unorm or Bgra8Unorm: the byte format the cache writes.
+    pub format: wgpu::TextureFormat,
     pub eyes: std::ops::Range<usize>,
     pub cache: Option<Cache>,
 }
@@ -312,7 +320,7 @@ fn advance(
         if retry || (stale && scene.lights.scoped()) {
             scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
             for target in targets.iter_mut() {
-                target.cache = Cache::new(g, scene, images, mode, target.side)?;
+                target.cache = Cache::new(g, scene, images, mode, target.side, target.format)?;
             }
         }
         for &id in ids(d.updated_transform) {
@@ -356,7 +364,8 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     let mut targets = [Target {
         side: SIDE,
         eyes: 0..12,
-        cache: Cache::new(g, &scene, &images, mode, SIDE)?,
+        format: COLOR,
+        cache: Cache::new(g, &scene, &images, mode, SIDE, COLOR)?,
     }];
     println!(
         "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"

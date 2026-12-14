@@ -642,9 +642,18 @@ impl Scene<'_> {
     }
     pub(crate) fn readback(
         g: &Gpu,
-        mut enc: CommandEncoder,
+        enc: CommandEncoder,
         resolved: &wgpu::Texture,
     ) -> Result<Vec<u8>> {
+        let texels = Self::texels(g, enc, resolved)?;
+        Ok(texels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect())
+    }
+    // Rows from top to bottom, four bytes per texel.
+    pub(crate) fn texels(
+        g: &Gpu,
+        mut enc: CommandEncoder,
+        resolved: &wgpu::Texture,
+    ) -> Result<Vec<[u8; 4]>> {
         let (w, h) = (resolved.width(), resolved.height());
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let size = row as u64 * h as u64;
@@ -678,18 +687,16 @@ impl Scene<'_> {
         });
         g.device.poll(wgpu::PollType::wait_indefinitely())?;
         rx.recv()??;
-        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        let mut texels = Vec::with_capacity((w * h) as usize);
         for line in readback
             .slice(..)
             .get_mapped_range()?
             .chunks_exact(row as usize)
         {
-            for p in line.as_chunks::<4>().0.iter().take(w as usize) {
-                rgb.extend_from_slice(&p[..3]);
-            }
+            texels.extend(line.as_chunks::<4>().0.iter().take(w as usize));
         }
         readback.unmap();
-        Ok(rgb)
+        Ok(texels)
     }
 }
 impl View<'_> {

@@ -145,10 +145,21 @@ impl Gpu {
         }
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
             required_limits: adapter.limits(),
-            required_features: Features::FLOAT32_BLENDABLE
-                | Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
+            required_features: Self::FEATURES,
             ..Default::default()
         }))?;
+        Self::from_device(device, queue)
+    }
+
+    // Features for exact rendering: float targets that blend and, at four
+    // samples, multisample. Live drawing into 8-bit targets needs neither.
+    pub const FEATURES: Features =
+        Features::FLOAT32_BLENDABLE.union(Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
+
+    // Use a device and queue the host already owns, for example one shared
+    // with its compositor. Shader modules, layouts and pipelines are created
+    // on it; the host keeps ownership of both.
+    pub fn from_device(device: Device, queue: Queue) -> Result<Self> {
         let modules = SHADERS
             .iter()
             .map(|&(name, code)| {
@@ -370,7 +381,11 @@ impl Gpu {
                 if matches!(shape, Capture | Lines(_) | Points) {
                     groups.push(Some(&self.prim));
                 }
-                if alpha && retained && format == COLOR {
+                let bytes = matches!(
+                    format,
+                    TextureFormat::Rgba8Unorm | TextureFormat::Bgra8Unorm
+                );
+                if alpha && retained && bytes {
                     blend = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
                     constants.push(("premultiply", 1.));
                 } else if alpha {
