@@ -1605,7 +1605,7 @@ typedef struct x3d_packed_attribute {
  * handler returns and rejects a layout whose views overrun their slabs, whose
  * counts disagree or whose indices exceed vertex_count. */
 typedef struct x3d_packed_mesh {
-  x3d_packed_attribute attributes[X3D_PACKED_SLOTS]; /* Position is required. */
+  x3d_packed_attribute attributes[8]; /* X3D_PACKED_SLOTS; position is required. */
   const uint8_t *indices;      /* NULL: non-indexed. */
   size_t index_size;           /* Bytes readable at indices. */
   x3d_component_type index_type; /* X3D_COMPONENT_USHORT or _UINT. */
