@@ -14,10 +14,35 @@ pub struct Mesh {
     pub colors: u32,
     pub vertices: Vec<[f32; STRIDE]>,
     pub indices: Vec<u32>,
+    // Hash of the packed vertices and indices, taken once per immutable
+    // upload. Equal meshes share instanced draws; a hit still compares bytes.
+    pub fingerprint: u64,
     pub vb: Buffer,
     pub ib: Option<Buffer>,
 }
+thread_local! { static HASHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+// Bytes fingerprinted on this thread, for tests of incremental updates.
+pub fn hashed() -> u64 {
+    HASHED.get()
+}
+fn fingerprint(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let bytes: &[u8] = bytemuck::cast_slice(vertices);
+    let index_bytes: &[u8] = bytemuck::cast_slice(indices);
+    HASHED.set(hashed() + (bytes.len() + index_bytes.len()) as u64);
+    let mut h = std::hash::DefaultHasher::new();
+    bytes.hash(&mut h);
+    index_bytes.hash(&mut h);
+    h.finish()
+}
 impl Mesh {
+    // Equal packed vertex and index data.
+    pub fn same_data(&self, other: &Mesh) -> bool {
+        self.fingerprint == other.fingerprint
+            && self.indices == other.indices
+            && bytemuck::cast_slice::<_, u8>(&self.vertices)
+                == bytemuck::cast_slice::<_, u8>(&other.vertices)
+    }
     pub fn read(g: &Gpu, s: &Session, id: u32, particle: Option<Mat4>) -> Result<Self> {
         unsafe {
             let mesh = Owned(
@@ -124,6 +149,7 @@ impl Mesh {
                 } else {
                     1 + m.color_alpha as u32
                 },
+                fingerprint: fingerprint(&vertices, &indices),
                 vertices,
                 indices,
                 vb,

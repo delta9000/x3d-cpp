@@ -149,6 +149,15 @@ volumes, splats, particles, more than one layer or any other render target.
 | Exact (default) | `vsCapture` and `fsCapture`, with the snapshot renderer's clipping and 1/16-pixel coverage | RGBA32Float, encoded to RGBA8 after the layer | Source-over in float, rounded to bytes before each later transparent draw |
 | Live (`--live`) | `vs` and `fs` from vertex and index buffers, hardware clipping and coverage | RGBA8Unorm | Source-over into bytes, sorted back to front without intermediate passes |
 
+Small edits stay incremental. Each mesh upload carries a fingerprint of its
+packed vertices and indices, taken once when it is read. Recording groups
+instance runs by fingerprint and compares the full data only on a hit, so a
+changing Text label or morphing face no longer rehashes every mesh. A
+geometry or skin update keeps the placement's packed light offset while its
+scoped light list, layer and render target are unchanged. Additions, a
+changed light list, projectors or EnvironmentLight repack the lights and
+rebuild the cache. Removals leave unused entries in place.
+
 Live drawing keeps the capture entry points for triangles with
 EnvironmentLight, image cube textures, back materials or hatching. Lines and
 points use the same entry points in both modes. Instanced live draws select a
@@ -210,7 +219,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs four CAVE tests. `retained_cave_views` requires exact
+The task also runs five CAVE tests. `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `room_targets` feeds two targets, six eyes at 1024 and six at 512,
 from one room frame and compares each eye with an independent session's
@@ -220,7 +229,12 @@ delta. `headlight_follows_head` renders `tests/headlight.x3d` in both modes:
 one white surface spans the front wall and the floor, lit only by the
 headlight. With the head level and pitched down 30°, both front eyes must
 show 255·cos θ and both floor eyes 255·sin θ, within two steps. After a
-ROUTE turns the headlight off, all four are black. `live_cave_views` compares live drawing with the exact full renderer
+ROUTE turns the headlight off, all four are black. `small_edits` morphs one
+face under a scoped PointLight among 27 unchanged boxes and turns a box
+transparent and back. Each frame must fingerprint less than a tenth of the
+mesh data and create fewer than 24 GPU objects, and the cache must report
+the expected blended placements. Exact images must equal an independent
+session; live images must meet the live tolerance. `live_cave_views` compares live drawing with the exact full renderer
 for every eye of `tests/live.x3d`, `tests/mixed.x3d` and, from inside the
 grid, `animated50` and `city100`. The fixtures cover glyphs, nearest texture
 sampling, overlapping transparency, lines, points and motion. Pixels that
