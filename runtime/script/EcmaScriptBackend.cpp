@@ -1693,9 +1693,11 @@ void seedAuthorGlobals(Entry &e) {
 void readbackAuthorGlobals(Entry &e) {
   duk_context *ctx = e.ctx;
   for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
-    // Read back only fields the script may emit: outputOnly + inputOutput. Both
-    // synthesize a get thunk in the store; inputOnly does not (isReadable false).
-    if (!info.isReadable()) continue;
+    // Read back only fields the script may emit: outputOnly + inputOutput.
+    // initializeOnly is readable too, but it has no output: reading it here
+    // would convert (possibly large) arrays and run script getters after
+    // every callback for nothing.
+    if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) continue;
     // Read the global and convert it under protection: the value may be an
     // accessor, carry a toJSON, or be a Proxy, and any of those can throw. A
     // throw drops this field's event for this callback (logged), nothing else.
