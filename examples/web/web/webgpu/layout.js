@@ -1,4 +1,4 @@
-const SHADOW_SIDE = 512, MAX_SHADOW_FACES = 48; // ADR-0113
+const SHADOW_SIDE = 1024, MAX_SHADOW_FACES = 48; // ADR-0113
 const LIGHT_BYTES = 144;
 const MAX_PROJECTORS = 4;             // §42 texture projectors per frame
 const PROJ_BYTES = 256;

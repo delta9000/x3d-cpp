@@ -578,8 +578,9 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
                             std::move(targets[f]).takeDepth()});
     }
     const float intensity = std::min(1.0f, light.shadowIntensity);
-    eyeLights[i].shadowVisibility = [map, intensity](const glsl::vec3 &posEye) {
-      return map->occluded(posEye) ? 1.0f - intensity : 1.0f;
+    eyeLights[i].shadowVisibility = [map, intensity](const glsl::vec3 &posEye,
+                                                     const glsl::vec3 &normalEye) {
+      return 1.0f - intensity * map->occlusion(posEye, normalEye);
     };
   }
 }
@@ -667,7 +668,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     }
     const auto shadowOf = [&](const EyeLight &light, float intensity) {
       intensity = std::clamp(intensity, 0.0f, 1.0f);
-      return [triangles, light, intensity, inverseScale](const glsl::vec3 &p) {
+      return [triangles, light, intensity, inverseScale](const glsl::vec3 &p, const glsl::vec3 &) {
         const auto delta = light.positional ? light.posEye - p : -light.dirEye;
         const float distance = light.positional
                                    ? glsl::length(delta)

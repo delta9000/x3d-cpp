@@ -468,15 +468,31 @@ fn resolveLight(L : Light, posEye : vec3f, Lout : ptr<function, vec3f>, att : pt
   return true;
 }
 
-// First face in the closed clip volume wins, including at cube seams.
-fn visibility(first : u32, count : u32, intensity : f32, posEye : vec3f) -> f32 {
+// First face in the closed clip volume wins, including at cube seams. The
+// receiver moves one texel along its unit normal, then the 3 x 3 texel block
+// around its texel votes (ShadowMap.hpp occlusion).
+fn visibility(first : u32, count : u32, intensity : f32, posEye : vec3f, normalEye : vec3f) -> f32 {
   for (var i = first; i < first + count; i++) {
-    let c = F.shadowClip[i] * vec4f(posEye, 1.0);
+    let M = F.shadowClip[i];
+    var c = M * vec4f(posEye, 1.0);
     if (!(c.w > 0.0 && all(abs(c.xy) <= c.ww) && c.z >= 0.0 && c.z <= c.w)) { continue; }
+    let texelSize = 2.0 * c.w / (${SHADOW_SIDE}.0 * length(vec3f(M[0].x, M[1].x, M[2].x)));
+    let n = length(normalEye);
+    if (n > 0.5 && n < 2.0) {
+      c = M * vec4f(posEye + normalEye * texelSize, 1.0);
+      if (!(c.w > 0.0)) { return 1.0; }
+    }
     let uv = vec2f(0.5) + vec2f(0.5, -0.5) * (c.xy / c.w);
     let texel = clamp(vec2i(floor(uv * ${SHADOW_SIDE}.0)), vec2i(0), vec2i(${SHADOW_SIDE - 1}));
-    if (c.z / c.w - 0x1p-20 > textureLoad(shadowDepth, texel, i, 0)) { return 1.0 - intensity; }
-    break;
+    let z = c.z / c.w - 0x1p-20;
+    var hits = 0u;
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        let t = clamp(texel + vec2i(dx, dy), vec2i(0), vec2i(${SHADOW_SIDE - 1}));
+        if (z > textureLoad(shadowDepth, t, i, 0)) { hits++; }
+      }
+    }
+    return 1.0 - intensity * (f32(hits) * (1.0 / 9.0));
   }
   return 1.0;
 }
@@ -868,7 +884,7 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
     let Lt = lights[i];
     var L : vec3f; var att = 1.0;
     if (!resolveLight(Lt, v.posEye, &L, &att)) { continue; }
-    if (Lt.faceCount != 0u) { att *= visibility(Lt.firstFace, Lt.faceCount, Lt.shadowIntensity, v.posEye); }
+    if (Lt.faceCount != 0u) { att *= visibility(Lt.firstFace, Lt.faceCount, Lt.shadowIntensity, v.posEye, Ngeo); }
     lit += lightTerm(S, L, Lt.color * att, Lt.ambient * att);
   }
   for (var p = 0u; p < F.numProjectors; p++) {     // §42 projectors as lights, no attenuation

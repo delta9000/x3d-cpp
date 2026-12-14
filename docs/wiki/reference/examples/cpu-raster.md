@@ -99,7 +99,7 @@ bound for white. Shadow maps keep their own forward depth test.
 | Particle systems (§40) | Each ParticleSystem expanded every frame by `SceneExtractor::particleMesh` with the camera's right and up axes (SPRITE faces the viewer); blended particle systems sort by their local origin (see [Particle systems](../subsystems/particles.md)) |
 | Volume rendering (§41) | VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData drawn after transparent items by casting one ray per pixel with a shared `Tracer` per volume, each ray ending at the depth already drawn; back to front, without depth writes (`VolumeRender.hpp`; see [Volume rendering](../subsystems/extract-volume.md)) |
 | `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
-| Shadows | DirectionalLight, PointLight and SpotLight with `shadows TRUE` use [single-sample depth maps](../../explanation/decisions/0113-reference-shadow-maps.md) at both sample counts. In-scope opaque and alpha-tested triangles with `castShadow TRUE` cast. Lit surfaces receive even when blended or when `castShadow` is FALSE. A blocked light contributes `1 − shadowIntensity` of its usual amount. The headlight and EnvironmentLight cast no shadows. Texture projectors use a separate ray test. |
+| Shadows | DirectionalLight, PointLight and SpotLight with `shadows TRUE` use [single-sample depth maps](../../explanation/decisions/0113-reference-shadow-maps.md) at both sample counts. In-scope opaque and alpha-tested triangles with `castShadow TRUE` cast. Lit surfaces receive even when blended or when `castShadow` is FALSE. A light whose 3 × 3 texel block around the receiver is fully blocked contributes `1 − shadowIntensity` of its usual amount; a partly blocked block scales `shadowIntensity` by the blocked fraction. The headlight and EnvironmentLight cast no shadows. Texture projectors use a separate ray test. |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, each applied only to the placements in its scope (§17.2.1.2, `lightApplies`), plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
 
 ### Visibility
@@ -259,7 +259,7 @@ cpuraster/glsl.hpp            GLSL-emulation vec/mat/builtins/sampler
 cpuraster/Framebuffer.hpp     RGBA8 + depth per sample, resolve, PNG/PPM writer
 cpuraster/Texture.hpp         CPU sampler2D and 3D-texture sampling (§18.4.9 wrap/filter, sRGB-on-sample)
 cpuraster/Rasterizer.hpp      2x2-quad scan-convert, clip, z-buffer, cull
-cpuraster/ShadowMap.hpp       light projections, cube-face selection and depth comparison
+cpuraster/ShadowMap.hpp       light projections, cube-face selection and filtered depth comparison
 cpuraster/MaterialShader.hpp  Phong/PBR/Unlit CPU ports
 cpuraster/GlslInterpreter.hpp GLSL-subset interpreter (author ComposedShader)
 cpuraster/BuiltinFont.hpp     glyph atlas + FontMetrics so Text renders as letters

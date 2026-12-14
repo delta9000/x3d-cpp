@@ -79,7 +79,7 @@ struct EyeLight {
   glsl::vec3 spotDirEye{0, 0, -1};
   float beamWidth = 1.5708f;
   float cutOffAngle = 0.7854f;
-  std::function<float(const glsl::vec3 &)> shadowVisibility;
+  std::function<float(const glsl::vec3 &posEye, const glsl::vec3 &normalEye)> shadowVisibility;
   float intensity = 1; // Direct emission; ambientIntensity is independent.
   // §42 texture projector (ADR-0061): the texel filtering the light colour at
   // an eye-space point; false outside the projection volume. Empty for lights.
@@ -132,10 +132,10 @@ inline glsl::vec3 applyFog(const glsl::vec3 &color, const FragmentInput &f,
 // vector from the fragment toward the light) and `atten` (the scalar multiplier
 // folding distance attenuation and any spot-cone falloff).
 inline bool resolveLight(const EyeLight &Lt, const glsl::vec3 &posEye,
-                         glsl::vec3 &L, float &atten) {
+                         glsl::vec3 &L, float &atten, const glsl::vec3 &normalEye = {}) {
   if (!Lt.positional) {
     L = glsl::normalize(-Lt.dirEye);
-    atten = Lt.shadowVisibility ? Lt.shadowVisibility(posEye) : 1.0f;
+    atten = Lt.shadowVisibility ? Lt.shadowVisibility(posEye, normalEye) : 1.0f;
     return true;
   }
   const glsl::vec3 toLight = Lt.posEye - posEye;
@@ -147,7 +147,7 @@ inline bool resolveLight(const EyeLight &Lt, const glsl::vec3 &posEye,
                                    Lt.isSpot ? &axis : nullptr, Lt.beamWidth, Lt.cutOffAngle);
   if (atten <= 0.0f) return false;
   if (Lt.shadowVisibility)
-    atten *= Lt.shadowVisibility(posEye);
+    atten *= Lt.shadowVisibility(posEye, normalEye);
   return true;
 }
 // The light's colour at a fragment: its colour, filtered by the projected
@@ -767,7 +767,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
       glsl::vec3 L;
       float atten;
       glsl::vec3 lc;
-      if (!detail::resolveLight(Lt, f.posEye, L, atten) ||
+      if (!detail::resolveLight(Lt, f.posEye, L, atten, Ngeo) ||
           !detail::lightColorAt(Lt, f.posEye, lc))
         continue;
       // §17 ambient: light.ambientIntensity × ambientParameter, where
@@ -900,7 +900,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
       glsl::vec3 L;
       float atten;
       glsl::vec3 lc;
-      if (!detail::resolveLight(Lt, f.posEye, L, atten) ||
+      if (!detail::resolveLight(Lt, f.posEye, L, atten, Ngeo) ||
           !detail::lightColorAt(Lt, f.posEye, lc))
         continue;
       // §17.2.2.4 per-light ambient (normal-independent, so applied before the

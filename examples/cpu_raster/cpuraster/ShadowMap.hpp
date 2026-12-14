@@ -13,8 +13,8 @@
 
 namespace x3d::cpuraster::shadow {
 
-inline constexpr int side = 512;
-inline constexpr int maxFaces = 48; // Eight point lights, 48 MiB of depth per view.
+inline constexpr int side = 1024;
+inline constexpr int maxFaces = 48; // Eight point lights, 192 MiB of depth per view.
 
 struct Frustum {
   runtime::Mat4 view;
@@ -112,21 +112,38 @@ struct Face {
 struct Map {
   std::vector<Face> faces;
 
-  bool occluded(glsl::vec3 posEye) const {
+  // The occluded fraction of the 3 x 3 texel block around the receiver's
+  // texel, after moving the receiver one texel along its unit normal.
+  float occlusion(glsl::vec3 posEye, glsl::vec3 normalEye = {}) const {
     // The first in-range cube face has the largest axial distance.
     for (const Face &face : faces) {
-      const auto c = face.eyeToClip * glsl::vec4(posEye, 1);
+      auto c = face.eyeToClip * glsl::vec4(posEye, 1);
       if (!(c.w > 0 && std::isfinite(c.w) && std::abs(c.x) <= c.w &&
             std::abs(c.y) <= c.w && c.z >= 0 && c.z <= c.w)) continue;
+      // One texel at the receiver's depth, in eye units.
+      const auto &m = face.eyeToClip.m;
+      const float texel = 2 * c.w / (side * glsl::length(glsl::vec3{m[0], m[4], m[8]}));
+      const float n = glsl::length(normalEye);
+      if (n > 0.5f && n < 2.0f) {
+        c = face.eyeToClip * glsl::vec4(posEye + normalEye * texel, 1);
+        if (!(c.w > 0 && std::isfinite(c.w))) return 0;
+      }
       // Nearest, clamp to edge. Quantise in top-down texture coordinates
       // before converting to the rasterizer's bottom-up storage.
-      const auto texel = [](float n) {
-        return std::min(side - 1, static_cast<int>((0.5f + 0.5f * n) * side));
+      const auto index = [](float v) {
+        return std::clamp(static_cast<int>(std::floor((0.5f + 0.5f * v) * side)), 0, side - 1);
       };
-      const int x = texel(c.x / c.w), y = side - 1 - texel(-c.y / c.w);
-      return c.z / c.w - 0x1p-20f > face.depth[y * side + x];
+      const int x = index(c.x / c.w), y = side - 1 - index(-c.y / c.w);
+      const float z = c.z / c.w - 0x1p-20f;
+      int count = 0;
+      for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+          const int tx = std::clamp(x + dx, 0, side - 1), ty = std::clamp(y + dy, 0, side - 1);
+          count += z > face.depth[ty * side + tx];
+        }
+      return static_cast<float>(count) * (1.0f / 9);
     }
-    return false;
+    return 0;
   }
 };
 
