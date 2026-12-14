@@ -13,7 +13,7 @@
 
 TEST_SUITE_BEGIN("c_api_feed_external");
 
-namespace {
+namespace c_api_feed_external {
 
 const char *const kDeclaration = R"(
   <ExternProtoDeclare name='ExternalGeometry' url='"urn:x3d-cpp-gen:ext:ExternalGeometry"'>
@@ -190,7 +190,6 @@ struct Mesh {
   ~Mesh() { x3d_mesh_free(mesh); }
 };
 
-} // namespace
 
 #if defined(X3D_HAVE_EXT)
 
@@ -383,5 +382,7 @@ TEST_CASE("C external geometry: an unresolved EXTERNPROTO instance reaches the h
   CHECK(host.types[0] == "model/x-binary");
   x3d_session_destroy(session);
 }
+
+} // namespace c_api_feed_external
 
 TEST_SUITE_END();
