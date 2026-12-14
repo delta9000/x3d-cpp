@@ -4,7 +4,9 @@
 // points, float intermediates and rounding before every blend. Live mode draws
 // eligible triangles with the browser's vs and fs from vertex buffers and
 // blends straight into an 8-bit target.
-use super::{SIDE, Times, cpu};
+#[cfg(test)]
+use super::SIDE;
+use super::{Eye, Times, Visibility, cpu};
 use crate::{
     camera::*,
     feed::*,
@@ -37,7 +39,6 @@ struct Viewport {
     rect: Rect,
     triangles: bool,
     camera: Frame,
-    masks: Vec<u16>,
 }
 struct Background {
     uniform: Buffer,
@@ -177,7 +178,8 @@ impl Placement {
         !self.blend && matches!(self.shape, Shape::Capture | Shape::Triangles)
     }
 }
-pub(super) struct Cache {
+pub struct Cache {
+    side: u32,
     mode: Mode,
     format: TextureFormat,
     updates: Updates,
@@ -203,10 +205,16 @@ pub(super) struct Cache {
     clear: RenderPipeline,
 }
 impl Cache {
-    pub fn new(g: &Gpu, s: &Scene, images: &Captures, mode: Mode) -> Result<Option<Self>> {
+    pub fn new(
+        g: &Gpu,
+        s: &Scene,
+        images: &Captures,
+        mode: Mode,
+        side: u32,
+    ) -> Result<Option<Self>> {
         let format = if mode == Mode::Live { COLOR } else { TARGET };
         let layer = &s.layers[0];
-        let r = Rect::full(SIDE, SIDE);
+        let r = Rect::full(side, side);
         if !s.lights.retainable()
             || !s.cubes.is_empty()
             || !s.rendered.is_empty()
@@ -240,7 +248,7 @@ impl Cache {
         } else {
             None
         };
-        let target = |format| level(&texture(&g.device, [SIDE, SIDE, 1], format, 1, 1), 0, 0);
+        let target = |format| level(&texture(&g.device, [side, side, 1], format, 1, 1), 0, 0);
         let color = target(format);
         // Live drawing stores bytes directly. Exact mode rounds the float
         // target into a separate byte image.
@@ -270,6 +278,7 @@ impl Cache {
             ],
         );
         let mut cache = Self {
+            side,
             mode,
             format,
             updates,
@@ -327,7 +336,7 @@ impl Cache {
             return false;
         };
         let (mesh, mat) = surface.as_ref();
-        let r = Rect::full(SIDE, SIDE);
+        let r = Rect::full(self.side, self.side);
         if it.info.kind != X3D_ITEM_MESH
             || it.target != 0
             || it.info.layer != s.layers[0].data.ordinal
@@ -362,13 +371,16 @@ impl Cache {
                     rect,
                     triangles,
                     camera,
-                    masks: Vec::new(),
                 });
                 self.frames.len() - 1
             });
         let blend = mat.blended(mesh);
         if blend && self.mode == Mode::Exact && self.quantize.is_none() {
-            let temp = level(&texture(&g.device, [SIDE, SIDE, 1], TARGET, 1, 1), 0, 0);
+            let temp = level(
+                &texture(&g.device, [self.side, self.side, 1], TARGET, 1, 1),
+                0,
+                0,
+            );
             let pipeline = g.pipeline(Kind::Quantize, 1);
             let layout = pipeline.get_bind_group_layout(0);
             let groups =
@@ -391,7 +403,7 @@ impl Cache {
             }
         };
         // Replace the two uniform matrices with one aligned slot header.
-        let mut f = item_data(s, &s.layers[0], SIDE, it, mesh, mat, blend);
+        let mut f = item_data(s, &s.layers[0], self.side, it, mesh, mat, blend);
         f[28] = f32::from_bits(slot);
         self.dirty |= !blend || self.index(it.id).is_some_and(|i| !self.placements[i].blend);
         let (uniform, item) = if triangles && !blend {
@@ -490,7 +502,7 @@ impl Cache {
         } else {
             self.plain.clone()
         };
-        let data = item_data(s, &s.layers[0], SIDE, it, mesh, mat, false);
+        let data = item_data(s, &s.layers[0], self.side, it, mesh, mat, false);
         let (buffer, offset) = match &p.uniform {
             Some(buf) => (buf, 0),
             None => (&self.items, p.slot as u64 * STRIDE_BYTES),
@@ -599,24 +611,41 @@ impl Cache {
         self.dirty = false;
     }
 
+    // Viewport sizes whose visibility the room must query for this cache.
+    pub fn sizes(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.frames
+            .iter()
+            .filter(|f| f.rect.valid())
+            .map(|f| (f.rect.w, f.rect.h))
+    }
+
+    // Draw one room eye. Makes no session calls: the room frame has already
+    // applied the delta and queried visibility for every eye.
     pub fn draw(
         &mut self,
         g: &Gpu,
         s: &Scene,
-        (view, projection): (Mat4, Mat4),
+        index: usize,
+        eye: &Eye,
+        visibility: &Visibility,
         times: &mut Times,
     ) -> Result<()> {
+        let (view, projection) = eye.camera();
         let layer = &s.layers[0];
-        let region = Rect::full(SIDE, SIDE).region(layer.data.viewport, false);
+        let region = Rect::full(self.side, self.side).region(layer.data.viewport, false);
         let start = cpu();
-        for frame in &mut self.frames {
-            let r = frame.rect;
-            if r.valid() {
-                frame.masks = s.session.visibility(&[projection * view], r.w, r.h)?;
-            }
-        }
-        times.visible += cpu() - start;
-        let start = cpu();
+        let masks: Vec<_> = self
+            .frames
+            .iter()
+            .map(|f| {
+                f.rect
+                    .valid()
+                    .then(|| visibility.eye((f.rect.w, f.rect.h), index))
+            })
+            .collect();
+        let visible = |viewport: usize, id: u32| {
+            masks[viewport].is_some_and(|(m, bit)| m.get(id as usize).is_some_and(|v| v & bit != 0))
+        };
         self.transparent.clear();
         if self.dirty {
             self.record(g, s);
@@ -625,11 +654,10 @@ impl Cache {
         let mut opaque = 0;
         let mut upload = false;
         for bundle in &mut self.bundles {
-            let masks = &self.frames[bundle.viewport].masks;
             bundle.active = false;
             for &i in &bundle.members {
                 let p = &self.placements[i];
-                let visible = masks[p.id as usize] != 0;
+                let visible = visible(bundle.viewport, p.id);
                 opaque += visible as usize;
                 bundle.active |= visible;
                 if p.instanced() {
@@ -643,11 +671,7 @@ impl Cache {
         }
         if self.quantize.is_some() || self.mode == Mode::Live {
             for (i, p) in self.placements.iter().enumerate() {
-                if p.blend
-                    && p.count != 0
-                    && p.clip.valid()
-                    && self.frames[p.viewport].masks[p.id as usize] != 0
-                {
+                if p.blend && p.count != 0 && p.clip.valid() && visible(p.viewport, p.id) {
                     let it = &s.items[i];
                     self.transparent
                         .push((i, point(view, point(it.model, it.center)).z));
@@ -660,7 +684,8 @@ impl Cache {
         camera.view = view;
         camera.host_projection = Some(projection);
         camera.ortho = projection.w_axis.w != 0.;
-        if !s.lights.list.is_empty() {
+        // The headlight follows the tracked head, not this eye's camera.
+        if !s.lights.list.is_empty() || layer.data.headlight != 0 {
             write_buffer(
                 g,
                 &self.lights,
@@ -702,7 +727,7 @@ impl Cache {
                 depth_stencil_attachment: Some(depth(&self.depth, Some(0.), false)),
                 ..Default::default()
             });
-            region.set(region, &mut pass, SIDE);
+            region.set(region, &mut pass, self.side);
             pass.set_pipeline(&self.clear);
             pass.draw(0..3, 0..1);
             if let Some(bg) = &self.background {
@@ -714,7 +739,7 @@ impl Cache {
                 if bundle.active {
                     self.frames[bundle.viewport]
                         .rect
-                        .set(bundle.clip, &mut pass, SIDE);
+                        .set(bundle.clip, &mut pass, self.side);
                     pass.execute_bundles([&bundle.commands]);
                     times.pipelines += 1;
                     times.bindings += 3 + bundle.draws;
@@ -746,7 +771,7 @@ impl Cache {
                     });
                 }
                 let frame = &self.frames[p.viewport];
-                frame.rect.set(p.clip, &mut pass, SIDE);
+                frame.rect.set(p.clip, &mut pass, self.side);
                 times.pipelines += 1;
                 times.bindings += 4;
                 times.calls += 1;
@@ -807,30 +832,49 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     session.fit = false;
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
     let room = inverse(Mat4::from_cols_array(&layer.camera.view));
-    let cameras = super::views(&session, room, 0.)?;
+    let head = super::tracked(room, 0.);
+    let eyes = super::walls(room, head, &[SIDE; 12])?;
+    super::set_views(&session, &eyes)?;
     let mut scene = session.tick(g, 0., false)?;
     let mut reference = Session::load(path, SIDE, SIDE)?;
     reference.fit = false;
-    super::views(&reference, room, 0.)?;
+    super::set_views(&reference, &eyes)?;
     reference.tick(g, 0., false)?;
     let mut images = Captures::new();
-    let mut cache = Cache::new(g, &scene, &images, Mode::Exact)?;
+    let mut targets = [super::Target {
+        side: SIDE,
+        eyes: 0..12,
+        cache: Cache::new(g, &scene, &images, Mode::Exact, SIDE)?,
+    }];
     let mut previous = None;
     for (t, index) in [(0.01, 0), (0.2, 0), (0.3, 1), (0.4, 2)] {
         let before = created();
-        super::advance(g, &mut scene, &mut cache, &images, t, Mode::Exact)?;
-        let c = cache.as_mut().expect("expected persistent surfaces");
+        let visibility = super::frame(
+            g,
+            &mut scene,
+            &mut targets,
+            &images,
+            &eyes,
+            head,
+            t,
+            Mode::Exact,
+            &mut Times::default(),
+        )?;
+        let c = targets[0]
+            .cache
+            .as_mut()
+            .expect("expected persistent surfaces");
         if path.ends_with("mixed.x3d") {
             // A single nonzero slot moves among static placements.
             assert_eq!(c.updates.data.len(), 1);
             assert_ne!(c.updates.data[0].slot, 0);
         }
-        let camera = cameras[index];
+        let camera = eyes[index].camera();
         let mut times = Times::default();
         if previous.is_some() {
             assert!(!c.dirty, "ordinary motion must reuse recorded commands");
         }
-        c.draw(g, &scene, camera, &mut times)?;
+        c.draw(g, &scene, index, &eyes[index], &visibility, &mut times)?;
         if path.ends_with("animated50.x3d") && index == 0 {
             assert_eq!(times.drawn, 2500);
             assert_eq!((times.pipelines, times.bindings, times.calls), (1, 4, 1));
@@ -842,7 +886,8 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
             g.device.create_command_encoder(&Default::default()),
             c.resolved.texture(),
         )?;
-        let snapshot = reference.tick(g, t, false)?;
+        let mut snapshot = reference.tick(g, t, false)?;
+        snapshot.lights.head = scene.lights.head;
         let expected = snapshot.pixels(g, SIDE, SIDE, 1, Some(camera), &mut images, None)?;
         assert_eq!(
             actual.iter().zip(&expected).filter(|(a, b)| a != b).count(),
@@ -869,10 +914,17 @@ fn retained_cave_views() -> Result<()> {
         session.fit = false;
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let mut room = inverse(Mat4::from_cols_array(&layer.camera.view));
-        super::views(&session, room, 0.)?;
+        super::set_views(
+            &session,
+            &super::walls(room, super::tracked(room, 0.), &[SIDE; 12])?,
+        )?;
         let mut scene = session.tick(&g, 0., false)?;
         let mut images = Captures::new();
-        let mut cache = Cache::new(&g, &scene, &images, Mode::Exact)?;
+        let mut targets = [super::Target {
+            side: SIDE,
+            eyes: 0..12,
+            cache: Cache::new(&g, &scene, &images, Mode::Exact, SIDE)?,
+        }];
         // Match the benchmark's two warmups and first measured frame.
         for frame in 1..=last_frame {
             if frame == 4 {
@@ -880,15 +932,29 @@ fn retained_cave_views() -> Result<()> {
                 room = Mat4::from_translation(glam::Vec3::new(49., 1., -49.));
             }
             let t = frame as f64 / 90.;
-            let cameras = super::views(scene.session, room, t)?;
-            assert_eq!(cameras.len(), 12);
-            super::advance(&g, &mut scene, &mut cache, &images, t, Mode::Exact)?;
-            let c = cache.as_mut().expect("expected retained CAVE rendering");
+            let head = super::tracked(room, t);
+            let eyes = super::walls(room, head, &[SIDE; 12])?;
+            let cameras: Vec<_> = eyes.iter().map(super::Eye::camera).collect();
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                Mode::Exact,
+                &mut Times::default(),
+            )?;
+            let c = targets[0]
+                .cache
+                .as_mut()
+                .expect("expected retained CAVE rendering");
             let mut outputs = Vec::new();
-            for &camera in &cameras {
+            for (index, eye) in eyes.iter().enumerate() {
                 // Reset per eye, including commands charged at bundle replay.
                 let mut times = Times::default();
-                c.draw(&g, &scene, camera, &mut times)?;
+                c.draw(&g, &scene, index, eye, &visibility, &mut times)?;
                 if frame >= 3 {
                     let pixels = Scene::readback(
                         &g,
@@ -1022,20 +1088,39 @@ fn live_cave_views() -> Result<()> {
             Some(at) => Mat4::from_translation(at),
             None => inverse(Mat4::from_cols_array(&layer.camera.view)),
         };
-        super::views(&session, room, 0.)?;
+        super::set_views(
+            &session,
+            &super::walls(room, super::tracked(room, 0.), &[SIDE; 12])?,
+        )?;
         let mut scene = session.tick(&g, 0., false)?;
         let mut images = Captures::new();
-        let mut cache = Cache::new(&g, &scene, &images, Mode::Live)?;
-        let live = cache.as_ref().expect("expected live rendering");
+        let mut targets = [super::Target {
+            side: SIDE,
+            eyes: 0..12,
+            cache: Cache::new(&g, &scene, &images, Mode::Live, SIDE)?,
+        }];
+        let live = targets[0].cache.as_ref().expect("expected live rendering");
         assert!(live.placements.iter().any(|p| p.shape == Shape::Triangles));
         for frame in 1..=3 {
             let t = frame as f64 / 90.;
-            let cameras = super::views(scene.session, room, t)?;
-            super::advance(&g, &mut scene, &mut cache, &images, t, Mode::Live)?;
-            let c = cache.as_mut().expect("expected live rendering");
-            for (eye, &camera) in cameras.iter().enumerate() {
+            let head = super::tracked(room, t);
+            let eyes = super::walls(room, head, &[SIDE; 12])?;
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                Mode::Live,
+                &mut Times::default(),
+            )?;
+            let c = targets[0].cache.as_mut().expect("expected live rendering");
+            for (eye, room_eye) in eyes.iter().enumerate() {
+                let camera = room_eye.camera();
                 let mut times = Times::default();
-                c.draw(&g, &scene, camera, &mut times)?;
+                c.draw(&g, &scene, eye, room_eye, &visibility, &mut times)?;
                 if frame < 3 {
                     continue;
                 }
@@ -1063,6 +1148,197 @@ fn live_cave_views() -> Result<()> {
                     e.over * 500 <= e.foreground,
                     "{label}: over 0.2% of the foreground beyond two steps"
                 );
+            }
+        }
+    }
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
+
+// One room frame feeds two targets of different sizes. The second target's
+// eyes keep their room-wide indices 6 to 11 for visibility. Each image must
+// equal an independent session's snapshot render at the target's size.
+#[cfg(test)]
+fn compare_room(
+    g: &Gpu,
+    path: &std::path::Path,
+    inside: Option<glam::Vec3>,
+    times: &[f64],
+    mut check: impl FnMut(f64, &Scene),
+) -> Result<()> {
+    let open = || -> Result<(Session, Mat4)> {
+        let mut session = Session::load(path, SIDE, SIDE)?;
+        session.fit = false;
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let room = match inside {
+            Some(at) => Mat4::from_translation(at),
+            None => inverse(Mat4::from_cols_array(&layer.camera.view)),
+        };
+        Ok((session, room))
+    };
+    let (mut session, room) = open()?;
+    let (mut reference, _) = open()?;
+    let mut sides = [SIDE; 12];
+    sides[6..].fill(SIDE / 2);
+    let eyes = super::walls(room, super::tracked(room, 0.), &sides)?;
+    super::set_views(&session, &eyes)?;
+    let mut scene = session.tick(g, 0., false)?;
+    let mut images = Captures::new();
+    let mut targets = [(0..6, SIDE), (6..12, SIDE / 2)].map(|(eyes, side)| super::Target {
+        side,
+        eyes,
+        cache: None,
+    });
+    for target in &mut targets {
+        target.cache = Cache::new(g, &scene, &images, Mode::Exact, target.side)?;
+    }
+    for &t in times {
+        let head = super::tracked(room, t);
+        let eyes = super::walls(room, head, &sides)?;
+        let visibility = super::frame(
+            g,
+            &mut scene,
+            &mut targets,
+            &images,
+            &eyes,
+            head,
+            t,
+            Mode::Exact,
+            &mut Times::default(),
+        )?;
+        check(t, &scene);
+        super::set_views(&reference, &eyes)?;
+        let mut snapshot = reference.tick(g, t, false)?;
+        snapshot.lights.head = scene.lights.head;
+        for target in &mut targets {
+            let c = target.cache.as_mut().expect("expected retained rendering");
+            for e in target.eyes.clone() {
+                c.draw(g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                let actual = Scene::readback(
+                    g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.resolved.texture(),
+                )?;
+                let side = target.side;
+                let expected =
+                    snapshot.pixels(g, side, side, 1, Some(eyes[e].camera()), &mut images, None)?;
+                let differ = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
+                assert_eq!(differ, 0, "{} t={t} eye={e} side={side}", path.display());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires Vulkan and generated animated50.x3d in X3D_BENCH_DIR"]
+fn room_targets() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("X3D_BENCH_DIR")?);
+    let g = Gpu::new()?;
+    let inside = Some(glam::Vec3::new(49., 1., -49.));
+    compare_room(
+        &g,
+        &dir.join("animated50.x3d"),
+        inside,
+        &[0.05, 0.1],
+        |_, _| {},
+    )?;
+    // The Switch removes the box and adds the sphere in one delta. The
+    // sphere takes the box's freed ID, so the removal must apply first.
+    let mut ids = HashMap::new();
+    let mut reused = false;
+    compare_room(
+        &g,
+        std::path::Path::new("tests/swap.x3d"),
+        None,
+        &[0.25, 0.75, 1.25],
+        |_, scene| {
+            for it in &scene.items {
+                let Content::Surface(surface) = &it.content else {
+                    continue;
+                };
+                let count = surface.0.vertices.len();
+                reused |= ids.insert(it.id, count).is_some_and(|n| n != count);
+            }
+        },
+    )?;
+    assert!(reused, "expected the sphere to reuse the box's ID");
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
+
+// The headlight follows the tracked head in every eye. A surface spanning
+// the front wall and the floor is lit by N.L of the head's forward vector,
+// with the head level and pitched down 30 degrees, until a ROUTE turns the
+// headlight off without a lighting change in the delta.
+#[test]
+#[ignore = "requires Vulkan"]
+fn headlight_follows_head() -> Result<()> {
+    let g = Gpu::new()?;
+    for mode in [Mode::Exact, Mode::Live] {
+        let mut session = Session::load(std::path::Path::new("tests/headlight.x3d"), SIDE, SIDE)?;
+        session.fit = false;
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let sides = [SIDE; 12];
+        super::set_views(&session, &super::walls(room, room, &sides)?)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        let images = Captures::new();
+        let mut targets = [super::Target {
+            side: SIDE,
+            eyes: 0..12,
+            cache: Cache::new(&g, &scene, &images, mode, SIDE)?,
+        }];
+        for (t, pitch, lit) in [(0.1, 0f32, true), (0.2, -30., true), (0.7, -30., false)] {
+            let head = room * Mat4::from_rotation_x(pitch.to_radians());
+            let eyes = super::walls(room, head, &sides)?;
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                mode,
+                &mut Times::default(),
+            )?;
+            assert_eq!(scene.layers[0].data.headlight != 0, lit);
+            let c = targets[0]
+                .cache
+                .as_mut()
+                .expect("expected retained rendering");
+            // Eyes 0 and 1 look through the front wall, 10 and 11 through the floor.
+            let angle = pitch.to_radians();
+            for (e, cosine) in [
+                (0, angle.cos()),
+                (1, angle.cos()),
+                (10, -angle.sin()),
+                (11, -angle.sin()),
+            ] {
+                c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                let pixels = Scene::readback(
+                    &g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.resolved.texture(),
+                )?;
+                let o = ((SIDE / 2 * SIDE + SIDE / 2) * 3) as usize;
+                let expected = if lit { (cosine * 255.).round() } else { 0. };
+                let label = format!("{mode:?} t={t} pitch={pitch} eye={e}");
+                for &channel in &pixels[o..o + 3] {
+                    assert!(
+                        (channel as f32 - expected).abs() <= 2.,
+                        "{label}: {channel} expected {expected}"
+                    );
+                }
             }
         }
     }

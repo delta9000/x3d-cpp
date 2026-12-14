@@ -305,7 +305,12 @@ impl Volume {
                 type_: X3D_LIGHT_DIRECTIONAL,
                 color: [1.; 3],
                 intensity: 1.,
-                direction: dir(inverse(camera.view), Vec3::NEG_Z).to_array(),
+                direction: view
+                    .scene
+                    .lights
+                    .head
+                    .unwrap_or_else(|| dir(inverse(camera.view), Vec3::NEG_Z))
+                    .to_array(),
                 attenuation: [1., 0., 0.],
                 radius: 100.,
                 beam_width: std::f32::consts::FRAC_PI_2,

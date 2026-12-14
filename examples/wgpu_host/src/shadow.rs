@@ -117,9 +117,12 @@ impl Lights {
     pub fn light_data(&self, view: Mat4) -> Vec<f32> {
         let inv = inverse(view);
         let mut data = vec![0.; (self.list.len() + 1) * LIGHT_BYTES / 4];
+        let forward = self
+            .head
+            .map_or(Vec3::NEG_Z, |f| dir(view, f).normalize_or(Vec3::NEG_Z));
         let head = x3d_light_data {
             type_: X3D_LIGHT_DIRECTIONAL,
-            direction: [0., 0., -1.],
+            direction: forward.to_array(),
             color: [1.; 3],
             intensity: 1.,
             attenuation: [1., 0., 0.],

@@ -112,12 +112,30 @@ sorting use the full list before the host skips draws.
 ## CAVE frames
 
 `--cave` places six walls of a 2 m room around the bound viewpoint and renders
-two eyes per wall at 1024 × 1024, 12 views per frame. Each frame sets all 12
-view volumes, ticks once, applies the delta and draws each eye. The first two
-frames are warm-up and print nothing. Columns are CPU milliseconds for the
+two eyes per wall at 1024 × 1024, 12 views per frame. A tracked head sways and
+yaws; the eyes sit 64 mm apart along its x axis. The first two frames are
+warm-up and print nothing. Columns are CPU milliseconds for the
 feed, visibility, bind groups, encoding, submission and total, then counts of
 prepared and drawn items, created objects, buffer writes, pipelines, bindings
 and draw calls.
+
+`src/cave.rs` advances the session once per room frame:
+
+1. Register every eye's view volume, eye point and pixel size, then tick.
+2. Read one delta and apply it to every drawing target. Removals apply before
+   additions, because an addition in the same delta can reuse a removed ID.
+3. Reread the layer, so a ROUTE to `NavigationInfo.headlight` takes effect
+   even when the delta reports no lighting change.
+4. Query visibility once per viewport size for all eyes. Eye `e` reads bit
+   `e % 16` of the masks of the `e / 16`-th group of 16 views, so every
+   target uses room-wide eye indices.
+
+Drawing then makes no session calls. A target holds a cache for a range of
+room eyes at one size; targets can differ in size and could record in
+parallel. The head pose is separate from the wall cameras: the headlight
+points along the head's forward vector, transformed into each eye's view
+space, rather than along each wall camera's −Z, which would light the floor
+from straight above.
 
 `src/cave/cache.rs` keeps the layer's surfaces across frames. Placements have
 slots in a shared matrix table, transform updates scatter into it with one
@@ -165,9 +183,9 @@ through wgpu, prints its warnings and errors on stderr, and fails a render, a
 layer also fails. Set `VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING=false`:
 the layer otherwise skips modules its on-disk cache already checked,
 including ones that failed. `check.sh` sets both for every pixel model and
-suite scene. Its retained CAVE test runs without the layer, which takes about
-25 minutes per bench scene on lavapipe; run that test with the two variables
-set to check its pipelines.
+suite scene. Its CAVE cargo tests run without the layer, which takes about
+25 minutes per bench scene on lavapipe; each fails on a validation error, so
+run them with the two variables set to check their pipelines.
 
 ## Pixel comparisons
 
@@ -192,9 +210,17 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs two CAVE tests. `retained_cave_views` requires exact
+The task also runs four CAVE tests. `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
-scenes. `live_cave_views` compares live drawing with the exact full renderer
+scenes. `room_targets` feeds two targets, six eyes at 1024 and six at 512,
+from one room frame and compares each eye with an independent session's
+snapshot render. It uses `animated50` and `tests/swap.x3d`, where one Inline
+unloads a box and another loads a sphere that takes the box's ID in the same
+delta. `headlight_follows_head` renders `tests/headlight.x3d` in both modes:
+one white surface spans the front wall and the floor, lit only by the
+headlight. With the head level and pitched down 30°, both front eyes must
+show 255·cos θ and both floor eyes 255·sin θ, within two steps. After a
+ROUTE turns the headlight off, all four are black. `live_cave_views` compares live drawing with the exact full renderer
 for every eye of `tests/live.x3d`, `tests/mixed.x3d` and, from inside the
 grid, `animated50` and `city100`. The fixtures cover glyphs, nearest texture
 sampling, overlapping transparency, lines, points and motion. Pixels that

@@ -176,6 +176,9 @@ struct EnvironmentLight {
 }
 pub struct Lights {
     pub list: Vec<x3d_light_data>,
+    // World forward of a tracked head. The headlight points along it in
+    // every eye; without one it points along each camera's -Z.
+    pub head: Option<glam::Vec3>,
     indices: Buffer,
     projectors: Vec<Projector>,
     atlas: Texture,
@@ -334,6 +337,7 @@ impl Lights {
             }
             Ok(Self {
                 list,
+                head: None,
                 indices: g.storage(&ids),
                 projectors,
                 atlas,

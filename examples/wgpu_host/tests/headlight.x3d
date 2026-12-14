@@ -1,0 +1,18 @@
+<X3D profile="Full" version="4.0"><Scene>
+  <!-- One diffuse surface seen through the front wall and the floor of the
+       room, lit only by the headlight, which a ROUTE turns off at half cycle. -->
+  <NavigationInfo DEF="Nav" headlight="true"/>
+  <Viewpoint position="0 0 0"/>
+  <Background skyColor="0.1 0.2 0.3"/>
+  <Shape>
+    <Appearance><Material diffuseColor="1 1 1"/></Appearance>
+    <IndexedFaceSet solid="false" coordIndex="0 1 2 3 -1 4 5 6 7 -1">
+      <Coordinate point="-6 -1.5 -3, 6 -1.5 -3, 6 6 -3, -6 6 -3,
+                         -6 -1.5 3, 6 -1.5 3, 6 -1.5 -3, -6 -1.5 -3"/>
+    </IndexedFaceSet>
+  </Shape>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <BooleanSequencer DEF="Switch" key="0 0.5" keyValue="true false"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Switch" toField="set_fraction"/>
+  <ROUTE fromNode="Switch" fromField="value_changed" toNode="Nav" toField="set_headlight"/>
+</Scene></X3D>
