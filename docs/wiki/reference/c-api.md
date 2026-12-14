@@ -58,6 +58,8 @@ declarations a C++ translation unit sees.
 | Import header (#514) | `x3d/import.hpp`, `importFile`, `importGltf` | `x3d_doc_import_file`, `x3d_doc_import_gltf` |
 | glTF export | `writeGlb` | `x3d_session_write_glb` |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` |
+| H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_get`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` |
+| Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` |
 | Camera fit | `sceneWorldBounds`, `fitCamera`, `fitClipPlanes` | `x3d_session_bounds`, `x3d_fit_camera`, `x3d_fit_clip_planes` |
 
 See also [C++ SDK features without a C entry point](#c-sdk-features-without-a-c-entry-point).
@@ -238,6 +240,7 @@ returns `X3D_ERR_NOT_FOUND`. A table of the wrong node type returns
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
 | `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine or on `script_host` (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `disable_physics` opts out of [rigid-body physics](#rigid-body-physics). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
+| `x3d_session_tick_timed` | The same, filling `x3d_tick_timings` with the milliseconds spent in systems and the cascade, post-cascade hooks, transforms and bounds (`TickTimings`). `x3d_session_tick` reads no clock. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](#audio). |
 | `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes`, `x3d_session_set_view_volumes_ex` | Supply [view volumes and optional eyes](#multiple-views) before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
@@ -705,6 +708,17 @@ backend, physics disabled, not in an enabled collection, disabled or dropped)
 is `X3D_ERR_NOT_FOUND`. A build without physics ignores `disable_physics`. The
 browser WebAssembly build omits Jolt. See [Physics](subsystems/physics.md).
 
+## H-Anim
+
+| Function | Behavior |
+|---|---|
+| `x3d_hanim_name_count`, `x3d_hanim_name_get` | The HAnim 2.0 standard names (`X3D_HANIM_JOINTS`, `_SEGMENTS`, `_SITES`): name, parent in the full hierarchy and first level of articulation, in static storage. A Site name appends `_pt`, `_tip` or `_view`. |
+| `x3d_session_hanim_mass` | §26.3.4 combined mass, centre of mass and inertia tensor (row-major, about the centre, world axes) of an HAnimHumanoid's `segments`, each placed by its first-path world transform as of the last tick (`humanoidMassProperties`). `X3D_ERR_TYPE` for another node. |
+| `x3d_session_hanim_ik` | §26.3.3 stiffness-weighted CCD (`solveJointChainIK` with the scene's frame above the first joint): rotations that move an effector in the tip joint's frame toward a world target, root first, 4 floats each. The host writes them to the joints' `rotation`. `iterations` <= 0 uses 16 (at most 256); a negative `tolerance` uses 1e-4. Chains are limited to 4096 joints. |
+
+`X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` reports names and hierarchy
+against the same tables. See [H-Anim](subsystems/hanim.md).
+
 ## Audio
 
 Set `x3d_session_options.enable_audio` to a nonzero value to attach the built-in
@@ -833,23 +847,15 @@ before reusing its slot.
 
 ## C++ SDK features without a C entry point
 
-The C ABI reaches every host-facing feature except the ones below
-([ADR-0122](../explanation/decisions/0122-api-roles.md)).
-
-These take or return C++ types and stay in the C++ SDK:
+The C ABI reaches every host-facing feature except the ones below, which take
+or return C++ types and stay in the C++ SDK
+([ADR-0122](../explanation/decisions/0122-api-roles.md)):
 
 | C++ SDK feature | What a C host has |
 |---|---|
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | None |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](#node-and-field-introspection)) |
-| `X3DExecutionContext::TickTimings` | None |
-
-These have no C entry point:
-
-| C++ SDK feature | Nearest C call |
-|---|---|
-| H-Anim inverse kinematics, mass properties and name tables | `X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` |
 
 ## Status codes and version
 

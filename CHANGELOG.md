@@ -17,6 +17,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (`x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`,
   `x3d_doc_required_version`) and camera fit (`x3d_session_bounds`,
   `x3d_fit_camera`, `x3d_fit_clip_planes`).
+- C ABI: H-Anim name tables, humanoid mass and joint-chain IK
+  (`x3d_hanim_name_get`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik`) and
+  tick phase timings (`x3d_session_tick_timed`). The C++-only list in the C API
+  reference now holds only features that take C++ types.
 - Learn X3D in the browser: ten wiki lessons, each embedding the X3D playground
   (`examples/web/web/playground.html`), a source editor beside the running world
   with validation, a Script console and exercises checked against the running

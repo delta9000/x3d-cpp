@@ -322,6 +322,11 @@ x3d_status x3d_session_set_view_volumes_with_eyes(x3d_session *session, const fl
 }
 
 x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
+  return x3d_session_tick_timed(pointer, now_seconds, nullptr);
+}
+
+x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_tick_timings *out) {
+  if (out) *out = {};
   return boundary([&] {
     auto &session = checkedSession(pointer);
     requireIdle(session);
@@ -343,8 +348,9 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
         keepAlive.push_back(std::move(node));
       }
     }
+    runtime::X3DExecutionContext::TickTimings timings;
     try {
-      session.runtime->tick(now_seconds);
+      session.runtime->tick(now_seconds, out ? &timings : nullptr);
     } catch (const x3d::OperationCancelled &) {
       // A cancel requested from another thread after the check above: the
       // runtime stopped before changing anything, and the events posted above
@@ -355,6 +361,9 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
     }
     session.heldTargets.clear();
     session.lastTick = now_seconds;
+    if (out)
+      *out = {timings.systemsAndCascadeMs, timings.postCascadeMs, timings.transformsMs,
+              timings.boundsMs};
     operation.complete();
   });
 }

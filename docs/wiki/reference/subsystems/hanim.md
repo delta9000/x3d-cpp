@@ -98,6 +98,10 @@ to each joint's `rotation`, root first.
 | `target` | The world point to reach. |
 | `IkOptions` | `iterations` (sweeps, capped at 256) and `tolerance` (stop distance). |
 
+The overload `solveJointChainIK(ctx, chain, effector, target, options)` takes
+`parentWorld` from the scene: the first joint's first-path world transform
+without its own local transform. The C ABI's `x3d_session_hanim_ik` calls it.
+
 Each step turns one joint about its `center` towards the target. The step's
 rotation vector, in the joint's `limitOrientation` frame, is scaled per axis
 by `1 - stiffness` (each value clamped to 0..1; missing values are 0), so a

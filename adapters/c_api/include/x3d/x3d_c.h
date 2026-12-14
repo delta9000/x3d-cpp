@@ -289,6 +289,16 @@ X3D_C_API x3d_status x3d_session_set_view_volumes_ex(
     x3d_session *session, const float *matrices16, const x3d_view_eye *eyes,
     const int32_t *pixels2, uint32_t count, uint32_t depth);
 X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
+/* Milliseconds a tick spent in each phase, on the steady clock. */
+typedef struct x3d_tick_timings {
+  double systems_and_cascade_ms;  /* Systems' updates and the event cascade. */
+  double post_cascade_ms;         /* Post-cascade hooks. */
+  double transforms_ms;           /* World transform propagation. */
+  double bounds_ms;               /* Bounding box updates. */
+} x3d_tick_timings;
+/* x3d_session_tick that also measures its phases. */
+X3D_C_API x3d_status x3d_session_tick_timed(x3d_session *session, double now_seconds,
+                                           x3d_tick_timings *out);
 /* Pull from the first audio destination into caller-owned storage for
  * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
  * Sample rate: finite, positive and at most 384000 Hz. Requires enable_audio
@@ -1638,6 +1648,45 @@ X3D_C_API x3d_status x3d_session_script_log(x3d_session *session, x3d_buffer *ou
 /* The linked rigid-body physics backend ("jolt"), or NULL when unavailable.
  * Static storage. */
 X3D_C_API const char *x3d_physics_backend(void);
+/* ---- H-Anim (§26) ---- */
+
+typedef uint32_t x3d_hanim_table;
+enum { X3D_HANIM_JOINTS = 1, X3D_HANIM_SEGMENTS = 2, X3D_HANIM_SITES = 3 };
+typedef struct x3d_hanim_name {
+  x3d_string name;    /* Static storage. A Site name appends _pt, _tip or _view. */
+  x3d_string parent;  /* Its parent in the full hierarchy; empty for the root. */
+  int32_t loa;        /* The first level of articulation that includes it. */
+} x3d_hanim_name;
+/* The HAnim 2.0 standard joint, segment and site (feature point) names. */
+X3D_C_API x3d_status x3d_hanim_name_count(x3d_hanim_table table, size_t *out);
+X3D_C_API x3d_status x3d_hanim_name_get(x3d_hanim_table table, size_t index, x3d_hanim_name *out);
+
+/* §26.3.4 combined mass of an HAnimHumanoid's `segments`, in world space. */
+typedef struct x3d_mass_properties {
+  float mass;              /* Sum of the segments' positive masses. */
+  float center_of_mass[3]; /* Mass-weighted; the origin when mass is 0. */
+  float inertia[9];        /* About center_of_mass, row-major, world axes. */
+  int32_t segments;        /* Segments that contributed mass. */
+} x3d_mass_properties;
+/* ERR_TYPE unless `humanoid` is an HAnimHumanoid. Each segment is placed by
+ * its first-path world transform as of the last tick. */
+X3D_C_API x3d_status x3d_session_hanim_mass(const x3d_session *session, const x3d_node *humanoid,
+                                           x3d_mass_properties *out);
+/* §26.3.3 inverse kinematics by stiffness-weighted cyclic coordinate
+ * descent: rotations for `chain` (HAnimJoints, root to tip, each the parent of
+ * the next) that move `effector` (a point in the tip joint's frame, such as an
+ * HAnimSite's translation) toward the world point `target`, within each
+ * joint's limits. The frame above the first joint comes from the last tick.
+ * Writes `count` axis-angle rotations (4 floats each, root first) to
+ * `rotations`; nothing changes in the scene until the host sets them.
+ * `iterations` (<= 0: 16, at most 256) bounds the sweeps; the solve stops once
+ * the effector is within `tolerance` (< 0: 1e-4) of the target. A chain
+ * entry that is not an HAnimJoint keeps its rotation. */
+X3D_C_API x3d_status x3d_session_hanim_ik(const x3d_session *session, const x3d_node *const *chain,
+                                         size_t count, const float effector[3],
+                                         const float target[3], int32_t iterations,
+                                         float tolerance, float *rotations);
+
 /* §37 RigidBody state from the physics engine, in world coordinates. */
 typedef struct x3d_body_state {
   float position[3];

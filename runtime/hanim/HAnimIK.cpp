@@ -1,7 +1,9 @@
 #include "HAnimIK.hpp"
 
 #include "HAnimJointLimits.hpp"
+#include "TransformSystem.hpp"
 #include "Vec3.hpp"
+#include "X3DExecutionContext.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 
 #include <algorithm>
@@ -115,6 +117,17 @@ std::vector<IkJointRotation> solveJointChainIK(const std::vector<const x3d::node
     }
   }
   return result();
+}
+
+std::vector<IkJointRotation> solveJointChainIK(const X3DExecutionContext &ctx,
+                                               const std::vector<const x3d::nodes::X3DNode *> &chain,
+                                               const SFVec3f &effector, const SFVec3f &target,
+                                               IkOptions options) {
+  Mat4 parentWorld = Mat4::identity();
+  if (!chain.empty() && chain.front())
+    parentWorld = ctx.worldTransformAny(chain.front()) *
+                  TransformSystem::localMatrix(chain.front(), ctx.geoProjection()).inverse();
+  return solveJointChainIK(chain, effector, parentWorld, target, options);
 }
 
 } // namespace x3d::runtime::hanim

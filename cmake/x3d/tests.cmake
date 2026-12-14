@@ -22,6 +22,7 @@ if(X3D_CPP_BUILD_TESTS)
             c_api_feed_text
             c_api_feed_textures
             c_api_feed_volumes
+            c_api_hanim
             c_api_interaction
             c_api_physics
             c_api_session
