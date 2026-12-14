@@ -430,6 +430,7 @@ server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)).
 | `sceneNodes()` | Nodes reachable from the roots and retained Inline content as of the last graph build or topology refresh |
 | `pathOf(scene, node)` (`runtime/NodePath.hpp`) | A `NodePath` naming the node: the smallest DEF or IMPORT AS name in the root scene, else in a loaded Inline scene (`contexts` holds the Inline DEF names, outermost first), else its first position from the roots (`root`, then `steps` of field name and index). Empty when the node is not reachable |
 | `findByPath(scene, path)` | The node a `NodePath` names, or null |
+| `formatNodePath(path)`, `parseNodePath(text, error)` | The text form `[context '::']* (name \| /roots/n(/field/n)*)`, names writing `:` `$` `/` `%` `#` `[` `]` as `%XX` (`escapeNodePathName`). X3DRC addresses and `x3d_session_node_path` use it |
 ## Related
 
 - [Architecture](../../explanation/architecture.md)

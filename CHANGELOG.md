@@ -8,6 +8,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- C ABI: node paths (`x3d_session_node_path`, `x3d_session_find_path`, the
+  X3DRC path text now in `runtime/NodePath`), RigidBody engine state
+  (`x3d_session_body_state`), and typed Inline and Anchor load reports
+  (`x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics`).
 - Learn X3D in the browser: ten wiki lessons, each embedding the X3D playground
   (`examples/web/web/playground.html`), a source editor beside the running world
   with validation, a Script console and exercises checked against the running

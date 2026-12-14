@@ -153,7 +153,7 @@ TEST_CASE("x3drc addresses: escaping, contexts, handles and root paths") {
   REQUIRE(a);
   CHECK(a->path.name == "A::B");
   CHECK(a->field == "on");
-  CHECK(formatPath(a->path) == "A%3A%3AB");
+  CHECK(x3d::runtime::formatNodePath(a->path) == "A%3A%3AB");
   auto b = parseAddress("Rig::Head#translation", why);
   REQUIRE(b);
   CHECK(b->path.contexts == std::vector<std::string>{"Rig"});
@@ -165,9 +165,9 @@ TEST_CASE("x3drc addresses: escaping, contexts, handles and root paths") {
   REQUIRE(d);
   CHECK(d->path.root == 3);
   CHECK(d->path.steps.size() == 1);
-  CHECK(formatPath(d->path) == "/roots/3/children/1");
-  CHECK(escapeName("$x") == "%24x");
-  CHECK(escapeName("a%41") == "a%2541");
+  CHECK(x3d::runtime::formatNodePath(d->path) == "/roots/3/children/1");
+  CHECK(x3d::runtime::escapeNodePathName("$x") == "%24x");
+  CHECK(x3d::runtime::escapeNodePathName("a%41") == "a%2541");
   CHECK_FALSE(parseAddress("a$b", why));
   CHECK_FALSE(parseAddress("$bad handle", why));
   CHECK_FALSE(parseAddress("/roots/x", why));

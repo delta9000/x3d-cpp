@@ -214,10 +214,7 @@ x3d_status x3d_session_script_log(x3d_session *pointer, x3d_buffer *out) {
         }
       });
     if (text.empty()) return;
-    auto *data = static_cast<char *>(std::malloc(text.size() + 1));
-    if (!data) throw std::bad_alloc();
-    std::memcpy(data, text.c_str(), text.size() + 1);
-    result = {data, text.size()};
+    result = ownedBuffer(text);
   });
 }
 

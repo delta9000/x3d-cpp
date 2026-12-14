@@ -169,6 +169,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemProcessing.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSources.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/SoundSystemSpatial.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/NodePath.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DVersionFit.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DProtoExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"

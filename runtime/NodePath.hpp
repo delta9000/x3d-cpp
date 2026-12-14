@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -170,6 +171,19 @@ inline std::optional<NodePath> pathOf(const Scene &scene, const x3d::nodes::X3DN
   }
   return std::nullopt;
 }
+
+/// `name` with the characters a path text reserves (: $ / % # [ ]) written as %XX.
+std::string escapeNodePathName(std::string_view name);
+
+/**
+ * @brief The text form of `path`: `[context '::']* (name | /roots/n(/field/n)*)`.
+ * @details Context and node names write the reserved characters as %XX
+ *          (escapeNodePathName). X3DRC addresses and the C ABI use this form.
+ */
+std::string formatNodePath(const NodePath &path);
+
+/// Read the text form; on failure return nothing and set `error`.
+std::optional<NodePath> parseNodePath(std::string_view text, std::string &error);
 
 } // namespace x3d::runtime
 

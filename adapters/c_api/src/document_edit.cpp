@@ -332,10 +332,7 @@ x3d_status x3d_doc_get_field_text(x3d_doc *pointer, const x3d_doc_node *handle, 
         text = x3d::codec::formatValue(f.info.type, value);
       }
     }
-    auto *data = static_cast<char *>(std::malloc(text.size() + 1));
-    if (!data) throw std::bad_alloc();
-    std::memcpy(data, text.c_str(), text.size() + 1);
-    result = {data, text.size()};
+    result = ownedBuffer(text);
   });
 }
 

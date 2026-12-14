@@ -11,6 +11,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <memory>
 #include <new>
@@ -199,6 +201,15 @@ template <class T> T &output(T *pointer) {
 }
 
 inline x3d_string viewOf(std::string_view text) { return {text.data(), text.size()}; }
+
+// A NUL-terminated malloc copy for an x3d_buffer the caller frees.
+inline x3d_buffer ownedBuffer(std::string_view bytes) {
+  auto *data = static_cast<char *>(std::malloc(bytes.size() + 1));
+  if (!data) throw std::bad_alloc();
+  if (!bytes.empty()) std::memcpy(data, bytes.data(), bytes.size());
+  data[bytes.size()] = '\0';
+  return {data, bytes.size()};
+}
 
 inline void checkThread(const x3d_session &session) {
   require(session.thread == std::this_thread::get_id(), X3D_ERR_THREAD,

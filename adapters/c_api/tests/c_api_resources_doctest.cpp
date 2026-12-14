@@ -43,7 +43,84 @@ size_t itemCount(x3d_session *session) {
   return n;
 }
 
+std::string text(x3d_string s) { return std::string(s.data, s.size); }
+
 } // namespace
+
+TEST_CASE("C API: node paths name and find a node inside a loaded Inline") {
+  Host host;
+  host.delivered["https://example.test/rig.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Transform DEF='Head'>"
+      "<Shape><Box/></Shape></Transform></Scene></X3D>";
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+                          "<Inline DEF='Rig' url='\"rig.x3d\"'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+                                             "https://example.test", fetch, &host, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  const x3d_node *head = nullptr;
+  REQUIRE(x3d_session_find_path(session, "Rig::Head", &head) == X3D_OK);
+  x3d_buffer path{};
+  REQUIRE(x3d_session_node_path(session, head, &path) == X3D_OK);
+  CHECK(std::string(path.data, path.size) == "Rig::Head");
+  x3d_buffer_free(&path);
+  const x3d_node *missing = head;
+  CHECK(x3d_session_find_path(session, "Rig::Tail", &missing) == X3D_ERR_NOT_FOUND);
+  CHECK(missing == nullptr);
+  CHECK(x3d_session_find_path(session, "Nobody::Head", &missing) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
+  Host host;
+  host.delivered["https://example.test/bad.x3d"] = "this is not an X3D document";
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+                          "<Inline DEF='Broken' url='\"bad.x3d\"'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+                                             "https://example.test", fetch, &host, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  size_t cursor = 0;
+  x3d_resource_diagnostics *list = nullptr;
+  CHECK(x3d_session_inline_diagnostics(session, nullptr, &list) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_inline_diagnostics(session, &cursor, &list) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_resource_diagnostics_count(list, &count) == X3D_OK);
+  REQUIRE(count >= 1);
+  CHECK(cursor >= count);
+  x3d_resource_diagnostic d{};
+  REQUIRE(x3d_resource_diagnostics_get(list, 0, &d) == X3D_OK);
+  // No candidate parsed: the whole url list is unresolved.
+  CHECK(d.reason == X3D_RESOURCE_REASON_UNRESOLVED);
+  CHECK(text(d.node_type) == "Inline");
+  CHECK(text(d.node_def) == "Broken");
+  CHECK(text(d.field) == "url");
+  CHECK(text(d.detail).find("bad.x3d") != std::string::npos);
+  CHECK(x3d_resource_diagnostics_get(list, count, &d) == X3D_ERR_NOT_FOUND);
+  x3d_resource_diagnostics_free(list);
+
+  // The cursor has passed the reports: nothing new on the next read.
+  REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
+  REQUIRE(x3d_session_inline_diagnostics(session, &cursor, &list) == X3D_OK);
+  REQUIRE(x3d_resource_diagnostics_count(list, &count) == X3D_OK);
+  CHECK(count == 0);
+  x3d_resource_diagnostics_free(list);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
 
 TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   Host host;

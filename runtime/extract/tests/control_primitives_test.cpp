@@ -256,6 +256,26 @@ TEST_CASE("node paths: names, Inline contexts and positions round-trip") {
   CHECK_FALSE(s->pathOf(nullptr));
 }
 
+TEST_CASE("node paths: the text form round-trips names, contexts and positions") {
+  std::string error;
+  NodePath named;
+  named.contexts = {"Rig", "A::B"};
+  named.name = "Head$1";
+  CHECK(formatNodePath(named) == "Rig::A%3A%3AB::Head%241");
+  CHECK(parseNodePath(formatNodePath(named), error) == named);
+  NodePath positional;
+  positional.contexts = {"Rig"};
+  positional.root = 3;
+  positional.steps = {{"children", 1}, {"skeleton", 0}};
+  CHECK(formatNodePath(positional) == "Rig::/roots/3/children/1/skeleton/0");
+  CHECK(parseNodePath(formatNodePath(positional), error) == positional);
+  for (const char *bad : {"", "::A", "a$b", "/roots", "/roots/01", "/roots/1/children", "A::", "%4"}) {
+    error.clear();
+    CHECK_FALSE(parseNodePath(bad, error));
+    CHECK_FALSE(error.empty());
+  }
+}
+
 TEST_CASE("node paths: a node inside a loaded Inline is named through its context") {
   const char *inner = R"X3D(<X3D profile="Full" version="4.0"><Scene>
     <Transform DEF="Head"/></Scene></X3D>)X3D";
