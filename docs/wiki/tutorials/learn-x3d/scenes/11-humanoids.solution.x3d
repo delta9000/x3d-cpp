@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="HAnim" level="3"/>
+  </head>
+  <Scene>
+    <NavigationInfo type='"EXAMINE" "ANY"' headlight="false"/>
+    <Background skyColor="0.30 0.42 0.60 0.72 0.80 0.88" skyAngle="1.4"/>
+    <Viewpoint description="Front" position="0.6 1.3 4.2" orientation="0 1 0 0.14" centerOfRotation="0 1 0"/>
+    <DirectionalLight direction="-0.4 -0.8 -0.5" intensity="1.6" shadows="true"/>
+    <DirectionalLight direction="0.5 -0.3 0.6" color="0.8 0.88 1" intensity="0.5"/>
+    <Transform translation="0 -0.05 0">
+      <Shape>
+        <Appearance><PhysicalMaterial baseColor="0.55 0.53 0.5" roughness="0.9"/></Appearance>
+        <Box size="4 0.1 4"/>
+      </Shape>
+    </Transform>
+
+    <!-- A humanoid is a skeleton of joints. Each HAnimJoint is a Transform that turns about its
+         center; Segments hold the shapes that move with it. -->
+    <HAnimHumanoid DEF="Kit" name="kit" version="2.0" skeletalConfiguration="BASIC">
+      <HAnimJoint DEF="Root" containerField="skeleton" name="humanoid_root" center="0 1 0">
+        <HAnimJoint DEF="Hips" name="sacroiliac" center="0 1 0">
+          <HAnimSegment name="pelvis">
+            <Transform translation="0 0.98 0">
+              <Shape><Appearance DEF="Trousers"><PhysicalMaterial baseColor="0.2 0.24 0.34" roughness="0.7"/></Appearance><Box size="0.32 0.16 0.2"/></Shape>
+            </Transform>
+          </HAnimSegment>
+          <HAnimJoint DEF="LHip" name="l_hip" center="0.1 0.95 0">
+            <HAnimSegment name="l_thigh">
+              <Transform translation="0.1 0.735 0"><Shape><Appearance USE="Trousers"/><Cylinder radius="0.065" height="0.42"/></Shape></Transform>
+            </HAnimSegment>
+            <HAnimJoint DEF="LKnee" name="l_knee" center="0.1 0.52 0" rotation="1 0 0 0.8">
+              <HAnimSegment name="l_calf">
+                <Transform translation="0.1 0.3 0"><Shape><Appearance USE="Trousers"/><Cylinder radius="0.055" height="0.42"/></Shape></Transform>
+                <Transform translation="0.1 0.04 0.05"><Shape><Appearance DEF="Boots"><PhysicalMaterial baseColor="0.15 0.12 0.1" roughness="0.5"/></Appearance><Box size="0.11 0.08 0.24"/></Shape></Transform>
+              </HAnimSegment>
+            </HAnimJoint>
+          </HAnimJoint>
+          <HAnimJoint DEF="RHip" name="r_hip" center="-0.1 0.95 0">
+            <HAnimSegment name="r_thigh">
+              <Transform translation="-0.1 0.735 0"><Shape><Appearance USE="Trousers"/><Cylinder radius="0.065" height="0.42"/></Shape></Transform>
+            </HAnimSegment>
+            <HAnimJoint DEF="RKnee" name="r_knee" center="-0.1 0.52 0">
+              <HAnimSegment name="r_calf">
+                <Transform translation="-0.1 0.3 0"><Shape><Appearance USE="Trousers"/><Cylinder radius="0.055" height="0.42"/></Shape></Transform>
+                <Transform translation="-0.1 0.04 0.05"><Shape><Appearance USE="Boots"/><Box size="0.11 0.08 0.24"/></Shape></Transform>
+              </HAnimSegment>
+            </HAnimJoint>
+          </HAnimJoint>
+        </HAnimJoint>
+        <HAnimJoint DEF="Spine" name="vl5" center="0 1.1 0">
+          <HAnimSegment name="l5">
+            <Transform translation="0 1.3 0">
+              <Shape><Appearance DEF="Jacket"><PhysicalMaterial baseColor="0.85 0.45 0.15" roughness="0.6"/></Appearance><Box size="0.42 0.38 0.22"/></Shape>
+            </Transform>
+          </HAnimSegment>
+          <HAnimJoint DEF="Neck" name="skullbase" center="0 1.52 0">
+            <HAnimSegment name="skull">
+              <Transform translation="0 1.66 0">
+                <Shape><Appearance DEF="Skin"><PhysicalMaterial baseColor="0.86 0.66 0.52" roughness="0.6"/></Appearance><Sphere radius="0.13"/></Shape>
+              </Transform>
+            </HAnimSegment>
+          </HAnimJoint>
+          <HAnimJoint DEF="LShoulder" name="l_shoulder" center="0.25 1.45 0">
+            <HAnimSegment name="l_upperarm">
+              <Transform translation="0.25 1.31 0"><Shape><Appearance USE="Jacket"/><Cylinder radius="0.048" height="0.28"/></Shape></Transform>
+            </HAnimSegment>
+            <HAnimJoint DEF="LElbow" name="l_elbow" center="0.25 1.17 0">
+              <HAnimSegment name="l_forearm">
+                <Transform translation="0.25 1.03 0"><Shape><Appearance USE="Skin"/><Cylinder radius="0.04" height="0.28"/></Shape></Transform>
+                <Transform translation="0.25 0.86 0"><Shape><Appearance USE="Skin"/><Sphere radius="0.055"/></Shape></Transform>
+              </HAnimSegment>
+            </HAnimJoint>
+          </HAnimJoint>
+          <HAnimJoint DEF="RShoulder" name="r_shoulder" center="-0.25 1.45 0">
+            <HAnimSegment name="r_upperarm">
+              <Transform translation="-0.25 1.31 0"><Shape><Appearance USE="Jacket"/><Cylinder radius="0.048" height="0.28"/></Shape></Transform>
+            </HAnimSegment>
+            <HAnimJoint DEF="RElbow" name="r_elbow" center="-0.25 1.17 0">
+              <HAnimSegment name="r_forearm">
+                <Transform translation="-0.25 1.03 0"><Shape><Appearance USE="Skin"/><Cylinder radius="0.04" height="0.28"/></Shape></Transform>
+                <Transform translation="-0.25 0.86 0"><Shape><Appearance USE="Skin"/><Sphere radius="0.055"/></Shape></Transform>
+                <HAnimSite DEF="Lantern" name="r_radial_styloid_pt" translation="-0.25 0.8 0">
+                  <Shape>
+                    <Appearance><Material diffuseColor="1 0.8 0.3" emissiveColor="1 0.7 0.2"/></Appearance>
+                    <Sphere radius="0.07"/>
+                  </Shape>
+                </HAnimSite>
+              </HAnimSegment>
+            </HAnimJoint>
+          </HAnimJoint>
+        </HAnimJoint>
+      </HAnimJoint>
+
+      <!-- A motion: for each joint, a count and its channels; values hold one frame after another. -->
+      <HAnimMotion DEF="Wave" containerField="motions" name="wave" enabled="true" loop="true"
+                   frameDuration="0.025"
+                   joints="r_shoulder r_elbow"
+                   channels="1 Zrotation 1 Zrotation"
+                   values="-150 0  -150 12  -150 24  -150 32  -150 35  -150 32  -150 24  -150 12
+                           -150 0  -150 -12  -150 -24  -150 -32  -150 -35  -150 -32  -150 -24  -150 -12"/>
+    </HAnimHumanoid>
+  </Scene>
+</X3D>

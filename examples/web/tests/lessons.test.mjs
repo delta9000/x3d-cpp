@@ -75,8 +75,30 @@ for (const name of readdirSync(lessons).filter(n => n.endsWith('.json')).sort())
   });
 }
 
+// Lesson 11's walker (examples/web/gen_walker.py), shown beside the editor: it validates, its
+// motion turns the joints, and the skin follows them.
+test('the lesson 11 walker validates and walks', async () => {
+  const text = readFileSync(resolve(lessons, '11-walker.x3d'), 'utf8');
+  const { diagnostics } = await facts(text);
+  assert.deepEqual(diagnostics, []);
+  await browser.loadString(text, base, base + '11-walker.x3d');
+  browser.tick(0);
+  await browser.resourcesSettled();
+  browser.delta(true);
+  const shapes = text.match(/<Shape containerField="skin">/g).length;
+  const knee = () => browser.node('l_knee').get('rotation');
+  const before = knee();
+  browser.tick(0.3);
+  const skins = browser.delta().skin;
+  assert.notDeepEqual(knee(), before, 'the walk turns the knee');
+  assert.equal(skins.length, shapes, 'every skin Shape gets a new pose');
+  const mesh = browser.itemMesh(skins[0], true).positions.slice();
+  browser.tick(0.6);
+  assert.notDeepEqual(browser.itemMesh(skins[0], true).positions, mesh, 'the skin moves');
+});
+
 test('every lesson scene is used by a lesson', () => {
-  const used = new Set(['parts/tree.x3d', 'checker.png']);
+  const used = new Set(['parts/tree.x3d', 'checker.png', '11-walker.x3d', '11-walker-floor.png']);
   for (const name of readdirSync(lessons).filter(n => n.endsWith('.json'))) {
     const lesson = JSON.parse(readFileSync(resolve(lessons, name), 'utf8'));
     used.add(name); used.add(lesson.scene); used.add(lesson.solution);

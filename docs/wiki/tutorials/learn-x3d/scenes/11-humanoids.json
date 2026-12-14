@@ -1,0 +1,22 @@
+{
+  "title": "11 · Characters with H-Anim",
+  "scene": "11-humanoids.x3d",
+  "solution": "11-humanoids.solution.x3d",
+  "exercises": [
+    { "task": "Bend Kit's left knee: give `LKnee` a `rotation` of `1 0 0 0.8`.",
+      "hint": "A joint turns about its `center`. Kit faces +Z, so a positive turn about X swings the calf backwards.",
+      "check": { "def": "LKnee", "field": "rotation", "equals": [1, 0, 0, 0.8] } },
+    { "task": "Make Kit wave: switch on the `Wave` motion.",
+      "hint": "`Wave` is already in the humanoid's `motions`, but its `enabled` field is `false`.",
+      "check": { "all": [{ "def": "Wave", "field": "enabled", "equals": true },
+                         { "def": "RElbow", "field": "rotation", "changes": true }] },
+      "test": [{ "wait": 0.5 }] },
+    { "task": "Wave twice as fast.",
+      "hint": "Each frame of `values` is held for `frameDuration` seconds.",
+      "check": { "def": "Wave", "field": "frameDuration", "equals": 0.025, "tolerance": 0.001 } },
+    { "task": "Hand Kit a lantern: add an `HAnimSite DEF=\"Lantern\"` named `r_radial_styloid_pt` to the `r_forearm` segment, with a glowing sphere in it at the hand.",
+      "hint": "A Site is a transform: `<HAnimSite DEF=\"Lantern\" name=\"r_radial_styloid_pt\" translation=\"-0.25 0.8 0\">` holding a `Shape`. Anything in the segment moves with the elbow.",
+      "check": { "all": [{ "def": "Lantern", "type": "HAnimSite" },
+                         { "source": "<HAnimSite[^>]*name=[\"']r_radial_styloid_pt[\"']" }] } }
+  ]
+}

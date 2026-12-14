@@ -1,8 +1,8 @@
 ---
 title: Learn X3D in the browser
-summary: Ten lessons that teach X3D by editing scenes in a live editor beside the running world, from a first shape to Scripts and Inlines.
+summary: Eleven lessons that teach X3D by editing scenes in a live editor beside the running world, from a first shape to Scripts, Inlines and animated characters.
 tags: [tutorial, x3d, browser, playground]
-updated: 2026-12-12
+updated: 2026-12-14
 related:
   - 01-shapes.md
   - ../../reference/examples/web.md
@@ -46,6 +46,7 @@ editor and its report still work.
 | [8. Prototypes](08-prototypes.md) | Your own node types with `ProtoDeclare` and `ProtoInstance` |
 | [9. Scripts](09-scripts.md) | ECMAScript in a `Script` node: fields, event functions, `initialize` |
 | [10. Inlines and reuse](10-inlines.md) | `DEF`/`USE`, `Inline`, and `IMPORT`/`EXPORT` between files |
+| [11. Characters with H-Anim](11-characters.md) | Humanoid joints, segments and sites, `HAnimMotion`, and a skinned figure walking |
 
 The playground without a lesson is an editor with one box in it:
 <a href="../../viewer/playground.html" target="_blank" rel="noopener">open the X3D playground</a>.

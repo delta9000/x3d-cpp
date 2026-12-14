@@ -71,6 +71,7 @@ nav:
           - "8. Prototypes": tutorials/learn-x3d/08-prototypes.md
           - "9. Scripts": tutorials/learn-x3d/09-scripts.md
           - "10. Inlines and reuse": tutorials/learn-x3d/10-inlines.md
+          - "11. Characters with H-Anim": tutorials/learn-x3d/11-characters.md
       - Load, run and extract your first scene: tutorials/first-scene.md
       - Tour the x3d command line: tutorials/cli-tour.md
       - Watch and change a running scene: tutorials/x3drc-first-session.md

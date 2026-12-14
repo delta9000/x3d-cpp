@@ -2,7 +2,7 @@
 title: Browser viewer and WebGPU renderer
 summary: The C ABI compiled to WebAssembly, its page-script API, Scripts on QuickJS or the page's engine, the WebGPU renderer and how the pixel models check it.
 tags: [reference, examples, rendering, wasm, c-api]
-updated: 2026-12-13
+updated: 2026-12-14
 related:
   - index.md
   - cpu-raster.md
@@ -46,8 +46,10 @@ dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report and, with `--edit`, the scene editor |
 | `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`, `validate`) over the C ABI [edit calls](../c-api.md#editing-a-document); `encodingOf(name)` |
 | `web/playground.html`, `web/playground.js` | The X3D playground: a source editor beside the running world (below) |
+| `web/embed.html` | `embed.html?src=URL`: one world of the page's own origin in an `<x3d-viewer>` filling the page, for an iframe |
 | `web/x3d-lesson.js` | `loadLesson(url)`, `documentFacts(doc)` and `LessonChecker`: a lesson's exercises checked against a running world |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes with WebGPU |
+| `gen_walker.py` | Writes the [lesson 11](../../tutorials/learn-x3d/11-characters.md) walker, `11-walker.x3d` and `11-walker-floor.png`: a skinned H-Anim figure (a signed distance field polygonized by surface nets, weights diffused over the mesh) with a procedural walk cycle as one HAnimMotion. Needs numpy and Pillow |
 | `web/builtin-font.js`, `gen_font8x8.py` | The CPU rasterizer's 8x8 glyph atlas and metrics for the browser glyph handler; `gen_font8x8.py` writes `font8x8.js` from `examples/cpu_raster/cpuraster/font8x8.hpp` |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1|4]`; starts the server when none is running |
@@ -124,11 +126,14 @@ against the running world every 200 ms; an exercise stays done once it passes.
 `lessons.test.mjs` loads each lesson's starting scene and solution, requires
 both to validate without diagnostics, and for each exercise applies its `test`
 input to both: the exercise must stay open on the starting scene and pass on
-the solution. It also fails on a file under `scenes/` that no lesson uses.
+the solution. It also fails on a file under `scenes/` that no lesson uses,
+and checks that the lesson 11 walker validates without diagnostics and that
+its walk moves the joints and the skin.
 
 The [Learn X3D](../../tutorials/learn-x3d/index.md) lessons live in
 `docs/wiki/tutorials/learn-x3d/`: one page per lesson embedding the playground
-in an iframe, and `scenes/` with each lesson's JSON, scenes and assets.
+in an iframe (lesson 11 also embeds `embed.html` with the walker), and
+`scenes/` with each lesson's JSON, scenes and assets.
 `mise run pages-site` builds the wiki with the viewer from `mise run web` in
 `_site/viewer/`, the layout the lesson pages expect; serve `_site` over http
 to try them. The `Pages` workflow publishes that site ([gates](../gates.md)).

@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-12
+updated: 2026-12-14
 related: []
 ---
 
@@ -30,7 +30,7 @@ material and explanations of the design.
 
 ## Tutorials
 
-- [Learn X3D in the browser](tutorials/learn-x3d/index.md): ten lessons with a live editor
+- [Learn X3D in the browser](tutorials/learn-x3d/index.md): eleven lessons with a live editor
 - [Load, run and extract your first scene](tutorials/first-scene.md)
 - [Tour the x3d command line](tutorials/cli-tour.md)
 - [Watch and change a running scene](tutorials/x3drc-first-session.md)
