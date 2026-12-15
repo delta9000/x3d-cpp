@@ -33,6 +33,47 @@ pub fn cpu() -> f64 {
 }
 
 const SIDE: u32 = 1024;
+
+// Match tools/cave_bench.cpp. Align a cube diagonal with the grid normal
+// so even a planar grid crosses every wall. deep6x5 is in XY instead of XZ.
+fn bench_room(path: &Path, authored: Mat4) -> Mat4 {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    let name = path.file_stem().and_then(|s| s.to_str());
+    let center = match name {
+        Some("city100") => [99., 1.5, -99.],
+        Some("cad300") => [119., 0., -79.],
+        Some("animated50" | "b10") => [49., 1., -49.],
+        Some("lodfield60") => [88.5, 0.5, -88.5],
+        Some("deep6x5") => [1.5, 1.5, 0.],
+        Some("inline80") => [67.5, 1.5, -52.5],
+        _ => return authored,
+    };
+    let mut room = Mat4::from_translation(center.into());
+    if name == Some("deep6x5") {
+        room *= Mat4::from_rotation_x(FRAC_PI_2);
+    }
+    room * Mat4::from_rotation_z(0.61547971) * Mat4::from_rotation_x(FRAC_PI_4)
+}
+
+fn head_pose(room: Mat4, t: f64) -> Mat4 {
+    room * (Mat4::from_translation(Vec3::new(
+        0.03 * (t * 1.7).sin() as f32 + 0.002 * (t * 97.).sin() as f32,
+        0.02 * (t * 1.1).sin() as f32,
+        0.002 * (t * 83.).cos() as f32,
+    )) * Mat4::from_rotation_y(0.4 * (t * 0.5).sin() as f32))
+}
+
+// LOD selection also needs the tracked viewer in the bound viewpoint's frame.
+fn track(s: &Session, view: Mat4, room: Mat4, t: f64) -> Result<()> {
+    let offset = view * head_pose(room, t);
+    unsafe {
+        check(x3d_session_set_view_offset(
+            s.raw,
+            offset.to_cols_array().as_ptr(),
+        ))
+    }
+}
+
 // tools/cave_bench.cpp, default walk=0. Each wall is (lower left, right, up corners).
 fn views(s: &Session, room: Mat4, t: f64) -> Result<Vec<(Mat4, Mat4)>> {
     let walls = [
@@ -43,12 +84,7 @@ fn views(s: &Session, room: Mat4, t: f64) -> Result<Vec<(Mat4, Mat4)>> {
         [[-1, 1, -1], [1, 1, -1], [-1, 1, 1]],
         [[-1, -1, 1], [1, -1, 1], [-1, -1, -1]],
     ];
-    let head = room
-        * (Mat4::from_translation(Vec3::new(
-            0.03 * (t * 1.7).sin() as f32 + 0.002 * (t * 97.).sin() as f32,
-            0.02 * (t * 1.1).sin() as f32,
-            0.002 * (t * 83.).cos() as f32,
-        )) * Mat4::from_rotation_y(0.4 * (t * 0.5).sin() as f32));
+    let head = head_pose(room, t);
     let mut cameras = Vec::new();
     let mut clips = Vec::new();
     let mut eyes = Vec::new();
@@ -202,11 +238,13 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let mut session = Session::load(path, SIDE, SIDE)?;
+    let mut session = Session::load_with_input(path, SIDE, SIDE, true)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
     session.fit = false;
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-    let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+    let view = Mat4::from_cols_array(&layer.camera.view);
+    let room = bench_room(path, inverse(view));
+    track(&session, view, room, 0.)?;
     views(&session, room, 0.)?;
     let mut scene = session.tick(g, 0., false)?;
     ensure!(
@@ -225,9 +263,18 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         let before = crate::gpu::created();
         let t = f as f64 / 90.;
         let start = cpu();
+        track(scene.session, view, room, t)?;
         let cameras = views(scene.session, room, t)?;
         advance(g, &mut scene, &mut cache, &images, t)?;
         let feed = cpu() - start;
+        if f == 1 {
+            let clips: Vec<_> = cameras.iter().map(|&(v, p)| p * v).collect();
+            let masks = scene.session.visibility(&clips, SIDE, SIDE)?;
+            let counts: Vec<_> = (0..clips.len())
+                .map(|i| masks.iter().filter(|&&mask| mask & (1 << i) != 0).count())
+                .collect();
+            eprintln!("visible_items: {counts:?}");
+        }
         let mut times = Times::default();
         let mut total = feed;
         for camera in cameras {
