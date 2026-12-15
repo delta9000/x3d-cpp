@@ -14,9 +14,10 @@ use glam::{Mat4, Vec3};
 use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
+    sync::Arc,
 };
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Times {
     pub groups: f64,
     pub visible: f64,
@@ -43,6 +44,33 @@ pub fn cpu() -> f64 {
 }
 
 pub const SIDE: u32 = 1024;
+
+// Match tools/cave_bench.cpp. Align a cube diagonal with the grid normal
+// so even a planar grid crosses every wall. Only deep6x5 lies in XY.
+fn bench_room(path: &Path, authored: Mat4) -> Mat4 {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    let name = path.file_stem().and_then(|s| s.to_str());
+    let center = match name {
+        Some("city100") => [99., 1.5, -99.],
+        Some("cad300") => [119., 0., -79.],
+        Some("animated50" | "b10") => [49., 1., -49.],
+        Some("lodfield60") => [88.5, 0.5, -88.5],
+        Some("deep6x5") => [1.5, 1.5, 0.],
+        Some("inline80") => [67.5, 1.5, -52.5],
+        _ => return authored,
+    };
+    let mut room = Mat4::from_translation(center.into());
+    if name == Some("deep6x5") {
+        room *= Mat4::from_rotation_x(FRAC_PI_2);
+    }
+    room * Mat4::from_rotation_z(0.615_479_7) * Mat4::from_rotation_x(FRAC_PI_4)
+}
+
+// Track the same head for LOD and interaction in the bound viewpoint's frame.
+fn track(s: &Session, view: Mat4, head: Mat4) -> Result<()> {
+    let offset = (view * head).to_cols_array();
+    unsafe { check(x3d_session_set_view_offset(s.raw, offset.as_ptr())) }
+}
 
 // One view of the room: off-axis camera, viewport and the eye that LOD and
 // Billboard use. A room's eyes share one index space for visibility.
@@ -138,9 +166,11 @@ pub fn set_views(s: &Session, eyes: &[Eye]) -> Result<()> {
 
 // Potential visibility of the last extraction for every eye of the room,
 // queried once per viewport size. Bit e % 16 of chunk e / 16 is eye e.
-#[derive(Default)]
+type ViewMasks = HashMap<(u32, u32), Vec<Vec<u16>>>;
+
+#[derive(Clone, Default)]
 pub struct Visibility {
-    masks: HashMap<(u32, u32), Vec<Vec<u16>>>,
+    masks: Arc<ViewMasks>,
 }
 impl Visibility {
     pub fn query(
@@ -159,7 +189,9 @@ impl Visibility {
                 entry.insert(chunks);
             }
         }
-        Ok(Self { masks })
+        Ok(Self {
+            masks: Arc::new(masks),
+        })
     }
     // The masks and bit for one room eye at one viewport size.
     pub fn eye(&self, size: (u32, u32), eye: usize) -> (&[u16], u16) {
@@ -327,7 +359,13 @@ fn advance(
             if changed.contains(&id) {
                 continue;
             }
-            let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id) else {
+            // IDs are dense until removals leave gaps. Reindexing above keeps
+            // every cache in the same order as the scene even after ID reuse.
+            let i = if scene.items.get(id as usize).is_some_and(|it| it.id == id) {
+                id as usize
+            } else if let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id) {
+                i
+            } else {
                 continue;
             };
             let mut m = [0.; 16];
@@ -335,7 +373,7 @@ fn advance(
             let it = &mut scene.items[i];
             it.model = Mat4::from_cols_array(&m);
             for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
-                c.transform(it);
+                c.transform_at(i, it);
             }
         }
     }
@@ -347,12 +385,15 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let mut session = Session::load(path, SIDE, SIDE)?;
+    let mut session = Session::load_with_input(path, SIDE, SIDE, true)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
     session.fit = false;
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-    let room = inverse(Mat4::from_cols_array(&layer.camera.view));
-    set_views(&session, &walls(room, tracked(room, 0.), &[SIDE; 12])?)?;
+    let view = Mat4::from_cols_array(&layer.camera.view);
+    let room = bench_room(path, inverse(view));
+    let head = tracked(room, 0.);
+    track(&session, view, head)?;
+    set_views(&session, &walls(room, head, &[SIDE; 12])?)?;
     let mut scene = session.tick(g, 0., false)?;
     ensure!(
         scene.layers.len() == 1
@@ -370,12 +411,14 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     println!(
         "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"
     );
+    let mut samples: [Vec<_>; 12] = std::array::from_fn(|_| Vec::new());
     for f in 1..=frames + 2 {
         let initial_writes = cache::writes();
         let before = crate::gpu::created();
         let t = f as f64 / 90.;
         let start = cpu();
         let head = tracked(room, t);
+        track(scene.session, view, head)?;
         let eyes = walls(room, head, &[SIDE; 12])?;
         let mut times = Times::default();
         let visibility = frame(
@@ -391,8 +434,24 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         )?;
         let mut total = cpu() - start;
         let feed = total - times.visible;
+        if f == 1 {
+            let full;
+            let masks = match visibility.masks.get(&(SIDE, SIDE)) {
+                Some(chunks) => &chunks[0],
+                None => {
+                    let clips: Vec<_> = eyes.iter().map(|e| e.projection * e.view).collect();
+                    full = scene.session.visibility(&clips, SIDE, SIDE)?;
+                    &full
+                }
+            };
+            let counts: Vec<_> = (0..eyes.len())
+                .map(|i| masks.iter().filter(|&&mask| mask & (1 << i) != 0).count())
+                .collect();
+            eprintln!("visible_items: {counts:?}");
+        }
         for target in &mut targets {
             for e in target.eyes.clone() {
+                let prev = times;
                 let begin = cpu();
                 if let Some(c) = target.cache.as_mut() {
                     c.draw(g, &scene, e, &eyes[e], &visibility, &mut times)?;
@@ -407,7 +466,22 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
                         Some(&mut times),
                     )?;
                 }
-                total += cpu() - begin;
+                let elapsed = cpu() - begin;
+                total += elapsed;
+                if f > 2 {
+                    let groups = times.groups - prev.groups;
+                    let submit = times.submit - prev.submit;
+                    let visible = times.visible - prev.visible;
+                    let encode = elapsed - groups - submit - visible;
+                    samples[e].push([
+                        elapsed,
+                        groups,
+                        encode,
+                        submit,
+                        (times.drawn - prev.drawn) as f64,
+                        (times.calls - prev.calls) as f64,
+                    ]);
+                }
                 g.device.poll(wgpu::PollType::wait_indefinitely())?;
             }
         }
@@ -429,6 +503,20 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
                 "{feed:.4},{visible:.4},{groups:.4},{encode:.4},{submit:.4},{total:.4},{prepared},{drawn},{objects},{writes},{pipelines},{bindings},{calls}"
             );
         }
+    }
+    // Leave the frame CSV on stdout. Retained visibility and feed are shared.
+    eprintln!("view p50/p99 (thread CPU ms, then counts): total groups encode submit drawn calls");
+    for (eye, mut rows) in samples.into_iter().enumerate() {
+        if rows.is_empty() {
+            continue;
+        }
+        eprint!("view {eye}:");
+        for col in 0..rows[0].len() {
+            rows.sort_unstable_by(|a, b| a[col].total_cmp(&b[col]));
+            let pct = |p: usize| rows[((rows.len() - 1) * p + 50) / 100][col];
+            eprint!(" {:.4}/{:.4}", pct(50), pct(99));
+        }
+        eprintln!();
     }
     Ok(())
 }

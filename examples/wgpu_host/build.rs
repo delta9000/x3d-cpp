@@ -431,11 +431,6 @@ var<private> placement : u32;",
         &src,
         "let first = (i / 6u) * 3u;",
         "placement = slots[sampleIndex];
-    if (placement == 0xffffffffu) {
-        var hidden : Triangle;
-        hidden.clip = vec4f(0., 0., -1., 1.);
-        return hidden;
-    }
     let first = (i / 6u) * 3u;",
     );
     let src = replace_once(
@@ -471,11 +466,6 @@ fn live(source: &str) -> String {
                   @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
                   @location(6) tc3 : vec3f, @builtin(instance_index) k : u32) -> VOut {{
     placement = slots[k];
-    if (placement == 0xffffffffu) {{
-        var hidden : VOut;
-        hidden.clip = vec4f(0., 0., -1., 1.);
-        return hidden;
-    }}
     var o = triangleVertex(p, n, c, fd, uv01, uv23, tc3);
     o.slot = placement;
     return o;

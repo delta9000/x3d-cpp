@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -94,8 +95,26 @@ double num(const char *s) {
   return d;
 }
 
-// The room's origin sits at the bound Viewpoint (as a CAVE host aligns it), so
-// the tracked head starts at the authored eye point.
+// Match examples/wgpu_host/src/cave.rs. Stand between grid cells and
+// point a cube diagonal along the grid normal so even flat fields span
+// all six walls. deep6x5 lies in XY, the other grids in XZ.
+rt::Mat4 benchRoom(const std::filesystem::path &file, const rt::Mat4 &authored) {
+  const auto name = file.stem();
+  rt::SFVec3f center;
+  if (name == "city100") center = {99, 1.5f, -99};
+  else if (name == "cad300") center = {119, 0, -79};
+  else if (name == "animated50" || name == "b10") center = {49, 1, -49};
+  else if (name == "lodfield60") center = {88.5f, 0.5f, -88.5f};
+  else if (name == "deep6x5") center = {1.5f, 1.5f, 0};
+  else if (name == "inline80") center = {67.5f, 1.5f, -52.5f};
+  else return authored;
+
+  auto room = rt::Mat4::translation(center);
+  if (name == "deep6x5") room = room * rt::Mat4::rotation({1, 0, 0, 1.57079633f});
+  return room * rt::Mat4::rotation({0, 0, 1, 0.61547971f}) *
+         rt::Mat4::rotation({1, 0, 0, 0.78539816f});
+}
+
 rt::Mat4 g_room = rt::Mat4::identity();
 
 rt::Mat4 headPose(double t, float walkPerSec) {
@@ -191,6 +210,7 @@ int main(int argc, char **argv) {
 
     auto &ctx = session->context();
     g_room = ctx.boundViewpointWorldPose();
+    if (o.cave) g_room = benchRoom(o.file, g_room);
     const float walkPerSec = o.walk > 0 ? float(o.walk / (o.frames / o.frameHz)) : 0.0f;
     ctx.setViewerWorldPose(headPose(0, walkPerSec));
     t = Clock::now();
@@ -254,6 +274,15 @@ int main(int argc, char **argv) {
         cave.masks.resize(extractor.itemCount());
         extractor.visiblePlacements(cave.clips, cave.masks, Cave::side, Cave::side, false);
         visibleMs = msSince(tt);
+        if (f == 1) {
+          std::cerr << "visible_items: [";
+          for (std::size_t i = 0; i < Cave::count; ++i) {
+            const auto count = std::count_if(cave.masks.begin(), cave.masks.end(),
+                                             [i](auto mask) { return mask & (1u << i); });
+            std::cerr << (i ? ", " : "") << count;
+          }
+          std::cerr << "]\n";
+        }
         tt = Clock::now();
         const float x = Cave::side * (0.5f + 0.25f * float(std::sin(now * 2.3)));
         const float y = Cave::side * (0.5f + 0.2f * float(std::cos(now * 1.7)));

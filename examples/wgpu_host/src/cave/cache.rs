@@ -20,8 +20,8 @@ use anyhow::{Context, Result};
 use glam::Mat4;
 use std::{collections::HashMap, ops::Range};
 use wgpu::{
-    BindGroup, BindingResource, Buffer, BufferUsages as Usage, IndexFormat, RenderPassDescriptor,
-    RenderPipeline, TextureFormat, TextureView, util::RenderEncoder,
+    BindGroup, BindingResource, Buffer, BufferUsages as Usage, IndexFormat, RenderPass,
+    RenderPassDescriptor, RenderPipeline, TextureFormat, TextureView,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -127,13 +127,18 @@ fn write_buffer(g: &Gpu, buffer: &Buffer, offset: u64, bytes: &[u8]) {
 
 // Item without its two matrices, plus the aligned slot header.
 const STRIDE_BYTES: u64 = ITEM_BYTES as u64 - 112;
-struct Bundle {
-    commands: wgpu::RenderBundle,
-    viewport: usize,
-    clip: Rect,
-    members: Vec<usize>,
-    draws: usize,
-    active: bool,
+
+// One mesh within a group sharing pipeline, material, viewport and clip.
+// Keep the ID and slot together so selection never walks the GPU handles.
+struct Run {
+    group: usize,
+    mesh: usize,
+    members: Vec<(u32, u32)>,
+}
+#[derive(Default)]
+struct Selection {
+    slots: Vec<u32>,
+    draws: Vec<(usize, Range<u32>)>,
 }
 struct Placement {
     slot: u32,
@@ -154,7 +159,7 @@ struct Placement {
 }
 impl Placement {
     // Instanced triangles select placement slots through `instances`.
-    fn issue<'a>(&'a self, pass: &mut impl RenderEncoder<'a>, r: Rect, instances: Range<u32>) {
+    fn issue(&self, pass: &mut RenderPass, r: Rect, instances: Range<u32>) {
         match self.shape {
             Shape::Triangles => {
                 pass.set_vertex_buffer(0, Some(self.vb.slice(..)));
@@ -186,8 +191,11 @@ pub struct Cache {
     items: Buffer,
     slots: Buffer,
     instances: BindGroup,
-    selection: Vec<u32>,
-    bundles: Vec<Bundle>,
+    runs: Vec<Run>,
+    blended: Vec<usize>,
+    selected: Option<(Visibility, usize)>,
+    eyes: [Selection; 16],
+    packed: Vec<u32>,
     dirty: bool,
     frames: Vec<Viewport>,
     illumination: Illumination,
@@ -281,7 +289,8 @@ impl Cache {
         }
         let updates = Updates::new(g, &s.items);
         let items = g.writable(capacity * STRIDE_BYTES, Usage::STORAGE);
-        let slots = g.writable(capacity * 4, Usage::STORAGE);
+        // One u32 per visible instance, at most one per eye in a mask.
+        let slots = g.writable(capacity * 16 * 4, Usage::STORAGE);
         let instances = g.group(
             &g.instances,
             &[
@@ -299,8 +308,11 @@ impl Cache {
             items,
             slots,
             instances,
-            selection: Vec::with_capacity(capacity as usize),
-            bundles: Vec::new(),
+            runs: Vec::new(),
+            blended: Vec::new(),
+            selected: None,
+            eyes: Default::default(),
+            packed: Vec::new(),
             dirty: true,
             frames: Vec::new(),
             illumination,
@@ -334,8 +346,7 @@ impl Cache {
             }
         }
     }
-    // Restore scene order after membership changes. Draws can then walk
-    // contiguous placements without hashing every visible ID for every eye.
+    // Restore scene order so transform deltas can use the scene's index.
     pub fn reindex(&mut self) {
         self.placements.sort_unstable_by_key(|p| p.id);
         for (i, p) in self.placements.iter().enumerate() {
@@ -419,7 +430,7 @@ impl Cache {
         // Replace the two uniform matrices with one aligned slot header.
         let mut f = item_data(s, &s.layers[0], self.side, it, mesh, mat, blend);
         f[28] = f32::from_bits(slot);
-        self.dirty |= !blend || self.index(it.id).is_some_and(|i| !self.placements[i].blend);
+        self.dirty = true;
         let (uniform, item) = if triangles && !blend {
             write_buffer(
                 g,
@@ -525,7 +536,11 @@ impl Cache {
         true
     }
     pub fn transform(&mut self, it: &Item) {
-        let p = &mut self.placements[self.indices[&it.id]];
+        self.transform_at(self.indices[&it.id], it);
+    }
+    pub(super) fn transform_at(&mut self, index: usize, it: &Item) {
+        let p = &mut self.placements[index];
+        debug_assert_eq!(p.id, it.id);
         let flip = it.model.determinant() < 0.;
         self.dirty |= !p.blend && flip != p.flipped && p.pipelines[0] != p.pipelines[1];
         p.flipped = flip;
@@ -537,13 +552,16 @@ impl Cache {
         });
     }
 
-    // Bundles cannot inherit bindings from a pass. Queue writes before each
-    // eye's submit update the same bound camera and visibility buffers.
-    fn record(&mut self, g: &Gpu, s: &Scene) {
-        self.bundles.clear();
+    fn group(&mut self, s: &Scene) {
+        self.runs.clear();
+        self.blended.clear();
         let mut groups = std::collections::BTreeMap::new();
         for (i, p) in self.placements.iter().enumerate() {
-            if p.blend || p.count == 0 || !p.clip.valid() {
+            if p.count == 0 || !p.clip.valid() {
+                continue;
+            }
+            if p.blend {
+                self.blended.push(i);
                 continue;
             }
             let pipeline = &p.pipelines[p.flipped as usize];
@@ -558,27 +576,8 @@ impl Cache {
             );
             groups.entry(key).or_insert_with(Vec::new).push(i);
         }
-        let mut first = 0;
-        for ((pipeline, material, viewport, _, _), indices) in groups {
-            let frame = &self.frames[viewport];
-            let head = &self.placements[indices[0]];
-            let mut encoder =
-                g.device
-                    .create_render_bundle_encoder(&wgpu::RenderBundleEncoderDescriptor {
-                        label: None,
-                        color_formats: &[Some(self.format)],
-                        depth_stencil: Some(wgpu::RenderBundleDepthStencil {
-                            format: DEPTH,
-                            depth_read_only: false,
-                            stencil_read_only: true,
-                        }),
-                        sample_count: 1,
-                        multiview: None,
-                    });
-            encoder.set_pipeline(pipeline);
-            encoder.set_bind_group(0, &frame.camera.group, &[]);
-            encoder.set_bind_group(1, &head.item, &[]);
-            encoder.set_bind_group(2, material, &[]);
+        for indices in groups.into_values() {
+            let group = indices[0];
             // Group by the upload's fingerprint and confirm a hit with full
             // packed vertex and index data. Keep first occurrence order and
             // scene order within each instance run.
@@ -587,46 +586,84 @@ impl Cache {
                 _ => unreachable!(),
             };
             let mut meshes = HashMap::<u64, Vec<usize>>::new();
-            let mut runs = Vec::<Vec<usize>>::new();
             for i in indices {
                 let m = mesh(i);
                 let candidates = meshes.entry(m.fingerprint).or_default();
                 let found = candidates
                     .iter()
                     .copied()
-                    .find(|&run| mesh(runs[run][0]).same_data(m));
+                    .find(|&run| mesh(self.runs[run].mesh).same_data(m));
                 let run = found.unwrap_or_else(|| {
-                    runs.push(Vec::new());
-                    candidates.push(runs.len() - 1);
-                    runs.len() - 1
+                    let index = self.runs.len();
+                    self.runs.push(Run {
+                        group,
+                        mesh: i,
+                        members: Vec::new(),
+                    });
+                    candidates.push(index);
+                    index
                 });
-                runs[run].push(i);
+                let p = &self.placements[i];
+                self.runs[run].members.push((p.id, p.slot));
             }
-            let draws = runs.len();
-            let mut members = Vec::new();
-            for run in runs {
-                let p = &self.placements[run[0]];
-                let mut instances = 0..1;
-                if p.instanced() {
-                    instances = first..first + run.len() as u32;
-                    first = instances.end;
-                }
-                if p.shape != Shape::Triangles {
-                    encoder.set_bind_group(3, &p.primitive, &[]);
-                }
-                p.issue(&mut encoder, frame.rect, instances);
-                members.extend(run);
-            }
-            self.bundles.push(Bundle {
-                commands: encoder.finish(&Default::default()),
-                viewport,
-                clip: head.clip,
-                members,
-                draws,
-                active: false,
-            });
         }
         self.dirty = false;
+    }
+
+    // Walk each run once for a batch of eyes. Append only the set bits, in
+    // instance order, and upload all eyes' slot ranges in one queue write.
+    fn select(&mut self, g: &Gpu, s: &Scene, visibility: &Visibility, chunk: usize) {
+        // Holding the immutable masks keeps their identity valid across draws,
+        // including a host that revisits eyes or draws them out of order.
+        if self.dirty {
+            self.group(s);
+        } else if let Some((previous, batch)) = &self.selected
+            && *batch == chunk
+            && std::sync::Arc::ptr_eq(&previous.masks, &visibility.masks)
+        {
+            return;
+        }
+        for eye in &mut self.eyes {
+            eye.slots.clear();
+            eye.draws.clear();
+        }
+        for (i, run) in self.runs.iter().enumerate() {
+            let p = &self.placements[run.mesh];
+            let rect = self.frames[p.viewport].rect;
+            let (masks, _) = visibility.eye((rect.w, rect.h), chunk * 16);
+            let instanced = p.instanced();
+            for &(id, slot) in &run.members {
+                let mut bits = masks.get(id as usize).copied().unwrap_or(0);
+                while bits != 0 {
+                    let eye = &mut self.eyes[bits.trailing_zeros() as usize];
+                    bits &= bits - 1;
+                    let first = eye.slots.len() as u32;
+                    if instanced {
+                        eye.slots.push(slot);
+                    }
+                    if let Some((last, instances)) = eye.draws.last_mut()
+                        && *last == i
+                    {
+                        instances.end += 1;
+                    } else {
+                        eye.draws.push((i, first..first + 1));
+                    }
+                }
+            }
+        }
+        self.packed.clear();
+        for eye in &mut self.eyes {
+            let base = self.packed.len() as u32;
+            self.packed.extend_from_slice(&eye.slots);
+            for (_, instances) in &mut eye.draws {
+                instances.start += base;
+                instances.end += base;
+            }
+        }
+        if !self.packed.is_empty() {
+            write_buffer(g, &self.slots, 0, bytemuck::cast_slice(&self.packed));
+        }
+        self.selected = Some((visibility.clone(), chunk));
     }
 
     // Viewport sizes whose visibility the room must query for this cache.
@@ -709,52 +746,20 @@ impl Cache {
         let layer = &s.layers[0];
         let region = Rect::full(self.side, self.side).region(layer.data.viewport, false);
         let start = cpu();
-        let masks: Vec<_> = self
-            .frames
-            .iter()
-            .map(|f| {
-                f.rect
-                    .valid()
-                    .then(|| visibility.eye((f.rect.w, f.rect.h), index))
-            })
-            .collect();
-        let visible = |viewport: usize, id: u32| {
-            masks[viewport].is_some_and(|(m, bit)| m.get(id as usize).is_some_and(|v| v & bit != 0))
-        };
+        self.select(g, s, visibility, index / 16);
         self.transparent.clear();
-        if self.dirty {
-            self.record(g, s);
-        }
-        self.selection.clear();
-        let mut opaque = 0;
-        let mut upload = false;
-        for bundle in &mut self.bundles {
-            bundle.active = false;
-            for &i in &bundle.members {
-                let p = &self.placements[i];
-                let visible = visible(bundle.viewport, p.id);
-                opaque += visible as usize;
-                bundle.active |= visible;
-                if p.instanced() {
-                    self.selection.push(if visible { p.slot } else { u32::MAX });
-                    upload |= visible;
-                }
+        for &i in &self.blended {
+            let p = &self.placements[i];
+            let r = self.frames[p.viewport].rect;
+            let (masks, bit) = visibility.eye((r.w, r.h), index);
+            if masks.get(p.id as usize).is_some_and(|v| v & bit != 0) {
+                let it = &s.items[i];
+                self.transparent
+                    .push((i, point(view, point(it.model, it.center)).z));
             }
         }
-        if upload {
-            write_buffer(g, &self.slots, 0, bytemuck::cast_slice(&self.selection));
-        }
-        if self.quantize.is_some() || self.mode == Mode::Live {
-            for (i, p) in self.placements.iter().enumerate() {
-                if p.blend && p.count != 0 && p.clip.valid() && visible(p.viewport, p.id) {
-                    let it = &s.items[i];
-                    self.transparent
-                        .push((i, point(view, point(it.model, it.center)).z));
-                }
-            }
-            self.transparent
-                .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        }
+        self.transparent
+            .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         let mut camera = Camera::from(layer.data.camera);
         camera.view = view;
         camera.host_projection = Some(projection);
@@ -793,8 +798,8 @@ impl Cache {
         times.groups += cpu() - start;
         let mut enc = g.device.create_command_encoder(&Default::default());
         self.updates.apply(g, &mut enc);
-        times.prepared += opaque + self.transparent.len();
-        times.drawn += opaque + self.transparent.len();
+        times.prepared += self.transparent.len();
+        times.drawn += self.transparent.len();
 
         {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
@@ -810,16 +815,29 @@ impl Cache {
                 pass.set_bind_group(0, &bg.group, &[]);
                 pass.draw(0..3, 0..1);
             }
-            for bundle in &self.bundles {
-                if bundle.active {
-                    self.frames[bundle.viewport]
-                        .rect
-                        .set(bundle.clip, &mut pass, self.side);
-                    pass.execute_bundles([&bundle.commands]);
+            let mut group = None;
+            for (i, instances) in &self.eyes[index % 16].draws {
+                let run = &self.runs[*i];
+                let p = &self.placements[run.mesh];
+                let frame = &self.frames[p.viewport];
+                if group != Some(run.group) {
+                    frame.rect.set(p.clip, &mut pass, self.side);
+                    pass.set_pipeline(&p.pipelines[p.flipped as usize]);
+                    pass.set_bind_group(0, &frame.camera.group, &[]);
+                    pass.set_bind_group(1, &p.item, &[]);
+                    pass.set_bind_group(2, &p.material, &[]);
+                    group = Some(run.group);
                     times.pipelines += 1;
-                    times.bindings += 3 + bundle.draws;
-                    times.calls += bundle.draws;
+                    times.bindings += 3;
                 }
+                if p.shape != Shape::Triangles {
+                    pass.set_bind_group(3, &p.primitive, &[]);
+                }
+                p.issue(&mut pass, frame.rect, instances.clone());
+                times.prepared += instances.len();
+                times.drawn += instances.len();
+                times.bindings += 1;
+                times.calls += 1;
             }
             // Quantization between transparent draws starts a fresh pass.
             for (order, &(i, _)) in self.transparent.iter().enumerate() {
@@ -948,7 +966,7 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
         let camera = eyes[index].camera();
         let mut times = Times::default();
         if previous.is_some() {
-            assert!(!c.dirty, "ordinary motion must reuse recorded commands");
+            assert!(!c.dirty, "ordinary motion must reuse mesh groups");
         }
         c.draw(g, &scene, index, &eyes[index], &visibility, &mut times)?;
         if path.ends_with("animated50.x3d") && index == 0 {
@@ -1029,9 +1047,10 @@ fn retained_cave_views() -> Result<()> {
                 .expect("expected retained CAVE rendering");
             let mut outputs = Vec::new();
             for (index, eye) in eyes.iter().enumerate() {
-                // Reset per eye, including commands charged at bundle replay.
+                // Count draw calls and bindings separately for each eye.
                 let mut times = Times::default();
                 c.draw(&g, &scene, index, eye, &visibility, &mut times)?;
+                assert_eq!(c.eyes[index].slots.len(), times.drawn);
                 if frame >= 3 {
                     let pixels = Scene::readback(
                         &g,
@@ -1069,7 +1088,7 @@ fn retained_cave_views() -> Result<()> {
                     "{label}: expected a populated view"
                 );
                 assert_eq!(times.drawn, visible, "{label}");
-                // One opaque bundle per populated eye, one draw per mesh.
+                // One opaque group per populated eye, one draw per mesh.
                 let commands = if visible == 0 {
                     (0, 0, 0)
                 } else {
@@ -1227,6 +1246,29 @@ fn live_cave_views() -> Result<()> {
                     "{label}: over 0.2% of the foreground beyond two steps"
                 );
             }
+        }
+        if path.ends_with("city100.x3d") {
+            // Only one mesh is visible. Eye 15 shares one instance with eye
+            // zero, then a different chunk reuses bit zero for eye 16.
+            let cache = targets[0].cache.as_mut().unwrap();
+            let (a, first) = cache.runs[0].members[0];
+            let (b, second) = cache.runs[0].members[1];
+            let mut masks = vec![vec![0; scene.items.len()]; 2];
+            masks[0][a as usize] = 0x8001;
+            masks[0][b as usize] = 0x8000;
+            masks[1][b as usize] = 1;
+            let visibility = Visibility {
+                masks: HashMap::from([((SIDE, SIDE), masks)]).into(),
+            };
+            cache.select(&g, &scene, &visibility, 0);
+            assert_eq!(cache.packed, [first, first, second]);
+            assert_eq!(cache.eyes[0].draws, [(0, 0..1)]);
+            assert!(cache.eyes[1].draws.is_empty());
+            assert_eq!(cache.eyes[15].draws, [(0, 1..3)]);
+            cache.select(&g, &scene, &visibility, 1);
+            assert_eq!(cache.packed, [second]);
+            assert_eq!(cache.eyes[0].draws, [(0, 0..1)]);
+            assert!(cache.eyes[15].draws.is_empty());
         }
     }
     assert_eq!(
@@ -1584,7 +1626,7 @@ fn draw_into_host_targets() -> Result<()> {
         for target in &mut targets {
             target.cache = Cache::new(&g, &scene, &images, mode, SIDE, target.format)?;
         }
-        // The second frame replays recorded bundles into the same targets.
+        // The second frame reuses the mesh groups and targets.
         for t in [0.05, 0.1] {
             let visibility = super::frame(
                 &g,

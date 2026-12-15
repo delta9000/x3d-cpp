@@ -113,13 +113,19 @@ sorting use the full list before the host skips draws.
 
 ## CAVE frames
 
-`--cave` places six walls of a 2 m room around the bound viewpoint and renders
-two eyes per wall at 1024 × 1024, 12 views per frame. A tracked head sways and
-yaws; the eyes sit 64 mm apart along its x axis. The first two frames are
-warm-up and print nothing. Columns are CPU milliseconds for the
-feed, visibility, bind groups, encoding, submission and total, then counts of
-prepared and drawn items, created objects, buffer writes, pipelines, bindings
-and draw calls.
+`--cave` renders two eyes per wall of a 2 m cube at 1024 × 1024, 12 views per
+frame. The room starts at the bound viewpoint except for the
+[generated benchmarks](../../how-to/measure-tick-phases.md#12-view-cave-frame),
+which use a tilted room near the grid center. A tracked head sways and yaws.
+The eyes sit 64 mm apart along its x axis.
+
+The first two frames warm up the renderer. The first prints per-eye visible
+item counts to stderr. At the end, stderr gives p50/p99 for each eye in the
+same order. The first eye drawn includes the batch's instance selection and
+upload. The frame CSV on stdout uses host-thread CPU milliseconds for the
+feed, visibility, group preparation, encoding, submission and total. It then
+lists counts of prepared and drawn items, created objects, buffer writes,
+pipelines, bindings and draw calls.
 
 `src/cave.rs` advances the session once per room frame:
 
@@ -140,11 +146,14 @@ space, rather than along each wall camera's −Z, which would light the floor
 from straight above.
 
 `src/cave/cache.rs` keeps the layer's surfaces across frames. Placements have
-slots in a shared matrix table, transform updates scatter into it with one
-compute dispatch, and opaque placements replay render bundles grouped by
-pipeline, material, viewport and clip. A scene the cache cannot hold uses the
-full renderer for every eye: shadows, generated cube maps, RenderedTexture,
-volumes, splats, particles, more than one layer or any other render target.
+slots in a shared matrix table and transform updates scatter into it with one
+compute dispatch. The cache groups opaque meshes by pipeline, material,
+viewport and clip. For each batch of up to 16 eyes it walks the instance
+runs once, appends each placement's slot to the eyes in its mask and uploads
+the packed lists together. Each eye issues one draw per visible mesh in a
+group. Scenes with shadows, generated cube maps, RenderedTexture, volumes,
+splats, particles, more than one layer or any other render target use the
+full renderer for every eye.
 
 | Mode | Triangles | Target | Blending |
 |---|---|---|---|
@@ -152,7 +161,7 @@ volumes, splats, particles, more than one layer or any other render target.
 | Live (`--live`) | `vs` and `fs` from vertex and index buffers, hardware clipping and coverage | RGBA8Unorm | Source-over into bytes, sorted back to front without intermediate passes |
 
 Small edits stay incremental. Each mesh upload carries a fingerprint of its
-packed vertices and indices, taken once when it is read. Recording groups
+packed vertices and indices, taken once when it is read. The cache groups
 instance runs by fingerprint and compares the full data only on a hit, so a
 changing Text label or morphing face no longer rehashes every mesh. A
 geometry or skin update keeps the placement's packed light offset while its

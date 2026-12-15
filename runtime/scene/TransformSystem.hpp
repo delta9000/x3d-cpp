@@ -37,6 +37,7 @@ class TransformSystem {
     std::weak_ptr<X3DNode> lifetime;
     Mat4 local;
     Mat4 world;
+    std::uint64_t lastPropagation = 0;
   };
 
 public:
@@ -130,8 +131,7 @@ private:
             const X3DNode *parentTransform, std::size_t depth = 0,
             DirtyTracker *rebuilt = nullptr);
   void recompute(const X3DNode *n, Placement &placement,
-                 const Mat4 &parentWorld, DirtyTracker &dirty,
-                 std::unordered_set<const X3DNode *> &visited, bool localDirty = false);
+                 const Mat4 &parentWorld, DirtyTracker &dirty, bool localDirty = false);
   void removeEdgeChild(const X3DNode *serving, const X3DNode *c);
   void dropEdge(const X3DNode *g, const X3DNode *c);
   void eraseSubtree(const X3DNode *c, const X3DNode *parentServing);
@@ -167,6 +167,7 @@ private:
   std::vector<const X3DNode *> roots_;
   // A shared subtree lost an edge; its descendants may need new ancestor frames.
   bool sharedEdgeRemoved_ = false;
+  std::uint64_t propagation_ = 0;
   std::uint64_t revision_ = 0;
   std::uint64_t structureRevision_ = 0;
 };
