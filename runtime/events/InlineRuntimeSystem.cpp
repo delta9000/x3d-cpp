@@ -1,11 +1,16 @@
 #include "InlineRuntimeSystem.hpp"
 
+#include "CoreTypes.hpp"
+#include "DynamicFieldStore.hpp"
 #include "GeoNodes.hpp"
 #include "NodeKind.hpp"
+#include "OrderedNodeMap.hpp"
 #include "RecursionLimits.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
+#include "X3DSceneBridge.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/InlineGeometry.hpp"
@@ -13,6 +18,10 @@
 #include <algorithm>
 #include <any>
 #include <iterator>
+#include <optional>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace x3d::runtime {
@@ -27,6 +36,59 @@ bool smoothOf(const X3DNode &n) {
 
 } // namespace
 
+namespace detail {
+// Substitution leaves the original InlineGeometry outside the live graph.
+// Visit each original at the position of its mounted geometry.
+void forEachInlineGeometry(const Scene &scene,
+                           const std::function<void(X3DNode *, const SFNode &)> &visit) {
+  if (scene.expandedInlines.empty()) return;
+  forEachNode(scene, [&](X3DNode *geometry) {
+    if (auto it = scene.expandedInlines.find(geometry); it != scene.expandedInlines.end())
+      visit(geometry, it->second);
+  });
+}
+} // namespace detail
+
+struct InlineRuntimeSystem::Tile {
+  std::shared_ptr<Scene> scene;
+  std::shared_ptr<X3DNode> group;
+  std::optional<Scene::InlineFallbackCursor> fallback;
+  std::set<std::pair<std::string, std::string>> reportedRejections;
+  std::uint64_t lastAttempt = 0;
+  bool everAttached = false;
+};
+
+struct InlineRuntimeSystem::GeoLodState {
+  std::string baseUrl;
+  // Authored rootNode content has no child Scene to retain its field entries.
+  // Keep only that subgraph's entries while a URL tile is displayed.
+  DynamicFieldStore authoredRootFields;
+  Tile root;
+  Tile children[4];
+  int displayed = -1;
+};
+
+struct InlineRuntimeSystem::Loaded {
+  SFNode original;
+  SFNode geometry; // selected node in a substituted InlineGeometry slot
+  std::vector<X3DNode *> parents; // placements of the substituted geometry
+  MFString url;
+  std::uint64_t generation = 0; // UrlRefreshSystem::generation at load
+  bool smooth = true;           // InlineGeometry.smooth at load (§9.4.3)
+  std::uint64_t urlWrites = 0;  // urlWrites() at load
+};
+
+struct InlineRuntimeSystem::State {
+  BridgeResult lateRoutes;
+  std::vector<X3DNode *> inlines;
+  std::unordered_set<X3DNode *> seen;
+  std::unordered_map<X3DNode *, MFString> attempted;
+  std::unordered_map<X3DNode *, std::uint64_t> urlWrites; // url events received
+  std::uint64_t lastPoll = ~std::uint64_t{0}; // tick of the last pending poll
+  OrderedNodeMap<X3DNode, Loaded> loaded;
+  OrderedNodeMap<X3DNode, GeoLodState> geoLods;
+};
+
 // Keep the selected geometry and every slot that must be restored on unload.
 // The target may occur more than once under the same parent through USE.
 struct InlineRuntimeSystem::GeometryPlacement {
@@ -35,44 +97,56 @@ struct InlineRuntimeSystem::GeometryPlacement {
 };
 
 InlineRuntimeSystem::InlineRuntimeSystem(Scene &scene, InlineResolver resolver, std::string baseUrl)
-    : scene_(scene), resolver_(std::move(resolver)), baseUrl_(std::move(baseUrl)) {
+    : scene_(scene), resolver_(std::move(resolver)), baseUrl_(std::move(baseUrl)),
+      state_(std::make_unique<State>()) {
   if (!scene_.expandedInlineScenes.empty())
     detail::forEachNode(scene_, [&](X3DNode *node) {
       auto it = scene_.expandedInlineScenes.find(node);
       if (it != scene_.expandedInlineScenes.end() && !inline_detail::isInlineGeometry(node))
-        loaded_[node] = {it->first, {}, {}, inline_detail::readUrl(*node), 0, true, 0};
+        state_->loaded[node] = {it->first, {}, {}, inline_detail::readUrl(*node), 0, true, 0};
     });
   detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
     auto [node, parents] = geometryPlacement(geometry);
     if (node && original)
-      loaded_[original.get()] = {original, node, std::move(parents),
-                                 inline_detail::readUrl(*original), 0, smoothOf(*original), 0};
+      state_->loaded[original.get()] = {original, node, std::move(parents),
+                                        inline_detail::readUrl(*original), 0, smoothOf(*original), 0};
   });
 }
 
 InlineRuntimeSystem::~InlineRuntimeSystem() { retireCallbacksBeforeDestruction(); }
 
+void InlineRuntimeSystem::visitTiles(const std::function<void(X3DNode *, Scene &)> &visit) const {
+  const auto emit = [&](const auto &tile) {
+    if (tile.group && tile.scene) visit(tile.group.get(), *tile.scene);
+  };
+  for (const auto &[node, state] : state_->geoLods) {
+    if (state.displayed == 0) emit(state.root);
+    else if (state.displayed == 1)
+      for (const auto &tile : state.children) emit(tile);
+  }
+}
+
 void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
   const auto kind = nodeKind(node);
   if (!(kind & (kKindInline | kKindGeoLOD)) || ctx.isStaticDescendant(node)) return;
-  if ((kind & kKindInline) && seen_.insert(node).second) {
-    inlines_.push_back(node);
+  if ((kind & kKindInline) && state_->seen.insert(node).second) {
+    state_->inlines.push_back(node);
     const auto mounted = scene_.expandedInlineScenes.find(node);
     if (mounted != scene_.expandedInlineScenes.end() && !inline_detail::isInlineGeometry(node))
-      loaded_.try_emplace(node, Loaded{mounted->first, {}, {}, inline_detail::readUrl(*node),
-                                       0, true, urlWrites(node)});
+      state_->loaded.try_emplace(node, Loaded{mounted->first, {}, {}, inline_detail::readUrl(*node),
+                                              0, true, urlWrites(node)});
     // §9.4.2: a url set while loaded replaces the content, even when the
     // value is the one already loaded, so count every write.
     ctx.addNodeFieldWriteListener(
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) {
-          if (a.field == "url") ++urlWrites_[node];
+          if (a.field == "url") ++state_->urlWrites[node];
         }));
   }
   if (auto *lod = dynamic_cast<x3d::nodes::GeoLOD *>(node);
       lod && (!lod->getRootUrl().empty() || !lod->getChild1Url().empty() ||
               !lod->getChild2Url().empty() || !lod->getChild3Url().empty() ||
               !lod->getChild4Url().empty()))
-    if (auto [state, inserted] = geoLods_.try_emplace(lod); inserted) {
+    if (auto [state, inserted] = state_->geoLods.try_emplace(lod); inserted) {
       state->second.baseUrl = baseUrl_;
       for (const auto &[owner, base] : scene_.nodeBaseUrls) {
         if (owner.lock().get() != lod) continue;
@@ -83,11 +157,11 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
 }
 
 void InlineRuntimeSystem::detach(X3DNode *node, X3DExecutionContext &) {
-  geoLods_.erase(node);
-  if (!seen_.erase(node)) return;
-  inlines_.erase(std::remove(inlines_.begin(), inlines_.end(), node), inlines_.end());
-  attempted_.erase(node);
-  urlWrites_.erase(node);
+  state_->geoLods.erase(node);
+  if (!state_->seen.erase(node)) return;
+  std::erase(state_->inlines, node);
+  state_->attempted.erase(node);
+  state_->urlWrites.erase(node);
   scene_.pendingInlines.erase(node);
   scene_.pendingInlineFallbacks.erase(node);
 }
@@ -129,20 +203,20 @@ void InlineRuntimeSystem::expandSite(const SFNode &node, const auto &expanded) {
 
 void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
   std::vector<X3DNode *> lods;
-  lods.reserve(geoLods_.size());
-  for (const auto &[node, _] : geoLods_) lods.push_back(node);
+  lods.reserve(state_->geoLods.size());
+  for (const auto &[node, _] : state_->geoLods) lods.push_back(node);
   for (auto *node : lods)
-    if (auto it = geoLods_.find(node); it != geoLods_.end())
+    if (auto it = state_->geoLods.find(node); it != state_->geoLods.end())
       updateGeoLod(node, it->second, ctx);
   // A parent unload can remove nested Inlines during this pass.
   const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
   const auto generation = [refresh](const X3DNode *n) -> std::uint64_t {
     return refresh ? refresh->generation(n) : 0;
   };
-  for (X3DNode *n : std::vector<X3DNode *>(inlines_)) {
-    if (!seen_.count(n)) continue;
-    auto it = loaded_.find(n);
-    if (it != loaded_.end() &&
+  for (X3DNode *n : std::vector<X3DNode *>(state_->inlines)) {
+    if (!state_->seen.count(n)) continue;
+    auto it = state_->loaded.find(n);
+    if (it != state_->loaded.end() &&
         (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n) ||
          it->second.urlWrites != urlWrites(n) || it->second.generation != generation(n) ||
          it->second.smooth != smoothOf(*n)))
@@ -151,22 +225,22 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
 
   // Inlines to (re)load this pass: new or changed urls, and, once per tick,
   // those whose content was pending.
-  const bool poll = ctx.tickGeneration() != lastPoll_;
-  lastPoll_ = ctx.tickGeneration();
+  const bool poll = ctx.tickGeneration() != state_->lastPoll;
+  state_->lastPoll = ctx.tickGeneration();
   std::unordered_set<const X3DNode *> due;
-  for (X3DNode *n : inlines_) {
-    if (loaded_.contains(n)) continue;
+  for (X3DNode *n : state_->inlines) {
+    if (state_->loaded.contains(n)) continue;
     if (!inline_detail::readLoad(*n)) {
-      attempted_.erase(n);
+      state_->attempted.erase(n);
       scene_.pendingInlines.erase(n);
       scene_.pendingInlineFallbacks.erase(n);
       continue;
     }
     const auto url = inline_detail::readUrl(*n);
-    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url &&
+    if (auto it = state_->attempted.find(n); it != state_->attempted.end() && it->second == url &&
         !(poll && scene_.pendingInlines.count(n)))
       continue;
-    attempted_[n] = url;
+    state_->attempted[n] = url;
     due.insert(n);
   }
   if (due.empty()) return;
@@ -210,8 +284,8 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
   for (const auto &[geometryParent, mounted, end] : expansions) {
     if (!geometryParent) {
       auto *node = mounted.get();
-      loaded_[node] = {mounted, {}, {}, inline_detail::readUrl(*node), generation(node),
-                       true, urlWrites(node)};
+      state_->loaded[node] = {mounted, {}, {}, inline_detail::readUrl(*node), generation(node),
+                              true, urlWrites(node)};
       if (!order.empty()) {
         while (next < end) ctx.attachOwnedNode(order[next++], &lists);
       } else {
@@ -221,7 +295,7 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       continue;
     }
     auto original = scene_.expandedInlines.at(mounted.get());
-    Loaded &entry = loaded_[original.get()];
+    Loaded &entry = state_->loaded[original.get()];
     if (entry.geometry != mounted) {
       entry = {original, mounted, {}, inline_detail::readUrl(*original),
                generation(original.get()), smoothOf(*original), urlWrites(original.get())};
@@ -230,12 +304,12 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
     entry.parents.push_back(geometryParent);
   }
   detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
-    if (!original || seen_.count(original.get())) return;
+    if (!original || state_->seen.count(original.get())) return;
     auto [node, parents] = geometryPlacement(geometry);
     if (node) {
-      loaded_[original.get()] = {original, node, std::move(parents),
-                                 inline_detail::readUrl(*original), generation(original.get()),
-                                 smoothOf(*original), urlWrites(original.get())};
+      state_->loaded[original.get()] = {original, node, std::move(parents),
+                                        inline_detail::readUrl(*original), generation(original.get()),
+                                        smoothOf(*original), urlWrites(original.get())};
       attach(original.get(), ctx);
     }
   });
@@ -246,17 +320,17 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
     if (r.from && r.to) ctx.addRoute({r.from.get(), r.fromField}, {r.to.get(), r.toField});
   }
   // Scene ROUTEs this load bound (IMPORTed endpoints) get buildRoutes'
-  // checks and PROTO interface resolution; rejections reach lateRoutes_.
+  // checks and PROTO interface resolution. Save rejections for takeLateRoutes().
   std::vector<std::size_t> bound;
   for (std::size_t i = 0; i < scene_.routes.size(); ++i) {
     if (i < routeBound.size() && routeBound[i]) continue;
     const Route &r = scene_.routes[i];
     if (!r.from.expired() && !r.to.expired()) bound.push_back(i);
   }
-  if (!bound.empty()) detail::bridgeSceneRoutes(scene_, ctx, bound, lateRoutes_);
+  if (!bound.empty()) detail::bridgeSceneRoutes(scene_, ctx, bound, state_->lateRoutes);
 }
 
-BridgeResult InlineRuntimeSystem::takeLateRoutes() { return std::exchange(lateRoutes_, {}); }
+BridgeResult InlineRuntimeSystem::takeLateRoutes() { return std::exchange(state_->lateRoutes, {}); }
 
 void InlineRuntimeSystem::loadTile(Tile &state, const MFString &urls, const char *field,
                                    const x3d::nodes::GeoLOD &lod, const Scene &source,
@@ -303,7 +377,7 @@ void InlineRuntimeSystem::retireTile(Tile &tile, X3DExecutionContext &ctx) {
   collect(tile.group.get());
   for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
   std::vector<X3DNode *> nested;
-  for (const auto &[n, entry] : loaded_)
+  for (const auto &[n, entry] : state_->loaded)
     if (nodes.contains(n) || std::any_of(entry.parents.begin(), entry.parents.end(),
                     [&](const X3DNode *p) { return p && nodes.count(p); }))
       nested.push_back(n);
@@ -444,8 +518,8 @@ void InlineRuntimeSystem::updateGeoLod(X3DNode *node, GeoLodState &state, X3DExe
 }
 
 std::uint64_t InlineRuntimeSystem::urlWrites(const X3DNode *n) const {
-  auto it = urlWrites_.find(const_cast<X3DNode *>(n));
-  return it == urlWrites_.end() ? 0 : it->second;
+  auto it = state_->urlWrites.find(const_cast<X3DNode *>(n));
+  return it == state_->urlWrites.end() ? 0 : it->second;
 }
 
 InlineRuntimeSystem::GeometryPlacement
@@ -472,8 +546,8 @@ InlineRuntimeSystem::geometryPlacement(const X3DNode *target) const {
 }
 
 void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) {
-  auto it = loaded_.find(inlineNode);
-  if (it == loaded_.end()) return;
+  auto it = state_->loaded.find(inlineNode);
+  if (it == state_->loaded.end()) return;
   Loaded old = it->second; // retain ownership throughout detach
   std::unordered_set<const X3DNode *> nodes;
   auto collect = [&](X3DNode *n) { ctx.collectSubtreeNodes(n, nodes); };
@@ -491,7 +565,7 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
   }
   for (const auto &root : scopeRoots) collect(root.get());
   std::vector<X3DNode *> nested;
-  for (const auto &[n, entry] : loaded_)
+  for (const auto &[n, entry] : state_->loaded)
     if (n != inlineNode && (nodes.count(entry.geometry.get()) || nodes.count(n)))
       nested.push_back(n);
   for (X3DNode *n : nested) unload(n, ctx);
@@ -564,8 +638,8 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
       for (auto &root : *roots)
         if (root.get() == old.geometry.get()) root = old.original;
   }
-  loaded_.erase(inlineNode);
-  attempted_.erase(inlineNode);
+  state_->loaded.erase(inlineNode);
+  state_->attempted.erase(inlineNode);
   scene_.resolveRoutes();
   ctx.removeInlineTree(scene_, old.original, nodes);
   // An exported node can still be used outside this placement. Only

@@ -2,7 +2,7 @@
 title: PROTO and EXTERNPROTO expansion
 summary: Clones and splices PROTO/EXTERNPROTO instances into the live scene graph after parsing, forwarding field values and wiring IS-connections.
 tags: [subsystem, proto, externproto, expansion, is-connection]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -289,7 +289,7 @@ except inherited `metadata`, which currently uses the primary's storage.
   §4.4.2.2, §4.4.4.2).
 - Expansion registers each unconnected interface field (all four access types)
   on the primary as independent storage in the dynamic-field store — the same
-  side-table Script author fields use (`runtime/events/DynamicField.hpp`).
+  side-table Script author fields use (`runtime/events/DynamicFieldStore.hpp`).
 - The store seeds `initializeOnly`/`inputOutput` fields from the `fieldValue`
   override or the interface default, gives `inputOutput` fields a set (echoed
   as `_changed`) and a get, `inputOnly` fields a set (route sink),

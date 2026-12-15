@@ -97,7 +97,7 @@ body nodes share a fresh declaration-local builder with the same policy.
 
 - Runtime document model — `writeDocument` takes `const runtime::X3DDocument &`. The document is produced by any of the parse readers (XML, VRML, JSON); the writer is agnostic to which reader was used.
 - Reflection / `FieldTable` — field enumeration, default comparison, and enum-string formatting are driven by the generated reflection `FieldTable` (same path as `XmlWriter`). The canonical writer calls `node->fields()`, `f.get()`, `f.getEnumString`, and `X3DNodeFactory::create` for default-value comparison; it does not contain any per-node code.
-- `DynamicField` / `effectiveFields()` — Script author fields (declared via `<field>` elements) are serialized through `runtime::effectiveFields(script, store)`, using the current Scene/declaration owner, the same explicit seam used by the event cascade and routes layer. Author fields beyond the static field count are emitted as child `<field>` elements with `accessType`/`name`/`type` and optional `value`.
+- `DynamicFieldStore` / `effectiveFields()` — Script author fields (declared via `<field>` elements) are serialized through `runtime::effectiveFields(script, store)`, using the current Scene/declaration owner, the same explicit seam used by the event cascade and routes layer. Author fields beyond the static field count are emitted as child `<field>` elements with `accessType`/`name`/`type` and optional `value`.
 - `ProtoInstance::expanded` flag — un-expanded proto instances are round-tripped via `scene_->expandedSources` and `scene_->protoInstances`; expanded instances are written as their expanded node with a back-pointer to the proto instance element.
 - Inline round-trip — expanded `Inline` nodes are looked up in `scene_->expandedInlines` and serialized as their original Inline element, not the expanded subtree.
 - Shared graph construction — `XmlGraphBuilder` handles scene traversal,
@@ -114,7 +114,7 @@ body nodes share a fresh declaration-local builder with the same policy.
 
 | Dependency | Why |
 |---|---|
-| `DynamicField.hpp` | `effectiveFields()` for Script author fields |
+| `DynamicFieldStore.hpp` | `effectiveFields()` for Script author fields |
 | `FieldValueIO.hpp` | `fmtBool`, `fmtMFString`, `fmtMatrixF/D`, `fmtImage` for non-numeric field types |
 | `ProtoNameMaps.hpp` | `accessTypeName`, `fieldTypeName` for field/IS serialization |
 | `Script.hpp` | `Script` dynamic-cast for CDATA source code + author field serialization |

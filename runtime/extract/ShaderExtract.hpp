@@ -31,7 +31,7 @@
 
 #include "AssetResolver.hpp"
 #include "MaterialSystem.hpp"
-#include "DynamicField.hpp"
+#include "DynamicFieldStore.hpp"
 #include "RenderItem.hpp"
 #include "ShaderOptions.hpp"
 #include "x3d/nodes/Appearance.hpp"

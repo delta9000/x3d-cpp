@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-11
+updated: 2026-12-12
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -126,6 +126,7 @@ own node fields.
 | File / directory | Role |
 |---|---|
 | `runtime/InlineResolver.hpp` | The `InlineResolver` loader typedef, `InlineCycleError` and `InlinePendingError`, kept apart so the parse and bridge headers can name them without the expansion engine |
+| `runtime/events/InlineRuntimeSystem.hpp`, `runtime/events/InlineRuntimeSystem.cpp` | The runtime system polls pending URLs, replaces or unloads content and tracks the child scenes of active GeoLOD tiles. |
 | `runtime/InlineExpand.cpp` | Implements expansion and checks for generated `Inline` and `InlineGeometry` nodes in `isInlineLike` and `isInlineGeometry`. |
 | `runtime/InlineExpand.hpp` | Declares the entry point `expandInlines()`, helpers `readUrl`/`readLoad`/`makeGroup`/`hoistChildRoutes`/`replaceInParent` (all in `inline_detail` namespace), and `wireInlineImports()` — the §9.2 cross-Inline escape hatch |
 | `runtime/X3DImportExport.hpp` | Data-only structs `Import` and `Export`; stored in `Scene` and consumed by `wireInlineImports()` |

@@ -1,38 +1,24 @@
 #ifndef X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 #define X3D_RUNTIME_INLINE_RUNTIME_SYSTEM_HPP
 
-#include "CoreTypes.hpp"
-#include "DynamicField.hpp"
 #include "InlineExpand.hpp" // InlineResolver and wireInlineImports
-#include "OrderedNodeMap.hpp"
-#include "X3DScene.hpp"
-#include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
-#include <optional>
-#include <set>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
-#include <utility>
 #include <vector>
 
 namespace x3d::nodes { class GeoLOD; }
 
 namespace x3d::runtime {
 
+struct BridgeResult;
+
 namespace detail {
-// Substitution leaves the original InlineGeometry outside the live graph.
-// Visit each original at the position of its mounted geometry.
-inline void forEachInlineGeometry(const Scene &scene, const auto &visit) {
-  if (scene.expandedInlines.empty()) return;
-  forEachNode(scene, [&](X3DNode *geometry) {
-    if (auto it = scene.expandedInlines.find(geometry); it != scene.expandedInlines.end())
-      visit(geometry, it->second);
-  });
-}
+void forEachInlineGeometry(const Scene &scene,
+                           const std::function<void(X3DNode *, const std::shared_ptr<X3DNode> &)> &visit);
 } // namespace detail
 
 // §9.4.2: load=`FALSE` removes the content; a changed URL replaces it. The
@@ -46,14 +32,7 @@ public:
 
   // Each active URL-loaded GeoLOD tile retains a separate authored scene.
   void visitActiveGeoLodTiles(const auto &visit) const {
-    const auto emit = [&](const auto &tile) {
-      if (tile.group && tile.scene) visit(tile.group.get(), *tile.scene);
-    };
-    for (const auto &[node, state] : geoLods_) {
-      if (state.displayed == 0) emit(state.root);
-      else if (state.displayed == 1)
-        for (const auto &tile : state.children) emit(tile);
-    }
+    visitTiles(std::cref(visit));
   }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
@@ -65,37 +44,15 @@ public:
   BridgeResult takeLateRoutes();
 
 private:
-  struct Tile {
-    std::shared_ptr<Scene> scene;
-    std::shared_ptr<X3DNode> group;
-    std::optional<Scene::InlineFallbackCursor> fallback;
-    std::set<std::pair<std::string, std::string>> reportedRejections;
-    std::uint64_t lastAttempt = 0;
-    bool everAttached = false;
-  };
-  struct GeoLodState {
-    std::string baseUrl;
-    // Authored rootNode content has no child Scene to retain its field entries.
-    // Keep only that subgraph's entries while a URL tile is displayed.
-    DynamicFieldStore authoredRootFields;
-    Tile root;
-    Tile children[4];
-    int displayed = -1;
-  };
-
-  struct Loaded {
-    SFNode original;
-    SFNode geometry; // selected node in a substituted InlineGeometry slot
-    std::vector<X3DNode *> parents; // placements of the substituted geometry
-    MFString url;
-    std::uint64_t generation = 0; // UrlRefreshSystem::generation at load
-    bool smooth = true;           // InlineGeometry.smooth at load (§9.4.3)
-    std::uint64_t urlWrites = 0;  // urlWrites() at load
-  };
+  struct State;
+  struct Tile;
+  struct GeoLodState;
+  struct Loaded;
   struct GeometryPlacement;
 
-  void expandSite(const SFNode &node, const auto &expanded);
-  void loadTile(Tile &state, const MFString &urls, const char *field,
+  void visitTiles(const std::function<void(X3DNode *, Scene &)> &visit) const;
+  void expandSite(const std::shared_ptr<X3DNode> &node, const auto &expanded);
+  void loadTile(Tile &state, const std::vector<std::string> &urls, const char *field,
                 const x3d::nodes::GeoLOD &lod, const Scene &source,
                 const std::string &base, std::uint64_t generation);
   void retireTile(Tile &tile, X3DExecutionContext &ctx);
@@ -107,16 +64,9 @@ private:
   void unload(X3DNode *inlineNode, X3DExecutionContext &ctx);
 
   Scene &scene_;
-  BridgeResult lateRoutes_;
   InlineResolver resolver_;
   std::string baseUrl_;
-  std::vector<X3DNode *> inlines_;
-  std::unordered_set<X3DNode *> seen_;
-  std::unordered_map<X3DNode *, MFString> attempted_;
-  std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
-  std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
-  OrderedNodeMap<X3DNode, Loaded> loaded_;
-  OrderedNodeMap<X3DNode, GeoLodState> geoLods_;
+  std::unique_ptr<State> state_;
 };
 
 } // namespace x3d::runtime

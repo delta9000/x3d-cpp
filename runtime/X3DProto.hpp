@@ -14,7 +14,7 @@
 
 #include "x3d/core/X3DReflection.hpp" // AccessType, X3DFieldType
 #include "X3DAuthoredScalarFields.hpp"
-#include "DynamicField.hpp"
+#include "DynamicFieldStore.hpp"
 #include "X3DHeader.hpp"
 #include "X3DRoute.hpp"
 #include "X3DImportExport.hpp"

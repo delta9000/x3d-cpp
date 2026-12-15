@@ -1,7 +1,6 @@
 #include "doctest/doctest.h"
-#include "DynamicField.hpp"
+#include "DynamicFieldStore.hpp"
 #include "x3d/nodes/Script.hpp"
-#include "X3DScene.hpp"
 
 #include <algorithm>
 #include <any>

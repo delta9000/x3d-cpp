@@ -165,6 +165,16 @@ add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
 target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
+
+# Share the standard library parse across the compiled runtime sources.
+# Keep project headers out so an event header edit stays local to its users.
+foreach(_runtime IN ITEMS x3d_cpp_authoring_runtime x3d_cpp_runtime)
+    target_precompile_headers(${_runtime} PRIVATE
+        <algorithm> <any> <array> <chrono> <cmath> <functional> <map>
+        <memory> <mutex> <optional> <set> <string> <unordered_map>
+        <unordered_set> <variant> <vector>)
+endforeach()
+
 if(MSVC)
   # X3DSceneBridge.cpp instantiates enough templates to pass the COFF section limit.
   target_compile_options(x3d_cpp_runtime PRIVATE /bigobj)
@@ -185,7 +195,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateGeometry.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateProfile.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ValidateScene.cpp"
-        PROPERTIES COMPILE_OPTIONS "-O2")
+        # These sources have different optimization flags from the target PCH.
+        PROPERTIES COMPILE_OPTIONS "-O2" SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
 # Mesh import: the ImportScene IR, emit, texture plan, material GLSL and the

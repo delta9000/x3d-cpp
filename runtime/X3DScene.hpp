@@ -4,7 +4,7 @@
 #define X3D_RUNTIME_SCENE_HPP
 
 #include "CoreTypes.hpp"
-#include "DynamicField.hpp"
+#include "DynamicFieldStore.hpp"
 #include "FieldRead.hpp"
 #include "X3DImportExport.hpp"
 #include "X3DAuthoredScalarFields.hpp"
