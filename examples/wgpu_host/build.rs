@@ -199,11 +199,34 @@ fn replace_once(code: &str, from: &str, to: &str) -> String {
 }
 
 fn surface(code: &str) -> String {
+    // Naga 31's SPIR-V writer declares a sample_mask output as a scalar,
+    // which Vulkan rejects (VUID-SampleMask-SampleMask-04359). Shade the
+    // capture pass per sample instead and keep only the instance's own
+    // sample. Discard after shading: llvmpipe faults on an early partial
+    // discard before derivatives (see the clip test below).
+    let code = replace_once(
+        code,
+        "@builtin(frag_depth) depth : f32, @builtin(sample_mask) mask : u32 };",
+        "@builtin(frag_depth) depth : f32 };",
+    );
+    let code = replace_once(
+        &code,
+        "fn fsCapture(t : Triangle, @builtin(front_facing) front : bool) -> Fragment {",
+        "fn fsCapture(t : Triangle, @builtin(front_facing) front : bool,
+                      @builtin(sample_index) sample : u32) -> Fragment {",
+    );
+    let code = replace_once(
+        &code,
+        "  return Fragment(primColor(triangleColor(v, front)), depth, 1u << t.sampleIndex);",
+        "  let color = primColor(triangleColor(v, front));
+           if (msaa && sample != t.sampleIndex) { discard; }
+           return Fragment(color, depth);",
+    );
     // For float targets the upper clamp belongs at byte storage. The
     // opaque path already clamps in primColor. A source-over operation
     // can bring a bright light contribution back into range.
     let code = replace_once(
-        code,
+        &code,
         "clamp(applyFog(lit, v.posEye, v.fogDepth), vec3f(0.0), vec3f(1.0))",
         "applyFog(lit, v.posEye, v.fogDepth)",
     );

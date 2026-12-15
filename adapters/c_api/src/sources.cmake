@@ -6,6 +6,7 @@ set(_x3d_c_sources
     "${CMAKE_CURRENT_LIST_DIR}/documents.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/environment.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/export.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/external_geometry.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/field_value.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/hanim.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/items.cpp"

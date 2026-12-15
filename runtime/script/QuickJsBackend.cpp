@@ -973,7 +973,9 @@ struct QuickJsBackend::Impl {
   void readbackAuthorGlobals(Entry &e) {
     JSContext *ctx = e.ctx;
     for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
-      if (!info.isReadable()) continue;
+      // initializeOnly is readable but has no output: skip it rather than
+      // convert (possibly large) arrays and run script getters every callback.
+      if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) continue;
       // Reading the global and converting it can run script code (an
       // accessor, toJSON, getters, a Proxy trap). QuickJS reports a throw there
       // as a pending exception, not a crash, but the conversion would carry on
@@ -1021,29 +1023,19 @@ struct QuickJsBackend::Impl {
         e.sai->setField(e.node, info.x3dName, current);
         continue;
       }
-      std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
-      // Never emitted / declared without a value: compare with the type
-      // default the global was seeded with.
-      if (!prev.has_value()) prev = fieldTypeDefault(info.type);
-      if (!assigned && prev.has_value()) {
-        // Compare in the field's own type: a script number is a double and an
-        // SFFloat component is a float, so `0.2` read from the global never
-        // equals the stored 0.2f as text.
-        std::any current = toValue(ctx, g.get(), info.type);
-        const bool same = !current.has_value() ||
-                          (!JS_HasException(ctx) && sameFieldValue(info.type, current, prev));
-        if (JS_HasException(ctx)) {
-          logException(ctx, what.c_str());
-          continue;
-        }
-        if (same) continue;
-      }
+      // inputOutput: convert once, then drop an echo of the value the field
+      // already holds (or, never emitted / declared without a value, of the
+      // type default the global was seeded with). Compare in the field's own
+      // type: a script number is a double and an SFFloat component a float.
       std::any value = toValue(ctx, g.get(), info.type);
       if (JS_HasException(ctx)) {
         logException(ctx, what.c_str());
         continue;
       }
       if (!value.has_value()) continue;
+      std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
+      if (!prev.has_value()) prev = fieldTypeDefault(info.type);
+      if (prev.has_value() && sameFieldValue(info.type, value, prev)) continue;
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
       e.sai->setField(e.node, info.x3dName, value);
     }

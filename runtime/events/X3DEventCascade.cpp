@@ -518,7 +518,8 @@ std::any EventCascade::box(const AnimationValue &value) {
 }
 
 EventCascade::Delivery::Delivery(std::size_t to, std::any value, Origin from, std::any previous)
-    : target(to), origin(from), payload(std::in_place_type<Boxed>, std::move(value), std::move(previous)) {}
+    : target(to), origin(from),
+      payload(std::in_place_type<Boxed>, Boxed{std::move(value), std::move(previous)}) {}
 
 std::size_t EventCascade::RouteEdgeHash::operator()(const RouteEdge &edge) const noexcept {
   return edge.from ^ (edge.to + 0x9e3779b97f4a7c15ULL + (edge.from << 6) + (edge.from >> 2));

@@ -13,13 +13,18 @@ if [[ -z ${VK_DRIVER_FILES:-} ]]; then
   done
 fi
 export X3D_REQUIRE_LAVAPIPE=1
+# Every render runs under the Khronos validation layer and fails on an error.
+# The layer's shader cache would skip modules it has already checked.
+export X3D_VULKAN_VALIDATION=1 VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING=false
 export LP_NUM_THREADS=${LP_NUM_THREADS:-4}
 check=(python3 examples/wgpu_host/pixels.py "$CARGO_TARGET_DIR/release/x3d-wgpu"
        "$build/examples/cpu_raster/x3d_cpu_raster" "${X3D_WGPU_OUT:-$build/pixels}")
 status=0
 export X3D_BENCH_DIR="$PWD/$build/bench"
 python3 scripts/gen_bench_scenes.py "$X3D_BENCH_DIR" city100 inline80 animated50
-cargo test --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
+# The CAVE frames (exact and live) draw the same retained pipeline over 10k-object scenes;
+# under the layer one scene alone takes 25 minutes on lavapipe.
+env -u X3D_VULKAN_VALIDATION cargo test --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
   -- --ignored --nocapture --test-threads=1 retained_cave_views live_cave_views || status=1
 python3 examples/web/webgpu/off_axis.py "$build/examples/cpu_raster/x3d_cpu_raster" "$CARGO_TARGET_DIR/release/x3d-wgpu" || status=1
 "${check[@]}" || status=1

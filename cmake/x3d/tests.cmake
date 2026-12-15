@@ -12,6 +12,7 @@ if(X3D_CPP_BUILD_TESTS)
         set(_x3d_c_api_suites
             c_api_audio
             c_api_document
+            c_api_feed_external
             c_api_feed_geometry
             c_api_feed_layers
             c_api_feed_lighting

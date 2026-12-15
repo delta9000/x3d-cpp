@@ -1,8 +1,10 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#include <array>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 
 TEST_SUITE_BEGIN("c_api_interaction");
@@ -618,6 +620,164 @@ TEST_CASE("C API reports an Anchor's missing #Viewpoint as a resource diagnostic
   const auto [count, url] = diagnostics();
   CHECK(count == 1);
   CHECK(url == "#Missing");
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+namespace {
+// A session on an inline XML world, with navigation input and Scripts.
+x3d_session *interactiveSession(std::string_view xml) {
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  options.scripts = x3d_script_engine() ? 1 : 0;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
+  return session;
+}
+
+const x3d_node *defNode(x3d_session *session, const char *name) {
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, name, &node) == X3D_OK);
+  return node;
+}
+
+bool boolField(x3d_session *session, const x3d_node *node, const char *field) {
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  REQUIRE(view.type == X3D_SFBOOL);
+  const bool result = *static_cast<const uint8_t *>(view.data) != 0;
+  x3d_field_value_free(value);
+  return result;
+}
+
+std::array<float, 3> vec3Field(x3d_session *session, const x3d_node *node, const char *field) {
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  REQUIRE(view.type == X3D_SFVEC3F);
+  const auto *xyz = static_cast<const float *>(view.data);
+  const std::array<float, 3> result{xyz[0], xyz[1], xyz[2]};
+  x3d_field_value_free(value);
+  return result;
+}
+
+void moveTo(x3d_session *session, const x3d_node *node, float z) {
+  const float position[] = {0, 0, z};
+  const x3d_value value{X3D_SFVEC3F, 1, position};
+  REQUIRE(x3d_session_set_field(session, node, "translation", &value) == X3D_OK);
+}
+} // namespace
+
+// Output collection after each Script callback reads outputOnly and
+// inputOutput globals only. An initializeOnly field is seeded once; reading it
+// again would convert it (an array of any size) and run any getter the script
+// put on it after every callback.
+TEST_CASE("C API Script outputs leave initializeOnly globals unread") {
+  if (!x3d_script_engine()) return;
+  x3d_session *session = interactiveSession(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Transform DEF='Result'/>
+      <Script DEF='Counter'>
+        <field name='samples' type='MFFloat' accessType='initializeOnly' value='1 2'/>
+        <field name='out' type='SFVec3f' accessType='outputOnly'/>
+        <![CDATA[ecmascript:
+          var reads = 0;
+          function initialize() {
+            var stored = samples;
+            Object.defineProperty(this, 'samples', {get: function() { ++reads; return stored; }});
+          }
+          function prepareEvents() {
+            var data = samples;  // the only read: once per tick
+            data[0] += 1;        // in place
+            out = new SFVec3f(data[0], reads, data[1]);
+          }
+        ]]>
+      </Script>
+      <ROUTE fromNode='Counter' fromField='out' toNode='Result' toField='set_translation'/>
+    </Scene></X3D>)");
+  const x3d_node *result = defNode(session, "Result");
+  for (int tick = 0; tick <= 4; ++tick) {
+    CAPTURE(tick);
+    REQUIRE(x3d_session_tick(session, tick) == X3D_OK);
+    // The ROUTE delivers every tick's output; reads counts the script's own.
+    const auto xyz = vec3Field(session, result, "translation");
+    CHECK(xyz[0] == static_cast<float>(tick + 2));
+    CHECK(xyz[1] == static_cast<float>(tick + 1));
+    CHECK(xyz[2] == 2.0f);
+  }
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+// §23.4.2: a Collision group moved onto a stationary viewer starts a
+// collision (isActive TRUE), and moved away ends it (isActive FALSE).
+TEST_CASE("C API Collision reports a group moved onto and away from a still viewer") {
+  x3d_session *session = interactiveSession(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint position='0 0 5'/>
+      <Transform DEF='Mover'><Collision DEF='Contact'><Shape><Box/></Shape></Collision></Transform>
+    </Scene></X3D>)");
+  const x3d_node *mover = defNode(session, "Mover");
+  const x3d_node *contact = defNode(session, "Contact");
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK_FALSE(boolField(session, contact, "isActive"));
+  moveTo(session, mover, 3.9f);  // the box's front face 0.1 from the eye
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  CHECK(boolField(session, contact, "isActive"));
+  moveTo(session, mover, 0.0f);
+  REQUIRE(x3d_session_tick(session, 3) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 4) == X3D_OK);
+  CHECK_FALSE(boolField(session, contact, "isActive"));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+// A scene without Collision nodes skips the resting-contact query; one that
+// gains a Collision group at run time, as a dynamically added child, reports
+// contacts from the next tick on.
+TEST_CASE("C API Collision added at run time reports contacts") {
+  if (!x3d_script_engine()) return;
+  x3d_session *session = interactiveSession(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint position='0 0 5'/>
+      <Group DEF='Holder'/>
+      <TouchSensor DEF='Seen' enabled='false'/>
+      <Script DEF='Builder' directOutput='true'>
+        <field name='holder' type='SFNode' accessType='initializeOnly'><Group USE='Holder'/></field>
+        <field name='seen' type='SFNode' accessType='initializeOnly'><TouchSensor USE='Seen'/></field>
+        <![CDATA[ecmascript:
+          var ticks = 0, made = null;
+          function prepareEvents() {
+            ++ticks;
+            if (ticks == 3) {
+              made = Browser.createX3DFromString(
+                "<Transform translation='0 0 3.9'><Collision><Shape><Box/></Shape></Collision></Transform>");
+              Browser.addRoute(made[0].children[0], 'isActive', seen, 'set_enabled');
+              holder.addChildren = made;
+            } else if (ticks == 6) {
+              made[0].translation = new SFVec3f(0, 0, 0);
+            }
+          }
+        ]]>
+      </Script>
+    </Scene></X3D>)");
+  const x3d_node *seen = defNode(session, "Seen");
+  for (int tick = 0; tick < 8; ++tick) {
+    CAPTURE(tick);
+    REQUIRE(x3d_session_tick(session, tick) == X3D_OK);
+    if (tick < 2) CHECK_FALSE(boolField(session, seen, "enabled"));
+    if (tick == 4) CHECK(boolField(session, seen, "enabled"));
+  }
+  CHECK_FALSE(boolField(session, seen, "enabled"));
+  x3d_buffer log{};
+  REQUIRE(x3d_session_script_log(session, &log) == X3D_OK);
+  CHECK_MESSAGE(log.size == 0, (log.data ? log.data : ""));
+  x3d_buffer_free(&log);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

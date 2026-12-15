@@ -155,8 +155,11 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     options.baseUrl = std::move(consumed->baseDir);
     options.protoResolver = std::move(consumed->pendingProtoResolver);
     const bool deferInlineExterns = bool(consumed->deferredInlineResolver);
+    const bool extensions = consumed->extensions;
     options.inlineResolver = deferInlineExterns ? std::move(consumed->deferredInlineResolver)
-        : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
+        : extensions ? documentLoaders(nullptr, nullptr, options.baseUrl, true,
+                                       x3d::codec::InlineExternProtos::Wait).inlineScene
+                     : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     if (opts) {
       options.interactive = opts->interactive != 0;
       session->anchorHandler = opts->anchor_handler;
@@ -195,7 +198,8 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
       const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
                                           : x3d::codec::InlineExternProtos::Wait;
       options.inlineResolver = runtime::importer::assetResolversWithGltf(
-          options.assetResolver, sdk::Encoding::Unknown, {}, mode).inlineScene;
+          options.assetResolver, sdk::Encoding::Unknown, extensionDecorator(extensions),
+          mode).inlineScene;
       // The handler gets urls resolved against the requesting document's base.
       options.assetResolverWithBase = [resolver = options.assetResolver](
                                           const std::string &url, runtime::extract::AssetKind kind,
@@ -246,6 +250,7 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
           };
     }
     configureScripts(*session, options, opts);
+    configureExternalGeometry(*session, options, opts);
     session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));
     result = session.release();
   });

@@ -1516,6 +1516,47 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     backend.shutdown(h);
   }
 
+  SUBCASE("output collection reads outputOnly and inputOutput globals only") {
+    // An initializeOnly global is seeded once. Collecting outputs after each
+    // callback must not read it again: that would run the getter below and
+    // convert the (possibly large) array every time.
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorField(fix.script, AuthorFieldDecl{"samples", X3DFieldType::MFFloat,
+                                                     AccessType::InitializeOnly,
+                                                     std::any(MFFloat{1.0f, 2.0f})});
+    store.addAuthorField(fix.script, AuthorFieldDecl{"count", X3DFieldType::SFInt32,
+                                                     AccessType::InputOutput, std::any(SFInt32{0})});
+    store.addAuthorField(fix.script, AuthorFieldDecl{"first", X3DFieldType::SFFloat,
+                                                     AccessType::OutputOnly, {}});
+    ScriptHandle h = loadSource(backend, fix,
+        "var reads = 0;"
+        "function initialize() {"
+        "  var stored = samples;"
+        "  Object.defineProperty(this, 'samples', {get: function() { ++reads; return stored; }});"
+        "}"
+        "function go(val, ts) {"
+        "  var data = samples;"
+        "  data[0] += 1;"
+        "  first = data[0];"
+        "  count = reads;"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    for (int call = 1; call <= 3; ++call) {
+      CAPTURE(call);
+      backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, call);
+      fix.ctx.process();
+      // Only the handler's own reads: one per call.
+      CHECK(std::any_cast<SFInt32>(store.getValue(fix.script, "count")) == call);
+      CHECK(std::any_cast<SFFloat>(store.getValue(fix.script, "first")) == 1.0f + call);
+    }
+    // The in-place change stays in the script; the field keeps its initial value.
+    CHECK(std::any_cast<MFFloat>(store.getValue(fix.script, "samples")) == MFFloat{1.0f, 2.0f});
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
   SUBCASE("value-less author fields read as their type default") {
     Fixture fix;
     auto &store = fix.ctx.authorFields();

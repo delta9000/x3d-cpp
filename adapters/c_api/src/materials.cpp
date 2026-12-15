@@ -212,8 +212,11 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
     auto desc = item.material;
+    const auto &packed = item.geometry_ext.packed;
     runtime::extract::clampTextureChannels(
-        desc, item.mesh ? runtime::extract::texcoordSetCount(*item.mesh) : 0);
+        desc, item.geometry_ext.is_packed() && packed ? runtime::extract::texcoordSetCount(*packed)
+            : item.mesh                               ? runtime::extract::texcoordSetCount(*item.mesh)
+                                                      : 0);
     result = copyMaterial(desc, runtime::extract::texture3DBoxDefault(desc.textures)).release();
   });
 }

@@ -456,7 +456,8 @@ InlineRuntimeSystem::geometryPlacement(const X3DNode *target) const {
   for (const auto *roots : {&scene_.rootNodes, &scene_.protoPeerNodes})
     for (const auto &root : *roots) pending.emplace_back(nullptr, root);
   while (!pending.empty()) {
-    auto [parent, node] = std::move(pending.back());
+    X3DNode *parent = pending.back().first;
+    SFNode node = std::move(pending.back().second);
     pending.pop_back();
     if (!node) continue;
     if (node.get() == target) {

@@ -36,7 +36,7 @@ public:
   }
   typename Entries::const_iterator find(Node *node) const {
     auto it = index_.find(node);
-    return it == index_.end() ? end() : it->second;
+    return it == index_.end() ? end() : typename Entries::const_iterator(it->second);
   }
 
   template<class... Args>

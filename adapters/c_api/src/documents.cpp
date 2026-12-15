@@ -2,6 +2,11 @@
 
 #include "AssetDocumentResolvers.hpp"
 #include "ImportInlineResolver.hpp"
+#include "io/file/FileResolver.hpp"
+
+#if defined(X3D_HAVE_EXT)
+#include "ExtResolver.hpp"
+#endif
 
 #include <chrono>
 #include <cmath>
@@ -46,6 +51,32 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     default: return runtime::extract::AssetResult::makeFailed();
     }
   };
+}
+
+x3d::codec::ProtoResolverDecorator extensionDecorator(bool extensions) {
+  if (!extensions) return {};
+#if defined(X3D_HAVE_EXT)
+  return [](x3d::codec::ProtoDeclarationResolver base) {
+    return runtime::ext::install(std::move(base));
+  };
+#else
+  throw Error{X3D_ERR_UNSUPPORTED, "this library was built without the SDK extensions"};
+#endif
+}
+
+x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler, void *user,
+                                                   const std::string &base, bool extensions,
+                                                   x3d::codec::InlineExternProtos mode) {
+  // The loaders hand over urls already resolved against the requesting
+  // document. Local reads stay under the top document's directory.
+  auto local = [root = base](const std::string &url, runtime::extract::AssetKind) {
+    const auto relative = std::filesystem::path(url).lexically_relative(root);
+    if (relative.empty()) return runtime::extract::AssetResult::makeFailed();
+    return runtime::io::file::detail::readLocalAsset(relative.generic_string(), root, root);
+  };
+  auto assets = handler ? assetResolverFor(handler, user) : runtime::extract::AssetResolver(local);
+  return runtime::importer::assetResolversWithGltf(std::move(assets), sdk::Encoding::Unknown,
+                                                   extensionDecorator(extensions), mode);
 }
 
 x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout) {
@@ -123,6 +154,7 @@ struct LoadSettings {
   x3d_resource_handler handler = nullptr;
   void *user = nullptr;
   bool deferExternProtos = false;
+  bool extensions = false;
 };
 
 LoadSettings loadSettings(const x3d_load_options *opts) {
@@ -135,6 +167,8 @@ LoadSettings loadSettings(const x3d_load_options *opts) {
   settings.handler = X3D_LOAD_OPTION(opts, resource_handler).value_or(nullptr);
   settings.user = X3D_LOAD_OPTION(opts, resource_user).value_or(nullptr);
   settings.deferExternProtos = X3D_LOAD_OPTION(opts, defer_extern_protos).value_or(0) != 0;
+  settings.extensions = X3D_LOAD_OPTION(opts, extensions).value_or(0) != 0;
+  extensionDecorator(settings.extensions); // X3D_ERR_UNSUPPORTED without the ext layer
   settings.limits.budget = budgetFor(X3D_LOAD_OPTION(opts, cancel).value_or(nullptr),
                                      X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0));
   auto limit = [](std::size_t &target, std::optional<uint64_t> value) {
@@ -168,9 +202,25 @@ x3d_status x3d_doc_load_file_with_options(const char *path, const x3d_load_optio
     const auto settings = loadSettings(options);
     const auto file = std::filesystem::absolute(path);
     auto base = file.parent_path().string();
-    auto loaded = sdk::loadFile(file.string(), "", settings.limits);
+    sdk::LoadResult loaded;
+    if (settings.extensions) {
+      // The extension declarations reach Inline documents only through the
+      // asset loaders, so the file is read as the memory path reads bytes.
+      auto bytes = runtime::io::file::detail::readLocalAsset(file.filename().string(), base, base);
+      if (!bytes.ready()) throw OwnedError{X3D_ERR_IO, "cannot read " + file.string()};
+      require(bytes.bytes.size() <= settings.limits.maxInputBytes, X3D_ERR_LIMIT,
+              "document exceeds the input byte limit");
+      auto loaders = documentLoaders(nullptr, nullptr, base, true,
+                                     x3d::codec::InlineExternProtos::Wait);
+      loaded = sdk::loadDocument(std::string(bytes.bytes.begin(), bytes.bytes.end()),
+                                 sdk::Encoding::Unknown, base, loaders.proto, loaders.inlineScene,
+                                 settings.limits);
+    } else {
+      loaded = sdk::loadFile(file.string(), "", settings.limits);
+    }
     checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base)};
+    result->extensions = settings.extensions;
   });
 }
 
@@ -205,11 +255,11 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
     sdk::LoadResult loaded;
     x3d::codec::ProtoDeclarationResolver pendingResolver;
     runtime::InlineResolver deferredInline;
-    if (settings.handler) {
+    if (settings.handler || settings.extensions) {
       const auto mode = settings.deferExternProtos ? x3d::codec::InlineExternProtos::Defer
                                                   : x3d::codec::InlineExternProtos::Wait;
-      auto loaders = runtime::importer::assetResolversWithGltf(
-          assetResolverFor(settings.handler, settings.user), sdk::Encoding::Unknown, {}, mode);
+      auto loaders = documentLoaders(settings.handler, settings.user, base, settings.extensions,
+                                     mode);
       loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
                                  loaders.inlineScene, settings.limits);
       if (settings.deferExternProtos && loaded.status == sdk::LoadResult::Status::Pending) {
@@ -224,6 +274,7 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
     if (!pendingResolver) checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver),
                          std::move(deferredInline)};
+    result->extensions = settings.extensions;
   });
 }
 

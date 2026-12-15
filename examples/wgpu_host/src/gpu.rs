@@ -1,7 +1,11 @@
 // Device-wide shader modules and pipelines. The explicit surface layouts are
 // shared across vertex entry points, including the depth-only shadow pass.
 use anyhow::{Result, ensure};
-use std::{cell::RefCell, collections::HashMap};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 use wgpu::{util::DeviceExt, *};
 
 include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
@@ -86,10 +90,47 @@ fn layout(device: &Device, name: &str, entries: &[(ShaderStages, BindingType)]) 
     })
 }
 
+// X3D_VULKAN_VALIDATION=1 enables the Khronos validation layer. Its errors
+// go to stderr and are counted, so a render that raised one fails. Naga's
+// WGSL validation does not see the SPIR-V it emits for the driver.
+static VALIDATION_ERRORS: AtomicUsize = AtomicUsize::new(0);
+static VALIDATION_LOG: ValidationLog = ValidationLog;
+struct ValidationLog;
+impl log::Log for ValidationLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Warn && m.target().starts_with("wgpu")
+    }
+    fn log(&self, r: &log::Record) {
+        if !self.enabled(r.metadata()) {
+            return;
+        }
+        let text = r.args().to_string();
+        eprintln!("{} {}: {text}", r.level(), r.target());
+        // A missing layer would otherwise pass every render unchecked.
+        if r.level() == log::Level::Error || text.contains("unable to find layer") {
+            VALIDATION_ERRORS.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    fn flush(&self) {}
+}
+
+pub fn validation_errors() -> usize {
+    VALIDATION_ERRORS.load(Ordering::Relaxed)
+}
+
 impl Gpu {
     pub fn new() -> Result<Self> {
+        let validate = std::env::var_os("X3D_VULKAN_VALIDATION").is_some();
+        let mut flags = InstanceFlags::default();
+        if validate {
+            // Tests create several devices in one process; one logger serves them.
+            let _ = log::set_logger(&VALIDATION_LOG);
+            log::set_max_level(log::LevelFilter::Warn);
+            flags = InstanceFlags::VALIDATION | InstanceFlags::DEBUG;
+        }
         let instance = Instance::new(InstanceDescriptor {
             backends: Backends::VULKAN,
+            flags,
             ..InstanceDescriptor::new_without_display_handle()
         });
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;

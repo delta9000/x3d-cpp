@@ -50,6 +50,20 @@ function(_x3d_c_link_physics)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_physics)
 
+# X3D_CPP_BUILD_EXT adds x3d_load_options.extensions and the built-in STL
+# reader for ExternalGeometry; the ext target is declared after this directory.
+function(_x3d_c_link_ext)
+    if(TARGET x3d_cpp::ext)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static x3d_c_api_doctest)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3d_cpp::ext)
+                target_compile_definitions(${_target} PRIVATE X3D_HAVE_EXT=1)
+            endif()
+        endforeach()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_ext)
+
 if(NOT X3D_CPP_SHARED_NODES)
     # A shared C library can also embed the static implementation archives.
     set_target_properties(x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime x3d_cpp_import

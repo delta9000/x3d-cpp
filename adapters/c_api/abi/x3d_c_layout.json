@@ -75,6 +75,10 @@
     [
      "defer_extern_protos",
      96
+    ],
+    [
+     "extensions",
+     97
     ]
    ]
   },
@@ -1914,8 +1918,114 @@
     ]
    ]
   },
+  "x3d_packed_attribute": {
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "data",
+     0
+    ],
+    [
+     "size",
+     8
+    ],
+    [
+     "byte_offset",
+     16
+    ],
+    [
+     "byte_stride",
+     20
+    ],
+    [
+     "component_type",
+     24
+    ],
+    [
+     "components",
+     26
+    ],
+    [
+     "normalized",
+     27
+    ]
+   ]
+  },
+  "x3d_packed_mesh": {
+   "size": 296,
+   "align": 8,
+   "members": [
+    [
+     "attributes",
+     0
+    ],
+    [
+     "indices",
+     256
+    ],
+    [
+     "index_size",
+     264
+    ],
+    [
+     "index_type",
+     272
+    ],
+    [
+     "vertex_count",
+     276
+    ],
+    [
+     "index_count",
+     280
+    ],
+    [
+     "topology",
+     284
+    ],
+    [
+     "ccw",
+     288
+    ],
+    [
+     "solid",
+     289
+    ]
+   ]
+  },
+  "x3d_external_geometry_request": {
+   "size": 48,
+   "align": 8,
+   "members": [
+    [
+     "node",
+     0
+    ],
+    [
+     "type_name",
+     8
+    ],
+    [
+     "base_url",
+     16
+    ],
+    [
+     "urls",
+     24
+    ],
+    [
+     "url_count",
+     32
+    ],
+    [
+     "content_type",
+     40
+    ]
+   ]
+  },
   "x3d_session_options": {
-   "size": 176,
+   "size": 192,
    "align": 8,
    "members": [
     [
@@ -2009,6 +2119,14 @@
     [
      "enable_audio",
      168
+    ],
+    [
+     "external_geometry",
+     176
+    ],
+    [
+     "external_geometry_user",
+     184
     ]
    ]
   },

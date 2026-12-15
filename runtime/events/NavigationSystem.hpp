@@ -36,9 +36,11 @@
 #include "X3DSystem.hpp"
 
 #include <any>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -247,6 +249,12 @@ private:
   // Scene state at the last overlap test.
   std::tuple<X3DNode *, std::uint64_t, std::uint64_t> placeRevision_{};
   bool havePlaceRevision_ = false;
+  // Whether the scene holds a Collision node, as of the scene topology
+  // revision and node count in collisionCensus_. Adding or removing scene
+  // nodes, dynamically attached children included, changes one of the two.
+  std::optional<std::pair<std::uint64_t, std::size_t>> collisionCensus_;
+  bool sceneHasCollision_ = false;
+  bool sceneHasCollision(const X3DExecutionContext &ctx);
   double fallSpeed_ = 0.0;
 
   struct PreviousEye {
