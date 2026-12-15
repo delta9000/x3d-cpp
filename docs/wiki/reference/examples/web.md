@@ -9,6 +9,7 @@ related:
   - ../spec-models.md
   - ../../explanation/decisions/0111-page-engine-scripts.md
   - ../../explanation/decisions/0116-mip-splatting.md
+  - ../../explanation/decisions/0117-linear-splat-blending.md
 ---
 
 # Browser viewer and WebGPU renderer
@@ -225,9 +226,9 @@ sample positions, its 1/16 pixel vertex snapping and its top-left rule are the
 ones the CPU rasterizer uses. On 8-bit unorm targets, opaque triangles round
 half steps up after shading and any hatch overlay. Blended triangles keep
 their unrounded source colour. For 4× readback, `renderToPixels` averages the
-four stored bytes per channel and rounds half steps up. The shaders evaluate the clauses as
-[`x3d_cpu_raster`](cpu-raster.md) does, which stays the reference: colours are
-written without a transfer function and clamped at 1.
+four stored bytes per channel and rounds half steps up. The shaders follow
+[`x3d_cpu_raster`](cpu-raster.md). Phong and unlit colours are written
+without a transfer function and clamped at 1.
 
 | Feature | Drawn as cpu_raster draws it | Not drawn |
 |---|---|---|
@@ -263,8 +264,17 @@ The renderer estimates the capture pitch from each splat's smallest local
 spread. It uploads smoothed world covariances, compensated opacities, centres
 and spherical harmonics in mesh order and reuses them as the camera moves.
 The vertex shader projects each ellipse, adds 0.3 px² per axis and scales
-opacity by the ratio of projected areas before and after filtering. At both
-sample counts the fragment shader evaluates the ellipse at the pixel centre.
+opacity by the ratio of projected areas before and after filtering.
+
+After geometry and volumes, projected quads mark the screen tiles they
+overlap. Each tile records bits in sorted order. The composite shader
+visits the set bits back to front, evaluates the ellipse at the pixel
+centre and tests depth per sample. It decodes sRGB colours and uses
+`LIN_REC709_DISPLAY` directly. It accumulates premultiplied linear RGBA in
+f32, composites over the decoded scene and encodes to sRGB once per affected
+sample ([ADR-0117](../../explanation/decisions/0117-linear-splat-blending.md)).
+Layers with splats use a temporary colour attachment so the caller's
+colour view needs only render attachment usage.
 
 Splats share one draw order per layer or capture target.
 A WGSL radix sort orders indices by decreasing
@@ -277,7 +287,8 @@ Other C++ standard libraries can order ties differently.
 The order stays valid until the eye position, splat data or placements
 change. A device without the required compute limits uses a CPU index sort
 automatically. The view option `splatSort: 'cpu'` selects that path explicitly.
-Each attribute buffer must fit the device's `maxStorageBufferBindingSize`.
+Each attribute buffer and the projected records (48 bytes per splat) must
+fit the device's `maxStorageBufferBindingSize`.
 `requestDevice()` requests the adapter's buffer limits.
 
 With 4× MSAA, opaque triangles in a layer with splats use the per-sample
@@ -330,7 +341,7 @@ had 0 differing cases at 20 seeds on 2026-12-10.
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
 | Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
-| Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
+| Splats | GaussianSplats (filtered footprint, opacity and linear-light compositing at several viewing distances) |
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for

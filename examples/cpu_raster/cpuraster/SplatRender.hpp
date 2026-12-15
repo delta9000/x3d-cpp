@@ -1,9 +1,8 @@
 // SplatRender.hpp — draws X3D 4.1 GaussianSplats (RenderItems whose mesh
 // carries MeshData::splats) with the Mip-Splatting filters (ADR-0116): back to front,
 // alpha = opacity * G(x) cut at 3 sigma, depth-tested without writing depth.
-// Splats in LIN_REC709_DISPLAY are encoded to sRGB per splat before blending
-// into the sRGB framebuffer, an approximation of blending in linear space and
-// converting the result.
+// Accumulate in linear light per sample, then composite over the scene and
+// encode to sRGB once (ADR-0117).
 #ifndef X3D_CPURASTER_SPLAT_RENDER_HPP
 #define X3D_CPURASTER_SPLAT_RENDER_HPP
 
@@ -126,13 +125,14 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
   std::sort(order.begin(), order.end(), [](const Entry &a, const Entry &b) { return a.distance > b.distance; });
 }
 
-// With byte inputs source-over has an odd denominator (255), so a
-// half-byte tie cannot depend on the backend's blend rounding mode.
-inline float unorm8(float c) {
-  return std::floor(c * 255.0f + 0.5f) / 255.0f;
+inline vec3 decodeSRGB(vec3 rgb) {
+  const auto decode = [](float c) {
+    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+  };
+  return {decode(rgb.x), decode(rgb.y), decode(rgb.z)};
 }
 
-// Match WGSL at alpha rounding boundaries. Reduce [-4.5, 0] to
+// Match WGSL at the alpha cutoff and final byte boundaries. Reduce [-4.5, 0] to
 // [-ln(2)/2, ln(2)/2], where the degree-seven Taylor error is below 8e-9.
 inline float gaussian(float power) {
   constexpr float ln2 = 0.69314718056f;
@@ -150,20 +150,29 @@ inline float gaussian(float power) {
 inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract::RenderItem *> &items,
                        const runtime::Mat4 &view, const runtime::Mat4 &proj,
                        const runtime::extract::ViewportRegion &region) {
-  using splat_detail::unorm8;
   if (region.empty() || items.empty()) return;
   const int left = std::max(0, region.x), bottom = std::max(0, region.y);
   const int right = std::min(fb.width(), region.x + region.width) - 1;
   const int top = std::min(fb.height(), region.y + region.height) - 1;
+  if (right < left || top < bottom) return;
   std::vector<splat_detail::Entry> order;
   std::vector<runtime::extract::ProjectedSplat> visible;
   splat_detail::project(items, view, proj, region.width, region.height, order, visible);
+  if (visible.empty()) return;
+
+  // Premultiplied linear RGBA over transparent black. The ellipse is shared
+  // by the pixel, but opaque edges can hide it from individual samples.
+  const std::size_t width = right - left + 1;
+  const int samples = fb.samples();
+  std::vector<glsl::vec4> linear(width * (top - bottom + 1) * samples);
+  const auto pixel = [&](int x, int y) {
+    return linear.data() + ((y - bottom) * width + (x - left)) * samples;
+  };
   for (const auto &e : order) {
     if (e.index == splat_detail::culled) continue;
     const auto &s = visible[e.index];
     glsl::vec3 rgb{s.color.r, s.color.g, s.color.b};
-    if (s.linearColor) rgb = glsl::linearToSRGB(rgb);
-    glsl::vec4 color{unorm8(rgb.x), unorm8(rgb.y), unorm8(rgb.z), 0};
+    if (!s.linearColor) rgb = splat_detail::decodeSRGB(rgb);
     const float sx = s.x + static_cast<float>(region.x), sy = s.y + static_cast<float>(region.y);
     const int x0 = static_cast<int>(std::max<float>(left, std::floor(sx - s.radius)));
     const int x1 = static_cast<int>(std::min<float>(right, std::ceil(sx + s.radius)));
@@ -176,10 +185,23 @@ inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract
         if (!(power <= 0.0f && power >= -4.5f)) continue; // beyond 3 sigma
         const float alpha = std::min(0.99f, s.color.a * splat_detail::gaussian(power));
         if (alpha < 1.0f / 255.0f) continue;
-        color.w = unorm8(alpha);
-        fb.fragment(px, py, s.depth, color, /*blend=*/true);   // depth-tested per sample
+        const glsl::vec4 src{rgb * alpha, alpha};
+        auto *dst = pixel(px, py);
+        for (int k = 0; k < samples; ++k)
+          if (s.depth < fb.sampleDepth(px, py, k))
+            dst[k] = src + dst[k] * (1.0f - alpha);
       }
   }
+
+  for (int y = bottom; y <= top; ++y)
+    for (int x = left; x <= right; ++x)
+      for (int k = 0; k < samples; ++k) {
+        const auto src = pixel(x, y)[k];
+        if (src.w == 0) continue;
+        const auto scene = fb.sampleColor(x, y, k);
+        const auto rgb = src.xyz() + splat_detail::decodeSRGB(scene.xyz()) * (1.0f - src.w);
+        fb.setSampleColor(x, y, k, {glsl::linearToSRGB(rgb), src.w + scene.w * (1.0f - src.w)});
+      }
 }
 
 inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract::RenderItem *> &items,

@@ -1,13 +1,25 @@
+import { FULLSCREEN_VS } from './background.js';
 import { f32, rowDot3 } from './math.js';
 import { splatSortPipelines, gpuSplatSort, splatEye, cpuSplatOrder } from './splat-sort.js';
 
-// X3D 4.1 GaussianSplats (cpu_raster SplatRender.hpp, ADR-0116):
-// one quad per sorted index, written back to front; the EWA projection, conic, 3-sigma radius
-// and spherical-harmonic colour are evaluated here; depth tested, not written.
+// The sorted quads mark the tiles they cover. One bit per sorted index lets
+// the composite shader visit each tile's splats in order without requiring
+// float32-blendable, or rounding the accumulator to the attachment format.
 const SPLAT_BATCH = 4096;
-const SPLAT_WGSL = /* wgsl */`
-struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec3u, splatDepth : u32, viewport : vec4f };
+const SPLAT_COMMON = /* wgsl */`
+struct Frame { view : mat4x4f, proj : mat4x4f, grid : vec2u, tileSize : u32, splatDepth : u32, viewport : vec4f };
 @group(0) @binding(0) var<uniform> F : Frame;
+struct Projected { centre : vec2f, depth : f32, conic : vec3f, color : vec4f };
+fn decode(c : vec3f) -> vec3f {
+  return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
+}
+// Each tile starts with one summary bit per nonempty 32-splat word.
+fn tileBase(tile : vec2u, words : u32) -> u32 {
+  return (tile.y * F.grid.x + tile.x) * (words + (words + 31u) / 32u);
+}
+`;
+
+export const SPLAT_WGSL = SPLAT_COMMON + /* wgsl */`
 struct Shape { s0 : vec4f, s1 : vec2f, placement : u32, sh : u32 };
 struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
 @group(1) @binding(0) var<storage, read> order : array<vec2u>;
@@ -15,13 +27,18 @@ struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
 @group(1) @binding(2) var<storage, read> shapes : array<Shape>;
 @group(1) @binding(3) var<storage, read> placements : array<Placement>;
 @group(1) @binding(4) var<storage, read> sh : array<f32>;
+@group(2) @binding(0) var<storage, read_write> projected : array<Projected>;
+@group(2) @binding(1) var<storage, read_write> masks : array<atomic<u32>>;
 struct VOut { @builtin(position) pos : vec4f, @location(0) @interpolate(flat) centre : vec2f,
   @location(1) @interpolate(flat) conic : vec3f,
-  @location(2) @interpolate(flat) color : vec4f };
-fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, 12.92 * x, x <= 0.0031308); }
+  @location(2) @interpolate(flat) color : vec4f,
+  @location(3) @interpolate(flat) depth : f32,
+  @location(4) @interpolate(flat) rank : u32,
+  @location(5) @interpolate(flat) first : vec2u };
 @vertex fn vs(@builtin(vertex_index) vi : u32, @builtin(instance_index) ii : u32) -> VOut {
   var o : VOut; o.pos = vec4f(2.0, 2.0, 2.0, 1.0);
-  let index = order[ii * ${SPLAT_BATCH}u + vi / 4u].y;
+  o.rank = ii * ${SPLAT_BATCH}u + vi / 4u;
+  let index = order[o.rank].y;
   let centre = centres[index];
   let w = F.viewport.x; let h = F.viewport.y;
   let t = (F.view * vec4f(centre.xyz, 1.0)).xyz;
@@ -75,17 +92,48 @@ fn srgb(c : f32) -> f32 { let x = clamp(c, 0.0, 1.0); return select(1.055 * pow(
     rgb += basis[k] * vec3f(sh[i], sh[i+1u], sh[i+2u]);
   }
   rgb = min(max(rgb, vec3f(0.0)), vec3f(1.0));
-  if (placement.a1.w > 0.0) { rgb = vec3f(srgb(rgb.x), srgb(rgb.y), srgb(rgb.z)); }
-  // The quad spans pixels floor(s - r) .. ceil(s + r) inclusive.
+  if (placement.a1.w == 0.0) { rgb = decode(rgb); }
+  // Rasterise one pixel per tile. Bounds use the same inclusive pixel
+  // rectangle as SplatRender.hpp, in bottom-up viewport coordinates.
+  let centrePx = vec2f(sx, sy);
+  let lo = max(vec2f(0.0), floor(centrePx - r));
+  let hi = min(F.viewport.xy - 1.0, ceil(centrePx + r));
+  let tile = f32(F.tileSize);
   let corner = vec2f(f32(vi & 1u), f32((vi >> 1u) & 1u));
-  let lo = floor(vec2f(sx, sy) - r); let hi = ceil(vec2f(sx, sy) + r) + 1.0;
-  let px = mix(lo, hi, corner);
-  o.pos = vec4f(px.x / w * 2.0 - 1.0, px.y / h * 2.0 - 1.0, ndc.z, 1.0);
-  o.centre = vec2f(sx, sy);
+  let p = mix(floor(lo / tile), floor(hi / tile) + 1.0, corner);
+  o.pos = vec4f((p / vec2f(F.grid)) * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0);
+  o.first = vec2u(lo / tile);
+  o.centre = centrePx;
+  o.depth = ndc.z;
   o.conic = vec3f(c / det, -b / det, a / det);
-  // Match the reference's byte source-over inputs (no half-byte ties).
-  o.color = vec4f(floor(rgb * 255.0 + vec3f(0.5)) / 255.0, opacity);
+  o.color = vec4f(rgb, opacity);
   return o;
+}
+@fragment fn fs(v : VOut, @builtin(sample_mask) coverage : u32) {
+  // On the diagonal of an MSAA quad only one triangle owns sample 0.
+  if ((coverage & 1u) == 0u) { return; }
+  let tile = vec2u(v.pos.xy);
+  if (all(tile == v.first)) {
+    projected[v.rank] = Projected(v.centre, v.depth, v.conic, v.color);
+  }
+  let words = (arrayLength(&projected) + 31u) / 32u;
+  let base = tileBase(tile, words);
+  let word = v.rank / 32u;
+  atomicOr(&masks[base + word / 32u], 1u << (word % 32u));
+  atomicOr(&masks[base + (words + 31u) / 32u + word], 1u << (v.rank % 32u));
+}
+`;
+
+function compositeWGSL(samples) {
+  const ms = samples === 4;
+  return FULLSCREEN_VS + SPLAT_COMMON + /* wgsl */`
+@group(0) @binding(1) var<storage, read> projected : array<Projected>;
+@group(0) @binding(2) var<storage, read> masks : array<u32>;
+@group(0) @binding(3) var scene : ${ms ? 'texture_multisampled_2d' : 'texture_2d'}<f32>;
+@group(0) @binding(4) var depths : ${ms ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};
+fn encode(c : vec3f) -> vec3f {
+  let hi = 1.055 * pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.4)) - 0.055;
+  return select(hi, c * 12.92, c < vec3f(0.0031308));
 }
 // SplatRender.hpp gaussian: native exp can disagree at byte boundaries.
 fn gaussian(power : f32) -> f32 {
@@ -101,21 +149,106 @@ fn gaussian(power : f32) -> f32 {
   p = p * r + 1.0;
   return (p * r + 1.0) / f32(1u << k);
 }
-@fragment fn fs(v : VOut) -> @location(0) vec4f {
-  // Use the pixel centre directly, independent of quad interpolation.
-  let pixel = v.pos.xy - F.viewport.zw;
-  let d = vec2f(pixel.x, F.viewport.y - pixel.y) - v.centre;
-  let p = -0.5 * (v.conic.x * d.x * d.x + 2.0 * v.conic.y * d.x * d.y + v.conic.z * d.y * d.y);
-  if (p > 0.0 || p < -4.5) { discard; }
-  let a = min(0.99, v.color.a * gaussian(p));
-  if (a < 1.0 / 255.0) { discard; }
-  return vec4f(v.color.rgb, floor(a * 255.0 + 0.5) / 255.0);
+@fragment fn fs(@builtin(position) pos : vec4f${ms ? ', @builtin(sample_index) sample : u32' : ''}) -> @location(0) vec4f {
+  let xy = vec2i(pos.xy);
+  let k = ${ms ? 'i32(sample)' : '0'};
+  let dst = textureLoad(scene, xy, k);
+  let local = vec2f(xy) + 0.5 - F.viewport.zw;
+  if (any(local < vec2f(0.0)) || any(local >= F.viewport.xy)) { return dst; }
+  let pixel = vec2f(local.x, F.viewport.y - local.y);
+  let depth = textureLoad(depths, xy, k);
+  let words = (arrayLength(&projected) + 31u) / 32u;
+  let groups = (words + 31u) / 32u;
+  let base = tileBase(vec2u(pixel) / F.tileSize, words);
+  var linear = vec4f(0.0);
+  for (var i = 0u; i < groups; i++) {
+    for (var block = masks[base + i]; block != 0u; block &= block - 1u) {
+      let word = i * 32u + firstTrailingBit(block);
+      for (var bits = masks[base + groups + word]; bits != 0u; bits &= bits - 1u) {
+        let v = projected[word * 32u + firstTrailingBit(bits)];
+        if (!(v.depth < depth)) { continue; }
+        let d = pixel - v.centre;
+        let p = -0.5 * (v.conic.x * d.x * d.x + 2.0 * v.conic.y * d.x * d.y + v.conic.z * d.y * d.y);
+        if (p > 0.0 || p < -4.5) { continue; }
+        let a = min(0.99, v.color.a * gaussian(p));
+        if (a < 1.0 / 255.0) { continue; }
+        linear = vec4f(v.color.rgb * a, a) + linear * (1.0 - a);
+      }
+    }
+  }
+  if (linear.a == 0.0) { return dst; }
+  let out = linear + vec4f(decode(dst.rgb), dst.a) * (1.0 - linear.a);
+  return floor(vec4f(encode(out.rgb), out.a) * 255.0 + 0.5) / 255.0;
 }
 `;
-
-export { SPLAT_BATCH, SPLAT_WGSL };
+}
 
 export const splatMethods = {
+  _splatPipelines(format, n) {
+    const d = this.device, shared = this.shared;
+    const pipelines = shared.linearSplats ??= new Map();
+    const key = `${format}:${n}`;
+    if (pipelines.has(key)) return pipelines.get(key);
+    const layout = shared.tileLayout ??= d.createBindGroupLayout({ entries: [0, 1].map(binding =>
+      ({ binding, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } })) });
+    const tiles = shared.tileModule ??= d.createShaderModule({ label: 'splat', code: SPLAT_WGSL });
+    const output = d.createShaderModule({ label: `splat-composite-${n}`, code: compositeWGSL(n) });
+    const bin = d.createRenderPipeline({ multisample: { count: n },
+      layout: d.createPipelineLayout({ bindGroupLayouts: [shared.frameLayout, shared.splatLayout, layout] }),
+      vertex: { module: tiles, entryPoint: 'vs' },
+      fragment: { module: tiles, entryPoint: 'fs', targets: [{ format, writeMask: 0 }] },
+      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } });
+    const composite = d.createRenderPipeline({ multisample: { count: n }, layout: 'auto',
+      vertex: { module: output, entryPoint: 'vs' },
+      fragment: { module: output, entryPoint: 'fs', targets: [{ format }] } });
+    pipelines.set(key, { bin, composite });
+    return pipelines.get(key);
+  },
+
+  _splatTiles(count, region) {
+    const d = this.device;
+    const words = Math.ceil(count / 32), stride = 4 * (words + Math.ceil(words / 32));
+    const limit = Math.min(d.limits.maxStorageBufferBindingSize, d.limits.maxBufferSize);
+    if (count * 48 > limit) throw new RangeError('projected splats exceed storage binding limit');
+    // A larger tile costs more candidate tests but bounds the bitmap even
+    // for a dense point cloud at a large resolution.
+    let side = 8;
+    while (Math.ceil(region.width / side) * Math.ceil(region.height / side) * stride > Math.min(limit, 64 << 20))
+      side *= 2;
+    const cols = Math.ceil(region.width / side), rows = Math.ceil(region.height / side);
+    const storage = size => {
+      const buffer = d.createBuffer({ size, usage: GPUBufferUsage.STORAGE });
+      this.frameResources.push(buffer);
+      return { buffer };
+    };
+    const buffers = [storage(count * 48), storage(cols * rows * stride)];
+    const group = d.createBindGroup({ layout: this.shared.tileLayout,
+      entries: buffers.map((resource, binding) => ({ binding, resource })) });
+    return { grid: [cols, rows, side], buffers, group };
+  },
+
+  _binSplats(pass, s) {
+    const [cols, rows] = s.tiles.grid;
+    pass.setViewport(0, 0, cols, rows, 0, 1);
+    pass.setScissorRect(0, 0, cols, rows);
+    pass.setPipeline(s.bin);
+    pass.setBindGroup(0, s.frame); pass.setBindGroup(1, s.group); pass.setBindGroup(2, s.tiles.group);
+    pass.setIndexBuffer(this.splatQuads, 'uint16');
+    const batches = Math.floor(s.count / SPLAT_BATCH), tail = s.count % SPLAT_BATCH;
+    if (batches) pass.drawIndexed(6 * SPLAT_BATCH, batches);
+    if (tail) pass.drawIndexed(6 * tail, 1, 0, 0, batches);
+  },
+
+  _compositeSplats(encoder, s, scene, depth, view, resolveTarget) {
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view, resolveTarget, loadOp: 'clear', storeOp: 'store' }] });
+    pass.setPipeline(s.composite);
+    const inputs = [{ buffer: s.fb }, ...s.tiles.buffers, scene, depth];
+    pass.setBindGroup(0, this.device.createBindGroup({ layout: s.composite.getBindGroupLayout(0),
+      entries: inputs.map((resource, binding) => ({ binding, resource })) }));
+    pass.draw(3);
+    pass.end();
+  },
+
   // A GaussianSplats item in mesh order, before placement and projection.
   _readSplats(id, info) {
     const br = this.browser, b = br.b, M = br.M;

@@ -9,7 +9,7 @@
 //     not along y, and turning it 90 degrees about z swaps that;
 //   * the nearer of two overlapping splats wins, whatever their order;
 //   * an opaque Box in front hides a splat (depth test);
-//   * LIN_REC709_DISPLAY colours are encoded to sRGB.
+//   * sRGB and LIN_REC709_DISPLAY colours blend in linear light (ADR-0117).
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 #include "cpuraster/SceneRender.hpp"
@@ -69,18 +69,18 @@ int main() {
   {
     const auto body = splat("0 0 0", "0.3 0.3 0.3", redDc);
     const Framebuffer fb = draw(body);
-    CHECK(rgb(fb.colorAt(64, 64).xyz(), 197, 8, 12));
-    CHECK(rgb(fb.colorAt(64 + 14, 64).xyz(), 29, 31, 45)); // inside the broadened footprint
+    CHECK(rgb(fb.colorAt(64, 64).xyz(), 224, 11, 20));
+    CHECK(rgb(fb.colorAt(64 + 14, 64).xyz(), 42, 31, 46)); // inside the broadened footprint
     CHECK(rgb(fb.colorAt(64 + 20, 64).xyz(), 26, 31, 46));
     CHECK(draw(body, 4).resolved() == fb.resolved());
   }
   {
     const Framebuffer fb = draw(splat("0 0 0", "1 0.1 0.1", redDc));
-    CHECK(rgb(fb.colorAt(64 + 10, 64).xyz(), 164, 12, 18));
+    CHECK(rgb(fb.colorAt(64 + 10, 64).xyz(), 205, 17, 27));
     CHECK(rgb(fb.colorAt(64, 64 + 10).xyz(), 26, 31, 46));
     const Framebuffer turned =
         draw(splat("0 0 0", "1 0.1 0.1", redDc, "", "0 0 0.7071068 0.7071068"));
-    CHECK(rgb(turned.colorAt(64, 64 + 10).xyz(), 164, 12, 18));
+    CHECK(rgb(turned.colorAt(64, 64 + 10).xyz(), 205, 17, 27));
     CHECK(rgb(turned.colorAt(64 + 10, 64).xyz(), 26, 31, 46));
   }
   {
@@ -90,9 +90,9 @@ int main() {
                              " sphericalHarmonicsDegree0Coef0='" + greenDc + " " + redDc + "'/>";
     const auto green = splat("0 0 1", "0.3 0.3 0.3", greenDc);
     const auto red = splat("0 0 0", "0.3 0.3 0.3", redDc);
-    CHECK(rgb(draw(both).colorAt(64, 64).xyz(), 49, 193, 3));
-    CHECK(rgb(draw(green + red).colorAt(64, 64).xyz(), 49, 193, 3));
-    CHECK(rgb(draw(red + green).colorAt(64, 64).xyz(), 49, 193, 3));
+    CHECK(rgb(draw(both).colorAt(64, 64).xyz(), 120, 224, 6));
+    CHECK(rgb(draw(green + red).colorAt(64, 64).xyz(), 120, 224, 6));
+    CHECK(rgb(draw(red + green).colorAt(64, 64).xyz(), 120, 224, 6));
   }
   {
     const auto body = splat("0 0 0", "0.3 0.3 0.3", redDc) +
@@ -104,13 +104,37 @@ int main() {
     // Only sample 2 is behind the box. The others share one centre evaluation.
     for (int k = 0; k < 4; ++k) {
       const auto c = msaa.sampleColor(74, 64, k).xyz();
-      CHECK(k == 2 ? rgb(c, 0, 0, 255) : rgb(c, 47, 28, 42));
+      CHECK(k == 2 ? rgb(c, 0, 0, 255) : rgb(c, 89, 29, 44));
     }
   }
   {
     const Framebuffer fb =
         draw(splat("0 0 0", "0.3 0.3 0.3", dc(0.5f, 0.5f, 0.5f), "colorSpace='LIN_REC709_DISPLAY'"));
-    CHECK(rgb(fb.colorAt(64, 64).xyz(), 147, 148, 152));
+    CHECK(rgb(fb.colorAt(64, 64).xyz(), 165, 165, 166));
+  }
+  {
+    // Flat discs have unit volume gain. At (64.5, 64.5) the squared
+    // distance from the optical axis is 0.5 pixels squared.
+    const auto body = "<Background skyColor='0.2 0.4 0.6'/>" +
+                      splat("0 0 2", "0.2 0.2 0", dc(1, 0.5f, 0)) +
+                      splat("0 0 0", "0.3 0.3 0", dc(0, 0.5f, 1), "colorSpace='LIN_REC709_DISPLAY'");
+    const auto alpha = [](double radius, double distance) {
+      const double sigma = radius * 64 / (distance * std::tan(std::acos(-1.0) / 8));
+      const double variance = sigma * sigma + 0.3;
+      return sigma * sigma / variance * std::exp(-0.25 / variance);
+    };
+    const double a = alpha(0.2, 8), b = alpha(0.3, 10);
+    const auto decode = [](double c) { return std::pow((c + 0.055) / 1.055, 2.4); };
+    const double front[] = {1, decode(0.5), 0}, back[] = {0, 0.5, 1};
+    for (int samples : {1, 4}) {
+      const auto c = draw(body, samples).colorAt(64, 64);
+      for (int k = 0; k < 3; ++k) {
+        const double sky = decode(0.2 * (k + 1));
+        const double linear = a * front[k] + (1 - a) * (b * back[k] + (1 - b) * sky);
+        const double expected = 1.055 * std::pow(linear, 1 / 2.4) - 0.055;
+        CHECK(std::abs(c[k] - expected) * 255 <= 1.02);
+      }
+    }
   }
 
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
