@@ -565,21 +565,25 @@ impl Cache {
             encoder.set_bind_group(0, &frame.camera.group, &[]);
             encoder.set_bind_group(1, &head.item, &[]);
             encoder.set_bind_group(2, material, &[]);
-            // Compare full packed vertex and index data, preserving first
-            // occurrence order and scene order within each instance run.
-            let mut meshes = HashMap::new();
+            // Group by the upload's fingerprint and confirm a hit with full
+            // packed vertex and index data. Keep first occurrence order and
+            // scene order within each instance run.
+            let mesh = |i: usize| match &s.items[i].content {
+                Content::Surface(surface) => &surface.0,
+                _ => unreachable!(),
+            };
+            let mut meshes = HashMap::<u64, Vec<usize>>::new();
             let mut runs = Vec::<Vec<usize>>::new();
             for i in indices {
-                let Content::Surface(surface) = &s.items[i].content else {
-                    unreachable!()
-                };
-                let mesh = &surface.0;
-                let key = (
-                    bytemuck::cast_slice::<_, u8>(&mesh.vertices),
-                    mesh.indices.as_slice(),
-                );
-                let run = *meshes.entry(key).or_insert_with(|| {
+                let m = mesh(i);
+                let candidates = meshes.entry(m.fingerprint).or_default();
+                let found = candidates
+                    .iter()
+                    .copied()
+                    .find(|&run| mesh(runs[run][0]).same_data(m));
+                let run = found.unwrap_or_else(|| {
                     runs.push(Vec::new());
+                    candidates.push(runs.len() - 1);
                     runs.len() - 1
                 });
                 runs[run].push(i);
@@ -1338,6 +1342,108 @@ fn headlight_follows_head() -> Result<()> {
                         (channel as f32 - expected).abs() <= 2.,
                         "{label}: {channel} expected {expected}"
                     );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
+
+// Small edits stay incremental under a scoped light. A morphing face is
+// fingerprinted alone and keeps its packed light offset, so the cache is not
+// rebuilt. A box turns transparent and back to opaque. Exact mode must equal
+// an independent session; live mode stays within its foreground tolerance.
+#[test]
+#[ignore = "requires Vulkan"]
+fn small_edits() -> Result<()> {
+    let g = Gpu::new()?;
+    let path = std::path::Path::new("tests/edits.x3d");
+    for mode in [Mode::Exact, Mode::Live] {
+        let open = || -> Result<Session> {
+            let mut session = Session::load(path, SIDE, SIDE)?;
+            session.fit = false;
+            Ok(session)
+        };
+        let (mut session, mut reference) = (open()?, open()?);
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let head = super::tracked(room, 0.);
+        let eyes = super::walls(room, head, &[SIDE; 12])?;
+        super::set_views(&session, &eyes)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        assert!(scene.lights.scoped());
+        let mut images = Captures::new();
+        let mut targets = [super::Target {
+            side: SIDE,
+            eyes: 0..12,
+            cache: Cache::new(&g, &scene, &images, mode, SIDE)?,
+        }];
+        let total: usize = scene
+            .items
+            .iter()
+            .map(|it| match &it.content {
+                Content::Surface(s) => s.0.vertices.len() * STRIDE * 4 + s.0.indices.len() * 4,
+                _ => 0,
+            })
+            .sum();
+        for (t, transparent) in [(0.1, false), (0.2, false), (0.5, true), (0.8, false)] {
+            let (objects, hashed) = (created(), crate::mesh::hashed());
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                mode,
+                &mut Times::default(),
+            )?;
+            let objects = created() - objects;
+            let hashed = (crate::mesh::hashed() - hashed) as usize;
+            let label = format!("{mode:?} t={t}");
+            assert!(
+                hashed > 0 && hashed * 10 < total,
+                "{label}: hashed {hashed} of {total}"
+            );
+            assert!(
+                objects < 24,
+                "{label}: {objects} objects, expected no rebuild"
+            );
+            let c = targets[0]
+                .cache
+                .as_mut()
+                .expect("expected retained rendering");
+            let blended = c.placements.iter().filter(|p| p.blend).count();
+            assert_eq!(blended, transparent as usize, "{label}");
+            super::set_views(&reference, &eyes)?;
+            let snapshot = reference.tick(&g, t, false)?;
+            for e in [0, 1] {
+                c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                let actual = Scene::readback(
+                    &g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.resolved.texture(),
+                )?;
+                let expected = snapshot.pixels(
+                    &g,
+                    SIDE,
+                    SIDE,
+                    1,
+                    Some(eyes[e].camera()),
+                    &mut images,
+                    None,
+                )?;
+                let error = live_error(&actual, &expected, SIDE as usize, 2);
+                if mode == Mode::Exact {
+                    assert!(actual == expected, "{label} eye={e}: image mismatch");
+                } else {
+                    assert!(error.over * 500 <= error.foreground, "{label} eye={e}");
                 }
             }
         }

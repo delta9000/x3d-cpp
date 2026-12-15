@@ -536,6 +536,12 @@ impl Lights {
         }
         Ok((g.storage(&vertices), Some(scale)))
     }
+    // An item's packed light offset stays valid while its scoped light list,
+    // layer and target are unchanged. Projector masks and EnvironmentLight
+    // ranges are not kept per item, so their presence forces a rebuild.
+    pub fn reusable_offsets(&self) -> bool {
+        self.projectors.is_empty() && self.env.is_empty()
+    }
     pub fn scoped(&self) -> bool {
         !self.list.is_empty() || !self.projectors.is_empty() || !self.env.is_empty()
     }

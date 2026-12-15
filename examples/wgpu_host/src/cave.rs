@@ -224,6 +224,7 @@ fn advance(
         scene.layers[0].data = out(|p| x3d_session_layer(s, 0, p))?;
         let ids = |list: x3d_item_ids| slice(&delta, list.data, list.count);
         let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
+        let added: BTreeSet<u32> = ids(d.added).iter().copied().collect();
         let mut changed = BTreeSet::new();
         for list in [d.added, d.updated_geometry, d.updated_skin_pose] {
             changed.extend(ids(list).iter().copied());
@@ -231,10 +232,16 @@ fn advance(
         // Removals first: an addition in the same delta may reuse the ID.
         let mut discard = changed.clone();
         discard.extend(&removed);
+        // Packed light offsets of placements whose membership is unchanged.
+        let mut offsets = HashMap::new();
         if !discard.is_empty() {
-            scene.items.retain(|it| {
+            scene.items.retain_mut(|it| {
                 if !discard.contains(&it.id) {
                     return true;
+                }
+                if !added.contains(&it.id) && !removed.contains(&it.id) {
+                    let key = (std::mem::take(&mut it.lights), it.info.layer, it.target);
+                    offsets.insert(it.id, (key, it.light_start));
                 }
                 for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
                     c.remove(it.id);
@@ -242,8 +249,20 @@ fn advance(
                 false
             });
         }
+        // A rebuild repacks every offset. Removals leave unused entries.
+        let mut stale = !scene.lights.reusable_offsets() && !changed.is_empty();
         for &id in &changed {
-            if let Some(item) = scene.session.read_item(g, id)? {
+            if let Some(mut item) = scene.session.read_item(g, id)? {
+                match offsets.remove(&id) {
+                    Some(((lights, layer, target), start))
+                        if lights == item.lights
+                            && layer == item.info.layer
+                            && target == item.target =>
+                    {
+                        item.light_start = start;
+                    }
+                    _ => stale = true,
+                }
                 for target in targets.iter_mut() {
                     if let Some(c) = target.cache.as_mut() {
                         if c.insert(g, scene, &item, images) {
@@ -289,8 +308,8 @@ fn advance(
                 }
             }
         }
-        let rebuild = targets.iter().any(|t| t.cache.is_none()) || scene.lights.scoped();
-        if rebuild && !discard.is_empty() {
+        let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
+        if retry || (stale && scene.lights.scoped()) {
             scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
             for target in targets.iter_mut() {
                 target.cache = Cache::new(g, scene, images, mode, target.side)?;
