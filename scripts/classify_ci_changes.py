@@ -9,8 +9,8 @@ import sys
 from collections.abc import Iterable
 
 CLASSES = (
-    "audio", "quickjs", "assets", "fontmetrics", "examples", "webgpu", "physics", "wasm", "cpp", "generator",
-    "docs",
+    "audio", "quickjs", "assets", "fontmetrics", "examples", "webgpu", "wgpu", "physics", "wasm", "cpp",
+    "generator", "docs",
 )
 
 BUILD_SENSITIVE_PATTERNS = (
@@ -94,6 +94,18 @@ SEAM_PATTERNS = {
         r"^tests/spec_models/(?:pixels|lighting|texturing|layout|shadows|splats|curved_shading|volume_pixels|pbr"
         r"|texture_descriptors)\.py$",
         r"^scripts/spec_oracle\.py$",
+    ),
+    # The native wgpu host against cpu_raster: the host, the WGSL and page
+    # modules it embeds from the web renderer, the generated bindings and font,
+    # the reference renderer and the gate's own files. The C ABI header is
+    # build-sensitive and selects every class.
+    "wgpu": (
+        r"^examples/wgpu_host/",
+        r"^examples/web/web/(?:webgpu/|x3d-webgpu\.js$|builtin-font\.js$)",
+        r"^examples/web/(?:gen_bindings|gen_font8x8)\.py$",
+        r"^examples/web/webgpu/off_axis\.py$",
+        r"^examples/cpu_raster/",
+        r"^scripts/(?:spec_oracle|gen_bench_scenes)\.py$",
     ),
     # The wasm viewers compile the C ABI adapter with the importer (glTF,
     # 3D Tiles) for Emscripten; the page-module tests, including the Learn

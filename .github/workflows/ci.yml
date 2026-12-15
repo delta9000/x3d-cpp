@@ -55,6 +55,7 @@ jobs:
       quickjs: ${{ steps.f.outputs.quickjs }}
       examples: ${{ steps.f.outputs.examples }}
       webgpu: ${{ steps.f.outputs.webgpu }}
+      wgpu: ${{ steps.f.outputs.wgpu }}
       physics: ${{ steps.f.outputs.physics }}
       wasm: ${{ steps.f.outputs.wasm }}
       cpp: ${{ steps.f.outputs.cpp }}
@@ -423,21 +424,23 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install build tools + GLFW build deps + headless GL (Xvfb + mesa)
+      - name: Install build tools + GLFW build deps + headless GL (OSMesa)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             cmake ninja-build ccache g++ mold \
             libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            xvfb libgl1-mesa-dri mesa-utils libgl-dev
+            libosmesa6 libgl-dev
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-examples-${{ github.sha }}
           restore-keys: ccache-examples-
-      - name: Build both examples + headless probes + Xvfb GL smoke
+      - name: Build both examples + headless probes + OSMesa GL smoke
+        env:
+          X3D_POC_OSMESA: "1"
         run: scripts/validate-examples.sh
       - name: Save ccache
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
@@ -446,8 +449,9 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-examples-${{ github.sha }}
 
-  # Full 500-case GL pixel model sweeps on the schedules and on dispatch.
-  # examples-gate runs the 20-case GL smoke plus the 500-case CPU rasterizer
+  # Full 500-case GL pixel model sweeps on the schedules and on dispatch,
+  # through OSMesa: renderers sharing one Xvfb display intermittently failed
+  # glfwInit. examples-gate runs the 20-case GL smoke plus the 500-case CPU rasterizer
   # reference sweep.
   examples-gl-pixels:
     name: GL pixel models (500 cases, main + nightly)
@@ -457,14 +461,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install build tools + GLFW build deps + headless GL (Xvfb + mesa)
+      - name: Install build tools + GLFW build deps + headless GL (OSMesa)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             cmake ninja-build ccache g++ mold \
             libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            xvfb libgl1-mesa-dri mesa-utils libgl-dev
+            libosmesa6 libgl-dev
       - name: ccache cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -472,6 +476,8 @@ jobs:
           key: ccache-examples-${{ github.sha }}
           restore-keys: ccache-examples-
       - name: Build poc_renderer and run 500-case GL pixel models
+        env:
+          X3D_POC_OSMESA: "1"
         run: |
           cmake -S . -B build-poc -G Ninja -DX3D_CPP_BUILD_POC=ON
           cmake --build build-poc --target x3d_poc_renderer
@@ -620,10 +626,13 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-webgpu-${{ github.sha }}
 
+  # The native wgpu host against cpu_raster under Vulkan validation, on pull
+  # requests that change the host or what it embeds (`wgpu` class), nightly
+  # and on dispatch.
   examples-wgpu-pixels:
     name: Native wgpu pixel models and scenes (lavapipe, Vulkan validation)
     needs: changes
-    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.wgpu == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:

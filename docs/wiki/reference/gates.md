@@ -30,8 +30,9 @@ changes, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
 adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`, the
-public headers, the suite scenes and the pixel models. Pushes, schedules and
-dispatch select every class.
+public headers, the suite scenes and the pixel models, and `wgpu` for the
+native wgpu host, the WGSL and page modules it embeds, `x3d_cpu_raster` and the
+C ABI. Pushes, schedules and dispatch select every class.
 
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
@@ -42,6 +43,7 @@ dispatch select every class.
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
 | `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
 | `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
+| `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | no | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
@@ -61,7 +63,8 @@ before merging a risky change.
 | `cpp` | Backend tests (texture decoders, QuickJS, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
 | `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`). A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
-| `examples-gl-pixels` | The full 500-case GL pixel model tests (`-L gl_pixel_models`: `x3d_poc_spec_pixels_gl`, `x3d_poc_spec_texture_pixels_gl`, `x3d_poc_spec_layout_pixels_gl`) |
+| `examples-gl-pixels` | The nine full 500-case GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server |
+| `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |
 | `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
 | `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/web.md#suite-gate)) and `mise run web-webgpu` (23 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
 
