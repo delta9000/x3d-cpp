@@ -93,10 +93,10 @@ void TransformSystem::propagate(DirtyTracker &dirty) {
       if (dirty.flags(p) & DirtyLocalTransform) { ancestorDirty = true; break; }
     if (!ancestorDirty) roots.emplace_back(n, &placement->second);
   }
-  std::unordered_set<const X3DNode *> visited;
+  ++propagation_;
   for (auto [r, placement] : roots) {
     const auto *parent = placement->parent;
-    recompute(r, *placement, parent ? worldTransform(parent) : Mat4::identity(), dirty, visited, true);
+    recompute(r, *placement, parent ? worldTransform(parent) : Mat4::identity(), dirty, true);
   }
 
   bool changed = !roots.empty();
@@ -378,10 +378,11 @@ void TransformSystem::walk(const std::shared_ptr<X3DNode> &node, const X3DNode *
 // is left to worldTransformUnder()'s live resolution, so the canonical world
 // (first path) is never clobbered by another path.
 void TransformSystem::recompute(const X3DNode *n, Placement &placement,
-                                const Mat4 &parentWorld, DirtyTracker &dirty,
-                                std::unordered_set<const X3DNode *> &visited, bool localDirty) {
-  // In a flat index every root is distinct and there is no recursion.
-  if (!children_.empty() && !visited.insert(n).second) return;
+                                const Mat4 &parentWorld, DirtyTracker &dirty, bool localDirty) {
+  // Guard shared edges and cycles in the placement we already looked up.
+  // A moving parent can reach thousands of descendants in one propagation.
+  if (placement.lastPropagation == propagation_) return;
+  placement.lastPropagation = propagation_;
   auto live = placement.lifetime.lock();
   if (!live) return; // a dirty ancestor may precede the removing parent's diff
   // DirtyField too: a non-TRS field can still feed the local matrix (a geo
@@ -395,7 +396,7 @@ void TransformSystem::recompute(const X3DNode *n, Placement &placement,
   for (const X3DNode *c : it->second) {
     auto child = world_.find(c);
     if (child != world_.end() && child->second.parent == n)
-      recompute(c, child->second, placement.world, dirty, visited);
+      recompute(c, child->second, placement.world, dirty);
   }
 }
 

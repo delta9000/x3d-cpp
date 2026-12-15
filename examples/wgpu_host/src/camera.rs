@@ -141,6 +141,10 @@ impl Camera {
         };
         let center = (lo + hi) * 0.5;
         let diag = (hi - lo).length();
+        #[expect(
+            clippy::approx_constant,
+            reason = "X3D specifies 0.7854 for Viewpoint.fieldOfView"
+        )]
         if !(0.0 < self.fov && self.fov < std::f64::consts::PI) {
             self.fov = 0.7854;
         }
