@@ -20,9 +20,9 @@ if(X3D_CPP_FUZZ)
     x3d_add_fuzzer(x3d_parse_fuzz runtime/parse/tests/parse_fuzz.cpp)
     target_link_libraries(x3d_parse_fuzz PRIVATE x3d_cpp::sdk)
 
-    if(TARGET x3d_ecmascript_backend)
+    if(TARGET x3d_quickjs)
         x3d_add_fuzzer(x3d_script_fuzz runtime/script/tests/script_ops_fuzz.cpp)
-        target_link_libraries(x3d_script_fuzz PRIVATE x3d_cpp::sdk x3d_ecmascript_backend)
+        target_link_libraries(x3d_script_fuzz PRIVATE x3d_cpp::sdk x3d_quickjs)
         target_include_directories(x3d_script_fuzz PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
     endif()

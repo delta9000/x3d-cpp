@@ -5941,6 +5941,7 @@
   status: fixed
   summary: "Duktape forwards component and array index writes on peer node fields."
   note: >-
+    QuickJS does the same through a Proxy set trap (2026-12-15).
     Each partial assignment merges with the staged value for its field, or
     starts from the committed value. The direct-output queue posts the final
     complete value once when the callback returns. The scene

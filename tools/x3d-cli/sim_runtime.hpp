@@ -14,7 +14,7 @@
 #include "ScriptEngine.hpp"
 #include "ScriptSystem.hpp"
 #ifdef X3D_SIM_HAVE_SCRIPT
-#  include "EcmaScriptBackend.hpp"
+#  include "QuickJsBackend.hpp"
 #endif
 
 #include "PhysicsSystem.hpp"
@@ -70,7 +70,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
   namespace detail = runtime::detail;
   namespace io = runtime::io;
 #ifdef X3D_SIM_HAVE_SCRIPT
-  using runtime::EcmaScriptBackend;
+  using runtime::QuickJsBackend;
 #endif
   using nodes::X3DNode;
   using runtime::ScriptEngine;
@@ -94,7 +94,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
   {
     std::vector<std::shared_ptr<ScriptEngine>> engines;
 #ifdef X3D_SIM_HAVE_SCRIPT
-    engines.push_back(std::make_shared<EcmaScriptBackend>());
+    engines.push_back(std::make_shared<QuickJsBackend>());
 #endif
     engines.insert(engines.end(), options.extraScriptEngines.begin(), options.extraScriptEngines.end());
     if (!engines.empty()) {

@@ -11,7 +11,7 @@ related:
 
 # Script ECMAScript API
 
-Both engines (Duktape and QuickJS) give script code the same surface. The host
+Both engines (QuickJS, the default, and Duktape) give script code the same surface. The host
 side of these calls, and their limits, are in
 [Script execution](subsystems/system-script.md). Open gaps are the
 `SCRIPT-*` entries in `docs/conformance/findings.yaml`.

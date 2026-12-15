@@ -8,7 +8,7 @@
 #endif
 #if defined(X3D_C_SCRIPT_QUICKJS)
 #include "QuickJsBackend.hpp"
-#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
+#elif defined(X3D_C_SCRIPT_DUKTAPE)
 #include "EcmaScriptBackend.hpp"
 #endif
 
@@ -121,7 +121,7 @@ namespace x3d::c_api {
 std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
 #if defined(X3D_C_SCRIPT_QUICKJS)
   return std::make_shared<runtime::QuickJsBackend>();
-#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
+#elif defined(X3D_C_SCRIPT_DUKTAPE)
   return std::make_shared<runtime::EcmaScriptBackend>();
 #else
   return nullptr;
@@ -184,8 +184,8 @@ extern "C" {
 const char *x3d_script_engine(void) {
 #if defined(X3D_C_SCRIPT_QUICKJS)
   return "quickjs";
-#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
-  return "ecmascript";
+#elif defined(X3D_C_SCRIPT_DUKTAPE)
+  return "duktape";
 #else
   return nullptr;
 #endif

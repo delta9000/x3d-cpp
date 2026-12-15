@@ -74,7 +74,7 @@ milliseconds); a sign or a suffix is an error.
 
 | Build | Engines |
 |---|---|
-| With the ECMAScript backend | Duktape for ECMAScript url entries |
+| With the QuickJS backend (the default) | QuickJS for ECMAScript url entries |
 | With a JDK, under `--java` | Also the Java engine, which reads Script url files under the scene's directory |
 
 Each Script runs on the engine that loads the first usable entry of its url

@@ -41,8 +41,8 @@ using namespace x3d::core;
 using namespace x3d::nodes;
 
 namespace {
-// Backend factory list. With X3D_CPP_BUILD_QUICKJS=ON, both the Duktape backend
-// (x3d_ecmascript_backend — always built) and the QuickJS backend are linked.
+// Backend factory list. Built when both engines are (X3D_CPP_BUILD_DUKTAPE=ON
+// next to the default QuickJS backend).
 // Each factory returns a fresh engine so no state leaks between fixtures.
 
 struct BackendFactory {

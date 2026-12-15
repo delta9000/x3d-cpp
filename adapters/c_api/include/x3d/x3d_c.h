@@ -1755,7 +1755,7 @@ typedef struct x3d_session_options {
   x3d_external_geometry_handler external_geometry;
   void *external_geometry_user;
 } x3d_session_options;
-/* The Script engine linked into this library ("quickjs" or "ecmascript"), or
+/* The Script engine linked into this library ("quickjs" or "duktape"), or
  * NULL when none is (Scripts then run only on an x3d_script_host). Static
  * storage. */
 X3D_C_API const char *x3d_script_engine(void);

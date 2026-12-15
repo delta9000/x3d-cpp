@@ -982,6 +982,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- QuickJS is the default ECMAScript engine (ADR-0124). quickjs-ng 0.15.1 is
+  vendored (`X3D_CPP_BUILD_QUICKJS`, ON, no download) and runs Scripts in the
+  CLI, the scene runner, `x3drc-serve` and the C ABI. It installs as
+  `x3d_cpp::quickjs`. Duktape is opt-in: `X3D_CPP_BUILD_SCRIPT` is renamed
+  `X3D_CPP_BUILD_DUKTAPE` (OFF), `x3d_cpp::ecmascript` is `x3d_cpp::duktape`,
+  the C ABI engine value `ECMASCRIPT` is `DUKTAPE`, and `x3d_script_engine()`
+  returns `"duktape"` for it.
+- QuickJS writes a component or element of a peer node's field value
+  (`node.translation.x = 5`) through to the node, as Duktape does.
+
 - **Breaking C ABI change.** Reverse-Z added `x3d_camera_data.far_limited`,
   increasing the sizes of `x3d_camera_data` and `x3d_layer_data` and moving
   `x3d_rendered_texture_data.write`. Rebuild clients and regenerate bindings

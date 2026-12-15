@@ -12,7 +12,6 @@ set(X3D_CPP_SHARED_NODES OFF CACHE BOOL "" FORCE)
 # x3d_viewer runs Scripts on QuickJS, which builds for wasm without platform
 # code; x3d_viewer_pagejs leaves QuickJS out and runs them in Workers on the
 # page's engine through an x3d_script_host (web/x3d-script-host.js).
-set(X3D_CPP_BUILD_SCRIPT OFF CACHE BOOL "" FORCE)
 set(X3D_CPP_BUILD_QUICKJS ON CACHE BOOL "" FORCE)
 # Streamed 3D Tiles content is commonly Draco-compressed (KHR_draco_mesh_compression).
 set(X3D_CPP_BUILD_DRACO ON CACHE BOOL "" FORCE)

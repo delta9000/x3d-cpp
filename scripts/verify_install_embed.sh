@@ -68,7 +68,7 @@ fi
 backends="$(find "$prefix/include/x3d_cpp" \( \
     -type d \( -name miniaudio -o -name dsp -o -name io -o -name jolt \
                 -o -name gltf -o -name assimp -o -name usd -o -name shaders -o -name bvh \) \
-    -o -type f \( -name 'RecordingBackend.hpp' -o -name 'QuickJsBackend.hpp' \
+    -o -type f \( -name 'RecordingBackend.hpp' -o -name 'quickjs.h' \
                 -o -name 'EcmaScriptMarshal.hpp' -o -name 'duktape.h' -o -name 'duk_config.h' \) \
   \) -print)"
 # The Jolt backend ships only with x3d_cpp::physics_jolt (cmake/x3d/backends.cmake).
@@ -88,9 +88,15 @@ if [ -n "$backends" ]; then
   exit 1
 fi
 
+# Each Script engine ships its header only with its installed target.
 script_enabled=OFF
-if grep -q '^X3D_CPP_BUILD_SCRIPT:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
+if grep -q '^X3D_CPP_BUILD_QUICKJS:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
   script_enabled=ON
+  test -f "$prefix/include/x3d_cpp/script/QuickJsBackend.hpp"
+else
+  test ! -e "$prefix/include/x3d_cpp/script/QuickJsBackend.hpp"
+fi
+if grep -q '^X3D_CPP_BUILD_DUKTAPE:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
   test -f "$prefix/include/x3d_cpp/script/EcmaScriptBackend.hpp"
 else
   test ! -e "$prefix/include/x3d_cpp/script/EcmaScriptBackend.hpp"

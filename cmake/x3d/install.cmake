@@ -33,7 +33,7 @@ set(_x3d_runtime_backend_excludes
     PATTERN "RecordingBackend.hpp" EXCLUDE   # op-recording test double (tests only)
     PATTERN "EcmaScriptBackend.hpp" EXCLUDE  # installed with its target, script-backend.cmake
     PATTERN "EcmaScriptMarshal.hpp" EXCLUDE  # Duktape-facing, private to the backend
-    PATTERN "QuickJsBackend.hpp" EXCLUDE     # x3d_quickjs is not an installed target
+    PATTERN "QuickJsBackend.hpp" EXCLUDE     # installed with its target, script-backend.cmake
     PATTERN "bvh" EXCLUDE                    # BVH import source: private to x3d_cpp_import
     PATTERN "tiles" EXCLUDE                  # private explicit tile readers
     PATTERN "gltf" EXCLUDE                   # import backends: private sources

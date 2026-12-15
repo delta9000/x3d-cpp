@@ -82,7 +82,7 @@ The [full preset](../reference/build-and-tasks.md#build-presets) adds every
 optional runtime backend that needs no system package except libcurl, and the
 3D Tiles sample fixtures. Install the libcurl development package
 (`libcurl4-openssl-dev` on Debian and Ubuntu). CMake downloads the remaining
-dependencies (QuickJS, KTX2, DIS, Draco, Jolt and the Cesium samples) at
+dependencies (KTX2, DIS, Draco, Jolt and the Cesium samples) at
 configure time.
 
 ```sh

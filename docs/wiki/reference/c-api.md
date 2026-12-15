@@ -802,12 +802,12 @@ CMake cache variable `X3D_C_API_SCRIPT_ENGINE`:
 
 | Value | Engine |
 |---|---|
-| `AUTO` (default) | Duktape when `X3D_CPP_BUILD_SCRIPT` is on, else QuickJS when `X3D_CPP_BUILD_QUICKJS` is on, else none |
-| `ECMASCRIPT` | Duktape; requires `X3D_CPP_BUILD_SCRIPT` |
+| `AUTO` (default) | QuickJS when `X3D_CPP_BUILD_QUICKJS` is on (the default), else Duktape when `X3D_CPP_BUILD_DUKTAPE` is on, else none |
 | `QUICKJS` | QuickJS; requires `X3D_CPP_BUILD_QUICKJS` |
+| `DUKTAPE` | Duktape (ES5); requires `X3D_CPP_BUILD_DUKTAPE` |
 | `NONE` | No engine |
 
-`x3d_script_engine()` returns `"ecmascript"`, `"quickjs"` or NULL. With
+`x3d_script_engine()` returns `"quickjs"`, `"duktape"` or NULL. With
 `x3d_session_options.scripts` nonzero the session runs every Script node,
 including those in Inlines loaded later, and `Browser.createX3DFromString`
 parses with the SDK's string scene factory. External Script urls go to the

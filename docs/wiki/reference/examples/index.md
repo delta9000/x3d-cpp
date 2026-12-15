@@ -50,7 +50,7 @@ x3d-cpp through `CMAKE_PREFIX_PATH`.
 | `main.cpp` | `x3d_embed_minimal` | `RuntimeSession`, `fullSnapshot()`, then tick and `delta()`. Takes an optional scene path and defaults to `hello.x3d` |
 | `native_host.cpp` | `x3d_embed_native_host` | The [native host contract](../native-host-contract.md) checks |
 | `ext.cpp` | `x3d_embed_ext` | The opt-in extension layer. Install the SDK with `-DX3D_CPP_BUILD_EXT=ON`, configure the example with `-DX3D_EMBED_EXT=ON`, and pass the installed `share/x3d_cpp/ext` directory as the argument |
-| `script.cpp` | `x3d_embed_script` | An inline ECMAScript Script through `x3d_cpp::ecmascript`, with its output ROUTEd to a Transform. Install the SDK with `-DX3D_CPP_BUILD_SCRIPT=ON` (the default) and configure the example with `-DX3D_EMBED_SCRIPT=ON` |
+| `script.cpp` | `x3d_embed_script` | An inline ECMAScript Script through `x3d_cpp::quickjs`, with its output ROUTEd to a Transform. Install the SDK with `-DX3D_CPP_BUILD_QUICKJS=ON` (the default) and configure the example with `-DX3D_EMBED_SCRIPT=ON` |
 
 `scripts/verify_install_embed.sh` installs the package and chains these
 programs. See [Build and install the SDK](../../how-to/build-and-install.md#check-the-install).

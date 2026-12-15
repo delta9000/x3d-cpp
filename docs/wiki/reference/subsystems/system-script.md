@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-12
+updated: 2026-12-15
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -10,6 +10,7 @@ related:
   - routes.md
   - ../seam-matrix.md
   - ../../explanation/decisions/0013-js-engine-choice.md
+  - ../../explanation/decisions/0124-quickjs-default-engine.md
   - ../../explanation/decisions/0014-dynamic-field-foundation.md
   - ../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md
   - ../../explanation/decisions/0097-script-engine-per-url-entry.md
@@ -46,9 +47,10 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
 | `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet) |
 | `runtime/script/DeterministicDate.hpp` | QuickJS shim that routes `Date()` to the context clock; Duktape does the same through its `DUK_USE_DATE_GET_NOW` hook |
-| `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine, one heap per script; the header hides Duktape behind a pImpl |
+| `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine (the default), one runtime per script; the header hides QuickJS behind a pImpl |
+| `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine (ES5, opt-in), one heap per script; the header hides Duktape behind a pImpl |
 | `runtime/script/EcmaScriptMarshal.hpp` | Duktape value marshalling and per-heap state; private to the backend and its tests, not installed |
-| `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine, one runtime per script |
+| `runtime/script/vendor/quickjs/` | Vendored quickjs-ng 0.15.1 |
 | `runtime/script/vendor/duktape/` | Vendored Duktape |
 | `runtime/script/tests/MockScriptEngine.hpp` | Recording engine for language-free lifecycle tests |
 
@@ -57,16 +59,20 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | Target | Option | Default | Installed |
 |---|---|---|---|
 | Seam, `ScriptSystem`, `SaiContext` | part of `x3d_cpp::sdk` | always | yes |
-| `x3d_cpp::ecmascript` (Duktape; in-tree also `x3d_ecmascript_backend`) | `X3D_CPP_BUILD_SCRIPT` | ON | yes, with `EcmaScriptBackend.hpp` (no Duktape headers) |
-| `x3d_quickjs` (QuickJS) | `X3D_CPP_BUILD_QUICKJS` | OFF | no; in-tree target only |
+| `x3d_cpp::quickjs` (QuickJS; in-tree also `x3d_quickjs`) | `X3D_CPP_BUILD_QUICKJS` | ON | yes, with `QuickJsBackend.hpp` (no QuickJS headers) |
+| `x3d_cpp::duktape` (Duktape; in-tree also `x3d_ecmascript_backend`) | `X3D_CPP_BUILD_DUKTAPE` | OFF | yes, with `EcmaScriptBackend.hpp` (no Duktape headers) |
+
+The in-tree hosts (`x3d sim`, `x3d validate`, `x3d_scene_run`, `x3drc-serve`)
+run Scripts on QuickJS ([ADR-0124](../../explanation/decisions/0124-quickjs-default-engine.md)).
+Duktape is an ES5 engine for embedders that want it.
 
 A `RuntimeSession` attaches a `ScriptSystem` when
 [`SessionOptions::scripts`](../runtime-session.md#scripts-in-a-session) names an
 engine. The C ABI embeds one engine chosen at build time; see
 [C API](../c-api.md).
 
-An installed-package consumer links `x3d_cpp::ecmascript` for the bundled
-Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
+An installed-package consumer links `x3d_cpp::quickjs` (or `x3d_cpp::duktape`)
+for a bundled engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 `examples/embed_minimal` is the installed-package check.
 
 ## Interfaces and seams
@@ -157,7 +163,7 @@ handler would run twice.
 | `log()`, `logTruncated()` | Captured `print` output and script errors, and whether they hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
 
-Duktape exposes mutable components and indices on a peer node's inputOutput
+Both engines expose mutable components and indices on a peer node's inputOutput
 field value. For example, `target.translation.x = 5` and
 `target.children[0] = replacement` write through the direct-output queue.
 An assignment merges with earlier writes in the same callback, even if it
@@ -303,12 +309,13 @@ tracked through that node's owner and dropped once the node is destroyed
 |---|---|
 | `x3d_script_system` | §29.2 lifecycle and event ordering with `MockScriptEngine` |
 | `x3d_sai_context` | `SaiContext` field access, gates and route validation |
-| `x3d_ecmascript_backend` | Duktape marshalling, Browser object, field types, node fields, limits |
-| `x3d_script_author_runtime` | Author-field seeding, readback and routed outputs |
+| `x3d_quickjs_backend` | QuickJS marshalling, Browser object, field types, node fields, limits |
+| `x3d_script_author_runtime` | Author-field seeding, readback, routed outputs and peer field element writes |
 | `x3d_session_scripts` | `SessionOptions::scripts`: inert without an engine, ROUTEs, the scene factory, pending fetches, and Scripts in a late Inline fetched against its base |
-| `x3d_ecmascript_corpus_smoke`, `x3d_script_corpus_e2e` | Corpus scripts through the full runtime |
-| `x3d_quickjs_backend` | QuickJS backend (`X3D_CPP_BUILD_QUICKJS`) |
-| `x3d_quickjs_swap` | The same scripts on both engines give the same traces ([ADR-0022](../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)) |
+| `x3d_script_corpus_e2e` | Corpus scripts through the full runtime |
+| `x3d_browser_services` | Browser services on every built engine |
+| `x3d_ecmascript_backend`, `x3d_ecmascript_corpus_smoke` | Duktape backend and corpus scripts (`X3D_CPP_BUILD_DUKTAPE`) |
+| `x3d_quickjs_swap` | The same scripts on both engines give the same traces ([ADR-0022](../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)); built with `X3D_CPP_BUILD_DUKTAPE` |
 
 Script conformance gaps are tracked as `SCRIPT-*` entries in
 `docs/conformance/findings.yaml`.
@@ -320,6 +327,7 @@ Script conformance gaps are tracked as `SCRIPT-*` entries in
 - [Script ECMAScript API](../script-api.md)
 - [Supply resources through the seams](../../how-to/supply-resources.md#run-scripts)
 - [ADR-0013: ECMAScript engine choice](../../explanation/decisions/0013-js-engine-choice.md)
+- [ADR-0124: QuickJS is the default ECMAScript engine](../../explanation/decisions/0124-quickjs-default-engine.md)
 - [ADR-0014: Dynamic field foundation](../../explanation/decisions/0014-dynamic-field-foundation.md)
 - [ADR-0022: Second ScriptEngine backend and swap test](../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)
 - [ADR-0097: One ScriptSystem picks a Script's engine per url entry](../../explanation/decisions/0097-script-engine-per-url-entry.md)

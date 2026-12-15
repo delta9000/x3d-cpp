@@ -2,16 +2,16 @@
 // engine: the name/version/currentSpeed properties, currentScene,
 // createX3DFromURL, and loadURL/replaceWorld handed to the host.
 #include "AssetDocumentResolvers.hpp"
-#include "EcmaScriptBackend.hpp"
 #include "FieldValueIO.hpp"
 #include "JsonWriter.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
 #include "VrmlWriter.hpp"
 #include "X3DParse.hpp"
-#include "doctest/doctest.h"
-#ifdef X3D_TEST_HAVE_QUICKJS
 #include "QuickJsBackend.hpp"
+#include "doctest/doctest.h"
+#ifdef X3D_TEST_HAVE_DUKTAPE
+#include "EcmaScriptBackend.hpp"
 #endif
 
 #include "x3d/nodes/Group.hpp"
@@ -43,9 +43,9 @@ struct Engine {
 
 const std::vector<Engine> &engines() {
   static const std::vector<Engine> list = {
-      {"duktape", [] { return std::make_shared<EcmaScriptBackend>(); }},
-#ifdef X3D_TEST_HAVE_QUICKJS
       {"quickjs", [] { return std::make_shared<QuickJsBackend>(); }},
+#ifdef X3D_TEST_HAVE_DUKTAPE
+      {"duktape", [] { return std::make_shared<EcmaScriptBackend>(); }},
 #endif
   };
   return list;

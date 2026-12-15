@@ -3,7 +3,7 @@
 #include "io/file/FileResolver.hpp"
 #include "x3d/document.hpp"
 #ifdef X3D_SIM_HAVE_SCRIPT
-#include "EcmaScriptBackend.hpp"
+#include "QuickJsBackend.hpp"
 #include "ScriptSystem.hpp"
 #endif
 
@@ -62,7 +62,7 @@ std::string buildReport(const std::string &file, bool valid,
 void addScriptDiagnostics([[maybe_unused]] sdk::X3DDocument &doc,
                           [[maybe_unused]] std::vector<sdk::Diagnostic> &diags) {
 #ifdef X3D_SIM_HAVE_SCRIPT
-    x3d::runtime::EcmaScriptBackend engine;
+    x3d::runtime::QuickJsBackend engine;
     for (auto &message : x3d::runtime::scriptSyntaxErrors(doc.scene, engine))
         diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
                          std::move(message), std::nullopt});
