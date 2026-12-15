@@ -1,4 +1,5 @@
 #include "extract/scene_extractor/SceneExtractorDetail.hpp"
+#include "HAnimSkin.hpp"
 #include "MaterialSystem.hpp"
 #include "NodeKind.hpp"
 #include "TextSystem.hpp"

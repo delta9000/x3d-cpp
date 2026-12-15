@@ -1,3 +1,4 @@
+#include "HAnimSkin.hpp"
 #include "gltf_writer_test_detail.hpp"
 
 using namespace x3d::test::gltf_writer_detail;

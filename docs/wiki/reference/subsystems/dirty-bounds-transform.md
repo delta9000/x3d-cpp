@@ -20,7 +20,7 @@ This subsystem records which nodes changed during a tick, propagates world-space
 
 | File | Role |
 |---|---|
-| `runtime/scene/DirtyTracker.hpp` | Per-node dirty-category bit flags + ordered changed-node list; the central tap the event cascade and field-write seam write into each tick |
+| `runtime/scene/DirtyTracker.hpp`, `runtime/scene/DirtyTracker.cpp` | The event cascade and field writes update per-node flags and an ordered list of changed nodes each tick |
 | `runtime/scene/TransformSystem.hpp`, `runtime/scene/TransformSystem.cpp` | Transform-hierarchy index, world-matrix side table, and incremental `propagate()` pass driven by `DirtyLocalTransform` flags |
 | `runtime/scene/BoundsSystem.hpp`, `runtime/scene/BoundsSystem.cpp` | Local-frame AABB side table, post-order build, and incremental bottom-up `propagate()` pass driven by any dirty flag |
 | `runtime/scene/GeometryBounds.hpp`, `runtime/scene/GeometryBounds.cpp` | Type-dispatched local AABB computation for geometry leaves (Box, Sphere, Cone, Cylinder, IFS-via-coord, ElevationGrid, Extrusion, Text, …) |
@@ -42,6 +42,7 @@ enum DirtyFlags : unsigned {
   DirtyField          = 1u << 3,  // any other field changed
   DirtyBounds         = 1u << 4,  // AABB needs recompute
   DirtyActiveChild    = 1u << 5,  // Switch/LOD selection; references stay valid
+  DirtyHint           = 1u << 6,  // application hint changed
 };
 
 class DirtyTracker {

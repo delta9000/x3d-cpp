@@ -26,7 +26,7 @@ The View-Dependent System is the runtime subsystem that re-evaluates every scene
     - ProximitySensor `enterTime`/`exitTime` are the interpolated boundary-crossing times along the viewer's straight-line motion between ticks. With no motion to interpolate (enabling with the viewer inside, a box moved onto or off a still viewer, a segment that misses the box because the box or its frame changed) the time is the tick `now`; motion made while the sensor was disabled is not interpolated. VisibilitySensor uses the tick `now`.
 3. Billboard rotation math — a standalone, header-only helper that computes the local rotation matrix that faces a Billboard node toward the viewer; consumed directly by `SceneExtractor` and `PickSystem` during their per-path walks.
 
-`ViewDependentSystem` emits LOD and sensor events during a tick. Extraction and picking compute Billboard rotations and select LOD children for each placement using the helpers in `Billboard.hpp` and `LODSelection.hpp`.
+`ViewDependentSystem` emits LOD and sensor events during a tick. Extraction and picking compute Billboard rotations and select LOD children for each placement using the helpers in `Billboard.hpp` and `LODSelection.cpp`.
 
 Proximity sensor orientation uses `rotationFromMatrix` to convert the viewer's
 forward/up basis in sensor coordinates. X- and Z-axis half-turns preserve that
@@ -50,7 +50,7 @@ basis. A zero forward vector returns the identity orientation.
 |---|---|
 | `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/ViewDependentSystem.cpp` | `ViewDependentSystem` class (a `System`): `attach`, `update`, sensor/LOD tracking, observer seams |
 | `runtime/scene/Billboard.hpp` | `billboardLocalMatrix` free function (§23.4.1), using `runtime/math/Vec3.hpp`; no `X3DExecutionContext` dependency |
-| `runtime/scene/LODSelection.hpp` | `traversedChild()` selects the active Switch child or LOD level for a path |
+| `runtime/scene/LODSelection.hpp`, `runtime/scene/LODSelection.cpp` | `traversedChild()` selects the active Switch child or LOD level for a path |
 | `runtime/events/X3DSceneBridge.hpp` | `attachViewDependent(Scene&, X3DExecutionContext&)` — production wiring: scene walk + per-node `attach` call |
 | `runtime/scene/tests/view_dependent_billboard_lod_test.cpp` | Camera pose, Billboard orientation, LOD and GeoLOD |
 | `runtime/scene/tests/view_dependent_proximity_sensor_test.cpp` | ProximitySensor and GeoProximitySensor |

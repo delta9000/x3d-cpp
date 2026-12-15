@@ -42,6 +42,10 @@ class TransformSystem {
 public:
   explicit TransformSystem(std::shared_ptr<const geo::GeoProjection> projection = {});
 
+  TransformSystem(const TransformSystem &);
+  TransformSystem(TransformSystem &&) noexcept;
+  ~TransformSystem();
+
   /// Fixed for this index's lifetime, including dirty and live transform reads.
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
 

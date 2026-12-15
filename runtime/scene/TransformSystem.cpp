@@ -21,6 +21,10 @@ std::atomic<std::uint64_t> TransformSystem::localMatrixCalls_{0};
 TransformSystem::TransformSystem(std::shared_ptr<const geo::GeoProjection> projection)
     : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()) {}
 
+TransformSystem::TransformSystem(const TransformSystem &) = default;
+TransformSystem::TransformSystem(TransformSystem &&) noexcept = default;
+TransformSystem::~TransformSystem() = default;
+
 std::uint64_t TransformSystem::localMatrixCallCount() {
   return localMatrixCalls_.load(std::memory_order_relaxed);
 }

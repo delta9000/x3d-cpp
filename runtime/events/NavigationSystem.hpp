@@ -28,10 +28,12 @@
 #ifndef X3D_RUNTIME_NAVIGATION_SYSTEM_HPP
 #define X3D_RUNTIME_NAVIGATION_SYSTEM_HPP
 
+#include "AvatarSweep.hpp"
 #include "CoreTypes.hpp"
+#include "GeoProjection.hpp"
 #include "Mat4.hpp"
 #include "NavigationMode.hpp"
-#include "PickSystem.hpp" // PickResult for navigation and scene picking callers
+#include "PickResult.hpp"
 #include "ViewpointOffset.hpp"
 #include "X3DSystem.hpp"
 

@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 
 #include "../LayerRender.hpp"
+#include "HAnimSkin.hpp"
 #include "MediaTimeSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"

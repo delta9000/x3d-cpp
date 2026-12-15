@@ -1,5 +1,6 @@
 #include "RuntimeSession.hpp"
 #include "doctest/doctest.h"
+#include "TransformSystem.hpp"
 #include "X3DParse.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "x3d/nodes/GeoLOD.hpp"

@@ -63,12 +63,12 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 
 | File | Role |
 |---|---|
-| `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
+| `runtime/scene/Layering.hpp`, `runtime/scene/Layering.cpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
 | `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `clipRegion()`, `intersect()`, `LayerDesc`, `cameraRay()` |
 | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractorQueries.cpp` | `layers()`, `camera(layer)`, `background(layer)` and `fog(layer)` |
 | `runtime/extract/SceneExtractor.cpp` | Resolves lights and view-dependent selections for each layer |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::layer`, `RenderItem::viewport` and `RenderItem::clip` |
-| `runtime/scene/BindingSystem.hpp` | Binding stacks keyed by (layer, category) |
+| `runtime/scene/BindingSystem.hpp`, `runtime/scene/BindingSystem.cpp` | Binding stacks keyed by (layer, category) |
 | `runtime/events/X3DExecutionContext.hpp` | `layerOf()`, `activeLayer()`, `bound*(layer)`, `viewMatrix(layer)`, `pick(ray, layer)`, `pickPointer()` |
 | `runtime/scene/PickSystem.cpp` | Listed and `pickable` filtering, `PickResult.layer` |
 

@@ -9,17 +9,13 @@
 #define X3D_RUNTIME_LAYERING_HPP
 
 #include "FieldRead.hpp"
-#include "RecursionLimits.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
-#include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime::layering {
@@ -35,7 +31,7 @@ T read(const X3DNode &n, std::string_view name, T fallback) {
   return v ? *v : fallback;
 }
 
-inline bool isLayerSet(const X3DNode *n) { return n && n->nodeTypeName() == "LayerSet"; }
+bool isLayerSet(const X3DNode *n);
 
 // The scene's LayerSet: the first root LayerSet, or null.
 template <class Roots> const X3DNode *rootLayerSet(const Roots &roots) {
@@ -47,57 +43,27 @@ template <class Roots> const X3DNode *rootLayerSet(const Roots &roots) {
 }
 
 // layers[ordinal-1], or null for ordinal 0, an out-of-range ordinal or no set.
-inline const X3DNode *layerAt(const X3DNode *set, int ordinal) {
-  if (!set || ordinal < 1) return nullptr;
-  const auto layers = read<NodeList>(*set, "layers", {});
-  if (static_cast<std::size_t>(ordinal) > layers.size()) return nullptr;
-  return layers[static_cast<std::size_t>(ordinal - 1)].get();
-}
+const X3DNode *layerAt(const X3DNode *set, int ordinal);
 
 // The ordinal of `layer` (first matching layers entry), 0 for null or unknown.
-inline int ordinalOf(const X3DNode *set, const X3DNode *layer) {
-  if (!set || !layer) return 0;
-  const auto layers = read<NodeList>(*set, "layers", {});
-  for (std::size_t i = 0; i < layers.size(); ++i)
-    if (layers[i].get() == layer) return static_cast<int>(i + 1);
-  return 0;
-}
+int ordinalOf(const X3DNode *set, const X3DNode *layer);
 
 // The layer of a root..node path: the `layers` entry following a root LayerSet.
-inline const X3DNode *layerOfPath(const std::vector<const X3DNode *> &path) {
-  if (path.size() < 2 || !isLayerSet(path[0])) return nullptr;
-  return ordinalOf(path[0], path[1]) > 0 ? path[1] : nullptr;
-}
+const X3DNode *layerOfPath(const std::vector<const X3DNode *> &path);
 
 // Is `layer` (null = layer 0) listed in `order`? §35.4.2: only listed ordinals
 // render or take part in picking. Without a LayerSet, layer 0 is listed.
-inline bool listed(const X3DNode *set, const X3DNode *layer) {
-  if (!set) return layer == nullptr;
-  const auto order = read<std::vector<int>>(*set, "order", {0});
-  if (!layer) return std::find(order.begin(), order.end(), 0) != order.end();
-  const auto layers = read<NodeList>(*set, "layers", {});
-  return std::any_of(order.begin(), order.end(), [&](int ordinal) {
-    return ordinal > 0 && static_cast<std::size_t>(ordinal) <= layers.size() &&
-           layers[ordinal - 1].get() == layer;
-  });
-}
+bool listed(const X3DNode *set, const X3DNode *layer);
 
 // Is `layer` (null = layer 0) drawn: listed in `order` and visible?
-inline bool rendered(const X3DNode *set, const X3DNode *layer) {
-  return listed(set, layer) && (!layer || read<bool>(*layer, "visible", true));
-}
+bool rendered(const X3DNode *set, const X3DNode *layer);
 
 // Is `layer` pickable? Layer 0 always is; an X3DLayerNode reads `pickable`.
-inline bool pickable(const X3DNode *layer) {
-  return !layer || read<bool>(*layer, "pickable", true);
-}
+bool pickable(const X3DNode *layer);
 
 // The navigation layer (§35.4.2 activeLayer). An ordinal that names no layer
 // falls back to layer 0, the layer a scene without a LayerSet navigates in.
-inline const X3DNode *activeLayer(const X3DNode *set) {
-  if (!set) return nullptr;
-  return layerAt(set, read<int>(*set, "activeLayer", 0));
-}
+const X3DNode *activeLayer(const X3DNode *set);
 
 // Every node reachable from the scene roots, mapped to its layer. Nodes under
 // a root LayerSet's `layers` entries belong to that entry; everything else to
@@ -106,24 +72,13 @@ inline const X3DNode *activeLayer(const X3DNode *set) {
 class LayerIndex {
 public:
   // A complete preorder with no LayerSet needs no second containment walk.
-  void buildLayerZero(const std::vector<X3DNode *> &nodes) {
-    layerZeroTree_ = true;
-    layerSet_ = nullptr;
-    screenNodes_ = 0;
-    layerOf_.clear();
-    layerOf_.reserve(nodes.size());
-    for (const auto *node : nodes) addLayerZero(node);
-  }
+  void buildLayerZero(const std::vector<X3DNode *> &nodes);
 
-  void reserveLayerZero(std::size_t count) { layerOf_.reserve(count); }
+  void reserveLayerZero(std::size_t count);
 
-  void addLayerZero(const X3DNode *node) {
-    if (layerOf_.emplace(node, nullptr).second && isScreenNode(node)) ++screenNodes_;
-  }
+  void addLayerZero(const X3DNode *node);
 
-  void removeLayerZero(const X3DNode *node) {
-    if (layerOf_.erase(node) && isScreenNode(node)) --screenNodes_;
-  }
+  void removeLayerZero(const X3DNode *node);
 
   template <class Roots> void build(const Roots &roots, const ProtoPeersByPrimary &peers = {},
                                    const Scene::InlineScenes &inlines = {}) {
@@ -145,43 +100,19 @@ public:
   bool hasLayerZeroTree() const { return layerZeroTree_; }
   const X3DNode *layerSet() const { return layerSet_; }
   // The node's layer, or null for layer 0 (also for a node the index never met).
-  const X3DNode *layerOf(const X3DNode *n) const {
-    auto it = layerOf_.find(n);
-    return it == layerOf_.end() ? nullptr : it->second;
-  }
-  bool contains(const X3DNode *n) const { return layerOf_.count(n) != 0; }
+  const X3DNode *layerOf(const X3DNode *n) const;
+  bool contains(const X3DNode *n) const;
   // Does the scene hold any §36 screen-relative node (LayoutGroup, LayoutLayer,
   // ScreenGroup, ScreenFontStyle)? Lets view-dependent systems skip layout work.
   bool hasScreenNodes() const { return screenNodes_; }
   // Layer 0 plus every LayerSet.layers entry, in ordinal order.
-  std::vector<const X3DNode *> layers() const {
-    std::vector<const X3DNode *> out{nullptr};
-    if (layerSet_)
-      for (const auto &layer : read<NodeList>(*layerSet_, "layers", {}))
-        if (layer && std::find(out.begin(), out.end(), layer.get()) == out.end())
-          out.push_back(layer.get());
-    return out;
-  }
+  std::vector<const X3DNode *> layers() const;
 
 private:
-  static bool isScreenNode(const X3DNode *n) {
-    const auto type = n->nodeTypeName();
-    return type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
-           type == "ScreenFontStyle";
-  }
+  static bool isScreenNode(const X3DNode *n);
 
   void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth,
-            const ProtoPeersByPrimary &peers, const Scene::InlineScenes &inlines) {
-    if (!n || depth >= kMaxNestingDepth) return;
-    if (!layerOf_.emplace(n, layer).second) return;
-    if (isScreenNode(n)) ++screenNodes_;
-    forEachSceneChild(inlines, *n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      walk(c.get(), layer, depth + 1, peers, inlines);
-    });
-    const auto placement = peers.find(n);
-    if (placement != peers.end())
-      for (const auto *peer : placement->second) walk(peer, layer, depth + 1, peers, inlines);
-  }
+            const ProtoPeersByPrimary &peers, const Scene::InlineScenes &inlines);
 
   const X3DNode *layerSet_ = nullptr;
   bool layerZeroTree_ = false;

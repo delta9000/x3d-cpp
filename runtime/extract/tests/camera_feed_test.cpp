@@ -6,6 +6,7 @@
 #include "HAnimIK.hpp"
 #include "RuntimeSession.hpp"
 
+#include "TransformSystem.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 

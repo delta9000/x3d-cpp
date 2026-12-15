@@ -28,7 +28,7 @@
 #include "GeoNodes.hpp"
 #include "Mat4.hpp"
 #include "Vec3.hpp"
-#include "PickSystem.hpp"
+#include "PickResult.hpp"
 #include "Ray.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"

@@ -31,38 +31,14 @@ public:
   X3DNode *belowTop() const { return stack_.size() < 2 ? nullptr : stack_[stack_.size() - 2]; }
 
   // set_bind TRUE: move/push node to top.
-  void bind(X3DNode *node, const Emit &emit) {
-    if (!stack_.empty() && stack_.back() == node) return; // already bound
-    X3DNode *prev = top();
-    remove(node);
-    stack_.push_back(node);
-    if (prev) emit(prev, false);
-    emit(node, true);
-  }
+  void bind(X3DNode *node, const Emit &emit);
 
   // §23.2.5 menu selection removes the current entry. Avoid publishing a
   // temporary bind of the entry below it when replacing the top.
-  void select(X3DNode *node, const Emit &emit) {
-    X3DNode *previous = top();
-    if (previous == node) return;
-    if (previous) stack_.pop_back();
-    remove(node);
-    stack_.push_back(node);
-    if (previous) emit(previous, false);
-    emit(node, true);
-  }
+  void select(X3DNode *node, const Emit &emit);
 
   // set_bind FALSE: pop if top (next becomes bound), else just remove.
-  void unbind(X3DNode *node, const Emit &emit) {
-    if (stack_.empty()) return;
-    if (stack_.back() == node) {
-      stack_.pop_back();
-      emit(node, false);
-      if (X3DNode *nt = top()) emit(nt, true);
-    } else {
-      remove(node); // non-top removal: no bound transition
-    }
-  }
+  void unbind(X3DNode *node, const Emit &emit);
 
   // Remove entries that will leave the scene before choosing the next top.
   template <typename Predicate>
@@ -73,15 +49,10 @@ public:
   }
 
   // Startup default-bind: push + announce bound (no previous-top semantics).
-  void pushDefault(X3DNode *node, const Emit &emit) {
-    stack_.push_back(node);
-    emit(node, true);
-  }
+  void pushDefault(X3DNode *node, const Emit &emit);
 
 private:
-  void remove(X3DNode *node) {
-    stack_.erase(std::remove(stack_.begin(), stack_.end(), node), stack_.end());
-  }
+  void remove(X3DNode *node);
   std::vector<X3DNode *> stack_;
 };
 

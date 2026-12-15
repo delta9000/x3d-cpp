@@ -54,7 +54,7 @@ nearest explicit unit on that field and axis, with FRACTION as the fallback.
 
 | File | Role |
 |---|---|
-| `runtime/scene/LayoutFrames.hpp` | `Surface`, `LayoutParams`, `FrameWalker`, `outermostRectangle()`, `isLayoutFrame()`, `isScreenText()` |
+| `runtime/scene/LayoutFrames.hpp`, `runtime/scene/LayoutFrames.cpp` | `Surface`, `LayoutParams`, `FrameWalker`, `outermostRectangle()`, `isLayoutFrame()`, `isScreenText()` |
 | `runtime/events/X3DExecutionContext.hpp` | `setSurface()`, `cameraOf(layer)`, the LayoutLayer default camera, `worldOf(node, path)` |
 | `runtime/extract/SceneExtractor.cpp` | `placementFrame()` and `worldAlongPath()` compute layout frames during traversal and delta updates |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::viewport` and `RenderItem::clip` give the surface regions for each placement |

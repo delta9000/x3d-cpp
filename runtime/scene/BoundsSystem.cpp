@@ -45,6 +45,25 @@ bool equalish(const Aabb &a, const Aabb &b) {
 
 } // namespace
 
+// Repeated animation writes often arrive in the same order. A root matrix
+// has no parent union to update. An otherwise inert leaf can only gain a
+// child through the two base fields, which must still be checked live.
+struct BoundsSystem::Independent {
+  const X3DNode *node = nullptr;
+  bool matrixOnly = false;
+  std::weak_ptr<X3DNode> leaf;
+
+  bool matches(const X3DNode *n, bool matrix) const {
+    if (n != node || matrix != matrixOnly) return false;
+    if (matrix) return true;
+    auto live = leaf.lock();
+    return live && !live->getIS() && !live->getMetadata();
+  }
+};
+
+BoundsSystem::BoundsSystem() = default;
+BoundsSystem::~BoundsSystem() = default;
+
 void BoundsSystem::setFontMetrics(extract::FontMetrics fm, extract::FontShaper shaper) {
   fontMetrics_ = std::move(fm);
   fontShaper_ = std::move(shaper);

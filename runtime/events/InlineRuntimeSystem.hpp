@@ -4,6 +4,7 @@
 #include "OrderedNodeMap.hpp"
 #include "InlineExpand.hpp"
 #include "NodeKind.hpp"
+#include "RecursionLimits.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"

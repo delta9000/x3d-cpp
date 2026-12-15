@@ -9,6 +9,7 @@
 #include "LODSelection.hpp"
 #include "Mat4.hpp"
 #include "NurbsEval.hpp"
+#include "PickResult.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
 #include "X3DScene.hpp"
@@ -37,28 +38,6 @@ namespace layout { struct FrameSource; }
 struct PickLayer {
   bool restrict = false;
   const X3DNode *layer = nullptr;
-};
-
-struct PickResult {
-  bool hit = false;
-  // The layer the hit belongs to (null = layer 0).
-  const X3DNode *layer = nullptr;
-  X3DNode *node = nullptr;
-  SFVec3f point{0,0,0};
-  float distance = 0.0f;
-  // Root-to-hit path, world-space normal and texture coordinate at the hit.
-  // Analytic primitives use §13 parameterization; meshes use barycentric interpolation.
-  extract::PathKey path;
-  SFVec3f normal{0,0,0};
-  SFVec2f texCoord{0,0};
-  // True if the pick walk hit maxVisits and stopped early — the result is a
-  // partial best-so-far over a pathologically wide (acyclic "doubling DAG") scene.
-  bool budgetExceeded = false;
-  X3DNode *geometry = nullptr;
-  // Triangle ordinal and weights in index-buffer order. Analytic and proxy
-  // surfaces have no triangle.
-  std::uint32_t triangleIndex = UINT32_MAX;
-  SFVec3f barycentric{0,0,0};
 };
 
 // Narrow-phase result: entry parameter t plus the local-frame surface normal

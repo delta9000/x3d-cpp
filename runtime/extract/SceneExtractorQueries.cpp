@@ -5,6 +5,7 @@
 #include "GeoNodes.hpp"
 #include "GeometryBounds.hpp"
 #include "GeometryFields.hpp"
+#include "HAnimSkin.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "LocalFogSystem.hpp"
 #include "MaterialSystem.hpp"

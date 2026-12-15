@@ -118,7 +118,8 @@ is built, before placement.
 
 ## Binding and pose
 
-`runtime/hanim/HAnimSkin.hpp` is the contract; `HAnimSkinImpl.hpp` implements it.
+Include `HAnimSkin.hpp` to read a render item’s `SkinBinding` or evaluate its pose.
+`runtime/hanim/HAnimSkin.hpp` declares these types and functions and includes their definitions from `HAnimSkinImpl.hpp`.
 
 `compileBinding()` builds an immutable `SkinBinding` for one HAnimHumanoid:
 

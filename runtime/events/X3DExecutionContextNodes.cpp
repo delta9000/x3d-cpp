@@ -7,6 +7,7 @@
 #include "X3DScene.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
+#include "x3d/nodes/X3DBindableNode.hpp"
 
 #include <algorithm>
 #include <unordered_map>

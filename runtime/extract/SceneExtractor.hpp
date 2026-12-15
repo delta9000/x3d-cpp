@@ -6,7 +6,6 @@
 
 #include "AssetResolver.hpp"
 #include "FontLibrary.hpp"
-#include "HAnimSkin.hpp" // Renderers read the binding and evaluate the pose.
 #include "Layering.hpp" // Renderers use layerOfPath and the context's LayerIndex.
 #include "LayoutFrames.hpp" // Session picks use FrameSource and renderers set Surface.
 #include "MeshBuilder.hpp"
@@ -14,6 +13,7 @@
 #include "TextureOutputs.hpp"
 #include "TextureResolver.hpp"
 #include "X3DExecutionContext.hpp" // SoundPlacements and SoundInstance
+#include "x3d/nodes/HAnimJoint.hpp" // Joint nodes in the render skin palette.
 
 #include <cstddef>
 #include <functional>

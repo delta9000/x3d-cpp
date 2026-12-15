@@ -1,6 +1,6 @@
 #include "c_api_internal.hpp"
 
-#include "GeometryBounds.hpp"
+#include "GeometryFields.hpp"
 #include "NavigationSystem.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"

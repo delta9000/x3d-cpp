@@ -8,7 +8,6 @@
 #include "CoreTypes.hpp"
 #include "FontMetrics.hpp"
 #include "X3DScene.hpp"
-#include "x3d/nodes/X3DNode.hpp"
 
 #include <array>
 #include <cstddef>
@@ -33,6 +32,9 @@ struct SceneTreeEntry;
 
 class BoundsSystem {
 public:
+  BoundsSystem();
+  ~BoundsSystem();
+
   // Optional FontMetrics seam for the advance-cell bounds of the Text layout.
   // With the seam unset, Text uses its heuristic bounds.
   void setFontMetrics(extract::FontMetrics fm, extract::FontShaper shaper = {});
@@ -117,21 +119,7 @@ private:
     Aabb geometry;
   };
 
-  // Repeated animation writes often arrive in the same order. A root matrix
-  // has no parent union to update. An otherwise inert leaf can only gain a
-  // child through the two base fields, which must still be checked live.
-  struct Independent {
-    const X3DNode *node = nullptr;
-    bool matrixOnly = false;
-    std::weak_ptr<X3DNode> leaf;
-
-    bool matches(const X3DNode *n, bool matrix) const {
-      if (n != node || matrix != matrixOnly) return false;
-      if (matrix) return true;
-      auto live = leaf.lock();
-      return live && !live->getIS() && !live->getMetadata();
-    }
-  };
+  struct Independent;
   std::vector<Independent> independent_;
 
   void buildInitialBounds(const Scene &scene, const TransformSystem &ts,

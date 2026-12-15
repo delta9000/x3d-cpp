@@ -12,10 +12,11 @@
 
 #include "AssetResolver.hpp"
 #include "DisSystem.hpp"
+#include "GeometryFields.hpp"
 #include "MeshBuilder.hpp"
 #include "NodePath.hpp"
 #include "PhysicsSystem.hpp"
-#include "PickSystem.hpp"
+#include "PickResult.hpp"
 #include "ProfileFit.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"

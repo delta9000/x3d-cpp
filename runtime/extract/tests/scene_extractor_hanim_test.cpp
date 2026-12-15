@@ -1,5 +1,6 @@
 #include "GeometryFields.hpp"
 #include "HAnimJointLimits.hpp"
+#include "HAnimSkin.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
