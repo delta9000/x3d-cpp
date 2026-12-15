@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-13
+updated: 2026-12-14
 related:
   - index.md
   - web.md
@@ -22,7 +22,9 @@ wgpu on Vulkan. It links the [C ABI](../c-api.md) and uses the WGSL of the
 The Linux build needs CMake, Ninja, a C++20 compiler, Rust with Cargo,
 libclang for bindgen, Python 3 and Node. Rendering needs the Vulkan loader
 and a driver that supports blending into RGBA32Float attachments and, for
-four samples, multisampling that format. Run from the repository root.
+four samples, multisampling that format. The pixel gate also needs the
+Khronos validation layer (`vulkan-validation-layers` on Fedora,
+`vulkan-validationlayers` on Debian). Run from the repository root.
 
 ```sh
 cmake -S . -B build-wgpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -118,11 +120,25 @@ the following adaptations in `OUT_DIR`. Both versions remain there for inspectio
 | `surface` | The host clips triangles against the near plane and uploads both unsnapped positions for interpolation and positions snapped to 1/16 pixel for coverage. Triangles use the capture entry points. Shadow coverage uses the same grid. The clip-plane test runs after shading to avoid a lavapipe fault when a discard precedes derivatives. Bilinear sampling uses the CPU’s interpolation order. |
 | `surface`, `volume`, `volume-msaa` | An integer shift preserves the high part of the renderer’s split division by 255. This prevents folding to a single rounded reciprocal, which moves some texels across a half-byte boundary. |
 | `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
+| `surface` | Naga 31 declares a `sample_mask` output as a scalar, which Vulkan rejects (`VUID-SampleMask-SampleMask-04359`). The capture fragment stage reads `sample_index` instead, so it runs once per sample, and discards every sample but its instance's own after shading. |
 | `surface`, `capture`, `resolve` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
+
+## Vulkan validation
+
+Naga validates WGSL, not the SPIR-V it emits for the driver. With
+`X3D_VULKAN_VALIDATION=1` the host enables the Khronos validation layer
+through wgpu, prints its warnings and errors on stderr, and fails a render, a
+`--batch` request or the retained CAVE test that raised an error. A missing
+layer also fails. Set `VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING=false`:
+the layer otherwise skips modules its on-disk cache already checked,
+including ones that failed. `check.sh` sets both for every pixel model and
+suite scene. Its retained CAVE test runs without the layer, which takes about
+25 minutes per bench scene on lavapipe; run that test with the two variables
+set to check its pipelines.
 
 ## Pixel comparisons
 
-`mise run wgpu-pixels` builds both programs and selects Mesa lavapipe. Set
+`mise run wgpu-pixels` builds both programs, selects Mesa lavapipe and runs under [Vulkan validation](#vulkan-validation). Set
 `VK_DRIVER_FILES` to the lavapipe ICD manifest if it lives outside
 `/usr/share/vulkan/icd.d`. The check rejects a different adapter. The default
 is eight seeds of 25 cases per model, selected by `X3D_WEBGPU_SEEDS`.

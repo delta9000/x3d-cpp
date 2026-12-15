@@ -880,5 +880,6 @@ fn retained_cave_views() -> Result<()> {
             }
         }
     }
+    assert_eq!(crate::gpu::validation_errors(), 0, "Vulkan validation errors");
     Ok(())
 }

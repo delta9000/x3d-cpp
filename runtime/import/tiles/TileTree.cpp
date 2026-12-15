@@ -343,7 +343,8 @@ Meridian nearestMeridian(const Region &region, const SFVec3d &p) {
 
 double distanceTo(const Region &region, const SFVec3d &eye) {
   const auto p = combine(1,region.origin.origin,1,unrotate(region.origin,eye));
-  const auto [u,v] = nearestMeridian(region,p);
+  const Meridian meridian = nearestMeridian(region,p);
+  const double u = meridian.along, v = meridian.across;
   const double z = p.z;
   const auto &r = region.limits;
   const runtime::geo::Ellipsoid earth;

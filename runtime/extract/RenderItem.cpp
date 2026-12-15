@@ -1,4 +1,5 @@
 #include "RenderItem.hpp"
+#include "PackedMeshView.hpp"
 #include "Vec3.hpp"
 
 #include <algorithm>
@@ -381,6 +382,46 @@ std::size_t texcoordSetCount(const MeshData &m) {
     return !m.isGlyphMesh && m.texcoords.size() == n && n ? 1 : 0;
   return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
                                                 [n](const auto &set) { return set.size() == n; }));
+}
+
+std::size_t texcoordSetCount(const PackedMesh &m) {
+  if (!m.has(VertexAttrib::TexCoord0)) return 0;
+  return m.has(VertexAttrib::TexCoord1) ? 2 : 1;
+}
+
+MeshData unpackMesh(const PackedMesh &packed) {
+  MeshData out;
+  const PackedMeshView view(packed);
+  if (!view.valid()) return out;
+  const std::size_t n = packed.vertex_count;
+  const auto read = [n](auto &dest, auto at) {
+    dest.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) dest.push_back(*at(i));
+  };
+  read(out.positions, [&](std::size_t i) { return view.position(i); });
+  if ((out.hasNormals = packed.has(VertexAttrib::Normal)))
+    read(out.normals, [&](std::size_t i) { return view.normal(i); });
+  if ((out.hasTangents = packed.has(VertexAttrib::Tangent)))
+    read(out.tangents, [&](std::size_t i) { return view.tangent(i); });
+  const std::size_t sets = texcoordSetCount(packed);
+  out.texcoordSets.resize(sets);
+  for (std::size_t set = 0; set < sets; ++set)
+    read(out.texcoordSets[set], [&](std::size_t i) { return view.texcoord(set, i); });
+  if (sets) out.texcoords = out.texcoordSets.front();
+  if ((out.hasColors = packed.has(VertexAttrib::Color))) {
+    read(out.colors, [&](std::size_t i) { return view.color(i); });
+    out.colorsHaveAlpha =
+        packed.attribute_views[static_cast<std::size_t>(VertexAttrib::Color)]
+            .components_per_vertex == 4;
+  }
+  // Non-indexed slabs get the trivial run MeshData always carries.
+  const std::size_t count = packed.is_indexed() ? packed.index_count : n;
+  out.indices.reserve(count);
+  for (std::size_t i = 0; i < count; ++i) out.indices.push_back(*view.index(i));
+  out.topology = packed.topology;
+  out.ccw = packed.ccw;
+  out.solid = packed.solid;
+  return out;
 }
 
 namespace {

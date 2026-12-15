@@ -253,7 +253,7 @@ exit "$status"
 """
 
 [tasks.wgpu-pixels]
-description = "Build the native wgpu host, validate shared WGSL and compare pixel models and scenes with cpu_raster on Vulkan lavapipe."
+description = "Build the native wgpu host, validate shared WGSL and compare pixel models and scenes with cpu_raster on Vulkan lavapipe under the Khronos validation layer."
 run = "bash examples/wgpu_host/check.sh"
 
 [tasks.web-scripts]

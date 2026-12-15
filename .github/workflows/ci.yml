@@ -621,7 +621,7 @@ jobs:
           key: ccache-webgpu-${{ github.sha }}
 
   examples-wgpu-pixels:
-    name: Native wgpu pixel models and scenes (lavapipe)
+    name: Native wgpu pixel models and scenes (lavapipe, Vulkan validation)
     needs: changes
     if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
@@ -632,7 +632,7 @@ jobs:
         run: |
           podman run --rm -v "$PWD:/src" -w /src -e CMAKE_BUILD_PARALLEL_LEVEL=4 \
             docker.io/library/fedora:44 bash -ec '
-              dnf -y install gcc-c++ cmake ninja-build clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader
+              dnf -y install gcc-c++ cmake ninja-build git clang clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader vulkan-validation-layers
               bash examples/wgpu_host/check.sh
             '
 

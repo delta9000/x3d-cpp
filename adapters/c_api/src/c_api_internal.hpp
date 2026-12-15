@@ -3,6 +3,7 @@
 
 #include "field_value.hpp"
 
+#include "AssetDocumentResolvers.hpp"
 #include "FieldValue.hpp"
 #include "x3d/sdk.hpp"
 
@@ -38,6 +39,7 @@ struct x3d_doc {
   std::string baseDir;
   x3d::codec::ProtoDeclarationResolver pendingProtoResolver{};
   runtime::InlineResolver deferredInlineResolver{};
+  bool extensions = false; // loaded with x3d_load_options.extensions
   // Edit state, made on the first edit call: the builder then owns the
   // document. One handle per node, kept until the document is freed.
   std::unique_ptr<sdk::SceneBuilder> editor{};
@@ -273,6 +275,13 @@ x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout);
 
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user,
                                                  size_t limit = SIZE_MAX);
+/// Expands the ext EXTERNPROTOs when `extensions` is set; X3D_ERR_UNSUPPORTED
+/// when the library has no ext layer.
+x3d::codec::ProtoResolverDecorator extensionDecorator(bool extensions);
+/// Document loaders over the handler, or over local files under `base`.
+x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler, void *user,
+                                                   const std::string &base, bool extensions,
+                                                   x3d::codec::InlineExternProtos mode);
 
 #if defined(X3D_HAVE_PHYSICS)
 void configurePhysics(sdk::SessionOptions &options, const x3d_session_options *opts);
@@ -280,6 +289,8 @@ void configurePhysics(sdk::SessionOptions &options, const x3d_session_options *o
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
                  runtime::extract::AssetResolver &&resolveAsset);
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts);
+void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
+                               const x3d_session_options *opts);
 /// The Script engine this build links (QuickJS or Duktape), or null.
 std::shared_ptr<runtime::ScriptEngine> makeScriptEngine();
 

@@ -153,6 +153,15 @@ applies that empty value on expansion unless the instance supplies a
 
 - Declaration-local clone factory — each native declaration supplies `ProtoDeclaration::createNode`, and expansion passes it through `CloneContext` so `deepClone` can instantiate the native node by type name. Opting one resolver into extensions never changes another world's cloning.
 
+### C ABI
+
+With `X3D_CPP_BUILD_EXT`, the C adapter links `x3d_cpp::ext`.
+`x3d_load_options.extensions` applies `install()` through the document's
+asset loaders, and a session without an `external_geometry` handler uses
+`makeExternalGeometryResolver()` with the session's resource handler or
+local files. Without the flag, `extensions` returns `X3D_ERR_UNSUPPORTED`
+and no ext header is compiled. See [C API](../c-api.md#external-geometry).
+
 ### Data flow summary
 
 ```

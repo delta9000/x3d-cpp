@@ -314,7 +314,7 @@ void TransformSystem::expandInitialEdges() {
 // node under two parents is reachable via both (worldTransformUnder()).
 void TransformSystem::registerEdge(const SFNode &owner, const X3DNode *parentTransform, bool unique) {
   const auto *n = owner.get();
-  auto &placement = world_.try_emplace(n, parentTransform).first->second;
+  auto &placement = world_.try_emplace(n, Placement{parentTransform, {}, {}, {}}).first->second;
   placement.lifetime = owner;
   placement.local = localMatrix(n, geoProjection());
   if (placement.parent == parentTransform)

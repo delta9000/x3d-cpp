@@ -147,6 +147,13 @@ typedef struct x3d_load_options {
    * handler. Keep resource_handler and resource_user valid until the document
    * is freed or its session is destroyed. Zero retains the X3D_PENDING path. */
   uint8_t defer_extern_protos;
+  /* Nonzero expands the SDK's extension EXTERNPROTOs
+   * (urn:x3d-cpp-gen:ext:ExternalGeometry and the CAVE sensor URNs) as native
+   * nodes, in this document, its Inline documents and the Inlines its session
+   * loads. With a resource handler, their documents come through it; without
+   * one, from the local file system under the base directory. A library built
+   * without X3D_CPP_BUILD_EXT returns X3D_ERR_UNSUPPORTED. */
+  uint8_t extensions;
 } x3d_load_options;
 /* x3d_doc_load_file with options. encoding, base_dir and the resource handler
  * do not apply: the file's own directory is the base and its Inline and
@@ -1569,6 +1576,64 @@ typedef struct x3d_script_host {
   uint32_t call_budget_ms;
 } x3d_script_host;
 
+/* ---- External geometry ---- */
+
+/* glTF accessor component types of packed slabs. */
+typedef uint16_t x3d_component_type;
+enum {
+  X3D_COMPONENT_BYTE = 5120, X3D_COMPONENT_UBYTE = 5121, X3D_COMPONENT_SHORT = 5122,
+  X3D_COMPONENT_USHORT = 5123, X3D_COMPONENT_UINT = 5125, X3D_COMPONENT_FLOAT = 5126
+};
+/* Attribute slots of x3d_packed_mesh.attributes. */
+enum {
+  X3D_PACKED_POSITION = 0, X3D_PACKED_NORMAL = 1, X3D_PACKED_TANGENT = 2,
+  X3D_PACKED_TEXCOORD0 = 3, X3D_PACKED_TEXCOORD1 = 4, X3D_PACKED_COLOR = 5,
+  X3D_PACKED_JOINTS = 6, X3D_PACKED_WEIGHTS = 7, X3D_PACKED_SLOTS = 8
+};
+/* One little-endian vertex stream of vertex_count elements. */
+typedef struct x3d_packed_attribute {
+  const uint8_t *data;         /* NULL: the attribute is absent. */
+  size_t size;                 /* Bytes readable at data. */
+  uint32_t byte_offset;        /* Of the first element. */
+  uint32_t byte_stride;        /* 0: tightly packed. */
+  x3d_component_type component_type;
+  uint8_t components;          /* Position, normal, colour: 3 or 4. Texcoords: 2.
+                                * Tangent, joints, weights: 4. */
+  uint8_t normalized;          /* Integer types map to [0, 1] or [-1, 1]. */
+} x3d_packed_attribute;
+/* A mesh in glTF accessor layout. The adapter copies every slab before the
+ * handler returns and rejects a layout whose views overrun their slabs, whose
+ * counts disagree or whose indices exceed vertex_count. */
+typedef struct x3d_packed_mesh {
+  x3d_packed_attribute attributes[8]; /* X3D_PACKED_SLOTS; position is required. */
+  const uint8_t *indices;      /* NULL: non-indexed. */
+  size_t index_size;           /* Bytes readable at indices. */
+  x3d_component_type index_type; /* X3D_COMPONENT_USHORT or _UINT. */
+  uint32_t vertex_count;
+  uint32_t index_count;
+  x3d_topology topology;       /* 0 means X3D_TRIANGLES. */
+  uint8_t ccw, solid;          /* Zero-initialized: clockwise, two-sided. */
+} x3d_packed_mesh;
+/* A geometry node the SDK does not tessellate itself: an ExternalGeometry
+ * node of a document loaded with x3d_load_options.extensions, or an instance
+ * of an EXTERNPROTO that did not resolve (a host's own binary geometry node).
+ * Every pointer lasts only through the callback. */
+typedef struct x3d_external_geometry_request {
+  const x3d_node *node;        /* Valid for the session's lifetime. */
+  const char *type_name;       /* Node type, or the PROTO name of an instance. */
+  const char *base_url;        /* Directory of the document that holds the node,
+                                * an Inline's own directory inside an Inline. */
+  const char *const *urls;     /* An MFString url field or fieldValue, verbatim. */
+  size_t url_count;
+  const char *content_type;    /* An SFString contentType; empty when unset. */
+} x3d_external_geometry_request;
+/* READY with `out` filled emits the mesh. PENDING leaves the geometry
+ * undrawn and asks again in the delta after each later tick, until READY or
+ * FAILED. FAILED leaves it undrawn until a field edit of the node.
+ * Session calls from the callback return X3D_ERR_BUSY. */
+typedef x3d_resource_status (*x3d_external_geometry_handler)(
+    void *user, const x3d_external_geometry_request *request, x3d_packed_mesh *out);
+
 typedef struct x3d_session_options {
   uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
                                 * fields past it take their zero value. */
@@ -1634,6 +1699,11 @@ typedef struct x3d_session_options {
   /* Nonzero enables the built-in audio backend. Its width places it beyond
    * the previous struct's trailing padding. */
   uint64_t enable_audio;
+  /* Decodes external geometry. NULL: the SDK reads binary STL (.stl url
+   * entries) through resource_handler as X3D_RESOURCE_EXTERNAL_GEOMETRY,
+   * else from the document's directory. */
+  x3d_external_geometry_handler external_geometry;
+  void *external_geometry_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when none is (Scripts then run only on an x3d_script_host). Static
