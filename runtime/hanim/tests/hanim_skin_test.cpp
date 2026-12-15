@@ -308,3 +308,130 @@ TEST_CASE("optional archive skin smoke and timing") {
       << std::chrono::duration<double,std::milli>(t2-t1).count() << "ms\n";
   }
 }
+
+// skinStream + skinFrame evaluated the way a GPU skinning shader does must
+// give deformedMesh: generated (gathered and split) normals, authored
+// normals, humanoid and joint displacers, an unweighted vertex.
+namespace {
+using x3d::runtime::extract::MeshData;
+using x3d::runtime::extract::SceneExtractor;
+SFVec3f gpuUnit(SFVec3f v, SFVec3f fallback) {
+  const float length = std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);
+  return length > 0 && std::isfinite(length) ? SFVec3f{v.x/length,v.y/length,v.z/length} : fallback;
+}
+MeshData gpuDeform(const SceneExtractor &extractor, x3d::runtime::extract::RenderItemId id) {
+  const auto &base = *extractor.item(id).mesh;
+  const auto stream = extractor.skinStream(id);
+  const auto frame = extractor.skinFrame(id);
+  MeshData out = base;
+  REQUIRE(stream.binding);
+  const auto &b = *stream.binding;
+  REQUIRE(stream.cornerSource.size() == base.positions.size());
+  for (std::size_t i = 0; i < base.positions.size(); ++i) {
+    const auto s = stream.cornerSource[i];
+    if (s == SceneExtractor::kKeepCorner) continue;
+    SFVec3f q = b.bindPositions[s];
+    if (!frame.preOffset.empty()) q = {q.x+frame.preOffset[s].x, q.y+frame.preOffset[s].y, q.z+frame.preOffset[s].z};
+    const auto first = b.influenceOffset[s], last = b.influenceOffset[s+1];
+    SFVec3f p = q, n{0,0,0};
+    const SFVec3f n0 = stream.cornerNormal.empty() ? SFVec3f{} : stream.cornerNormal[i];
+    if (first < last) {
+      p = {0,0,0};
+      for (auto k = first; k < last; ++k) {
+        const auto &in = b.influences[k];
+        if (in.joint >= frame.palette.size()) continue;
+        const auto t = frame.palette[in.joint].transformPoint(q);
+        p = {p.x+in.weight*t.x, p.y+in.weight*t.y, p.z+in.weight*t.z};
+        const auto m = frame.normalPalette[in.joint].transformDirection(n0);
+        n = {n.x+in.weight*m.x, n.y+in.weight*m.y, n.z+in.weight*m.z};
+      }
+    }
+    if (!frame.postOffset.empty()) p = {p.x+frame.postOffset[s].x, p.y+frame.postOffset[s].y, p.z+frame.postOffset[s].z};
+    out.positions[i] = p;
+    if (!stream.cornerNormal.empty()) out.normals[i] = first < last ? gpuUnit(n, n0) : n0;
+  }
+  return out;
+}
+void checkGpuMatchesCpu(const SceneExtractor &extractor, x3d::runtime::extract::RenderItemId id) {
+  const auto cpu = extractor.deformedMesh(id);
+  const auto gpu = gpuDeform(extractor, id);
+  REQUIRE(cpu.positions.size() == gpu.positions.size());
+  REQUIRE(cpu.normals.size() == gpu.normals.size());
+  const auto close = [](SFVec3f a, SFVec3f b) {
+    return std::fabs(a.x-b.x) < 1e-5f && std::fabs(a.y-b.y) < 1e-5f && std::fabs(a.z-b.z) < 1e-5f;
+  };
+  for (std::size_t i = 0; i < cpu.positions.size(); ++i) CHECK(close(cpu.positions[i], gpu.positions[i]));
+  for (std::size_t i = 0; i < cpu.normals.size(); ++i) CHECK(close(cpu.normals[i], gpu.normals[i]));
+  const auto frame = extractor.skinFrame(id);
+  const auto &stream = extractor.skinStream(id);
+  for (std::size_t i = 0; i < cpu.positions.size(); ++i)
+    if (stream.cornerSource[i] != SceneExtractor::kKeepCorner)
+      CHECK(close(frame.posedPositions[stream.cornerSource[i]], cpu.positions[i]));
+}
+} // namespace
+
+TEST_CASE("GPU skinning input reproduces the CPU deformed mesh") {
+  auto coord = std::make_shared<Coordinate>();
+  coord->setPoint({{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {2,2,0}});
+  auto faces = std::make_shared<IndexedFaceSet>();
+  faces->setCoord(coord);
+  faces->setCoordIndexUnchecked({0,1,2,-1,0,2,3,-1,2,4,3,-1});
+  auto shape = std::make_shared<Shape>();
+  shape->setGeometry(faces);
+  auto root = std::make_shared<HAnimJoint>();
+  root->setSkinCoordIndex({0, 1, 2, 3});
+  root->setSkinCoordWeight({1, 0.5f, 1, 1});
+  auto arm = std::make_shared<HAnimJoint>();
+  arm->setCenter({1,0,0});
+  arm->setSkinCoordIndex({1});
+  arm->setSkinCoordWeight({0.5f});
+  root->setChildren({arm});
+  auto jointDisplacer = std::make_shared<HAnimDisplacer>();
+  jointDisplacer->setCoordIndex({1, 2}); jointDisplacer->setDisplacements({{0,0,0.25f}, {0.1f,0,0}});
+  jointDisplacer->setWeight(0.5f);
+  arm->setDisplacers({jointDisplacer});
+  auto skin = humanoid(coord, {root, arm});
+  auto bodyDisplacer = std::make_shared<HAnimDisplacer>();
+  bodyDisplacer->setCoordIndex({2, 4}); bodyDisplacer->setDisplacements({{0,0.5f,0}, {0,0,1}});
+  bodyDisplacer->setWeight(1);
+  skin->setDisplacers({bodyDisplacer});
+  skin->setSkin({shape});
+  x3d::runtime::Scene scene;
+  scene.addRootNode(skin);
+  x3d::runtime::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor extractor(ctx, scene);
+  const auto snapshot = extractor.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto id = snapshot.added.front();
+  CHECK(extractor.skinStream(id).cornerSource.size() == extractor.item(id).mesh->positions.size());
+  CHECK(extractor.skinFrame(id).preOffset.size() == 5);
+  checkGpuMatchesCpu(extractor, id);
+
+  ctx.postEvent(root.get(), "rotation", SFRotation{0,1,0,0.7f});
+  ctx.postEvent(arm.get(), "rotation", SFRotation{0,0,1,1.1f});
+  ctx.tick(1);
+  extractor.delta();
+  checkGpuMatchesCpu(extractor, id);
+
+  // Split the corners of coordinate 0: each corner now skins its own normal.
+  ctx.postEvent(coord.get(), "point", MFVec3f{{0,0,0}, {1,0,0}, {1,1,0}, {0,0,1}, {2,2,0}});
+  ctx.tick(2);
+  extractor.delta();
+  checkGpuMatchesCpu(extractor, id);
+
+  // Authored per-vertex normals.
+  auto normal = std::make_shared<Normal>();
+  normal->setVector({{0,0,1}, {0,0.6f,0.8f}, {0.6f,0,0.8f}, {0,0,1}, {0,0,1}});
+  skin->setSkinNormal(normal);
+  faces->setNormal(normal);
+  x3d::runtime::Scene authoredScene;
+  authoredScene.addRootNode(skin);
+  x3d::runtime::X3DExecutionContext authoredCtx;
+  authoredCtx.buildSceneGraph(authoredScene);
+  SceneExtractor authored(authoredCtx, authoredScene);
+  const auto authoredSnapshot = authored.fullSnapshot();
+  REQUIRE(authoredSnapshot.added.size() == 1);
+  CHECK_FALSE(authored.skinStream(authoredSnapshot.added.front()).cornerNormal.empty());
+  checkGpuMatchesCpu(authored, authoredSnapshot.added.front());
+}

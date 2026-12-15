@@ -114,4 +114,119 @@ TEST_CASE("C API combines humanoid segment mass and solves a joint chain") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+
+namespace {
+
+const char kSkin[] = R"(<X3D version='4.1' profile='Full'><Scene>
+  <HAnimHumanoid DEF='Human' name='human'>
+    <HAnimJoint DEF='Root' name='humanoid_root' containerField='skeleton' rotation='0 1 0 0.6'
+                skinCoordIndex='0 1 2 3' skinCoordWeight='1 0.5 1 1'>
+      <HAnimJoint DEF='Arm' name='l_shoulder' center='1 0 0' rotation='0 0 1 1.1'
+                  skinCoordIndex='1' skinCoordWeight='0.5'>
+        <HAnimDisplacer name='l_shoulder_bulge' coordIndex='1 2' displacements='0 0 0.25 0.1 0 0'
+                        weight='0.5'/>
+      </HAnimJoint>
+    </HAnimJoint>
+    <HAnimJoint USE='Root' containerField='joints'/>
+    <HAnimJoint USE='Arm' containerField='joints'/>
+    <HAnimDisplacer containerField='displacers' name='body' coordIndex='2 4'
+                    displacements='0 0.5 0 0 0 1' weight='1'/>
+    <Coordinate DEF='Skin' containerField='skinCoord' point='0 0 0 1 0 0 1 1 0 0 1 0 2 2 0'/>
+    <Shape containerField='skin'>
+      <IndexedFaceSet coordIndex='0 1 2 -1 0 2 3 -1 2 4 3 -1'><Coordinate USE='Skin'/></IndexedFaceSet>
+    </Shape>
+  </HAnimHumanoid>
+  <Shape><Box/></Shape></Scene></X3D>)";
+
+void transform(const float *m, const float *v, float w, float *out) {
+  for (int r = 0; r < 3; ++r) out[r] = m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w;
+}
+
+} // namespace
+
+TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(kSkin, sizeof kSkin - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_render_changes changes{};
+  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(changes.added.count == 2);
+  int skins = 0;
+  for (size_t k = 0; k < changes.added.count; ++k) {
+    const uint32_t id = changes.added.data[k];
+    x3d_skin *skin = nullptr;
+    const x3d_status status = x3d_session_item_skin(session, id, &skin);
+    x3d_skin_pose *pose = nullptr;
+    if (status != X3D_OK) {
+      CHECK(status == X3D_ERR_ARGUMENT);
+      CHECK(x3d_session_item_skin_pose(session, id, &pose) == X3D_ERR_ARGUMENT);
+      continue;
+    }
+    ++skins;
+    REQUIRE(x3d_session_item_skin_pose(session, id, &pose) == X3D_OK);
+    x3d_skin_data s{};
+    x3d_skin_pose_data p{};
+    REQUIRE(x3d_skin_view(skin, &s) == X3D_OK);
+    REQUIRE(x3d_skin_pose_view(pose, &p) == X3D_OK);
+    CHECK(s.source_count == 5);
+    CHECK(s.joint_count == 2);
+    CHECK(p.joint_count == 2);
+    CHECK(s.has_displacers == 1);
+    REQUIRE(p.pre_offsets != nullptr);
+    REQUIRE(p.post_offsets != nullptr);
+    x3d_mesh *base = nullptr, *deformed = nullptr;
+    REQUIRE(x3d_session_item_mesh(session, id, &base) == X3D_OK);
+    REQUIRE(x3d_session_item_deformed_mesh(session, id, &deformed) == X3D_OK);
+    x3d_mesh_data b{}, d{};
+    REQUIRE(x3d_mesh_view(base, &b) == X3D_OK);
+    REQUIRE(x3d_mesh_view(deformed, &d) == X3D_OK);
+    REQUIRE(s.vertex_count == d.vertex_count);
+    REQUIRE(s.corner_normals != nullptr);
+    for (size_t i = 0; i < s.vertex_count; ++i) {
+      float position[3] = {b.positions[3 * i], b.positions[3 * i + 1], b.positions[3 * i + 2]};
+      float normal[3] = {b.normals[3 * i], b.normals[3 * i + 1], b.normals[3 * i + 2]};
+      const uint32_t src = s.corner_sources[i];
+      if (src != X3D_SKIN_KEEP) {
+        float q[3], sum[3] = {0, 0, 0}, nsum[3] = {0, 0, 0};
+        const float *n0 = s.corner_normals + 3 * i;
+        for (int c = 0; c < 3; ++c) q[c] = s.bind_positions[3 * src + c] + p.pre_offsets[3 * src + c];
+        const uint32_t first = s.influence_offsets[src], last = s.influence_offsets[src + 1];
+        for (uint32_t k2 = first; k2 < last; ++k2) {
+          const uint32_t j = s.influence_joints[k2];
+          if (j >= p.joint_count) continue;
+          float t[3], m[3];
+          transform(p.palette + 16 * j, q, 1, t);
+          transform(p.normal_palette + 16 * j, n0, 0, m);
+          for (int c = 0; c < 3; ++c) {
+            sum[c] += s.influence_weights[k2] * t[c];
+            nsum[c] += s.influence_weights[k2] * m[c];
+          }
+        }
+        const float length = std::sqrt(nsum[0] * nsum[0] + nsum[1] * nsum[1] + nsum[2] * nsum[2]);
+        for (int c = 0; c < 3; ++c) {
+          position[c] = (first < last ? sum[c] : q[c]) + p.post_offsets[3 * src + c];
+          normal[c] = first < last && length > 0 ? nsum[c] / length : n0[c];
+          CHECK(std::fabs(p.posed_positions[3 * src + c] - position[c]) < 1e-5f);
+        }
+      }
+      for (int c = 0; c < 3; ++c) {
+        CHECK(std::fabs(position[c] - d.positions[3 * i + c]) < 1e-5f);
+        CHECK(std::fabs(normal[c] - d.normals[3 * i + c]) < 1e-5f);
+      }
+    }
+    x3d_mesh_free(base);
+    x3d_mesh_free(deformed);
+    x3d_skin_pose_free(pose);
+    x3d_skin_free(skin);
+  }
+  CHECK(skins == 1);
+  CHECK(x3d_skin_view(nullptr, nullptr) == X3D_ERR_ARGUMENT);
+  x3d_delta_free(delta);
+  x3d_session_destroy(session);
+}
+
 TEST_SUITE_END();

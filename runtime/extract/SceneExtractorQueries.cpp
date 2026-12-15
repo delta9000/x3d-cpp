@@ -471,6 +471,41 @@ static std::vector<SFVec3f> gatherSkinNormals(const MeshData &mesh, std::size_t 
   return normals;
 }
 
+// Which normals a skin item deforms (ADR-0055). `sourceNormals` names one
+// normal per binding source when every corner of a source shares it, so the
+// CPU path skins sources and gathers; otherwise each corner is skinned.
+struct SceneExtractor::SkinNormals {
+  bool skin = false;
+  bool authored = false;
+  const std::vector<SFVec3f> *sourceNormals = nullptr;
+};
+
+SceneExtractor::SkinNormals SceneExtractor::skinNormalsOf(const RenderItem &rec) const {
+  const auto &mesh = *rec.mesh;
+  const auto &binding = *rec.skin->binding;
+  SkinNormals result;
+  result.authored = !binding.bindNormals.empty() &&
+                    mesh.sourceNormalIndex.size() == mesh.positions.size();
+  result.skin = mesh.normals.size() == mesh.positions.size() &&
+                mesh.sourceCoordIndex.size() == mesh.positions.size() &&
+                (result.authored || mesh.hasNormals);
+  const auto count = binding.bindPositions.size();
+  if (result.skin && count < mesh.normals.size()) {
+    if (result.authored) {
+      if (binding.bindNormals.size() == count && mesh.sourceNormalIndex == mesh.sourceCoordIndex)
+        result.sourceNormals = &binding.bindNormals;
+    } else if (auto raw = impl_->rawMeshCache_.find(rec.geometry.node);
+               raw != impl_->rawMeshCache_.end() && raw->second.mesh == rec.mesh) {
+      // Derived only from this immutable mesh. Eviction drops both together.
+      auto &cached = raw->second.skinNormals;
+      if (!cached)
+        cached = std::make_shared<const std::vector<SFVec3f>>(gatherSkinNormals(mesh, count));
+      if (cached->size() == count) result.sourceNormals = cached.get();
+    }
+  }
+  return result;
+}
+
 MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   const RenderItem &rec = item(id);
   const auto &mesh = *rec.mesh;
@@ -479,26 +514,7 @@ MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   const auto &binding = *rec.skin->binding;
   if (binding.empty()) return out;
   const auto pose = hanim::evaluatePose(binding, context().geoProjection());
-  const bool authored = !binding.bindNormals.empty() &&
-                        mesh.sourceNormalIndex.size() == mesh.positions.size();
-  const bool skinNormals = mesh.normals.size() == mesh.positions.size() &&
-                           mesh.sourceCoordIndex.size() == mesh.positions.size() &&
-                           (authored || mesh.hasNormals);
-  const std::vector<SFVec3f> *sourceNormals = nullptr;
-  const auto count = binding.bindPositions.size();
-  if (skinNormals && count < mesh.normals.size()) {
-    if (authored) {
-      if (binding.bindNormals.size() == count && mesh.sourceNormalIndex == mesh.sourceCoordIndex)
-        sourceNormals = &binding.bindNormals;
-    } else if (auto raw = impl_->rawMeshCache_.find(rec.geometry.node);
-               raw != impl_->rawMeshCache_.end() && raw->second.mesh == rec.mesh) {
-      // Derived only from this immutable mesh. Eviction drops both together.
-      auto &cached = raw->second.skinNormals;
-      if (!cached)
-        cached = std::make_shared<const std::vector<SFVec3f>>(gatherSkinNormals(mesh, count));
-      if (cached->size() == count) sourceNormals = cached.get();
-    }
-  }
+  const auto [skinNormals, authored, sourceNormals] = skinNormalsOf(rec);
   std::vector<SFVec3f> positions, normals;
   if (sourceNormals) normals = *sourceNormals;
   hanim::detail::deformSources(binding, pose, positions, sourceNormals ? &normals : nullptr);
@@ -533,6 +549,72 @@ MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
       out.tangents[i] = SFVec4f{d.x, d.y, d.z, t.w};
     }
   }
+  return out;
+}
+
+SceneExtractor::SkinStream SceneExtractor::skinStream(RenderItemId id) const {
+  const RenderItem &rec = item(id);
+  SkinStream out;
+  if (!rec.skin || !rec.mesh || rec.skin->binding->empty()) return out;
+  out.binding = rec.skin->binding;
+  const auto &mesh = *rec.mesh;
+  const auto &binding = *out.binding;
+  const auto [skinNormals, authored, sourceNormals] = skinNormalsOf(rec);
+  const auto count = binding.bindPositions.size();
+  out.cornerSource.assign(mesh.positions.size(), kKeepCorner);
+  for (std::size_t i = 0; i < mesh.positions.size() && i < mesh.sourceCoordIndex.size(); ++i)
+    if (mesh.sourceCoordIndex[i] < count) out.cornerSource[i] = mesh.sourceCoordIndex[i];
+  if (!skinNormals) return out;
+  // The same normal each branch of deformedMesh skins for the corner.
+  out.cornerNormal = mesh.normals;
+  for (std::size_t i = 0; i < out.cornerNormal.size(); ++i) {
+    const auto coord = mesh.sourceCoordIndex[i];
+    if (sourceNormals) {
+      if (coord < count) out.cornerNormal[i] = (*sourceNormals)[coord];
+    } else if (authored && mesh.sourceNormalIndex[i] < binding.bindNormals.size()) {
+      out.cornerNormal[i] = binding.bindNormals[mesh.sourceNormalIndex[i]];
+    }
+  }
+  return out;
+}
+
+SceneExtractor::SkinFrame SceneExtractor::skinFrame(RenderItemId id) const {
+  const RenderItem &rec = item(id);
+  SkinFrame out;
+  if (!rec.skin || rec.skin->binding->empty()) return out;
+  const auto &binding = *rec.skin->binding;
+  auto pose = hanim::evaluatePose(binding, context().geoProjection());
+  out.normalPalette.reserve(pose.palette.size());
+  for (const auto &matrix : pose.palette) {
+    const Mat4 inverse = matrix.inverse();
+    Mat4 transposed;
+    for (int col = 0; col < 4; ++col)
+      for (int row = 0; row < 4; ++row) transposed.m[col * 4 + row] = inverse.m[row * 4 + col];
+    out.normalPalette.push_back(transposed);
+  }
+  if (!binding.displacers.empty()) {
+    const auto count = binding.bindPositions.size();
+    out.preOffset.assign(count, SFVec3f{0, 0, 0});
+    out.postOffset.assign(count, SFVec3f{0, 0, 0});
+    for (std::size_t d = 0; d < binding.displacers.size() && d < pose.displacerWeight.size(); ++d) {
+      const auto &item = binding.displacers[d];
+      const bool humanoid = item.joint == hanim::JointDisplacer::kHumanoid;
+      if (!humanoid && item.joint >= pose.jointMatrix.size()) continue;
+      for (std::size_t k = 0; k < item.index.size() && k < item.displacement.size(); ++k) {
+        if (item.index[k] >= count) continue;
+        if (humanoid)
+          out.preOffset[item.index[k]] = vec3::add(
+              out.preOffset[item.index[k]], vec3::scale(item.displacement[k], pose.displacerWeight[d]));
+        else
+          out.postOffset[item.index[k]] = vec3::add(
+              out.postOffset[item.index[k]],
+              vec3::scale(pose.jointMatrix[item.joint].transformDirection(item.displacement[k]),
+                          pose.displacerWeight[d]));
+      }
+    }
+  }
+  hanim::detail::deformSources(binding, pose, out.posedPositions, nullptr);
+  out.palette = std::move(pose.palette);
   return out;
 }
 

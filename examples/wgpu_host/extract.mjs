@@ -44,6 +44,7 @@ for (const run of [
   () => splatSortPipelines(device),
   () => X3DWebGPUView.prototype._storeCapture.call(view),
   () => X3DWebGPUView.prototype._projectIrradiance.call(view),
+  () => X3DWebGPUView.prototype._skinPipeline.call(view),
   () => renderToPixels(view, 1, 1),
 ]) {
   try { await run(); } catch (e) { if (e === captured) continue; throw e; }
@@ -78,7 +79,7 @@ if (modules.get('splat') !== modules.get('splat-project')) throw Error('projecti
 modules.delete('splat');
 if (sites !== new Set(modules.values()).size) throw Error('shader creation sites and captured sources disagree');
 for (const name of ['surface', 'background', 'clear', 'splat-project', 'splat-composite', 'splat-composite-msaa', 'volume', 'volume-msaa',
-  'splat-sort', 'capture', 'irradiance', 'resolve']) {
+  'splat-sort', 'capture', 'irradiance', 'resolve', 'skin']) {
   if (!modules.has(name)) throw Error('missing shader: ' + name);
 }
 for (const [label, code] of modules) writeFileSync(join(out, label + '.wgsl'), code);

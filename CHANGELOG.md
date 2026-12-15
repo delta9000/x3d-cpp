@@ -8,6 +8,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- GPU skinning input for HAnim skins: `SceneExtractor::skinStream` and
+  `skinFrame`, reached from C as `x3d_session_item_skin` and
+  `x3d_session_item_skin_pose`. The WebGPU renderer skins in a compute pass
+  and uploads only the pose each frame instead of the deformed mesh.
 - C ABI: node paths (`x3d_session_node_path`, `x3d_session_find_path`, the
   X3DRC path text now in `runtime/NodePath`), RigidBody engine state
   (`x3d_session_body_state`), and typed Inline and Anchor load reports

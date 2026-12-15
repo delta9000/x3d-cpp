@@ -26,6 +26,20 @@ struct x3d_particles {
   std::vector<float> positions, velocities, sizes, ages, lifetimes, colors, texcoords;
 };
 
+struct x3d_skin {
+  // Holds the binding the arrays below borrow from.
+  std::shared_ptr<const x3d::runtime::hanim::SkinBinding> binding;
+  std::vector<uint32_t> cornerSources;
+  std::vector<float> cornerNormals, bindPositions, weights;
+  std::vector<uint32_t> joints;
+  bool hasDisplacers = false;
+};
+
+struct x3d_skin_pose {
+  std::size_t jointCount = 0, sourceCount = 0;
+  std::vector<float> palette, normalPalette, preOffsets, postOffsets, posedPositions;
+};
+
 struct x3d_splats {
   std::size_t count = 0;
   std::vector<float> scales, rotations, opacities, sh;
@@ -245,6 +259,97 @@ x3d_status x3d_session_item_deformed_mesh(const x3d_session *pointer, uint32_t i
     result = copyMesh(std::move(deformed)).release();
   });
 }
+
+namespace {
+
+void appendMatrices(std::vector<float> &out, const std::vector<runtime::Mat4> &matrices) {
+  out.reserve(matrices.size() * 16);
+  for (const auto &matrix : matrices) out.insert(out.end(), matrix.m.begin(), matrix.m.end());
+}
+
+} // namespace
+
+x3d_status x3d_session_item_skin(const x3d_session *pointer, uint32_t id, x3d_skin **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    const auto &item = checkedItem(session, id);
+    require(item.skin.has_value() && item.mesh, X3D_ERR_ARGUMENT, "not a skin item");
+    auto stream = session.runtime->extractor().skinStream(id);
+    require(bool(stream.binding), X3D_ERR_ARGUMENT, "the skin has no bind positions");
+    auto skin = std::make_unique<x3d_skin>();
+    const auto &binding = *stream.binding;
+    skin->cornerSources = std::move(stream.cornerSource);
+    skin->cornerNormals = flatten(stream.cornerNormal);
+    skin->bindPositions = flatten(binding.bindPositions);
+    skin->joints.reserve(binding.influences.size());
+    skin->weights.reserve(binding.influences.size());
+    for (const auto &influence : binding.influences) {
+      skin->joints.push_back(influence.joint);
+      skin->weights.push_back(influence.weight);
+    }
+    skin->hasDisplacers = !binding.displacers.empty();
+    skin->binding = std::move(stream.binding);
+    result = skin.release();
+  });
+}
+
+x3d_status x3d_skin_view(const x3d_skin *pointer, x3d_skin_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &skin = required(pointer);
+    const auto &binding = *skin.binding;
+    result.vertex_count = skin.cornerSources.size();
+    result.corner_sources = skin.cornerSources.empty() ? nullptr : skin.cornerSources.data();
+    result.corner_normals = skin.cornerNormals.empty() ? nullptr : skin.cornerNormals.data();
+    result.source_count = binding.bindPositions.size();
+    result.bind_positions = skin.bindPositions.data();
+    result.influence_offsets = binding.influenceOffset.data();
+    result.influence_count = skin.joints.size();
+    result.influence_joints = skin.joints.empty() ? nullptr : skin.joints.data();
+    result.influence_weights = skin.weights.empty() ? nullptr : skin.weights.data();
+    result.joint_count = binding.joints.size();
+    result.has_displacers = skin.hasDisplacers ? 1 : 0;
+  });
+}
+
+void x3d_skin_free(x3d_skin *skin) { delete skin; }
+
+x3d_status x3d_session_item_skin_pose(const x3d_session *pointer, uint32_t id, x3d_skin_pose **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    const auto &item = checkedItem(session, id);
+    require(item.skin.has_value() && item.mesh, X3D_ERR_ARGUMENT, "not a skin item");
+    auto frame = session.runtime->extractor().skinFrame(id);
+    auto pose = std::make_unique<x3d_skin_pose>();
+    pose->jointCount = frame.palette.size();
+    pose->sourceCount = frame.posedPositions.size();
+    appendMatrices(pose->palette, frame.palette);
+    appendMatrices(pose->normalPalette, frame.normalPalette);
+    pose->preOffsets = flatten(frame.preOffset);
+    pose->postOffsets = flatten(frame.postOffset);
+    pose->posedPositions = flatten(frame.posedPositions);
+    result = pose.release();
+  });
+}
+
+x3d_status x3d_skin_pose_view(const x3d_skin_pose *pointer, x3d_skin_pose_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &pose = required(pointer);
+    const auto data = [](const std::vector<float> &v) { return v.empty() ? nullptr : v.data(); };
+    result.joint_count = pose.jointCount;
+    result.palette = data(pose.palette);
+    result.normal_palette = data(pose.normalPalette);
+    result.source_count = pose.sourceCount;
+    result.pre_offsets = data(pose.preOffsets);
+    result.post_offsets = data(pose.postOffsets);
+    result.posed_positions = data(pose.posedPositions);
+  });
+}
+
+void x3d_skin_pose_free(x3d_skin_pose *pose) { delete pose; }
 
 x3d_status x3d_session_item_render_target(const x3d_session *pointer, uint32_t id, uint64_t *out) {
   return boundary([&] {

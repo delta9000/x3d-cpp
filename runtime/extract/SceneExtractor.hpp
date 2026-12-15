@@ -16,6 +16,7 @@
 #include "X3DExecutionContext.hpp" // SoundPlacements and SoundInstance
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -171,6 +172,36 @@ public:
 
   // CPU fallback for a skin item. The returned mesh owns its expanded corners.
   MeshData deformedMesh(RenderItemId id) const;
+
+  // GPU skinning input for a skin item (ADR-0055): what deformedMesh computes,
+  // split into the part fixed by the mesh and binding (skinStream) and the
+  // part each pose changes (skinFrame). For corner i with source
+  // s = cornerSource[i] != kKeepCorner, and q = binding.bindPositions[s] +
+  // preOffset[s]:
+  //   position = (s has influences ? sum w * palette[j] * q : q) + postOffset[s]
+  //   normal   = s has influences ? unit(sum w * normalPalette[j] * cornerNormal[i])
+  //                               : cornerNormal[i]
+  // over the influences of s whose joint is below palette.size(). A unit of a
+  // zero or non-finite sum is cornerNormal[i]. A corner with kKeepCorner, and
+  // every normal when cornerNormal is empty, keeps the item's mesh value.
+  // Tangents take palette[j] in the normal's place. Both are null/empty for an
+  // item without a skin.
+  static constexpr std::uint32_t kKeepCorner = 0xFFFFFFFFu;
+  struct SkinStream {
+    std::shared_ptr<const hanim::SkinBinding> binding;
+    std::vector<std::uint32_t> cornerSource;  // per mesh vertex
+    std::vector<SFVec3f> cornerNormal;        // per mesh vertex, or empty
+  };
+  SkinStream skinStream(RenderItemId id) const;
+  struct SkinFrame {
+    std::vector<Mat4> palette;        // D_j = C_j B_j^-1, humanoid-local
+    std::vector<Mat4> normalPalette;  // (D_j^-1)^T
+    // Per binding source, empty when the binding has no displacers:
+    // humanoid displacers before skinning, joint displacers after it.
+    std::vector<SFVec3f> preOffset, postOffset;
+    std::vector<SFVec3f> posedPositions;  // per binding source, deformed
+  };
+  SkinFrame skinFrame(RenderItemId id) const;
 
   // Reverse indices used by delta().
   // Each returns the RenderItemIds affected by a change on the given node; an
@@ -387,6 +418,8 @@ private:
   const std::unordered_set<RenderItemId> &liveIds_;
   PathIndex::const_iterator findPath(const PathKey &path, std::size_t hash) const;
   void configureTextureRefresh() const;
+  struct SkinNormals;
+  SkinNormals skinNormalsOf(const RenderItem &rec) const;
 };
 
 } // namespace x3d::runtime::extract

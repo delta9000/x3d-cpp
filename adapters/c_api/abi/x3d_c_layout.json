@@ -396,6 +396,90 @@
     ]
    ]
   },
+  "x3d_skin_data": {
+   "size": 88,
+   "align": 8,
+   "members": [
+    [
+     "vertex_count",
+     0
+    ],
+    [
+     "corner_sources",
+     8
+    ],
+    [
+     "corner_normals",
+     16
+    ],
+    [
+     "source_count",
+     24
+    ],
+    [
+     "bind_positions",
+     32
+    ],
+    [
+     "influence_offsets",
+     40
+    ],
+    [
+     "influence_count",
+     48
+    ],
+    [
+     "influence_joints",
+     56
+    ],
+    [
+     "influence_weights",
+     64
+    ],
+    [
+     "joint_count",
+     72
+    ],
+    [
+     "has_displacers",
+     80
+    ]
+   ]
+  },
+  "x3d_skin_pose_data": {
+   "size": 56,
+   "align": 8,
+   "members": [
+    [
+     "joint_count",
+     0
+    ],
+    [
+     "palette",
+     8
+    ],
+    [
+     "normal_palette",
+     16
+    ],
+    [
+     "source_count",
+     24
+    ],
+    [
+     "pre_offsets",
+     32
+    ],
+    [
+     "post_offsets",
+     40
+    ],
+    [
+     "posed_positions",
+     48
+    ]
+   ]
+  },
   "x3d_vertex_attribute_data": {
    "size": 24,
    "align": 8,

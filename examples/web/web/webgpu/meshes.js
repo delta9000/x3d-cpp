@@ -4,7 +4,7 @@ import { mul } from './math.js';
 
 export const meshMethods = {
   // ---- feed ----
-  _readMesh(id, cameraToWorld, base, shared) {
+  _readMesh(id, cameraToWorld, base, shared, rest = false) {
     const br = this.browser, b = br.b, M = br.M;
     return b.scoped(a => {
       const out = a.out();
@@ -13,7 +13,7 @@ export const meshMethods = {
         M.HEAPF32.set(cameraToWorld.subarray(0, 3), right >> 2);
         M.HEAPF32.set(cameraToWorld.subarray(4, 7), up >> 2);
         br._check(b.fn.x3d_session_item_particle_mesh(br.session, id, right, up, out));
-      } else br._check(b.fn.x3d_session_item_deformed_mesh(br.session, id, out));
+      } else br._check((rest ? b.fn.x3d_session_item_mesh : b.fn.x3d_session_item_deformed_mesh)(br.session, id, out));
       const mp = b.u32(out), view = a.struct('x3d_mesh_data');
       try {
         br._check(b.fn.x3d_mesh_view(mp, view));
@@ -71,7 +71,10 @@ export const meshMethods = {
   _mesh(id, previousPose) {
     // sceneWorldBounds and transparent sorting use the base mesh. Pose
     // deltas only change the vertices drawn in the colour and depth passes.
+    if (previousPose?.skin) return this._skinMesh(id, previousPose);
     const base = previousPose ? null : this.browser.itemMesh(id);
+    const skin = !previousPose && this._readSkin(id);
+    if (skin) return this._skinMesh(id, null, base, skin);
     const source = base && this.browser.itemMeshKey(id);
     const shared = base && this.meshes.get(source);
     const m = this._readMesh(id, null, base, shared);
@@ -90,6 +93,30 @@ export const meshMethods = {
       Object.assign(g, { lo, hi, centroid });
     }
     this.meshes.set(key, g);
+    return g;
+  },
+
+  // A skin placement draws its own vertex buffer: the base mesh, with
+  // positions and normals rewritten by the skin compute pass at each pose.
+  _skinMesh(id, previous, base, skin) {
+    let g = previous;
+    if (!g) {
+      const m = this._readMesh(id, null, null, null, true);
+      g = this._uploadMesh(m, this.meshes.get(`pose:${id}`));
+      this._releaseSkin(this.meshes.get(`pose:${id}`)?.skin);
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], centroid = [0, 0, 0];
+      const p = base.positions || [], n = p.length / 3;
+      for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], p[i + k]); hi[k] = Math.max(hi[k], p[i + k]); centroid[k] += p[i + k] / n;
+      }
+      Object.assign(g, { lo, hi, centroid, skin, basePositions: base.positions, atRest: false });
+      this.meshes.set(`pose:${id}`, g);
+    }
+    const positions = this._poseSkin(id, g, g.basePositions);
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < positions.length; i++) { lo[i % 3] = Math.min(lo[i % 3], positions[i]); hi[i % 3] = Math.max(hi[i % 3], positions[i]); }
+    g.poseBounds = { lo, hi };
+    g.positions = positions;
     return g;
   },
 
