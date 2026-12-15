@@ -76,6 +76,8 @@ to one and use a less-than test with positive slope bias.
 
 | Source | Responsibility |
 |---|---|
+| `src/lib.rs`, `src/main.rs` | The `x3d_wgpu` library and the `x3d-wgpu` executable over it |
+| `src/cave.rs`, `src/cave/cache.rs` | Room frames, eyes, visibility and drawing targets; the retained cache, live and exact drawing, and `draw_into` |
 | `build.rs`, `extract.mjs` | Generate native FFI declarations, capture WGSL and layout sizes, validate the modules and build the glyph atlas in Cargo’s output directory |
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
@@ -167,6 +169,37 @@ varying. Transparent live draws premultiply in the shader and blend with
 colour above one before blending, unlike the float target. Pipeline keys
 contain the kind, the specialization, the sample count and the colour format.
 
+### Drawing into host targets
+
+The crate is also a library, `x3d_wgpu`, for hosts that own presentation.
+A host embeds it as follows.
+
+| Step | API |
+|---|---|
+| Share the host's device | `gpu::Gpu::from_device(device, queue)` creates the modules and layouts on it. Exact mode needs `Gpu::FEATURES`; live mode needs no optional features. |
+| Load and tick | `feed::Session::load`, then `cave::set_views` with every eye and `Session::tick` for the first scene. |
+| Choose targets | A `cave::Target` per group of eyes at one square size, with `Cache::new(…, mode, side, format)`. The format is `Rgba8Unorm` or `Bgra8Unorm`. |
+| Advance | `cave::frame` once per room frame with all eyes and the tracked head pose. It returns the room's visibility. |
+| Draw | `Cache::draw_into(…, index, eye, visibility, times, color, depth)` for each eye of the target. |
+
+`draw_into` takes a single-sampled colour view in the cache's format and a
+Depth32Float view, both `side` × `side`. It clears colour and depth (to zero)
+and leaves reverse-Z depth for the opaque surfaces, nearer surfaces greater.
+In live mode it draws straight into the colour view. In exact mode it shades
+into its own float target and encodes into the colour view. It returns the
+submission. A consumer on another API, such as a Vulkan compositor sharing
+the images, must wait for that submission before sampling them. The host
+must also not hand the views back to `draw_into` until the last consumer has
+finished with them, including when the consumer replays a frame. The example
+renders no window and does not present.
+
+`draw_into_host_targets` draws two frames of `tests/live.x3d` into a
+Bgra8Unorm and a depth texture created by the test on a device passed through
+`from_device`. Live output must equal an Rgba8Unorm cache's image with the
+channels swapped, and exact output must equal the snapshot renderer. Depth
+must lie in [0, 1], be zero at the uncovered corner and cover more than
+10,000 texels.
+
 ### Vulkan modules
 
 Naga 31.0.1 parses and validates all twelve captured modules and five derived
@@ -219,7 +252,8 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs five CAVE tests. `retained_cave_views` requires exact
+The task also runs six CAVE tests, including `draw_into_host_targets`
+(described [above](#drawing-into-host-targets)). `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `room_targets` feeds two targets, six eyes at 1024 and six at 512,
 from one room frame and compares each eye with an independent session's

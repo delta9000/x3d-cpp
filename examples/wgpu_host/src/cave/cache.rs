@@ -16,7 +16,7 @@ use crate::{
     material::Captures,
     render::{SKY, item_data},
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use glam::Mat4;
 use std::{collections::HashMap, ops::Range};
 use wgpu::{
@@ -198,6 +198,7 @@ pub struct Cache {
     indices: HashMap<u32, usize>,
     transparent: Vec<(usize, f32)>,
     plain: BindGroup,
+    output: TextureFormat,
     color: TextureView,
     depth: TextureView,
     resolved: TextureView,
@@ -211,8 +212,20 @@ impl Cache {
         images: &Captures,
         mode: Mode,
         side: u32,
+        output: TextureFormat,
     ) -> Result<Option<Self>> {
-        let format = if mode == Mode::Live { COLOR } else { TARGET };
+        anyhow::ensure!(
+            matches!(
+                output,
+                TextureFormat::Rgba8Unorm | TextureFormat::Bgra8Unorm
+            ),
+            "output must be Rgba8Unorm or Bgra8Unorm"
+        );
+        anyhow::ensure!(
+            mode == Mode::Live || g.device.features().contains(Gpu::FEATURES),
+            "exact mode needs blendable float targets"
+        );
+        let format = if mode == Mode::Live { output } else { TARGET };
         let layer = &s.layers[0];
         let r = Rect::full(side, side);
         if !s.lights.retainable()
@@ -255,12 +268,12 @@ impl Cache {
         let (resolved, encode) = if mode == Mode::Live {
             (color.clone(), None)
         } else {
-            let encode = g.pipeline(Kind::Encode, 1);
+            let encode = g.pipeline_for(Kind::Encode, 1, output);
             let resolve = g.group(
                 &encode.get_bind_group_layout(0),
                 &[BindingResource::TextureView(&color)],
             );
-            (target(COLOR), Some((encode, resolve)))
+            (target(output), Some((encode, resolve)))
         };
         let capacity = s.items.len().next_power_of_two() as u64;
         if capacity * STRIDE_BYTES > g.device.limits().max_storage_buffer_binding_size as u64 {
@@ -279,6 +292,7 @@ impl Cache {
         );
         let mut cache = Self {
             side,
+            output,
             mode,
             format,
             updates,
@@ -623,8 +637,9 @@ impl Cache {
             .map(|f| (f.rect.w, f.rect.h))
     }
 
-    // Draw one room eye. Makes no session calls: the room frame has already
-    // applied the delta and queried visibility for every eye.
+    // Draw one room eye into the cache's own targets. Makes no session
+    // calls: the room frame has already applied the delta and queried
+    // visibility for every eye.
     pub fn draw(
         &mut self,
         g: &Gpu,
@@ -634,7 +649,63 @@ impl Cache {
         visibility: &Visibility,
         times: &mut Times,
     ) -> Result<()> {
+        self.render(g, s, index, eye, visibility, times, None)
+            .map(drop)
+    }
+
+    // Draw one room eye into host targets on the cache's device: a colour
+    // view in the cache's output format and a Depth32Float view cleared to
+    // zero, nearer surfaces greater (reverse Z). Both must be side x side
+    // and single-sampled. Exact mode still shades into its own float target
+    // and encodes into `color`. Wait for the returned submission before a
+    // consumer on another API samples the images, and do not pass them here
+    // again until that consumer has finished with them.
+    pub fn draw_into(
+        &mut self,
+        g: &Gpu,
+        s: &Scene,
+        index: usize,
+        eye: &Eye,
+        visibility: &Visibility,
+        times: &mut Times,
+        color: &TextureView,
+        depth: &TextureView,
+    ) -> Result<wgpu::SubmissionIndex> {
+        for (view, format) in [(color, self.output), (depth, DEPTH)] {
+            let t = view.texture();
+            anyhow::ensure!(
+                t.format() == format
+                    && t.sample_count() == 1
+                    && [t.width(), t.height()] == [self.side; 2],
+                "expected a {}x{} {format:?} target",
+                self.side,
+                self.side
+            );
+        }
+        self.render(g, s, index, eye, visibility, times, Some((color, depth)))
+    }
+
+    fn render(
+        &mut self,
+        g: &Gpu,
+        s: &Scene,
+        index: usize,
+        eye: &Eye,
+        visibility: &Visibility,
+        times: &mut Times,
+        host: Option<(&TextureView, &TextureView)>,
+    ) -> Result<wgpu::SubmissionIndex> {
         let (view, projection) = eye.camera();
+        let (output, depth_view) = match host {
+            Some((c, d)) => (c.clone(), d.clone()),
+            None => (self.resolved.clone(), self.depth.clone()),
+        };
+        // Live drawing writes the output directly.
+        let color_view = if self.mode == Mode::Live {
+            output.clone()
+        } else {
+            self.color.clone()
+        };
         let layer = &s.layers[0];
         let region = Rect::full(self.side, self.side).region(layer.data.viewport, false);
         let start = cpu();
@@ -727,8 +798,8 @@ impl Cache {
 
         {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
-                color_attachments: &[Some(color(&self.color, Some(SKY)))],
-                depth_stencil_attachment: Some(depth(&self.depth, Some(0.), false)),
+                color_attachments: &[Some(color(&color_view, Some(SKY)))],
+                depth_stencil_attachment: Some(depth(&depth_view, Some(0.), false)),
                 ..Default::default()
             });
             region.set(region, &mut pass, self.side);
@@ -769,8 +840,8 @@ impl Cache {
                         round.draw(0..3, 0..1);
                     }
                     pass = enc.begin_render_pass(&RenderPassDescriptor {
-                        color_attachments: &[Some(color(&self.color, None))],
-                        depth_stencil_attachment: Some(depth(&self.depth, None, false)),
+                        color_attachments: &[Some(color(&color_view, None))],
+                        depth_stencil_attachment: Some(depth(&depth_view, None, false)),
                         ..Default::default()
                     });
                 }
@@ -791,7 +862,7 @@ impl Cache {
         }
         if let Some((pipeline, group)) = &self.encode {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
-                color_attachments: &[Some(color(&self.resolved, Some(wgpu::Color::TRANSPARENT)))],
+                color_attachments: &[Some(color(&output, Some(wgpu::Color::TRANSPARENT)))],
                 ..Default::default()
             });
             pass.set_pipeline(pipeline);
@@ -800,9 +871,9 @@ impl Cache {
         }
         let cmd = enc.finish();
         let start = cpu();
-        g.queue.submit([cmd]);
+        let submission = g.queue.submit([cmd]);
         times.submit += cpu() - start;
-        Ok(())
+        submission.context("submission did not start")
     }
 }
 
@@ -848,7 +919,8 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     let mut targets = [super::Target {
         side: SIDE,
         eyes: 0..12,
-        cache: Cache::new(g, &scene, &images, Mode::Exact, SIDE)?,
+        format: COLOR,
+        cache: Cache::new(g, &scene, &images, Mode::Exact, SIDE, COLOR)?,
     }];
     let mut previous = None;
     for (t, index) in [(0.01, 0), (0.2, 0), (0.3, 1), (0.4, 2)] {
@@ -927,7 +999,8 @@ fn retained_cave_views() -> Result<()> {
         let mut targets = [super::Target {
             side: SIDE,
             eyes: 0..12,
-            cache: Cache::new(&g, &scene, &images, Mode::Exact, SIDE)?,
+            format: COLOR,
+            cache: Cache::new(&g, &scene, &images, Mode::Exact, SIDE, COLOR)?,
         }];
         // Match the benchmark's two warmups and first measured frame.
         for frame in 1..=last_frame {
@@ -1101,7 +1174,8 @@ fn live_cave_views() -> Result<()> {
         let mut targets = [super::Target {
             side: SIDE,
             eyes: 0..12,
-            cache: Cache::new(&g, &scene, &images, Mode::Live, SIDE)?,
+            format: COLOR,
+            cache: Cache::new(&g, &scene, &images, Mode::Live, SIDE, COLOR)?,
         }];
         let live = targets[0].cache.as_ref().expect("expected live rendering");
         assert!(live.placements.iter().any(|p| p.shape == Shape::Triangles));
@@ -1195,10 +1269,11 @@ fn compare_room(
     let mut targets = [(0..6, SIDE), (6..12, SIDE / 2)].map(|(eyes, side)| super::Target {
         side,
         eyes,
+        format: COLOR,
         cache: None,
     });
     for target in &mut targets {
-        target.cache = Cache::new(g, &scene, &images, Mode::Exact, target.side)?;
+        target.cache = Cache::new(g, &scene, &images, Mode::Exact, target.side, COLOR)?;
     }
     for &t in times {
         let head = super::tracked(room, t);
@@ -1299,7 +1374,8 @@ fn headlight_follows_head() -> Result<()> {
         let mut targets = [super::Target {
             side: SIDE,
             eyes: 0..12,
-            cache: Cache::new(&g, &scene, &images, mode, SIDE)?,
+            format: COLOR,
+            cache: Cache::new(&g, &scene, &images, mode, SIDE, COLOR)?,
         }];
         for (t, pitch, lit) in [(0.1, 0f32, true), (0.2, -30., true), (0.7, -30., false)] {
             let head = room * Mat4::from_rotation_x(pitch.to_radians());
@@ -1381,7 +1457,8 @@ fn small_edits() -> Result<()> {
         let mut targets = [super::Target {
             side: SIDE,
             eyes: 0..12,
-            cache: Cache::new(&g, &scene, &images, mode, SIDE)?,
+            format: COLOR,
+            cache: Cache::new(&g, &scene, &images, mode, SIDE, COLOR)?,
         }];
         let total: usize = scene
             .items
@@ -1445,6 +1522,122 @@ fn small_edits() -> Result<()> {
                 } else {
                     assert!(error.over * 500 <= error.foreground, "{label} eye={e}");
                 }
+            }
+        }
+    }
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
+
+// A host supplies its own device, queue and targets: a Bgra8Unorm colour
+// view and a reverse-Z Depth32Float view. Live output must equal the same
+// eye drawn by an Rgba8Unorm cache with channels swapped, and exact output
+// must equal the snapshot renderer. Depth holds reverse-Z values where
+// opaque surfaces cover the eye and zero elsewhere.
+#[test]
+#[ignore = "requires Vulkan"]
+fn draw_into_host_targets() -> Result<()> {
+    let own = Gpu::new()?;
+    let g = Gpu::from_device(own.device.clone(), own.queue.clone())?;
+    let path = std::path::Path::new("tests/live.x3d");
+    let host = |format| {
+        g.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: SIDE,
+                height: SIDE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    };
+    let color_texture = host(TextureFormat::Bgra8Unorm);
+    let depth_texture = host(DEPTH);
+    let color_view = color_texture.create_view(&Default::default());
+    let depth_view = depth_texture.create_view(&Default::default());
+    for mode in [Mode::Live, Mode::Exact] {
+        let mut session = Session::load(path, SIDE, SIDE)?;
+        session.fit = false;
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let head = super::tracked(room, 0.);
+        let eyes = super::walls(room, head, &[SIDE; 12])?;
+        super::set_views(&session, &eyes)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        let mut images = Captures::new();
+        let mut targets = [TextureFormat::Bgra8Unorm, COLOR].map(|format| super::Target {
+            side: SIDE,
+            eyes: 0..2,
+            format,
+            cache: None,
+        });
+        for target in &mut targets {
+            target.cache = Cache::new(&g, &scene, &images, mode, SIDE, target.format)?;
+        }
+        // The second frame replays recorded bundles into the same targets.
+        for t in [0.05, 0.1] {
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                mode,
+                &mut Times::default(),
+            )?;
+            for e in 0..2 {
+                let [bgra, rgba] = &mut targets;
+                let c = bgra.cache.as_mut().unwrap();
+                let submission = c.draw_into(
+                    &g,
+                    &scene,
+                    e,
+                    &eyes[e],
+                    &visibility,
+                    &mut Times::default(),
+                    &color_view,
+                    &depth_view,
+                )?;
+                g.device.poll(wgpu::PollType::Wait {
+                    submission_index: Some(submission),
+                    timeout: None,
+                })?;
+                let encoder = || g.device.create_command_encoder(&Default::default());
+                let actual: Vec<u8> = Scene::texels(&g, encoder(), &color_texture)?
+                    .iter()
+                    .flat_map(|p| [p[2], p[1], p[0]])
+                    .collect();
+                let label = format!("{mode:?} t={t} eye={e}");
+                let expected = if mode == Mode::Live {
+                    let c = rgba.cache.as_mut().unwrap();
+                    c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                    Scene::readback(&g, encoder(), c.resolved.texture())?
+                } else {
+                    scene.pixels(&g, SIDE, SIDE, 1, Some(eyes[e].camera()), &mut images, None)?
+                };
+                assert!(actual == expected, "{label}: image mismatch");
+                let depths: Vec<f32> = Scene::texels(&g, encoder(), &depth_texture)?
+                    .iter()
+                    .map(|p| f32::from_le_bytes(*p))
+                    .collect();
+                let covered = depths.iter().filter(|&&d| d > 0.).count();
+                assert!(depths.iter().all(|d| (0. ..=1.).contains(d)), "{label}");
+                assert!(
+                    covered > 10_000 && depths[0] == 0.,
+                    "{label}: {covered} covered"
+                );
             }
         }
     }
