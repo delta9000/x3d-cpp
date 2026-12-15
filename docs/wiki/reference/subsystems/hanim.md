@@ -247,6 +247,16 @@ The shared `item.mesh` carries each expanded corner's `sourceCoordIndex` and
   buffer; the vertex shaders blend positions and inverse-transpose normals.
 - Only skins with Joint displacers use `deformedMesh()` instead, refreshing
   their mesh on pose updates.
+- `SceneExtractor::skinStream(id)` and `skinFrame(id)` split what
+  `deformedMesh()` computes into the part fixed by the mesh and binding (each
+  corner's source and the normal it skins) and the part each pose changes
+  (the palette, its inverse transpose, displacer offsets per source and the
+  deformed sources). `SceneExtractor.hpp` states the formula; the C ABI
+  reaches both as `x3d_session_item_skin` and `x3d_session_item_skin_pose`.
+- The WebGPU renderer in `examples/web` skins on the GPU from them: a compute
+  pass rewrites the positions and normals in the placement's vertex buffer at
+  each pose, and only the pose arrays are uploaded per frame.
+- The native wgpu host draws `x3d_session_item_deformed_mesh`.
 
 Both renderers flip the front face under a negative-determinant world
 transform (`ccw` XOR reflection). Leif and Lily use `ccw=false` under the

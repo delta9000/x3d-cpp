@@ -137,6 +137,8 @@ X3D_C_6 {
     x3d_session_item_particles;
     x3d_session_item_render_target;
     x3d_session_item_shader;
+    x3d_session_item_skin;
+    x3d_session_item_skin_pose;
     x3d_session_item_splats;
     x3d_session_item_transform;
     x3d_session_item_volume;
@@ -202,6 +204,10 @@ X3D_C_6 {
     x3d_shortfalls_count;
     x3d_shortfalls_free;
     x3d_shortfalls_get;
+    x3d_skin_free;
+    x3d_skin_pose_free;
+    x3d_skin_pose_view;
+    x3d_skin_view;
     x3d_splats_free;
     x3d_splats_view;
     x3d_tile_selection_count;

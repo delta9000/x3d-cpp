@@ -496,6 +496,56 @@ X3D_C_API x3d_status x3d_session_item_mesh_key(const x3d_session *session, uint3
  * placement this is the same data as x3d_session_item_mesh. */
 X3D_C_API x3d_status x3d_session_item_deformed_mesh(const x3d_session *session, uint32_t id,
                                                    x3d_mesh **out);
+/* GPU skinning for an HAnim skin placement (ADR-0055): the input fixed by
+ * the mesh and binding (x3d_session_item_skin) and the input each pose
+ * changes (x3d_session_item_skin_pose), which together give what
+ * x3d_session_item_deformed_mesh returns. For vertex i with source
+ * s = corner_sources[i] != X3D_SKIN_KEEP and q = bind_positions[s] +
+ * pre_offsets[s]:
+ *   position = (s has influences ? sum w * palette[j] * q : q) + post_offsets[s]
+ *   normal   = s has influences ? unit(sum w * normal_palette[j] * corner_normals[i])
+ *                               : corner_normals[i]
+ * over the influences of s whose joint is below joint_count. The unit of a
+ * zero or non-finite sum is corner_normals[i]. A vertex with X3D_SKIN_KEEP,
+ * and every normal when corner_normals is NULL, keeps the mesh value from
+ * x3d_session_item_mesh. Missing offsets are zero. Tangents take palette[j]
+ * in place of normal_palette[j]. Both calls return X3D_ERR_ARGUMENT for a
+ * placement without a skin. Arrays remain valid until the object is freed. */
+typedef struct x3d_skin x3d_skin;
+#define X3D_SKIN_KEEP 0xFFFFFFFFu
+typedef struct x3d_skin_data {
+  size_t vertex_count;               /* The mesh's vertex count. */
+  const uint32_t *corner_sources;    /* 1 per vertex: binding source or X3D_SKIN_KEEP. */
+  const float *corner_normals;       /* 3 floats per vertex, or NULL. */
+  size_t source_count;
+  const float *bind_positions;       /* 3 floats per source, humanoid-local. */
+  const uint32_t *influence_offsets; /* source_count + 1 offsets into the influences. */
+  size_t influence_count;
+  const uint32_t *influence_joints;  /* Palette index per influence. */
+  const float *influence_weights;    /* Normalized per source. */
+  size_t joint_count;
+  uint8_t has_displacers;            /* Nonzero: poses carry offsets. */
+} x3d_skin_data;
+X3D_C_API x3d_status x3d_session_item_skin(const x3d_session *session, uint32_t id,
+                                          x3d_skin **out);
+X3D_C_API x3d_status x3d_skin_view(const x3d_skin *skin, x3d_skin_data *out);
+X3D_C_API void x3d_skin_free(x3d_skin *skin);
+typedef struct x3d_skin_pose x3d_skin_pose;
+typedef struct x3d_skin_pose_data {
+  size_t joint_count;
+  const float *palette;          /* 16 floats per joint, column-major: D_j = C_j B_j^-1. */
+  const float *normal_palette;   /* 16 floats per joint, column-major: (D_j^-1)^T. */
+  size_t source_count;
+  const float *pre_offsets;      /* 3 floats per source (humanoid displacers), or NULL. */
+  const float *post_offsets;     /* 3 floats per source (joint displacers), or NULL. */
+  const float *posed_positions;  /* 3 floats per source, deformed: for bounds and shadow fits. */
+} x3d_skin_pose_data;
+/* The placement's current pose, evaluated at the call. A pose changes when
+ * the placement is listed in a delta's updated_skin_pose. */
+X3D_C_API x3d_status x3d_session_item_skin_pose(const x3d_session *session, uint32_t id,
+                                               x3d_skin_pose **out);
+X3D_C_API x3d_status x3d_skin_pose_view(const x3d_skin_pose *pose, x3d_skin_pose_data *out);
+X3D_C_API void x3d_skin_pose_free(x3d_skin_pose *pose);
 /* 0 for a placement of the main scene. A placement inside a RenderedTexture's
  * scene reports that texture's target key and belongs only in its image. */
 X3D_C_API x3d_status x3d_session_item_render_target(const x3d_session *session, uint32_t id,

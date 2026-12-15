@@ -3,6 +3,7 @@ import { ENV_BYTES, SLOTS, TEX_BYTES, TEXS_BYTES } from './layout.js';
 import { mul, mul32, invert } from './math.js';
 import { sharedPipelines, pipelineMethods } from './pipelines.js';
 import { meshMethods } from './meshes.js';
+import { skinMethods } from './skin.js';
 import { textureMethods } from './textures.js';
 import { shadowEnabled, lightingMethods } from './lighting.js';
 import { environmentMethods } from './environment.js';
@@ -122,7 +123,7 @@ export class X3DWebGPUView {
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
     this.untextured?.texBuffer.destroy();
-    for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); }
+    for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); }
     this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
     this.staging = this.frameGroups = this.bgGroups = null;
@@ -393,7 +394,7 @@ export class X3DWebGPUView {
     if (full || d.removed.length || d.geometry.length || d.skin.length) {
       const live = new Set(Array.from(this.items.values(), it => it.mesh));
       for (const [key, g] of this.meshes) if (!live.has(g)) {
-        g.vb.destroy(); g.ib?.destroy(); this.meshes.delete(key);
+        g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); this.meshes.delete(key);
       }
     }
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
@@ -421,7 +422,7 @@ export class X3DWebGPUView {
 }
 
 // Keep the view's methods non-enumerable, like methods declared in the class.
-for (const methods of [pipelineMethods, meshMethods, textureMethods, lightingMethods, environmentMethods,
+for (const methods of [pipelineMethods, meshMethods, skinMethods, textureMethods, lightingMethods, environmentMethods,
   backgroundMethods, captureMethods, splatMethods, volumeMethods, frameMethods]) {
   for (const [name, value] of Object.entries(methods))
     Object.defineProperty(X3DWebGPUView.prototype, name, { value, writable: true, configurable: true });

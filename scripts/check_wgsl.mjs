@@ -56,7 +56,8 @@ async function capture() {
     await page.waitForFunction(() => window.rendererReady === true);
     return await page.evaluate(async () => {
       // The generated diffuse cube triggers capture and irradiance projection.
-      // Splats trigger the compute sort. MSAA changes volume depth and adds byte resolve.
+      // Splats trigger the compute sort. A humanoid's skin triggers the skin pass.
+      // MSAA changes volume depth and adds byte resolve.
       // Other pipeline states and entry points reuse these same module sources.
       const scene = `<X3D profile="Full" version="4.1"><Scene>
         <Background skyColor="0 1 0"/>
@@ -65,6 +66,11 @@ async function capture() {
         <GaussianSplats positions="0 0 0" orientations="0 0 0 1" scales="1 1 1"
           opacities="0.5" sphericalHarmonicsDegree0Coef0="0.25 0.5 0.75"/>
         <VolumeData><PixelTexture3D containerField="voxels" image="1 1 1 1 255"/></VolumeData>
+        <HAnimHumanoid name="h"><HAnimJoint DEF="R" name="humanoid_root" containerField="skeleton"
+          skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/><HAnimJoint USE="R" containerField="joints"/>
+          <Coordinate DEF="S" containerField="skinCoord" point="0 0 0 1 0 0 0 1 0"/>
+          <Shape containerField="skin"><IndexedFaceSet coordIndex="0 1 2"><Coordinate USE="S"/></IndexedFaceSet></Shape>
+        </HAnimHumanoid>
       </Scene></X3D>`;
       for (const samples of [1, 4]) await window.renderScene(scene, location.href, 8, 8, samples);
       return window.capturedWGSL;
@@ -76,7 +82,7 @@ async function capture() {
 }
 
 const required = new Set(['surface', 'background', 'clear', 'splat', 'volume', 'volume-msaa',
-  'splat-sort', 'capture', 'irradiance', 'resolve']);
+  'splat-sort', 'capture', 'irradiance', 'resolve', 'skin']);
 const sources = new Map();
 let failed = 0;
 for (const { label, code } of await capture()) {
