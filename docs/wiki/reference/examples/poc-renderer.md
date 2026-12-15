@@ -105,7 +105,7 @@ The probe prints the item and vertex counts for the bundled triangle.
 | Environment | Screenshot backend |
 |---|---|
 | Default GL regression tests | Xvfb with Mesa software rendering |
-| `X3D_POC_OSMESA=1` | GLFW Null with an OSMesa core context. Requires a loadable OSMesa library. Both `--screenshot` and the registered GL screenshot tests support this setting. |
+| `X3D_POC_OSMESA=1` | GLFW Null with an OSMesa core context. Requires a loadable OSMesa library. Both `--screenshot` and the registered GL screenshot tests support this setting. CI uses it. |
 
 The renderer reports the driver in its `GL_RENDERER` line.
 
