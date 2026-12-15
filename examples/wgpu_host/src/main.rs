@@ -84,15 +84,18 @@ fn render(
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let path = args.next().context(
-        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file] or x3d-wgpu --cave scene.x3d FRAMES",
+        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file] or x3d-wgpu --cave scene.x3d FRAMES [--live]",
     )?;
     let g = gpu::Gpu::new()?;
     if path == "--cave" {
-        cave::run(
-            &g,
-            Path::new(&args.next().context("missing scene")?),
-            args.next().context("missing frame count")?.parse()?,
-        )?;
+        let scene = args.next().context("missing scene")?;
+        let frames = args.next().context("missing frame count")?.parse()?;
+        let mode = match args.next().as_deref() {
+            None => cave::Mode::Exact,
+            Some("--live") => cave::Mode::Live,
+            Some(other) => bail!("unknown option {other}"),
+        };
+        cave::run(&g, Path::new(&scene), frames, mode)?;
         ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
         return Ok(());
     }

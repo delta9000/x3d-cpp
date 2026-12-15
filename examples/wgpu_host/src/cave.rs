@@ -3,6 +3,7 @@ mod cache;
 use crate::{camera::inverse, feed::*, ffi::*, gpu::Gpu, material::Captures};
 use anyhow::{Result, ensure};
 use cache::Cache;
+pub use cache::Mode;
 use glam::{Mat4, Vec3};
 use std::path::Path;
 
@@ -102,6 +103,7 @@ fn advance(
     cache: &mut Option<Cache>,
     images: &Captures,
     t: f64,
+    mode: Mode,
 ) -> Result<()> {
     let s = scene.session.raw;
     unsafe {
@@ -173,7 +175,7 @@ fn advance(
             && (!changed.is_empty() || d.removed.count != 0)
         {
             scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
-            *cache = Cache::new(g, scene, images)?;
+            *cache = Cache::new(g, scene, images, mode)?;
         }
         for &id in ids(d.updated_transform) {
             if changed.contains(&id) {
@@ -197,7 +199,7 @@ fn advance(
     Ok(())
 }
 
-pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
+pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     ensure!(
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
@@ -216,7 +218,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         "expected one active layer and ordered items"
     );
     let mut images = Captures::new();
-    let mut cache = Cache::new(g, &scene, &images)?;
+    let mut cache = Cache::new(g, &scene, &images, mode)?;
     println!(
         "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"
     );
@@ -226,7 +228,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32) -> Result<()> {
         let t = f as f64 / 90.;
         let start = cpu();
         let cameras = views(scene.session, room, t)?;
-        advance(g, &mut scene, &mut cache, &images, t)?;
+        advance(g, &mut scene, &mut cache, &images, t, mode)?;
         let feed = cpu() - start;
         let mut times = Times::default();
         let mut total = feed;

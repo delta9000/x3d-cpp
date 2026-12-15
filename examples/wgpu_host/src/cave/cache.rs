@@ -1,4 +1,9 @@
 // Persistent single-layer surface pass for the twelve CAVE views.
+//
+// Exact mode reproduces the snapshot renderer pixel for pixel: capture entry
+// points, float intermediates and rounding before every blend. Live mode draws
+// eligible triangles with the browser's vs and fs from vertex buffers and
+// blends straight into an 8-bit target.
 use super::{SIDE, Times, cpu};
 use crate::{
     camera::*,
@@ -11,11 +16,17 @@ use crate::{
 };
 use anyhow::Result;
 use glam::Mat4;
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 use wgpu::{
-    BindGroup, BindingResource, Buffer, BufferUsages as Usage, RenderPassDescriptor,
-    RenderPipeline, TextureView,
+    BindGroup, BindingResource, Buffer, BufferUsages as Usage, IndexFormat, RenderPassDescriptor,
+    RenderPipeline, TextureFormat, TextureView, util::RenderEncoder,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Exact,
+    Live,
+}
 
 struct Frame {
     uniform: Buffer,
@@ -137,8 +148,38 @@ struct Placement {
     blend: bool,
     pipelines: [RenderPipeline; 2],
     count: u32,
+    vb: Buffer,
+    ib: Option<Buffer>,
+}
+impl Placement {
+    // Instanced triangles select placement slots through `instances`.
+    fn issue<'a>(&'a self, pass: &mut impl RenderEncoder<'a>, r: Rect, instances: Range<u32>) {
+        match self.shape {
+            Shape::Triangles => {
+                pass.set_vertex_buffer(0, Some(self.vb.slice(..)));
+                if let Some(ib) = &self.ib {
+                    pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
+                    pass.draw_indexed(0..self.count, 0, instances);
+                } else {
+                    pass.draw(0..self.count, instances);
+                }
+            }
+            Shape::Capture => pass.draw(0..self.count * 2, instances),
+            Shape::Lines(wide) => pass.draw(
+                0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
+                0..self.count / 2,
+            ),
+            Shape::Points => pass.draw(0..4, 0..self.count),
+            _ => unreachable!(),
+        }
+    }
+    fn instanced(&self) -> bool {
+        !self.blend && matches!(self.shape, Shape::Capture | Shape::Triangles)
+    }
 }
 pub(super) struct Cache {
+    mode: Mode,
+    format: TextureFormat,
     updates: Updates,
     items: Buffer,
     slots: Buffer,
@@ -158,12 +199,12 @@ pub(super) struct Cache {
     color: TextureView,
     depth: TextureView,
     resolved: TextureView,
-    encode: RenderPipeline,
-    resolve: BindGroup,
+    encode: Option<(RenderPipeline, BindGroup)>,
     clear: RenderPipeline,
 }
 impl Cache {
-    pub fn new(g: &Gpu, s: &Scene, images: &Captures) -> Result<Option<Self>> {
+    pub fn new(g: &Gpu, s: &Scene, images: &Captures, mode: Mode) -> Result<Option<Self>> {
+        let format = if mode == Mode::Live { COLOR } else { TARGET };
         let layer = &s.layers[0];
         let r = Rect::full(SIDE, SIDE);
         if !s.lights.retainable()
@@ -185,7 +226,7 @@ impl Cache {
             .background_data(Camera::from(layer.data.camera), r, false)
             .is_some()
         {
-            let pipeline = g.pipeline(Kind::Background, 1);
+            let pipeline = g.pipeline_for(Kind::Background, 1, format);
             let uniform = g.writable(BG_BYTES as _, Usage::UNIFORM);
             let group = layer
                 .env
@@ -200,12 +241,19 @@ impl Cache {
             None
         };
         let target = |format| level(&texture(&g.device, [SIDE, SIDE, 1], format, 1, 1), 0, 0);
-        let color = target(TARGET);
-        let encode = g.pipeline(Kind::Encode, 1);
-        let resolve = g.group(
-            &encode.get_bind_group_layout(0),
-            &[BindingResource::TextureView(&color)],
-        );
+        let color = target(format);
+        // Live drawing stores bytes directly. Exact mode rounds the float
+        // target into a separate byte image.
+        let (resolved, encode) = if mode == Mode::Live {
+            (color.clone(), None)
+        } else {
+            let encode = g.pipeline(Kind::Encode, 1);
+            let resolve = g.group(
+                &encode.get_bind_group_layout(0),
+                &[BindingResource::TextureView(&color)],
+            );
+            (target(COLOR), Some((encode, resolve)))
+        };
         let capacity = s.items.len().next_power_of_two() as u64;
         if capacity * STRIDE_BYTES > g.device.limits().max_storage_buffer_binding_size as u64 {
             return Ok(None);
@@ -222,6 +270,8 @@ impl Cache {
             ],
         );
         let mut cache = Self {
+            mode,
+            format,
             updates,
             items,
             slots,
@@ -240,10 +290,9 @@ impl Cache {
             plain: crate::material::Material::default().group(g, images),
             color,
             depth: target(DEPTH),
-            resolved: target(COLOR),
+            resolved,
             encode,
-            resolve,
-            clear: g.pipeline(Kind::Clear, 1),
+            clear: g.pipeline_for(Kind::Clear, 1, format),
         };
         for it in &s.items {
             if !cache.insert(g, s, it, images) {
@@ -318,7 +367,7 @@ impl Cache {
                 self.frames.len() - 1
             });
         let blend = mat.blended(mesh);
-        if blend && self.quantize.is_none() {
+        if blend && self.mode == Mode::Exact && self.quantize.is_none() {
             let temp = level(&texture(&g.device, [SIDE, SIDE, 1], TARGET, 1, 1), 0, 0);
             let pipeline = g.pipeline(Kind::Quantize, 1);
             let layout = pipeline.get_bind_group_layout(0);
@@ -330,7 +379,7 @@ impl Cache {
                 pipeline,
             });
         }
-        let shape = mesh.shape(&mat.front);
+        let shape = self.shape(it, mesh, mat);
         let primitive = mesh.primitive(g, &mat.front);
         let slot = match self.index(it.id) {
             Some(i) => self.placements[i].slot,
@@ -370,7 +419,7 @@ impl Cache {
             self.plain.clone()
         };
         let pipelines = [false, true].map(|flip| {
-            g.pipeline(
+            g.pipeline_for(
                 Kind::Surface {
                     retained: true,
                     shape,
@@ -380,6 +429,7 @@ impl Cache {
                     env: it.env_range[1] > 0,
                 },
                 1,
+                self.format,
             )
         });
         let placement = Placement {
@@ -400,6 +450,8 @@ impl Cache {
             } else {
                 0
             },
+            vb: mesh.vb.clone(),
+            ib: mesh.ib.clone(),
         };
         if let Some(i) = self.index(it.id) {
             self.placements[i] = placement;
@@ -409,14 +461,25 @@ impl Cache {
         }
         true
     }
+    fn shape(&self, it: &Item, mesh: &crate::mesh::Mesh, mat: &crate::material::Material) -> Shape {
+        let shape = mesh.shape(&mat.front);
+        if self.mode == Mode::Live && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
+        {
+            Shape::Triangles
+        } else {
+            shape
+        }
+    }
     pub fn material(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
         let Content::Surface(surface) = &it.content else {
             return false;
         };
         let (mesh, mat) = surface.as_ref();
+        let p = &self.placements[self.indices[&it.id]];
         if mat.blended(mesh)
-            || self.placements[self.indices[&it.id]].blend
+            || p.blend
             || mesh.topology == X3D_LINES
+            || self.shape(it, mesh, mat) != p.shape
         {
             return self.insert(g, s, it, images);
         }
@@ -477,7 +540,7 @@ impl Cache {
                 g.device
                     .create_render_bundle_encoder(&wgpu::RenderBundleEncoderDescriptor {
                         label: None,
-                        color_formats: &[Some(TARGET)],
+                        color_formats: &[Some(self.format)],
                         depth_stencil: Some(wgpu::RenderBundleDepthStencil {
                             format: DEPTH,
                             depth_read_only: false,
@@ -513,20 +576,15 @@ impl Cache {
             let mut members = Vec::new();
             for run in runs {
                 let p = &self.placements[run[0]];
-                encoder.set_bind_group(3, &p.primitive, &[]);
-                match p.shape {
-                    Shape::Capture => {
-                        let end = first + run.len() as u32;
-                        encoder.draw(0..p.count * 2, first..end);
-                        first = end;
-                    }
-                    Shape::Lines(wide) => encoder.draw(
-                        0..(frame.rect.w.max(frame.rect.h) + 2) * if wide { 6 } else { 1 },
-                        0..p.count / 2,
-                    ),
-                    Shape::Points => encoder.draw(0..4, 0..p.count),
-                    _ => unreachable!(),
+                let mut instances = 0..1;
+                if p.instanced() {
+                    instances = first..first + run.len() as u32;
+                    first = instances.end;
                 }
+                if p.shape != Shape::Triangles {
+                    encoder.set_bind_group(3, &p.primitive, &[]);
+                }
+                p.issue(&mut encoder, frame.rect, instances);
                 members.extend(run);
             }
             self.bundles.push(Bundle {
@@ -574,7 +632,7 @@ impl Cache {
                 let visible = masks[p.id as usize] != 0;
                 opaque += visible as usize;
                 bundle.active |= visible;
-                if p.shape == Shape::Capture {
+                if p.instanced() {
                     self.selection.push(if visible { p.slot } else { u32::MAX });
                     upload |= visible;
                 }
@@ -583,7 +641,7 @@ impl Cache {
         if upload {
             write_buffer(g, &self.slots, 0, bytemuck::cast_slice(&self.selection));
         }
-        if self.quantize.is_some() {
+        if self.quantize.is_some() || self.mode == Mode::Live {
             for (i, p) in self.placements.iter().enumerate() {
                 if p.blend
                     && p.count != 0
@@ -623,7 +681,8 @@ impl Cache {
                 camera,
                 frame.rect,
                 layer.data.headlight != 0,
-                frame.triangles,
+                // Exact mode reproduces the CPU's column order in vs.
+                frame.triangles && self.mode == Mode::Exact,
                 None,
             );
             if bytemuck::cast_slice::<_, u8>(&eye.previous) != bytemuck::cast_slice(&data) {
@@ -665,7 +724,7 @@ impl Cache {
             // Quantization between transparent draws starts a fresh pass.
             for (order, &(i, _)) in self.transparent.iter().enumerate() {
                 let p = &self.placements[i];
-                if order != 0 {
+                if order != 0 && self.mode == Mode::Exact {
                     drop(pass);
                     let q = self.quantize.as_ref().unwrap();
                     for (target, group) in [&q.temp, &self.color].into_iter().zip(&q.groups) {
@@ -695,17 +754,19 @@ impl Cache {
                 pass.set_bind_group(0, &frame.camera.group, &[]);
                 pass.set_bind_group(1, &p.item, &[]);
                 pass.set_bind_group(2, &p.material, &[]);
-                pass.set_bind_group(3, &p.primitive, &[]);
-                p.shape.draw(&mut pass, p.count, frame.rect, 1);
+                if p.shape != Shape::Triangles {
+                    pass.set_bind_group(3, &p.primitive, &[]);
+                }
+                p.issue(&mut pass, frame.rect, 0..1);
             }
         }
-        {
+        if let Some((pipeline, group)) = &self.encode {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(color(&self.resolved, Some(wgpu::Color::TRANSPARENT)))],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.encode);
-            pass.set_bind_group(0, &self.resolve, &[]);
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
         let cmd = enc.finish();
@@ -753,11 +814,11 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     super::views(&reference, room, 0.)?;
     reference.tick(g, 0., false)?;
     let mut images = Captures::new();
-    let mut cache = Cache::new(g, &scene, &images)?;
+    let mut cache = Cache::new(g, &scene, &images, Mode::Exact)?;
     let mut previous = None;
     for (t, index) in [(0.01, 0), (0.2, 0), (0.3, 1), (0.4, 2)] {
         let before = created();
-        super::advance(g, &mut scene, &mut cache, &images, t)?;
+        super::advance(g, &mut scene, &mut cache, &images, t, Mode::Exact)?;
         let c = cache.as_mut().expect("expected persistent surfaces");
         if path.ends_with("mixed.x3d") {
             // A single nonzero slot moves among static placements.
@@ -811,7 +872,7 @@ fn retained_cave_views() -> Result<()> {
         super::views(&session, room, 0.)?;
         let mut scene = session.tick(&g, 0., false)?;
         let mut images = Captures::new();
-        let mut cache = Cache::new(&g, &scene, &images)?;
+        let mut cache = Cache::new(&g, &scene, &images, Mode::Exact)?;
         // Match the benchmark's two warmups and first measured frame.
         for frame in 1..=last_frame {
             if frame == 4 {
@@ -821,7 +882,7 @@ fn retained_cave_views() -> Result<()> {
             let t = frame as f64 / 90.;
             let cameras = super::views(scene.session, room, t)?;
             assert_eq!(cameras.len(), 12);
-            super::advance(&g, &mut scene, &mut cache, &images, t)?;
+            super::advance(&g, &mut scene, &mut cache, &images, t, Mode::Exact)?;
             let c = cache.as_mut().expect("expected retained CAVE rendering");
             let mut outputs = Vec::new();
             for &camera in &cameras {
@@ -880,6 +941,135 @@ fn retained_cave_views() -> Result<()> {
             }
         }
     }
-    assert_eq!(crate::gpu::validation_errors(), 0, "Vulkan validation errors");
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
+
+// Foreground error of a live image against the exact reference. The most
+// common reference colour is the background. Pixels that differ from it in
+// either image are foreground. Hardware coverage moves silhouettes by up to
+// a pixel, so each live pixel takes the closest reference colour among its
+// 3 x 3 neighbours. `over` counts the largest channel difference above
+// `tolerance`; `mean` averages the centre pixel's largest difference.
+#[cfg(test)]
+pub(super) struct Error {
+    pub foreground: usize,
+    pub over: usize,
+    pub mean: f64,
+}
+#[cfg(test)]
+pub(super) fn live_error(actual: &[u8], expected: &[u8], side: usize, tolerance: u8) -> Error {
+    let mut counts = HashMap::new();
+    for px in expected.chunks_exact(3) {
+        *counts.entry(px).or_insert(0usize) += 1;
+    }
+    let background = counts.into_iter().max_by_key(|&(_, n)| n).map(|(px, _)| px);
+    let at = |image: &[u8], x: usize, y: usize| -> [u8; 3] {
+        let o = (y * side + x) * 3;
+        [image[o], image[o + 1], image[o + 2]]
+    };
+    let diff = |a: [u8; 3], b: [u8; 3]| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap();
+    let (mut foreground, mut over, mut sum) = (0, 0, 0u64);
+    for y in 0..side {
+        for x in 0..side {
+            let (a, b) = (at(actual, x, y), at(expected, x, y));
+            if Some(&a[..]) == background && Some(&b[..]) == background {
+                continue;
+            }
+            foreground += 1;
+            sum += diff(a, b) as u64;
+            let mut best = u8::MAX;
+            for ny in y.saturating_sub(1)..(y + 2).min(side) {
+                for nx in x.saturating_sub(1)..(x + 2).min(side) {
+                    best = best.min(diff(a, at(expected, nx, ny)));
+                }
+            }
+            over += (best > tolerance) as usize;
+        }
+    }
+    Error {
+        foreground,
+        over,
+        mean: sum as f64 / foreground.max(1) as f64,
+    }
+}
+
+// Live drawing has its own tolerance gate. Hardware interpolation and
+// coverage move silhouettes, texel boundaries and glyph edges by a pixel.
+// Byte blending rounds to nearest rather than half up.
+#[test]
+#[ignore = "requires Vulkan and generated scenes in X3D_BENCH_DIR"]
+fn live_cave_views() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("X3D_BENCH_DIR")?);
+    let g = Gpu::new()?;
+    // From afar the generated grids are thousands of boxes a pixel or two
+    // wide. Stand inside them, as retained_cave_views does, for real surfaces.
+    let inside = Some(glam::Vec3::new(49., 1., -49.));
+    for (path, inside) in [
+        (std::path::PathBuf::from("tests/live.x3d"), None),
+        (std::path::PathBuf::from("tests/mixed.x3d"), None),
+        (dir.join("animated50.x3d"), inside),
+        (dir.join("city100.x3d"), inside),
+    ] {
+        let mut session = Session::load(&path, SIDE, SIDE)?;
+        session.fit = false;
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let room = match inside {
+            Some(at) => Mat4::from_translation(at),
+            None => inverse(Mat4::from_cols_array(&layer.camera.view)),
+        };
+        super::views(&session, room, 0.)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        let mut images = Captures::new();
+        let mut cache = Cache::new(&g, &scene, &images, Mode::Live)?;
+        let live = cache.as_ref().expect("expected live rendering");
+        assert!(live.placements.iter().any(|p| p.shape == Shape::Triangles));
+        for frame in 1..=3 {
+            let t = frame as f64 / 90.;
+            let cameras = super::views(scene.session, room, t)?;
+            super::advance(&g, &mut scene, &mut cache, &images, t, Mode::Live)?;
+            let c = cache.as_mut().expect("expected live rendering");
+            for (eye, &camera) in cameras.iter().enumerate() {
+                let mut times = Times::default();
+                c.draw(&g, &scene, camera, &mut times)?;
+                if frame < 3 {
+                    continue;
+                }
+                let actual = Scene::readback(
+                    &g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.resolved.texture(),
+                )?;
+                let expected = scene.pixels(&g, SIDE, SIDE, 1, Some(camera), &mut images, None)?;
+                if let Ok(dir) = std::env::var("X3D_LIVE_OUT") {
+                    let stem = path.file_stem().unwrap().to_string_lossy();
+                    for (kind, image) in [("live", &actual), ("exact", &expected)] {
+                        let mut ppm = format!("P6\n{SIDE} {SIDE}\n255\n").into_bytes();
+                        ppm.extend_from_slice(image);
+                        std::fs::write(format!("{dir}/{stem}-{eye}-{kind}.ppm"), ppm)?;
+                    }
+                }
+                let e = live_error(&actual, &expected, SIDE as usize, 2);
+                let label = format!("{} view={eye}", path.display());
+                println!(
+                    "{label} foreground={} over={} mean={:.3}",
+                    e.foreground, e.over, e.mean
+                );
+                assert!(
+                    e.over * 500 <= e.foreground,
+                    "{label}: over 0.2% of the foreground beyond two steps"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
     Ok(())
 }

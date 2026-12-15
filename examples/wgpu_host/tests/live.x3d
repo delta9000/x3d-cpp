@@ -1,0 +1,36 @@
+<X3D profile="Full" version="4.0"><Scene>
+  <!-- Live drawing against the exact reference: glyphs, texture sampling,
+       blended edges and a moving placement. -->
+  <Viewpoint position="0 0 5"/>
+  <Background skyColor="0.1 0.2 0.3"/>
+  <DirectionalLight direction="0.3 -0.5 -1"/>
+  <Transform translation="-1.2 0.4 0" rotation="1 1 0 0.6"><Shape>
+    <Appearance>
+      <Material diffuseColor="1 1 1"/>
+      <ImageTexture url='"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAIUlEQVR4nGOQizrxH4SfndAAY3Q+A0EFuCRgfMIKBoEbAKQlooHMMJXIAAAAAElFTkSuQmCC"'>
+        <TextureProperties magnificationFilter="NEAREST_PIXEL" minificationFilter="NEAREST_PIXEL"/>
+      </ImageTexture>
+    </Appearance>
+    <Box size="1.2 1.2 1.2"/>
+  </Shape></Transform>
+  <Transform translation="1.1 0.5 -0.5"><Shape>
+    <Appearance><Material diffuseColor="0.8 0.3 0.2"/></Appearance>
+    <Sphere radius="0.7"/>
+  </Shape></Transform>
+  <Transform DEF="Moving" translation="0.6 0.3 0.6"><Shape>
+    <Appearance><Material transparency="0.4" diffuseColor="0.2 0.9 0.3"/></Appearance>
+    <Sphere radius="0.6"/>
+  </Shape></Transform>
+  <Transform translation="0.2 0.1 1"><Shape>
+    <Appearance><Material transparency="0.6" diffuseColor="0.2 0.3 1"/></Appearance>
+    <Box size="0.9 0.9 0.2"/>
+  </Shape></Transform>
+  <Transform translation="-1.8 -1 0.5"><Shape>
+    <Appearance><Material emissiveColor="1 1 0.6" diffuseColor="0 0 0"/></Appearance>
+    <Text string='"Live 1234" "ABCabc"'><FontStyle size="0.5"/></Text>
+  </Shape></Transform>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <PositionInterpolator DEF="Path" key="0 1" keyValue="0.6 0.3 0.6, -0.4 0.3 0.6"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+  <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+</Scene></X3D>
