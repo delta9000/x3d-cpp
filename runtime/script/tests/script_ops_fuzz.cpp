@@ -1,4 +1,4 @@
-// libFuzzer harness for Script-driven scene edits (ECMAScript on Duktape).
+// libFuzzer harness for Script-driven scene edits (ECMAScript on QuickJS).
 //
 // The input picks statements from a fixed table of Browser and scene calls
 // (create, add and remove root nodes, children edits, ROUTE edits, url swaps,
@@ -17,7 +17,7 @@
 #include <string>
 #include <utility>
 
-#include "EcmaScriptBackend.hpp"
+#include "QuickJsBackend.hpp"
 #include "X3DParse.hpp"
 #include "x3d/sdk.hpp"
 
@@ -131,7 +131,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
   const std::string text = buildScene(data, size);
   try {
     x3d::sdk::SessionOptions options;
-    auto engine = std::make_shared<x3d::runtime::EcmaScriptBackend>();
+    auto engine = std::make_shared<x3d::runtime::QuickJsBackend>();
     engine->setCallBudget(std::chrono::milliseconds(200)); // keep runs short under ASan
     options.scripts.engines.push_back(engine);
     options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();

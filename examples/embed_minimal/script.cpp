@@ -1,7 +1,7 @@
-// Run an inline ECMAScript Script node through the installed x3d_cpp::ecmascript
+// Run an inline ECMAScript Script node through the installed x3d_cpp::quickjs
 // target: parse, attach every Script, tick, and read the ROUTEd result back.
 #include <x3d/session.hpp>
-#include <EcmaScriptBackend.hpp>
+#include <QuickJsBackend.hpp>
 #include <ScriptSystem.hpp>
 #include <x3d/nodes/Transform.hpp>
 
@@ -22,7 +22,7 @@ int main() {
   auto session = x3d::sdk::RuntimeSession::create(
       x3d::sdk::parseDocument(text, x3d::sdk::Encoding::XML));
   auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(
-      std::make_shared<x3d::runtime::EcmaScriptBackend>(), "x3d_embed_script", "4.0");
+      std::make_shared<x3d::runtime::QuickJsBackend>(), "x3d_embed_script", "4.0");
   if (x3d::runtime::ScriptSystem::attachTo(scripts, session->scene(), session->context()) != 1)
     return 2;
   session->tick(1.0);
@@ -33,5 +33,5 @@ int main() {
     std::cerr << "translation " << p.x << ' ' << p.y << ' ' << p.z << '\n';
     return 4;
   }
-  std::cout << "installed ecmascript target ran an inline Script: PASS\n";
+  std::cout << "installed quickjs target ran an inline Script: PASS\n";
 }

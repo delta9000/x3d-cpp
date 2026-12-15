@@ -1,6 +1,6 @@
 // Author-field marshalling and routed output behavior.
 #include "doctest/doctest.h"
-#include "EcmaScriptBackend.hpp"
+#include "QuickJsBackend.hpp"
 #include "ScriptSystem.hpp"
 
 #include "DynamicField.hpp"
@@ -51,7 +51,7 @@ TEST_CASE("source from source code") {
       "function initialize() { Browser.print('init-from-sourceCode'); }");
   script.setLoad(true);
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   sys->attach(&script, ctx);
 
@@ -72,7 +72,7 @@ TEST_CASE("source code precedence") {
   script.setSourceCode("function initialize(){Browser.print('SRC');}");
   script.setLoad(true);
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "b", "v");
   sys->attach(&script, ctx);
 
@@ -89,7 +89,7 @@ TEST_CASE("url fallback") {
   script.setUrl(MFString{"ecmascript:function initialize(){Browser.print('URL');}"});
   script.setLoad(true);  // sourceCode empty
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "b", "v");
   sys->attach(&script, ctx);
 
@@ -113,7 +113,7 @@ TEST_CASE("initial value seeding") {
       script, decl("amount", X3DFieldType::SFFloat, AccessType::InitializeOnly,
                    std::any(SFFloat(0.5f))));
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "b", "v");
   sys->attach(&script, ctx);
 
@@ -158,7 +158,7 @@ TEST_CASE("author output drives route") {
   Transform target;
   target.setTranslation(SFVec3f{0, 0, 0});
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(&script, ctx);
@@ -208,7 +208,7 @@ TEST_CASE("input output author field") {
   ctx.authorFields().addAuthorField(
       script, decl("set_bump", X3DFieldType::SFInt32, AccessType::InputOnly));
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "b", "v");
   ctx.addScriptSystem(sys);
   sys->attach(&script, ctx);
@@ -248,7 +248,7 @@ TEST_CASE("prepare events author output") {
   Transform target;
   target.setTranslation(SFVec3f{0, 0, 0});
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(&script, ctx);
@@ -282,7 +282,7 @@ TEST_CASE("matrix field marshalling") {
       script,
       decl("m_changed", X3DFieldType::SFMatrix4f, AccessType::OutputOnly));
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "b", "v");
   ctx.addScriptSystem(sys);
   sys->attach(&script, ctx);
@@ -331,7 +331,7 @@ TEST_CASE("events processed author output") {
   Transform target;
   target.setTranslation(SFVec3f{0, 0, 0});
 
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "b", "v");
   ctx.addScriptSystem(sys);
   sys->attach(&script, ctx);
@@ -387,7 +387,7 @@ function mixed(value) {
         script, decl(name, X3DFieldType::SFNode, AccessType::InitializeOnly, node));
   }
 
-  auto sys = std::make_shared<ScriptSystem>(std::make_shared<EcmaScriptBackend>(), "b", "v");
+  auto sys = std::make_shared<ScriptSystem>(std::make_shared<QuickJsBackend>(), "b", "v");
   ctx.addScriptSystem(sys);
   sys->attach(&script, ctx);
   int translations = 0, children = 0;

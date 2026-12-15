@@ -8,7 +8,7 @@
 
 #include <x3d/sdk.hpp>
 
-#include <EcmaScriptBackend.hpp>
+#include <QuickJsBackend.hpp>
 #include <x3d/nodes/Group.hpp>
 #include <FieldRead.hpp>
 #include <io/file/FileResolver.hpp>
@@ -60,12 +60,12 @@ struct HeldReplies final : ScriptHostLink {
 const runtime::extract::AssetResolver resolve = runtime::io::file::makeFileResolver(X3DRC_SCENE_CLASSES);
 
 /// One scene, one ScriptSystem with two engines: the external JVM first, then
-/// Duktape for ECMAScript. Each Script runs on the engine that loads the first
+/// QuickJS for ECMAScript. Each Script runs on the engine that loads the first
 /// usable entry of its url.
 struct World {
   std::unique_ptr<sdk::RuntimeSession> rt;
   std::shared_ptr<ProxyScriptEngine> engine;
-  std::shared_ptr<runtime::EcmaScriptBackend> ecma = std::make_shared<runtime::EcmaScriptBackend>();
+  std::shared_ptr<runtime::QuickJsBackend> ecma = std::make_shared<runtime::QuickJsBackend>();
   std::shared_ptr<runtime::ScriptSystem> scripts;
   std::vector<std::string> log;
 

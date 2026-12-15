@@ -106,11 +106,11 @@ project(resource_host LANGUAGES CXX)
 add_subdirectory("${X3D_CPP_SOURCE_DIR}" x3d-cpp EXCLUDE_FROM_ALL)
 add_executable(resource_host main.cpp)
 target_link_libraries(resource_host PRIVATE
-  x3d_cpp::sdk x3d_stbtt x3d_cpp::ecmascript)
+  x3d_cpp::sdk x3d_stbtt x3d_cpp::quickjs)
 ```
 
-The installed package exports the callback interfaces and the Duktape engine
-(`x3d_cpp::ecmascript`); the stb font adapter is available only when building
+The installed package exports the callback interfaces and the QuickJS engine
+(`x3d_cpp::quickjs`); the stb font adapter is available only when building
 from source. An installed-package host can instead supply its own
 `FontMetrics` or `ScriptEngine` implementation.
 
@@ -163,7 +163,7 @@ bundled font. Replace `/path/to/x3d-cpp` with your checkout path in both places:
 cmake -S . -B build -G Ninja \
   -DX3D_CPP_SOURCE_DIR=/path/to/x3d-cpp \
   -DX3D_CPP_BUILD_TESTS=OFF -DX3D_CPP_ENABLE_DEV_TOOLING=OFF \
-  -DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_SCRIPT=ON
+  -DX3D_CPP_BUILD_STBTT=ON
 cmake --build build --target resource_host --parallel 2
 ./build/resource_host /path/to/x3d-cpp/third_party/fonts/LiberationSans-Regular.ttf
 ```
@@ -181,12 +181,12 @@ adapter contract.
 
 First [prepare the backend example](#prepare-the-backend-example). Save the
 following program as `main.cpp`, replacing it if you already tried the font
-recipe. It gives the session the bundled Duktape backend, which runs every
+recipe. It gives the session the bundled QuickJS backend, which runs every
 Script node in the scene:
 
 ```cpp
 #include "x3d/sdk.hpp"
-#include "EcmaScriptBackend.hpp"
+#include "QuickJsBackend.hpp"
 #include <iostream>
 #include <memory>
 
@@ -201,7 +201,7 @@ int main() {
       ]]></Script>
     </Scene></X3D>)");
   sdk::SessionOptions options;
-  options.scripts.engines.push_back(std::make_shared<x3d::runtime::EcmaScriptBackend>());
+  options.scripts.engines.push_back(std::make_shared<x3d::runtime::QuickJsBackend>());
   options.scripts.browserName = "resource-host";
   auto session = sdk::RuntimeSession::create(std::move(doc), std::move(options));
   const auto &scripts = session->scripts();
@@ -223,7 +223,7 @@ From your example directory, configure, build and run. Replace
 cmake -S . -B build -G Ninja \
   -DX3D_CPP_SOURCE_DIR=/path/to/x3d-cpp \
   -DX3D_CPP_BUILD_TESTS=OFF -DX3D_CPP_ENABLE_DEV_TOOLING=OFF \
-  -DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_SCRIPT=ON
+  -DX3D_CPP_BUILD_STBTT=ON
 cmake --build build --target resource_host --parallel 2
 ./build/resource_host
 ```

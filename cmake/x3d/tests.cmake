@@ -410,6 +410,7 @@ if(X3D_CPP_BUILD_TESTS)
     target_link_libraries(x3d_script_system PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_script_system COMMAND x3d_script_system)
 
+    # Duktape-specific tests, built when the opt-in Duktape backend is.
     if(TARGET x3d_ecmascript_backend)
         add_executable(x3d_ecmascript_backend_test
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/ecmascript_backend_test.cpp")
@@ -423,26 +424,30 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_ecmascript_backend x3d_doctest_main)
         add_test(NAME x3d_ecmascript_corpus_smoke
             COMMAND x3d_ecmascript_corpus_smoke_test)
+    endif()
 
+    # Script runtime tests on the default engine (QuickJS).
+    if(TARGET x3d_quickjs)
         add_executable(x3d_script_author_runtime
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/script_author_runtime_test.cpp")
         target_link_libraries(x3d_script_author_runtime PRIVATE
-            x3d_ecmascript_backend x3d_doctest_main)
+            x3d_quickjs x3d_doctest_main)
         add_test(NAME x3d_script_author_runtime COMMAND x3d_script_author_runtime)
 
         add_executable(x3d_session_scripts
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/session_scripts_test.cpp")
         target_link_libraries(x3d_session_scripts PRIVATE
-            x3d_ecmascript_backend x3d_doctest_main)
+            x3d_quickjs x3d_doctest_main)
         add_test(NAME x3d_session_scripts COMMAND x3d_session_scripts)
 
+        # Runs on every built engine: QuickJS, and Duktape when it is on.
         add_executable(x3d_browser_services
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/browser_services_test.cpp")
         target_link_libraries(x3d_browser_services PRIVATE
-            x3d_ecmascript_backend x3d_doctest_main)
-        if(TARGET x3d_quickjs)
-            target_link_libraries(x3d_browser_services PRIVATE x3d_quickjs)
-            target_compile_definitions(x3d_browser_services PRIVATE X3D_TEST_HAVE_QUICKJS=1)
+            x3d_quickjs x3d_doctest_main)
+        if(TARGET x3d_ecmascript_backend)
+            target_link_libraries(x3d_browser_services PRIVATE x3d_ecmascript_backend)
+            target_compile_definitions(x3d_browser_services PRIVATE X3D_TEST_HAVE_DUKTAPE=1)
         endif()
         add_test(NAME x3d_browser_services COMMAND x3d_browser_services)
 
@@ -450,9 +455,9 @@ if(X3D_CPP_BUILD_TESTS)
         add_executable(x3d_script_corpus_e2e
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/script_corpus_e2e_test.cpp")
         target_link_libraries(x3d_script_corpus_e2e PRIVATE
-            x3d_ecmascript_backend x3d_doctest_main)
+            x3d_quickjs x3d_doctest_main)
         add_test(NAME x3d_script_corpus_e2e COMMAND x3d_script_corpus_e2e)
-    target_compile_definitions(x3d_script_corpus_e2e PRIVATE "X3D_TEST_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/data\"")
+        target_compile_definitions(x3d_script_corpus_e2e PRIVATE "X3D_TEST_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/data\"")
     endif()
 
     # The data directory locates committed gzip fixtures and their plain siblings.

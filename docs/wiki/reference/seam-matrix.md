@@ -15,7 +15,7 @@ cover their fixtures, not every X3D obligation. Conformance status belongs in
 
 | Seam | Interface policy | Implementations | Contract or comparison tests |
 |---|---|---|---|
-| ScriptEngine | Stable abstract backend contract | Duktape; optional QuickJS | `x3d_quickjs_swap` |
+| ScriptEngine | Stable abstract backend contract | QuickJS; optional Duktape | `x3d_quickjs_swap` |
 | AssetResolver | Stable callback | Confined local files; optional curl HTTP/FTP | `x3d_fileresolver_test`, `x3d_assetresolver_swap` |
 | PhysicsBackend | Experimental | Optional Jolt | `x3d_physics_jolt`, `x3d_physics_system`, `x3d_physics_session` |
 | AudioBackend | Stable abstract backend contract | BuiltinDsp | `x3d_sound_system`, `x3d_sound_immersive_classic` and focused DSP tests |
@@ -28,7 +28,7 @@ cover their fixtures, not every X3D obligation. Conformance status belongs in
 
 ## ScriptEngine
 
-The differential suite runs authored scripts through Duktape and QuickJS and
+The differential suite runs authored scripts through QuickJS and Duktape and
 compares observable traces. It does not establish every scripting
 requirement. See [ADR-0022](../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)
 and [Script runtime](subsystems/system-script.md).

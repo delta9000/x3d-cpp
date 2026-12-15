@@ -76,14 +76,21 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_corpus_audit_selftest
             x3d_runtime_tick_profile)
     endif()
-    if(TARGET x3d_ecmascript_backend)
+    if(TARGET x3d_quickjs)
         list(APPEND _x3d_behavior_targets
-            x3d_ecmascript_backend_test
-            x3d_ecmascript_corpus_smoke_test
+            x3d_quickjs_backend_test
             x3d_script_author_runtime
             x3d_session_scripts
             x3d_browser_services
             x3d_script_corpus_e2e)
+    endif()
+    if(TARGET x3d_ecmascript_backend)
+        list(APPEND _x3d_behavior_targets
+            x3d_ecmascript_backend_test
+            x3d_ecmascript_corpus_smoke_test)
+    endif()
+    if(TARGET x3d_quickjs_swap)
+        list(APPEND _x3d_behavior_targets x3d_quickjs_swap)
     endif()
 
     if(TARGET x3d_c_api_test)
@@ -198,14 +205,21 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_corpus_audit_selftest
             x3d_corpus_tools_cli_test)
     endif()
-    if(TARGET x3d_ecmascript_backend)
+    if(TARGET x3d_quickjs)
         list(APPEND _x3d_behavior_tests
-            x3d_ecmascript_backend
-            x3d_ecmascript_corpus_smoke
+            x3d_quickjs_backend
             x3d_script_author_runtime
             x3d_session_scripts
             x3d_browser_services
             x3d_script_corpus_e2e)
+    endif()
+    if(TARGET x3d_ecmascript_backend)
+        list(APPEND _x3d_behavior_tests
+            x3d_ecmascript_backend
+            x3d_ecmascript_corpus_smoke)
+    endif()
+    if(TARGET x3d_quickjs_swap)
+        list(APPEND _x3d_behavior_tests x3d_quickjs_swap)
     endif()
     if(NOT X3D_CPP_SAN)
         list(APPEND _x3d_behavior_tests x3d_install_embed_smoke x3d_scene_suite_mutation)

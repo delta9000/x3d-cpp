@@ -56,8 +56,8 @@ if(X3D_CPP_BUILD_X3DRC)
     set_target_properties(x3drc_serve PROPERTIES OUTPUT_NAME "x3drc-serve")
     target_link_libraries(x3drc_serve PRIVATE x3drc x3d_cpp::sdk)
     target_compile_definitions(x3drc_serve PRIVATE X3DRC_SERVER_VERSION="${PROJECT_VERSION}")
-    if(TARGET x3d_ecmascript_backend)
-        target_link_libraries(x3drc_serve PRIVATE x3d_ecmascript_backend)
+    if(TARGET x3d_quickjs)
+        target_link_libraries(x3drc_serve PRIVATE x3d_quickjs)
         target_compile_definitions(x3drc_serve PRIVATE X3DRC_HAVE_SCRIPT=1)
     endif()
 
@@ -94,7 +94,7 @@ if(X3D_CPP_BUILD_X3DRC)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)
 
         # External Script hosts: a real JVM runs the test Script programs.
-        if(TARGET x3drc_java_host AND TARGET x3d_ecmascript_backend)
+        if(TARGET x3drc_java_host AND TARGET x3d_quickjs)
             set(_x3drc_test_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-host")
             set(_x3drc_scene_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene")
             file(GLOB_RECURSE _x3drc_test_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/host/*.java")
@@ -113,7 +113,7 @@ if(X3D_CPP_BUILD_X3DRC)
             add_dependencies(x3drc_java_test_classes x3drc_java_host)
             add_executable(x3drc_script_host_test "${_x3drc}/tests/script_host_test.cpp")
             add_dependencies(x3drc_script_host_test x3drc_java_test_classes)
-            target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_ecmascript_backend x3d_doctest_main)
+            target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_quickjs x3d_doctest_main)
             target_compile_definitions(x3drc_script_host_test PRIVATE
                 X3DRC_JAVA="${Java_JAVA_EXECUTABLE}"
                 X3DRC_SCRIPT_CLASSPATH="${X3DRC_JAVA_HOST_JAR}:${_x3drc_test_classes}"

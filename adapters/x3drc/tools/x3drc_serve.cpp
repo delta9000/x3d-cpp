@@ -10,7 +10,7 @@
 #include <ScriptSystem.hpp>
 #endif
 #ifdef X3DRC_HAVE_SCRIPT
-#include <EcmaScriptBackend.hpp>
+#include <QuickJsBackend.hpp>
 #endif
 #ifdef X3DRC_HAVE_JAVA
 #include "x3drc/script_host.hpp"
@@ -203,7 +203,7 @@ int main(int argc, char **argv) {
     std::vector<std::shared_ptr<x3d::runtime::ScriptEngine>> engines;
     x3d::runtime::extract::AssetResolver resolver;
 #ifdef X3DRC_HAVE_SCRIPT
-    engines.push_back(std::make_shared<x3d::runtime::EcmaScriptBackend>());
+    engines.push_back(std::make_shared<x3d::runtime::QuickJsBackend>());
 #endif
 #ifdef X3DRC_HAVE_JAVA
     if (java) {

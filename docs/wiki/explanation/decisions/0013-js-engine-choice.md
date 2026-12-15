@@ -2,8 +2,9 @@
 title: "ADR-0013: ECMAScript Engine Choice for Script/SAI"
 summary: Duktape 2.7.0 was chosen as the reference ECMAScript backend, vendored as a single 2-file bundle, behind a language-agnostic ScriptEngine seam that admits any future engine.
 tags: [adr, ecmascript, duktape, script, sai]
-updated: 2026-06-20
+updated: 2026-12-15
 related:
+  - 0124-quickjs-default-engine.md
   - ../architecture.md
   - ../../reference/subsystems/system-script.md
 ---
@@ -12,7 +13,8 @@ related:
 
 ## Status
 
-Accepted — 2026-06-16
+Superseded by [ADR-0124](0124-quickjs-default-engine.md): QuickJS is the
+default engine and Duktape is opt-in.
 
 ## Context
 

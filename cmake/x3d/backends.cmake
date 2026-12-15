@@ -164,50 +164,6 @@ if(X3D_CPP_BUILD_PHYSICS)
     endif()
 endif()
 
-# Optional QuickJS ScriptEngine implementation (ADR-0022).
-option(X3D_CPP_BUILD_QUICKJS "Build QuickJS ScriptEngine backend (OFF default)" OFF)
-
-if(X3D_CPP_BUILD_QUICKJS)
-    include(FetchContent)
-    # quickjs-ng predates CMP0077; ask its option() calls to honor our scoped
-    # defaults without rewriting the parent's cache. The engine builds as
-    # a static lib only (no shared, no examples/libc/install) and cannot clobber
-    # our build. Its main library target is `qjs` (see its CMakeLists).
-    x3d_dependency_scope_begin()
-    set(QJS_BUILD_EXAMPLES OFF)
-    set(QJS_BUILD_LIBC OFF)
-    set(QJS_ENABLE_INSTALL OFF)
-    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
-    FetchContent_Declare(quickjs_ng
-        GIT_REPOSITORY https://github.com/quickjs-ng/quickjs.git
-        GIT_TAG v0.15.1
-        GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(quickjs_ng)
-    x3d_dependency_scope_end()
-
-    add_library(x3d_quickjs STATIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/QuickJsBackend.cpp")
-    # Keep engine headers and flags private to the implementation.
-    target_link_libraries(x3d_quickjs PUBLIC x3d_cpp::x3d_cpp)
-    target_link_libraries(x3d_quickjs PRIVATE qjs)
-    target_include_directories(x3d_quickjs PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script")
-    # quickjs-ng headers are warning-noisy; silence them on this TU only.
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(x3d_quickjs PRIVATE -w)
-    endif()
-
-    if(X3D_CPP_BUILD_TESTS)
-        enable_testing()
-        # Lifecycle: load/init/shutdown/prepareEvents/invoke/eventsProcessed,
-        # syntax-error -> kInvalidScriptHandle, independent per-script contexts.
-        add_executable(x3d_quickjs_backend_test
-            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/quickjs_backend_test.cpp")
-        target_link_libraries(x3d_quickjs_backend_test PRIVATE x3d_quickjs x3d_doctest_main)
-        add_test(NAME x3d_quickjs_backend COMMAND x3d_quickjs_backend_test)
-    endif()
-endif()
-
 # Optional DIS UDP network (ADR-0092): IEEE 1278.1 v6 PDUs via open-dis-cpp,
 # UDP sockets via standalone asio. Both stay private to UdpDisNetwork.cpp.
 option(X3D_CPP_BUILD_DIS "Build the open-dis-cpp + asio UDP DIS network backend (OFF default)" OFF)

@@ -11,6 +11,7 @@
 #include "DeterministicDate.hpp" // Date.now()/new Date() -> injected clock
 #include "BrowserServices.hpp"   // Browser services shared with Duktape
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
+#include "ProtoNameMaps.hpp"     // field type names for MF element defaults
 #include "DynamicField.hpp" // author-field store (mirrors EcmaScriptBackend §3.5)
 #include "SaiContext.hpp"   // post author outputs into the cascade
 #include "x3d/nodes/X3DNode.hpp"      // SFNode wrapping (X3DNode*)
@@ -20,14 +21,18 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -1129,6 +1134,177 @@ JSValue node_toString(JSContext *ctx, JSValueConst self, int, JSValueConst *) {
   return JS_NewString(ctx, text.c_str());
 }
 
+void throwScriptError(JSContext *ctx, const std::string &message);
+
+std::optional<uint32_t> arrayIndex(std::string_view key) {
+  if (key.empty() || (key.size() > 1 && key.front() == '0')) return {};
+  uint32_t index = 0;
+  const auto end = key.data() + key.size();
+  const auto [next, ec] = std::from_chars(key.data(), end, index);
+  if (ec != std::errc{} || next != end || index == std::numeric_limits<uint32_t>::max())
+    return {};
+  return index;
+}
+
+// Extend an MF array to `end` elements of the field's SF default.
+bool fillFieldGap(JSContext *ctx, JSValueConst array, int64_t end, X3DFieldType type) {
+  int64_t start = 0;
+  if (JS_GetLength(ctx, array, &start) < 0) return false;
+  if (end <= start) return true;
+  std::string single = codec::fieldTypeName(type);
+  single[0] = 'S';
+  const auto elementType = codec::fieldTypeFromName(single);
+  const auto initial = fieldTypeDefault(elementType);
+  for (auto i = start; i < end; ++i) {
+    JSValue element = pushValue(ctx, initial, elementType);
+    if (JS_IsException(element) || JS_SetPropertyInt64(ctx, array, i, element) < 0) return false;
+  }
+  return true;
+}
+
+// The Proxy `set` trap on an inputOutput field value read from a peer node
+// (data: the node handle, the field name). A component, element index or MF
+// `length` write updates the field through the direct-output queue; any other
+// key is a local property of the snapshot. Mirrors the Duktape node_field_set.
+JSValue node_field_set(JSContext *ctx, JSValueConst /*handler*/, int argc, JSValueConst *argv,
+                       int /*magic*/, JSValueConst *data) {
+  SaiContext *sai = saiOf(ctx);
+  const SFNode node = extractNode(ctx, data[0]);
+  if (!sai || !node) {
+    throwScriptError(ctx, "SFNode: DISPOSED node field");
+    return JS_EXCEPTION;
+  }
+  JSValueConst snapshot = argc > 0 ? argv[0] : JS_UNDEFINED;
+  JSValueConst property = argc > 1 ? argv[1] : JS_UNDEFINED;
+  JSValueConst assigned = argc > 2 ? argv[2] : JS_UNDEFINED;
+  const char *fieldText = JS_ToCString(ctx, data[1]);
+  if (!fieldText) return JS_EXCEPTION;
+  const std::string field = fieldText;
+  JS_FreeCString(ctx, fieldText);
+  std::optional<FieldInfo> info;
+  try {
+    info = sai->fieldInfo(*node, field);
+  } catch (const std::exception &) {
+  }
+  if (!info || info->access != AccessType::InputOutput || !info->get) {
+    throwScriptError(ctx, "SFNode: INVALID_ACCESS_TYPE (the field is not writable)");
+    return JS_EXCEPTION;
+  }
+
+  JSAtom atom = JS_ValueToAtom(ctx, property);
+  if (atom == JS_ATOM_NULL) return JS_EXCEPTION;
+  struct AtomGuard {
+    JSContext *ctx;
+    JSAtom atom;
+    ~AtomGuard() { JS_FreeAtom(ctx, atom); }
+  } atomGuard{ctx, atom};
+  std::string key;
+  const bool symbol = JS_IsSymbol(property);
+  if (!symbol) {
+    const char *text = JS_AtomToCString(ctx, atom);
+    if (!text) return JS_EXCEPTION;
+    key = text;
+    JS_FreeCString(ctx, text);
+  }
+  const bool array = JS_IsArray(snapshot);
+  const bool multi = std::string_view(codec::fieldTypeName(info->type)).starts_with("MF");
+  const auto index = array && !symbol ? arrayIndex(key) : std::optional<uint32_t>{};
+  const bool length = multi && !symbol && key == "length";
+  // Keep reads at the committed value. Each write starts with any already
+  // queued full value so fresh property lookups and older aliases merge.
+  std::any value;
+  try {
+    value = sai->pendingDirectWrite(*node, info->x3dName);
+    if (!value.has_value()) value = info->get(*node);
+  } catch (const std::exception &e) {
+    throwScriptError(ctx, std::string("SFNode: ") + e.what());
+    return JS_EXCEPTION;
+  }
+  JsValue update(ctx, pushValue(ctx, value, info->type));
+  if (update.isException()) return JS_EXCEPTION;
+  bool component = false;
+  if (!array && !symbol) {
+    JsValue current(ctx, JS_GetProperty(ctx, update.get(), atom));
+    if (current.isException()) return JS_EXCEPTION;
+    component = JS_IsNumber(current.get()) ||
+                (info->type == X3DFieldType::SFImage && key == "array");
+  }
+  if (!component && !length && !index) {
+    // A local JS property, not a field element.
+    if (JS_SetProperty(ctx, snapshot, atom, JS_DupValue(ctx, assigned)) < 0) return JS_EXCEPTION;
+    return JS_TRUE;
+  }
+  if (!sai->mayWrite(node.get())) {
+    throwScriptError(ctx, "SFNode: directOutput=FALSE forbids writing '" + field + "'");
+    return JS_EXCEPTION;
+  }
+
+  // An MF write is either `length` or an element index.
+  if (multi && !length && !index) {
+    throwScriptError(ctx, "SFNode: invalid field element '" + key + "'");
+    return JS_EXCEPTION;
+  }
+  const uint32_t element = index.value_or(0);
+  if (multi) {
+    double extent = double(element) + 1;
+    if (length && JS_ToFloat64(ctx, &extent, assigned) < 0) return JS_EXCEPTION;
+    if (!(extent >= 0 && extent <= double(ScriptEngine::kMaxMFLength)) ||
+        extent != std::floor(extent))
+      return JS_ThrowRangeError(ctx, "SFNode: invalid MF field length");
+    if (!fillFieldGap(ctx, update.get(), length ? int64_t(extent) : int64_t(element), info->type))
+      return JS_EXCEPTION;
+  } else if (array) {
+    int64_t size = 0;
+    if (JS_GetLength(ctx, update.get(), &size) < 0) return JS_EXCEPTION;
+    if (element >= size) return JS_ThrowRangeError(ctx, "SFNode: matrix index out of range");
+  }
+  if (JS_SetProperty(ctx, update.get(), atom, JS_DupValue(ctx, assigned)) < 0) return JS_EXCEPTION;
+  std::any updated = toValue(ctx, update.get(), info->type);
+  if (JS_HasException(ctx)) return JS_EXCEPTION;
+  try {
+    sai->setField(node, info->x3dName, std::move(updated));
+  } catch (const std::exception &e) {
+    throwScriptError(ctx, std::string("SFNode: ") + e.what());
+    return JS_EXCEPTION;
+  }
+
+  // An alias can read its own updates. Plain node.field reads still marshal a
+  // new value from the committed scene.
+  if (multi) {
+    int64_t size = 0;
+    if (JS_GetLength(ctx, update.get(), &size) < 0 || JS_SetLength(ctx, snapshot, size) < 0)
+      return JS_EXCEPTION;
+  }
+  JSPropertyEnum *names = nullptr;
+  uint32_t count = 0;
+  if (JS_GetOwnPropertyNames(ctx, &names, &count, update.get(),
+                             JS_GPN_STRING_MASK | JS_GPN_ENUM_ONLY) < 0)
+    return JS_EXCEPTION;
+  bool ok = true;
+  for (uint32_t i = 0; ok && i < count; ++i) {
+    JSValue v = JS_GetProperty(ctx, update.get(), names[i].atom);
+    ok = !JS_IsException(v) && JS_SetProperty(ctx, snapshot, names[i].atom, v) >= 0;
+  }
+  JS_FreePropertyEnum(ctx, names, count);
+  return ok ? JS_TRUE : JS_EXCEPTION;
+}
+
+// Wrap a field value in a Proxy whose set trap writes through to the node.
+// The handle does not retain the scene node (ADR-0048).
+JSValue wrapNodeField(JSContext *ctx, JSValueConst nodeHandle, JSValue value,
+                      const char *field) {
+  JsValue target(ctx, value);
+  JsValue name(ctx, JS_NewString(ctx, field));
+  if (name.isException()) return JS_EXCEPTION;
+  JSValueConst data[2] = {nodeHandle, name.get()};
+  JsValue handler(ctx, JS_NewObject(ctx));
+  if (handler.isException()) return JS_EXCEPTION;
+  JSValue set = JS_NewCFunctionData(ctx, node_field_set, 4, 0, 2, data);
+  if (JS_IsException(set) || JS_SetPropertyStr(ctx, handler.get(), "set", set) < 0)
+    return JS_EXCEPTION;
+  return JS_NewProxy(ctx, target.get(), handler.get());
+}
+
 JSValue node_get_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
                           JSValueConst /*receiver*/) {
   SaiContext *sai = saiOf(ctx);
@@ -1141,12 +1317,17 @@ JSValue node_get_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
     return JS_NewCFunction(ctx, node_toString, "toString", 0);
   }
   JSValue out = JS_UNDEFINED;
+  bool writable = false;
   try {
-    if (auto info = sai->fieldInfo(*node, name); info && info->get)
+    if (auto info = sai->fieldInfo(*node, name); info && info->get) {
       out = pushValue(ctx, info->get(*node), info->type);
+      writable = info->access == AccessType::InputOutput && info->x3dName == name &&
+                 info->type != X3DFieldType::SFNode && node.get() != &sai->script();
+    }
   } catch (const std::exception &) {
     out = JS_UNDEFINED;  // retired context: reads as undefined
   }
+  if (writable && JS_IsObject(out)) out = wrapNodeField(ctx, obj, out, name);
   JS_FreeCString(ctx, name);
   return out;
 }

@@ -1,7 +1,7 @@
 #include "doctest/doctest.h"
 #include "FieldRead.hpp"
 // File-authored Script lifecycle and output behavior.
-#include "EcmaScriptBackend.hpp"
+#include "QuickJsBackend.hpp"
 #include "ScriptSystem.hpp"
 
 #include "DynamicField.hpp"
@@ -105,7 +105,7 @@ void testXmlFixture(const std::string &dataDir) {
   CHECK_MESSAGE((script->getSourceCode().find("function enabled") != std::string::npos), "xml fixture: CDATA ecmascript body captured into sourceCode");
 
   X3DExecutionContext ctx(doc.scene.authorFields);
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(script, ctx);
@@ -135,7 +135,7 @@ void testVrmlFixture(const std::string &dataDir) {
   CHECK_MESSAGE((ScriptSystem::scriptSource(*script).find("function enabled") != std::string::npos), "vrml fixture: inline url body is the script source");
 
   X3DExecutionContext ctx(doc.scene.authorFields);
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(script, ctx);
@@ -179,7 +179,7 @@ TEST_CASE("real corpus not inert") {
   CHECK_MESSAGE((script->getSourceCode().find("function enabled") != std::string::npos), "real corpus: CDATA ecmascript body captured into sourceCode");
 
   X3DExecutionContext ctx(doc.scene.authorFields);
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(script, ctx);
@@ -231,7 +231,7 @@ TEST_CASE("routed event in end to end") {
   if (scripts.empty() || !src || !t) return;
 
   X3DExecutionContext ctx(doc.scene.authorFields);
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(scripts[0], ctx);
@@ -269,7 +269,7 @@ TEST_CASE("routed input output sticks") {
   Script *script = scripts[0];
 
   X3DExecutionContext ctx(doc.scene.authorFields);
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = std::make_shared<QuickJsBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(script, ctx);

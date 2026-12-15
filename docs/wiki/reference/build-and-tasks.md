@@ -30,9 +30,9 @@ for Python commands, so you don't need to activate a virtual environment.
 | Preset | Directory | Configuration |
 |---|---|---|
 | `dev` | `build/` | Unoptimized; per-header isolation disabled |
-| `full` | `build-full/` | `dev` with stb_image, Wuffs, KTX2 (Basis Universal), stb_truetype, libcurl, QuickJS, DIS, pl_mpeg, Draco and Jolt physics; fetches the pinned Cesium 3D Tiles samples for the importer tests (`X3D_CPP_FETCH_TILES_SAMPLES`) |
+| `full` | `build-full/` | `dev` with stb_image, Wuffs, KTX2 (Basis Universal), stb_truetype, libcurl, Duktape, DIS, pl_mpeg, Draco and Jolt physics; fetches the pinned Cesium 3D Tiles samples for the importer tests (`X3D_CPP_FETCH_TILES_SAMPLES`) |
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
-| `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, QuickJS, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
+| `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, Duktape, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
 | `fuzz` | `build-fuzz/` | Clang; libFuzzer, AddressSanitizer, and UndefinedBehaviorSanitizer |
 | `bench` | `build-bench/` | Release with frame pointers; examples and benchmark tools (`x3d_cave_bench`, `x3d_runtime_tick_profile`); tests off. The [benchmark recipe](../how-to/measure-tick-phases.md#reproduce-the-runtime-benchmarks) uses it |
@@ -66,11 +66,11 @@ at configure time; optional backends that fetch sources do so at configure time.
 | `X3D_CPP_BUILD_EXAMPLES` | ON at top level | SDK examples, benchmark and profile tools |
 | `X3D_CPP_SHARED_NODES` | ON except Windows | Node and runtime libraries as shared libraries |
 | `X3D_CPP_BUILD_C_API` | OFF | Shared and static C API (`adapters/c_api`) |
-| `X3D_C_API_SCRIPT_ENGINE` | `AUTO` | Script engine in the C API: `AUTO`, `ECMASCRIPT`, `QUICKJS` or `NONE` |
+| `X3D_C_API_SCRIPT_ENGINE` | `AUTO` | Script engine in the C API: `AUTO`, `QUICKJS`, `DUKTAPE` or `NONE` |
 | `X3D_CPP_BUILD_X3DRC` | OFF | X3DRC control-protocol server and `x3drc-serve` (POSIX) |
 | `X3D_CPP_X3DRC_REQUIRE_JAVA` | OFF | Fail configure without Java 17+ instead of omitting the Java Script host |
-| `X3D_CPP_BUILD_SCRIPT` | ON | ECMAScript Script engine on vendored Duktape |
-| `X3D_CPP_BUILD_QUICKJS` | OFF | QuickJS Script engine (fetched) |
+| `X3D_CPP_BUILD_QUICKJS` | ON | ECMAScript Script engine on vendored QuickJS (quickjs-ng) |
+| `X3D_CPP_BUILD_DUKTAPE` | OFF | ES5 Script engine on vendored Duktape; also builds its tests and `x3d_quickjs_swap` |
 | `X3D_CPP_BUILD_EXT` | OFF | Opt-in `runtime/ext` extensions (foreign-format codecs, binary geometry) |
 | `X3D_CPP_BUILD_STB` | OFF | stb_image texture decoder |
 | `X3D_CPP_BUILD_WUFFS` | OFF | Wuffs texture decoder |
@@ -165,7 +165,7 @@ uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds th
 | Harness | Source | Input |
 | --- | --- | --- |
 | `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding |
-| `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on Duktape |
+| `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
 | `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH importers |
 | `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
 

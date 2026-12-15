@@ -6,7 +6,7 @@ set(_x3d_scene_run_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_batch.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_json.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_single.cpp")
-if(TARGET x3d_ecmascript_backend)
+if(TARGET x3d_quickjs)
     list(APPEND _x3d_scene_run_sources "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_script_host.cpp")
 endif()
 
@@ -71,13 +71,13 @@ elseif(TARGET x3d_ktx2)
     target_link_libraries(x3d_cli PRIVATE x3d_ktx2)
     target_compile_definitions(x3d_cli PRIVATE X3D_IMPORT_HAVE_KTX2=1)
 endif()
-# `x3d sim` drives the behavior runtime; link the ECMAScript backend so Script
-# nodes actually run when it is available (it lives behind X3D_CPP_BUILD_SCRIPT,
+# `x3d sim` drives the behavior runtime; link the QuickJS backend so Script
+# nodes actually run when it is available (it lives behind X3D_CPP_BUILD_QUICKJS,
 # ON by default, independent of X3D_CPP_BUILD_TESTS). When absent (explicitly
 # turned OFF), sim degrades cleanly: scripts are inert (reported, not a
 # failure). The compile define gates the optional ScriptSystem include.
-if(TARGET x3d_ecmascript_backend)
-    target_link_libraries(x3d_cli PRIVATE x3d_ecmascript_backend)
+if(TARGET x3d_quickjs)
+    target_link_libraries(x3d_cli PRIVATE x3d_quickjs)
     target_compile_definitions(x3d_cli PRIVATE X3D_SIM_HAVE_SCRIPT=1)
 endif()
 # With X3DRC and a JDK, `x3d sim --java` runs Java Scripts in the external
@@ -122,8 +122,8 @@ function(_x3d_configure_scene_runner target)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
     target_link_libraries(${target} PRIVATE x3d_cpp::sdk)
-    if(TARGET x3d_ecmascript_backend)
-        target_link_libraries(${target} PRIVATE x3d_ecmascript_backend)
+    if(TARGET x3d_quickjs)
+        target_link_libraries(${target} PRIVATE x3d_quickjs)
         target_compile_definitions(${target} PRIVATE X3D_SIM_HAVE_SCRIPT=1)
     endif()
     if(TARGET x3d_physics_jolt)
@@ -221,8 +221,8 @@ if(X3D_CPP_BUILD_TESTS)
     target_include_directories(x3d_sim_behavior_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli")
     target_link_libraries(x3d_sim_behavior_test PRIVATE x3d_cpp::sdk x3d_doctest_main)
-    if(TARGET x3d_ecmascript_backend)
-        target_link_libraries(x3d_sim_behavior_test PRIVATE x3d_ecmascript_backend)
+    if(TARGET x3d_quickjs)
+        target_link_libraries(x3d_sim_behavior_test PRIVATE x3d_quickjs)
         target_compile_definitions(x3d_sim_behavior_test PRIVATE X3D_SIM_HAVE_SCRIPT=1)
     endif()
     add_test(NAME x3d_sim_behavior_test COMMAND x3d_sim_behavior_test)
