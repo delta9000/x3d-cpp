@@ -44,6 +44,33 @@ pub fn cpu() -> f64 {
 
 pub const SIDE: u32 = 1024;
 
+// Match tools/cave_bench.cpp. Align a cube diagonal with the grid normal
+// so even a planar grid crosses every wall. Only deep6x5 lies in XY.
+fn bench_room(path: &Path, authored: Mat4) -> Mat4 {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    let name = path.file_stem().and_then(|s| s.to_str());
+    let center = match name {
+        Some("city100") => [99., 1.5, -99.],
+        Some("cad300") => [119., 0., -79.],
+        Some("animated50" | "b10") => [49., 1., -49.],
+        Some("lodfield60") => [88.5, 0.5, -88.5],
+        Some("deep6x5") => [1.5, 1.5, 0.],
+        Some("inline80") => [67.5, 1.5, -52.5],
+        _ => return authored,
+    };
+    let mut room = Mat4::from_translation(center.into());
+    if name == Some("deep6x5") {
+        room *= Mat4::from_rotation_x(FRAC_PI_2);
+    }
+    room * Mat4::from_rotation_z(0.615_479_7) * Mat4::from_rotation_x(FRAC_PI_4)
+}
+
+// Track the same head for LOD and interaction in the bound viewpoint's frame.
+fn track(s: &Session, view: Mat4, head: Mat4) -> Result<()> {
+    let offset = (view * head).to_cols_array();
+    unsafe { check(x3d_session_set_view_offset(s.raw, offset.as_ptr())) }
+}
+
 // One view of the room: off-axis camera, viewport and the eye that LOD and
 // Billboard use. A room's eyes share one index space for visibility.
 #[derive(Clone, Copy)]
@@ -347,12 +374,15 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let mut session = Session::load(path, SIDE, SIDE)?;
+    let mut session = Session::load_with_input(path, SIDE, SIDE, true)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
     session.fit = false;
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-    let room = inverse(Mat4::from_cols_array(&layer.camera.view));
-    set_views(&session, &walls(room, tracked(room, 0.), &[SIDE; 12])?)?;
+    let view = Mat4::from_cols_array(&layer.camera.view);
+    let room = bench_room(path, inverse(view));
+    let head = tracked(room, 0.);
+    track(&session, view, head)?;
+    set_views(&session, &walls(room, head, &[SIDE; 12])?)?;
     let mut scene = session.tick(g, 0., false)?;
     ensure!(
         scene.layers.len() == 1
@@ -376,6 +406,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         let t = f as f64 / 90.;
         let start = cpu();
         let head = tracked(room, t);
+        track(scene.session, view, head)?;
         let eyes = walls(room, head, &[SIDE; 12])?;
         let mut times = Times::default();
         let visibility = frame(
@@ -391,6 +422,21 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         )?;
         let mut total = cpu() - start;
         let feed = total - times.visible;
+        if f == 1 {
+            let full;
+            let masks = match visibility.masks.get(&(SIDE, SIDE)) {
+                Some(chunks) => &chunks[0],
+                None => {
+                    let clips: Vec<_> = eyes.iter().map(|e| e.projection * e.view).collect();
+                    full = scene.session.visibility(&clips, SIDE, SIDE)?;
+                    &full
+                }
+            };
+            let counts: Vec<_> = (0..eyes.len())
+                .map(|i| masks.iter().filter(|&&mask| mask & (1 << i) != 0).count())
+                .collect();
+            eprintln!("visible_items: {counts:?}");
+        }
         for target in &mut targets {
             for e in target.eyes.clone() {
                 let begin = cpu();

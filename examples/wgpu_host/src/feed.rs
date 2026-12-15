@@ -214,6 +214,10 @@ impl Session {
     }
 
     pub fn load(path: &Path, w: u32, h: u32) -> Result<Self> {
+        Self::load_with_input(path, w, h, false)
+    }
+
+    pub fn load_with_input(path: &Path, w: u32, h: u32, interactive: bool) -> Result<Self> {
         let path = fs::canonicalize(path)?;
         ensure!(
             fs::metadata(&path)?.len() <= 256 << 20,
@@ -248,6 +252,7 @@ impl Session {
                 )
             })?;
             let opt = x3d_session_options {
+                interactive: interactive.into(),
                 struct_size: size_of::<x3d_session_options>() as _,
                 scripts: u8::from(!x3d_script_engine().is_null()),
                 resource_handler: Some(resource),

@@ -38,8 +38,8 @@ It fails if the extraction walk budget is exhausted.
 
 `x3d_cave_bench` drives a scene the way an immersive host does: tracker poses
 arrive faster than frames, a wand ray moves every frame, and each frame runs one
-tick and one delta. The room origin is the bound Viewpoint, so the head starts
-at the authored eye point and walks along the room's -Z.
+tick and one delta. By default the room origin is the bound Viewpoint, so the
+head starts at the authored eye point and walks along the room's -Z.
 
 ```sh
 cmake --preset dev -DX3D_CPP_BUILD_EXAMPLES=ON
@@ -84,14 +84,21 @@ one scripted head pose per frame, disables the wand and always picks one
 pixel. These settings override the rate, wand and pick options. The walk
 moves the whole room while sway and yaw move the eyes inside it.
 
+For the six generated filenames below (also `b10.x3d`), both CAVE tools
+start near the grid center with a cube diagonal normal to the grid. This
+lets even a flat grid cross all six walls. Other filenames use the bound
+Viewpoint. Leave walk at zero for the comparison since walking along the
+tilted room axis can leave the field. On the first warmup both tools print
+visible item counts to stderr in left/right eye pairs for front, back,
+left, right, ceiling and floor. Counts reflect frustum visibility before
+occlusion.
+
 ```sh
 cmake --preset bench
 cmake --build --preset bench --target x3d_cave_bench
 python3 scripts/gen_bench_scenes.py bench-scenes city100 cad300 lodfield60 animated50 deep6x5 inline80
 for scene in city100 cad300 lodfield60 animated50 deep6x5 inline80; do
-  walk=0
-  if [ "$scene" = lodfield60 ]; then walk=180; fi
-  ./build-bench/x3d_cave_bench "bench-scenes/$scene.x3d" --cave --frames 600 --walk "$walk" > "$scene.json"
+  ./build-bench/x3d_cave_bench "bench-scenes/$scene.x3d" --cave --frames 600 > "$scene.json"
 done
 ```
 
