@@ -1,4 +1,4 @@
-import { f32, rowDot3 } from './math.js';
+import { f32, mul32, pointCoord32, rowDot3 } from './math.js';
 import { splatSortPipelines, gpuSplatSort, splatEye, cpuSplatOrder } from './splat-sort.js';
 
 // X3D 4.1 GaussianSplats (cpu_raster SplatRender.hpp, ADR-0116):
@@ -115,10 +115,202 @@ fn gaussian(power : f32) -> f32 {
 
 export { SPLAT_BATCH, SPLAT_WGSL };
 
+// ADR-0117. The low n indices are authored leaves. A split between sorted
+// positions k-1 and k owns index n+k-1, so the tree needs exactly 2n-1 slots.
+function spreadBits(v) {
+  v = (v | (v << 16)) & 0x030000ff;
+  v = (v | (v << 8)) & 0x0300f00f;
+  v = (v | (v << 4)) & 0x030c30c3;
+  return (v | (v << 2)) & 0x09249249;
+}
+
+function area(c, i) {
+  const x = c[i], y = c[i+3], z = c[i+5];
+  return Math.sqrt(Math.max(0, x*y + x*z + y*z - c[i+1]**2 - c[i+2]**2 - c[i+4]**2));
+}
+
+// The same local, smoothed covariance as splatCovariance in SplatLod.hpp.
+function leaf(s, i, c, r) {
+  const ax = s.scales[3*i], ay = s.scales[3*i+1], az = s.scales[3*i+2];
+  const pitch = Math.min(ax, ay, az), variance = f32(f32(f32(0.2) * pitch) * pitch);
+  const smooth = a => f32(Math.sqrt(f32(f32(a * a) + variance)));
+  const sx = smooth(ax), sy = smooth(ay), sz = smooth(az);
+  const volume = pitch > 0 ? f32(f32(f32(ax/sx) * f32(ay/sy)) * f32(az/sz)) : 1;
+  const x = s.rotations[4*i], y = s.rotations[4*i+1], z = s.rotations[4*i+2], w = s.rotations[4*i+3];
+  const diag = (a, b) => f32(1 - 2*f32(f32(a*a) + f32(b*b)));
+  const off = (a, b, d) => 2*f32(f32(a*b) + f32(w*d));
+  r[0] = sx*diag(y,z); r[1] = sy*off(x,y,-z); r[2] = sz*off(x,z,y);
+  r[3] = sx*off(x,y,z); r[4] = sy*diag(x,z); r[5] = sz*off(y,z,-x);
+  r[6] = sx*off(x,z,-y); r[7] = sy*off(y,z,x); r[8] = sz*diag(x,y);
+  let k = 6*i;
+  for (let a = 0; a < 9; a += 3) for (let b = a; b < 9; b += 3)
+    c[k++] = f32(f32(r[a]*r[b]) + f32(r[a+1]*r[b+1])) + f32(r[a+2]*r[b+2]);
+  return f32(s.opacities[i] * volume);
+}
+
+function hierarchy(s, { lo, hi }) {
+  const n = s.count, total = 2*n-1, stride = 3*s.per;
+  if (total > 0xffffffff / Math.max(6, stride)) throw new RangeError('splat hierarchy too large');
+  const child = new Uint32Array(2*(n-1)), size = new Uint32Array(total);
+  const centres = new Float32Array(3*total), sh = new Float32Array(stride*total);
+  const cov = new Float32Array(6*total), opacities = new Float32Array(total);
+  const mass = new Float64Array(total), r = new Float32Array(9);
+  const key = new Uint32Array(n), order = new Uint32Array(n);
+  const extent = Math.max(...hi.map((x, j) => x-lo[j])) || 1;
+  centres.set(s.centres); sh.set(s.sh);
+  for (let i = 0; i < n; ++i) {
+    for (let j = 0; j < 3; ++j) {
+      const u = Math.min(1023, (centres[3*i+j]-lo[j])*1024 / extent);
+      key[i] |= spreadBits(u | 0) << j;
+    }
+    order[i] = i;
+    size[i] = 1;
+    opacities[i] = leaf(s, i, cov, r);
+    mass[i] = opacities[i] * area(cov, 6*i);
+  }
+  order.sort((a, b) => key[a] - key[b] || a - b);
+
+  // Split at the highest differing Morton bit. Equal cells halve the
+  // authored range, bounding recursion even for coincident centres.
+  function build(begin, end) {
+    if (end-begin === 1) return order[begin];
+    const diff = key[order[begin]] ^ key[order[end-1]];
+    let mid = (begin+end) >>> 1;
+    if (diff) {
+      const bit = 1 << (31-Math.clz32(diff));
+      let l = begin, h = end-1;
+      while (l+1 < h) {
+        const k = (l+h) >>> 1;
+        if (key[order[k]] & bit) h = k; else l = k;
+      }
+      mid = h;
+    }
+    const a = build(begin, mid), b = build(mid, end), i = n+mid-1;
+    child[2*(mid-1)] = a; child[2*(mid-1)+1] = b;
+    size[i] = end-begin;
+    mass[i] = mass[a] + mass[b];
+    const u = mass[i] > 0 ? mass[a]/mass[i] : 0.5, v = 1-u;
+    let k = 0;
+    for (let j = 0; j < 3; ++j) {
+      centres[3*i+j] = u*centres[3*a+j] + v*centres[3*b+j];
+      const d = centres[3*a+j] - centres[3*b+j];
+      for (let l = j; l < 3; ++l, ++k)
+        cov[6*i+k] = u*cov[6*a+k] + v*cov[6*b+k] + u*v*d*(centres[3*a+l] - centres[3*b+l]);
+    }
+    const projected = area(cov, 6*i);
+    opacities[i] = projected > 0 ? mass[i]/projected : 0;
+    for (let j = 0; j < stride; ++j) sh[stride*i+j] = u*sh[stride*a+j] + v*sh[stride*b+j];
+    return i;
+  }
+  return { root: build(0, n), child, size, centres, cov, opacities, sh };
+}
+
+// A row of J V M on each side of the packed symmetric covariance.
+function product(c, i, x, y, z, a, b, d) {
+  return x*(c[i]*a + c[i+1]*b + c[i+2]*d) + y*(c[i+1]*a + c[i+3]*b + c[i+4]*d) +
+    z*(c[i+2]*a + c[i+4]*b + c[i+5]*d);
+}
+
+function splitBudget(budget, count, left) {
+  return Math.max(1, Math.min(budget-1, Math.floor(budget*left/count + 0.5)));
+}
+
+function selectSplats(it, view, proj, region, pixels, budget, old) {
+  const s = it.splats;
+  if (s.count <= 1 || !budget) return budget ? s : { ...s, count: 0 };
+  const tree = s.tree ??= hierarchy(s, it.mesh);
+  const { centres, cov, child, size } = tree, m = mul32(view, it.model);
+  const fx = proj[0] * region.width * 0.5, fy = proj[5] * region.height * 0.5;
+  // Translation does not affect an orthographic Jacobian. Both camera types
+  // can reuse a cut while sorting independently for the current eye.
+  const key = [pixels, budget, fx, fy, proj[11], proj[15], ...m.subarray(0, proj[11] ? 15 : 11)];
+  if (old?.tree === tree && old.key?.every((x, i) => x === key[i])) return old;
+  function small(i) {
+    const w = proj[11]*pointCoord32(m, 2, centres, 3*i) + proj[15];
+    if (!(w > 1e-6)) return false;
+    const dw = -proj[11]/(w*w);
+    const dx = fx*pointCoord32(m, 0, centres, 3*i)*dw, dy = fy*pointCoord32(m, 1, centres, 3*i)*dw;
+    const x = fx/w*m[0] + dx*m[2], y = fx/w*m[4] + dx*m[6], z = fx/w*m[8] + dx*m[10];
+    const a = fy/w*m[1] + dy*m[2], b = fy/w*m[5] + dy*m[6], d = fy/w*m[9] + dy*m[10];
+    const xx = product(cov, 6*i, x,y,z, x,y,z), xy = product(cov, 6*i, x,y,z, a,b,d);
+    const yy = product(cov, 6*i, a,b,d, a,b,d);
+    return 2*(xx + yy + Math.sqrt((xx-yy)**2 + 4*xy*xy)) <= pixels*pixels;
+  }
+  const ids = [];
+  function visit(i, limit) {
+    if (i < s.count || limit === 1 || small(i)) { ids.push(i); return; }
+    const k = 2*(i-s.count), a = child[k], b = child[k+1];
+    const left = splitBudget(limit, size[i], size[a]);
+    visit(a, left); visit(b, limit-left);
+  }
+  visit(tree.root, budget);
+  // With no merges retain the original order, including all distance ties.
+  if (ids.length === s.count) return s;
+  if (old?.tree === tree && old.count === ids.length && ids.every((id, i) => old.ids[i] === id)) {
+    old.key = key;
+    return old;
+  }
+  return { count: ids.length, ids, key, tree, degree: s.degree, per: s.per, linear: s.linear };
+}
+
+function selectLayer(renderer, layer) {
+  const { items, camera, region } = layer;
+  const pixels = renderer.options.splatLod, budget = renderer.options.splatBudget ?? Number.MAX_SAFE_INTEGER;
+  if (!pixels && renderer.options.splatBudget == null) return layer;
+  const splats = items.filter(it => it.splats);
+  if (!splats.length) return layer;
+  const proj = renderer._projection.call({ camera }, f32(region.width/region.height));
+  const view = new Float32Array(camera.view);
+  // Cube faces have the same eye, but may need different cuts in one encoder.
+  const target = layer.splatTarget == null ? undefined : `${layer.splatTarget}:${view.subarray(0, 11)}`;
+  const previous = renderer.splatPool.get(target ?? layer.ordinal)?.items;
+  let remaining = splats.reduce((n, it) => n + it.splats.count, 0);
+  let available = Math.min(remaining, budget), j = 0;
+  const selected = items.map(it => {
+    if (!it.splats) return it;
+    const count = it.splats.count, later = splats.length - j - 1;
+    let limit = available;
+    if (available <= later) limit = Math.min(1, available);
+    else if (later) limit = Math.min(available-later, splitBudget(available, remaining, count));
+    const cut = selectSplats(it, view, proj, region, pixels ?? 0, limit, previous?.[j]?.splats);
+    remaining -= count;
+    available = Math.min(remaining, available-cut.count);
+    ++j;
+    return cut === it.splats ? it : { ...it, splats: cut };
+  });
+  return { ...layer, items: selected, splatTarget: target };
+}
+
+// The frame planner sums counts before requesting a bind group. Stage a cut
+// at the layer boundary, after camera fitting, without changing the feed used
+// by subsequent views or the original bounds used by the camera.
+function enableSplatLod(renderer) {
+  const { splatLod = 0, splatBudget = Number.MAX_SAFE_INTEGER } = renderer.options;
+  if (!Number.isFinite(splatLod) || splatLod < 0 || !Number.isSafeInteger(splatBudget) || splatBudget < 1)
+    throw new RangeError('invalid splatLod or splatBudget');
+  const draw = renderer._drawLayers;
+  renderer.splatSources = new Map();
+  renderer._drawLayers = function (encoder, layers, ...args) {
+    const live = new Set(Array.from(this.items.values(), it => it.splats));
+    for (const [key, source] of this.splatSources)
+      if (!live.has(source.splats)) this.splatSources.delete(key);
+    return draw.call(this, encoder, layers.map(l => selectLayer(this, l)), ...args);
+  };
+}
+
 export const splatMethods = {
   // A GaussianSplats item in mesh order, before placement and projection.
   _readSplats(id, info) {
     const br = this.browser, b = br.b, M = br.M;
+    const placement = { id, model: br.itemTransform(id), layer: info.layer, target: info.target,
+      viewport: Array.from(info.viewport), tex: { texSlots: [] } };
+    let key;
+    if ((this.options.splatLod ?? 0) !== 0 || this.options.splatBudget != null) {
+      if (!this.splatSources) enableSplatLod(this);
+      key = br.itemMeshKey(id);
+      const shared = this.splatSources.get(key);
+      if (shared) return { ...placement, ...shared };
+    }
     const centres = br.itemMesh(id).positions;
     const sp = b.scoped(a => {
       const out = a.out();
@@ -134,8 +326,9 @@ export const splatMethods = {
     });
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < centres.length; i++) { lo[i % 3] = Math.min(lo[i % 3], centres[i]); hi[i % 3] = Math.max(hi[i % 3], centres[i]); }
-    return { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer, target: info.target,
-      viewport: Array.from(info.viewport), tex: { texSlots: [] } };
+    const source = { splats: { ...sp, centres }, mesh: { lo, hi } };
+    if (key != null) this.splatSources.set(key, source);
+    return { ...placement, ...source };
   },
 
   // Flatten one layer in placement and mesh order, including invisible splats.
@@ -147,7 +340,7 @@ export const splatMethods = {
       buffers.push(buf);
       return buf;
     };
-    const coefficients = items.reduce((n, it) => n + it.splats.sh.length, 0);
+    const coefficients = items.reduce((n, { splats: s }) => n + s.count * 3 * s.per, 0);
     const sizes = [count * 16, count * 32, items.length * 48, coefficients * 4];
     if (sizes.some(n => n > device.limits.maxStorageBufferBindingSize)) throw new RangeError('splat data exceeds storage binding limit');
     const order = storage(count * 8);
@@ -161,6 +354,23 @@ export const splatMethods = {
       }
       placements[12*j+3] = s.degree;
       placements[12*j+7] = s.linear ? 1 : 0;
+      if (!s.count) return;
+      if (s.ids) {
+        const t = s.tree, stride = 3*s.per;
+        for (const i of s.ids) {
+          let q = k*8;
+          for (let r = 0; r < 3; ++r) {
+            centres[k*4+r] = pointCoord32(m, r, t.centres, 3*i);
+            for (let l = r; l < 3; ++l)
+              shapes[q++] = product(t.cov, 6*i, m[r],m[4+r],m[8+r], m[l],m[4+l],m[8+l]);
+          }
+          centres[k*4+3] = t.opacities[i];
+          ids[q++] = j; ids[q] = offset;
+          for (let l = 0; l < stride; ++l) sh[offset++] = t.sh[stride*i+l];
+          ++k;
+        }
+        return;
+      }
       sh.set(s.sh, offset);
       for (let i = 0; i < s.count; i++, k++) {
         for (let r = 0; r < 3; r++) centres[k*4+r] = rowDot3(m, r, s.centres, 3*i) + m[12+r];

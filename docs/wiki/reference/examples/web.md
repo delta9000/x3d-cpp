@@ -9,6 +9,7 @@ related:
   - ../spec-models.md
   - ../../explanation/decisions/0111-page-engine-scripts.md
   - ../../explanation/decisions/0116-mip-splatting.md
+  - ../../explanation/decisions/0117-splat-lod.md
 ---
 
 # Browser viewer and WebGPU renderer
@@ -266,7 +267,20 @@ The vertex shader projects each ellipse, adds 0.3 px² per axis and scales
 opacity by the ratio of projected areas before and after filtering. At both
 sample counts the fragment shader evaluates the ellipse at the pixel centre.
 
-Splats share one draw order per layer or capture target.
+The `X3DWebGPUView` options `{ splatLod: 1, splatBudget: 400000 }` enable
+[screen-space level of detail](../../explanation/decisions/0117-splat-lod.md).
+`splatLod` is the maximum projected major diameter of a merged Gaussian
+at one standard deviation in pixels before pixel filtering (default 0).
+`splatBudget` is a positive integer cap shared by all placements in a
+layer or capture view (default unlimited). Either option can be used
+alone. When both are absent the renderer uses the original mesh.
+With level of detail enabled, the renderer uploads only the selected
+entries and reuses the buffers while the selection and placements match.
+The view activates selection when it reads its first GaussianSplats
+item. A host view whose splats come exclusively from `attach()` draws
+those placements at full resolution.
+
+Splats share one draw order per layer or capture view.
 A WGSL radix sort orders indices by decreasing
 squared distance from the eye. Its key is the full binary32 distance from
 `SplatProjection.hpp`. Eight four-bit passes use workgroup scans and require
@@ -274,7 +288,7 @@ no subgroups. For equal keys, the renderer reproduces the partition order of
 the CPU reference build's libstdc++ `std::sort`, including culled entries.
 Other C++ standard libraries can order ties differently.
 
-The order stays valid until the eye position, splat data or placements
+The order stays valid until the eye position, splat data, selection or placements
 change. A device without the required compute limits uses a CPU index sort
 automatically. The view option `splatSort: 'cpu'` selects that path explicitly.
 Each attribute buffer must fit the device's `maxStorageBufferBindingSize`.

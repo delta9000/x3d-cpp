@@ -110,7 +110,7 @@ blended items.
 
 | Renderer | Drawing |
 |---|---|
-| CPU reference (`SplatRender.hpp`) | Rasterises `projectSplats` output per pixel |
+| [CPU reference](../examples/cpu-raster.md) and [WebGPU](../examples/web.md) | Apply [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md) and optionally select a [screen-space level of detail](../../explanation/decisions/0117-splat-lod.md) before sorting |
 | OpenGL PoC | Instanced quads from `projectSplats` output, uploaded each frame |
 
 Both encode `LIN_REC709_DISPLAY` colours to sRGB per splat before blending into

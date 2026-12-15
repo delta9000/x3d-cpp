@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
 
 using namespace x3d::cpuraster;
@@ -111,6 +112,62 @@ int main() {
     const Framebuffer fb =
         draw(splat("0 0 0", "0.3 0.3 0.3", dc(0.5f, 0.5f, 0.5f), "colorSpace='LIN_REC709_DISPLAY'"));
     CHECK(rgb(fb.colorAt(64, 64).xyz(), 147, 148, 152));
+  }
+
+  {
+    // Two flat kernels with a 1:3 mass ratio. Their diagonal separation
+    // creates a nonzero xy covariance even with identity rotations.
+    auto mesh = std::make_shared<rt::extract::MeshData>();
+    mesh->positions = {{-1, -1, 0}, {1, 1, 0}};
+    auto &data = mesh->splats.emplace();
+    data.scales.assign(2, {1, 1, 0});
+    data.rotations.assign(2, {0, 0, 0, 1});
+    data.opacities = {0.25f, 0.75f};
+    data.shDegree = 1;
+    data.sh.resize(8);
+    data.sh[3] = {1, 0, 0};
+    data.sh[7] = {0, 1, 0};
+    const splat_detail::Hierarchy tree(mesh);
+    CHECK(tree.parents.size() == 1);
+    const auto &p = tree.parents.front();
+    CHECK(p.centre.x == 0.5f && p.centre.y == 0.5f);
+    CHECK((p.kernel.covariance == splat_detail::Covariance{1.75f, 0.75f, 0, 1.75f, 0, 0}));
+    CHECK(std::abs(p.kernel.opacity - 1 / std::sqrt(2.5)) < 1e-6);
+    CHECK((tree.colours.sh[3] == x3d::core::SFVec3f{0.25f, 0.75f, 0}));
+    const auto id = rt::Mat4::identity();
+    // One pixel per world unit. Major-axis diameter 2 sqrt(2.5).
+    CHECK(splat_detail::cut(tree, id, id, 2, 2, 3.1, 2).size() == 2);
+    CHECK(splat_detail::cut(tree, id, id, 2, 2, 3.2, 2).size() == 1);
+    CHECK(splat_detail::cut(tree, id, id, 4, 4, 3.2, 2).size() == 2);
+    CHECK(splat_detail::cut(tree, id, id, 4, 4, 0, 1).size() == 1);
+  }
+  {
+    const std::string pair = "<GaussianSplats DEF='Pair' positions='-0.01 0 0 0.01 0 0'"
+      " scales='0.02 0.02 0.02 0.02 0.02 0.02' orientations='0 0 0 1 0 0 0 1'"
+      " opacities='0.9 0.9' sphericalHarmonicsDegree0Coef0='" + redDc + " " + greenDc + "'/>";
+    const auto full = draw(pair).resolved();
+    {
+      SplatLod lod(1);
+      const auto merged = draw(pair).resolved();
+      CHECK(lod.selected == 1);
+      CHECK(merged != full);
+      lod.beginFrame();
+      CHECK(draw(pair, 4).resolved() == merged);
+      CHECK(lod.selected == 1);
+      lod.beginFrame();
+      draw("<Transform translation='0 0 8'>" + pair + "</Transform>");
+      CHECK(lod.selected == 2);
+      lod.beginFrame();
+      CHECK(draw(pair).resolved() == merged);
+    }
+    CHECK(draw(pair).resolved() == full);
+    const auto twice = pair + "<Transform translation='1 0 0'><GaussianSplats USE='Pair'/></Transform>";
+    SplatLod budget(0, 3);
+    draw(twice);
+    CHECK(budget.selected == 3);
+    SplatLod one(0, 1);
+    draw(twice);
+    CHECK(one.selected == 1);
   }
 
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);

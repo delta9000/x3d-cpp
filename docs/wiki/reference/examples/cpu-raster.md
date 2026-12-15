@@ -10,6 +10,7 @@ related:
   - ../../explanation/decisions/0027-reference-lighting-evaluator.md
   - ../../explanation/decisions/0113-reference-shadow-maps.md
   - ../../explanation/decisions/0116-mip-splatting.md
+  - ../../explanation/decisions/0117-splat-lod.md
 ---
 
 # Headless CPU rasterizer
@@ -115,6 +116,8 @@ cmake --build build-cpuraster
 | `-o, --out <file.png>` | output image (default `cpu_raster.png`; a `.ppm` extension writes PPM) |
 | `-w, --width <px>` / `-H, --height <px>` | image size (default 800×600, each 1–16384) |
 | `--samples <1\|4>` | samples per pixel (default 1); 4 turns on 4x multisample antialiasing |
+| `--splat-lod <px>` | [GaussianSplats level of detail](../../explanation/decisions/0117-splat-lod.md) by projected major diameter at one standard deviation, before pixel filtering. A finite positive value enables merging. The default is 0 (off). |
+| `--splat-budget <n>` | Positive integer cap on selected splats per layer or capture view, shared across placements. A budget alone enables merging to meet the cap. The default is unlimited. |
 | `--frag <file.glsl>` | override the fragment shader on the triangle material path |
 | `--gentex <dir>` | write the procedural test textures as PPM files to an existing directory and exit |
 | `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames (at most 100000) |
@@ -226,6 +229,7 @@ cpuraster/font8x8.hpp         vendored public-domain 8x8 font (CC0/Public Domain
 cpuraster/ProceduralTexture.hpp generated test textures + PPM IO + TextureResolver
 cpuraster/SceneRender.hpp     extractor items -> framebuffer (framing/lights/text)
 cpuraster/SplatRender.hpp     GaussianSplats smoothing, projection, sorting and blending
+cpuraster/SplatLod.hpp        GaussianSplats capture filter, moment hierarchy and per-view selection
 cpuraster/VolumeRender.hpp    §41 volumes: traceVolume per pixel -> framebuffer
 main.cpp                      CLI driver
 assets/raster_smoke.x3d       all-three-models smoke scene

@@ -9,6 +9,7 @@
 
 #include "Framebuffer.hpp"
 #include "SceneExtractor.hpp"
+#include "SplatLod.hpp"
 #include "SplatProjection.hpp"
 #include "glsl.hpp"
 
@@ -21,26 +22,12 @@
 namespace x3d::cpuraster {
 
 namespace splat_detail {
-namespace ex = runtime::extract;
-using glsl::vec3;
-
 // projectSplats already dilates the ellipse and discards its original area.
 // Project here so each convolution can preserve the integral of its input.
-inline bool ellipse(ex::ProjectedSplat &out, const ex::SplatData &data, std::size_t i,
+inline bool ellipse(ex::ProjectedSplat &out, const Kernel &kernel,
                     const vec3 &jx, const vec3 &jy) {
-  // Estimate the finest capture pitch in local units. The ratio of the
-  // products of principal spreads is sqrt(det(original) / det(smoothed)).
-  const vec3 s = data.scales[i];
-  const float pitch = std::min({s.x, s.y, s.z});
-  const float variance = 0.2f * pitch * pitch;
-  const vec3 smooth{std::sqrt(s.x * s.x + variance), std::sqrt(s.y * s.y + variance),
-                    std::sqrt(s.z * s.z + variance)};
-  float opacity = data.opacities[i];
-  if (pitch > 0)
-    opacity *= (s.x / smooth.x) * (s.y / smooth.y) * (s.z / smooth.z);
-
   // Project the smoothed covariance using the rows of J V M.
-  const auto c6 = ex::splatCovariance(smooth.toSF(), data.rotations[i]);
+  const auto &c6 = kernel.covariance;
   glsl::mat3 sigma;
   sigma.m = {c6[0], c6[1], c6[2], c6[1], c6[3], c6[4], c6[2], c6[4], c6[5]};
   const vec3 y = sigma * jy;
@@ -49,7 +36,7 @@ inline bool ellipse(ex::ProjectedSplat &out, const ex::SplatData &data, std::siz
   const float a = xx + mip, c = yy + mip;
   const float area2 = xx * yy - xy * xy, det = a * c - xy * xy;
   if (!(area2 > 0 && det > 0 && std::isfinite(det))) return false;
-  out.color.a = opacity * std::sqrt(area2 / det);
+  out.color.a = kernel.opacity * std::sqrt(area2 / det);
   if (!(out.color.a >= 1.0f / 255.0f)) return false;
   out.conicA = c / det;
   out.conicB = -xy / det;
@@ -74,20 +61,23 @@ constexpr std::size_t culled = std::numeric_limits<std::size_t>::max();
 inline void project(const std::vector<const ex::RenderItem *> &items,
                     const runtime::Mat4 &view, const runtime::Mat4 &proj, float w, float h,
                     std::vector<Entry> &order, std::vector<ex::ProjectedSplat> &visible) {
-  std::size_t count = 0;
+  auto *lod = SplatLod::active();
+  std::size_t count = 0, placements = 0;
   for (const auto *item : items) {
     if (!item->mesh->splats) continue;
     const auto n = item->mesh->splats->count();
     if (n > std::min(order.max_size(), visible.max_size()) - count)
       throw std::length_error("too many splats to project");
     count += n;
+    if (n) ++placements;
   }
-  order.reserve(count);
-  visible.reserve(count);
+  std::size_t available = lod ? std::min(count, lod->budget) : count;
+  order.reserve(available);
+  visible.reserve(available);
   const vec3 eye = column(view.inverse(), 3);
   const float fx = proj.m[0] * w * 0.5f, fy = proj.m[5] * h * 0.5f;
   for (const auto *item : items) {
-    if (!item->mesh->splats) continue;
+    if (!item->mesh->splats || !item->mesh->splats->count()) continue;
     const auto &data = *item->mesh->splats;
     const auto &model = item->worldTransform;
     const auto mv = view * model;
@@ -96,11 +86,29 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
     const auto localRow = [&](vec3 j) {
       return vec3{dot(j, column(mv, 0)), dot(j, column(mv, 1)), dot(j, column(mv, 2))};
     };
-    for (std::size_t i = 0; i < data.count(); ++i) {
-      const auto world = model.transformPoint(item->mesh->positions[i]);
+    const Hierarchy *tree = nullptr;
+    const auto n = data.count();
+    std::vector<Index> ids;
+    if (lod) {
+      if (!available) break;
+      --placements;
+      const auto limit = available <= placements ? 1 : !placements ? available :
+          std::min(available-placements, splitBudget(available, count, n));
+      tree = &lod->hierarchy(*item);
+      ids = cut(*tree, mv, proj, w, h, lod->pixels, limit);
+      count -= n;
+      available = std::min(count, available-ids.size());
+      lod->selected += ids.size();
+      if (ids.size() == n) tree = nullptr; // Original mesh order, including ties.
+    }
+    const auto selected = tree ? ids.size() : n;
+    for (std::size_t j = 0; j < selected; ++j) {
+      const std::size_t i = tree ? ids[j] : j;
+      const Parent *parent = i < n ? nullptr : &tree->parents[i-n];
+      const auto world = model.transformPoint(parent ? parent->centre.toSF() : item->mesh->positions[i]);
       const vec3 d = vec3(world) - eye;
       order.push_back({dot(d, d), culled});
-      if (data.opacities[i] <= 0) continue;
+      if ((parent ? parent->kernel.opacity : data.opacities[i]) <= 0) continue;
       const vec3 t = view.transformPoint(world);
       const auto clip = glsl::mat4(proj) * glsl::vec4(t, 1);
       if (t.z >= -1e-4f || clip.w <= 1e-6f) continue;
@@ -111,12 +119,14 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
       s.y = (clip.y / clip.w * 0.5f + 0.5f) * h;
       // For an orthographic camera w=1 and its derivative is zero.
       const float dw = -proj.m[11] / (clip.w * clip.w);
-      if (!ellipse(s, data, i, localRow({fx / clip.w, 0, fx * t.x * dw}),
-                               localRow({0, fy / clip.w, fy * t.y * dw}))) continue;
+      if (!ellipse(s, parent ? parent->kernel : smoothKernel(data, i),
+                   localRow({fx / clip.w, 0, fx * t.x * dw}),
+                   localRow({0, fy / clip.w, fy * t.y * dw}))) continue;
       if (s.x + s.radius < 0 || s.x - s.radius > w || s.y + s.radius < 0 || s.y - s.radius > h)
         continue;
       const vec3 dir{dot(mx, d), dot(my, d), dot(mz, d)};
-      const auto rgb = ex::splatColor(data, i, (length(dir) > 0 ? normalize(dir) : vec3{0, 0, -1}).toSF());
+      const auto rgb = ex::splatColor(parent ? tree->colours : data, parent ? i-n : i,
+                                      (length(dir) > 0 ? normalize(dir) : vec3{0, 0, -1}).toSF());
       s.color = {std::min(rgb.x, 1.0f), std::min(rgb.y, 1.0f), std::min(rgb.z, 1.0f), s.color.a};
       s.linearColor = data.linearColor;
       order.back().index = visible.size();

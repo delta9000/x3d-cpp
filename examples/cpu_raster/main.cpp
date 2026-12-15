@@ -25,10 +25,13 @@
 #include "cpuraster/SceneRender.hpp"
 #include "cpuraster/glsl.hpp"
 
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -46,6 +49,8 @@ const char *const kUsage =
     "  -w, --width <px>       image width (default 800)\n"
     "  -H, --height <px>      image height (default 600)\n"
     "  --samples <1|4>        samples per pixel; 4 is 4x multisample antialiasing\n"
+    "  --splat-lod <px>       merge splats up to this projected diameter (default off)\n"
+    "  --splat-budget <n>     cap splats per layer or capture view (default unlimited)\n"
     "  --frag <file.glsl>     run an author fragment shader through the interpreter\n"
     "  --headless             extract and self-check only; print counts, no image\n"
     "  --animate              render frames over time into --frames-dir\n"
@@ -103,6 +108,8 @@ int main(int argc, char **argv) {
   double duration = 4.0;
   std::string framesDir;
   int samples = 1;
+  double splatPixels = 0;
+  std::size_t splatBudget = std::numeric_limits<std::size_t>::max();
 
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -110,6 +117,19 @@ int main(int argc, char **argv) {
     else if ((a == "-w" || a == "--width") && i + 1 < argc) width = std::atoi(argv[++i]);
     else if ((a == "-H" || a == "--height") && i + 1 < argc) height = std::atoi(argv[++i]);
     else if (a == "--samples" && i + 1 < argc) samples = std::atoi(argv[++i]);
+    else if ((a == "--splat-lod" || a == "--splat-budget") && i + 1 < argc) {
+      const std::string value = argv[++i];
+      const auto number = [&](auto &out) {
+        const char *end = value.data() + value.size();
+        const auto result = std::from_chars(value.data(), end, out);
+        return result.ec == std::errc{} && result.ptr == end;
+      };
+      if (a == "--splat-lod" ? !number(splatPixels) || !std::isfinite(splatPixels) || splatPixels < 0
+                             : !number(splatBudget) || !splatBudget) {
+        std::fprintf(stderr, "[cpu-raster] invalid %s: %s\n", a.c_str(), value.c_str());
+        return 1;
+      }
+    }
     else if (a == "--frag" && i + 1 < argc) fragPath = argv[++i];
     else if (a == "--gentex" && i + 1 < argc) genTexDir = argv[++i];
     else if (a == "--headless") headless = true;
@@ -220,6 +240,9 @@ int main(int argc, char **argv) {
   opt.width = width;
   opt.height = height;
   opt.samples = samples;
+  std::optional<cr::SplatLod> splatLod;
+  if (splatPixels > 0 || splatBudget != std::numeric_limits<std::size_t>::max())
+    splatLod.emplace(splatPixels, splatBudget);
   opt.glyphAtlas = &font.atlas;
   // §34.4.2: generated cube faces persist across --animate frames.
   cr::GeneratedCubeCache generatedCubes;
@@ -282,6 +305,7 @@ int main(int argc, char **argv) {
     for (int f = 0; f < nFrames; ++f) {
       ctx.tick(static_cast<double>(f) / fps);
       extractor.fullSnapshot();
+      if (splatLod) splatLod->beginFrame();
       cr::Framebuffer frame = cr::renderScene(ctx, extractor, opt);
       char suffix[32];
       std::snprintf(suffix, sizeof suffix, "/frame_%04d.ppm", f);
