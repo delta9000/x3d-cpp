@@ -6,7 +6,7 @@ updated: 2026-12-14
 related:
   - index.md
   - cpu-raster.md
-  - ../spec-models.md
+  - ../spec-models/index.md
   - ../../explanation/decisions/0111-page-engine-scripts.md
   - ../../explanation/decisions/0116-mip-splatting.md
   - ../../explanation/decisions/0119-reverse-z.md

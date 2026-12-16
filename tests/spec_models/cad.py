@@ -57,7 +57,7 @@ def quad_rules(clause: str, node: str, averaged: bool) -> dict[str, Rule]:
         rules["smooth-normal"] = Rule(
             clause, "With normalPerVertex TRUE a generated normal is the average of the front "
             "normals of the quads sharing the vertex: the mean of their unit normals, or the "
-            "area- or angle-weighted mean.", "reading")
+            "area- or angle-weighted mean (finding CAD-QUAD-NORMALS).", "reading")
     return rules
 
 

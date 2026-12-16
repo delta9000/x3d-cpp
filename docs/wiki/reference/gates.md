@@ -5,7 +5,7 @@ tags: [reference, gates]
 updated: 2026-12-13
 related:
   - scene-suite.md
-  - spec-models.md
+  - spec-models/index.md
 ---
 
 # Gate system
@@ -150,7 +150,8 @@ can skip the golden test in that case. See
 - `scripts/conformance_view.py check` validates records and renders every
   generated file in memory.
 - It rejects schema errors and unknown node/interface references.
-- The generated view (`model.json`, the node reference, the errata page) is not
+- The generated view (`model.json`, the node reference, the errata page, the
+  spec model rules) is not
   committed; the wiki build renders it (`scripts/mkdocs_hooks.py`).
 - It does not execute normative behavior.
 - See [Conformance audits](../how-to/audit-a-requirement.md) for the evidence
@@ -248,7 +249,7 @@ registrations; it does not prove that an optional target is configured locally.
 - `tests/test_spec_models.py` checks, without a build, that each model names
   real fields and clauses, generates the same cases for a seed, and reproduces
   values worked out by hand from the clause formulas.
-- The models cover the nodes listed in [Spec models](spec-models.md), driven by
+- The models cover the nodes listed in [Spec model rules](spec-models/rules.md), driven by
   direct input events. Outcomes a clause leaves undefined are not compared.
 - `mise run cpuraster` and `scripts/validate-examples.sh` run the pixel models
   against `x3d_cpu_raster` as CTest `x3d_cpuraster_spec_pixels` and
@@ -267,7 +268,7 @@ registrations; it does not prove that an optional target is configured locally.
 extraction produces triangles. `scripts/validate-examples.sh` builds example
 consumers and checks selected renders for non-background pixels, alongside
 their behavior tests. Renderer conformance is established only for what the
-pixel models cover ([Spec models](spec-models.md#pixel-models)), for the CPU
+pixel models cover ([Spec models](spec-models/pixels.md)), for the CPU
 rasterizer and the GL renderer under software GL.
 
 `scripts/authoring-footprint.sh` rejects excluded subsystem symbols in the

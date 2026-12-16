@@ -203,7 +203,12 @@ nav:
           - Build and mise tasks: reference/build-and-tasks.md
           - Gate system: reference/gates.md
           - Scene suite: reference/scene-suite.md
-          - Spec models: reference/spec-models.md
+          - Spec models:
+              - Harness and commands: reference/spec-models/index.md
+              - Behaviour models: reference/spec-models/behaviour.md
+              - Geometry models: reference/spec-models/geometry.md
+              - Pixel models: reference/spec-models/pixels.md
+              - Spec model rules: reference/spec-models/rules.md
           - Requirements register: reference/requirements-register.md
           - Source map: reference/source-map.md
           - X3D 4.0 requirements audit: reference/x3d4-requirements-audit.md

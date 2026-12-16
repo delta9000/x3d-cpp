@@ -87,7 +87,8 @@ class DamperModel(Model):
             "filter towards the destination and each other towards the new output of the one "
             "before, and sends the last filter's output. As 39.2 says the output follows "
             "events received at earlier times, a destination received in a timestamp applies "
-            "from the next step; tau and tolerance received in it apply to its own step.",
+            "from the next step; tau and tolerance received in it apply to its own step"
+            " (finding FOL-DAMPER-ONE-STEP).",
             "reading"),
         "end": Rule(
             "39.3.2", "Before a step, when every filter is within tolerance of its input, the "
@@ -114,7 +115,8 @@ class DamperModel(Model):
         "set-value-restart": Rule(
             "39.3.3", "A set_value away from the destination starts a transition back to it, "
             "which sends isActive TRUE: at once when the node was idle, at the next tick when "
-            "the set_value stopped a transition (one event per field per timestamp).",
+            "the set_value stopped a transition (one event per field per timestamp)"
+            " (finding FOL-10).",
             "reading"),
         "set-value-active": Rule(
             "39.3.3", "isActive at the tick after a stopping set_value is not compared when an "
@@ -506,7 +508,7 @@ class ChaserModel(Model):
             "39.3.1", "Each tick of a transition sends the last destination before the stored "
             "events plus the transition of every event received in the last duration seconds, "
             "each the change of destination times R((t - T)/duration). Events keep the time "
-            "they were received: no time slots.", "reading"),
+            "they were received: no time slots (finding FOL-CHASER-AFTER-INPUTS).", "reading"),
         "start-value": Rule(
             "39.3.1", "The tick of an event that starts a transition may send the unchanged "
             "output.", "reading"),

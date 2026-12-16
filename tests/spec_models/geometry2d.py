@@ -105,7 +105,7 @@ ARC_RULES = _rules(
         "angles give the whole circle."),
     **{"arc-full": Rule(
         "14.3.1", "Angles 2pi or more apart give the whole circle, as 14.3.2 says for "
-        "ArcClose2D.", "reading"),
+        "ArcClose2D (finding G2D-ARC-FULL-TURN).", "reading"),
        "undefined": Rule("14.3.1", "A radius of zero or less is an error.", "open")})
 
 
@@ -187,7 +187,8 @@ DISK_RULES = _rules(("no-color", "unlit", "solid", "front-normal"), **{
         "14.3.4", "innerRadius equal to outerRadius draws the circle of that radius as lines."),
     "face-texcoord": Rule(
         "14.3.4", "A vertex has the point of the texture square under it: the image fills the "
-        "square round the outer circle, upright seen from +Z.", "reading"),
+        "square round the outer circle, upright seen from +Z"
+        " (finding G2D-ARC-TEXTURE-BOX).", "reading"),
 })
 DISK_RULES["undefined"] = Rule(
     "14.3.4", "outerRadius of zero or less, or innerRadius below zero or above outerRadius, "
@@ -250,7 +251,8 @@ ARC_CLOSE_RULES = _rules(("no-color", "solid", "front-normal"), **{
         "closureType says."),
     "face-texcoord": Rule(
         "14.3.2", "The image lies upright seen from +Z, filling the square round the whole "
-        "circle or stretched to the shape's bounding box.", "reading"),
+        "circle or stretched to the shape's bounding box"
+        " (finding G2D-ARC-TEXTURE-BOX).", "reading"),
 })
 ARC_CLOSE_RULES["undefined"] = Rule("14.3.2", "A radius of zero or less is an error.", "open")
 
@@ -362,7 +364,7 @@ RECT_RULES = _rules(("no-color", "solid", "front-normal"), **{
     "faces": Rule("14.3.7", "The rectangle from -size/2 to size/2 in x and y, facing +Z."),
     "face-texcoord": Rule(
         "14.3.7", "The image fills the rectangle upright seen from +Z: (x/width + 1/2, "
-        "y/height + 1/2).", "reading"),
+        "y/height + 1/2) (finding G2D-ARC-TEXTURE-BOX).", "reading"),
 })
 RECT_RULES["undefined"] = Rule("14.3.7", "A size component of zero or less is an error.",
                                "open")

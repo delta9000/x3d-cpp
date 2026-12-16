@@ -1,3 +1,9 @@
+"""TouchSensor (ISO/IEC 19775-1 §20.2, §20.4.4), read from the clause.
+
+A sensor beside a Box (§13.3.1) in nested Transforms, with an unsensed Box that
+can block the bearing.
+"""
+
 from __future__ import annotations
 
 from . import x3dmath as xm

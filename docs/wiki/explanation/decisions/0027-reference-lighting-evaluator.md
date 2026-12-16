@@ -8,7 +8,7 @@ related:
   - 0021-material-shader-design.md
   - 0028-shadow-visibility-seam.md
   - ../../reference/subsystems/materials.md
-  - ../../reference/spec-models.md
+  - ../../reference/spec-models/index.md
   - ../../reference/examples/cpu-raster.md
 ---
 
@@ -104,7 +104,7 @@ this evaluator, pinned once, not per-consumer:
 **3. Conformance is proven by value where the spec pins a value.** Unlike the
 shadow-*visibility* seam (ADR-0028, proven on structural invariants because the
 spec gives no normative result), the lighting equation is checked against
-expected colours: the [pixel models](../../reference/spec-models.md#pixel-models)
+expected colours: the [pixel models](../../reference/spec-models/pixels.md)
 predict the colour of sampled pixels of generated scenes from the clause
 equations, written without reading the evaluator, and compare them with the
 image the renderer writes. Each prediction names its clause rule; a choice the

@@ -6,7 +6,7 @@ updated: 2026-12-08
 related:
   - index.md
   - cpu-raster.md
-  - ../spec-models.md
+  - ../spec-models/index.md
   - ../subsystems/layering.md
 ---
 
@@ -38,7 +38,7 @@ stb_image.
 
 ## Checked against the reference renderer
 
-The [pixel models](../spec-models.md#pixel-models) that the
+The [pixel models](../spec-models/pixels.md) that the
 [CPU rasterizer](cpu-raster.md) passes as the reference renderer run against
 this renderer too, under software GL:
 

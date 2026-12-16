@@ -130,7 +130,8 @@ class RigidBodyMotion(Model):
                                 "is not taken as given: the body turns with the inertia of its "
                                 "massDensityModel as a uniform solid of the body's mass (2/5 m r^2 "
                                 "for a Sphere, m s^2 / 6 for a cube Box of side s). The clause "
-                                "gives both fields and does not say which wins.", "reading"),
+                                "gives both fields and does not say which wins"
+                                " (finding CONF-RBP-IDENTITY-INERTIA).", "reading"),
         "velocity": Rule("37.4.10", "A linearVelocity set with no forces defined is where the "
                          "motion starts, and gravity then changes it as it changes any velocity "
                          "(read over 'a constant velocity value ... every presentation frame').",
@@ -154,7 +155,8 @@ class RigidBodyMotion(Model):
                       "it by the frame interval, or it advances in whole fixed steps (the runner's "
                       "1/60 s) that trail the frame time by less than one step. Whether the first "
                       "frame advances it, and whether a collection enabled again catches up the "
-                      "time it missed, is not stated; all of these are accepted.", "open"),
+                      "time it missed, is not stated; all of these are accepted"
+                      " (finding CONF-RBP-STEP-CLOCK).", "open"),
         "unfixed": Rule("37.4.10", "The velocity a fixed body reports, and the motion of a body "
                         "made fixed or free at run time beyond staying put.", "open"),
     }

@@ -1,3 +1,10 @@
+"""Collision reporting (ISO/IEC 19775-1 §37.4.5 to §37.4.7), read from the clause.
+
+CollisionActivity moves a sphere into a fixed sphere in a CollisionSpace and
+observes the CollisionSensor's isActive and its one anonymous Contact after a
+presentation frame; a separated pair is the control.
+"""
+
 from __future__ import annotations
 
 from ._physics_detail import (
