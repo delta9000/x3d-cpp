@@ -185,15 +185,15 @@ triangulation::Loop trimLoop(const X3DNode &contour, const nurbs::SurfaceDef &s,
   return loop;
 }
 
-long double trimArea(const triangulation::Loop &loop) {
-  long double area = 0;
+double trimArea(const triangulation::Loop &loop) {
+  double area = 0;
   const auto origin = loop.front();
   for (std::size_t i = 2; i < loop.size(); ++i) {
     const auto a = loop[i - 1], b = loop[i];
-    area += (static_cast<long double>(a.x) - origin.x) *
-                (static_cast<long double>(b.y) - origin.y) -
-            (static_cast<long double>(a.y) - origin.y) *
-                (static_cast<long double>(b.x) - origin.x);
+    area += (static_cast<double>(a.x) - origin.x) *
+                (static_cast<double>(b.y) - origin.y) -
+            (static_cast<double>(a.y) - origin.y) *
+                (static_cast<double>(b.x) - origin.x);
   }
   return area;
 }

@@ -103,11 +103,11 @@ bool validControls(const std::vector<Point> &cp,
 template <typename Point>
 Point curvePoint(const BasicCurveDef<Point>& c, int span, double u, double* basis) {
   basisFuns(span, u, c.order, c.knot, basis);
-  long double x = 0, y = 0, z = 0, w = 0;
+  double x = 0, y = 0, z = 0, w = 0;
   for (int a = 0; a < c.order; ++a) {
     int idx = span - c.order + 1 + a;
-    const long double b = basis[a], weighted = b * c.w[idx];
-    const long double num =
+    const double b = basis[a], weighted = b * c.w[idx];
+    const double num =
         c.weightMode == NurbsWeightMode::Euclidean ? weighted : b;
     x += num * c.cp[idx].x;
     y += num * c.cp[idx].y;

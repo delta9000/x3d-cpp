@@ -7,8 +7,14 @@ if(NOT WIN32)
     add_library(x3d_c_objects OBJECT ${_sources})
     target_compile_definitions(x3d_c_objects PRIVATE X3D_C_SDK_VERSION="${PROJECT_VERSION}")
     set_target_properties(x3d_c_objects PROPERTIES
-        POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN ON)
+        POSITION_INDEPENDENT_CODE ON VISIBILITY_INLINES_HIDDEN ON)
+    # Apple's libc++ compares the type_info of a hidden type by address,
+    # so a std::any or field view boxed in the node libraries would not match
+    # the adapter's own typeid of the same type. There the exported-symbols
+    # list below limits the exports instead.
+    if(NOT APPLE)
+        set_target_properties(x3d_c_objects PROPERTIES CXX_VISIBILITY_PRESET hidden)
+    endif()
     target_include_directories(x3d_c_objects PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/include")
     target_link_libraries(x3d_c_objects PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import)
@@ -24,6 +30,12 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/x3d_c.h" _abi
     REGEX "^#define X3D_C_API_VERSION [0-9]+u$")
 string(REGEX REPLACE "^#define X3D_C_API_VERSION ([0-9]+)u$" "\\1" _abi "${_abi}")
 set_target_properties(x3d_c PROPERTIES EXPORT_NAME c_api VERSION ${_abi}.0.0 SOVERSION ${_abi})
+# Windows finds a DLL next to the executable, not through an rpath: put
+# x3d_c.dll beside the tests and tools in the top build directory, or they
+# stop at a "DLL not found" dialog.
+if(WIN32 AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set_target_properties(x3d_c PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+endif()
 target_compile_definitions(x3d_c PRIVATE X3D_C_BUILDING_LIBRARY)
 foreach(_target IN ITEMS x3d_c x3d_c_static)
     target_compile_definitions(${_target} PRIVATE X3D_C_SDK_VERSION="${PROJECT_VERSION}")

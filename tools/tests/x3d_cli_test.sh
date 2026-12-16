@@ -21,6 +21,13 @@ trap 'rm -rf "$TD"' EXIT
 
 FIXTURE_XML="$FIXTURES/simple.x3d"
 
+# Git Bash on Windows: no control bytes in file names, no failing /dev/full,
+# and `x3d view` needs POSIX sockets.
+case "${OSTYPE:-}" in
+    msys*|cygwin*|win32*) POSIX=0 ;;
+    *) POSIX=1 ;;
+esac
+
 failures=0
 
 check() {
@@ -123,7 +130,7 @@ check "convert rejects positional output followed by -o" "$ec" "1"
 check "conflicting output paths preserve existing files" "$(cat "$TD/keep.wrl")" "keep"
 ec=$("$CLI" convert "$FIXTURE_XML" -o "$TD/keep.wrl" "$TD/first.wrl" 2>/dev/null; echo $?)
 check "convert rejects -o followed by positional output" "$ec" "1"
-if [[ -c /dev/full ]]; then
+if [[ $POSIX == 1 && -c /dev/full ]]; then
     ec=$("$CLI" convert "$FIXTURE_XML" -o /dev/full -f vrml97 2>/dev/null; echo $?)
     check "failed VRML97 write exits 2" "$ec" "2"
 fi
@@ -1166,6 +1173,7 @@ fi
 
 # Review-findings batch K: CLI hardening.
 # validate --json escapes control characters (here, in the file path).
+if [[ $POSIX == 1 ]]; then
 ctl_dir="$TD/ctl$(printf '\001')dir"
 mkdir -p "$ctl_dir"
 cp "$FIXTURE_XML" "$ctl_dir/s.x3d"
@@ -1174,6 +1182,9 @@ python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$TD/ctl.json" 2>/dev
 check "validate --json escapes control characters" "$?" "0"
 grep -q '\\u0001' "$TD/ctl.json"
 check "validate --json writes \\u0001 for 0x01" "$?" "0"
+else
+    echo "SKIP: control bytes in file names (not allowed on Windows)"
+fi
 
 # An empty argument is positional, not an option.
 ec=$("$CLI" validate "" >/dev/null 2>&1; echo $?)
@@ -1257,7 +1268,7 @@ if [[ -n "$SCENE_RUN" ]]; then
 fi
 
 # A failed write of the report to stdout exits 2, not 0 or a silent 3.
-if [[ -c /dev/full ]]; then
+if [[ $POSIX == 1 && -c /dev/full ]]; then
     ec=$("$CLI" validate "$FIXTURES/validate-clean.x3d" --json >/dev/full 2>/dev/null; echo $?)
     check "validate --json to a full stdout exits 2" "$ec" "2"
     ec=$("$CLI" validate "$FIXTURES/validate-range-violation.x3d" >/dev/full 2>/dev/null; echo $?)
@@ -1336,6 +1347,7 @@ printf 'at 0 frobnicate\n' > "$TD/bad_run.sc"
 ec=$("$CLI" run "$FIXTURE_XML" "$TD/bad_run.sc" >/dev/null 2>&1; echo $?)
 check "run rejects an unknown action" "$ec" "1"
 
+if [[ $POSIX == 1 ]]; then
 # x3d view: the live-reload server, against a stub site.
 ec=$("$CLI" view --help >/dev/null 2>&1; echo $?)
 check "view --help exits 0" "$ec" "0"
@@ -1467,8 +1479,16 @@ check "view --edit refuses an oversized save" "$(grep -c '^too large 413$' <<< "
 check "view --edit leaves the scene after refusals" "$(grep -c '^unchanged True$' <<< "$edit_out")" "1"
 check "view --edit leaves no temp files" "$(grep -c "^no temp files \['sub', 'world.x3d'\]$" <<< "$edit_out")" "1"
 
+else
+    echo "SKIP: x3d view (needs a POSIX system)"
+    ec=$("$CLI" view --help >/dev/null 2>&1; echo $?)
+    check "view says it needs a POSIX system" "$ec" "1"
+fi
+
 # --help works after other arguments too.
-for sub in convert validate extract canonicalize sim import run view; do
+help_subs="convert validate extract canonicalize sim import run"
+[[ $POSIX == 1 ]] && help_subs+=" view"
+for sub in $help_subs; do
     ec=$("$CLI" $sub "$FIXTURE_XML" --help >/dev/null 2>&1; echo $?)
     check "$sub <in> --help exits 0" "$ec" "0"
 done

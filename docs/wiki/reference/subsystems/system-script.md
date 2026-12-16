@@ -226,6 +226,10 @@ values keep their byte length, embedded NULs included.
 An engine is single-threaded: all calls on one instance, for any of its
 scripts, come from one thread at a time (see
 [Tick model](../../explanation/tick-model.md)).
+QuickJS stops runaway recursion with a `RangeError` at its stack limit: 1 MiB, or
+three quarters of the stack left on the entering thread when that is smaller
+(512 KiB secondary threads on macOS, for one). The limit is measured again
+whenever a different thread enters the runtime ([ADR-0125](../../explanation/decisions/0125-caller-synchronized-sessions.md)).
 
 `EcmaScriptBackend::pushValue` and `toValue` are public static marshalling
 functions for unit tests.

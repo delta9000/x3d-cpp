@@ -9,7 +9,13 @@ if(X3D_CPP_BUILD_QUICKJS)
     set(_x3d_qjs "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/vendor/quickjs")
     add_library(qjs STATIC
         "${_x3d_qjs}/dtoa.c" "${_x3d_qjs}/libregexp.c" "${_x3d_qjs}/libunicode.c" "${_x3d_qjs}/quickjs.c")
-    set_target_properties(qjs PROPERTIES LINKER_LANGUAGE C)
+    # quickjs-ng needs C11 atomics; MSVC gates <stdatomic.h> behind /std:c11
+    # and /experimental:c11atomics, as in upstream's CMakeLists.
+    set_target_properties(qjs PROPERTIES LINKER_LANGUAGE C
+        C_STANDARD 11 C_STANDARD_REQUIRED ON)
+    if(MSVC)
+        target_compile_options(qjs PRIVATE /experimental:c11atomics)
+    endif()
     target_include_directories(qjs PUBLIC "$<BUILD_INTERFACE:${_x3d_qjs}>")
     target_compile_definitions(qjs PRIVATE _GNU_SOURCE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601>)
     # As upstream's CMakeLists: the thread library except on WASI, libdl, libm.

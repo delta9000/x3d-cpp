@@ -357,3 +357,4 @@ nav:
           - "ADR-0125: Sessions are caller-synchronized, not thread-bound": explanation/decisions/0125-caller-synchronized-sessions.md
           - "ADR-0126: A running session is walked and edited through the C ABI": explanation/decisions/0126-live-scene-edits-in-c.md
           - "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source": explanation/decisions/0127-install-ships-the-c-abi.md
+          - "ADR-0128: The same floating-point arithmetic on every platform": explanation/decisions/0128-portable-floating-point.md

@@ -183,6 +183,21 @@ ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.
 Instrumenting only the harness would leave compiled code without coverage feedback.
 A bounded run is a smoke check, not exhaustive input coverage.
 
+## Floating-point determinism
+
+x86-64, arm64 and MSVC builds give the same numbers
+([ADR-0128](../explanation/decisions/0128-portable-floating-point.md)):
+
+- GCC and Clang build every C and C++ target with `-ffp-contract=off`, so no
+  multiply and add fuse into an FMA. MSVC does not contract under its default
+  `/fp:precise`.
+- The runtime computes in `float` and `double`, never `long double`, which is
+  80-bit only on x86-64 Linux.
+
+MSVC also builds with `/utf-8`, since sources hold UTF-8 literals, and its
+executables reserve an 8 MB stack (`/STACK`), as Linux and macOS give, for
+inputs at the nesting caps.
+
 ## Hardening
 
 `X3D_CPP_HARDEN` (default ON, not MSVC) defines `_GLIBCXX_ASSERTIONS` and

@@ -591,7 +591,10 @@ class BackPressure(unittest.TestCase):
             stalled.send("events.subscribe", {"select": [{"at": "Big#point"}], "policy": "every"})
             with srv.connect() as live:
                 lsub = live.subscribe(["Big#point"], policy="every")
-                deadline = time.monotonic() + 10
+                # 300 frames at --rate 100 is 3 s; an unoptimized build that
+                # encodes Big#point twice a tick on a busy macOS runner takes
+                # about 10 s. A stalled live client would never finish.
+                deadline = time.monotonic() + 30
                 ticks = []
                 for _ in range(300):
                     remaining = deadline - time.monotonic()

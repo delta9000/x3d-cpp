@@ -137,15 +137,16 @@ TEST_CASE("Layout: the surface size and LayoutGroup.viewport set the pixel scale
   auto &ctx = s->context();
   auto &ex = s->extractor();
   ctx.setSurface({800, 600});
-  const RenderItem *full = itemOf(*s, "Full");
-  const RenderItem *half = itemOf(*s, "Half");
-  REQUIRE(full);
-  REQUIRE(half);
-  CHECK(full->worldTransform.m[0] == doctest::Approx(kMpp));
+  // itemOf() takes a fresh snapshot, so keep copies, not item pointers.
+  REQUIRE(itemOf(*s, "Full"));
+  const RenderItem full = *itemOf(*s, "Full");
+  REQUIRE(itemOf(*s, "Half"));
+  const RenderItem half = *itemOf(*s, "Half");
+  CHECK(full.worldTransform.m[0] == doctest::Approx(kMpp));
   // The left half is 400 x 600 px: the ortho view is 2 x 3 metres there.
-  CHECK(half->viewport == ViewportFractions{0, 0.5f, 0, 1});
-  CHECK(half->worldTransform.m[0] == doctest::Approx(2.0f));
-  CHECK(half->worldTransform.m[5] == doctest::Approx(3.0f));
+  CHECK(half.viewport == ViewportFractions{0, 0.5f, 0, 1});
+  CHECK(half.worldTransform.m[0] == doctest::Approx(2.0f));
+  CHECK(half.worldTransform.m[5] == doctest::Approx(3.0f));
 
   // A smaller surface: the PIXEL scale doubles and delta() publishes it.
   ctx.setSurface({400, 300});
@@ -572,13 +573,13 @@ TEST_CASE("ScreenFontStyle text is sized in points on screen") {
       "<Shape DEF='World'><Text string='\"Hi\"'><FontStyle size='12'/></Text></Shape>");
   s->context().setSurface({800, 600, 2.0f});
   const float mpp10 = 2.0f * 10.0f * std::tan(0.7854f / 2) / 600.0f;
-  const RenderItem *label = itemOf(*s, "Label");
-  const RenderItem *world = itemOf(*s, "World");
-  REQUIRE(label);
-  REQUIRE(world);
+  REQUIRE(itemOf(*s, "Label"));
+  const Mat4 label = itemOf(*s, "Label")->worldTransform;
+  REQUIRE(itemOf(*s, "World"));
+  const Mat4 world = itemOf(*s, "World")->worldTransform;
   // The glyphs are laid out in points; one point is pixelsPerPoint pixels.
-  CHECK(label->worldTransform.m[0] == doctest::Approx(mpp10 * 2.0f));
-  CHECK(world->worldTransform.m[0] == doctest::Approx(1.0f));
+  CHECK(label.m[0] == doctest::Approx(mpp10 * 2.0f));
+  CHECK(world.m[0] == doctest::Approx(1.0f));
 }
 
 TEST_CASE("ScreenFontStyle scales row and column baselines with surface density") {

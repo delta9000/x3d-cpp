@@ -1,3 +1,9 @@
+# Text files keep LF in every checkout, Windows included: fixtures, goldens and
+# generated sources are compared byte for byte.
+* text=auto eol=lf
+# Reader fixtures stay byte for byte as committed; some are CRLF on purpose.
+runtime/parse/tests/data/** -text
+
 # Linguist classification — keep generated/vendored code out of language stats
 # and collapsed in GitHub diffs. These are NOT hand-written source.
 

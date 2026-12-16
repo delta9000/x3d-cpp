@@ -612,6 +612,9 @@ TEST_CASE("asset policy: URL resolution retains authority query and significant 
   CHECK(resolveUrl("/leaf.x3d", "//host") == "//host/leaf.x3d");
   CHECK(resolveUrl("/leaf.x3d", "//host?query=/unrelated") == "//host/leaf.x3d");
   CHECK(resolveUrl("/leaf.x3d", "/local/tree") == "/leaf.x3d");
+  // A Windows drive is a directory, not a one-letter URL scheme.
+  CHECK(resolveUrl("tex.png", "D:\\models") == "D:\\models/tex.png");
+  CHECK(resolveUrl("../tex.png", "C:/scenes/a") == "C:/scenes/tex.png");
 }
 
 TEST_CASE("asset policy: explicit empty opposite policies reject without default fallback") {

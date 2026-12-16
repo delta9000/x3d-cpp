@@ -1,8 +1,14 @@
 // x3d — thin CLI over the x3d::sdk façade.
 #include "x3d_cli/detail.hpp"
 
+#include <cstdio>
 #include <functional>
 #include <iostream>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 
@@ -51,6 +57,11 @@ static const char *kTopUsage =
 }  // namespace
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    // Reports and converted scenes are byte-identical on every platform: no
+    // CRLF translation on stdout.
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     if (argc < 2) {
         std::cerr << kTopUsage;
         return 1;

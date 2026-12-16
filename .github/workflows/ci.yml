@@ -644,45 +644,84 @@ jobs:
               bash examples/wgpu_host/check.sh
             '
 
-  # Exploratory macOS/MSVC smoke on the schedules and on dispatch; failures do
-  # not fail the run.
-  cross-platform-smoke:
-    name: Cross-platform smoke (${{ matrix.os }}, exploratory)
+  # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
+  # run all of it, on the schedules and on dispatch. macOS keeps a ccache;
+  # these runs are never pull requests, so they always save it. ccache refuses
+  # every MSVC compile of this tree ("unsupported compiler option"), so
+  # Windows builds cold, in about 22 minutes.
+  cross-platform:
+    name: Cross-platform behavior suite (${{ matrix.os }})
     needs: changes
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cpp == 'true'
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 120
+    env:
+      # The Python test drivers print non-ASCII names; Windows' console code
+      # page cannot encode them.
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      # macOS: native Apple Clang (arm64) + Ninja via Homebrew.
-      - name: (macOS) Install Ninja
+      - name: (macOS) Install Ninja + ccache
         if: runner.os == 'macOS'
-        run: brew install ninja
-      - name: (macOS) Configure + build + test
+        run: brew install ninja ccache
+      # The scene-suite and spec-model runners read YAML.
+      - name: Install PyYAML
+        shell: bash
+        run: |
+          python3 -m pip install --user --break-system-packages pyyaml 2>/dev/null \
+            || python -m pip install --user pyyaml
+          echo "CCACHE_DIR=${{ runner.temp }}/ccache" >> "$GITHUB_ENV"
+      - name: (macOS) Restore ccache
+        if: runner.os == 'macOS'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-xplat-${{ runner.os }}-
+      - name: (macOS) Bound ccache storage
+        if: runner.os == 'macOS'
+        run: ccache --max-size=2G --zero-stats
+
+      - name: (macOS) Configure + build
         if: runner.os == 'macOS'
         run: |
           cmake --preset dev
-          cmake --build --preset dev --target x3d_events_tests x3d_fileresolver_test
-          ctest --preset dev -R 'x3d_events_tests|x3d_fileresolver_test' --output-on-failure
-
+          cmake --build --preset dev --target x3d_behavior_tests -- -k 0
       # Windows: native MSVC (cl) via the VS Developer environment (vswhere +
-      # VsDevCmd — no third-party action, keeping the Forgejo mirror + SHA-pin
-      # conventions intact). Ninja ships with Visual Studio.
-      - name: (Windows) Configure + build + test (MSVC)
+      # VsDevCmd, no third-party action). Ninja ships with Visual Studio.
+      - name: (Windows) Configure + build (MSVC)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           cmake --preset dev || exit /b 1
-          cmake --build --preset dev --target x3d_events_tests x3d_fileresolver_test || exit /b 1
-          ctest --preset dev -R "x3d_events_tests|x3d_fileresolver_test" --output-on-failure
+          cmake --build --preset dev --target x3d_behavior_tests -- -k 0
+      - name: (macOS) ccache statistics
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: ccache --show-stats
+      - name: (macOS) Save ccache
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
+      - name: (macOS) Behavior suite
+        if: runner.os == 'macOS'
+        run: ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
+      # The installed-consumer smoke test configures its own projects, so it
+      # needs cl on PATH too.
+      - name: (Windows) Behavior suite
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
+          call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
+          ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
 
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
   # compilers. The nightly run and dispatch only (the 4× build is too heavy for

@@ -56,15 +56,18 @@
 #include <stdexcept>
 #include <type_traits>
 
-#if defined(__unix__)
-#include <sys/wait.h>
-#include <unistd.h>
 #include "EventUtilitySystem.hpp"
 #include "FollowerRegistration.hpp"
 #include "InterpolatorRegistration.hpp"
 #include "KeyDeviceSensorSystem.hpp"
 #include "TimeSensorSystem.hpp"
 #include "HAnimMotionSystem.hpp"
+#include "x3d/nodes/KeySensor.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 using namespace x3d::core;
@@ -381,7 +384,7 @@ TEST_CASE("Runtime retirement: process tick and direct writes reject reentrant t
   }
 }
 
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 TEST_CASE("Runtime retirement: destroying an activation inside its callback fails closed") {
   const pid_t pid = fork();
   REQUIRE(pid >= 0);
@@ -532,6 +535,12 @@ TEST_CASE("Runtime retirement: standalone binding captures cannot reenter destro
     if (slot == 2)
       poster = [capture, &posted](X3DNode *, const std::string &, const std::any &) { ++posted; };
     bindings->enrollScene(scene, std::move(poster), std::move(clock), std::move(sink));
+    // A moved-from std::function is valid but unspecified: libc++ keeps a
+    // copy of a small callable in it. Empty them so only BindingSystem owns
+    // the capture.
+    poster = nullptr;
+    clock = nullptr;
+    sink = nullptr;
     bindings->bindDefaults();
     capture.reset(); // BindingSystem holds the only capture owner.
     bindings.reset();
@@ -615,7 +624,7 @@ TEST_CASE("Runtime retirement: custom most-derived owner retires before member c
   CHECK(handled == 1);
 }
 
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 TEST_CASE("Runtime retirement: standalone owner deletion inside its handler fails closed") {
   for (int kind = 0; kind < 2; ++kind) {
     const pid_t pid = fork();

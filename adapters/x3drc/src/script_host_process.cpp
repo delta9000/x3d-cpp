@@ -34,10 +34,20 @@ public:
     for (auto &a : argv_) argv.push_back(const_cast<char *>(a.c_str()));
     argv.push_back(nullptr);
     int sv[2];
+#ifdef SOCK_CLOEXEC
     if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) {
       error = std::string("socketpair: ") + std::strerror(errno);
       return false;
     }
+#else
+    // macOS has no SOCK_CLOEXEC: mark both ends close-on-exec right after.
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
+      error = std::string("socketpair: ") + std::strerror(errno);
+      return false;
+    }
+    ::fcntl(sv[0], F_SETFD, FD_CLOEXEC);
+    ::fcntl(sv[1], F_SETFD, FD_CLOEXEC);
+#endif
     pid_ = ::fork();
     if (pid_ < 0) {
       ::close(sv[0]);

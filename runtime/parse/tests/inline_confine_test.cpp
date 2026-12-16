@@ -86,7 +86,7 @@ TEST_CASE("Inline urls are confined to the top-level file directory") {
         "</Scene></X3D>\n");
   write(content / "parent_escape.x3d", parentWith("../outside.x3d"));
   write(content / "parent_deep_escape.x3d", parentWith("../../outside.x3d"));
-  write(content / "parent_absolute.x3d", parentWith(root / "outside.x3d"));
+  write(content / "parent_absolute.x3d", parentWith((root / "outside.x3d").string()));
   write(content / "parent_ok.x3d", parentWith("child.x3d"));
   write(content / "parent_dotted.x3d", parentWith("./child.x3d"));
   write(content / "cycle_a.x3d", parentWith("cycle_b.x3d"));

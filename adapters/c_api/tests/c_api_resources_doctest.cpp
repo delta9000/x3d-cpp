@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -1032,7 +1033,7 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
       REQUIRE(activation->url_count == 11);
       REQUIRE(activation->parameter_count == 1);
       CHECK(activation->anchor != nullptr);
-      CHECK(std::string_view(activation->base_url) == "/start");
+      CHECK(std::string_view(activation->base_url) == std::filesystem::absolute("/start").string());
       CHECK(std::string_view(activation->parameters[0].data,
                              activation->parameters[0].size) == "target=_self");
       state.attempts.push_back(candidate);
