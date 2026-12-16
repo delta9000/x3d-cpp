@@ -7,7 +7,7 @@ related:
   - 0118-multiview.md
   - 0119-reverse-z.md
   - 0121-splat-lod.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0123: Per-view placement visibility

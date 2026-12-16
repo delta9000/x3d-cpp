@@ -78,7 +78,7 @@ Using the SDK:
 | Page | Contents |
 |---|---|
 | [SDK capabilities](reference/capabilities.md) | What the SDK covers, one row per capability |
-| [C API](reference/c-api.md) | C99 function, ownership, field, and render feed contracts |
+| [C API](reference/c-api/index.md) | C99 functions by area (documents, sessions, views, render feed, 3D Tiles, physics, audio and Scripts), field layouts, ownership and status codes |
 | [Runtime session and options](reference/runtime-session.md) | Session API, configuration defaults and callback precedence |
 | [Native host contract](reference/native-host-contract.md) | Session, mutation, delta, lifetime and resource rules |
 | [Seam matrix](reference/seam-matrix.md) | Interfaces, implementations and contract tests |
@@ -102,7 +102,7 @@ Working on x3d-cpp:
 | [Build and mise tasks](reference/build-and-tasks.md) | Presets, targets, options and tooling |
 | [Gate system](reference/gates.md) | What each verification gate checks |
 | [Scene suite](reference/scene-suite.md) | End-to-end behaviour scenes, their assertion format and checks |
-| [Spec models](reference/spec-models/index.md) | Executable clause readings checked against the runtime over generated inputs |
+| [Spec models](reference/spec-models/index.md) | Executable clause readings checked against the runtime and renderers over generated inputs; behaviour, geometry and pixel model pages, and the [rules](reference/spec-models/rules.md) rendered from the models by the wiki build |
 | [Source map](reference/source-map.md) | Where to look for an answer, and each subsystem's code |
 | [X3D 4.0 requirements audit](reference/x3d4-requirements-audit.md) | Normative obligations and host acceptance scope |
 | [Documentation conventions](reference/doc-conventions.md) | Where pages go and how they are written |

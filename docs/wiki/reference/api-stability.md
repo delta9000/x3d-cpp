@@ -5,7 +5,7 @@ tags: [reference, stability, packaging]
 updated: 2026-12-12
 related:
   - seam-matrix.md
-  - c-api.md
+  - c-api/index.md
 ---
 
 # API stability
@@ -22,7 +22,7 @@ x3d-cpp is pre-1.0. The promise is narrow.
 Patch compatibility is intent backed by convention. There is no ABI checker in
 CI. Pin an exact version if you depend on it.
 
-The [C API](c-api.md) publishes its own ABI major for C consumers.
+The [C API](c-api/index.md) publishes its own ABI major for C consumers.
 
 ## Interface status
 

@@ -219,7 +219,7 @@ Each `PickPathStep` identifies the node, field and index at that occurrence.
 An empty field indexes scene roots. At an Inline mount, `inlineScene`
 identifies the child scene. At a PROTO primary, `protoInstance` identifies
 the instance. Nodes and scope data borrow scene storage. Re-pick after
-scene changes. See also [Selecting placements in C](../c-api.md#selecting-placements).
+scene changes. See also [Selecting placements in C](../c-api/sessions.md#selecting-placements).
 
 ### PickSystem seam
 

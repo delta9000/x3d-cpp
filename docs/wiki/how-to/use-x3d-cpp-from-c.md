@@ -4,7 +4,7 @@ summary: Link a C99 program to the C adapter, extract a mesh from an in-memory s
 tags: [how-to, c-api, sdk]
 updated: 2026-12-11
 related:
-  - ../reference/c-api.md
+  - ../reference/c-api/index.md
 ---
 
 # Use x3d-cpp from C
@@ -103,7 +103,7 @@ keep the session, call `x3d_session_tick` with elapsed seconds, and read
 textures with `x3d_session_item_material`, its lights with
 `x3d_session_item_lights`, and the camera and background with
 `x3d_session_camera` and `x3d_session_environment`. See the
-[C API reference](../reference/c-api.md).
+[C API reference](../reference/c-api/index.md).
 
 ## Let the user navigate and click
 
@@ -152,5 +152,5 @@ x3d_buffer_free(&xml);
 A NULL parent names the scene's root nodes. `x3d_doc_child_count` and
 `x3d_doc_child` walk the scene, and `x3d_doc_add_route` and
 `x3d_doc_remove_route` change its ROUTEs. The
-[C API reference](../reference/c-api.md#editing-a-document) lists the checks
+[C API reference](../reference/c-api/documents.md#editing-a-document) lists the checks
 each call makes.

@@ -164,8 +164,8 @@ handles values generically needs one switch instead of an `any_cast` per C++ typ
 | `sdk::parseFieldValue(type, text)`, `sdk::formatFieldValue(v)` | The strict text codec ([codecs](codecs-writers.md#strict-text-codec)) |
 
 The C++ SDK is a source-level interface for code built with the runtime. Hosts
-outside the source tree use the [C API](../c-api.md), which lists the
-[C++ SDK features without a C entry point](../c-api.md#c-sdk-features-without-a-c-entry-point)
+outside the source tree use the [C API](../c-api/index.md), which lists the
+[C++ SDK features without a C entry point](../c-api/index.md#c-sdk-features-without-a-c-entry-point)
 ([ADR-0122](../../explanation/decisions/0122-api-roles.md)).
 
 The public headers are in `include/x3d/`. The CMake targets are defined

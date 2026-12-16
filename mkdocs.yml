@@ -108,7 +108,14 @@ nav:
   - Reference:
       - Using the SDK:
           - SDK capabilities: reference/capabilities.md
-          - C API: reference/c-api.md
+          - C API:
+              - Overview, layouts and status codes: reference/c-api/index.md
+              - Documents: reference/c-api/documents.md
+              - Sessions: reference/c-api/sessions.md
+              - Views and visibility: reference/c-api/views.md
+              - Render feed: reference/c-api/render-feed.md
+              - 3D Tiles: reference/c-api/tiles.md
+              - Physics, H-Anim, audio and Scripts: reference/c-api/services.md
           - Runtime session and options: reference/runtime-session.md
           - Native host contract: reference/native-host-contract.md
           - Seam matrix: reference/seam-matrix.md
@@ -126,7 +133,8 @@ nav:
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
-          - Browser viewer and WebGPU renderer: reference/examples/web.md
+          - Browser viewer: reference/examples/web.md
+          - WebGPU renderer: reference/examples/webgpu.md
           - Native wgpu host: reference/examples/wgpu-host.md
       - Subsystems:
           - Generator and bindings:

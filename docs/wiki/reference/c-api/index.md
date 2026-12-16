@@ -1,0 +1,185 @@
+---
+title: C API
+summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, ownership, threading, status codes and ABI versions."
+tags: [reference, c-api, sdk]
+updated: 2026-12-16
+related:
+  - documents.md
+  - sessions.md
+  - views.md
+  - render-feed.md
+  - tiles.md
+  - services.md
+  - ../../how-to/use-x3d-cpp-from-c.md
+  - ../../explanation/decisions/0089-c-api-abi.md
+  - ../../explanation/decisions/0122-api-roles.md
+---
+
+# C API
+
+Include `<x3d/x3d_c.h>` from C99 or C++. Set
+`X3D_CPP_BUILD_C_API=ON` to build and install the adapter. The `dev` preset
+enables it. The CMake package exports `x3d_cpp::c_api` and
+`x3d_cpp::c_api_static`. A static consumer needs a C++ linker and the SDK
+implementation libraries. On Windows, the shared adapter embeds the static SDK
+runtime and exports only the C entry points. On other platforms,
+`X3D_CPP_SHARED_NODES=ON` is the default and the shared adapter loads the SDK
+runtime libraries beside it. With `X3D_CPP_SHARED_NODES=OFF`, the shared
+adapter embeds the SDK implementation. To start, follow
+[Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md).
+
+| Page | Covers |
+|---|---|
+| [Documents](documents.md) | Loading, validation, import, editing, load limits and cancel, the resource handler |
+| [Sessions](sessions.md) | Session creation and ticks, fields and listeners, introspection, interaction, picking |
+| [Views and visibility](views.md) | Host view volumes, per-view extraction and picking, placement visibility masks, projection and camera-fit helpers |
+| [Render feed](render-feed.md) | Snapshots and deltas, meshes, materials, textures, lights, layers and the other per-frame data, shader programs, Text glyphs, external geometry |
+| [3D Tiles](tiles.md) | The tileset controller, selections and tile metadata |
+| [Physics, H-Anim, audio and Scripts](services.md) | Rigid-body state, H-Anim tables, mass and IK, audio pulls, Script engines and hosts |
+
+## Host feature coverage
+
+The C ABI is the boundary for hosts outside the source tree
+([ADR-0122](../../explanation/decisions/0122-api-roles.md)): a host-facing C++
+feature reaches C through the entries below, or is listed under
+[C++ SDK features without a C entry point](#c-sdk-features-without-a-c-entry-point).
+The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
+`x3d/extract.hpp`, `x3d/import.hpp`) split the `sdk.hpp` declarations by area.
+
+| Feature | C++ entry | C entry | Page |
+|---|---|---|---|
+| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` | [Documents](documents.md) |
+| Model import | `x3d/import.hpp`: `importFile`, `importGltf` | `x3d_doc_import_file`, `x3d_doc_import_gltf` | [Documents](documents.md) |
+| Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
+| Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` | [Sessions](sessions.md) |
+| Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
+| Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
+| Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
+| Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
+| Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
+| Host view volumes and eyes | `RuntimeSession::setViewVolumes`, `ViewEye`, `ViewPixels`, `ClipDepth` | `x3d_session_set_view_volumes`, `_with_eyes`, `_ex` | [Views](views.md#multiple-views) |
+| Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | `x3d_session_snapshot_view`, `x3d_session_delta_view`, `x3d_session_pick_view` | [Views](views.md#multiple-views) |
+| Pixel picking through host views | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick_pixel` | [Views](views.md#multiple-views) |
+| VisibilitySensor fallback diagnostic | `X3DExecutionContext::drawViewEye` | Warning from `x3d_session_snapshot_view` and `x3d_session_delta_view` | [Views](views.md#multiple-views) |
+| Placement visibility | `SceneExtractor::visiblePlacements` | `x3d_session_visible_items` | [Views](views.md#placement-visibility) |
+| Reverse-Z and off-axis projections | `reverseProjection`, `offAxisProjection`, `reverseOffAxisProjection`, `offAxisView` | `x3d_reverse_projection`, `x3d_off_axis_projection` | [Views](views.md#placement-visibility) |
+| Camera fit | `sceneWorldBounds`, `fitCamera`, `fitClipPlanes` | `x3d_session_bounds`, `x3d_fit_camera`, `x3d_fit_clip_planes` | [Views](views.md#placement-visibility) |
+| Extraction | `x3d/extract.hpp`: `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries | [Render feed](render-feed.md) |
+| [Placement identity](../subsystems/extract-deltas.md#placement-identity) | `RenderItemId` | `x3d_delta_view` IDs, `x3d_pick_hit.item_id` | [Render feed](render-feed.md) |
+| Reverse-Z camera limits | `CameraDesc::nearPlane`, `farPlane`, `farLimited` | `x3d_camera_data.near_plane`, `far_plane`, `far_limited` | [Render feed](render-feed.md) |
+| Material texture channels | `clampTextureChannels` | `x3d_session_item_material` | [Render feed](render-feed.md) |
+| Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage` | [Render feed](render-feed.md) |
+| Shader uniform types | `uniformFieldType` | `x3d_shader_field` | [Render feed](render-feed.md#shader-programs) |
+| Splat attributes | `drawSplats` input in the CPU renderer | `x3d_session_item_splats`, `x3d_splats_view`; [linear blending](../../explanation/decisions/0120-linear-splat-blending.md) and [LOD](../../explanation/decisions/0121-splat-lod.md) are renderer policy | [Render feed](render-feed.md) |
+| External geometry | `ext::install`, `MeshBuildOptions::externalGeometryResolverWithContext`, `PackedMesh` | `x3d_load_options.extensions`, `x3d_session_options.external_geometry`, `x3d_session_item_mesh` | [Render feed](render-feed.md#external-geometry) |
+| glTF export | `writeGlb` | `x3d_session_write_glb` | [Render feed](render-feed.md) |
+| 3D Tiles projections and documents | `x3d::tiles::Tileset::tick`, `View::worldToClip`, `depth`, `tiles::documentOf` | `x3d_tileset_tick`, `x3d_tile_view.world_to_clip`, `clip_depth`, `x3d_tile_selection_document` | [3D Tiles](tiles.md) |
+| Rigid-body state | `PhysicsSystem::bodyState` | `x3d_session_body_state` | [Services](services.md#rigid-body-physics) |
+| H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_get`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` | [Services](services.md#h-anim) |
+
+## C++ SDK features without a C entry point
+
+The C ABI reaches every host-facing feature except the ones below, which take
+or return C++ types and stay in the C++ SDK
+([ADR-0122](../../explanation/decisions/0122-api-roles.md)):
+
+| C++ SDK feature | What a C host has |
+|---|---|
+| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, glyph and shader callbacks in `x3d_session_options` |
+| Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | None |
+| Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
+
+## Field representations
+
+`x3d_value.count` is one for an SF field and the number of elements for an
+MF field. An empty MF value can have a NULL data pointer. The tag selects
+the element type and required alignment of the array at `x3d_value.data`.
+
+| X3D field types | Array element type | Entries per X3D element |
+|---|---|---|
+| SF/MFBool | `uint8_t` | 1, with values 0 or 1 |
+| SF/MFInt32 | `int32_t` | 1 |
+| SF/MFFloat | `float` | 1 |
+| SF/MFDouble, SF/MFTime | `double` | 1 |
+| SF/MFString | `x3d_string` | 1, with a byte count that preserves embedded NULs |
+| SF/MFVec2f, Vec3f, Vec4f | `float` | 2, 3, or 4 in coordinate order |
+| SF/MFVec2d, Vec3d, Vec4d | `double` | 2, 3, or 4 in coordinate order |
+| SF/MFColor, ColorRGBA | `float` | 3 or 4 in channel order |
+| SF/MFRotation | `float` | 4 in axis-angle order |
+| SF/MFQuaternion | `double` | 4 in x, y, z, w order |
+| SF/MFMatrix3f, Matrix4f | `float` | 9 or 16 in row-major order |
+| SF/MFMatrix3d, Matrix4d | `double` | 9 or 16 in row-major order |
+| SF/MFEnum | `x3d_string` | 1 per token; a write with a token the field does not define fails with `X3D_ERR_ARGUMENT` |
+
+SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
+
+## Ownership and threading
+
+| Object or view | Lifetime and threading |
+|---|---|
+| Document | Free with `x3d_doc_free` or transfer via `x3d_session_create`. After argument checks, creation clears `*doc` even if construction fails. Serialize access to each document. |
+| Tileset | Tick and destroy on the creating thread. The controller copies the inputs. Keep both handlers and their user data alive until destruction. A handler that ticks or destroys its own tileset gets `X3D_ERR_BUSY`. |
+| Tile selection | Owned by the caller across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
+| Session | Call every session function on the creating thread. Finish callbacks before destroying the session. |
+| Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
+| Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
+| Diagnostics, buffers, field values, meshes, deltas, materials, shader programs, lights, environments, projector, EnvironmentLight and generated cube map lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
+| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
+| Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
+| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function or `x3d_session_rendered_texture_environment`. |
+| Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
+
+Release functions accept NULL. Outputs that receive an owned result must
+refer to an empty slot or uninitialized storage. Release the previous result
+before reusing its slot.
+
+## Status codes and version
+
+All fallible calls return an `x3d_status`. A successful call clears
+`x3d_last_error()`. A failed call sets it to a diagnostic message. Caller
+logic can branch on the status code. C++ exceptions are contained within
+the adapter.
+
+| Status | Meaning |
+|---|---|
+| `X3D_OK` | Operation completed. |
+| `X3D_ERR_ARGUMENT` | Missing or malformed argument, including a node from another session. |
+| `X3D_ERR_IO` | The named file could not be opened or read. |
+| `X3D_ERR_PARSE` | Input could not be parsed. |
+| `X3D_ERR_LIMIT`, `X3D_ERR_MEMORY` | A resource limit or allocation failure prevented the operation. |
+| `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
+| `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
+| `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
+| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
+| `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or a different thread attempted a session call. |
+| `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
+| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only destruction is available. |
+| `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
+| `X3D_ERR_CANCELLED` | An `x3d_cancel` was requested or `timeout_seconds` passed. The session stays usable. |
+
+`X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
+the linked library's ABI major, and the shared library's `SOVERSION`
+(`libx3d_c.so.6`) and ELF symbol version (`X3D_C_6`) are the same number. The
+shared library exports exactly the functions the header declares, listed in
+`adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
+the size, alignment and member offsets of every public struct on LP64 targets.
+`scripts/c_abi_layout.py` (run by `tests/test_c_api_layout.py`) compares the
+header with that record. The one allowed change is appending members to a
+struct that starts with `struct_size`. A new major rewrites the record with
+`--update`. Functions that only read a session take `const x3d_session *`.
+
+| Major | Change |
+|---|---|
+| 2 | Fields added to `x3d_texture_data`, `x3d_material_data` and `x3d_session_options`, and the resource handler |
+| 3 | `refresh_generation`, `border_width`, `texture_priority`, `texture_compression`, the MultiTexture `multi_source`, `multi_function`, `multi_color` and `multi_alpha`, and `components` appended to `x3d_texture_data`; `vertex_attribute_count`, `fog_depths` and `color_alpha` to `x3d_mesh_data`; `back_material_constraint_met` to `x3d_material_data`; `X3D_ALPHA_AUTO` in `x3d_alpha_mode` (it was reported as OPAQUE); the shader calls |
+| 4 | `layer` and `target` appended to `x3d_environment_light_data` |
+| 5 | [3D Tiles](tiles.md), item metadata and feature property lookup; `x3d_camera_data.far_limited` and `x3d_tile_view.clip_depth`; `point_sprite` appended to `x3d_material_data` and `world_to_falloff` to `x3d_light_data`; the point-sprite texture matrix in `x3d_texture_data.generated_transform` |
+| 6 | `far_limited` at byte offset 96 for reverse-Z projection: `x3d_camera_data` grew from 96 to 100 bytes and `x3d_layer_data` from 120 to 124, and `write` in `x3d_rendered_texture_data` moved from offset 120 to 124. None of these structs has a leading `struct_size`, so native clients rebuild and bindings regenerate |
+
+## Related
+
+- [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md)
+- [ADR-0089: C API ABI](../../explanation/decisions/0089-c-api-abi.md) and
+  [ADR-0122: API roles](../../explanation/decisions/0122-api-roles.md)
+- [Python C API binding](../subsystems/python-c-api.md)
