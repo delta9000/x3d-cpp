@@ -8,6 +8,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- C ABI texture decoding: `x3d_session_options.texture_decoder` hands the
+  session a host's decoded images, which fill `x3d_texture_data` pixels, the
+  X3D 4.1 texture size outputs, and ComposedTexture3D volumes.
 - C ABI sessions and tilesets are caller-synchronized (ADR-0125): any thread
   may call them, one at a time, and destroy works from any thread while no
   call is in progress. A call that meets another thread's call returns
@@ -1226,6 +1229,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- LoadSensor no longer reports a texture as loaded when its bytes do not
+  decode: in a session with a texture resolver or C `texture_decoder`, a
+  texture child loads when its image decodes (§9.4.3).
 - **Spec sample probe gaps.** Events a Script's `initialize()` sends are stamped
   before a first tick at the load time. ECMAScript Scripts get `X3DException` and
   the ISO/IEC 19777-1 exception objects, which Browser, scene and node-field

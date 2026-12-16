@@ -432,6 +432,12 @@ They do not dirty the texture, so they republish no material.
 | `MovieTexture` | `hasSound` | `SoundSystem` sends TRUE when it decodes the movie's audio track; otherwise the host calls `reportMovieHasSound` |
 | `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | `RuntimeSession`, as for `ImageTexture`; `depth` is `TexturePixels::depth`. |
 
+`SceneExtractor::probeTextureDecode(texture, url)` decodes one url of an
+ImageTexture, ImageCubeMapTexture or ImageTexture3D through the same resolver
+and memo, and returns nullopt when the extractor has no resolver. `RuntimeSession`
+gives it to LoadSensor, so a watched texture loads when it decodes
+([LoadSensor](system-loadsensor.md)).
+
 `colorDepth` is the number of colour channels, 1 to 4 (§18.2.1). The decoder
 sets `TexturePixels::components` when it knows the file's channel count (the
 stb seam does, from the file's channels);

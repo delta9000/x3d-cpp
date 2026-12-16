@@ -84,6 +84,43 @@ auto withAnchorActivation(x3d_session &session, const sdk::AnchorActivation &act
   return callback(&view);
 }
 
+// The host's x3d_texture_decoder as the SDK's TextureResolverWithBase. A
+// malformed answer (no pixels, a zero or overflowing size, a layer count other
+// than 1 or 6) counts as FAILED.
+runtime::extract::TextureResolverWithBase textureDecoderFor(x3d_texture_decoder decoder, void *user,
+                                                            x3d_session *state) {
+  return [decoder, user, state](const std::string &url, const std::string &base) {
+    using runtime::extract::TexturePixelResult;
+    x3d_texture_pixels out{};
+    out.struct_size = sizeof out;
+    const bool outer = std::exchange(state->inHook, true);
+    const x3d_resource_status status = decoder(user, url.c_str(), base.c_str(), &out);
+    state->inHook = outer;
+    if (status == X3D_RESOURCE_PENDING) return TexturePixelResult::makePending();
+    if (status != X3D_RESOURCE_READY) return TexturePixelResult::makeFailed();
+    const uint64_t layers = out.layers ? out.layers : 1, depth = out.depth ? out.depth : 1;
+    if (!out.rgba || !out.width || !out.height || (layers != 1 && layers != 6) ||
+        (layers == 6 && depth != 1) || out.components > 4)
+      return TexturePixelResult::makeFailed();
+    // Each factor is below 2^32, so check the running product against the
+    // largest buffer a vector may hold before every multiplication.
+    std::vector<std::uint8_t> probe;
+    uint64_t bytes = 4;
+    for (const uint64_t factor : {uint64_t{out.width}, uint64_t{out.height}, layers, depth}) {
+      if (bytes > probe.max_size() / factor) return TexturePixelResult::makeFailed();
+      bytes *= factor;
+    }
+    runtime::extract::TexturePixels pixels;
+    pixels.width = out.width;
+    pixels.height = out.height;
+    pixels.layers = static_cast<uint32_t>(layers);
+    pixels.depth = static_cast<uint32_t>(depth);
+    pixels.components = out.components;
+    pixels.rgba.assign(out.rgba, out.rgba + bytes);
+    return TexturePixelResult::makeReady(std::move(pixels));
+  };
+}
+
 // The host's x3d_glyph_handler as the SDK's FontMetrics. A non-finite or
 // out-of-range answer counts as a missing glyph.
 runtime::extract::FontMetrics glyphMetricsFor(x3d_glyph_handler handler, void *user,
@@ -307,6 +344,10 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
     }
+    if (hasOption(opts, offsetof(x3d_session_options, texture_decoder_user), sizeof(void *)) &&
+        opts->texture_decoder)
+      options.textureResolverWithBase =
+          textureDecoderFor(opts->texture_decoder, opts->texture_decoder_user, session.get());
     configureScripts(*session, options, opts);
     configureExternalGeometry(*session, options, opts);
     session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));

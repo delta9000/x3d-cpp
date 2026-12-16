@@ -1,7 +1,9 @@
 #include "c_api_feed_test_detail.hpp"
 
 #include <array>
+#include <cstdint>
 #include <map>
+#include <string>
 #include <memory>
 #include <utility>
 
@@ -411,3 +413,177 @@ TEST_CASE("C feed: MultiTexture source, function, color and alpha per stage") {
 }
 
 TEST_SUITE_END();
+
+namespace {
+
+// Bytes for every texture url; only "good.png" decodes, "slow.png" decodes
+// on the third ask, and everything else is junk.
+struct DecodeHost {
+  std::map<std::string, int> asked;
+  std::array<uint8_t, 4 * 2 * 3> pixels{};
+};
+
+x3d_resource_status anyBytes(void *, const char *, x3d_resource_kind, const uint8_t **data,
+                             size_t *size) {
+  static const char junk[] = "this is not a png";
+  *data = reinterpret_cast<const uint8_t *>(junk);
+  *size = sizeof junk - 1;
+  return X3D_RESOURCE_READY;
+}
+
+x3d_resource_status decodeOnlyGood(void *user, const char *url, const char *,
+                                   x3d_texture_pixels *out) {
+  auto &host = *static_cast<DecodeHost *>(user);
+  const int asked = ++host.asked[url];
+  const std::string name(url);
+  if (name == "slow.png" && asked < 3) return X3D_RESOURCE_PENDING;
+  if (name != "good.png" && name != "slow.png") return X3D_RESOURCE_FAILED;
+  host.pixels.fill(0xFF);
+  out->rgba = host.pixels.data();
+  out->width = 2;
+  out->height = 3;
+  out->components = 3;
+  return X3D_RESOURCE_READY;
+}
+
+bool boolField(x3d_session *session, const char *def, const char *field) {
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, def, &node) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  const bool result = *static_cast<const uint8_t *>(view.data) != 0;
+  x3d_field_value_free(value);
+  return result;
+}
+
+int32_t intField(x3d_session *session, const char *def, const char *field) {
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, def, &node) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, node, field, &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  const int32_t result = *static_cast<const int32_t *>(view.data);
+  x3d_field_value_free(value);
+  return result;
+}
+
+} // namespace
+
+TEST_CASE("C feed: a host texture decoder decides LoadSensor.isLoaded and the 4.1 outputs") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><ImageTexture DEF='Good' url='"good.png"'/></Appearance><Box/></Shape>
+    <LoadSensor DEF='WatchGood'><ImageTexture USE='Good' containerField='children'/></LoadSensor>
+    <LoadSensor DEF='WatchJunk'><ImageTexture DEF='Junk' url='"a.png"' containerField='children'/></LoadSensor>
+    <LoadSensor DEF='WatchSlow'><ImageTexture DEF='Slow' url='"slow.png"' containerField='children'/></LoadSensor>
+    <LoadSensor DEF='WatchFallback'>
+      <ImageTexture DEF='Fallback' url='"a.png" "good.png"' containerField='children'/>
+    </LoadSensor>
+  </Scene></X3D>)";
+  for (const bool withDecoder : {false, true}) {
+    CAPTURE(withDecoder);
+    DecodeHost host;
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.resource_handler = anyBytes;
+    if (withDecoder) {
+      options.texture_decoder = decodeOnlyGood;
+      options.texture_decoder_user = &host;
+    }
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    for (int i = 0; i < 5; ++i) {
+      REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
+      x3d_delta *delta = nullptr;
+      REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+      x3d_delta_free(delta);
+    }
+    CHECK(boolField(session, "WatchGood", "isLoaded"));
+    CHECK(boolField(session, "WatchFallback", "isLoaded"));
+    if (withDecoder) {
+      // Bytes that do not decode are not a loaded texture (§9.4.3).
+      CHECK_FALSE(boolField(session, "WatchJunk", "isLoaded"));
+      CHECK(boolField(session, "WatchSlow", "isLoaded"));
+      CHECK(host.asked["slow.png"] == 3);
+      // LoadSensor and extraction share one memo: later ticks and deltas
+      // decode nothing again.
+      const int decodes = host.asked["good.png"];
+      CHECK(decodes >= 1);
+      for (int i = 5; i < 8; ++i) {
+        REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
+        x3d_delta *later = nullptr;
+        REQUIRE(x3d_session_delta(session, &later) == X3D_OK);
+        x3d_delta_free(later);
+      }
+      CHECK(host.asked["good.png"] == decodes);
+      CHECK(intField(session, "Good", "width") == 2);
+      CHECK(intField(session, "Good", "height") == 3);
+      CHECK(intField(session, "Good", "colorDepth") == 3);
+      // The draw carries the decoded pixels.
+      x3d_delta *delta = nullptr;
+      REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+      x3d_render_changes changes{};
+      REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+      REQUIRE(changes.added.count == 1);
+      const uint32_t id = changes.added.data[0];
+      x3d_delta_free(delta);
+      x3d_material *material = nullptr;
+      REQUIRE(x3d_session_item_material(session, id, &material) == X3D_OK);
+      x3d_texture_data texture{};
+      REQUIRE(x3d_material_texture(material, 0, &texture) == X3D_OK);
+      CHECK(texture.width == 2);
+      CHECK(texture.height == 3);
+      CHECK(texture.components == 3);
+      REQUIRE(texture.rgba != nullptr);
+      CHECK(texture.rgba[0] == 0xFF);
+      x3d_material_free(material);
+    } else {
+      // Without a decoder the SDK only knows that bytes arrived.
+      CHECK(boolField(session, "WatchJunk", "isLoaded"));
+    }
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+  }
+}
+
+TEST_CASE("C feed: malformed decoder answers count as failed decodes") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <LoadSensor DEF='Watch'><ImageTexture url='"bad.png"' containerField='children'/></LoadSensor>
+  </Scene></X3D>)";
+  const auto noPixels = [](void *, const char *, const char *, x3d_texture_pixels *out) {
+    out->width = 4;
+    out->height = 4;
+    return static_cast<x3d_resource_status>(X3D_RESOURCE_READY);
+  };
+  const auto badLayers = [](void *, const char *, const char *, x3d_texture_pixels *out) {
+    static const uint8_t pixel[4]{};
+    out->rgba = pixel;
+    out->width = out->height = 1;
+    out->layers = 3;
+    return static_cast<x3d_resource_status>(X3D_RESOURCE_READY);
+  };
+  const auto huge = [](void *, const char *, const char *, x3d_texture_pixels *out) {
+    static const uint8_t pixel[4]{};
+    out->rgba = pixel;
+    out->width = out->height = out->depth = UINT32_MAX;
+    return static_cast<x3d_resource_status>(X3D_RESOURCE_READY);
+  };
+  for (const x3d_texture_decoder decoder :
+       {static_cast<x3d_texture_decoder>(noPixels), static_cast<x3d_texture_decoder>(badLayers),
+        static_cast<x3d_texture_decoder>(huge)}) {
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.resource_handler = anyBytes;
+    options.texture_decoder = decoder;
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    for (int i = 0; i < 3; ++i) REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
+    CHECK_FALSE(boolField(session, "Watch", "isLoaded"));
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+  }
+}

@@ -85,7 +85,7 @@ or return C++ types and stay in the C++ SDK
 
 | C++ SDK feature | What a C host has |
 |---|---|
-| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, glyph and shader callbacks in `x3d_session_options` |
+| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | None |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
@@ -181,6 +181,7 @@ function names its minor.
 | 1 | `x3d_abi_minor`, `x3d_get_build_info` |
 | 2 | `x3d_session_failure` |
 | 3 | Any thread may call a session or tileset, one at a time; `X3D_ERR_THREAD` retired |
+| 4 | `x3d_session_options.texture_decoder`, `x3d_texture_pixels` |
 
 `x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
 caller sets: ABI major and minor, the SDK release, the Script engine and

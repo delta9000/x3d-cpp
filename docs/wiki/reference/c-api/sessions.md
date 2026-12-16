@@ -58,6 +58,7 @@ their zero value. Each callback has a `*_user` pointer passed back to it.
 | `disable_physics` | Opts out of [rigid-body physics](services.md#rigid-body-physics) |
 | `enable_audio` | Attaches the built-in DSP backend ([Audio](services.md#audio)) |
 | `external_geometry` | Decodes geometry the session does not tessellate ([External geometry](render-feed.md#external-geometry)) |
+| `texture_decoder` | Decodes url textures for the feed, the 4.1 texture outputs and LoadSensor ([Texture decoding](render-feed.md#texture-decoding)) |
 
 ## Fields
 

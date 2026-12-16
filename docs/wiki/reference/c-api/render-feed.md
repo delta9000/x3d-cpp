@@ -96,7 +96,7 @@ A delta's change flags:
 
 | Texture source | What the descriptor carries |
 |---|---|
-| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba` is set only when a texture resolver decoded the image; the adapter installs none. |
+| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture is decoded by the host. |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
 | `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
@@ -190,6 +190,27 @@ candidate. A failed replacement preserves the previously linked program. If no
 program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
 part and rejects duplicate stage types. Both shader callbacks run on the
 thread inside the session call. Session calls from either callback return `X3D_ERR_BUSY`.
+
+## Texture decoding
+
+`x3d_session_options.texture_decoder(user, url, base_url, &pixels)` decodes
+ImageTexture, ImageCubeMapTexture and ImageTexture3D urls, including their uses
+as MultiTexture stages, cube faces and ComposedTexture3D slices. `url` is the
+authored entry (possibly a `data:` URL) and `base_url` the authoring
+document's directory; the host fetches and decodes. Without a decoder the
+session decodes nothing and texture data carries urls only.
+
+| Answer | Effect |
+|---|---|
+| `X3D_RESOURCE_READY` | `pixels` holds RGBA8 rows from the bottom (`width * height * 4 * layers * depth` bytes, copied before the asking call returns), `layers` 6 for a cube-map image, `depth` slices for a volume and `components` 1 to 4 (0 unknown). The image reaches `x3d_texture_data`, the X3D 4.1 `width`, `height`, `depth` and `colorDepth` outputs, and LoadSensor |
+| `X3D_RESOURCE_PENDING` | Asked again on a later tick or extraction. A LoadSensor watching the texture stays active |
+| `X3D_RESOURCE_FAILED` | Not an image: the next url is tried, and a LoadSensor counts the url as failed |
+
+An answer without pixels, with a zero size, with a layer count other than 1 or
+6, or whose size overflows counts as FAILED. Decodes are memoized per url and
+base until the next full snapshot. The decoder runs inside ticks and
+extraction on the calling thread; session calls from it return
+`X3D_ERR_BUSY`.
 
 ## Text glyphs
 
