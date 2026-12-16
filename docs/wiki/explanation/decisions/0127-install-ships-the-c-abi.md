@@ -1,0 +1,74 @@
+---
+title: "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source"
+summary: "cmake --install provides a self-contained C library, its header and the command-line tools. C++ hosts build the source tree; no C++ headers or C++ targets are installed."
+tags: [adr, c-api, sdk, build, packaging]
+updated: 2026-12-16
+related:
+  - 0089-c-api-abi.md
+  - 0122-api-roles.md
+  - ../../reference/c-api.md
+  - ../../reference/subsystems/sdk-facade.md
+---
+
+# ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source
+
+## Status
+
+Accepted. The install rules still ship the C++ package until the change lands.
+
+## Context
+
+[ADR-0122](0122-api-roles.md) made the C ABI the boundary for hosts outside
+the source tree and the C++ SDK the interface for code built with it. The
+install rules predate that decision.
+
+| Installed today | Size |
+|---|---|
+| C++ headers under `include/x3d_cpp` | 601 files, found through 15 include directories by bare names such as `Mat4.hpp` and `Ray.hpp` |
+| C++ shared libraries | Four, exporting 27,616 symbols with no ABI promise |
+| `libx3d_c` (Linux and macOS default) | Depends on those four libraries |
+
+The C++ surface exposes runtime types, so it cannot be a binary boundary, and
+an installed copy implies one. Every known host either uses the C ABI or
+builds x3d-cpp from source inside its own build, as the CAVE host does. No
+host consumes the installed C++ package.
+
+Keeping the package behind an option was considered. It would keep the
+install rules, the export set, the relocation check and the package version
+contract alive for no user.
+
+## Decision
+
+1. `cmake --install` provides the C library, `x3d/x3d_c.h`, the CMake target
+   `x3d_cpp::c_api`, the command-line tools, the web viewer assets and the
+   licence files.
+2. The installed C library is self-contained on every platform: the runtime
+   is linked into it and it exports the C entry points alone.
+3. No C++ header, C++ library or C++ CMake target is installed.
+4. A C++ host adds the source tree to its build (`add_subdirectory` or
+   `FetchContent`) and links `x3d_cpp::sdk`. The C++ SDK carries no source or
+   binary compatibility promise between commits.
+5. `X3D_CPP_SHARED_NODES` remains a build-tree option for link times and is
+   not part of an install.
+
+## Consequences
+
+**Positive:**
+
+- The installed artefact is the supported boundary and nothing else.
+- A wheel, a crate or a CAVE deployment ships one library.
+- Runtime headers can be renamed or moved without an installed consumer.
+- The install-tree C++ checks and the package version contract are deleted.
+
+**Trade-offs / costs:**
+
+- A C++ host cannot use a prebuilt x3d-cpp and compiles the runtime.
+- Tools installed beside the library link the runtime statically, so the
+  install grows by the runtime's size for each tool unless the tools share
+  one private library.
+- The installed-consumer smoke test is rewritten for a C99 program.
+
+## Related
+
+- [ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary](0122-api-roles.md)
+- [SDK facade](../../reference/subsystems/sdk-facade.md)

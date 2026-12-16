@@ -341,3 +341,6 @@ nav:
           - "ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary": explanation/decisions/0122-api-roles.md
           - "ADR-0123: Per-view placement visibility": explanation/decisions/0123-placement-visibility.md
           - "ADR-0124: QuickJS is the default ECMAScript engine": explanation/decisions/0124-quickjs-default-engine.md
+          - "ADR-0125: Sessions are caller-synchronized, not thread-bound": explanation/decisions/0125-caller-synchronized-sessions.md
+          - "ADR-0126: A running session is walked and edited through the C ABI": explanation/decisions/0126-live-scene-edits-in-c.md
+          - "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source": explanation/decisions/0127-install-ships-the-c-abi.md

@@ -68,5 +68,8 @@ the boundary for hosts outside the source tree. Two rules bind them.
 ## Related
 
 - [ADR-0089: Version the C ABI independently of the C++ SDK](0089-c-api-abi.md)
+- [ADR-0125: Sessions are caller-synchronized, not thread-bound](0125-caller-synchronized-sessions.md)
+- [ADR-0126: A running session is walked and edited through the C ABI](0126-live-scene-edits-in-c.md)
+- [ADR-0127: The install ships the C ABI and the tools](0127-install-ships-the-c-abi.md)
 - [C API](../../reference/c-api.md)
 - [SDK facade](../../reference/subsystems/sdk-facade.md)
