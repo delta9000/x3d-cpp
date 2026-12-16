@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Live scene edits (ADR-0126, C ABI minor 6): `RuntimeSession::childNodes`,
+  `createNodes`, `insertNode`, `removeNode`, `addRoute` and `removeRoute`,
+  and in C `x3d_session_child_count`, `x3d_session_child`,
+  `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`,
+  `x3d_session_add_route` and `x3d_session_remove_route`. Created text keeps
+  its ROUTEs, PROTO interfaces and Script fields. SFImage and MFImage values
+  cross the C field calls as `x3d_image`. `codec::parseSceneText` is the
+  parser behind both `createNodes` and `makeStringSceneFactory`.
+
 - C ABI MovieTexture reports: `x3d_material_texture_node` names a texture's
   node and `x3d_session_report_movie` sends a host-decoded movie's frame size,
   colour depth, duration and `hasSound`.

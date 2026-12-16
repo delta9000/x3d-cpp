@@ -14,7 +14,7 @@ related:
 
 ## Status
 
-Accepted. The entry points below are not in the header yet.
+Accepted; implemented in C ABI minor 6.
 
 ## Context
 
@@ -46,27 +46,29 @@ Two narrower answers were considered.
 
 ## Decision
 
-The C ABI reaches live scene edits. Each entry point marshals one existing
-runtime operation, queued for the next tick like `x3d_session_set_field`, and
-adds no scene rule to the adapter.
+The C ABI reaches live scene edits. Each entry point marshals one
+`RuntimeSession` edit (`childNodes`, `createNodes`, `insertNode`,
+`removeNode`, `addRoute`, `removeRoute`), built on existing runtime
+operations, and adds no scene rule to the adapter.
 
 | Capability | C entry | Runtime call |
 |---|---|---|
-| Walk | `x3d_session_child_count`, `x3d_session_child` over a node field or the roots | Reflected node fields |
-| Create | `x3d_session_create_nodes` parses X3D text (any encoding) into detached nodes, resolving PROTO and DEF names against the session's scene | The Script scene factory (`createX3DFromString`) |
+| Walk | `x3d_session_child_count`, `x3d_session_child` over a node field or the roots | Reflected, author and PROTO interface node fields |
+| Create | `x3d_session_create_nodes` parses X3D text (any encoding) into detached nodes; the text's PROTO interfaces, ROUTEs and author fields join the session, and its DEF names stay local to it | `codec::parseSceneText`, the parser behind `createX3DFromString` |
 | Place and remove | `x3d_session_insert`, `x3d_session_remove` on a node slot or the roots | `writeField` with node values, `addRootNode`, `removeRootNode` |
-| ROUTEs | `x3d_session_add_route`, `x3d_session_remove_route` | `addRoute`, `removeRoute` |
-| Images | `X3D_SFIMAGE` and `X3D_MFIMAGE` cross `x3d_session_get_field`, `set_field` and `post_event` | `writeField` |
+| ROUTEs | `x3d_session_add_route`, `x3d_session_remove_route` | `routeEndpoint` (the SAI `addRoute` rules), `addRoute`, `removeRoute` |
+| Images | `X3D_SFIMAGE` and `X3D_MFIMAGE` cross `x3d_session_get_field`, `set_field` and `post_event` as `x3d_image` elements | `writeField` |
 
 Further rules:
 
 1. Nodes are created from text and not field by field. One call builds a
-   subtree, and the parser's limits and validation apply to host content as
-   they do to files.
+   subtree, and the parser's limits, validation and the scene's declared
+   profile apply to host content as they do to files and Scripts.
 2. A created node gets an ordinary `x3d_node` handle. Until it is placed, its
-   handle reports `X3D_ERR_DETACHED` to calls that need a scene position.
-3. Edits take effect in the next tick and arrive in the delta that follows it
-   as added and removed placements.
+   handle reports `X3D_ERR_DETACHED` to every call but `x3d_session_insert`.
+3. An edit changes the scene when it is made, so a refusal is reported by the
+   call that asked. Derived state settles at the next tick, and the delta that
+   follows it carries the added and removed placements.
 4. The document edit calls stay. `x3d_doc_child` and `x3d_session_child` share
    argument order and index rules, and `x3d_doc_insert` and
    `x3d_session_insert` likewise.

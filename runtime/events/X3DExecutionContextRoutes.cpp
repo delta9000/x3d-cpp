@@ -5,6 +5,7 @@
 #include "FieldValue.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DScene.hpp"
+#include "x3d/nodes/StaticGroup.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -247,6 +248,17 @@ void X3DExecutionContext::attachResolvedExterns(
     addRoute({route.from.get(), route.fromField}, {route.to.get(), route.toField});
   }
   markSceneTopologyChanged();
+}
+
+auto X3DExecutionContext::routeEndpoint(X3DNode &node, const std::string &field, bool asSource) const
+    -> std::optional<ProtoInterfaceField> {
+  if (isStaticDescendant(&node)) return std::nullopt;
+  if (auto iface = protoInterfaceField(&node, field, asSource)) return iface;
+  const auto canonical = resolveFieldAlias(&node, *authorFields_, field);
+  if (canonical == "children" && dynamic_cast<const nodes::StaticGroup *>(&node)) return std::nullopt;
+  if (auto info = findEffectiveField(node, *authorFields_, canonical))
+    return ProtoInterfaceField{info->x3dName, info->type, info->access, {{&node, info->x3dName}}};
+  return std::nullopt;
 }
 
 auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::string &field,

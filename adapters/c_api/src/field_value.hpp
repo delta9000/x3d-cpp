@@ -4,6 +4,7 @@
 #include "x3d/x3d_c.h"
 
 #include "x3d/core/X3DReflection.hpp"
+#include "x3d/core/X3Dtypes.hpp"
 #include "FieldValueFwd.hpp"
 
 #include <string>
@@ -19,10 +20,18 @@ struct x3d_field_value {
     std::vector<x3d_string> slices;
   };
 
+  struct Images {
+    explicit Images(std::vector<x3d::core::SFImage> source);
+    Images(Images &&) noexcept = default; // views point into the transferred pixels
+
+    std::vector<x3d::core::SFImage> images;
+    std::vector<x3d_image> views;
+  };
+
   x3d_field_type type;
   size_t count;
   std::variant<std::vector<uint8_t>, std::vector<int32_t>, std::vector<float>,
-               std::vector<double>, Strings> data;
+               std::vector<double>, Strings, Images> data;
 
   x3d_value view() const;
 };

@@ -40,13 +40,16 @@ const std::unordered_set<const X3DNode *> &X3DExecutionContext::sceneNodes() con
   return sceneNodes_;
 }
 
-bool X3DExecutionContext::addRootNode(Scene &scene, std::shared_ptr<X3DNode> node) {
+bool X3DExecutionContext::addRootNode(Scene &scene, std::shared_ptr<X3DNode> node,
+                                      std::size_t index) {
   if (!node || wouldCrossStaticGroup(std::any(node))) return false;
   if (scene.sourceVersion == core::X3DVersion{4, 0} &&
       dynamic_cast<const nodes::HAnimJoint *>(node.get())) return false;
   for (const auto &root : scene.rootNodes)
     if (root == node) return false;
-  scene.rootNodes.push_back(std::move(node));
+  scene.rootNodes.insert(scene.rootNodes.begin() +
+                             static_cast<std::ptrdiff_t>(std::min(index, scene.rootNodes.size())),
+                         std::move(node));
   rootNodesChanged(scene);
   return true;
 }

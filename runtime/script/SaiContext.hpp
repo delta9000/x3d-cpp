@@ -466,11 +466,7 @@ private:
 
   std::optional<RouteEndpoint> routeEndpoint(X3DNode &node, const std::string &field,
                                               bool asSource) const {
-    if (auto iface = ctx_.protoInterfaceField(&node, field, asSource)) return iface;
-    const auto canonical = resolveFieldAlias(&node, ctx_.authorFields(), field);
-    if (auto info = findField(node, canonical))
-      return RouteEndpoint{info->x3dName, info->type, info->access, {{&node, info->x3dName}}};
-    return std::nullopt;
+    return ctx_.routeEndpoint(node, field, asSource);
   }
 
   std::pair<RouteEndpoint, RouteEndpoint> routeEndpoints(
