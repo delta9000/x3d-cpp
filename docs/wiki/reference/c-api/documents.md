@@ -114,6 +114,10 @@ thread when a frame budget passes.
 
 ## Resource handler
 
+The host can [adapt foreign geometry](render-feed.md#host-document-adaptation)
+in the main document before a memory load and in fetched documents before
+returning their bytes.
+
 `x3d_resource_handler(user, url, kind, &data, &size)` supplies bytes for a
 URL the runtime needs. `url` is fragment-free and resolved against the
 requesting document's base, which may be a URL. `kind` is

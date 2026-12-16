@@ -8,6 +8,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- [Host document adaptation](docs/wiki/reference/c-api/render-feed.md#host-document-adaptation)
+  documents and tests how a C host can load private geometry syntax through
+  the existing resource and packed mesh handlers (ADR-0130).
+
 - C ABI minor 7 adds `x3d_session_x3drc_listen` and
   `x3d_session_x3drc_disconnect` for token-authenticated loopback control of
   an existing session. Check `X3D_FEATURE_X3DRC` for availability (ADR-0129).

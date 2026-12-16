@@ -17,6 +17,7 @@ cover their fixtures, not every X3D obligation. Conformance status belongs in
 |---|---|---|---|
 | ScriptEngine | Stable abstract backend contract | QuickJS; optional Duktape | `x3d_quickjs_swap` |
 | AssetResolver | Stable callback | Confined local files; optional curl HTTP/FTP | `x3d_fileresolver_test`, `x3d_assetresolver_swap` |
+| External geometry | C++ request callback and versioned [C handler](c-api/render-feed.md#external-geometry) | Binary STL in ext, host-decoded packed geometry | `x3d_ext_external_geometry_e2e`, `x3d_c_api_doctest_c_api_feed_external` (ext preset) |
 | PhysicsBackend | Experimental | Optional Jolt | `x3d_physics_jolt`, `x3d_physics_system`, `x3d_physics_session` |
 | AudioBackend | Stable abstract backend contract | BuiltinDsp | `x3d_sound_system`, `x3d_sound_immersive_classic` and focused DSP tests |
 | FontMetrics | Stable callback | Monospace stub; optional stb_truetype metrics and atlas | `x3d_text_tests`, `x3d_text_atlas_tests` |

@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-14
+updated: 2026-12-16
 related: []
 ---
 
@@ -127,6 +127,7 @@ checkout.
 - [Seams, ports and backends](explanation/seams.md)
 - [ADR-0087 · Analyser snapshots and Convolver impulse responses](explanation/decisions/0087-audio-analysis-and-convolution.md)
 - [ADR-0129: Serve X3DRC on a live C session](explanation/decisions/0129-x3drc-c-sessions.md)
+- [ADR-0130: Adapt foreign geometry in the C host](explanation/decisions/0130-host-geometry-adaptation.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).

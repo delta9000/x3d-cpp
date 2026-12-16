@@ -1793,8 +1793,9 @@ typedef struct x3d_packed_attribute {
                                 * Tangent, joints, weights: 4. */
   uint8_t normalized;          /* Integer types map to [0, 1] or [-1, 1]. */
 } x3d_packed_attribute;
-/* A mesh in glTF accessor layout. The adapter copies every slab before the
- * handler returns and rejects a layout whose views overrun their slabs, whose
+/* A mesh in glTF accessor layout. Keep slabs readable after the handler
+ * returns until the next callback or the enclosing C call returns. The
+ * adapter copies them and rejects a layout whose views overrun their slabs, whose
  * counts disagree or whose indices exceed vertex_count. */
 typedef struct x3d_packed_mesh {
   x3d_packed_attribute attributes[8]; /* X3D_PACKED_SLOTS; position is required. */
@@ -1809,6 +1810,9 @@ typedef struct x3d_packed_mesh {
 /* A geometry node the SDK does not tessellate itself: an ExternalGeometry
  * node of a document loaded with x3d_load_options.extensions, or an instance
  * of an EXTERNPROTO that did not resolve (a host's own binary geometry node).
+ * A host adapting private XML can put a descriptor key in ExternalGeometry's
+ * url and look up the original attributes in its own callback state. Adapt
+ * both the memory input and fetched Inline and EXTERNPROTO XML bytes.
  * Every pointer lasts only through the callback. */
 typedef struct x3d_external_geometry_request {
   const x3d_node *node;        /* Valid for the session's lifetime. */

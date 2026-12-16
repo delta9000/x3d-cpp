@@ -74,6 +74,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage` | [Render feed](render-feed.md) |
 | Shader uniform types | `uniformFieldType` | `x3d_shader_field` | [Render feed](render-feed.md#shader-programs) |
 | Splat attributes | `drawSplats` input in the CPU renderer | `x3d_session_item_splats`, `x3d_splats_view`; [linear blending](../../explanation/decisions/0120-linear-splat-blending.md) and [LOD](../../explanation/decisions/0121-splat-lod.md) are renderer policy | [Render feed](render-feed.md) |
+| Host document adaptation | Asset document resolvers, `ext::install`, `MeshBuildOptions::externalGeometryResolver` | `x3d_doc_load_memory_with_options`, `resource_handler`, `extensions`, `external_geometry` | [Host document adaptation](render-feed.md#host-document-adaptation) |
 | External geometry | `ext::install`, `MeshBuildOptions::externalGeometryResolver`, `PackedMesh` | `x3d_load_options.extensions`, `x3d_session_options.external_geometry`, `x3d_session_item_mesh` | [Render feed](render-feed.md#external-geometry) |
 | glTF export | `writeGlb` | `x3d_session_write_glb` | [Render feed](render-feed.md) |
 | 3D Tiles projections and documents | `x3d::tiles::Tileset::tick`, `View::worldToClip`, `depth`, `tiles::documentOf` | `x3d_tileset_tick`, `x3d_tile_view.world_to_clip`, `clip_depth`, `x3d_tile_selection_document` | [3D Tiles](tiles.md) |
@@ -89,7 +90,7 @@ or return C++ types and stay in the C++ SDK
 | C++ SDK feature | What a C host has |
 |---|---|
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
-| Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | None |
+| Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
 ## Field representations

@@ -266,7 +266,7 @@ could not resolve, such as a host's own binary geometry declaration.
 
 | Handler answer | Effect |
 |---|---|
-| `X3D_RESOURCE_READY` | The adapter copies the `x3d_packed_mesh` slabs before the call returns. A layout whose views overrun their slabs, disagree on `vertex_count`, use an unsupported component count or type, or index past `vertex_count` is a malformed failure and draws nothing. |
+| `X3D_RESOURCE_READY` | The adapter copies the `x3d_packed_mesh` slabs immediately after the callback returns. A layout whose views overrun their slabs, disagree on `vertex_count`, use an unsupported component count or type, or index past `vertex_count` is a malformed failure and draws nothing. |
 | `X3D_RESOURCE_PENDING` | Nothing is drawn. The delta after each later tick asks again, and the answer that turns READY adds the placements. |
 | `X3D_RESOURCE_FAILED` | Nothing is drawn until a field edit of the node asks again. |
 
@@ -284,6 +284,52 @@ packed placement into the usual float arrays:
 | Colour | `colors`; `color_alpha` is 1 only for a four-component view. A three-component view gets alpha 1. |
 | Indices | `indices`, the trivial run for a non-indexed slab |
 | Joints, weights | Not exposed. Packed placements are not skinned. |
+
+### Host document adaptation
+
+A C host can adapt a private XML element such as X3DOM or InstantReality
+`BinaryGeometry` using the existing [resource handler](documents.md#resource-handler)
+and packed mesh callback ([ADR-0130](../../explanation/decisions/0130-host-geometry-adaptation.md)).
+Build with `X3D_CPP_BUILD_EXT=ON` and check `X3D_FEATURE_EXTENSIONS`.
+
+| Boundary | Host action |
+|---|---|
+| Main document | Read and adapt the XML before `x3d_doc_load_memory_with_options`. Set `base_dir`, `extensions = 1`, `resource_handler` and `resource_user`. File loading uses local I/O and bypasses this byte transform. |
+| Fetched documents | Install the handler on both load and session options. On READY for `X3D_RESOURCE_INLINE` or `X3D_RESOURCE_EXTERNPROTO`, adapt X3D XML before publishing the bytes. Preserve PENDING and FAILED. Other content, including binary buffers, passes through unchanged. Cache the adapted bytes for repeated requests. |
+| Geometry | Set `x3d_session_options.external_geometry` and `external_geometry_user`. Check the request type, content type and key. Look up the descriptor and resolve its original buffer names against `request->base_url` with the host's confined byte reader. This can be the directory of a fetched PROTO or an Inline. Return READY, PENDING or FAILED as above. |
+
+Store the original attributes, including buffer types, strides, counts
+and winding, under a unique key in a per-world table. Preserve DEF and
+USE. Add the declaration once before use in each adapted scene, choosing
+a fresh local name if the author already used it. This example uses a
+host-defined content type and key.
+
+```xml
+<ExternProtoDeclare name="ExternalGeometry" url='"urn:x3d-cpp-gen:ext:ExternalGeometry"'>
+  <field name="url" type="MFString" accessType="initializeOnly"/>
+  <field name="bboxCenter" type="SFVec3f" accessType="initializeOnly"/>
+  <field name="bboxSize" type="SFVec3f" accessType="initializeOnly"/>
+  <field name="contentType" type="SFString" accessType="initializeOnly"/>
+</ExternProtoDeclare>
+<Shape>
+  <ProtoInstance name="ExternalGeometry" containerField="geometry" DEF="Tri">
+    <fieldValue name="url" value='"urn:example:mesh:0"'/>
+    <fieldValue name="contentType" value="model/x-binary-geometry"/>
+  </ProtoInstance>
+</Shape>
+```
+
+Initialize both option structures to zero and set each `struct_size`.
+Keep the table and callback state alive through session destruction.
+Treat every descriptor and key as untrusted. Bound the source and
+rewritten bytes, validate offsets and sizes, and enforce the same path
+policy on every buffer read. The callback owns its slabs and must keep
+them readable after it returns until the library copies them. Storage
+valid until the next callback or the end of the enclosing C call suffices.
+
+The [C host fixture](https://github.com/delta9000/x3d-cpp/blob/main/adapters/c_api/tests/c_api_feed_external_test.cpp)
+uses a single Float32 triangle. The host supplies the XML parser and
+decoder. The library retains its built-in CAVE declarations.
 
 ## Related
 
