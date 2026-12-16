@@ -82,13 +82,6 @@ struct SessionOptions {
   /// supplies its own systems.
   bool standardRuntime = true;
 
-  /// Compatibility shortcut: enables all three `interaction` options.
-  bool interactive = false;
-
-  /// Compatibility callback for host-handled Anchors. Used when
-  /// `anchorActivationHandler` is empty.
-  AnchorSystem::AnchorHandler anchorHandler;
-
   /// Forwarded verbatim to SceneExtractor, defaulted identically. The session
   /// introduces no hidden I/O: with the default resolver the SDK decodes nothing.
   extract::MeshBuildOptions meshOptions{};
@@ -106,19 +99,15 @@ struct SessionOptions {
   /// Fallback source directory for Inline, textures, resource requests and Anchors.
   std::string baseUrl;
 
-  /// Optional contextual callbacks, preferred over their legacy counterparts.
+  /// Contextual callbacks, used instead of the URL-only resolvers above when set.
   /// URL stays authored; base is Scene::nodeBaseUrls, or baseUrl if absent.
   extract::TextureResolverWithBase textureResolverWithBase;
   extract::AssetResolverWithBase assetResolverWithBase; // LoadSensor and external geometry
-  /// Compatibility shortcut: enables `interaction.pointingSensors`.
-  bool pointingSensors = false;
-
-  /// Independent SDK pointer systems, all off by default. The compatibility
-  /// flags can only enable options. Each selected system is installed once.
+  /// Independent SDK pointer systems, all off by default. Each selected system
+  /// is installed once.
   InteractionOptions interaction{};
 
   /// Host policy for activated Anchors that reach a non-fragment URL.
-  /// The handler takes precedence over `anchorHandler` when provided.
   AnchorActivationHandler anchorActivationHandler;
 
   /// §28 DIS transport for the standard runtime's DisSystem. Null keeps every
@@ -146,7 +135,7 @@ struct SessionOptions {
   /// §29 Script execution. No engine: Scripts stay inert (scripts() is null).
   ScriptOptions scripts;
 
-  /// Ordered external Anchor dispatch, preferred over both legacy handlers.
+  /// Ordered external Anchor dispatch, preferred over anchorActivationHandler.
   /// Pending retries the same authored entry on a later tick until the host
   /// responds, the source detaches, or another Anchor click supersedes it.
   AnchorCandidateHandler anchorCandidateHandler;

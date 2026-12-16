@@ -12,8 +12,8 @@ namespace sdk = x3d::sdk;
 TEST_CASE("Session: pointing sensors without navigation and pre-press resolution") {
   for (bool interactive : {false, true}) {
     sdk::SessionOptions options;
-    options.pointingSensors = true;
-    options.interactive = interactive;
+    options.interaction.pointingSensors = true;
+    if (interactive) options.interaction = {true, true, true};
     auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
 <X3D profile='Interactive' version='4.0'><Scene>
   <NavigationInfo type='"FLY"'/><Viewpoint position='0 0 10'/>
@@ -116,11 +116,10 @@ TEST_CASE("Session: Anchors can activate with SDK navigation disabled") {
   options.interaction.anchors = true;
   options.baseUrl = "/session-fallback";
   unsigned activations = 0;
-  options.anchorHandler = [&](sdk::X3DNode *anchor, const auto &url,
-                              const auto &parameter) {
-    CHECK(anchor->getDEF() == "Link");
-    CHECK(url == x3d::core::MFString{"#Missing", "next.x3d"});
-    CHECK(parameter == x3d::core::MFString{"target=_blank"});
+  options.anchorActivationHandler = [&](const sdk::AnchorActivation &activation) {
+    CHECK(activation.anchor->getDEF() == "Link");
+    CHECK(activation.url == x3d::core::MFString{"#Missing", "next.x3d"});
+    CHECK(activation.parameter == x3d::core::MFString{"target=_blank"});
     ++activations;
   };
   auto doc = sdk::parseDocument(R"(
@@ -174,7 +173,7 @@ TEST_CASE("Session: an Anchor click shorter than a frame still follows the link"
   sdk::SessionOptions options;
   options.interaction.anchors = true;
   unsigned activations = 0;
-  options.anchorHandler = [&](sdk::X3DNode *, const auto &, const auto &) { ++activations; };
+  options.anchorActivationHandler = [&](const sdk::AnchorActivation &) { ++activations; };
   auto doc = sdk::parseDocument(R"(
 <X3D profile='Interactive' version='4.0'><Scene>
   <Viewpoint position='0 0 10'/>
@@ -222,11 +221,7 @@ TEST_CASE("Session: interaction targets reflect nested Anchor and sensor arbitra
   sdk::SessionOptions options;
   options.interaction.pointingSensors = true;
   options.interaction.anchors = true;
-  options.pointingSensors = true; // A legacy spelling and the explicit flag overlap.
   std::vector<sdk::X3DNode *> activated;
-  options.anchorHandler = [](auto *, const auto &, const auto &) {
-    FAIL("the provenance-aware handler takes precedence");
-  };
   options.anchorActivationHandler = [&](const auto &activation) {
     activated.push_back(activation.anchor);
   };

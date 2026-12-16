@@ -423,13 +423,9 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
       dis->setOptions(options.disOptions);
       if (options.disNetwork) dis->setNetwork(std::move(options.disNetwork));
     }
-  InteractionOptions interaction = options.interaction;
-  if (options.interactive) interaction = {true, true, true};
-  if (options.pointingSensors) interaction.pointingSensors = true;
-  auto handler = std::move(options.anchorActivationHandler);
-  if (!handler) handler = AnchorSystem::adaptAnchorHandler(std::move(options.anchorHandler));
   physics_ = attachPhysics(doc_.scene, ctx_, std::move(options.physics));
-  nav_ = attachInteraction(doc_.scene, ctx_, interaction, std::move(handler),
+  nav_ = attachInteraction(doc_.scene, ctx_, options.interaction,
+                           std::move(options.anchorActivationHandler),
                            std::move(options.baseUrl));
   if (auto *anchors = ctx_.findSystem<AnchorSystem>())
     anchors->setAnchorCandidateHandler(std::move(options.anchorCandidateHandler));

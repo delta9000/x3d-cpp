@@ -7,7 +7,7 @@
 #ifndef X3D_RUNTIME_SCENE_BRIDGE_HPP
 #define X3D_RUNTIME_SCENE_BRIDGE_HPP
 
-#include "AnchorSystem.hpp"       // AnchorActivationHandler, AnchorSystem::AnchorHandler
+#include "AnchorSystem.hpp"       // AnchorActivationHandler
 #include "AssetResolver.hpp"      // extract::AssetResolver, AssetResolverWithBase
 #include "InlineResolver.hpp"
 #include "FontMetrics.hpp"        // extract::FontMetrics
@@ -256,14 +256,6 @@ struct InteractionOptions {
 std::shared_ptr<NavigationSystem>
 attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions options,
                   AnchorActivationHandler anchorHandler = {}, std::string baseUrl = {});
-
-/// Compatibility helper for installing pointing-device sensors alone.
-void attachPointingSensors(Scene &scene, X3DExecutionContext &ctx);
-
-/// Compatibility helper for installing all three interaction systems.
-std::shared_ptr<NavigationSystem>
-attachInteractive(Scene &scene, X3DExecutionContext &ctx,
-                  AnchorSystem::AnchorHandler anchorHandler = {});
 
 /// Enabled pointing sensors tied at the lowest scope of `pick`
 /// (PointingSensorSystem::resolve); empty on a miss.

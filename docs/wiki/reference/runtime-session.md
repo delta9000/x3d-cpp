@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -103,10 +103,7 @@ or checking an inventory for session admission.
 |---|---|---|
 | `standardRuntime` (`bool`) | `true` | Attaches the standard behavior systems. `false` leaves their installation to the host; scene indexing, ROUTE resolution and extraction still run |
 | `interaction` (`InteractionOptions`) | All flags `false` | Enables pointing-device sensors, Anchor activation and SDK navigation independently through `pointingSensors`, `anchors` and `navigation` |
-| `interactive` (`bool`) | `false` | Compatibility flag that enables all three interaction systems |
-| `pointingSensors` (`bool`) | `false` | Compatibility flag that enables pointing-device sensors |
 | `anchorActivationHandler` (`AnchorActivationHandler`) | Empty | Receives the activation with authored fields and URL provenance when the Anchor system hands it to the host |
-| `anchorHandler` (`runtime::AnchorSystem::AnchorHandler`) | Empty | Compatibility callback taking `(anchor, url, parameter)` |
 | `physics` (`PhysicsOptions`) | No backend | With a `backend`, attaches §37 physics after the standard runtime with the given `fixedStep`, `maxSubsteps` and `maxFrame`; `physics()` returns the system. See [Physics](subsystems/physics.md#in-a-session) |
 | `scripts` (`ScriptOptions`) | No engines | With one or more `engines`, attaches a `ScriptSystem` that runs every Script node; `scripts()` returns it. See [Scripts in a session](#scripts-in-a-session) |
 | `systems` (`std::vector<std::shared_ptr<runtime::System>>`) | Empty | Host Systems attached last, in vector order: each is offered every scene node, then added to the context. Null entries are skipped |
@@ -132,12 +129,9 @@ or checking an inventory for session admission.
 
 ### Precedence and resource boundaries
 
-- The compatibility flags add to `interaction`. `interactive = true` enables
-  every interaction system even when an `interaction` flag is `false`, and
-  `pointingSensors = true` enables sensors on its own. Set both compatibility
-  flags to `false` to select systems exclusively through `interaction`. Each
-  selected system installs once, in sensor, Anchor, navigation order. These
-  flags are independent of `standardRuntime`.
+- `interaction` alone selects the pointer systems. Each selected system
+  installs once, in sensor, Anchor, navigation order, independent of
+  `standardRuntime`.
 - `anchorActivationHandler` takes precedence when both Anchor callbacks are
   set. Both callback options apply whenever Anchor activation is enabled.
 - With `standardRuntime = false`, the session still configures extraction and

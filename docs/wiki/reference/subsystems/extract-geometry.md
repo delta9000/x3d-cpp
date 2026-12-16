@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - extract.md
   - extract-topology.md
@@ -81,7 +81,7 @@ first item read or texture bake, without reading the scene again.
 
 ## External geometry
 
-Set `MeshBuildOptions::externalGeometryResolverWithContext` to a callable of
+Set `MeshBuildOptions::externalGeometryResolver` to a callable of
 `ExternalGeometryResult(const ExternalGeometryRequest &)`. `SceneExtractor`
 asks it for geometry types outside `buildLocalMesh`'s built-in coverage during
 initial extraction and when refreshing geometry.
@@ -100,11 +100,7 @@ host owns resource resolution and decoding, including X3DOM BinaryGeometry.
 The extension provides an implementation for `ExternalGeometry`.
 [STL resolver](ext-firewall.md#seam-points)
 
-The existing `MeshBuildOptions::externalGeometryResolver` accepts
-`ExternalGeometryResult(const X3DNode *, AssetResolver)` and runs when the
-contextual callback is absent. Its `AssetResolver` adapts the configured byte
-callback to the node's source base. Both forms accept a returned `PackedMesh`
-through implicit conversion. An empty mesh converts to Pending,
+The callback may return a `PackedMesh`, which converts implicitly. An empty mesh converts to Pending,
 and the extractor also treats an explicit Ready result with zero vertices as
 Pending.
 

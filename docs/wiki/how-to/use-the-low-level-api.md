@@ -2,7 +2,7 @@
 title: Drive the context and extractor directly
 summary: Use X3DExecutionContext and SceneExtractor without RuntimeSession when you need control over what is attached.
 tags: [how-to, execution, extraction, embedding]
-updated: 2026-12-02
+updated: 2026-12-16
 related:
   - ../reference/subsystems/execution-context.md
   - ../reference/subsystems/extract.md
@@ -51,7 +51,7 @@ ctx.tick(now);
 
 Pass the current time in seconds, starting at zero for a scene-relative
 timeline. If you need pointing-device sensors, call
-`x3d::runtime::attachPointingSensors(doc.scene, ctx)` after setting up the
+`x3d::runtime::attachInteraction(doc.scene, ctx, {.pointingSensors = true})` after setting up the
 context. Before each tick, pass a world-space `sdk::Ray` to
 `ctx.setPointer(worldRay)` and the button state to `ctx.setPointerButton(down)`.
 
