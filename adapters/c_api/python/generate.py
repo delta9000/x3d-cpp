@@ -10,7 +10,12 @@ HEADER = HERE.parent / "include/x3d/x3d_c.h"
 OUTPUT = HERE / "x3d_c/_layout.py"
 STRUCTS = ("x3d_string", "x3d_value", "x3d_field_desc", "x3d_item_ids",
            "x3d_render_changes", "x3d_session_options", "x3d_tileset_options",
-           "x3d_tile_view", "x3d_tile_content", "x3d_view_eye", "x3d_ray", "x3d_pick_hit")
+           "x3d_tile_view", "x3d_tile_content", "x3d_view_eye", "x3d_ray", "x3d_pick_hit",
+           "x3d_image", "x3d_mesh_data", "x3d_material_data")
+SCALARS = {"char": "C.c_char", "int": "C.c_int", "float": "C.c_float", "double": "C.c_double",
+           "size_t": "C.c_size_t", "int8_t": "C.c_int8", "uint8_t": "C.c_uint8",
+           "int16_t": "C.c_int16", "uint16_t": "C.c_uint16", "int32_t": "C.c_int32",
+           "uint32_t": "C.c_uint32", "int64_t": "C.c_int64", "uint64_t": "C.c_uint64"}
 
 
 def member_types(header, name):
@@ -28,7 +33,7 @@ def member_types(header, name):
                 ctype = "ResourceHandler"
             elif base in STRUCTS:
                 ctype = base
-            elif stars and base in ("char", "uint32_t", "float", "double"):
+            elif stars and base in ("char", "uint8_t", "uint32_t", "float", "double"):
                 ctype = f"C.POINTER(C.c_{base.removesuffix('_t')})"
             elif stars or re.search(rf"\(\*{base}\)\(", header):
                 ctype = "C.c_void_p"
@@ -38,6 +43,59 @@ def member_types(header, name):
                 ctype = "C.c_" + (scalar if scalar == "size_t" else scalar.removesuffix("_t"))
             types[member] = f"{ctype} * {width}" if width else ctype
     return types
+
+
+def scalar(header, base):
+    """The ctypes name of a scalar C type or a typedef of one, else None."""
+    alias = re.search(rf"typedef (\w+) {base};", header)
+    base = alias[1] if alias else base
+    return SCALARS.get(base)
+
+
+def ctype(header, decl):
+    """The ctypes type for one parameter or return declaration."""
+    decl = re.sub(r"\bconst\b", "", decl).strip()
+    array = decl.endswith("]")
+    decl = re.sub(r"\s*\[\d*\]$", "", decl)
+    match = re.fullmatch(r"(\w+)\s*((?:\*\s*)*)(\w*)", decl)
+    if not match:
+        raise ValueError(f"unsupported C declaration: {decl!r}")
+    base, stars, _ = match.groups()
+    depth = stars.count("*") + array
+    if re.search(rf"\(\*{base}\)\(", header):
+        if depth:
+            raise ValueError(f"pointer to a callback pointer: {decl!r}")
+        return "ResourceHandler" if base == "x3d_resource_handler" else "C.c_void_p"
+    if depth == 0:
+        if base == "void":
+            return "None"
+        if base in STRUCTS:
+            return base
+        found = scalar(header, base)
+        if found is None:
+            raise ValueError(f"unsupported by-value C type: {decl!r}")
+        return found
+    if depth == 1:
+        if base == "char":
+            return "C.c_char_p"
+        if base in STRUCTS:
+            return f"C.POINTER({base})"
+        found = scalar(header, base)
+        return f"C.POINTER({found})" if found else "C.c_void_p"
+    if depth == 2:
+        return "C.POINTER(C.c_char_p)" if base == "char" else "C.POINTER(C.c_void_p)"
+    raise ValueError(f"unsupported pointer depth: {decl!r}")
+
+
+def functions(header):
+    """Every exported function as (name, restype, argtypes) in header order."""
+    found = []
+    for result, name, params in re.findall(
+            r"X3D_C_API\s+([^;(]*?)\b(x3d_\w+)\s*\(([^)]*)\)\s*;", header):
+        params = " ".join(params.split())
+        args = [] if params in ("", "void") else [ctype(header, p) for p in params.split(",")]
+        found.append((name, ctype(header, result), args))
+    return found
 
 
 def generate():
@@ -81,6 +139,14 @@ def generate():
         for item in body.strip().split(","):
             name, value = re.fullmatch(rf"\s*{prefix}(\w+)\s*=\s*(\d+)\s*", item).groups()
             lines.append(f"    {name} = {value}")
+    lines += ["", "", "# Every exported function: name -> (restype, argtypes).", "FUNCTIONS = {"]
+    declared = functions(header)
+    names = [name for name, _, _ in declared]
+    if sorted(names) != sorted(record["functions"]):
+        raise ValueError("header functions differ from the layout record")
+    for name, result, args in declared:
+        lines.append(f'    "{name}": ({result}, [{", ".join(args)}]),')
+    lines.append("}")
     return "\n".join(lines) + "\n"
 
 
@@ -90,6 +156,6 @@ if __name__ == "__main__":
     if parser.parse_args().check:
         if generate() != OUTPUT.read_text():
             raise SystemExit(f"{OUTPUT.name} differs from the ABI sources: run generate.py")
-        print(f"{len(STRUCTS)} ctypes layouts match the ABI sources")
+        print(f"{len(STRUCTS)} ctypes layouts and every function signature match the ABI sources")
     else:
         OUTPUT.write_text(generate())
