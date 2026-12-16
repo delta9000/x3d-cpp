@@ -37,11 +37,62 @@
 #include <unordered_map>
 #include <utility>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__APPLE__) || defined(__linux__)
+#include <pthread.h>
+#endif
+
 namespace x3d::runtime {
 
 using namespace x3d::core;
 
 namespace {
+
+// Bytes of the calling thread's stack below this frame, or 0 where the
+// platform does not say.
+std::size_t stackBytesLeft() {
+  char probe = 0;
+  const auto sp = reinterpret_cast<std::uintptr_t>(&probe);
+  std::uintptr_t low = 0;
+#if defined(_WIN32)
+  ULONG_PTR lo = 0, hi = 0;
+  GetCurrentThreadStackLimits(&lo, &hi);
+  low = lo;
+#elif defined(__APPLE__)
+  const pthread_t self = pthread_self();
+  low = reinterpret_cast<std::uintptr_t>(pthread_get_stackaddr_np(self)) -
+        pthread_get_stacksize_np(self);
+#elif defined(__linux__)
+  pthread_attr_t attr;
+  if (pthread_getattr_np(pthread_self(), &attr) != 0) return 0;
+  void *addr = nullptr;
+  std::size_t size = 0;
+  if (pthread_attr_getstack(&attr, &addr, &size) == 0)
+    low = reinterpret_cast<std::uintptr_t>(addr);
+  pthread_attr_destroy(&attr);
+#endif
+  return low != 0 && sp > low ? sp - low : 0;
+}
+
+// QuickJS stops runaway recursion at its stack limit (1 MiB by default),
+// counted from the thread's stack top at entry. A thread with a smaller
+// stack (512 KiB for secondary threads on macOS) would overflow first, so
+// the limit is cut to what the thread has, keeping a quarter (at least
+// 64 KiB) for the native frames that run under script calls.
+void fitStackLimit(JSRuntime *rt) {
+  const std::size_t left = stackBytesLeft();
+  if (left == 0) return;
+  const std::size_t reserve = std::max<std::size_t>(left / 4, 64 * 1024);
+  const std::size_t fit = left > reserve ? left - reserve : left / 2;
+  JS_SetMaxStackSize(rt, std::min<std::size_t>(JS_DEFAULT_STACK_SIZE, fit));
+}
 
 // RAII guard for an owned JSValue. Frees on scope exit against the context it
 // was created in. Move-only (transfers ownership).
@@ -809,7 +860,10 @@ struct QuickJsBackend::Impl {
   static void enter(Entry &e) {
     const auto self = std::this_thread::get_id();
     if (e.thread == self) return;
-    if (e.rt) JS_UpdateStackTop(e.rt);
+    if (e.rt) {
+      JS_UpdateStackTop(e.rt);
+      fitStackLimit(e.rt);
+    }
     e.thread = self;
   }
 
@@ -882,6 +936,7 @@ struct QuickJsBackend::Impl {
     if (!rt) return nullptr;
     // 0 = unlimited, as in QuickJS itself.
     JS_SetMemoryLimit(rt, memoryLimit);
+    fitStackLimit(rt);
     JS_SetInterruptHandler(rt, &Impl::interruptHandler, &budget);
     JSClassID nodeClass = 0;
     JS_NewClassID(rt, &nodeClass);

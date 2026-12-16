@@ -135,7 +135,7 @@ TEST_CASE("C API sessions move between threads and isolate last-error strings") 
     const x3d_node *script = nullptr;
     if (options.scripts) {
       CHECK(x3d_session_find_def(session, "S", &script) == X3D_OK);
-      const int32_t levels = 200;
+      const int32_t levels = 100;
       const x3d_value go{X3D_SFINT32, 1, &levels};
       CHECK(x3d_session_post_event(session, script, "go", &go) == X3D_OK);
     }
@@ -159,7 +159,7 @@ TEST_CASE("C API sessions move between threads and isolate last-error strings") 
   CHECK(initialError.empty());
   CHECK(tickStatus == X3D_OK);
   CHECK(extractStatus == X3D_OK);
-  if (options.scripts) CHECK(depth == 200); // the stack limit moved with the thread
+  if (options.scripts) CHECK(depth == 100); // the stack limit moved with the thread
   CHECK_FALSE(workerError.empty());
   CHECK(workerError != mainError);
   CHECK(mainError == x3d_last_error());
