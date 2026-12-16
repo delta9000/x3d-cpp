@@ -2,7 +2,7 @@
 title: X3D 4.0 requirements audit
 summary: Baseline requirement inventory, interpretations, and host acceptance scope.
 tags: [reference, conformance, audit]
-updated: 2026-12-06
+updated: 2026-12-16
 related: []
 ---
 
@@ -245,7 +245,7 @@ result. Keep those interpretations with interoperability reports.
 ## Interactive reference host acceptance
 
 The Annex C configuration uses `RuntimeSession`, the standard runtime, and
-`SessionOptions::interactive`. The public input seam supplies pointer rays,
+`SessionOptions::interaction` with all three systems on. The public input seam supplies pointer rays,
 buttons, normalized screen positions, navigation keys, key-device events, and
 bind events. Presentation minima shared with Interchange use the CPU host
 configuration above.
