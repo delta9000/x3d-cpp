@@ -16,10 +16,20 @@ x3d_field_value::Strings::Strings(std::vector<std::string> source)
   for (const auto &string : text) slices.push_back({string.data(), string.size()});
 }
 
+x3d_field_value::Images::Images(std::vector<x3d::core::SFImage> source)
+    : images(std::move(source)) {
+  views.reserve(images.size());
+  for (const auto &image : images)
+    views.push_back({image.width, image.height, image.numComponents, image.data.data()});
+}
+
 x3d_value x3d_field_value::view() const {
   const void *pointer = std::visit([](const auto &values) -> const void * {
-    if constexpr (std::is_same_v<std::decay_t<decltype(values)>, Strings>)
+    using T = std::decay_t<decltype(values)>;
+    if constexpr (std::is_same_v<T, Strings>)
       return values.slices.data();
+    else if constexpr (std::is_same_v<T, Images>)
+      return values.views.data();
     else
       return values.data();
   }, data);
@@ -109,6 +119,35 @@ x3d_field_value strings(x3d_field_type tag, std::vector<std::string> values) {
   return {tag, values.size(), x3d_field_value::Strings(std::move(values))};
 }
 
+bool isImage(X3DFieldType type) { return type == X3DFieldType::SFImage || type == X3DFieldType::MFImage; }
+
+// X3D stores an image as whole pixels: the size must match exactly.
+std::size_t imageBytes(int64_t width, int64_t height, int64_t components) {
+  require(width >= 0 && height >= 0 && components >= 0 && components <= 4, X3D_ERR_ARGUMENT,
+          "image width, height and components must be non-negative, components at most 4");
+  require(width <= std::numeric_limits<int32_t>::max() / std::max<int64_t>(height, 1),
+          X3D_ERR_LIMIT, "image exceeds the size limit");
+  const auto pixels = static_cast<std::size_t>(width * height);
+  require(pixels == 0 || components > 0, X3D_ERR_ARGUMENT, "a non-empty image needs 1 to 4 components");
+  return pixels * static_cast<std::size_t>(components);
+}
+
+x3d_field_value images(x3d_field_type tag, std::vector<SFImage> values) {
+  for (const auto &image : values)
+    require(image.data.size() == imageBytes(image.width, image.height, image.numComponents),
+            X3D_ERR_NOT_READABLE, "stored image does not match its size");
+  const auto count = values.size();
+  return {tag, count, x3d_field_value::Images(std::move(values))};
+}
+
+SFImage copyImage(const x3d_image &value) {
+  const auto bytes = imageBytes(value.width, value.height, value.components);
+  require(value.pixels || bytes == 0, X3D_ERR_ARGUMENT, "null image pixels");
+  SFImage image{value.width, value.height, value.components, {}};
+  if (bytes) image.data.assign(value.pixels, value.pixels + bytes);
+  return image;
+}
+
 std::string copyString(const x3d_string &value) {
   require(value.data || value.size == 0, X3D_ERR_ARGUMENT, "null string data");
   require(value.size <= std::string{}.max_size(), X3D_ERR_LIMIT, "string exceeds the size limit");
@@ -119,6 +158,7 @@ std::string copyString(const x3d_string &value) {
 
 void checkReadable(const FieldInfo &field) {
   require(field.isReadable(), X3D_ERR_NOT_READABLE, "field has no readable value");
+  if (isImage(field.type)) return;
   if (field.isEnum()) {
     require(bool(field.getEnumString), X3D_ERR_UNSUPPORTED, "field has no enum token reader");
   } else {
@@ -131,6 +171,8 @@ x3d_field_value wireValue(const runtime::FieldValue &value) {
     return strings(X3D_SFENUM, {*value.get<std::string>()});
   if (value.type() == X3DFieldType::MFEnum)
     return strings(X3D_MFENUM, *value.get<std::vector<std::string>>());
+  if (value.type() == X3DFieldType::SFImage) return images(X3D_SFIMAGE, {*value.get<SFImage>()});
+  if (value.type() == X3DFieldType::MFImage) return images(X3D_MFIMAGE, *value.get<MFImage>());
   return dispatch(value.type(), [&]<class Native, class Wire, size_t Width, bool Multi>(
       x3d_field_type tag) -> x3d_field_value {
     if constexpr (std::is_same_v<Wire, x3d_string>) {
@@ -190,6 +232,23 @@ runtime::FieldValue copyInput(const FieldInfo &field, const x3d_value &value) {
     }
     if (multi) return runtime::FieldValue::of(type, std::move(tokens));
     return runtime::FieldValue::of(type, std::move(tokens.front()));
+  }
+  if (isImage(type)) {
+    const bool multi = type == X3DFieldType::MFImage;
+    require(value.type == (multi ? X3D_MFIMAGE : X3D_SFIMAGE), X3D_ERR_TYPE,
+            "value type does not match the field");
+    require(multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
+    require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
+    require(value.count <= std::numeric_limits<ptrdiff_t>::max() / sizeof(x3d_image),
+            X3D_ERR_LIMIT, "field input exceeds the array size limit");
+    require(!value.count || reinterpret_cast<uintptr_t>(value.data) % alignof(x3d_image) == 0,
+            X3D_ERR_ARGUMENT, "field data is misaligned for its type");
+    const auto *data = static_cast<const x3d_image *>(value.data);
+    if (!multi) return runtime::FieldValue::of(type, copyImage(data[0]));
+    MFImage list;
+    list.reserve(value.count);
+    for (size_t i = 0; i < value.count; ++i) list.push_back(copyImage(data[i]));
+    return runtime::FieldValue::of(type, std::move(list));
   }
   return dispatch(type, [&]<class Native, class Wire, size_t Width, bool Multi>(
       x3d_field_type tag) -> runtime::FieldValue {

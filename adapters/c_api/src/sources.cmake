@@ -15,6 +15,7 @@ set(_x3d_c_sources
     "${CMAKE_CURRENT_LIST_DIR}/nodes.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/physics.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/picking.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/scene_edit.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/script_host.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/session.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/shaders.cpp"

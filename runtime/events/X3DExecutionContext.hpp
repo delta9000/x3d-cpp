@@ -168,8 +168,13 @@ public:
 
   void attachResolvedExterns(Scene &scene, const std::vector<ExternProtoSplice> &splices,
                              std::size_t firstBodyRoute);
-  bool addRootNode(Scene &scene, std::shared_ptr<X3DNode> node);
+  /// Insert a root node at `index` (past the end appends). False when the
+  /// node is null, already a root, or not allowed at the root.
+  bool addRootNode(Scene &scene, std::shared_ptr<X3DNode> node,
+                   std::size_t index = static_cast<std::size_t>(-1));
   bool removeRootNode(Scene &scene, const X3DNode *node);
+  /// Call after editing Scene::rootNodes or Scene::protoPeerNodes directly.
+  void rootNodesChanged(Scene &scene);
   void attachNewSubtree(X3DNode *root);
   bool isStaticDescendant(const X3DNode *node) const;
   void collectSubtreeNodes(const X3DNode *root,
@@ -231,6 +236,11 @@ public:
     AccessType access;                ///< declared interface access
     std::vector<FieldAddress> targets; ///< Resolved field addresses, in order
   };
+  /// A ROUTE endpoint: a PROTO instance interface field, else the node's own
+  /// or author field (`set_`/`_changed` aliases accepted). nullopt for an
+  /// unknown field or a StaticGroup descendant. asSource selects the output alias.
+  std::optional<ProtoInterfaceField> routeEndpoint(X3DNode &node, const std::string &field,
+                                                   bool asSource) const;
   /// Resolve a PROTO interface before body fields. asSource selects the output alias.
   std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
                                                          const std::string &field,
@@ -607,7 +617,6 @@ private:
   void freezeStaticChildren(const X3DNode *node, NodeSet &frozen) const;
   void rebuildStaticMembership(const NodeSet &nodes);
   friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
-  void rootNodesChanged(Scene &scene);
   void synchronizeSceneNodes();
   void synchronizeSceneNodesOnce();
   void flushDetachedNodes();

@@ -91,12 +91,38 @@ by ID.
 
 `x3d_field_desc` gives the `name`, the `type` tag and the `access`
 (`X3D_ACCESS_INITIALIZE_ONLY`, `_INPUT_ONLY`, `_OUTPUT_ONLY`,
-`_INPUT_OUTPUT`). SFNode, MFNode, SFImage and MFImage fields report
-`X3D_SFNODE`, `X3D_MFNODE`, `X3D_SFIMAGE` and `X3D_MFIMAGE`; their values stay
-unavailable through the field API. A type
+`_INPUT_OUTPUT`). SFNode and MFNode fields report `X3D_SFNODE` and
+`X3D_MFNODE`; walk them with `x3d_session_child` ([Editing a running
+scene](#editing-a-running-scene)). A type
 the C API cannot carry reports 0. A field description's `name` lasts until the
 next `x3d_session_field_desc` or `x3d_session_find_field` call; the
 `x3d_session_node_type` string lasts until the next call of that function.
+
+## Editing a running scene
+
+These calls walk and change the scene of a running session, with the
+argument order and index rules of the [document edit calls](documents.md#editing-a-document)
+([ADR-0126](../../explanation/decisions/0126-live-scene-edits-in-c.md)). A NULL
+parent names the root nodes and ignores the field; index `SIZE_MAX` appends.
+Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
+`insertNode`, `removeNode`, `addRoute`, `removeRoute`).
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_child_count`, `x3d_session_child` | Nodes in a node field (an SFNode field holds zero or one), or the root nodes. A PROTO instance answers for its interface fields. Unknown field: `ERR_NOT_FOUND`; a field that holds no nodes: `ERR_TYPE`. |
+| `x3d_session_create_nodes` | Parses X3D text (XML, ClassicVRML or JSON; a whole document or a fragment of nodes) into new nodes outside the scene, with the parser's default limits and within the scene's declared profile and components. Writes the root nodes' handles to `out` and their number to `*count`. More roots than `capacity`: `ERR_LIMIT`, nothing created. Text that does not parse, has no nodes or exceeds the profile: `ERR_PARSE`. |
+| `x3d_session_insert` | Puts a created node, or a node in the scene (then shared, DEF/USE), at an index of an inputOutput node field or of the roots. An empty field takes the child's containerField. Unknown field: `ERR_NOT_FOUND`; not a node field: `ERR_TYPE`; not inputOutput: `ERR_NOT_WRITABLE`; a full SFNode field, a child that contains the parent, or a node the scene does not allow there (a second root placement, a StaticGroup boundary): `ERR_ARGUMENT`. |
+| `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
+| `x3d_session_add_route`, `x3d_session_remove_route` | ROUTEs between nodes in the scene, with the rules of a document ROUTE: output to input of one type, `set_x` and `x_changed` naming inputOutput `x`, PROTO interfaces followed. Unknown field, or no such ROUTE to remove: `ERR_NOT_FOUND`; direction or type: `ERR_TYPE`. |
+
+| Rule | Behavior |
+|---|---|
+| Timing | An edit changes the scene when it is made. Transforms, bounds, sensors and the render feed follow at the next tick, whose delta lists the added and removed items. Values queued with `x3d_session_set_field` are delivered at that tick, after the edits. |
+| Refusals | A refused edit changes nothing. Any other failure inside an edit fails the session, as a failed tick does. |
+| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` until it is placed. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF names stay local to it, and its Inline and EXTERNPROTO urls are not fetched while it is parsed. |
+| Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. To move a node, insert it at its new place before removing the old one. |
+| Documents | A session edit is not written to any `x3d_doc`. A host that saves its edits makes them on a document as well. |
+| Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |
 
 ## Interaction
 

@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 5u
+#define X3D_C_API_MINOR 6u
 
 typedef int32_t x3d_status;
 enum {
@@ -403,19 +403,28 @@ enum {
   X3D_SFMATRIX3D = 37, X3D_MFMATRIX3D = 38,
   X3D_SFMATRIX4D = 39, X3D_MFMATRIX4D = 40,
   X3D_SFENUM = 41, X3D_MFENUM = 42,
-  /* Reported by x3d_field_desc and x3d_shader_field_data only: node and
-   * image values do not cross the field calls. */
+  /* Node fields are reported by x3d_field_desc and x3d_shader_field_data and
+   * walked with x3d_session_child; node values do not cross the field calls. */
   X3D_SFNODE = 43, X3D_MFNODE = 44,
+  /* Image values are x3d_image elements (minor 6). */
   X3D_SFIMAGE = 45, X3D_MFIMAGE = 46
 };
+
+/* One SFImage: width * height pixels of `components` bytes each (1 intensity,
+ * 2 intensity and alpha, 3 RGB, 4 RGBA), rows from the bottom up, as X3D
+ * stores it. width or height 0 is an empty image. Added in minor 6. */
+typedef struct x3d_image {
+  int32_t width, height, components;
+  const uint8_t *pixels;  /* width * height * components bytes */
+} x3d_image;
 
 typedef struct x3d_string {
   const char *data;
   size_t size;  /* Bytes, excluding any terminator. */
 } x3d_string;
 
-/* Data is an array of uint8_t (bool 0/1), int32_t, float, double, or x3d_string
- * aligned for the selected element type. Tuples are flattened in X3D field order.
+/* Data is an array of uint8_t (bool 0/1), int32_t, float, double, x3d_string
+ * or x3d_image aligned for the selected element type. Tuples are flattened in X3D field order.
  * count is the number of X3D elements, 1 for SF and possibly 0 for MF.
  * A NULL data pointer is valid for an empty array. */
 typedef struct x3d_value {
@@ -1440,6 +1449,60 @@ X3D_C_API x3d_status x3d_doc_route(x3d_doc *doc, size_t index, x3d_route_info *o
 X3D_C_API x3d_status x3d_doc_add_route(x3d_doc *doc, x3d_doc_node *from, const char *from_field,
                                       x3d_doc_node *to, const char *to_field);
 X3D_C_API x3d_status x3d_doc_remove_route(x3d_doc *doc, size_t index);
+
+/* ---- Editing a running session (ADR-0126) ----
+ * The x3d_doc slot calls on a running scene, with the same argument order and
+ * index rules: a NULL parent names the root nodes and field is then ignored;
+ * index SIZE_MAX appends. An edit changes the scene when it is made, and
+ * transforms, bounds, sensors and the render feed follow at the next tick,
+ * whose delta lists the added and removed items. Values queued with
+ * x3d_session_set_field are delivered at that tick, after the edits. From a
+ * callback during a tick the calls are ERR_BUSY. A session edit is not
+ * written to any x3d_doc. Added in minor 6. */
+X3D_C_API x3d_status x3d_session_child_count(const x3d_session *session, const x3d_node *parent,
+                                            const char *field, size_t *out);
+X3D_C_API x3d_status x3d_session_child(const x3d_session *session, const x3d_node *parent,
+                                      const char *field, size_t index, const x3d_node **out);
+/* Parse X3D text (XML, ClassicVRML or JSON; a whole document or a fragment
+ * of nodes) into new nodes outside the scene, with the parser's default
+ * limits and within the scene's declared profile and components. The text's
+ * PROTO instances, ROUTEs and Script fields work once the nodes are placed;
+ * its DEF names stay local to it, and Inline and EXTERNPROTO urls are not
+ * fetched while it is parsed. The root nodes' handles go to out[0..*count).
+ * Text with more than `capacity` root nodes is ERR_LIMIT and creates
+ * nothing. ERR_PARSE for text that does not parse, has no nodes or exceeds
+ * the scene's profile. A created node's handle is ERR_DETACHED to every call
+ * but x3d_session_insert until it is placed; handles stay allocated until
+ * the session is destroyed. */
+X3D_C_API x3d_status x3d_session_create_nodes(x3d_session *session, const char *text,
+                                             const x3d_node **out, size_t capacity,
+                                             size_t *count);
+/* Place child, a created node or one already in the scene (which is then
+ * shared, DEF/USE), in an inputOutput node field. A NULL or empty field takes
+ * the child's containerField. An SFNode field must be empty first.
+ * ERR_NOT_FOUND for an unknown field, ERR_TYPE for a field that holds no
+ * nodes, ERR_NOT_WRITABLE for one that is not inputOutput, ERR_ARGUMENT for
+ * a full SFNode field, a child that contains the parent, or a node the scene
+ * does not allow there. */
+X3D_C_API x3d_status x3d_session_insert(x3d_session *session, const x3d_node *parent,
+                                       const char *field, size_t index, const x3d_node *child);
+/* A node left with no placement leaves the scene with its subtree: their
+ * handles report ERR_DETACHED from then on and their ROUTEs are deleted. To
+ * move a node, insert it at its new place before removing the old one.
+ * ERR_NOT_FOUND when there is no node at index. */
+X3D_C_API x3d_status x3d_session_remove(x3d_session *session, const x3d_node *parent,
+                                       const char *field, size_t index);
+/* ROUTEs between nodes in the scene, with the rules of a document ROUTE:
+ * set_ and _changed aliases are accepted and PROTO interfaces followed. A
+ * ROUTE is deleted with either node. ERR_NOT_FOUND for an unknown field or,
+ * from remove_route, a ROUTE that does not exist. ERR_TYPE when the source
+ * is not an output, the destination not an input, or their types differ. */
+X3D_C_API x3d_status x3d_session_add_route(x3d_session *session, const x3d_node *from,
+                                          const char *from_field, const x3d_node *to,
+                                          const char *to_field);
+X3D_C_API x3d_status x3d_session_remove_route(x3d_session *session, const x3d_node *from,
+                                             const char *from_field, const x3d_node *to,
+                                             const char *to_field);
 
 /* ---- Render feed: §31 programmable shaders ---- */
 

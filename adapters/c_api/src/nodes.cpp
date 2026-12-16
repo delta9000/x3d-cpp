@@ -12,6 +12,7 @@ namespace x3d::c_api {
 // Live while the node is in the scene and its DEF still names it.
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle) {
   // An anonymous handle (no DEF name) follows its node until it is detached.
+  if (handle.unplaced) return {};
   const auto &context = session.runtime->context();
   auto node = handle.def.empty() ? context.lockById(handle.id) : session.runtime->scene().resolve(handle.def);
   if (node && !context.isStaticDescendant(node.get()) && session.runtime->nodeById(handle.id) == node.get())
@@ -35,11 +36,11 @@ const x3d_node *handleFor(const x3d_session &session, Id id, const sdk::X3DNode 
   if (!def.empty() && session.runtime->scene().resolve(def).get() == node) {
     auto &handles = session.nodes[def];
     if (handles.empty() || handles.back()->id != id)
-      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def, id}));
+      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def, id, {}}));
     return handles.back().get();
   }
   auto &slot = session.anonymous[id];
-  if (!slot) slot = std::make_unique<x3d_node>(x3d_node{&session, std::string{}, id});
+  if (!slot) slot = std::make_unique<x3d_node>(x3d_node{&session, std::string{}, id, {}});
   return slot.get();
 }
 
@@ -111,7 +112,7 @@ x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name
     const auto id = session.runtime->idOf(node);
     auto &handles = session.nodes[def_name];
     if (handles.empty() || handles.back()->id != id)
-      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def_name, id}));
+      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def_name, id, {}}));
     result = handles.back().get();
   });
 }

@@ -85,6 +85,9 @@ struct x3d_node {
   const x3d_session *session;
   std::string def;
   sdk::NodeId id; // the node named when the handle was issued
+  // A node x3d_session_create_nodes made, held until it is first placed; the
+  // handle is detached until then.
+  mutable std::shared_ptr<sdk::X3DNode> unplaced = {};
 };
 
 struct x3d_session {

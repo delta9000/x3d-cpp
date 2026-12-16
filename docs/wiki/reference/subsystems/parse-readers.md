@@ -224,14 +224,16 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
 ## Scene text created at run time
 
-`codec::makeStringSceneFactory()` returns the parser behind the script services
-`Browser.createX3DFromString` and `createVrmlFromString`. It accepts a full
-document or a fragment in any encoding, expands PROTOs declared in the text,
-returns the root nodes, and never opens a file: its PROTO and Inline resolvers
-decline every url. Each call takes a `Budget`; `SaiContext` passes the deadline
-of the script call that asked, so parsing (a PROTO bomb included) stops with
-`OperationCancelled` once that call's budget is spent. See
-[Script execution](system-script.md).
+`codec::parseSceneText(text, limits, containing)` parses scene text made at
+run time into a document. It accepts a full document or a fragment in any
+encoding, expands PROTOs declared in the text, holds the content to the
+containing scene's declared profile and components, and never opens a file:
+its PROTO and Inline resolvers decline every url.
+
+| Caller | Use |
+|---|---|
+| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes. Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
+| `RuntimeSession::createNodes` | Host node creation; keeps the text's ROUTEs, PROTO interfaces and author fields. See [Live scene edits](../runtime-session.md#live-scene-edits). |
 
 ## Fetched-source diagnostics
 

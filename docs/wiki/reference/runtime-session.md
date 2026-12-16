@@ -227,6 +227,24 @@ pick results borrow node lifetime. Discard the pick and its results before
 removing their nodes. Copy individual Anchor diagnostic entries before a tick
 that may append more.
 
+## Live scene edits
+
+Hosts change a running scene with these members
+([ADR-0126](../explanation/decisions/0126-live-scene-edits-in-c.md); C:
+[Editing a running scene](c-api/sessions.md#editing-a-running-scene)). Each
+edit changes the scene when it is made; transforms, bounds, sensors and the
+render feed follow at the next `tick`. Call them between ticks. A refused edit
+throws `SceneEditError`, whose `kind` names the rule, and leaves the scene as
+it was.
+
+| Member | Behavior |
+|---|---|
+| `childNodes(parent, field) const` | The nodes in a node field, or the root nodes for a null parent. A PROTO instance answers for its interface fields. |
+| `createNodes(text[, limits, maxRoots])` | Parses scene text with `codec::parseSceneText`, within the scene's declared profile and components, into root nodes outside the scene. The text's PROTO interfaces, body peers, ROUTEs and author fields join the session; the peers run once their instance is placed. DEF names stay local to the text. More than `maxRoots` roots: `TooManyRoots`, nothing created. |
+| `insertNode(parent, field, index, child)` | Places a node in an inputOutput node field (empty field: the child's containerField; past the end appends) or among the roots. A node already in the scene is shared. Refused: `UnknownField`, `NotNodeField`, `NotWritable`, `Occupied` (full SFNode field), `Contains` (the child contains the parent), `Refused` (the scene's rules). |
+| `removeNode(parent, field, index)` | Takes a node out of a slot and returns it. A node left with no placement leaves the scene with its subtree and its ROUTEs. `NoNode` when the index is empty. |
+| `addRoute(from, field, to, field)`, `removeRoute(...)` | ROUTEs between nodes in the scene with the rules of a document ROUTE; PROTO interfaces are followed. `UnknownField`, `NotRouteable`, `TypeMismatch`, and `NoRoute` from `removeRoute`. |
+
 ## Diagnostics, errors and lifetime
 
 ### Scene acceptance and exceptions

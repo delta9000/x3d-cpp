@@ -859,76 +859,83 @@ LoadResult loadDocument(const std::string &text, Encoding hint, const std::strin
   });
 }
 
+runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &limits,
+                                    runtime::ModelCapabilities containing) {
+  std::string source = text;
+  stripUtf8Bom(source);
+  const auto first = source.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos)
+    throw std::runtime_error("createX3DFromString: empty text");
+  Encoding encoding = Encoding::Unknown;
+  bool fragment = false;
+  if (source[first] == '<') {
+    encoding = Encoding::XML;
+    fragment = source.find("<X3D") == std::string::npos;
+  } else if (source[first] == '{') {
+    encoding = Encoding::JSON;
+  } else if (source[first] != '#') {
+    encoding = Encoding::ClassicVRML;
+    fragment = true;
+  }
+  if (fragment) {
+    const auto scope = containing.limitsReferences() ? containing : runtime::ModelCapabilities{};
+    const auto version = scope.version.value_or(x3d::core::X3DVersion{4, 1});
+    const auto token = std::to_string(version.major) + "." + std::to_string(version.minor);
+    const auto profile = runtime::toString(scope.profile.value_or(runtime::Profile::Full));
+    if (encoding == Encoding::XML)
+      source = "<X3D profile='" + profile + "' version='" + token + "'><Scene>" + source +
+               "</Scene></X3D>";
+    else
+      source.insert(0, "#X3D V" + token + " utf8\nPROFILE " + profile + "\n");
+  }
+  // No file access from text created at run time: both resolvers decline.
+  const ProtoDeclarationResolver noProtos =
+      [](const std::vector<std::string> &, const std::string &) {
+        return ProtoDeclarationResolver::result_type{};
+      };
+  const runtime::InlineResolver noInlines =
+      [](const std::vector<std::string> &, const std::string &) {
+        return runtime::InlineResolver::result_type{};
+      };
+  runtime::X3DDocument doc =
+      parseDocument(source, encoding, "", noProtos, noInlines, "", limits);
+  if (containing.limitsReferences()) {
+    const bool inherited = fragment ||
+        (!doc.scene.sourceProfile && source.compare(first, 5, "#VRML") == 0);
+    if (!inherited) {
+      if (!doc.scene.sourceProfile)
+        throw std::invalid_argument("scene creation requires an X3D profile declaration");
+      const auto missing = runtime::modelComponentShortfalls(containing,
+          {doc.scene.sourceProfile, doc.scene.sourceVersion, doc.scene.sourceComponents});
+      if (!missing.empty())
+        throw std::invalid_argument("scene creation exceeds containing X3D capabilities: " +
+            missing.front().name + ":" + std::to_string(missing.front().level));
+    }
+    // Fragments and legacy VRML97 use the containing declarations.
+    const auto profile = inherited ? *containing.profile : doc.profile;
+    const auto components = inherited ? containing.components
+                                      : std::span<const runtime::Component>(doc.head.components);
+    const auto edition = inherited ? containing.version : doc.scene.sourceVersion;
+    const auto undeclared = runtime::profileShortfalls(doc.scene, profile, components, edition);
+    if (!undeclared.empty())
+      throw std::invalid_argument("scene content exceeds declared X3D capabilities: " +
+          undeclared.front().component + ":" + std::to_string(undeclared.front().level));
+  }
+  if (std::none_of(doc.scene.rootNodes.begin(), doc.scene.rootNodes.end(),
+                   [](const auto &node) { return bool(node); }))
+    throw std::runtime_error("createX3DFromString: the text contains no nodes");
+  return doc;
+}
+
 runtime::SceneTextFactory::Simple makeStringSceneFactory() {
   const auto parse = [](const std::string &text, const Budget &budget, runtime::ModelCapabilities containing) {
-    std::string source = text;
-    stripUtf8Bom(source);
-    const auto first = source.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos)
-      throw std::runtime_error("createX3DFromString: empty text");
-    Encoding encoding = Encoding::Unknown;
-    bool fragment = false;
-    if (source[first] == '<') {
-      encoding = Encoding::XML;
-      fragment = source.find("<X3D") == std::string::npos;
-    } else if (source[first] == '{') {
-      encoding = Encoding::JSON;
-    } else if (source[first] != '#') {
-      encoding = Encoding::ClassicVRML;
-      fragment = true;
-    }
-    if (fragment) {
-      const auto scope = containing.limitsReferences() ? containing : runtime::ModelCapabilities{};
-      const auto version = scope.version.value_or(x3d::core::X3DVersion{4, 1});
-      const auto token = std::to_string(version.major) + "." + std::to_string(version.minor);
-      const auto profile = runtime::toString(scope.profile.value_or(runtime::Profile::Full));
-      if (encoding == Encoding::XML)
-        source = "<X3D profile='" + profile + "' version='" + token + "'><Scene>" + source +
-                 "</Scene></X3D>";
-      else
-        source.insert(0, "#X3D V" + token + " utf8\nPROFILE " + profile + "\n");
-    }
-    // No file access from script-supplied text: both resolvers decline.
-    const ProtoDeclarationResolver noProtos =
-        [](const std::vector<std::string> &, const std::string &) {
-          return ProtoDeclarationResolver::result_type{};
-        };
-    const runtime::InlineResolver noInlines =
-        [](const std::vector<std::string> &, const std::string &) {
-          return runtime::InlineResolver::result_type{};
-        };
     ParseLimits limits;
     limits.budget = budget;
-    runtime::X3DDocument doc =
-        parseDocument(source, encoding, "", noProtos, noInlines, "", limits);
-    if (containing.limitsReferences()) {
-      const bool inherited = fragment ||
-          (!doc.scene.sourceProfile && source.compare(first, 5, "#VRML") == 0);
-      if (!inherited) {
-        if (!doc.scene.sourceProfile)
-          throw std::invalid_argument("scene creation requires an X3D profile declaration");
-        const auto missing = runtime::modelComponentShortfalls(containing,
-            {doc.scene.sourceProfile, doc.scene.sourceVersion, doc.scene.sourceComponents});
-        if (!missing.empty())
-          throw std::invalid_argument("scene creation exceeds containing X3D capabilities: " +
-              missing.front().name + ":" + std::to_string(missing.front().level));
-      }
-      // Fragments and legacy VRML97 use the containing declarations.
-      const auto profile = inherited ? *containing.profile : doc.profile;
-      const auto components = inherited ? containing.components
-                                        : std::span<const runtime::Component>(doc.head.components);
-      const auto edition = inherited ? containing.version : doc.scene.sourceVersion;
-      const auto undeclared = runtime::profileShortfalls(doc.scene, profile, components, edition);
-      if (!undeclared.empty())
-        throw std::invalid_argument("scene content exceeds declared X3D capabilities: " +
-            undeclared.front().component + ":" + std::to_string(undeclared.front().level));
-    }
+    const runtime::X3DDocument doc = parseSceneText(text, limits, containing);
     std::vector<std::shared_ptr<x3d::nodes::X3DNode>> roots;
     for (const auto &node : doc.scene.rootNodes)
       if (node)
         roots.push_back(node);
-    if (roots.empty())
-      throw std::runtime_error("createX3DFromString: the text contains no nodes");
     return roots;
   };
   return runtime::SceneTextFactory::withContext(parse);

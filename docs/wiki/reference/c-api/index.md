@@ -54,6 +54,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` | [Sessions](sessions.md) |
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
+| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
 | Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
@@ -110,8 +111,10 @@ the element type and required alignment of the array at `x3d_value.data`.
 | SF/MFMatrix3f, Matrix4f | `float` | 9 or 16 in row-major order |
 | SF/MFMatrix3d, Matrix4d | `double` | 9 or 16 in row-major order |
 | SF/MFEnum | `x3d_string` | 1 per token; a write with a token the field does not define fails with `X3D_ERR_ARGUMENT` |
+| SF/MFImage | `x3d_image` | 1: `width`, `height`, `components` (1 to 4, or 0 for an empty image) and `width * height * components` pixel bytes, rows from the bottom up; a size that overflows is `X3D_ERR_LIMIT` |
 
-SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
+SFNode and MFNode values do not cross the field calls: walk and edit node
+fields with [the session edit calls](sessions.md#editing-a-running-scene).
 
 ## Ownership and threading
 
@@ -183,6 +186,7 @@ function names its minor.
 | 3 | Any thread may call a session or tileset, one at a time; `X3D_ERR_THREAD` retired |
 | 4 | `x3d_session_options.texture_decoder`, `x3d_texture_pixels` |
 | 5 | `x3d_material_texture_node`, `x3d_session_report_movie`, `x3d_movie_report` |
+| 6 | `x3d_session_child_count`, `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route`; `x3d_image` values for SF/MFImage |
 
 `x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
 caller sets: ABI major and minor, the SDK release, the Script engine and

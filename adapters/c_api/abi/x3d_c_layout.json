@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "minor": 5,
+ "minor": 6,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -99,6 +99,7 @@
   "x3d_script_engine",
   "x3d_session_action_key",
   "x3d_session_add_field_listener",
+  "x3d_session_add_route",
   "x3d_session_anchor_diagnostics",
   "x3d_session_bbox_display",
   "x3d_session_bbox_display_count",
@@ -107,7 +108,10 @@
   "x3d_session_bounds",
   "x3d_session_camera",
   "x3d_session_check_anchor_world",
+  "x3d_session_child",
+  "x3d_session_child_count",
   "x3d_session_create",
+  "x3d_session_create_nodes",
   "x3d_session_create_with_options",
   "x3d_session_delta",
   "x3d_session_delta_view",
@@ -126,6 +130,7 @@
   "x3d_session_hanim_ik",
   "x3d_session_hanim_mass",
   "x3d_session_inline_diagnostics",
+  "x3d_session_insert",
   "x3d_session_invalidate_glyphs",
   "x3d_session_item_clip",
   "x3d_session_item_count",
@@ -172,7 +177,9 @@
   "x3d_session_pointer_target",
   "x3d_session_post_event",
   "x3d_session_projectors",
+  "x3d_session_remove",
   "x3d_session_remove_field_listener",
+  "x3d_session_remove_route",
   "x3d_session_render_audio",
   "x3d_session_rendered_texture",
   "x3d_session_rendered_texture_count",
@@ -463,6 +470,28 @@
     [
      "bounds_ms",
      24
+    ]
+   ]
+  },
+  "x3d_image": {
+   "size": 24,
+   "align": 8,
+   "members": [
+    [
+     "width",
+     0
+    ],
+    [
+     "height",
+     4
+    ],
+    [
+     "components",
+     8
+    ],
+    [
+     "pixels",
+     16
     ]
    ]
   },
