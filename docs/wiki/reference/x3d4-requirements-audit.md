@@ -2,7 +2,7 @@
 title: X3D 4.0 requirements audit
 summary: Baseline requirement inventory, interpretations, and host acceptance scope.
 tags: [reference, conformance, audit]
-updated: 2026-12-06
+updated: 2026-12-16
 related: []
 ---
 
@@ -45,7 +45,7 @@ SAI (19775-2), language bindings (19777), and encodings (19776) need separate,
 versioned requirements lists. The runtime implements the SAI services a Script calls
 ([Script execution](subsystems/system-script.md), register
 `docs/conformance/sai-services.yaml`); hosts use the [C++ SDK](subsystems/sdk-facade.md) or
-the [C API](c-api.md), and other processes use [X3DRC](x3drc.md)
+the [C API](c-api/index.md), and other processes use [X3DRC](x3drc.md)
 ([ADR-0098](../explanation/decisions/0098-retire-sai-sdk.md)).
 
 ## Baseline coverage and source reconciliation
@@ -245,7 +245,7 @@ result. Keep those interpretations with interoperability reports.
 ## Interactive reference host acceptance
 
 The Annex C configuration uses `RuntimeSession`, the standard runtime, and
-`SessionOptions::interactive`. The public input seam supplies pointer rays,
+`SessionOptions::interaction` with all three systems on. The public input seam supplies pointer rays,
 buttons, normalized screen positions, navigation keys, key-device events, and
 bind events. Presentation minima shared with Interchange use the CPU host
 configuration above.

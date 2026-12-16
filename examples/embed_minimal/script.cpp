@@ -1,4 +1,4 @@
-// Run an inline ECMAScript Script node through the installed x3d_cpp::quickjs
+// Run an inline ECMAScript Script node through the x3d_cpp::quickjs
 // target: parse, attach every Script, tick, and read the ROUTEd result back.
 #include <x3d/session.hpp>
 #include <QuickJsBackend.hpp>
@@ -33,5 +33,5 @@ int main() {
     std::cerr << "translation " << p.x << ' ' << p.y << ' ' << p.z << '\n';
     return 4;
   }
-  std::cout << "installed quickjs target ran an inline Script: PASS\n";
+  std::cout << "quickjs target ran an inline Script: PASS\n";
 }

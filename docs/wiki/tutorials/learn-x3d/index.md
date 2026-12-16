@@ -53,4 +53,4 @@ The playground without a lesson is an editor with one box in it:
 
 ## Related
 
-- [Browser viewer and WebGPU renderer](../../reference/examples/web.md): the playground page, its modules and how the lessons are tested.
+- [Browser viewer](../../reference/examples/web.md): the playground page, its modules and how the lessons are tested.

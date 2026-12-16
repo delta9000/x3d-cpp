@@ -1,3 +1,9 @@
+"""ElevationGrid meshes (ISO/IEC 19775-1 §13.3.4), read from the clause.
+
+Flat and uneven grids from 0 to 5 vertices a side, with generated and authored
+normals, colours and texture coordinates (§11.2.3).
+"""
+
 from __future__ import annotations
 
 import math
@@ -27,10 +33,12 @@ GRID_RULES = {
     "solid": Rule("11.2.3", "The mesh carries the node's solid field for back-face culling."),
     "flat-normal": Rule(
         "13.3.4", "With creaseAngle 0 a generated normal is its triangle's front normal, or its "
-        "quadrilateral's where the quadrilateral is not planar.", "reading"),
+        "quadrilateral's where the quadrilateral is not planar"
+        " (finding GENERATED-NORMALS-PER-FACE).", "reading"),
     "face-normal": Rule(
         "13.3.4", "With normalPerVertex FALSE and no normal node, a generated normal is its "
-        "triangle's or its quadrilateral's front normal.", "reading"),
+        "triangle's or its quadrilateral's front normal"
+        " (finding GENERATED-NORMALS-PER-FACE).", "reading"),
     "crease-normal": Rule(
         "11.2.3", "A smoothed normal averages the front normals of the faces at the vertex within "
         "creaseAngle of the corner's face, the faces being the triangles or the "

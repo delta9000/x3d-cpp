@@ -1,0 +1,181 @@
+// Live edits on a running session (ADR-0126). Each call marshals one
+// RuntimeSession edit; the scene rules live in runtime/.
+#include "c_api_internal.hpp"
+
+#include "X3DParse.hpp"
+
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+using namespace x3d::c_api;
+
+namespace {
+
+using Kind = x3d::runtime::SceneEditError::Kind;
+
+x3d_status statusOf(Kind kind) {
+  switch (kind) {
+  case Kind::UnknownField:
+  case Kind::NoNode:
+  case Kind::NoRoute: return X3D_ERR_NOT_FOUND;
+  case Kind::NotNodeField:
+  case Kind::NotRouteable:
+  case Kind::TypeMismatch: return X3D_ERR_TYPE;
+  case Kind::NotWritable: return X3D_ERR_NOT_WRITABLE;
+  case Kind::TooManyRoots: return X3D_ERR_LIMIT;
+  case Kind::Occupied:
+  case Kind::Contains:
+  case Kind::Refused: break;
+  }
+  return X3D_ERR_ARGUMENT;
+}
+
+// Run an edit as a session operation. A refused edit (SceneEditError, or an
+// OwnedError the edit raised for text that does not parse) changes nothing
+// and leaves the session usable; any other failure may have changed part of
+// the scene, so it fails the session as a failed tick does.
+template <class F> void edit(x3d_session &session, F &&apply) {
+  SessionOperation operation(session);
+  try {
+    apply();
+  } catch (const x3d::runtime::SceneEditError &e) {
+    operation.complete();
+    throw OwnedError{statusOf(e.kind), e.what()};
+  } catch (const OwnedError &) { // refused before any change
+    operation.complete();
+    throw;
+  }
+  operation.complete();
+}
+
+std::string fieldName(const char *field) { return field ? field : ""; }
+
+// The parent of a slot: NULL for the root nodes, else a node in the scene.
+sdk::X3DNode *parentOf(const x3d_session &session, const x3d_node *parent,
+                       std::shared_ptr<sdk::X3DNode> &hold) {
+  if (!parent) return nullptr;
+  hold = checkedNode(session, parent);
+  return hold.get();
+}
+
+} // namespace
+
+extern "C" {
+
+x3d_status x3d_session_child_count(const x3d_session *pointer, const x3d_node *parent,
+                                   const char *field, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    std::shared_ptr<sdk::X3DNode> hold;
+    auto *node = parentOf(session, parent, hold);
+    try {
+      result = session.runtime->childNodes(node, fieldName(field)).size();
+    } catch (const x3d::runtime::SceneEditError &e) {
+      throw OwnedError{statusOf(e.kind), e.what()};
+    }
+  });
+}
+
+x3d_status x3d_session_child(const x3d_session *pointer, const x3d_node *parent, const char *field,
+                             size_t index, const x3d_node **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    std::shared_ptr<sdk::X3DNode> hold;
+    auto *node = parentOf(session, parent, hold);
+    std::vector<std::shared_ptr<sdk::X3DNode>> nodes;
+    try {
+      nodes = session.runtime->childNodes(node, fieldName(field));
+    } catch (const x3d::runtime::SceneEditError &e) {
+      throw OwnedError{statusOf(e.kind), e.what()};
+    }
+    require(index < nodes.size() && nodes[index], X3D_ERR_NOT_FOUND, "no node at this index");
+    result = handleFor(session, nodes[index]);
+  });
+}
+
+x3d_status x3d_session_create_nodes(x3d_session *pointer, const char *text, const x3d_node **out,
+                                    size_t capacity, size_t *count) {
+  if (count) *count = 0;
+  return sessionBoundary(pointer, [&] {
+    auto &made = output(count);
+    auto &session = checkedSession(pointer);
+    require(text != nullptr, X3D_ERR_ARGUMENT, "text is null");
+    require(out != nullptr || capacity == 0, X3D_ERR_ARGUMENT, "out is null");
+    std::vector<std::shared_ptr<sdk::X3DNode>> roots;
+    edit(session, [&] {
+      try {
+        roots = session.runtime->createNodes(text, x3d::codec::ParseLimits{}, capacity);
+      } catch (const x3d::ParseResourceLimitError &e) {
+        throw OwnedError{X3D_ERR_LIMIT, e.what()};
+      } catch (const std::invalid_argument &e) { // content beyond the scene's profile
+        if (dynamic_cast<const x3d::runtime::SceneEditError *>(&e)) throw;
+        throw OwnedError{X3D_ERR_PARSE, e.what()};
+      } catch (const std::bad_alloc &) {
+        throw;
+      } catch (const std::runtime_error &e) { // text that does not parse or has no nodes
+        throw OwnedError{X3D_ERR_PARSE, e.what()};
+      }
+    });
+    for (std::size_t i = 0; i < roots.size(); ++i) {
+      const auto id = session.runtime->idOf(roots[i]);
+      auto &slot = session.anonymous[id];
+      if (!slot) slot = std::make_unique<x3d_node>(x3d_node{&session, std::string{}, id, {}});
+      slot->unplaced = roots[i];
+      out[i] = slot.get();
+    }
+    made = roots.size();
+  });
+}
+
+x3d_status x3d_session_insert(x3d_session *pointer, const x3d_node *parent, const char *field,
+                              size_t index, const x3d_node *child) {
+  return sessionBoundary(pointer, [&] {
+    auto &session = checkedSession(pointer);
+    std::shared_ptr<sdk::X3DNode> hold;
+    auto *into = parentOf(session, parent, hold);
+    const auto &handle = required(child);
+    require(handle.session == &session, X3D_ERR_ARGUMENT, "node belongs to another session");
+    auto node = handle.unplaced ? handle.unplaced : checkedNode(session, child);
+    edit(session, [&] { session.runtime->insertNode(into, fieldName(field), index, node); });
+    if (handle.unplaced && session.runtime->context().sceneNodes().contains(node.get()))
+      handle.unplaced.reset(); // the scene owns it now
+  });
+}
+
+x3d_status x3d_session_remove(x3d_session *pointer, const x3d_node *parent, const char *field,
+                              size_t index) {
+  return sessionBoundary(pointer, [&] {
+    auto &session = checkedSession(pointer);
+    std::shared_ptr<sdk::X3DNode> hold;
+    auto *from = parentOf(session, parent, hold);
+    edit(session, [&] { (void)session.runtime->removeNode(from, fieldName(field), index); });
+  });
+}
+
+x3d_status x3d_session_add_route(x3d_session *pointer, const x3d_node *from, const char *from_field,
+                                 const x3d_node *to, const char *to_field) {
+  return sessionBoundary(pointer, [&] {
+    auto &session = checkedSession(pointer);
+    const auto source = checkedNode(session, from);
+    const auto sink = checkedNode(session, to);
+    require(from_field && to_field, X3D_ERR_ARGUMENT, "field name is null");
+    edit(session, [&] { session.runtime->addRoute(source.get(), from_field, sink.get(), to_field); });
+  });
+}
+
+x3d_status x3d_session_remove_route(x3d_session *pointer, const x3d_node *from, const char *from_field,
+                                    const x3d_node *to, const char *to_field) {
+  return sessionBoundary(pointer, [&] {
+    auto &session = checkedSession(pointer);
+    const auto source = checkedNode(session, from);
+    const auto sink = checkedNode(session, to);
+    require(from_field && to_field, X3D_ERR_ARGUMENT, "field name is null");
+    edit(session, [&] { session.runtime->removeRoute(source.get(), from_field, sink.get(), to_field); });
+  });
+}
+
+} // extern "C"

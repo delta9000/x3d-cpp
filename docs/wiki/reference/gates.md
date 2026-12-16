@@ -2,10 +2,10 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - scene-suite.md
-  - spec-models.md
+  - spec-models/index.md
 ---
 
 # Gate system
@@ -17,7 +17,7 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 | Aggregate | Runs |
 |---|---|
 | `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
-| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests, the installed `x3d_cpp::physics_jolt` consumer and the scene suite with physics), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
+| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests and the scene suite with physics), `build-install` (the `install` preset, installed and checked with a C99 host), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
 
 ## GitHub jobs
 
@@ -61,12 +61,12 @@ before merging a risky change.
 | Job | Also covers |
 |---|---|
 | `cpp` | Backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
-| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`). A failing variant does not stop the later ones. |
+| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved. A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The nine full 500-case GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |
 | `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
-| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/web.md#suite-gate)) and `mise run web-webgpu` (23 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
+| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/webgpu.md#suite-gate)) and `mise run web-webgpu` (23 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
 
 A new push to a pull request cancels that pull request's older run. Pushes to
 `main` share one concurrency group that never cancels a running run: one runs at
@@ -150,7 +150,8 @@ can skip the golden test in that case. See
 - `scripts/conformance_view.py check` validates records and renders every
   generated file in memory.
 - It rejects schema errors and unknown node/interface references.
-- The generated view (`model.json`, the node reference, the errata page) is not
+- The generated view (`model.json`, the node reference, the errata page, the
+  spec model rules) is not
   committed; the wiki build renders it (`scripts/mkdocs_hooks.py`).
 - It does not execute normative behavior.
 - See [Conformance audits](../how-to/audit-a-requirement.md) for the evidence
@@ -248,7 +249,7 @@ registrations; it does not prove that an optional target is configured locally.
 - `tests/test_spec_models.py` checks, without a build, that each model names
   real fields and clauses, generates the same cases for a seed, and reproduces
   values worked out by hand from the clause formulas.
-- The models cover the nodes listed in [Spec models](spec-models.md), driven by
+- The models cover the nodes listed in [Spec model rules](spec-models/rules.md), driven by
   direct input events. Outcomes a clause leaves undefined are not compared.
 - `mise run cpuraster` and `scripts/validate-examples.sh` run the pixel models
   against `x3d_cpu_raster` as CTest `x3d_cpuraster_spec_pixels` and
@@ -267,7 +268,7 @@ registrations; it does not prove that an optional target is configured locally.
 extraction produces triangles. `scripts/validate-examples.sh` builds example
 consumers and checks selected renders for non-background pixels, alongside
 their behavior tests. Renderer conformance is established only for what the
-pixel models cover ([Spec models](spec-models.md#pixel-models)), for the CPU
+pixel models cover ([Spec models](spec-models/pixels.md)), for the CPU
 rasterizer and the GL renderer under software GL.
 
 `scripts/authoring-footprint.sh` rejects excluded subsystem symbols in the

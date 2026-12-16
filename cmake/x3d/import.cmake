@@ -1,9 +1,9 @@
 # cmake/x3d/import.cmake — optional mesh-import backends and the import tests.
 #
 # x3d_cpp::import (IR, emit, texture plan, material GLSL, glTF and BVH backends)
-# is always built (cmake/x3d/libraries.cmake). The Assimp and USD backends
-# are source-tree libraries that are not installed: they bring a system or
-# fetched third-party dependency the installed SDK does not carry.
+# is always built (cmake/x3d/libraries.cmake). The Assimp and USD backends are
+# optional source-tree libraries that bring a system or fetched third-party
+# dependency; the x3d tool links them when they are built.
 
 option(X3D_CPP_BUILD_ASSIMP "Build the Assimp mesh-import backend (OBJ, FBX, Collada, ...; needs a system Assimp)" OFF)
 option(X3D_CPP_BUILD_USD "Build the USD mesh-import backend (fetches tinyusdz and applies runtime/import/usd/tinyusdz.patch)" OFF)

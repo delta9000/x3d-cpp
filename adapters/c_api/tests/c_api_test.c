@@ -49,6 +49,7 @@ int x3d_c_test_document(void)
     x3d_encoding encoding;
 
     CHECK_C(x3d_abi_version() == X3D_C_API_VERSION);
+    CHECK_C(x3d_abi_minor() == X3D_C_API_MINOR);
     CHECK_C(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/no-such-file.x3d", &doc) == X3D_ERR_IO);
     CHECK_C(doc == NULL && x3d_last_error()[0] != '\0');
     CHECK_C(x3d_doc_load_memory("nonsense", 8, X3D_ENCODING_AUTO, NULL, &doc) == X3D_ERR_PARSE);
@@ -345,10 +346,13 @@ int x3d_c_test_runtime(void)
     OK(x3d_session_find_def(session, "Shape", &node));
     CHECK_C(x3d_session_get_field(session, node, "geometry", &stored) == X3D_ERR_UNSUPPORTED);
     OK(x3d_session_find_def(session, "Texture", &node));
-    CHECK_C(x3d_session_get_field(session, node, "image", &stored) == X3D_ERR_UNSUPPORTED);
-    CHECK_C(x3d_session_post_event(session, node, "image", &input) == X3D_ERR_UNSUPPORTED);
-    CHECK_C(x3d_session_add_field_listener(session, node, "image", count_listener, NULL, &second)
-            == X3D_ERR_UNSUPPORTED && second == 0);
+    /* Image values cross the field calls as x3d_image (minor 6). */
+    OK(x3d_session_get_field(session, node, "image", &stored));
+    OK(x3d_field_value_view(stored, &view));
+    CHECK_C(view.type == X3D_SFIMAGE && view.count == 1);
+    CHECK_C(((const x3d_image *)view.data)->width == 0);
+    x3d_field_value_free(stored);
+    CHECK_C(x3d_session_post_event(session, node, "image", &input) == X3D_ERR_TYPE);
     CHECK_C(x3d_session_add_field_listener(session, root, "translation", NULL, NULL, &second) ==
             X3D_ERR_ARGUMENT);
     OK(x3d_session_item_count(session, &count));

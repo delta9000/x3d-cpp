@@ -2,7 +2,7 @@
 title: Generated bindings
 summary: The committed, golden-locked generated C++ node bindings that are the output artifact of the generator pipeline.
 tags: [subsystem, generated, bindings, golden, namespace]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -178,9 +178,9 @@ public:
 `x3d_cpp::headers` supplies generated declarations. `x3d_cpp::nodes` supplies
 compiled field tables and registries; the runtime libraries supply parser,
 writer, and execution definitions. `x3d_cpp::sdk` links the full runtime.
-The generated node and runtime libraries are static on Windows and shared by
-default elsewhere. `X3D_CPP_SHARED_NODES=OFF` builds them all as static
-libraries. See `cmake/x3d/libraries.cmake`.
+The generated node and runtime libraries are shared by default in a top-level
+build outside Windows and static otherwise. `X3D_CPP_SHARED_NODES=OFF` builds
+them all as static libraries. See `cmake/x3d/libraries.cmake`.
 
 ## Related
 

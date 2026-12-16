@@ -3841,7 +3841,7 @@
   severity: minor
   status: fixed
   summary: A RuntimeSession host could not receive Anchor activations whose url is not an in-scene viewpoint.
-  note: "SessionOptions::anchorActivationHandler receives authored URL candidates, source base, description and parameters whenever Anchor activation hands off an external URL. Anchors can be enabled independently of SDK navigation. SessionOptions::anchorHandler and the attachInteractive handler retain the original signature. Covered by the Anchor cases in interactive_profile_test, pointing_without_navigation_test and resolver_base_test."
+  note: "SessionOptions::anchorActivationHandler receives authored URL candidates, source base, description and parameters whenever Anchor activation hands off an external URL. Anchors can be enabled independently of SDK navigation. Covered by the Anchor cases in interactive_profile_test, pointing_without_navigation_test and resolver_base_test."
 
 - id: JSON-TYPED-FIELD-VALUES
   nodes: [Script, Box]

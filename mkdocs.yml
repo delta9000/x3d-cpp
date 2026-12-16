@@ -77,7 +77,7 @@ nav:
       - Watch and change a running scene: tutorials/x3drc-first-session.md
   - How-to guides:
       - Embed the runtime:
-          - Build and install the SDK: how-to/build-and-install.md
+          - Build, embed and install x3d-cpp: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
           - Use x3d-cpp from C: how-to/use-x3d-cpp-from-c.md
           - Supply resources through the seams: how-to/supply-resources.md
@@ -108,7 +108,14 @@ nav:
   - Reference:
       - Using the SDK:
           - SDK capabilities: reference/capabilities.md
-          - C API: reference/c-api.md
+          - C API:
+              - Overview, layouts and status codes: reference/c-api/index.md
+              - Documents: reference/c-api/documents.md
+              - Sessions: reference/c-api/sessions.md
+              - Views and visibility: reference/c-api/views.md
+              - Render feed: reference/c-api/render-feed.md
+              - 3D Tiles: reference/c-api/tiles.md
+              - Physics, H-Anim, audio and Scripts: reference/c-api/services.md
           - Runtime session and options: reference/runtime-session.md
           - Native host contract: reference/native-host-contract.md
           - Seam matrix: reference/seam-matrix.md
@@ -126,7 +133,8 @@ nav:
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
-          - Browser viewer and WebGPU renderer: reference/examples/web.md
+          - Browser viewer: reference/examples/web.md
+          - WebGPU renderer: reference/examples/webgpu.md
           - Native wgpu host: reference/examples/wgpu-host.md
       - Subsystems:
           - Generator and bindings:
@@ -203,7 +211,12 @@ nav:
           - Build and mise tasks: reference/build-and-tasks.md
           - Gate system: reference/gates.md
           - Scene suite: reference/scene-suite.md
-          - Spec models: reference/spec-models.md
+          - Spec models:
+              - Harness and commands: reference/spec-models/index.md
+              - Behaviour models: reference/spec-models/behaviour.md
+              - Geometry models: reference/spec-models/geometry.md
+              - Pixel models: reference/spec-models/pixels.md
+              - Spec model rules: reference/spec-models/rules.md
           - Requirements register: reference/requirements-register.md
           - Source map: reference/source-map.md
           - X3D 4.0 requirements audit: reference/x3d4-requirements-audit.md
@@ -341,4 +354,7 @@ nav:
           - "ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary": explanation/decisions/0122-api-roles.md
           - "ADR-0123: Per-view placement visibility": explanation/decisions/0123-placement-visibility.md
           - "ADR-0124: QuickJS is the default ECMAScript engine": explanation/decisions/0124-quickjs-default-engine.md
-          - "ADR-0125: The same floating-point arithmetic on every platform": explanation/decisions/0125-portable-floating-point.md
+          - "ADR-0125: Sessions are caller-synchronized, not thread-bound": explanation/decisions/0125-caller-synchronized-sessions.md
+          - "ADR-0126: A running session is walked and edited through the C ABI": explanation/decisions/0126-live-scene-edits-in-c.md
+          - "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source": explanation/decisions/0127-install-ships-the-c-abi.md
+          - "ADR-0128: The same floating-point arithmetic on every platform": explanation/decisions/0128-portable-floating-point.md

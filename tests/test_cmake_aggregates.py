@@ -125,13 +125,13 @@ def test_ctest_commands_accept_cmake_test_name_quoting_styles(
     (tmp_path / "CTestTestfile.cmake").write_text(
         'add_test(x3d_cpp_all_headers "/build/x3d_cpp_all_headers")\n'
         'add_test("x3d_header_isolation" "/usr/bin/cmake" "--build")\n'
-        'add_test([=[x3d_install_embed_smoke]=] "bash" "verify.sh")\n'
+        'add_test([=[x3d_scene_suite]=] "uv" "run")\n'
     )
 
     assert ctest_commands(tmp_path) == {
         "x3d_cpp_all_headers": Path("/build/x3d_cpp_all_headers"),
         "x3d_header_isolation": Path("/usr/bin/cmake"),
-        "x3d_install_embed_smoke": Path("bash"),
+        "x3d_scene_suite": Path("uv"),
     }
 
 
@@ -160,7 +160,7 @@ def test_compile_contract_aggregate_and_ctest_labels_are_complete(
     assert labels_for(tests["x3d_cpp_all_headers"]) == {"compile-contract"}
     assert labels_for(tests["x3d_c_header_test"]) == {"compile-contract"}
     assert labels_for(tests["x3d_header_isolation"]) == {"compile-contract"}
-    assert labels_for(tests["x3d_install_embed_smoke"]) == {"behavior"}
+    assert labels_for(tests["x3d_embed_consumer"]) == {"behavior"}
 
     for prefix in ("x3d_spec_models_run_", "x3d_spec_models_selfcheck_"):
         shards = [name for name in tests if name.startswith(prefix)]

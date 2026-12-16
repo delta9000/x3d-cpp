@@ -1,4 +1,4 @@
-// A renderer-free, installed-package host integration contract. This is a CPU
+// A renderer-free host integration contract. This is a CPU
 // mirror of the render feed, not a Vulkan renderer or a CAVEOS adapter.
 #include "x3d/sdk.hpp"
 

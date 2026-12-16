@@ -2,7 +2,7 @@
 title: Native host contract
 summary: The rules a host follows for session ownership, input, mutation, deltas, lifetimes and resources.
 tags: [reference, embedding, extraction]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - ../how-to/integrate-a-native-host.md
   - ../explanation/tick-model.md
@@ -12,7 +12,7 @@ related:
 # Native host contract
 
 For an in-tree C++20 host, include `x3d/sdk.hpp` and link
-`x3d_cpp::sdk`. External hosts use the [C ABI](c-api.md#host-feature-coverage)
+`x3d_cpp::sdk`. External hosts use the [C ABI](c-api/index.md#host-feature-coverage)
 ([ADR-0122](../explanation/decisions/0122-api-roles.md)). `RuntimeSession` creates no window, graphics device or
 renderer. The host owns presentation, input mapping, frame pacing and GPU
 lifetime.
@@ -35,7 +35,8 @@ For the reasoning, see [The tick model](../explanation/tick-model.md).
 
 ## Tick order
 
-One host thread drives the session:
+One host thread at a time drives the session. A loader thread may create it
+and hand it to the frame thread between frames:
 
 1. Supply mapped input and tracking pose.
 2. Call `tick(now)` with simulation time in seconds.
@@ -189,9 +190,7 @@ placement's set as one immutable, revisioned value; see
 
 `examples/embed_minimal/native_host.cpp` exercises a CPU mirror of the render
 feed with static meshes and Phong materials. It runs in-tree as
-`x3d_native_host_contract`, and `scripts/verify_install_embed.sh` builds and
-runs it against installed and relocated packages. These are library-boundary
-checks, not Vulkan or CAVEOS renderer validation.
+`x3d_native_host_contract`. These are library-boundary checks, not Vulkan or CAVEOS renderer validation.
 
 The render feed is experimental; the [seam matrix](seam-matrix.md) records its
 state. Pin an SDK revision during integration and test the actual host. The

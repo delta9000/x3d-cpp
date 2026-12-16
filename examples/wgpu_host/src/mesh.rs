@@ -3,6 +3,102 @@ use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
 
+// HAnim skinning on the GPU (ADR-0055) with the browser renderer's `skin`
+// compute module: the mesh's own vertex buffer holds the rest mesh, and each
+// pose rewrites its positions and normals. `indices` holds the corner
+// sources, the source_count + 1 influence offsets, then (joint, weight bits)
+// pairs; `bind` the bind positions, then the corner normals; `pose` the
+// palette, the normal palette, then the pre and post displacer offsets.
+pub struct Skin {
+    vertex_count: u32,
+    source_count: u32,
+    joint_count: u32,
+    pub normals: bool,
+    pub displacers: bool,
+    sources: Vec<u32>,
+    rest: Vec<[f32; 3]>,
+    indices: Buffer,
+    bind: Buffer,
+    params: Buffer,
+    pose: Option<(Buffer, BindGroup)>,
+    // Bytes written by the last pose: the per-frame upload.
+    pub uploaded: u64,
+}
+impl Skin {
+    fn read(g: &Gpu, s: &Session, id: u32) -> Result<Option<Self>> {
+        unsafe {
+            let mut raw = std::ptr::null_mut();
+            let status = x3d_session_item_skin(s.raw, id, &mut raw);
+            if status == X3D_ERR_ARGUMENT as x3d_status {
+                return Ok(None);
+            }
+            check(status)?;
+            let skin = Owned(raw, x3d_skin_free);
+            let d = out(|p| x3d_skin_view(skin.0, p))?;
+            let (v, n, k, j) = (
+                d.vertex_count,
+                d.source_count,
+                d.influence_count,
+                d.joint_count,
+            );
+            let limits = g.device.limits();
+            let cap = limits.max_storage_buffer_binding_size as usize / 4;
+            ensure!(
+                v < u32::MAX as usize
+                    && v + n + 1 + 2 * k <= cap
+                    && 3 * (n + v) <= cap
+                    && 32 * j + 6 * n <= cap
+                    && v.div_ceil(64) <= limits.max_compute_workgroups_per_dimension as usize,
+                "skin exceeds storage binding limit"
+            );
+            let sources = slice(&skin, d.corner_sources, v).to_vec();
+            let offsets = slice(&skin, d.influence_offsets, n + 1);
+            ensure!(
+                sources.len() == v
+                    && sources
+                        .iter()
+                        .all(|&i| i == X3D_SKIN_KEEP || (i as usize) < n)
+                    && offsets.len() == n + 1
+                    && offsets.windows(2).all(|w| w[0] <= w[1])
+                    && offsets[n] as usize <= k
+                    && slice(&skin, d.bind_positions, 3 * n).len() == 3 * n,
+                "malformed skin"
+            );
+            let mut indices = Vec::with_capacity(v + n + 1 + 2 * k);
+            indices.extend_from_slice(&sources);
+            indices.extend_from_slice(offsets);
+            let joints = slice(&skin, d.influence_joints, k);
+            let weights = slice(&skin, d.influence_weights, k);
+            ensure!(joints.len() == k && weights.len() == k, "malformed skin");
+            for (&joint, &weight) in joints.iter().zip(weights) {
+                indices.extend([joint, weight.to_bits()]);
+            }
+            let normals = slice(&skin, d.corner_normals, 3 * v);
+            let mut bind = slice(&skin, d.bind_positions, 3 * n).to_vec();
+            bind.extend_from_slice(normals);
+            let storage = |data: &[u8]| {
+                let mut bytes = data.to_vec();
+                bytes.resize(bytes.len().max(16), 0);
+                g.buffer(&bytes, Usage::STORAGE)
+            };
+            Ok(Some(Self {
+                vertex_count: v as u32,
+                source_count: n as u32,
+                joint_count: j as u32,
+                normals: !normals.is_empty(),
+                displacers: d.has_displacers != 0,
+                sources,
+                rest: Vec::new(),
+                indices: storage(bytemuck::cast_slice(&indices)),
+                bind: storage(bytemuck::cast_slice(&bind)),
+                params: g.writable(32, Usage::UNIFORM),
+                pose: None,
+                uploaded: 0,
+            }))
+        }
+    }
+}
+
 pub struct Mesh {
     pub bounds: (Vec3, Vec3),
     pub topology: u32,
@@ -19,6 +115,7 @@ pub struct Mesh {
     pub fingerprint: u64,
     pub vb: Buffer,
     pub ib: Option<Buffer>,
+    pub skin: Option<Box<Skin>>,
 }
 thread_local! { static HASHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 // Bytes fingerprinted on this thread, for tests of incremental updates.
@@ -37,14 +134,21 @@ fn fingerprint(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u64 {
 }
 impl Mesh {
     // Equal packed vertex and index data.
+    // A skinned mesh draws its own pose and is never shared.
     pub fn same_data(&self, other: &Mesh) -> bool {
-        self.fingerprint == other.fingerprint
+        self.skin.is_none()
+            && other.skin.is_none()
+            && self.fingerprint == other.fingerprint
             && self.indices == other.indices
             && bytemuck::cast_slice::<_, u8>(&self.vertices)
                 == bytemuck::cast_slice::<_, u8>(&other.vertices)
     }
     pub fn read(g: &Gpu, s: &Session, id: u32, particle: Option<Mat4>) -> Result<Self> {
         unsafe {
+            let skin = match particle {
+                None => Skin::read(g, s, id)?,
+                Some(_) => None,
+            };
             let mesh = Owned(
                 out(|p| {
                     if let Some(inv) = particle {
@@ -55,6 +159,8 @@ impl Mesh {
                             inv.y_axis.as_ref().as_ptr(),
                             p,
                         )
+                    } else if skin.is_some() {
+                        x3d_session_item_mesh(s.raw, id, p)
                     } else {
                         x3d_session_item_deformed_mesh(s.raw, id, p)
                     }
@@ -126,17 +232,28 @@ impl Mesh {
                 indices.iter().all(|&i| (i as usize) < n),
                 "mesh index outside vertex buffer"
             );
-            let vb = if n == 0 {
-                g.buffer(&[0u32; 4], Usage::STORAGE | Usage::VERTEX)
+            // A skinned buffer can be read back to check it against the CPU skinner.
+            let usage = if skin.is_some() {
+                Usage::STORAGE | Usage::VERTEX | Usage::COPY_SRC
             } else {
-                g.buffer(
-                    bytemuck::cast_slice::<_, f32>(&vertices),
-                    Usage::STORAGE | Usage::VERTEX,
-                )
+                Usage::STORAGE | Usage::VERTEX
+            };
+            let vb = if n == 0 {
+                g.buffer(&[0u32; 4], usage)
+            } else {
+                g.buffer(bytemuck::cast_slice::<_, f32>(&vertices), usage)
             };
             let ib =
                 (!indices.is_empty()).then(|| g.buffer(&indices, Usage::STORAGE | Usage::INDEX));
-            Ok(Self {
+            let skin = match skin {
+                Some(mut skin) => {
+                    ensure!(skin.vertex_count as usize == n, "skin and mesh disagree");
+                    skin.rest = positions.to_vec();
+                    Some(Box::new(skin))
+                }
+                None => None,
+            };
+            let mut this = Self {
                 bounds: (lo, hi),
                 topology: m.topology,
                 ccw: m.ccw != 0,
@@ -154,8 +271,104 @@ impl Mesh {
                 indices,
                 vb,
                 ib,
-            })
+                skin,
+            };
+            this.pose(g, s, id)?;
+            Ok(this)
         }
+    }
+    // Skin the vertex buffer to the placement's current pose, and keep the
+    // posed positions and bounds on the CPU for shadow and projector fits.
+    // Does nothing for a mesh without a skin.
+    pub fn pose(&mut self, g: &Gpu, s: &Session, id: u32) -> Result<()> {
+        let Some(skin) = self.skin.as_deref_mut() else {
+            return Ok(());
+        };
+        let (j, n, v) = (
+            skin.joint_count as usize,
+            skin.source_count as usize,
+            skin.vertex_count as usize,
+        );
+        unsafe {
+            let pose = Owned(
+                out(|p| x3d_session_item_skin_pose(s.raw, id, p))?,
+                x3d_skin_pose_free,
+            );
+            let p = out(|q| x3d_skin_pose_view(pose.0, q))?;
+            ensure!(
+                p.joint_count == j && p.source_count == n,
+                "skin pose does not match its skin"
+            );
+            let offsets = [p.pre_offsets, p.post_offsets].map(|o| slice(&pose, o, 3 * n));
+            let displaced = skin.displacers && offsets.iter().any(|o| !o.is_empty());
+            let mut values = Vec::with_capacity(32 * j + 6 * n);
+            values.extend_from_slice(slice(&pose, p.palette, 16 * j));
+            values.extend_from_slice(slice(&pose, p.normal_palette, 16 * j));
+            ensure!(values.len() == 32 * j, "skin pose without a palette");
+            if displaced {
+                for o in offsets {
+                    if o.is_empty() {
+                        values.resize(values.len() + 3 * n, 0.);
+                    } else {
+                        values.extend_from_slice(o);
+                    }
+                }
+            }
+            let posed = slice(&pose, p.posed_positions.cast::<[f32; 3]>(), n);
+            ensure!(posed.len() == n, "skin pose without posed positions");
+            let bytes = (4 * values.len()).max(16) as u64;
+            let pipeline = g.compute("skin", "skin");
+            if skin.pose.as_ref().is_none_or(|(b, _)| b.size() < bytes) {
+                let buffer = g.writable(bytes, Usage::STORAGE);
+                let group = g.group(
+                    &pipeline.get_bind_group_layout(0),
+                    &[
+                        skin.params.as_entire_binding(),
+                        self.vb.as_entire_binding(),
+                        skin.indices.as_entire_binding(),
+                        skin.bind.as_entire_binding(),
+                        buffer.as_entire_binding(),
+                    ],
+                );
+                skin.pose = Some((buffer, group));
+            }
+            let (buffer, group) = skin.pose.as_ref().unwrap();
+            if !values.is_empty() {
+                g.queue
+                    .write_buffer(buffer, 0, bytemuck::cast_slice(&values));
+            }
+            let flags = skin.normals as u32 | (displaced as u32) << 1;
+            // The native module's `zero` (params[5]) must stay zero.
+            let params = [v as u32, STRIDE as u32, j as u32, n as u32, flags, 0, 0, 0];
+            g.queue
+                .write_buffer(&skin.params, 0, bytemuck::cast_slice(&params));
+            skin.uploaded = 4 * values.len() as u64 + 32;
+            if v > 0 {
+                let mut enc = g.device.create_command_encoder(&Default::default());
+                {
+                    let mut pass = enc.begin_compute_pass(&Default::default());
+                    pass.set_pipeline(&pipeline);
+                    pass.set_bind_group(0, group, &[]);
+                    pass.dispatch_workgroups((v as u32).div_ceil(64), 1, 1);
+                }
+                g.queue.submit([enc.finish()]);
+            }
+            // The positions the shader writes: posed sources by corner.
+            let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+            for (i, vertex) in self.vertices.iter_mut().enumerate() {
+                let s = skin.sources[i];
+                let xyz = if s == X3D_SKIN_KEEP {
+                    skin.rest[i]
+                } else {
+                    posed[s as usize]
+                };
+                put(vertex, 0, &xyz);
+                lo = lo.min(xyz.into());
+                hi = hi.max(xyz.into());
+            }
+            self.bounds = (lo, hi);
+        }
+        Ok(())
     }
     pub fn count(&self) -> u32 {
         (if self.ib.is_some() {

@@ -31,9 +31,13 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+namespace x3d::codec { struct ParseLimits; }
 
 namespace x3d::runtime {
 
@@ -78,13 +82,6 @@ struct SessionOptions {
   /// supplies its own systems.
   bool standardRuntime = true;
 
-  /// Compatibility shortcut: enables all three `interaction` options.
-  bool interactive = false;
-
-  /// Compatibility callback for host-handled Anchors. Used when
-  /// `anchorActivationHandler` is empty.
-  AnchorSystem::AnchorHandler anchorHandler;
-
   /// Forwarded verbatim to SceneExtractor, defaulted identically. The session
   /// introduces no hidden I/O: with the default resolver the SDK decodes nothing.
   extract::MeshBuildOptions meshOptions{};
@@ -102,19 +99,15 @@ struct SessionOptions {
   /// Fallback source directory for Inline, textures, resource requests and Anchors.
   std::string baseUrl;
 
-  /// Optional contextual callbacks, preferred over their legacy counterparts.
+  /// Contextual callbacks, used instead of the URL-only resolvers above when set.
   /// URL stays authored; base is Scene::nodeBaseUrls, or baseUrl if absent.
   extract::TextureResolverWithBase textureResolverWithBase;
   extract::AssetResolverWithBase assetResolverWithBase; // LoadSensor and external geometry
-  /// Compatibility shortcut: enables `interaction.pointingSensors`.
-  bool pointingSensors = false;
-
-  /// Independent SDK pointer systems, all off by default. The compatibility
-  /// flags can only enable options. Each selected system is installed once.
+  /// Independent SDK pointer systems, all off by default. Each selected system
+  /// is installed once.
   InteractionOptions interaction{};
 
   /// Host policy for activated Anchors that reach a non-fragment URL.
-  /// The handler takes precedence over `anchorHandler` when provided.
   AnchorActivationHandler anchorActivationHandler;
 
   /// §28 DIS transport for the standard runtime's DisSystem. Null keeps every
@@ -142,7 +135,7 @@ struct SessionOptions {
   /// §29 Script execution. No engine: Scripts stay inert (scripts() is null).
   ScriptOptions scripts;
 
-  /// Ordered external Anchor dispatch, preferred over both legacy handlers.
+  /// Ordered external Anchor dispatch, preferred over anchorActivationHandler.
   /// Pending retries the same authored entry on a later tick until the host
   /// responds, the source detaches, or another Anchor click supersedes it.
   AnchorCandidateHandler anchorCandidateHandler;
@@ -177,6 +170,27 @@ struct PickHits {
   std::vector<PickHit> hits;
   std::size_t total = 0; ///< Includes hits beyond the requested capacity.
   bool budgetExceeded = false;
+};
+
+/// Why a live scene edit (RuntimeSession::insertNode and its siblings) was refused.
+class SceneEditError : public std::invalid_argument {
+public:
+  enum class Kind {
+    UnknownField,  ///< the node has no field of that name
+    NotNodeField,  ///< the field holds no nodes
+    NotWritable,   ///< the field cannot be written (outputOnly, StaticGroup)
+    NoNode,        ///< no node at that index
+    Occupied,      ///< an SFNode field already holds a node
+    Contains,      ///< the child is the parent or one of its ancestors
+    Refused,       ///< the scene's rules refuse the node there
+    NotRouteable,  ///< a ROUTE source is not an output or its sink not an input
+    TypeMismatch,  ///< ROUTE endpoint types differ
+    NoRoute,       ///< no such ROUTE to remove
+    TooManyRoots,  ///< created text has more root nodes than the caller takes
+  };
+  SceneEditError(Kind kind, const std::string &what)
+      : std::invalid_argument(what), kind(kind) {}
+  Kind kind;
 };
 
 class RuntimeSession {
@@ -330,6 +344,50 @@ public:
   };
   PointerTarget pointerTarget() const;
 
+  // Live scene edits (ADR-0126). Each call changes the scene when it is made;
+  // transforms, bounds, sensors and the render feed follow at the next tick().
+  // A failed call throws SceneEditError and leaves the scene as it was. Call
+  // between ticks, not from a callback during one.
+
+  /// The nodes in node field `field` of `parent` (an SFNode field gives zero
+  /// or one), or the root nodes for a null parent. A PROTO instance answers
+  /// for its interface fields.
+  MFNode childNodes(const X3DNode *parent, const std::string &field) const;
+
+  /// Parse scene text (codec::parseSceneText, within the scene's declared
+  /// profile and components) into new root nodes outside the scene. The
+  /// text's PROTO instances, ROUTEs and author fields (Script, shader) work in
+  /// this session once the nodes are placed with insertNode; its DEF names stay
+  /// local to the text. `limits` bounds the parse as for a scene file.
+  /// Text with more than `maxRoots` root nodes is refused (Kind::TooManyRoots)
+  /// before anything joins the session.
+  MFNode createNodes(const std::string &text);
+  MFNode createNodes(const std::string &text, const codec::ParseLimits &limits,
+                     std::size_t maxRoots = static_cast<std::size_t>(-1));
+
+  /// Put `child` into node field `field` of `parent` at `index` (past the
+  /// end appends), or into the root nodes for a null parent. An empty field
+  /// takes the child's containerField. A node already in the scene is shared
+  /// (DEF/USE). An SFNode field must be empty first.
+  void insertNode(X3DNode *parent, std::string field, std::size_t index,
+                  std::shared_ptr<X3DNode> child);
+
+  /// Take the node at `index` out of a node field of `parent`, or out of the
+  /// root nodes for a null parent. A node left with no placement leaves the
+  /// scene with its subtree: its ROUTEs go and its identity ends.
+  std::shared_ptr<X3DNode> removeNode(X3DNode *parent, const std::string &field,
+                                      std::size_t index);
+
+  /// Add a ROUTE with the rules of a document ROUTE: an output to an input of
+  /// the same type, `set_`/`_changed` aliases accepted, PROTO interfaces
+  /// followed. Both nodes must be in the scene; the ROUTE goes when either
+  /// leaves it.
+  void addRoute(X3DNode *from, const std::string &fromField, X3DNode *to,
+                const std::string &toField);
+  /// Delete a ROUTE. Throws SceneEditError::Kind::NoRoute when there is none.
+  void removeRoute(X3DNode *from, const std::string &fromField, X3DNode *to,
+                   const std::string &toField);
+
 private:
   PickHits collectPicks(std::optional<Ray> ray, std::size_t capacity,
                         std::optional<std::size_t> view, float limit) const;
@@ -353,6 +411,13 @@ private:
   std::shared_ptr<PhysicsSystem> physics_;
   std::shared_ptr<ScriptSystem> scripts_;
   std::function<void(BrowserRequest)> browserHandler_;
+  // PROTO body peers of instances createNodes made: they join the scene when
+  // their primary is placed, and go with it if it never is.
+  struct PendingPeer {
+    std::weak_ptr<X3DNode> primary;
+    std::shared_ptr<X3DNode> peer;
+  };
+  std::vector<PendingPeer> pendingPeers_;
   extract::SceneExtractor extractor_; // Must stay last: borrows ctx_ and doc_.scene.
 };
 

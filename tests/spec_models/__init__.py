@@ -1,6 +1,6 @@
 """Executable readings of ISO/IEC 19775-1 node clauses, used as test oracles.
 
-scripts/spec_oracle.py runs them. Reference: docs/wiki/reference/spec-models.md.
+scripts/spec_oracle.py runs them. Reference: docs/wiki/reference/spec-models/index.md.
 """
 
 from __future__ import annotations

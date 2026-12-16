@@ -31,6 +31,32 @@ x3d_status fail(x3d_status status, const char *message) noexcept {
   return status;
 }
 
+std::vector<CallGate *> &enteredGates() noexcept {
+  thread_local std::vector<CallGate *> gates;
+  return gates;
+}
+
+bool enterGate(CallGate &gate, const char *what) {
+  const auto self = std::this_thread::get_id();
+  if (gate.owner.load(std::memory_order_acquire) == self) return false;
+  auto &gates = enteredGates();
+  gates.push_back(&gate); // may throw before the gate is taken
+  std::thread::id none{};
+  if (!gate.owner.compare_exchange_strong(none, self, std::memory_order_acq_rel)) {
+    gates.pop_back();
+    throw Error{X3D_ERR_BUSY, what};
+  }
+  return true;
+}
+
+void leaveGate(CallGate &gate) noexcept {
+  auto &gates = enteredGates();
+  const auto it = std::find(gates.rbegin(), gates.rend(), &gate);
+  if (it == gates.rend()) return;
+  gates.erase(std::next(it).base());
+  gate.owner.store(std::thread::id{}, std::memory_order_release);
+}
+
 } // namespace x3d::c_api
 
 namespace {
@@ -56,6 +82,43 @@ auto withAnchorActivation(x3d_session &session, const sdk::AnchorActivation &act
   } restore{session, std::exchange(session.anchorCandidate,
                                   activation.checkWorld ? &activation : nullptr)};
   return callback(&view);
+}
+
+// The host's x3d_texture_decoder as the SDK's TextureResolverWithBase. A
+// malformed answer (no pixels, a zero or overflowing size, a layer count other
+// than 1 or 6) counts as FAILED.
+runtime::extract::TextureResolverWithBase textureDecoderFor(x3d_texture_decoder decoder, void *user,
+                                                            x3d_session *state) {
+  return [decoder, user, state](const std::string &url, const std::string &base) {
+    using runtime::extract::TexturePixelResult;
+    x3d_texture_pixels out{};
+    out.struct_size = sizeof out;
+    const bool outer = std::exchange(state->inHook, true);
+    const x3d_resource_status status = decoder(user, url.c_str(), base.c_str(), &out);
+    state->inHook = outer;
+    if (status == X3D_RESOURCE_PENDING) return TexturePixelResult::makePending();
+    if (status != X3D_RESOURCE_READY) return TexturePixelResult::makeFailed();
+    const uint64_t layers = out.layers ? out.layers : 1, depth = out.depth ? out.depth : 1;
+    if (!out.rgba || !out.width || !out.height || (layers != 1 && layers != 6) ||
+        (layers == 6 && depth != 1) || out.components > 4)
+      return TexturePixelResult::makeFailed();
+    // Each factor is below 2^32, so check the running product against the
+    // largest buffer a vector may hold before every multiplication.
+    std::vector<std::uint8_t> probe;
+    uint64_t bytes = 4;
+    for (const uint64_t factor : {uint64_t{out.width}, uint64_t{out.height}, layers, depth}) {
+      if (bytes > probe.max_size() / factor) return TexturePixelResult::makeFailed();
+      bytes *= factor;
+    }
+    runtime::extract::TexturePixels pixels;
+    pixels.width = out.width;
+    pixels.height = out.height;
+    pixels.layers = static_cast<uint32_t>(layers);
+    pixels.depth = static_cast<uint32_t>(depth);
+    pixels.components = out.components;
+    pixels.rgba.assign(out.rgba, out.rgba + bytes);
+    return TexturePixelResult::makeReady(std::move(pixels));
+  };
 }
 
 // The host's x3d_glyph_handler as the SDK's FontMetrics. A non-finite or
@@ -114,6 +177,38 @@ extern "C" {
 
 uint32_t x3d_abi_version(void) { return X3D_C_API_VERSION; }
 
+uint32_t x3d_abi_minor(void) { return X3D_C_API_MINOR; }
+
+x3d_status x3d_get_build_info(x3d_build_info *out) {
+  return boundary([&] {
+    auto &info = required(out);
+    const uint32_t size = info.struct_size;
+    require(size >= offsetof(x3d_build_info, abi_minor) + sizeof(info.abi_minor), X3D_ERR_ARGUMENT,
+            "x3d_build_info.struct_size does not cover abi_minor");
+    x3d_feature features = 0;
+    if (x3d_script_engine()) features |= X3D_FEATURE_SCRIPT_ENGINE;
+#if defined(X3D_C_SCRIPT_HOST)
+    features |= X3D_FEATURE_SCRIPT_HOST;
+#endif
+    if (x3d_physics_backend()) features |= X3D_FEATURE_PHYSICS;
+#if defined(X3D_HAVE_EXT)
+    features |= X3D_FEATURE_EXTENSIONS;
+#endif
+#if defined(X3D_C_HAVE_DRACO)
+    features |= X3D_FEATURE_DRACO;
+#endif
+    x3d_build_info full{};
+    full.struct_size = static_cast<uint32_t>(std::min<std::size_t>(size, sizeof(x3d_build_info)));
+    full.abi_major = X3D_C_API_VERSION;
+    full.abi_minor = X3D_C_API_MINOR;
+    full.sdk_version = X3D_C_SDK_VERSION;
+    full.script_engine = x3d_script_engine();
+    full.physics_backend = x3d_physics_backend();
+    full.features = features;
+    std::memcpy(out, &full, full.struct_size);
+  });
+}
+
 const char *x3d_last_error(void) { return lastError; }
 
 x3d_status x3d_cancel_create(x3d_cancel **out) {
@@ -161,7 +256,7 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
                                        x3d::codec::InlineExternProtos::Wait).inlineScene
                      : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     if (opts) {
-      options.interactive = opts->interactive != 0;
+      if (opts->interactive) options.interaction = {true, true, true};
       session->anchorHandler = opts->anchor_handler;
       session->anchorUser = opts->anchor_user;
       if (opts->anchor_handler)
@@ -249,6 +344,10 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
     }
+    if (hasOption(opts, offsetof(x3d_session_options, texture_decoder_user), sizeof(void *)) &&
+        opts->texture_decoder)
+      options.textureResolverWithBase =
+          textureDecoderFor(opts->texture_decoder, opts->texture_decoder_user, session.get());
     configureScripts(*session, options, opts);
     configureExternalGeometry(*session, options, opts);
     session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));
@@ -332,7 +431,7 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
 
 x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_tick_timings *out) {
   if (out) *out = {};
-  return boundary([&] {
+  return sessionBoundary(pointer, [&] {
     auto &session = checkedSession(pointer);
     requireIdle(session);
     require(std::isfinite(now_seconds) && (!session.lastTick || now_seconds >= *session.lastTick),
@@ -373,11 +472,27 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
   });
 }
 
+x3d_status x3d_session_failure(const x3d_session *session, x3d_status *status,
+                               x3d_buffer *message) {
+  if (status) *status = X3D_OK;
+  if (message) *message = {};
+  return boundary([&] {
+    auto &failedStatus = output(status);
+    auto &text = output(message);
+    const auto &s = required(session);
+    enterSession(s);
+    text = ownedBuffer(s.failureMessage);
+    failedStatus = s.failureStatus;
+  });
+}
+
 x3d_status x3d_session_destroy(x3d_session *session) {
   return boundary([&] {
     if (!session) return;
-    checkThread(*session);
+    require(enterSession(*session), X3D_ERR_BUSY, "a session cannot be destroyed inside its own call");
     requireIdle(*session);
+    require(!session->inHook, X3D_ERR_BUSY, "a session cannot be destroyed inside its own call");
+    leaveGate(session->gate);
     delete session;
   });
 }

@@ -77,7 +77,8 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
   // authored animation/sensors actually run — then add the interactive systems.
   meshOptions.shaders.compiler = compileAuthorStage;
   x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOptions.shaders);
-  auto navSys = x3d::runtime::attachInteractive(scene, ctx);
+  auto navSys = x3d::runtime::attachInteraction(
+      scene, ctx, {.pointingSensors = true, .anchors = true, .navigation = true});
   InputBridge input(ctx, win, navSys);
   std::vector<render::LayerPass> passes;
   int lastWidth = 0, lastHeight = 0;

@@ -1,0 +1,211 @@
+// Walking and editing a running session through the C ABI (ADR-0126).
+#include "doctest/doctest.h"
+#include "x3d/x3d_c.h"
+
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <vector>
+
+TEST_SUITE_BEGIN("c_api_scene_edit");
+
+namespace {
+
+x3d_session *start(const char *xml) {
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, std::strlen(xml), X3D_ENCODING_XML, "", &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  return session;
+}
+
+x3d_render_changes changes(x3d_session *session, x3d_delta *&delta) {
+  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+  x3d_render_changes frame{};
+  REQUIRE(x3d_delta_view(delta, &frame) == X3D_OK);
+  return frame;
+}
+
+const char kWorld[] = R"(<X3D profile="Full" version="4.1"><Scene>
+  <Group DEF="Root"><Shape DEF="Existing"><Box/></Shape></Group>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <Transform DEF="Mover"/>
+  </Scene></X3D>)";
+
+} // namespace
+
+TEST_CASE("C API walks a running scene and places, moves and removes created nodes") {
+  x3d_session *session = start(kWorld);
+  const x3d_node *root = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_child_count(session, nullptr, nullptr, &count) == X3D_OK);
+  CHECK(count == 3);
+  const x3d_node *first = nullptr;
+  REQUIRE(x3d_session_child(session, nullptr, nullptr, 0, &first) == X3D_OK);
+  CHECK(first == root);
+  REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
+  CHECK(count == 1);
+  const x3d_node *shape = nullptr;
+  REQUIRE(x3d_session_child(session, root, "children", 0, &shape) == X3D_OK);
+  const x3d_node *box = nullptr;
+  REQUIRE(x3d_session_child(session, shape, "geometry", 0, &box) == X3D_OK);
+  x3d_string type{};
+  REQUIRE(x3d_session_node_type(session, box, &type) == X3D_OK);
+  CHECK(std::string(type.data, type.size) == "Box");
+  CHECK(x3d_session_child(session, shape, "geometry", 1, &box) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_child_count(session, shape, "nope", &count) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_child_count(session, shape, "bboxSize", &count) == X3D_ERR_TYPE);
+
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+
+  const x3d_node *made[2] = {};
+  CHECK(x3d_session_create_nodes(session, "<Shape/><Shape/>", made, 1, &count) == X3D_ERR_LIMIT);
+  CHECK(count == 0);
+  REQUIRE(x3d_session_create_nodes(session, R"(<Transform translation="3 0 0">
+      <Shape><Sphere/></Shape></Transform>)", made, 2, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  // Not placed yet: only x3d_session_insert takes it.
+  CHECK(x3d_session_node_type(session, made[0], &type) == X3D_ERR_DETACHED);
+  CHECK(x3d_session_child_count(session, made[0], "children", &count) == X3D_ERR_DETACHED);
+
+  REQUIRE(x3d_session_insert(session, root, nullptr, SIZE_MAX, made[0]) == X3D_OK);
+  REQUIRE(x3d_session_node_type(session, made[0], &type) == X3D_OK);
+  CHECK(std::string(type.data, type.size) == "Transform");
+  const x3d_node *placed = nullptr;
+  REQUIRE(x3d_session_child(session, root, "children", 1, &placed) == X3D_OK);
+  CHECK(placed == made[0]);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  auto frame = changes(session, delta);
+  CHECK(frame.added.count >= 1);
+  x3d_delta_free(delta);
+
+  // Move: insert at the new place (shared), then remove the old placement.
+  REQUIRE(x3d_session_insert(session, nullptr, nullptr, 0, made[0]) == X3D_OK);
+  REQUIRE(x3d_session_remove(session, root, "children", 1) == X3D_OK);
+  REQUIRE(x3d_session_child(session, nullptr, nullptr, 0, &placed) == X3D_OK);
+  CHECK(placed == made[0]);
+  REQUIRE(x3d_session_remove(session, nullptr, nullptr, 0) == X3D_OK);
+  CHECK(x3d_session_node_type(session, made[0], &type) == X3D_ERR_DETACHED);
+  CHECK(x3d_session_insert(session, root, nullptr, 0, made[0]) == X3D_ERR_DETACHED);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  frame = changes(session, delta);
+  CHECK(frame.removed.count >= 1);
+  x3d_delta_free(delta);
+
+  // Refusals change nothing and leave the session usable.
+  REQUIRE(x3d_session_create_nodes(session, "<Box/>", made, 2, &count) == X3D_OK);
+  CHECK(x3d_session_insert(session, shape, "geometry", 0, made[0]) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_insert(session, shape, "nope", 0, made[0]) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_insert(session, shape, "bboxSize", 0, made[0]) == X3D_ERR_TYPE);
+  CHECK(x3d_session_insert(session, shape, "metadata", 0, root) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_remove(session, root, "children", 9) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_create_nodes(session, "<Shape><Nope/>", made, 2, &count) == X3D_ERR_PARSE);
+  CHECK(x3d_session_create_nodes(session, "   ", made, 2, &count) == X3D_ERR_PARSE);
+  REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
+  CHECK(count == 1);
+  CHECK(x3d_session_tick(session, 3) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API adds and removes ROUTEs, and created text keeps its own") {
+  x3d_session *session = start(kWorld);
+  const x3d_node *clock = nullptr, *mover = nullptr, *root = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Clock", &clock) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Mover", &mover) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
+  CHECK(x3d_session_add_route(session, clock, "fraction_changed", mover, "set_translation") == X3D_ERR_TYPE);
+  CHECK(x3d_session_add_route(session, clock, "nope", mover, "set_translation") == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_add_route(session, clock, "isActive", clock, "cycleTime") == X3D_ERR_TYPE);
+  CHECK(x3d_session_remove_route(session, clock, "isActive", mover, "visible") == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_session_add_route(session, clock, "isActive", mover, "visible") == X3D_OK);
+  REQUIRE(x3d_session_remove_route(session, clock, "isActive", mover, "set_visible") == X3D_OK);
+
+  const x3d_node *made[4] = {};
+  size_t count = 0;
+  REQUIRE(x3d_session_create_nodes(session, R"(<TimeSensor DEF="T" loop="true" cycleInterval="1"/>
+      <PositionInterpolator DEF="P" key="0 1" keyValue="0 0 0 10 0 0"/>
+      <Transform DEF="Moved"/>
+      <ROUTE fromNode="T" fromField="fraction_changed" toNode="P" toField="set_fraction"/>
+      <ROUTE fromNode="P" fromField="value_changed" toNode="Moved" toField="set_translation"/>)",
+                                   made, 4, &count) == X3D_OK);
+  REQUIRE(count == 3);
+  CHECK(x3d_session_add_route(session, made[0], "isActive", mover, "visible") == X3D_ERR_DETACHED);
+  for (size_t i = 0; i < count; ++i)
+    REQUIRE(x3d_session_insert(session, root, "children", SIZE_MAX, made[i]) == X3D_OK);
+  // The text's DEF names stay local to it.
+  const x3d_node *named = nullptr;
+  CHECK(x3d_session_find_def(session, "Moved", &named) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_session_tick(session, 10) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 10.5) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, made[2], "translation", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[0] == doctest::Approx(5));
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API reads and writes SFImage and MFImage values") {
+  x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
+    <Shape><Appearance><PixelTexture DEF="Pixels" image="2 1 3 0xFF0000 0x00FF00"/></Appearance><Box/></Shape>
+    <Script DEF="S"><field name="frames" type="MFImage" accessType="inputOutput" value="1 1 1 0x80"/></Script>
+    </Scene></X3D>)");
+  const x3d_node *pixels = nullptr, *script = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Pixels", &pixels) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "S", &script) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, pixels, "image", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  REQUIRE(view.type == X3D_SFIMAGE);
+  REQUIRE(view.count == 1);
+  const auto *image = static_cast<const x3d_image *>(view.data);
+  CHECK(image->width == 2);
+  CHECK(image->height == 1);
+  CHECK(image->components == 3);
+  CHECK(std::vector<uint8_t>(image->pixels, image->pixels + 6) == std::vector<uint8_t>{255, 0, 0, 0, 255, 0});
+  x3d_field_value_free(value);
+
+  const uint8_t rgba[] = {1, 2, 3, 4, 5, 6, 7, 8};
+  x3d_image next{1, 2, 4, rgba};
+  const x3d_value write{X3D_SFIMAGE, 1, &next};
+  REQUIRE(x3d_session_set_field(session, pixels, "image", &write) == X3D_OK);
+  x3d_image bad{2, 2, 5, rgba};
+  const x3d_value invalid{X3D_SFIMAGE, 1, &bad};
+  CHECK(x3d_session_set_field(session, pixels, "image", &invalid) == X3D_ERR_ARGUMENT);
+  x3d_image overflow{INT32_MAX, INT32_MAX, 4, rgba};
+  const x3d_value huge{X3D_SFIMAGE, 1, &overflow};
+  CHECK(x3d_session_set_field(session, pixels, "image", &huge) == X3D_ERR_LIMIT);
+  const x3d_value wrong{X3D_MFIMAGE, 1, &next};
+  CHECK(x3d_session_set_field(session, pixels, "image", &wrong) == X3D_ERR_TYPE);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  REQUIRE(x3d_session_get_field(session, pixels, "image", &value) == X3D_OK);
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  image = static_cast<const x3d_image *>(view.data);
+  CHECK(image->height == 2);
+  CHECK(image->components == 4);
+  CHECK(image->pixels[7] == 8);
+  x3d_field_value_free(value);
+
+  REQUIRE(x3d_session_get_field(session, script, "frames", &value) == X3D_OK);
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  CHECK(view.type == X3D_MFIMAGE);
+  CHECK(view.count == 1);
+  x3d_field_value_free(value);
+  const x3d_image two[] = {{1, 1, 1, rgba}, {0, 0, 0, nullptr}};
+  const x3d_value list{X3D_MFIMAGE, 2, two};
+  REQUIRE(x3d_session_set_field(session, script, "frames", &list) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_get_field(session, script, "frames", &value) == X3D_OK);
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  CHECK(view.count == 2);
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_SUITE_END();

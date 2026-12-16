@@ -2,7 +2,7 @@
 title: Load, run and extract your first scene
 summary: Build a small host that loads an animated scene, ticks it and reads the render feed.
 tags: [tutorial, embedding, extraction]
-updated: 2026-12-02
+updated: 2026-12-16
 related:
   - ../how-to/build-and-install.md
   - ../how-to/integrate-a-native-host.md
@@ -18,20 +18,14 @@ prints how the box turns. You'll take a `fullSnapshot()`, advance time with
 You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja, `git`, and an
 x3d-cpp checkout.
 
-## 1. Install the SDK
+## 1. Note the checkout
 
-Run these commands from the x3d-cpp checkout and keep using the same shell:
+Your project builds x3d-cpp from the checkout. Run this in the x3d-cpp checkout
+and keep using the same shell:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DX3D_CPP_BUILD_TESTS=OFF
-cmake --build build --parallel 2
-x3d_prefix="$PWD/install"
-cmake --install build --prefix "$x3d_prefix"
+x3d_src="$PWD"
 ```
-
-The build takes a few minutes. When it finishes, `install/` holds the headers,
-the libraries, the CMake package and the `x3d` tool.
 
 ## 2. Create the project
 
@@ -41,7 +35,8 @@ Make an empty directory outside the checkout and add `CMakeLists.txt`:
 cmake_minimum_required(VERSION 3.21)
 project(first_scene LANGUAGES CXX)
 
-find_package(x3d_cpp CONFIG REQUIRED)
+set(X3D_CPP_SOURCE_DIR "" CACHE PATH "x3d-cpp checkout")
+add_subdirectory("${X3D_CPP_SOURCE_DIR}" x3d_cpp EXCLUDE_FROM_ALL)
 
 add_executable(first_scene main.cpp)
 target_link_libraries(first_scene PRIVATE x3d_cpp::sdk)
@@ -94,10 +89,12 @@ int main() {
 Build and run from the directory containing `main.cpp` and `spin.x3d`:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$x3d_prefix"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DX3D_CPP_SOURCE_DIR="$x3d_src"
 cmake --build build
 ./build/first_scene
 ```
+
+The first build compiles the x3d-cpp runtime and takes a few minutes.
 
 ```text
 loaded: version 4.0, 0 range warnings
@@ -198,7 +195,7 @@ loop with its frame loop.
 
 - [Integrate a native host](../how-to/integrate-a-native-host.md) covers input,
   cameras and the checks to make before accepting a scene.
-- [Build and install the SDK](../how-to/build-and-install.md) covers build
+- [Build, embed and install x3d-cpp](../how-to/build-and-install.md) covers build
   options and optional backends.
 - [Native host contract](../reference/native-host-contract.md) has the exact
   rules for deltas, lifetimes and resources.

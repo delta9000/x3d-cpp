@@ -6,18 +6,14 @@
 // Inject both parse resolvers for a fully host-controlled resource boundary.
 // See docs/wiki/reference/seam-matrix.md for interface stability.
 //
-// Canonical usage:
+// Usage (RuntimeSession, see x3d/session.hpp; the low-level path is in
+// docs/wiki/how-to/use-the-low-level-api.md):
 //   #include "x3d/sdk.hpp"
 //   namespace sdk = x3d::sdk;
-//   sdk::X3DDocument doc = sdk::parseFile("scene.x3dv");
-//   sdk::X3DExecutionContext ctx;
-//   ctx.buildSceneGraph(doc.scene);
-//   ctx.buildFrom(doc.scene);
-//   x3d::runtime::attachStandardRuntime(doc.scene, ctx);
-//   sdk::SceneExtractor ex(ctx, doc.scene);
-//   sdk::RenderDelta f0 = ex.fullSnapshot();          // upload f0.added
+//   auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3dv"));
+//   sdk::RenderDelta f0 = session->fullSnapshot();    // upload f0.added
 //   // each frame, with `now` = seconds since start (any monotonic clock):
-//   while (running) { ctx.tick(now); auto d = ex.delta(); /* apply d */ }
+//   while (running) { session->tick(now); auto d = session->delta(); /* apply d */ }
 #ifndef X3D_SDK_HPP
 #define X3D_SDK_HPP
 

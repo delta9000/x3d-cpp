@@ -7,7 +7,7 @@ related:
   - 0060-generated-cube-maps-local-frame.md
   - 0059-cube-map-images-through-texture-decode.md
   - ../../reference/subsystems/extract-textures.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0108: Cube maps are fixed to the world axes

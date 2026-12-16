@@ -60,6 +60,19 @@
       }
     },
     {
+      "name": "install",
+      "displayName": "Install (the C library and tools, ADR-0127)",
+      "description": "Release build for `cmake --install`: the runtime linked statically into libx3d_c and the tools, no tests. `mise run build-install` builds it and checks the installed prefix with a C99 host.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-install",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "X3D_CPP_SHARED_NODES": "OFF",
+        "X3D_CPP_BUILD_C_API": "ON",
+        "X3D_CPP_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "ci",
       "displayName": "CI (behavior + compile-contract jobs)",
       "description": "Shared configuration for the GitHub Actions behavior and header-contract jobs: header isolation ON as one object target with one TU per public header, X3D_CPP_WERROR=ON (warnings become errors, the merge gate). Use `mise run build-ci` to drive both scoped aggregates locally before pushing.",
@@ -151,6 +164,10 @@
     {
       "name": "import",
       "configurePreset": "import"
+    },
+    {
+      "name": "install",
+      "configurePreset": "install"
     },
     {
       "name": "ci",

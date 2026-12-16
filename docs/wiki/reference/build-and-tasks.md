@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-12
+updated: 2026-12-16
 related: []
 ---
 
@@ -31,6 +31,7 @@ for Python commands, so you don't need to activate a virtual environment.
 |---|---|---|
 | `dev` | `build/` | Unoptimized; per-header isolation disabled |
 | `full` | `build-full/` | `dev` with stb_image, Wuffs, KTX2 (Basis Universal), stb_truetype, libcurl, Duktape, DIS, pl_mpeg, Draco and Jolt physics; fetches the pinned Cesium 3D Tiles samples for the importer tests (`X3D_CPP_FETCH_TILES_SAMPLES`) |
+| `install` | `build-install/` | Release; static runtime, the C API, tests off. The build for `cmake --install` ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)) |
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
 | `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, Duktape, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
@@ -64,7 +65,7 @@ at configure time; optional backends that fetch sources do so at configure time.
 | `X3D_CPP_TEST_PCH` | ON | Precompiled headers for the grouped doctest binaries |
 | `X3D_CPP_CI_BATCHES` | ON | Use unity batches, shared objects and grouped sound tests in the [GCC `ci-backends` build](gates.md#gcc-build) |
 | `X3D_CPP_BUILD_EXAMPLES` | ON at top level | SDK examples, benchmark and profile tools |
-| `X3D_CPP_SHARED_NODES` | ON except Windows | Node and runtime libraries as shared libraries |
+| `X3D_CPP_SHARED_NODES` | ON at top level except Windows | Node and runtime libraries as shared libraries (build tree only; `cmake --install` needs OFF) |
 | `X3D_CPP_BUILD_C_API` | OFF | Shared and static C API (`adapters/c_api`) |
 | `X3D_C_API_SCRIPT_ENGINE` | `AUTO` | Script engine in the C API: `AUTO`, `QUICKJS`, `DUKTAPE` or `NONE` |
 | `X3D_CPP_BUILD_X3DRC` | OFF | X3DRC control-protocol server and `x3drc-serve` (POSIX) |
@@ -114,9 +115,11 @@ Subsystem pages describe what each backend provides; the
 | `x3d_cpp::import` | Model import with the built-in glTF and BVH backends ([Mesh import](subsystems/asset-import.md)) |
 | `x3d_cpp::sdk` | Interface target for the full SDK |
 
-The four implementation libraries are static on Windows and shared by default
-elsewhere. Set `-DX3D_CPP_SHARED_NODES=OFF` to build static libraries on other
-platforms. On Windows, CMake rejects `X3D_CPP_SHARED_NODES=ON` because the
+The four implementation libraries are shared by default in a top-level build
+outside Windows, which shortens relinks, and static on Windows and inside a
+project that adds x3d-cpp with `add_subdirectory()` or FetchContent. Set
+`-DX3D_CPP_SHARED_NODES=OFF` to build static libraries; an install needs them
+([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)). On Windows, CMake rejects `X3D_CPP_SHARED_NODES=ON` because the
 C++ runtime exceeds the DLL export limit of 65,535 symbols. Fetched dependencies
 (Jolt, QuickJS) build static without changing `BUILD_SHARED_LIBS`
 for this project or a parent that adds it with `add_subdirectory()`.
@@ -183,7 +186,7 @@ A bounded run is a smoke check, not exhaustive input coverage.
 ## Floating-point determinism
 
 x86-64, arm64 and MSVC builds give the same numbers
-([ADR-0125](../explanation/decisions/0125-portable-floating-point.md)):
+([ADR-0128](../explanation/decisions/0128-portable-floating-point.md)):
 
 - GCC and Clang build every C and C++ target with `-ffp-contract=off`, so no
   multiply and add fuse into an FMA. MSVC does not contract under its default

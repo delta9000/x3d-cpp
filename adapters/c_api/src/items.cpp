@@ -60,7 +60,7 @@ namespace {
 
 x3d_status extract(x3d_session *pointer, x3d_delta **out, bool snapshot,
                    std::optional<std::size_t> view = std::nullopt) {
-  return boundary([&] {
+  return sessionBoundary(pointer, [&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     requireIdle(session);

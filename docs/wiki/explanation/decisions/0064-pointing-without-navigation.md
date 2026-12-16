@@ -2,7 +2,7 @@
 title: "ADR-0064: Pointing sensors without navigation"
 summary: Install pointing sensors independently and query the activation resolver before a host claims a trigger.
 tags: [adr, pointing, session, consumer]
-updated: 2026-12-02
+updated: 2026-12-16
 related:
   - ../../reference/subsystems/system-pointing.md
   - ../../reference/seam-matrix.md
@@ -14,7 +14,11 @@ related:
 
 Accepted. Implemented; `pointing_without_navigation_test.cpp` covers it.
 
-Extended by [ADR-0084](0084-independent-interaction-systems.md).
+Extended by [ADR-0084](0084-independent-interaction-systems.md). The
+`interactive` and `pointingSensors` flags and `attachPointingSensors` were later
+removed; `SessionOptions::interaction` and `attachInteraction` from ADR-0084
+are the one installation path. The `RuntimeSession::pointingSensors` query
+stays.
 
 ## Problem
 

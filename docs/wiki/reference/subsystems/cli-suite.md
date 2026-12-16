@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -18,7 +18,7 @@ and extractor.
 ## Commands
 
 The top-level CMake build produces `build/x3d`; `cmake --install` puts it in
-`bin/` with a run path to the installed `lib/`.
+`bin/`. The installed tool links the runtime statically.
 
 | Command | Behavior |
 |---|---|
@@ -162,7 +162,7 @@ walks through it.
 | Listener | `127.0.0.1` only, `--port` (default 8040; 0 picks a free port). A request whose `Host` is not `127.0.0.1:port` or `localhost:port` gets 403; methods other than GET and HEAD get 405, except the save |
 | Site | The staged viewer from `mise run web`: `--site`, then `$X3D_VIEW_SITE`, then `share/x3d_cpp/web` beside the installed tool, then the checkout's `build-web/site`. A site must hold `x3d-view.html` |
 | Routes | `/` is `x3d-view.html`; `/scene/<path>` reads under the scene's folder; `/x3d-view/events` is a server-sent event stream; any other path reads under the site. Paths with `..`, `\` or NUL, or that resolve outside their folder, get 404 |
-| Headers | Every response: COOP `same-origin`, COEP `require-corp`, CORP `same-origin`, `nosniff`, `no-store`. `x3d-script-worker.js` also gets the Script Worker CSP ([browser viewer](../examples/web.md)) |
+| Headers | Every response: COOP `same-origin`, COEP `require-corp`, CORP `same-origin`, `nosniff`, `no-store`. `x3d-script-worker.js` also gets the Script Worker CSP ([browser viewer](../examples/web.md#scripts-on-the-page-engine)) |
 | Watch | Polls the scene's folder every 300 ms (dotfiles skipped, 8 levels, 5,000 files). A change reloads once the folder has stayed the same for one poll, and prints `changed: <file> (reload N)` |
 | Event | `world` with `version`, `scene` (its url), `name`, `editable` and `report`, the `validate --json` report of the scene, with Script compile errors |
 | Save | `--edit` only, for `.x3d`, `.x3dv` and `.json` scenes (other extensions exit 1). `PUT /x3d-view/scene` replaces the scene file with the body: written to a dot-file beside it with the scene's permissions, then renamed over it, and printed as `saved: <file> (N bytes)`. A save needs `Origin: http://127.0.0.1:port` (or `localhost:port`) and `X3D-View-Save: 1`; otherwise, or without `--edit`, 403. No other path is written |
@@ -177,7 +177,7 @@ view (`x3d_session_view_offset`).
 
 | Editor part | Behavior |
 |---|---|
-| Document | An `X3DEditDocument` (`x3d-edit.js`) parsed from the saved text. Each edit changes it through the C ABI [edit calls](../c-api.md#editing-a-document), writes it in the scene's encoding and saves it; the save comes back as the next `world` event |
+| Document | An `X3DEditDocument` (`x3d-edit.js`) parsed from the saved text. Each edit changes it through the C ABI [edit calls](../c-api/documents.md#editing-a-document), writes it in the scene's encoding and saves it; the save comes back as the next `world` event |
 | Scene tree | Root nodes and every node field that holds nodes, with DEF names; a node used twice shows as `USE` under its second slot |
 | Inspector | The DEF name, then every field with a value as text. Text that does not parse for the field's type is refused and marked; the file is not written |
 | Add, delete | A child by type into a node field (its `containerField` by default) or a root node; deleting removes one slot, and removing a node's last use deletes its ROUTEs |

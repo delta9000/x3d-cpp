@@ -18,8 +18,9 @@ ROOT = PYTHON.parents[2]
 sys.path.insert(0, str(PYTHON))
 sys.path.insert(0, str(ROOT))
 from tests.spec_models.multiview import stereo_cases, wall_cases
-from x3d_c import (Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView, ViewEye,
-                   X3D_C_API_VERSION, X3DError)
+from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView,
+                   ViewEye, X3D_C_API_VERSION, X3DError)
+from x3d_c import _layout
 
 FIXTURES = PYTHON.parent / "tests/fixtures"
 DEMOS = ROOT / "examples/cpu_raster/assets/demos"
@@ -28,6 +29,54 @@ INLINE = """<X3D profile="Full" version="4.0"><Scene>
 
 
 class BindingTests(unittest.TestCase):
+    def test_every_header_function_is_declared(self):
+        native = LIB.native
+        self.assertEqual(len(_layout.FUNCTIONS), len(json.loads(
+            (PYTHON.parent / "abi/x3d_c_layout.json").read_text())["functions"]))
+        for name, (result, args) in _layout.FUNCTIONS.items():
+            function = getattr(native, name)
+            self.assertEqual(function.restype, result, name)
+            self.assertEqual(function.argtypes, args, name)
+
+    def test_mesh_and_material_copies(self):
+        xml = """<X3D><Scene><Shape><Appearance>
+          <Material diffuseColor="0.25 0.5 1" transparency="0.5"/></Appearance>
+          <Box size="2 4 6"/></Shape></Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            item, = scene.snapshot().added
+            mesh = scene.item_mesh(item)
+            material = scene.item_material(item)
+            count = C.c_size_t()
+            LIB.native.x3d_session_item_count(scene.handle, C.byref(count))
+        self.assertEqual(count.value, 1)
+        self.assertEqual((mesh.vertex_count, len(mesh.indices), mesh.topology), (36, 36, 1))
+        self.assertEqual(len(mesh.positions), 3 * 36)
+        self.assertEqual(max(mesh.positions[0::3]), 1)
+        self.assertEqual(max(mesh.positions[1::3]), 2)
+        self.assertEqual(max(mesh.positions[2::3]), 3)
+        self.assertEqual(len(mesh.normals), 3 * 36)
+        self.assertEqual(len(mesh.texcoords), 2 * 36)
+        self.assertIsNone(mesh.colors)
+        self.assertTrue(mesh.solid and mesh.ccw)
+        self.assertEqual(material.diffuse, (0.25, 0.5, 1))
+        self.assertEqual(material.transparency, 0.5)
+        self.assertEqual(material.model, 1)
+
+    def test_image_fields(self):
+        xml = """<X3D><Scene><Shape><Appearance>
+          <PixelTexture DEF="P" image="2 1 3 0xFF0000 0x00FF00"/></Appearance>
+          <Box/></Shape></Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            self.assertEqual(scene.get_field("P", "image"),
+                             Image(2, 1, 3, bytes([255, 0, 0, 0, 255, 0])))
+            scene.set_field("P", "image", Image(1, 2, 1, b"\x10\x20"))
+            scene.tick(0)
+            self.assertEqual(scene.get_field("P", "image"), (1, 2, 1, b"\x10\x20"))
+            with self.assertRaisesRegex(ValueError, "pixel bytes"):
+                scene.set_field("P", "image", Image(2, 2, 1, b"\x10"))
+            with self.assertRaises(X3DError):
+                scene.set_field("P", "image", Image(1, 1, 5, b"\x00" * 5))
+
     def test_stereo_levels(self):
         for xml, eyes, expected, canonical in stereo_cases():
             with self.subTest(eyes=eyes), LIB.load_string(xml) as scene:
@@ -231,11 +280,39 @@ class BindingTests(unittest.TestCase):
             self.assertIn("DEF", str(unknown.exception))
             with self.assertRaises(ValueError):
                 scene.get_field("Imported\0junk", "translation")
-            with ThreadPoolExecutor(1) as pool, self.assertRaisesRegex(RuntimeError, "thread"):
+            # Any thread may drive or release the session, one at a time.
+            with ThreadPoolExecutor(1) as pool:
+                pool.submit(scene.tick, 0).result()
+                self.assertEqual(pool.submit(scene.get_field, "Imported", "translation").result(),
+                                 (0, 0, 0))
                 pool.submit(scene.close).result()
         scene.close()
         with self.assertRaisesRegex(RuntimeError, "closed"):
             scene.tick(1)
+
+
+    def test_unclosed_handles_at_exit(self):
+        # Hosts may leave handles for interpreter shutdown (module globals, a
+        # cycle, another thread's session) or drop them on the C side.
+        leaks = {
+            "global": "s = LIB.load_string(SCENE, resolver=lambda u, k: PENDING); s.tick(0)",
+            "cycle": "s = LIB.load_string(SCENE); s.tick(0); s.me = s",
+            "thread": "import threading\nkeep = []\n"
+                      "t = threading.Thread(target=lambda: keep.append(LIB.load_string(SCENE)))\n"
+                      "t.start(); t.join()",
+            "native": "import ctypes\ns = LIB.load_string(SCENE); s.tick(0); s._ptr = ctypes.c_void_p()",
+            "tileset": "t = LIB.load_tileset(TILES, 'city/root.json', resolver=lambda *_: None)",
+        }
+        prelude = (f"import sys; sys.path.insert(0, {str(PYTHON)!r})\n"
+                   "from x3d_c import Library, PENDING\n"
+                   f"LIB = Library({LIB_PATH!r})\n"
+                   f"SCENE = {INLINE!r}\n"
+                   f"TILES = {(FIXTURES / 'explicit.json').read_text()!r}\n")
+        for name, body in leaks.items():
+            with self.subTest(name):
+                run = subprocess.run([sys.executable, "-c", prelude + body],
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stderr)
 
 
 class TilesTests(unittest.TestCase):
@@ -412,7 +489,7 @@ class TilesTests(unittest.TestCase):
             self.assertEqual(invalid.exception.status, 1)
             with self.assertRaises(ValueError):
                 tiles.tick([TileView(world_to_clip=identity[:15])])
-            with ThreadPoolExecutor(1) as pool, self.assertRaisesRegex(RuntimeError, "thread"):
+            with ThreadPoolExecutor(1) as pool:
                 pool.submit(tiles.close).result()
         with self.assertRaisesRegex(RuntimeError, "closed"):
             tiles.tick([])
@@ -437,6 +514,7 @@ class TilesTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    LIB = Library(sys.argv.pop(1))
+    LIB_PATH = sys.argv.pop(1)
+    LIB = Library(LIB_PATH)
     DUMP = sys.argv.pop(1)
     unittest.main(verbosity=2)

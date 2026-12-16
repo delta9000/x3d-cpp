@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -40,9 +40,8 @@ trips in both directions.
 `builtinBackends()` returns a registry with `gltf` and `bvh`. `addAssimpBackend()` and
 `addUsdBackend()` add the others. `BackendRegistry::select` picks the highest
 positive priority (the first registered wins ties), and `ImportOptions::backend`
-or `--backend` picks one by name. The Assimp and USD libraries are not
-installed, because they carry third-party dependencies the installed SDK does
-not.
+or `--backend` picks one by name. The Assimp and USD backends are optional
+source-tree libraries because they carry third-party dependencies.
 
 The tinyusdz patch adds USD composition (references, payloads, inherits,
 variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,

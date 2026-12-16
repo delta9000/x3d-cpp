@@ -13,7 +13,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     string(APPEND CMAKE_EXE_LINKER_FLAGS " /STACK:8388608")
 else()
     add_compile_options(-Wall -Wextra)
-    # No fused multiply-add contraction (ADR-0125): Clang contracts by default
+    # No fused multiply-add contraction (ADR-0128): Clang contracts by default
     # and GCC does on targets with FMA (arm64), which moved results that sit on
     # an exact boundary (parallel vectors, a sensor's region edge) and every
     # golden trace. cl.exe does not contract under its default /fp:precise.

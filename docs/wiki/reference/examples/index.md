@@ -2,12 +2,13 @@
 title: Examples
 summary: Every example program in the repository, what it shows, how it is built and where its page is.
 tags: [reference, examples]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - cpu-raster.md
   - poc-renderer.md
   - x3d2svg.md
   - web.md
+  - webgpu.md
   - wgpu-host.md
 ---
 
@@ -39,21 +40,21 @@ cmake --build build -j4 --target x3d_example_01_load_validate_convert \
 ./build/x3d_example_03_attach_behavior_tick
 ```
 
-## Installed-package consumer
+## Source-tree C++ host
 
-`examples/embed_minimal/` is a separate CMake project that finds an installed
-x3d-cpp through `CMAKE_PREFIX_PATH`.
+`examples/embed_minimal/` is a separate CMake project that adds the x3d-cpp
+checkout with `add_subdirectory` (`X3D_CPP_SOURCE_DIR`, default `../..`). The
+x3d-cpp build also compiles and runs each program as the ctest named below.
 
-| Source | Target | Shows |
-|---|---|---|
-| `authoring.cpp` | `x3d_embed_authoring` | Builds a scene with `SceneBuilder` and writes `hello.x3d`; links only `x3d_cpp::authoring` |
-| `main.cpp` | `x3d_embed_minimal` | `RuntimeSession`, `fullSnapshot()`, then tick and `delta()`. Takes an optional scene path and defaults to `hello.x3d` |
-| `native_host.cpp` | `x3d_embed_native_host` | The [native host contract](../native-host-contract.md) checks |
-| `ext.cpp` | `x3d_embed_ext` | The opt-in extension layer. Install the SDK with `-DX3D_CPP_BUILD_EXT=ON`, configure the example with `-DX3D_EMBED_EXT=ON`, and pass the installed `share/x3d_cpp/ext` directory as the argument |
-| `script.cpp` | `x3d_embed_script` | An inline ECMAScript Script through `x3d_cpp::quickjs`, with its output ROUTEd to a Transform. Install the SDK with `-DX3D_CPP_BUILD_QUICKJS=ON` (the default) and configure the example with `-DX3D_EMBED_SCRIPT=ON` |
+| Source | Target | ctest | Shows |
+|---|---|---|---|
+| `authoring.cpp` | `x3d_embed_authoring` | `x3d_authoring_link_contract` | Builds a scene with `SceneBuilder` and writes `hello.x3d`; links only `x3d_cpp::authoring` |
+| `main.cpp` | `x3d_embed_minimal` | `x3d_embed_consumer` | `RuntimeSession`, `fullSnapshot()`, then tick and `delta()`. Takes an optional scene path and defaults to `hello.x3d` |
+| `native_host.cpp` | `x3d_embed_native_host` | `x3d_native_host_contract` | The [native host contract](../native-host-contract.md) checks |
+| `script.cpp` | `x3d_embed_script` | `x3d_embed_script` | An inline ECMAScript Script through `x3d_cpp::quickjs`, with its output ROUTEd to a Transform |
+| `ext.cpp` | `x3d_embed_ext` | `x3d_ext_embed_example` | The opt-in extension layer. Configure with `-DX3D_EMBED_EXT=ON` and pass `runtime/ext/protos` as the argument |
 
-`scripts/verify_install_embed.sh` installs the package and chains these
-programs. See [Build and install the SDK](../../how-to/build-and-install.md#check-the-install).
+See [Build, embed and install x3d-cpp](../../how-to/build-and-install.md#try-the-example-host).
 
 ## Out-of-SDK consumers
 
@@ -64,5 +65,5 @@ The renderers are off by default.
 | CPU rasterizer and GLSL emulation | `X3D_CPP_BUILD_CPURASTER` (builds `X3D_CPP_BUILD_STB`) | `mise run cpuraster` | [Headless CPU rasterizer](cpu-raster.md) |
 | OpenGL renderer | `X3D_CPP_BUILD_POC` | `mise run poc` | [PoC OpenGL renderer](poc-renderer.md) |
 | SVG projector (façade only, no dependencies) | `X3D_CPP_BUILD_X3D2SVG` | `mise run x3d2svg` | [Headless SVG projector](x3d2svg.md) |
-| C ABI in WebAssembly: browser viewer and WebGPU renderer | Separate Emscripten project, `examples/web/` | `mise run web`, `mise run web-webgpu`, `mise run web-webgpu-suite` | [Browser viewer and WebGPU renderer](web.md) |
+| C ABI in WebAssembly: browser viewer and WebGPU renderer | Separate Emscripten project, `examples/web/` | `mise run web`, `mise run web-webgpu`, `mise run web-webgpu-suite` | [Browser viewer](web.md), [WebGPU renderer](webgpu.md) |
 | Native WebGPU renderer on Vulkan | `X3D_CPP_BUILD_C_API` and Cargo, `examples/wgpu_host/` | `mise run wgpu-pixels` | [Native wgpu host](wgpu-host.md) |

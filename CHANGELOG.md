@@ -8,10 +8,50 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Python binding covers the whole C ABI.** `adapters/c_api/python/generate.py`
+  now writes the ctypes signature of every `x3d_c.h` function (236), and
+  `Library.native` exposes them with `Session.handle` for raw calls; a pytest
+  checks the generated file against the header. New high-level calls:
+  `Session.item_mesh` (flat `array` copies of every vertex stream and the
+  indices) and `Session.item_material` (every `x3d_material_data` member).
+  SFImage and MFImage fields read and write as `Image(width, height,
+  components, pixels)`.
+
+- Live scene edits (ADR-0126, C ABI minor 6): `RuntimeSession::childNodes`,
+  `createNodes`, `insertNode`, `removeNode`, `addRoute` and `removeRoute`,
+  and in C `x3d_session_child_count`, `x3d_session_child`,
+  `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`,
+  `x3d_session_add_route` and `x3d_session_remove_route`. Created text keeps
+  its ROUTEs, PROTO interfaces and Script fields. SFImage and MFImage values
+  cross the C field calls as `x3d_image`. `codec::parseSceneText` is the
+  parser behind both `createNodes` and `makeStringSceneFactory`.
+
+- C ABI MovieTexture reports: `x3d_material_texture_node` names a texture's
+  node and `x3d_session_report_movie` sends a host-decoded movie's frame size,
+  colour depth, duration and `hasSound`.
+- C ABI texture decoding: `x3d_session_options.texture_decoder` hands the
+  session a host's decoded images, which fill `x3d_texture_data` pixels, the
+  X3D 4.1 texture size outputs, and ComposedTexture3D volumes.
+- C ABI sessions and tilesets are caller-synchronized (ADR-0125): any thread
+  may call them, one at a time, and destroy works from any thread while no
+  call is in progress. A call that meets another thread's call returns
+  `X3D_ERR_BUSY`; `X3D_ERR_THREAD` is retired. QuickJS moves its stack limit
+  when the calling thread changes. The Python binding drops its owner-thread
+  checks, and its finalizer releases a session on any thread.
+- C ABI: `x3d_session_failure` returns the status and text of the tick,
+  extraction or audio render that failed a session first, and the
+  `X3D_ERR_SESSION_FAILED` message now ends with that text.
+- C ABI minor version: `X3D_C_API_MINOR` and `x3d_abi_minor()` count additive
+  changes within a major, and `x3d_get_build_info` reports the SDK release,
+  Script engine, physics backend and optional features in one call. The ABI
+  layout record now holds the minor and the function list, and the layout
+  check fails when a function or struct member is added without a minor bump.
 - GPU skinning input for HAnim skins: `SceneExtractor::skinStream` and
   `skinFrame`, reached from C as `x3d_session_item_skin` and
   `x3d_session_item_skin_pose`. The WebGPU renderer skins in a compute pass
-  and uploads only the pose each frame instead of the deformed mesh.
+  and uploads only the pose each frame instead of the deformed mesh. The
+  native wgpu host runs the same compute module, and a CAVE frame applies a
+  new pose in place without re-reading the placement.
 - C ABI: node paths (`x3d_session_node_path`, `x3d_session_find_path`, the
   X3DRC path text now in `runtime/NodePath`), RigidBody engine state
   (`x3d_session_body_state`), and typed Inline and Anchor load reports
@@ -954,6 +994,33 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- **C++ compatibility shims.** `SessionOptions::interactive`,
+  `SessionOptions::pointingSensors` and `SessionOptions::anchorHandler` are
+  gone: select systems with `SessionOptions::interaction` and handle Anchors
+  with `anchorActivationHandler` (or `anchorCandidateHandler`).
+  `AnchorSystem::AnchorHandler`, `adaptAnchorHandler`, `setAnchorHandler`,
+  `attachPointingSensors` and `attachInteractive` are gone too; use
+  `attachInteraction`. `MeshBuildOptions` has one external-geometry callback,
+  `externalGeometryResolver(const ExternalGeometryRequest &)` (formerly
+  `externalGeometryResolverWithContext`); the `(node, AssetResolver)` form and
+  the matching `ext::makeExternalGeometryResolver(bytesResolver)` signature are
+  replaced. The C ABI is unchanged. `x3d/sdk.hpp` now shows the
+  `RuntimeSession` path.
+
+- **The installed C++ package (ADR-0127).** `cmake --install` provides the C
+  library with the runtime linked in (`libx3d_c`, exporting only the C entry
+  points), `x3d/x3d_c.h`, the `x3d_cpp::c_api` package, the `x3d` tool, the
+  web viewer, the ext fallback PROTOs and the licences. No C++ header, C++
+  library, `x3d_cpp::c_api_static` or package version file is installed. C++
+  hosts add the source tree with `add_subdirectory` or FetchContent, where
+  `X3D_CPP_SHARED_NODES` now defaults to OFF. An install of a build with
+  shared runtime libraries stops with an error; the new `install` preset is
+  the install build. `scripts/verify_install_embed.sh` (`mise run
+  build-install`) checks the prefix with a C99 host; `examples/embed_minimal`
+  builds from the source tree and its programs run in-tree as
+  `x3d_embed_consumer`, `x3d_embed_script` and `x3d_ext_embed_example`.
+  `tests/cmake/installed_targets` and `tests/cmake/package_version` are gone.
+
 - **The three.js viewer.** `examples/web/web/x3d-three.js` (`X3DThreeView`) and
   its import maps are gone. The `<x3d-viewer>` element, the demo page, the
   playground and the `x3d view` page draw with WebGPU only; without WebGPU, or
@@ -982,6 +1049,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- The three largest wiki pages are split by area. Spec models has harness,
+  behaviour, geometry and pixel pages, and every wiki build renders
+  `reference/spec-models/rules.md` from `tests/spec_models/` (each module's
+  summary, its models and every rule); node pages link each model there. The
+  C API is `reference/c-api/` with one page per area. The browser viewer and
+  the WebGPU renderer have a page each.
 - QuickJS is the default ECMAScript engine (ADR-0124). quickjs-ng 0.15.1 is
   vendored (`X3D_CPP_BUILD_QUICKJS`, ON, no download) and runs Scripts in the
   CLI, the scene runner, `x3drc-serve` and the C ABI. It installs as
@@ -1204,6 +1277,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- LoadSensor no longer reports a texture as loaded when its bytes do not
+  decode: in a session with a texture resolver or C `texture_decoder`, a
+  texture child loads when its image decodes (§9.4.3).
 - **Spec sample probe gaps.** Events a Script's `initialize()` sends are stamped
   before a first tick at the load time. ECMAScript Scripts get `X3DException` and
   the ISO/IEC 19777-1 exception objects, which Browser, scene and node-field

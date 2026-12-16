@@ -669,19 +669,6 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
   return system;
 }
 
-void attachPointingSensors(Scene &scene, X3DExecutionContext &ctx) {
-  attachInteraction(scene, ctx, {.pointingSensors = true});
-}
-
-std::shared_ptr<NavigationSystem>
-attachInteractive(Scene &scene, X3DExecutionContext &ctx,
-                  AnchorSystem::AnchorHandler anchorHandler) {
-  return attachInteraction(scene, ctx,
-                           {.pointingSensors = true, .anchors = true,
-                            .navigation = true},
-                           AnchorSystem::adaptAnchorHandler(std::move(anchorHandler)));
-}
-
 BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
   if (scene_ != &scene) protoOutputs_.clear();
   bindSceneAuthorFields(scene);

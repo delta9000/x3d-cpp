@@ -102,9 +102,11 @@ class LayeredTransparency(PixelModel):
         "mask-opaque": Rule("12.4.2", "MASK treats surviving fragments as completely opaque."),
         "blend-alpha": Rule("12.4.2", "BLEND mixes each source colour in proportion to its alpha."),
         "blend-depth": Rule(
-            "12.4.2", "Visible BLEND quads combine back to front by view depth.", "reading"),
+            "12.4.2", "Visible BLEND quads combine back to front by view depth"
+            " (finding ALPHA-BLEND-LAYER-ORDER).", "reading"),
         "blend-occlusion": Rule(
-            "12.4.2", "BLEND fragments cannot show through an opaque fragment in front.",
+            "12.4.2", "BLEND fragments cannot show through an opaque fragment in front"
+            " (finding ALPHA-BLEND-LAYER-ORDER).",
             "reading"),
     }
 

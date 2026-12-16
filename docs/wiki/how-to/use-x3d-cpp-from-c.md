@@ -2,27 +2,29 @@
 title: Use x3d-cpp from C
 summary: Link a C99 program to the C adapter, extract a mesh from an in-memory scene, and edit and save a document.
 tags: [how-to, c-api, sdk]
-updated: 2026-12-11
+updated: 2026-12-16
 related:
-  - ../reference/c-api.md
+  - ../reference/c-api/index.md
 ---
 
 # Use x3d-cpp from C
 
-Build the adapter, then use an installed CMake package to link a C99
-application. You need the x3d-cpp source tree, C and C++ compilers, CMake
-3.21 or later, and Ninja.
+Install the C library, then link a C99 application against it. You need the
+x3d-cpp source tree, C and C++ compilers, CMake 3.21 or later, and Ninja.
 
-## Install the adapter
+## Install the C library
 
 Run these commands from the x3d-cpp checkout. Use the resulting
 `install-c-api` directory as the installation prefix in the next step.
 
 ```sh
-cmake --preset dev
-cmake --build --preset dev
-cmake --install build --prefix "$PWD/install-c-api"
+cmake --preset install
+cmake --build --preset install
+cmake --install build-install --prefix "$PWD/install-c-api"
 ```
+
+The prefix holds `libx3d_c` with the runtime linked in, `x3d/x3d_c.h` and the
+CMake package with the `x3d_cpp::c_api` target.
 
 ## Build and run a C program
 
@@ -84,9 +86,9 @@ set_target_properties(c_host PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_E
 target_link_libraries(c_host PRIVATE x3d_cpp::c_api)
 ```
 
-To link the static adapter, enable the C++ linker with
-`project(c_host LANGUAGES C CXX)` and use `x3d_cpp::c_api_static` in
-`target_link_libraries`.
+A project that builds x3d-cpp from source with `add_subdirectory` can link the
+static archive `x3d_cpp::c_api_static` instead; enable the C++ linker with
+`project(c_host LANGUAGES C CXX)`.
 
 Configure with the absolute path to the installation prefix. On Linux,
 build and run the program with the following commands.
@@ -103,7 +105,7 @@ keep the session, call `x3d_session_tick` with elapsed seconds, and read
 textures with `x3d_session_item_material`, its lights with
 `x3d_session_item_lights`, and the camera and background with
 `x3d_session_camera` and `x3d_session_environment`. See the
-[C API reference](../reference/c-api.md).
+[C API reference](../reference/c-api/index.md).
 
 ## Let the user navigate and click
 
@@ -152,5 +154,5 @@ x3d_buffer_free(&xml);
 A NULL parent names the scene's root nodes. `x3d_doc_child_count` and
 `x3d_doc_child` walk the scene, and `x3d_doc_add_route` and
 `x3d_doc_remove_route` change its ROUTEs. The
-[C API reference](../reference/c-api.md#editing-a-document) lists the checks
+[C API reference](../reference/c-api/documents.md#editing-a-document) lists the checks
 each call makes.

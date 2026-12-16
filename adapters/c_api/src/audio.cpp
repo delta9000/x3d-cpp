@@ -25,7 +25,7 @@ extern "C" {
 
 x3d_status x3d_session_render_audio(x3d_session *pointer, float *out,
                                    uint32_t frames, uint32_t channels, float sample_rate) {
-  return boundary([&] {
+  return sessionBoundary(pointer, [&] {
     auto &session = checkedSession(pointer);
     require(out, X3D_ERR_ARGUMENT, "audio output buffer is required");
     require(frames > 0 && frames <= 16384, X3D_ERR_ARGUMENT, "audio frame count must be 1 to 16384");

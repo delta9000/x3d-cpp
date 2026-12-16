@@ -191,9 +191,9 @@ jobs:
   # runner: the opt-in runtime/ext extensions (`mise run build-ext`), the
   # Assimp and USD import backends (`mise run build-import`; the glTF backend
   # is in the behavior suite), the GeoProjection seam against PROJ, and the
-  # installed consumer against an all-static build (X3D_CPP_SHARED_NODES=OFF;
-  # the shared build's consumer runs in the behavior suite). Each variant runs
-  # even if an earlier one failed.
+  # installed C library with a C99 host (an install needs
+  # X3D_CPP_SHARED_NODES=OFF, ADR-0127). Each variant runs even if an earlier
+  # one failed.
   variants:
     name: C++ build variants (ext, import backends, PROJ, static install)
     needs: changes
@@ -229,12 +229,12 @@ jobs:
           cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_PROJ=ON
           cmake --build build-proj --target x3d_proj_geo_swap
           ctest --test-dir build-proj --output-on-failure -R x3d_proj_geo_swap -V
-      - name: Installed consumer, static libraries
+      - name: Installed C library and C99 host
         if: ${{ !cancelled() }}
         run: |
-          cmake -S . -B build-static -G Ninja -DX3D_CPP_SHARED_NODES=OFF
-          cmake --build build-static --target x3d_cpp_runtime x3d_cpp_import x3d_quickjs x3d_cli
-          ctest --test-dir build-static --output-on-failure -R x3d_install_embed_smoke
+          cmake --preset install
+          cmake --build --preset install
+          bash scripts/verify_install_embed.sh build-install build-install/smoke
       - name: ccache statistics
         if: ${{ !cancelled() }}
         run: ccache --show-stats
@@ -367,7 +367,7 @@ jobs:
   # Runs on PRs that touch physics (the `physics` class) and on the schedules,
   # not on merges.
   physics:
-    name: Jolt physics backend, installed consumer and physics scenes
+    name: Jolt physics backend and physics scenes
     needs: changes
     if: needs.changes.outputs.physics == 'true' && github.event_name != 'push'
     runs-on: ubuntu-24.04
@@ -390,19 +390,18 @@ jobs:
           version: "0.10.4"   # keep in sync with mise.toml [tools]
       - name: Configure (Jolt backend ON)
         run: cmake -S . -B build-phys -G Ninja -DX3D_CPP_BUILD_PHYSICS=ON
-      - name: Build physics tests, scene runner and installed libraries
+      - name: Build physics tests and scene runner
         run: >-
           cmake --build build-phys -j4 --target x3d_physics_jolt_test x3d_physics_system_test
           x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cli
-          x3d_cpp_runtime x3d_cpp_import x3d_quickjs
       - name: Save ccache
         if: ${{ !cancelled() && github.event_name != 'pull_request' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-physics-${{ github.sha }}
-      - name: Physics tests and installed consumer
-        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke|x3d_cli_test$'
+      - name: Physics tests
+        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_cli_test$'
       - name: Scene suite with physics
         run: uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
       - name: Scene relations with physics

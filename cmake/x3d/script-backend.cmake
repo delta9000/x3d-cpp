@@ -11,7 +11,7 @@ if(X3D_CPP_BUILD_QUICKJS)
         "${_x3d_qjs}/dtoa.c" "${_x3d_qjs}/libregexp.c" "${_x3d_qjs}/libunicode.c" "${_x3d_qjs}/quickjs.c")
     # quickjs-ng needs C11 atomics; MSVC gates <stdatomic.h> behind /std:c11
     # and /experimental:c11atomics, as in upstream's CMakeLists.
-    set_target_properties(qjs PROPERTIES LINKER_LANGUAGE C EXPORT_NAME quickjs_engine
+    set_target_properties(qjs PROPERTIES LINKER_LANGUAGE C
         C_STANDARD 11 C_STANDARD_REQUIRED ON)
     if(MSVC)
         target_compile_options(qjs PRIVATE /experimental:c11atomics)
@@ -43,26 +43,14 @@ if(X3D_CPP_BUILD_QUICKJS)
     # needed downstream, to link a static backend.
     target_link_libraries(x3d_quickjs PRIVATE qjs)
     target_include_directories(x3d_quickjs PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/script>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/script>")
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/script>")
     # quickjs-ng headers are warning-noisy; silence them on this TU only.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_quickjs PRIVATE -w)
     endif()
-    set_target_properties(x3d_quickjs PROPERTIES EXPORT_NAME quickjs)
     add_library(x3d_cpp::quickjs ALIAS x3d_quickjs)
 
-    # Installed as x3d_cpp::quickjs so a find_package(x3d_cpp) embedder can run
-    # Script nodes. No engine header is installed; qjs installs only its archive.
-    # install.cmake leaves QuickJsBackend.hpp out of the generic script/ install,
-    # so a build without the backend ships no header it cannot link.
-    install(TARGETS qjs x3d_quickjs
-        EXPORT x3d_cppTargets
-        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/QuickJsBackend.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/script")
+    # The C library and the tools link the engine; its licence ships with them.
     install(FILES "${_x3d_qjs}/QUICKJS_LICENSE.txt"
         DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/x3d_cpp")
 
@@ -96,7 +84,6 @@ if(X3D_CPP_BUILD_DUKTAPE)
         PROPERTIES LANGUAGE CXX)
     target_include_directories(x3d_duktape PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/vendor/duktape>")
-    set_target_properties(x3d_duktape PROPERTIES EXPORT_NAME duktape_engine)
     # Keep Duktape warnings from polluting the main build.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_duktape PRIVATE -w)
@@ -117,23 +104,10 @@ if(X3D_CPP_BUILD_DUKTAPE)
     # needed downstream, to link a static backend.
     target_link_libraries(x3d_ecmascript_backend PRIVATE x3d_duktape)
     target_include_directories(x3d_ecmascript_backend PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/script>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/script>")
-    set_target_properties(x3d_ecmascript_backend PROPERTIES EXPORT_NAME duktape)
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/script>")
     add_library(x3d_cpp::duktape ALIAS x3d_ecmascript_backend)
 
-    # Installed as x3d_cpp::duktape so a find_package(x3d_cpp) embedder can
-    # run Script nodes. EcmaScriptBackend.hpp does not include Duktape, so no
-    # Duktape header is installed; x3d_duktape installs only its archive.
-    # install.cmake leaves EcmaScriptBackend.hpp out of the generic script/
-    # install, so a build without the backend ships no header it cannot compile.
-    install(TARGETS x3d_duktape x3d_ecmascript_backend
-        EXPORT x3d_cppTargets
-        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/EcmaScriptBackend.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/script")
+    # The C library and the tools link the engine; its licence ships with them.
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/vendor/duktape/DUKTAPE_LICENSE.txt"
         DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/x3d_cpp")
 endif()

@@ -2,7 +2,7 @@
 title: Build a scene in code
 summary: Construct an X3D document with SceneBuilder and write it as XML, JSON, or Classic VRML.
 tags: [how-to, authoring]
-updated: 2026-12-02
+updated: 2026-12-16
 related:
   - ../reference/subsystems/authoring.md
   - ../reference/subsystems/codecs-writers.md
@@ -11,15 +11,15 @@ related:
 # Build a scene in code
 
 Use `SceneBuilder` to create a scene and write the document to standard
-output. Install the SDK before configuring your CMake executable.
-[Build and install the SDK](build-and-install.md)
+output. Your project adds the x3d-cpp source tree to its build
+([Build, embed and install x3d-cpp](build-and-install.md#embed-it-in-a-c-project)).
 
 ## 1. Link the authoring target
 
 Add these lines after declaring the `my_tool` executable in `CMakeLists.txt`.
 
 ```cmake
-find_package(x3d_cpp CONFIG REQUIRED)
+add_subdirectory(path/to/x3d-cpp x3d_cpp EXCLUDE_FROM_ALL)
 target_link_libraries(my_tool PRIVATE x3d_cpp::authoring)
 ```
 

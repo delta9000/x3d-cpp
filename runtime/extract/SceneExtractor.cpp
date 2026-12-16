@@ -759,8 +759,7 @@ Mat4 SceneExtractor::Impl::worldAlongPath(const PathKey &path, LocalXfCache &cac
 }
 
 bool SceneExtractor::Impl::hasExternalGeometryResolver() const {
-  return meshOptions_.externalGeometryResolverWithContext ||
-         meshOptions_.externalGeometryResolver;
+  return bool(meshOptions_.externalGeometryResolver);
 }
 
 ExternalGeometryResult SceneExtractor::Impl::resolveExternalGeometry(const X3DNode *geom) {
@@ -769,18 +768,7 @@ ExternalGeometryResult SceneExtractor::Impl::resolveExternalGeometry(const X3DNo
     request.resourceResolver = [resolver = resourceResolver_](const ResourceRequest &r) {
       return (*resolver)(r);
     };
-  ExternalGeometryResult result;
-  if (meshOptions_.externalGeometryResolverWithContext) {
-    result = meshOptions_.externalGeometryResolverWithContext(request);
-  } else {
-    AssetResolver legacy;
-    if (request.resourceResolver)
-      legacy = [resolver = request.resourceResolver, base = request.baseUrl](
-                   const std::string &url, AssetKind kind) {
-        return resolver(ResourceRequest{url, base, kind, nullptr, {}});
-      };
-    result = meshOptions_.externalGeometryResolver(geom, std::move(legacy));
-  }
+  ExternalGeometryResult result = meshOptions_.externalGeometryResolver(request);
 
   using Reason = ResourceDiagnostic::Reason;
   if (result.ready()) {

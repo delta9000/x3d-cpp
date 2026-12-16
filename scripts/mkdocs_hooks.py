@@ -1,7 +1,7 @@
 """mkdocs hooks for the wiki build.
 
 on_pre_build renders the generated conformance pages (the node reference under
-reference/nodes/ and reference/errata.md) plus docs/conformance/model.json from
+reference/nodes/, reference/errata.md and reference/spec-models/rules.md) plus docs/conformance/model.json from
 their sources before mkdocs collects files. They are not committed, so
 `mise run docs`, `mise run docs-build` and CI's strict build each render them.
 """

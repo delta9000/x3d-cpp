@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -169,8 +169,8 @@ changes between the query and tick can affect activation. The sensor-only
 Use a current pick from this session. Picks and returned node pointers borrow
 scene storage; discard them before removing their nodes or destroying the
 session. Re-pick after scene changes that affect the hit or path. See
-[SessionOptions](../runtime-session.md#behavior-and-input) for compatibility
-flags and Anchor callbacks, and
+[SessionOptions](../runtime-session.md#behavior-and-input) for the
+`interaction` flags and Anchor callbacks, and
 [ADR-0084](../../explanation/decisions/0084-independent-interaction-systems.md)
 for the installation and arbitration decision.
 
@@ -181,8 +181,7 @@ after building the scene graph and before the first tick. Both `anchorHandler`
 Repeated setup calls install each system once and keep the first Anchor
 handler and base. Installation preserves sensor, Anchor, navigation order
 across calls. The return value is the requested navigation system, or null
-when `options.navigation` is `false`. The compatibility helper
-`attachPointingSensors(scene, ctx)` selects sensors only.
+when `options.navigation` is `false`.
 Use `x3d::runtime::resolveInteractionTargets(ctx, pick)` to run the same
 query with a low-level context.
 
@@ -219,7 +218,7 @@ Each `PickPathStep` identifies the node, field and index at that occurrence.
 An empty field indexes scene roots. At an Inline mount, `inlineScene`
 identifies the child scene. At a PROTO primary, `protoInstance` identifies
 the instance. Nodes and scope data borrow scene storage. Re-pick after
-scene changes. See also [Selecting placements in C](../c-api.md#selecting-placements).
+scene changes. See also [Selecting placements in C](../c-api/sessions.md#selecting-placements).
 
 ### PickSystem seam
 
@@ -346,7 +345,7 @@ A sensor is considered enabled via `X3DSensorNode::getEnabled()`. A disabled sen
 
 - `runtime/events/AnchorSystem.hpp` makes an Anchor's children
   pointer-sensitive.
-- `attachInteractive` registers it after `PointingSensorSystem` and before
+- `attachInteraction` registers it after `PointingSensorSystem` and before
   navigation.
 - A click (press and release over the same Anchor's geometry, the innermost
   Anchor on the pick path) activates it, unless a pointing-device sensor
@@ -354,10 +353,11 @@ A sensor is considered enabled via `X3DSensorNode::getEnabled()`. A disabled sen
   pointer, so navigation does not also drag or LOOKAT.
 - The url list is tried in order: `"#Name"` binds the viewpoint DEF'd `Name`
   (`set_bind` TRUE); any other url is passed with the `parameter` list to the
-  embedder's `AnchorSystem::setAnchorHandler` callback, which loads a
-  replacement world or opens a window (cases b/c).
-- A `RuntimeSession` host installs it through `SessionOptions::anchorHandler`;
-  `attachInteractive` takes the same handler as an optional argument.
+  embedder's `AnchorSystem::setAnchorActivationHandler` callback, which loads
+  a replacement world or opens a window (cases b/c).
+- A `RuntimeSession` host installs it through
+  `SessionOptions::anchorActivationHandler`; `attachInteraction` takes the same
+  handler as an optional argument.
 - With no handler, a non-fragment url does nothing: the runtime is headless.
 
 ## Related

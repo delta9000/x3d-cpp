@@ -2,7 +2,7 @@
 title: Supply resources through the seams
 summary: Wire texture, asset, font and script backends into a session and control file access at parse time.
 tags: [how-to, seams, embedding]
-updated: 2026-12-02
+updated: 2026-12-16
 related:
   - ../reference/seam-matrix.md
   - ../explanation/seams.md
@@ -108,11 +108,6 @@ add_executable(resource_host main.cpp)
 target_link_libraries(resource_host PRIVATE
   x3d_cpp::sdk x3d_stbtt x3d_cpp::quickjs)
 ```
-
-The installed package exports the callback interfaces and the QuickJS engine
-(`x3d_cpp::quickjs`); the stb font adapter is available only when building
-from source. An installed-package host can instead supply its own
-`FontMetrics` or `ScriptEngine` implementation.
 
 Choose [Use a real font](#use-a-real-font) or [Run scripts](#run-scripts), then
 save that recipe's `main.cpp` beside `CMakeLists.txt` before configuring or
@@ -263,7 +258,7 @@ parse. [Recursive asset loader policy](../reference/subsystems/asset-loader-poli
 ## Build the optional backends
 
 Ready-made backends for decoding, fonts, fetching and scripts are behind build
-options; see [Build and install the SDK](build-and-install.md#turn-on-optional-backends)
+options; see [Build, embed and install x3d-cpp](build-and-install.md#turn-on-optional-backends)
 and the per-seam pages linked from the [seam matrix](../reference/seam-matrix.md).
 
 ## Related

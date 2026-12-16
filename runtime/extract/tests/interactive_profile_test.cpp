@@ -33,7 +33,7 @@ struct Host {
   std::map<std::string, std::vector<std::any>> log; // "DEF.field" -> values
 
   explicit Host(const std::string &scene, SessionOptions options = {}) {
-    options.interactive = true;
+    options.interaction = {true, true, true};
     session = RuntimeSession::create(
         x3d::codec::parseDocument("<X3D profile='Interactive' version='4.0'><Scene>" +
                                   scene + "</Scene></X3D>"),
@@ -622,9 +622,9 @@ TEST_CASE("Interactive: sequencers driven by a TimeSensor step once per key inte
 TEST_CASE("Interactive: Anchor binds in-scene viewpoints and hands other urls to the host") {
   std::vector<std::string> opened;
   SessionOptions options;
-  options.anchorHandler = [&](X3DNode *, const MFString &url, const MFString &parameter) {
-    opened = url;
-    opened.insert(opened.end(), parameter.begin(), parameter.end());
+  options.anchorActivationHandler = [&](const x3d::runtime::AnchorActivation &activation) {
+    opened = activation.url;
+    opened.insert(opened.end(), activation.parameter.begin(), activation.parameter.end());
   };
   Host host(R"(<Viewpoint DEF='Near' position='0 0 20'/>
 <Viewpoint DEF='Far' position='0 0 50'/>

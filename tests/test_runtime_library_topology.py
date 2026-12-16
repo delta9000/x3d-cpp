@@ -1,10 +1,7 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
-
-import pytest
 
 from tests.conftest import run_checked
 
@@ -84,23 +81,20 @@ def test_compiled_runtime_layers_follow_static_node_opt_out(
         assert f"{stem}.so" not in artifacts
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows searches beside DLLs")
-def test_installed_shared_layers_find_sibling_dependencies(
-    configured_ci: Path,
-) -> None:
-    install_script = (configured_ci / "cmake_install.cmake").read_text(
-        encoding="utf-8"
-    )
-    sibling_rpath = "@loader_path" if sys.platform == "darwin" else "$ORIGIN"
-    sections = install_script.split("endif()")
-
-    for stem in ("libx3d_cpp_authoring_runtime", "libx3d_cpp_runtime"):
-        assert any(
-            stem in section
-            and "RPATH_CHECK" in section
-            and sibling_rpath in section
-            for section in sections
-        ), stem
+def test_shared_runtime_build_installs_nothing(configured_ci: Path) -> None:
+    # ADR-0127: no C++ library is installed, and an install of a build with
+    # shared runtime libraries stops before copying anything.
+    scripts = {
+        path: path.read_text(encoding="utf-8")
+        for path in configured_ci.rglob("cmake_install.cmake")
+        if "_deps" not in path.parts
+    }
+    root = scripts[configured_ci / "cmake_install.cmake"]
+    assert "X3D_CPP_SHARED_NODES=OFF" in root
+    assert root.index("FATAL_ERROR") < root.index("licenses/x3d_cpp")
+    for path, text in scripts.items():
+        assert "libx3d_cpp" not in text, path
+        assert "x3d_cppTargets" not in text, path
 
 
 def test_facades_link_only_their_owned_runtime_layer(

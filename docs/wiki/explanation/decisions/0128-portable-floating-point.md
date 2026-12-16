@@ -1,5 +1,5 @@
 ---
-title: "ADR-0125: The same floating-point arithmetic on every platform"
+title: "ADR-0128: The same floating-point arithmetic on every platform"
 summary: "GCC and Clang build every target with -ffp-contract=off and the runtime uses no long double, so a scene gives the same numbers on x86-64, arm64 and MSVC."
 tags: [adr, build, determinism, conformance]
 updated: 2026-12-16
@@ -9,7 +9,7 @@ related:
   - ../../reference/gates.md
 ---
 
-# ADR-0125: The same floating-point arithmetic on every platform
+# ADR-0128: The same floating-point arithmetic on every platform
 
 ## Status
 

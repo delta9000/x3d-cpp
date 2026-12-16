@@ -2,7 +2,7 @@
 title: Seam matrix
 summary: Interfaces, available implementations, and contract tests.
 tags: [seam, reference]
-updated: 2026-12-02
+updated: 2026-12-16
 related: []
 ---
 
@@ -95,8 +95,7 @@ does not fetch movie bytes; hosts that do can resolve relative URLs against
 
 ## RenderDelta
 
-The native-host example checks a CPU mirror of the in-process feed, including
-an installed and relocated consumer. It does not validate a Vulkan or CAVEOS
+The native-host example checks a CPU mirror of the in-process feed. It does not validate a Vulkan or CAVEOS
 renderer. See [ADR-0015](../explanation/decisions/0015-extraction-pull-per-path.md) and
 [Native host integration](native-host-contract.md).
 

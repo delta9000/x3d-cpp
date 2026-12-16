@@ -65,20 +65,6 @@ using AnchorCandidateHandler = std::function<extract::AssetStatus(
 
 class AnchorSystem : public System {
 public:
-  /// Legacy callback for an external activation (§9.4.1).
-  using AnchorHandler = std::function<void(X3DNode *anchor, const MFString &url,
-                                           const MFString &parameter)>;
-  static AnchorActivationHandler adaptAnchorHandler(AnchorHandler handler) {
-    if (!handler) return {};
-    return [handler = std::move(handler)](const AnchorActivation &activation) {
-      handler(activation.anchor, activation.url, activation.parameter);
-    };
-  }
-
-  void setAnchorHandler(AnchorHandler handler) {
-    setAnchorActivationHandler(adaptAnchorHandler(std::move(handler)));
-  }
-
   void setAnchorActivationHandler(AnchorActivationHandler handler) {
     handler_ = std::move(handler);
   }

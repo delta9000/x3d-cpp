@@ -328,7 +328,7 @@ TEST_CASE("visibility hint delta: initial empty and dormant placements publish c
 
 TEST_CASE("visibility hint delta: packed geometry uses the same origin rule without repeated replacements") {
   MeshBuildOptions options;
-  options.externalGeometryResolver = [](const X3DNode *, const AssetResolver &) {
+  options.externalGeometryResolver = [](const ExternalGeometryRequest &) {
     PackedMesh mesh;
     VertexBufferView positions;
     positions.component_type = ComponentType::Float;

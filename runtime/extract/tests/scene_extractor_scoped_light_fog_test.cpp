@@ -114,7 +114,7 @@ TEST_CASE("scoped selection inherits light and fog tags and falls back for chang
     MeshBuildOptions result;
     result.scopedSelectionRefresh = scoped;
     // An unchanged root geometry tells us whether a delta walked the roots.
-    result.externalGeometryResolverWithContext = [&](const ExternalGeometryRequest &) {
+    result.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
       ++visits;
       return ExternalGeometryResult::unsupported();
     };

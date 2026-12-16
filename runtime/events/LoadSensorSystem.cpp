@@ -86,6 +86,10 @@ void LoadSensorSystem::setShaderLoadProbe(std::function<std::optional<ShaderLoad
   shaderLoadProbe_ = std::move(probe);
 }
 
+void LoadSensorSystem::setTextureDecodeProbe(TextureDecodeProbe probe) {
+  textureDecodeProbe_ = std::move(probe);
+}
+
 void LoadSensorSystem::setSensorHook(std::function<void(X3DNode *, bool, double)> h) {
   sensorHook_ = std::move(h);
 }
@@ -173,7 +177,7 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
       X3DNode *c = childAny.get();
       if (!c || present.count(c))
         continue;
-      if (resolverWithBase_ && scene_) owners.emplace(c, childAny);
+      if ((resolverWithBase_ && scene_) || textureDecodeProbe_) owners.emplace(c, childAny);
 
       std::shared_ptr<Scene> content;
       if (scene_) {
@@ -326,6 +330,15 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
           if (origin != scene_->nodeBaseUrls.end()) base = origin->second;
         }
       }
+      // The decode of a texture candidate whose bytes are here, when the
+      // session decodes textures; nullopt otherwise.
+      std::shared_ptr<X3DNode> decodeOwner;
+      if (textureDecodeProbe_ && kind == extract::AssetKind::Texture)
+        if (const auto owner = owners.find(c); owner != owners.end()) decodeOwner = owner->second;
+      const auto decode = [&](const std::string &u) -> std::optional<extract::TextureResolveStatus> {
+        if (!decodeOwner) return std::nullopt;
+        return textureDecodeProbe_(decodeOwner, u);
+      };
       bool called = false;
       while (cs.candidate < urls.size()) {
         const std::string &u = urls[cs.candidate];
@@ -342,9 +355,19 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
         const std::string key = resolverWithBase_
             ? std::to_string(static_cast<int>(kind)) + ":" +
                   std::to_string(base.size()) + ":" + base + u : u;
-        if (isEmbeddedScheme(u) || readyMemo_.count(key)) {
+        if (readyMemo_.count(key)) {
           setChildStatus(cs, c, ls, ChildStatus::Ready);
           break;
+        }
+        if (isEmbeddedScheme(u)) {
+          const auto decoded = decode(u);
+          if (!decoded || *decoded == extract::TextureResolveStatus::Ready) {
+            setChildStatus(cs, c, ls, ChildStatus::Ready);
+            break;
+          }
+          if (*decoded == extract::TextureResolveStatus::Pending) break; // still Loading
+          ++cs.candidate; // embedded bytes that are not an image
+          continue;
         }
         if (called)
           break; // ≤1 resolver call/tick: remaining candidates wait for next tick
@@ -352,6 +375,13 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
             ? resolverWithBase_(u, kind, base) : resolver_(u, kind);
         called = true;
         if (r.ready()) {
+          const auto decoded = decode(u);
+          if (decoded && *decoded == extract::TextureResolveStatus::Pending)
+            break; // bytes are here; the image is still decoding
+          if (decoded && *decoded == extract::TextureResolveStatus::Failed) {
+            ++cs.candidate; // bytes that do not decode: try the next url
+            continue;
+          }
           readyMemo_.insert(key);
           setChildStatus(cs, c, ls, ChildStatus::Ready);
           break;

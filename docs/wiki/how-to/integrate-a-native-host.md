@@ -2,7 +2,7 @@
 title: Integrate a native host
 summary: Wire a RuntimeSession into an application frame loop with input, a camera and scene acceptance checks.
 tags: [how-to, embedding]
-updated: 2026-12-07
+updated: 2026-12-16
 related:
   - ../reference/native-host-contract.md
   - supply-resources.md
@@ -13,7 +13,7 @@ related:
 
 This guide wires the runtime into an application that already has a window, a
 renderer and an event loop. It assumes you have linked `x3d_cpp::sdk`
-([Build and install the SDK](build-and-install.md)) and know the three calls
+([Build, embed and install x3d-cpp](build-and-install.md)) and know the three calls
 from [the first tutorial](../tutorials/first-scene.md). The rules behind each
 step are in the [native host contract](../reference/native-host-contract.md).
 Method signatures and option defaults are in
@@ -140,11 +140,11 @@ session, because the IDs are local to it.
 ## See it working
 
 `examples/embed_minimal/native_host.cpp` is a renderer-free host that follows
-these steps. To build and run it against an installed SDK:
+these steps. To build and run it from the checkout, with x3d-cpp added to the
+example's build:
 
 ```sh
-cmake -S examples/embed_minimal -B build-host -G Ninja \
-  -DCMAKE_PREFIX_PATH="$PWD/install"
+cmake -S examples/embed_minimal -B build-host -G Ninja
 cmake --build build-host --target x3d_embed_native_host
 ./build-host/x3d_embed_native_host
 ```
