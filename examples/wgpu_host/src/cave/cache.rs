@@ -236,11 +236,13 @@ impl Cache {
             "exact mode needs blendable float targets"
         );
         let format = if mode == Mode::Live { output } else { TARGET };
-        let layer = &s.layers[0];
+        let [layer] = s.layers.as_slice() else {
+            return Ok(None);
+        };
         let r = Rect::full(side, side);
-        if !s.lights.retainable()
-            || !s.cubes.is_empty()
-            || !s.rendered.is_empty()
+        if layer.data.active == 0
+            || !s.lights.retainable()
+            || s.has_captures
             || !r.region(layer.data.viewport, false).valid()
         {
             return Ok(None);

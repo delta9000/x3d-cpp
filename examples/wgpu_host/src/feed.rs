@@ -188,6 +188,7 @@ pub struct Scene {
     pub fit: bool,
     pub rendered: Vec<Rendered>,
     pub cubes: Vec<Cube>,
+    pub(crate) has_captures: bool,
 }
 impl Session {
     pub fn visibility(&self, views: &[Mat4], w: u32, h: u32) -> Result<Vec<u16>> {
@@ -399,8 +400,28 @@ impl Session {
                     env: Environment::read(g, self, e, false)?,
                 });
             }
+            let (rendered, cubes, has_captures) = self.captures(g)?;
+            Ok(Scene {
+                session: self.clone(),
+                items,
+                layers,
+                lights,
+                fogs,
+                fit,
+                rendered,
+                cubes,
+                has_captures,
+            })
+        }
+    }
+
+    // Capture cameras, origins and render flags belong to the last extraction.
+    pub(crate) fn captures(&self, g: &Gpu) -> Result<(Vec<Rendered>, Vec<Cube>, bool)> {
+        let s = self.raw;
+        unsafe {
             let mut rendered = Vec::new();
-            for i in 0..out(|p| x3d_session_rendered_texture_count(s, p))? {
+            let count = out(|p| x3d_session_rendered_texture_count(s, p))?;
+            for i in 0..count {
                 let t = out(|p| x3d_session_rendered_texture(s, i, p))?;
                 if t.render == 0 {
                     continue;
@@ -429,7 +450,8 @@ impl Session {
                 out(|p| x3d_session_generated_cube_maps(s, p))?,
                 x3d_generated_cube_maps_free,
             );
-            for i in 0..out(|p| x3d_generated_cube_maps_count(maps.0, p))? {
+            let maps_count = out(|p| x3d_generated_cube_maps_count(maps.0, p))?;
+            for i in 0..maps_count {
                 let t = out(|p| x3d_generated_cube_maps_get(maps.0, i, p))?;
                 if t.render == 0 {
                     continue;
@@ -442,16 +464,7 @@ impl Session {
                     users,
                 });
             }
-            Ok(Scene {
-                session: self.clone(),
-                items,
-                layers,
-                lights,
-                fogs,
-                fit,
-                rendered,
-                cubes,
-            })
+            Ok((rendered, cubes, count != 0 || maps_count != 0))
         }
     }
 }

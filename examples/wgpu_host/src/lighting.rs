@@ -332,6 +332,8 @@ impl Lights {
             let mut env_ids = Vec::new();
             let mut ids = Vec::new();
             for it in items {
+                it.projectors = 0;
+                it.env_range = [0; 2];
                 it.light_start = ids.len() as u32;
                 ids.push(it.lights.len() as u32);
                 ids.extend(&it.lights);
