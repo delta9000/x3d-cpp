@@ -198,7 +198,6 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_visibility_delta_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/inline_diagnostics_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/control_primitives_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_edits_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/field_value_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/default_viewer_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/resolver_base_test.cpp"
@@ -277,7 +276,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_nurbs_swept_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_geom2d_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scheme_router_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/extract_untrusted_input_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/extract_untrusted_input_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_edits_test.cpp")
     set(_x3d_gltf_writer_suites
         gltf_writer_animation
         gltf_writer_container
