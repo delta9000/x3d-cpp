@@ -94,9 +94,9 @@ std::vector<core::SFVec3d> indexedFacePoints(const nodes::IndexedFaceSet &mesh) 
   return points;
 }
 
-using FacePoint = std::array<long double, 3>;
+using FacePoint = std::array<double, 3>;
 
-long double faceDot(const FacePoint &a, const FacePoint &b) {
+double faceDot(const FacePoint &a, const FacePoint &b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
@@ -107,7 +107,7 @@ FacePoint faceCross(const FacePoint &a, const FacePoint &b) {
 
 bool faceEdgesCross(const std::vector<FacePoint> &points, const FacePoint &normal) {
   const auto dominant = std::max_element(normal.begin(), normal.end(),
-      [](long double a, long double b) { return std::abs(a) < std::abs(b); });
+      [](double a, double b) { return std::abs(a) < std::abs(b); });
   const auto axis = static_cast<std::size_t>(dominant - normal.begin());
   const auto u = (axis + 1) % 3;
   const auto v = (axis + 2) % 3;
@@ -117,7 +117,7 @@ bool faceEdgesCross(const std::vector<FacePoint> &points, const FacePoint &norma
   };
   struct Edge {
     std::size_t a, b;
-    long double u0, u1, v0, v1;
+    double u0, u1, v0, v1;
   };
   std::vector<Edge> edges;
   edges.reserve(points.size());
@@ -258,7 +258,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     // Work in units of the face extent, so the planarity tolerance does not
     // depend on world translation, model size or the chosen UNIT.
     const auto origin = points.front();
-    long double extent = 0;
+    double extent = 0;
     for (auto &p : points)
       for (std::size_t i = 0; i < p.size(); ++i) {
         p[i] -= origin[i];
@@ -275,7 +275,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     }
     const auto length = std::sqrt(faceDot(normal, normal));
     if (length == 0 || std::ranges::any_of(points, [&](const auto &p) {
-          return std::abs(faceDot(normal, p)) > 1.0e-6L * length;
+          return std::abs(faceDot(normal, p)) > 1.0e-6 * length;
         })) {
       nonPlanar = true;
       return;
