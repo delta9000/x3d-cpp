@@ -645,45 +645,44 @@ jobs:
               bash examples/wgpu_host/check.sh
             '
 
-  # Exploratory macOS/MSVC smoke on the schedules and on dispatch; failures do
-  # not fail the run.
-  cross-platform-smoke:
-    name: Cross-platform smoke (${{ matrix.os }}, exploratory)
+  # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
+  # run it in full, on the schedules and on dispatch.
+  cross-platform:
+    name: Cross-platform behavior suite (${{ matrix.os }})
     needs: changes
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cpp == 'true'
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # macOS: native Apple Clang (arm64) + Ninja via Homebrew.
       - name: (macOS) Install Ninja
         if: runner.os == 'macOS'
         run: brew install ninja
-      - name: (macOS) Configure + build + test
+      - name: (macOS) Configure + build
         if: runner.os == 'macOS'
         run: |
           cmake --preset dev
-          cmake --build --preset dev --target x3d_events_tests x3d_fileresolver_test
-          ctest --preset dev -R 'x3d_events_tests|x3d_fileresolver_test' --output-on-failure
+          cmake --build --preset dev --target x3d_behavior_tests
+      - name: (macOS) Behavior suite
+        if: runner.os == 'macOS'
+        run: ctest --preset dev -L behavior --output-on-failure -j 3 --timeout 600
 
       # Windows: native MSVC (cl) via the VS Developer environment (vswhere +
-      # VsDevCmd — no third-party action, keeping the Forgejo mirror + SHA-pin
-      # conventions intact). Ninja ships with Visual Studio.
-      - name: (Windows) Configure + build + test (MSVC)
+      # VsDevCmd, no third-party action). Ninja ships with Visual Studio.
+      - name: (Windows) Configure + build + behavior suite (MSVC)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           cmake --preset dev || exit /b 1
-          cmake --build --preset dev --target x3d_events_tests x3d_fileresolver_test || exit /b 1
-          ctest --preset dev -R "x3d_events_tests|x3d_fileresolver_test" --output-on-failure
+          cmake --build --preset dev --target x3d_behavior_tests || exit /b 1
+          ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
 
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
   # compilers. The nightly run and dispatch only (the 4× build is too heavy for
