@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <Scene>
+    <Viewpoint position="1.5 0.5 7"/>
+    <Transform translation="1.5 -1.5 0"><Shape><Appearance><Material diffuseColor="0.3 0.5 0.3"/></Appearance><Box size="6 0.2 3"/></Shape></Transform>
+    <HAnimHumanoid DEF="Body" name="body" skeletalConfiguration="BASIC">
+      <HAnimJoint DEF="Root" containerField="skeleton" name="humanoid_root" skinCoordIndex="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23" skinCoordWeight="1 1 1 1 0.8333 0.8333 0.8333 0.8333 0.6667 0.6667 0.6667 0.6667 0.5 0.5 0.5 0.5 0.3333 0.3333 0.3333 0.3333 0.1667 0.1667 0.1667 0.1667">
+        <HAnimJoint DEF="Arm" name="l_shoulder" center="0.5 0 0" skinCoordIndex="4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27" skinCoordWeight="0.1667 0.1667 0.1667 0.1667 0.3333 0.3333 0.3333 0.3333 0.5 0.5 0.5 0.5 0.6667 0.6667 0.6667 0.6667 0.8333 0.8333 0.8333 0.8333 1 1 1 1">
+          <HAnimDisplacer containerField="displacers" name="l_shoulder_bulge" weight="0.5"
+            coordIndex="12 13 14 15" displacements="0 0.2 0 0 0.2 0 0 0.2 0 0 0.2 0"/>
+        </HAnimJoint>
+      </HAnimJoint>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <HAnimJoint USE="Arm" containerField="joints"/>
+      <HAnimDisplacer containerField="displacers" name="tip" weight="1"
+        coordIndex="24 25 26 27" displacements="0.2 0 0 0.2 0 0 0.2 0 0 0.2 0 0"/>
+      <Coordinate DEF="Bind" containerField="skinCoord" point="0 -0.3 -0.3 0 0.3 -0.3 0 0.3 0.3 0 -0.3 0.3 0.5 -0.3 -0.3 0.5 0.3 -0.3 0.5 0.3 0.3 0.5 -0.3 0.3 1 -0.3 -0.3 1 0.3 -0.3 1 0.3 0.3 1 -0.3 0.3 1.5 -0.3 -0.3 1.5 0.3 -0.3 1.5 0.3 0.3 1.5 -0.3 0.3 2 -0.3 -0.3 2 0.3 -0.3 2 0.3 0.3 2 -0.3 0.3 2.5 -0.3 -0.3 2.5 0.3 -0.3 2.5 0.3 0.3 2.5 -0.3 0.3 3 -0.3 -0.3 3 0.3 -0.3 3 0.3 0.3 3 -0.3 0.3"/>
+      <Shape containerField="skin">
+        <Appearance><Material diffuseColor="0.8 0.5 0.3" specularColor="0.5 0.5 0.5"/></Appearance>
+        <IndexedFaceSet creaseAngle="0.8" coordIndex="0 1 5 4 -1 1 2 6 5 -1 2 3 7 6 -1 3 0 4 7 -1 4 5 9 8 -1 5 6 10 9 -1 6 7 11 10 -1 7 4 8 11 -1 8 9 13 12 -1 9 10 14 13 -1 10 11 15 14 -1 11 8 12 15 -1 12 13 17 16 -1 13 14 18 17 -1 14 15 19 18 -1 15 12 16 19 -1 16 17 21 20 -1 17 18 22 21 -1 18 19 23 22 -1 19 16 20 23 -1 20 21 25 24 -1 21 22 26 25 -1 22 23 27 26 -1 23 20 24 27 -1 3 2 1 0 -1 24 25 26 27 -1"><Coordinate USE="Bind"/></IndexedFaceSet>
+      </Shape>
+    </HAnimHumanoid>
+    <TimeSensor DEF="Clock" cycleInterval="2" loop="true"/>
+    <OrientationInterpolator DEF="Swing" key="0 0.5 1" keyValue="0 0 1 0 0 0 1 1.2 0 0 1 0"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Swing" toField="set_fraction"/>
+    <ROUTE fromNode="Swing" fromField="value_changed" toNode="Arm" toField="set_rotation"/>
+  </Scene>
+</X3D>

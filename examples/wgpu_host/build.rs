@@ -165,6 +165,7 @@ fn vulkan_source(name: &str, code: &str) -> String {
             "var entry = projected[id]; projectSample(style, &entry, voxel); projected[id] = entry;",
         ),
         "surface" => surface(code),
+        "skin" => skin(code),
         // RGBA32Float retains the source precision through blending. Round
         // individual samples before a second blend or the final byte resolve.
         "capture" => format!(
@@ -475,5 +476,37 @@ fn live(source: &str) -> String {
     return primColor(triangleColor(v, front));
 }}
 "
+    )
+}
+
+// Vulkan drivers may fuse a multiply and an add (SPIR-V without NoContraction),
+// and Mesa does. Round every product through an opaque integer OR with a
+// uniform zero, so positions and normals keep the CPU skinner's rounding:
+// the products and sums in Mat4::transformPoint, the scaled sums and the
+// squared length's sum order.
+fn skin(code: &str) -> String {
+    let code = replace_once(
+        code,
+        "flags : u32 };",
+        "flags : u32, zero : u32 };
+fn exact(v : vec3f) -> vec3f { return bitcast<vec3f>(bitcast<vec3u>(v) | vec3u(params.zero)); }
+fn columns(m : mat4x4f, v : vec3f) -> vec3f {
+  return exact(m[0].xyz * v.x) + exact(m[1].xyz * v.y) + exact(m[2].xyz * v.z);
+}",
+    );
+    let code = replace_once(
+        &code,
+        "p += (matrix(j) * vec4f(q, 1.0)).xyz * w;",
+        "p += exact((columns(matrix(j), q) + matrix(j)[3].xyz) * w);",
+    );
+    let code = replace_once(
+        &code,
+        "n += (matrix(joints + j) * vec4f(n0, 0.0)).xyz * w;",
+        "n += exact(columns(matrix(joints + j), n0) * w);",
+    );
+    replace_once(
+        &code,
+        "let l = length(n);",
+        "let squares = exact(n * n); let l = sqrt(squares.x + squares.y + squares.z);",
     )
 }

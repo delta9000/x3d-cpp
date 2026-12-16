@@ -164,7 +164,10 @@ Small edits stay incremental. Each mesh upload carries a fingerprint of its
 packed vertices and indices, taken once when it is read. The cache groups
 instance runs by fingerprint and compares the full data only on a hit, so a
 changing Text label or morphing face no longer rehashes every mesh. A
-geometry or skin update keeps the placement's packed light offset while its
+skin pose update reruns the placement's skin compute pass into its own vertex
+buffer and uploads only the pose; the placement, its bindings and the cache
+stay as they are. A skinned mesh is never shared with an instance run. A
+geometry update keeps the placement's packed light offset while its
 scoped light list, layer and render target are unchanged. Additions, a
 changed light list, projectors or EnvironmentLight repack the lights and
 rebuild the cache. Removals leave unused entries in place.
@@ -211,9 +214,9 @@ must lie in [0, 1], be zero at the uncovered corner and cover more than
 
 ### Vulkan modules
 
-Naga 31.0.1 parses and validates all twelve captured modules and five derived
-modules. Cargo embeds the original background, clear, irradiance,
-splat-sort, splat-project and both splat-composite modules. The other five use
+Naga 31.0.1 parses and validates all thirteen captured modules and the nine
+derived from them. Cargo embeds the original background, clear, irradiance,
+splat-sort, splat-project and both splat-composite modules. The other six use
 the following adaptations in `OUT_DIR`. Both versions remain there for inspection.
 
 | Modules | Native behaviour |
@@ -223,6 +226,7 @@ the following adaptations in `OUT_DIR`. Both versions remain there for inspectio
 | `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
 | `surface` | Naga 31 declares a `sample_mask` output as a scalar, which Vulkan rejects (`VUID-SampleMask-SampleMask-04359`). The capture fragment stage reads `sample_index` instead, so it runs once per sample, and discards every sample but its instance's own after shading. |
 | `retained`, `instances` | Retained draws read matrices from a slot table. `instances` reads item data and the visible slot per instance, and adds `vsLive` and `fsLive`. A `premultiply` override serves blending into byte targets. |
+| `skin` | Vulkan permits fusing a multiply and an add, and Mesa fuses them. Every product passes through an integer OR with a uniform zero, and the point transform and squared length sum in the CPU skinner's order, so on lavapipe the skinned positions and normals equal `x3d_session_item_deformed_mesh` bit for bit (`skinned_poses`). |
 | `surface`, `capture`, `resolve` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
 
 ## Vulkan validation
@@ -261,7 +265,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs six CAVE tests, including `draw_into_host_targets`
+The task also runs seven CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `room_targets` feeds two targets, six eyes at 1024 and six at 512,
@@ -277,7 +281,13 @@ face under a scoped PointLight among 27 unchanged boxes and turns a box
 transparent and back. Each frame must fingerprint less than a tenth of the
 mesh data and create fewer than 24 GPU objects, and the cache must report
 the expected blended placements. Exact images must equal an independent
-session; live images must meet the live tolerance. `live_cave_views` compares live drawing with the exact full renderer
+session; live images must meet the live tolerance. `skinned_poses` swings the
+arm of `tests/skin.x3d`, a two-joint humanoid with creased normals and joint
+and humanoid displacers, through four poses in both modes. Each pose must
+neither re-read nor fingerprint the mesh nor create a GPU object, must upload
+less than a tenth of the mesh, and must leave the vertex buffer's positions
+and normals equal to `x3d_session_item_deformed_mesh`; the images must match
+an independent session as in `small_edits`. `live_cave_views` compares live drawing with the exact full renderer
 for every eye of `tests/live.x3d`, `tests/mixed.x3d` and, from inside the
 grid, `animated50` and `city100`. The fixtures cover glyphs, nearest texture
 sampling, overlapping transparency, lines, points and motion. Pixels that

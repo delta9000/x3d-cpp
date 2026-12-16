@@ -1690,3 +1690,153 @@ fn draw_into_host_targets() -> Result<()> {
     );
     Ok(())
 }
+
+// GPU skinning: each new pose rewrites the skinned mesh's vertex buffer in
+// place (no re-read, fingerprint or new buffers), the buffer equals the
+// SDK's CPU-deformed mesh, and the retained frame equals the snapshot.
+#[test]
+#[ignore = "requires Vulkan"]
+fn skinned_poses() -> Result<()> {
+    let g = Gpu::new()?;
+    let path = std::path::Path::new("tests/skin.x3d");
+    let read = |buffer: &Buffer| -> Result<Vec<f32>> {
+        crate::gpu::record_creation();
+        let copy = g.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: buffer.size(),
+            usage: Usage::MAP_READ | Usage::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut enc = g.device.create_command_encoder(&Default::default());
+        enc.copy_buffer_to_buffer(buffer, 0, &copy, 0, buffer.size());
+        g.queue.submit([enc.finish()]);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        copy.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        g.device.poll(wgpu::PollType::wait_indefinitely())?;
+        rx.recv()??;
+        let values = bytemuck::cast_slice(&copy.slice(..).get_mapped_range()?).to_vec();
+        Ok(values)
+    };
+    for mode in [Mode::Exact, Mode::Live] {
+        let open = || -> Result<Session> {
+            let mut session = Session::load(path, SIDE, SIDE)?;
+            session.fit = false;
+            Ok(session)
+        };
+        let (mut session, mut reference) = (open()?, open()?);
+        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
+        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let head = super::tracked(room, 0.);
+        let eyes = super::walls(room, head, &[SIDE; 12])?;
+        super::set_views(&session, &eyes)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        let mut images = Captures::new();
+        let mut targets = [super::Target {
+            side: SIDE,
+            eyes: 0..12,
+            format: COLOR,
+            cache: Cache::new(&g, &scene, &images, mode, SIDE, COLOR)?,
+        }];
+        let mut previous = Vec::new();
+        for t in [0.3, 0.6, 1.1, 1.5] {
+            let (objects, hashed) = (created(), crate::mesh::hashed());
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                mode,
+                &mut Times::default(),
+            )?;
+            let label = format!("{mode:?} t={t}");
+            assert_eq!(crate::mesh::hashed(), hashed, "{label}: mesh re-read");
+            assert_eq!(created(), objects, "{label}: new GPU objects");
+            let mut skins = 0;
+            for it in &scene.items {
+                let Content::Surface(surface) = &it.content else {
+                    continue;
+                };
+                let mesh = &surface.0;
+                let Some(skin) = &mesh.skin else {
+                    continue;
+                };
+                skins += 1;
+                assert!(
+                    skin.normals && skin.displacers,
+                    "{label}: test covers normals and displacers"
+                );
+                let full = mesh.vertices.len() * STRIDE * 4;
+                assert!(
+                    skin.uploaded > 0 && skin.uploaded * 10 < full as u64,
+                    "{label}: uploaded {} of {full}",
+                    skin.uploaded
+                );
+                let gpu = read(&mesh.vb)?;
+                let cpu = unsafe {
+                    Owned(
+                        out(|p| x3d_session_item_deformed_mesh(scene.session.raw, it.id, p))?,
+                        x3d_mesh_free,
+                    )
+                };
+                let m = unsafe { out(|p| x3d_mesh_view(cpu.0, p))? };
+                let n = m.vertex_count;
+                assert_eq!(n, mesh.vertices.len());
+                let positions = unsafe { slice(&cpu, m.positions, 3 * n) };
+                let normals = unsafe { slice(&cpu, m.normals, 3 * n) };
+                for i in 0..n {
+                    let v = &gpu[i * STRIDE..];
+                    assert_eq!(v[..3], positions[3 * i..3 * i + 3], "{label}: position {i}");
+                    assert_eq!(mesh.vertices[i][..3], positions[3 * i..3 * i + 3]);
+                    assert_eq!(v[3..6], normals[3 * i..3 * i + 3], "{label}: normal {i}");
+                }
+                previous.push(gpu);
+            }
+            assert_eq!(skins, 1, "{label}: expected one GPU skin");
+            super::set_views(&reference, &eyes)?;
+            let snapshot = reference.tick(&g, t, false)?;
+            let c = targets[0]
+                .cache
+                .as_mut()
+                .expect("expected retained rendering");
+            for e in [0, 1] {
+                c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                let actual = Scene::readback(
+                    &g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.resolved.texture(),
+                )?;
+                let expected = snapshot.pixels(
+                    &g,
+                    SIDE,
+                    SIDE,
+                    1,
+                    Some(eyes[e].camera()),
+                    &mut images,
+                    None,
+                )?;
+                let error = live_error(&actual, &expected, SIDE as usize, 2);
+                if mode == Mode::Exact {
+                    assert!(actual == expected, "{label} eye={e}: image mismatch");
+                } else {
+                    assert!(error.over * 500 <= error.foreground, "{label} eye={e}");
+                }
+            }
+        }
+        // The arm moves between the sampled poses.
+        assert!(
+            previous.windows(2).all(|w| w[0] != w[1]),
+            "{mode:?}: pose never changed"
+        );
+    }
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
