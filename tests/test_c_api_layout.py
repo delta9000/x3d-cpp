@@ -84,3 +84,12 @@ def test_record_matches_the_header_minor_and_functions() -> None:
     record = _record()
     assert record["minor"] == layout.abi_minor(text)
     assert record["functions"] == layout.functions(text)
+
+
+def test_python_declarations_are_generated_from_the_header() -> None:
+    spec = importlib.util.spec_from_file_location(
+        "x3d_c_python_generate", ROOT / "adapters/c_api/python/generate.py")
+    generate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generate)
+    assert generate.OUTPUT.read_text(encoding="utf-8") == generate.generate(), (
+        "run adapters/c_api/python/generate.py")

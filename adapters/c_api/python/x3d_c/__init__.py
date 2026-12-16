@@ -1,8 +1,9 @@
 """Embed x3d-cpp with its C ABI. A Library loads sessions and tilesets."""
 from __future__ import annotations
 
+from array import array
 import ctypes as C
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, make_dataclass
 from operator import index
 import os
 import warnings
@@ -10,6 +11,7 @@ from typing import Callable, Sequence
 
 from . import _fields
 from . import _layout as abi
+from ._fields import Image
 from ._layout import ResourceKind, ResourceStatus, X3D_C_API_VERSION
 from ._native import open_library
 
@@ -38,6 +40,36 @@ class RenderChanges:
     fog_changed: bool
     lights_changed: bool
     truncated: bool
+
+
+@dataclass(frozen=True)
+class Mesh:
+    """A copy of one placement's mesh. Arrays are flat; None marks an absent stream."""
+    positions: array            # 'f', 3 per vertex
+    normals: array | None       # 'f', 3 per vertex
+    indices: array              # 'I'
+    texcoords: array | None     # 'f', 2 per vertex (set 0)
+    colors: array | None        # 'f', RGBA per vertex
+    tangents: array | None      # 'f', 4 per vertex
+    fog_depths: array | None    # 'f', 1 per vertex
+    vertex_count: int
+    topology: int               # 1 triangles, 2 lines, 3 points
+    ccw: bool
+    solid: bool
+    glyph_mesh: bool
+    color_alpha: bool
+    texcoord_set_count: int
+    vertex_attribute_count: int
+
+
+def _material_value(value):
+    return tuple(value) if isinstance(value, C.Array) else value
+
+
+# Every x3d_material_data member, as copied Python values (arrays become tuples).
+Material = make_dataclass(
+    "Material", [(name, object) for name, _ in abi.x3d_material_data._fields_], frozen=True)
+Material.__doc__ = "A copy of one placement's x3d_material_data; see the C API render feed."
 
 
 @dataclass(frozen=True)
@@ -144,6 +176,11 @@ class _Resolver:
 class Library:
     def __init__(self, path: str | os.PathLike | None = None):
         self._lib = open_library(path)
+
+    @property
+    def native(self) -> C.CDLL:
+        """The loaded library with every x3d_c.h function declared for ctypes."""
+        return self._lib
 
     def load_file(self, path: str | os.PathLike, *, resolver: Resolver | None = None) -> Session:
         """Load from disk. The optional resolver serves subsequent session requests."""
@@ -276,6 +313,11 @@ class Session(_Handle):
             # create consumes and clears doc after argument checks.
             self._lib.x3d_doc_free(doc)
 
+    @property
+    def handle(self) -> C.c_void_p:
+        """The x3d_session pointer for calls through Library.native."""
+        return self._handle
+
     def tick(self, now_seconds: float):
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
 
@@ -325,6 +367,47 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_item_transform(
             self._handle, _unsigned(item, C.c_uint32), matrix))
         return tuple(matrix)
+
+    def item_mesh(self, item: int) -> Mesh:
+        """Copy the placement's mesh from the latest snapshot or delta."""
+        mesh = C.c_void_p()
+        try:
+            self._check(self._lib.x3d_session_item_mesh(
+                self._handle, _unsigned(item, C.c_uint32), C.byref(mesh)))
+            data = abi.x3d_mesh_data()
+            self._check(self._lib.x3d_mesh_view(mesh, C.byref(data)))
+            n = data.vertex_count
+
+            def floats(pointer, width):
+                return array("f", pointer[:n * width]) if pointer and n else None
+
+            return Mesh(
+                positions=floats(data.positions, 3) or array("f"),
+                normals=floats(data.normals, 3),
+                indices=array("I", data.indices[:data.index_count]) if data.index_count
+                else array("I"),
+                texcoords=floats(data.texcoords, 2), colors=floats(data.colors, 4),
+                tangents=floats(data.tangents, 4), fog_depths=floats(data.fog_depths, 1),
+                vertex_count=n, topology=data.topology, ccw=bool(data.ccw),
+                solid=bool(data.solid), glyph_mesh=bool(data.glyph_mesh),
+                color_alpha=bool(data.color_alpha),
+                texcoord_set_count=data.texcoord_set_count,
+                vertex_attribute_count=data.vertex_attribute_count)
+        finally:
+            self._lib.x3d_mesh_free(mesh)
+
+    def item_material(self, item: int) -> Material:
+        """Copy the placement's front material from the latest snapshot or delta."""
+        material = C.c_void_p()
+        try:
+            self._check(self._lib.x3d_session_item_material(
+                self._handle, _unsigned(item, C.c_uint32), C.byref(material)))
+            data = abi.x3d_material_data()
+            self._check(self._lib.x3d_material_view(material, C.byref(data)))
+            return Material(**{name: _material_value(getattr(data, name))
+                               for name, _ in data._fields_})
+        finally:
+            self._lib.x3d_material_free(material)
 
     def pick(self, origin, direction, view: int | None = None) -> PickHit | None:
         """Nearest hit on a world ray. An indexed ray tests the navigation layer."""

@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Python binding covers the whole C ABI.** `adapters/c_api/python/generate.py`
+  now writes the ctypes signature of every `x3d_c.h` function (236), and
+  `Library.native` exposes them with `Session.handle` for raw calls; a pytest
+  checks the generated file against the header. New high-level calls:
+  `Session.item_mesh` (flat `array` copies of every vertex stream and the
+  indices) and `Session.item_material` (every `x3d_material_data` member).
+  SFImage and MFImage fields read and write as `Image(width, height,
+  components, pixels)`.
+
 - Live scene edits (ADR-0126, C ABI minor 6): `RuntimeSession::childNodes`,
   `createNodes`, `insertNode`, `removeNode`, `addRoute` and `removeRoute`,
   and in C `x3d_session_child_count`, `x3d_session_child`,
