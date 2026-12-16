@@ -30,7 +30,7 @@ script an in-process `SaiContext`, its only channel back into the scene.
 
 `SaiContext` is the Script-backend API: the runtime's implementation of the
 Scene Access Interface services a Script calls (ISO/IEC 19775-2). Hosts do not use it;
-they use the [SDK facade](sdk-facade.md) or the [C API](../c-api.md), and other processes
+they use the [SDK facade](sdk-facade.md) or the [C API](../c-api/index.md), and other processes
 use [X3DRC](../x3drc.md).
 
 What script code sees (the `Browser` object, field-type objects, node handles)
@@ -69,7 +69,7 @@ Duktape is an ES5 engine for embedders that want it.
 A `RuntimeSession` attaches a `ScriptSystem` when
 [`SessionOptions::scripts`](../runtime-session.md#scripts-in-a-session) names an
 engine. The C ABI embeds one engine chosen at build time; see
-[C API](../c-api.md).
+[C API](../c-api/index.md).
 
 An installed-package consumer links `x3d_cpp::quickjs` (or `x3d_cpp::duktape`)
 for a bundled engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
@@ -217,7 +217,7 @@ runs nothing. The Duktape backend uses `duk_pcompile_lstring` and QuickJS
 inline url entry, and returns one `Script 'DEF': message` per failure (with
 ` url[i]` for a url entry); `x3d validate` reports them as `syntax` errors
 ([CLI suite](cli-suite.md#validation)) and `x3d_doc_validate` as
-`X3D_DIAGNOSTIC_SCRIPT` ([C API](../c-api.md)).
+`X3D_DIAGNOSTIC_SCRIPT` ([C API](../c-api/index.md)).
 
 Values cross the seam as `std::any` holding the runtime's own field types plus
 an `X3DFieldType` tag; no language objects cross it. SFString and MFString

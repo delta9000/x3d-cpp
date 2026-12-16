@@ -367,7 +367,8 @@ class PointPickSensor(Model):
             "38.4.2", "PickableGroup.pickable FALSE prevents its children from being picked."),
         "object-type": Rule(
             "38.3.1", "objectType and matchCriterion filter PickableGroup targets; ALL matches "
-            "any non-NONE objectType regardless of matchCriterion.", "reading"),
+            "any non-NONE objectType regardless of matchCriterion"
+            " (finding PICK-MODEL-READINGS).", "reading"),
         "clear": Rule(
             "38.4.3", "When nothing is picked pickedPoint holds no values.", "reading"),
         "send-change": Rule(
@@ -585,7 +586,8 @@ class PrimitivePickSensor(Model):
             "38.4.2", "PickableGroup.pickable FALSE prevents its children from being picked."),
         "object-type": Rule(
             "38.3.1", "objectType and matchCriterion filter PickableGroup targets; ALL matches "
-            "any non-NONE objectType regardless of matchCriterion.", "reading"),
+            "any non-NONE objectType regardless of matchCriterion"
+            " (finding PICK-MODEL-READINGS).", "reading"),
         "undecided": Rule(
             "38.4.4", "A target sphere within 8% of its radius of touching the primitive is not "
             "compared.", "open"),
@@ -757,7 +759,8 @@ class VolumePickSensor(Model):
             "38.4.2", "PickableGroup.pickable FALSE prevents its children from being picked."),
         "object-type": Rule(
             "38.3.1", "objectType and matchCriterion filter PickableGroup targets; ALL matches "
-            "any non-NONE objectType regardless of matchCriterion.", "reading"),
+            "any non-NONE objectType regardless of matchCriterion"
+            " (finding PICK-MODEL-READINGS).", "reading"),
         "undecided": Rule(
             "38.4.5", "A target vertex near a hull plane or a bounding overlap without a vertex "
             "inside is not compared.", "open"),

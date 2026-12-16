@@ -7,7 +7,7 @@ tick by tick, from the clause text alone. The harness puts many instances in
 one scene, runs it in x3d_scene_run, and compares. A prediction names the rule
 that decided it, so a run reports how many observations each rule settled.
 
-Format and rules: docs/wiki/reference/spec-models.md.
+Format and rules: docs/wiki/reference/spec-models/index.md.
 """
 
 from __future__ import annotations

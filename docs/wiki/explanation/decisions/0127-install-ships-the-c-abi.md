@@ -6,7 +6,7 @@ updated: 2026-12-16
 related:
   - 0089-c-api-abi.md
   - 0122-api-roles.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
   - ../../reference/subsystems/sdk-facade.md
 ---
 

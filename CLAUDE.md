@@ -31,7 +31,7 @@ Write an ADR (`docs/wiki/explanation/decisions/NNNN-*.md`) only for a binding de
   ABI (`adapters/c_api` — keep `x3d_c.map` and `X3D_C_API_VERSION`/`SOVERSION` in sync); other
   processes control a running scene over X3DRC (`adapters/x3drc`). The C++ runtime is canonical
   and the C ABI is the boundary for out-of-tree hosts (ADR-0122): a host-facing feature is done
-  when the C ABI reaches it or `docs/wiki/reference/c-api.md` lists it as C++ only, and the
+  when the C ABI reaches it or `docs/wiki/reference/c-api/index.md` lists it as C++ only, and the
   adapter only marshals—scene rules go in `runtime/`. X3D is the behavioral spine—
   compose cleanly with glTF, USD, BVH, C99, X3DRC, and Wasm. The old `sai/` SDK was retired
   (ADR-0098; source at `5da1870`): "SAI" names only the Script binding surface

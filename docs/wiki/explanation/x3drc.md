@@ -21,7 +21,7 @@ the [X3DRC 0.1 reference](../reference/x3drc.md).
 
 | Program | Examples | How it uses x3d-cpp |
 |---|---|---|
-| A host | A renderer, a game engine plug-in, a simulator, the CLI | Links the runtime, owns the frame loop, calls the [C++ SDK](../reference/subsystems/sdk-facade.md) or the [C API](../reference/c-api.md) on its own thread |
+| A host | A renderer, a game engine plug-in, a simulator, the CLI | Links the runtime, owns the frame loop, calls the [C++ SDK](../reference/subsystems/sdk-facade.md) or the [C API](../reference/c-api/index.md) on its own thread |
 | A controller | An operator console on a tablet, a notebook, a test harness, an AI agent, a dashboard | Attaches to a scene a host already runs, from another process, often another language or machine |
 
 A host needs a library API. A controller needs a protocol: it cannot share the host's thread,

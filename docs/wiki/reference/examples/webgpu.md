@@ -1,0 +1,287 @@
+---
+title: WebGPU renderer
+summary: The browser renderer of the render feed, its view options, what it draws as the CPU rasterizer does, and the pixel-model and scene-suite gates that compare it with that reference.
+tags: [reference, examples, rendering, webgpu, wasm]
+updated: 2026-12-16
+related:
+  - web.md
+  - cpu-raster.md
+  - wgpu-host.md
+  - ../spec-models/pixels.md
+  - ../../explanation/decisions/0113-reference-shadow-maps.md
+  - ../../explanation/decisions/0116-mip-splatting.md
+  - ../../explanation/decisions/0119-reverse-z.md
+  - ../../explanation/decisions/0120-linear-splat-blending.md
+  - ../../explanation/decisions/0121-splat-lod.md
+---
+
+# WebGPU renderer
+
+Source: `examples/web/web/webgpu/` and `examples/web/webgpu/`. A WebGPU
+renderer of the [browser viewer](web.md)'s render feed that writes WGSL for the
+X3D lighting model. Every viewer page draws with it; where the browser has no
+WebGPU, WebGPU fails to start or its device is lost, the page shows a "WebGPU
+required" message with the reason in place of the world. The shaders evaluate
+the clauses as [`x3d_cpu_raster`](cpu-raster.md) does, which stays the
+reference: colours are written without a transfer function and clamped at 1.
+The [native wgpu host](wgpu-host.md) shares the WGSL.
+
+The renderer is not part of `mise run ci`. CI gates it against
+`x3d_cpu_raster` on pull requests in the `webgpu` class, on the schedules and
+on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
+
+## Files
+
+| File | Role |
+|---|---|
+| `web/x3d-webgpu.js` | Entry point exporting `requestDevice`, `X3DWebGPUView`, `renderToPixels`, `WGSL` and `BG_WGSL` |
+| `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, WGSL and frame drawing |
+| `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
+| `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
+| `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
+| `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE]`; starts the server when none is running |
+| `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
+| `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
+| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
+
+## View
+
+`X3DWebGPUView(device, browser, format, options)` pulls the feed with
+`sync(full)` and encodes a frame with
+`render(encoder, colorView, depthView, w, h, resolveView)`. `depthView` must
+come from a texture with `TEXTURE_BINDING` usage, because volumes read it.
+
+| Option | Effect |
+|---|---|
+| `samples: 4` | 4x multisampling as `x3d_cpu_raster --samples 4`: `colorView` and `depthView` are 4x multisampled and the frame resolves into `resolveView` |
+| `hostCamera: { view, projection, width, height }` | Draw with the host's matrices; see [Host camera](#host-camera) |
+| `fitCamera` (default true) | Without a bound Viewpoint, frame the scene as `fitCamera(bounds, fov, (0.45, 0.35, 1), 1.25)`; a finite visibility limit still applies. `render.html` turns it off for a scene with a LayerSet, as the CPU rasterizer does |
+| `clearColor` (default 0.10 0.12 0.18) | The clear colour without a Background |
+| `glyphAtlas: { width, height, rgba }` | The atlas the browser's glyph handler indexes |
+| `splatLod: { pixels, budget }` | [Splat LOD](#gaussian-splats) |
+| `splatSort: 'cpu'` | Sort splats on the CPU ([Gaussian splats](#gaussian-splats)) |
+
+The GPU's standard sample positions, its 1/16 pixel vertex snapping and its
+top-left rule are the ones the CPU rasterizer uses. On 8-bit unorm targets,
+opaque triangles round half steps up after shading and any hatch overlay.
+Blended triangles keep their unrounded source colour. For 4× readback,
+`renderToPixels` averages the four stored bytes per channel and rounds half
+steps up.
+
+### Depth
+
+Camera passes use [reverse Z](../../explanation/decisions/0119-reverse-z.md)
+in `depth32float`. The near plane is 1 and each viewport clears to 0.
+`greater` keeps the first opaque writer on an equal sample. Each layer and
+RenderedTexture reads its own `far_limited` flag. A zero flag selects
+infinite perspective depth or a scene-bound orthographic range. A finite
+camera clips at `far_plane`. RenderedTexture `depth_map` output remains
+linear from black at near to white at far or the scene bound. Untouched
+pixels are white. Shadow maps keep the forward test in
+[ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md).
+
+### Host camera
+
+Pass `hostCamera` to `X3DWebGPUView`, or call `view.setHostCamera(camera)`
+before ticking and syncing each eye. Pass `null` to clear the registered views
+and restore the bound camera. Each call with a camera replaces the list with
+one view. `sync()` extracts slot zero. Use the
+[CPU renderer's matrix convention](cpu-raster.md#host-camera). The browser gate
+client accepts the same `--camera FILE` option, and `mise run web-webgpu-suite`
+also compares off-axis views against the CPU renderer.
+
+## What it draws
+
+| Feature | Drawn as cpu_raster draws it | Not drawn |
+|---|---|---|
+| Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. Each placement’s skin pose supplies positions and normals for colour, with or without shadow lights: a compute pass skins them into the placement’s own vertex buffer from `x3d_session_item_skin` and `x3d_session_item_skin_pose`, and the posed source positions give the pose bounds and shadow fits. Shadow depth uses the same pose. The feed includes morphs from coordinate changes and HAnim displacers. | Authored texture-coordinate streams on lines and non-sprite points. Neither renderer samples these streams. |
+| Point sprites | The material’s `point_sprite` flag selects PointSet sprites even at the default point size. Each 2D texture stage applies its TextureTransform to the pixel-centre coordinates and their derivatives. The material’s alpha mode controls coverage and blending. | |
+| Particle systems | Each layer expands the live particles with the camera’s world right and up axes. Blended systems sort by the eye depth of their local origin. | |
+| Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with alpha: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | Author shader programs |
+| Textures | Every material slot uses texel-exact sampling (wrap, border, filters, mipmaps, anisotropy). Textures include PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, ImageCubeMapTexture (DDS cube URLs), 3D textures, TextureProjector and TextureProjectorParallel (first 4) | |
+| Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. A one-shot capture (`NEXT_FRAME_ONLY`, or a RenderedTexture's first draw) stays requested from the sync that sees it until a `render()` draws it, so a host that ticks and syncs twice before its first frame (`WebGPUCanvas` loads with a tick and a sync) still draws it. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
+| Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
+| Shadows | [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) shadows for directional, point and spot lights, with a one-texel normal offset and 3 × 3 percentage-closer filtering. Each view uses up to 48 single-sample 1024 × 1024 depth layers. A light whose complete map cannot fit still illuminates the scene. Texture projectors test rays against the layer’s `castShadow` triangles. A hit reduces the projected light by `shadowIntensity`. Phong and physical materials receive shadows at the pixel centre at both sample counts. | |
+| EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. ComposedCubeMapTexture and ImageCubeMapTexture use the light’s rotation. Generated cubes use world directions. | |
+| Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
+| Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
+| Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort). VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style, including opacity and blend weight transfer functions from image URLs. | |
+
+### Projectors and cube maps
+
+With `shadows` enabled, TextureProjector tests the segment from the fragment
+to the projector. TextureProjectorParallel tests an unbounded ray opposite
+its direction. Both use the same eye-space triangles, including blended
+casters. The triangle buffer uses 48 bytes per triangle and must fit
+`maxStorageBufferBindingSize`.
+
+For ComposedCubeMapTexture on an EnvironmentLight, the renderer reads each
+PixelTexture or ImageTexture face through `x3d_environment_lights_texture_stage`.
+Diffuse projection requires all six faces. Specular reflections use each
+face’s magnification filter, clamp to its edges and sample white where a
+face is missing. The six RGBA8 layers use the largest face width and height
+and must fit within 1 GiB and the device’s 2D texture limits.
+
+For ImageCubeMapTexture, the browser tries URLs in order relative to the
+texture’s base URL. It decodes the top mip level of DDS cubes for materials
+and EnvironmentLight. Supported formats include uncompressed RGB and
+luminance with optional alpha, BC1, BC2 and BC3. The six RGBA8 faces
+must fit within 1 GiB and each face must fit the device’s 2D texture limit.
+Missing faces in a partial cube sample white. A resolved 2D image supplies
+no cube map. `texturesReady()` waits for the decode.
+
+### Gaussian splats
+
+GaussianSplats use [Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md).
+The renderer estimates the capture pitch from each splat's smallest local
+spread. It uploads smoothed world covariances, compensated opacities, centres
+and spherical harmonics in mesh order and reuses them as the camera moves.
+The compute shader projects each ellipse, adds 0.3 px² per axis and scales
+opacity by the ratio of projected areas before and after filtering. At both
+sample counts the fragment shader evaluates the ellipse at the pixel centre.
+
+After surfaces and volumes, the fragment shader reads the scene colour and
+depth per sample. It walks the set bits of a tile mask in sorted order,
+[blends in linear f32](../../explanation/decisions/0120-linear-splat-blending.md)
+and encodes the result to sRGB once. Projected records use 48 bytes per
+splat. Each tile uses one bit per splat rounded up to whole 32-bit words.
+Tiles start at 16 × 16 pixels and grow to keep the masks within the device
+storage binding limit.
+
+Splats share one draw order per layer or capture target.
+A WGSL radix sort orders indices by decreasing
+squared distance from the eye. Its key is the full binary32 distance from
+`SplatProjection.hpp`. Eight four-bit passes use workgroup scans and require
+no subgroups. For equal keys, the renderer reproduces the partition order of
+the CPU reference build's libstdc++ `std::sort`, including culled entries.
+Other C++ standard libraries can order ties differently.
+
+The order stays valid until the eye position, splat data or placements
+change. A device without the required compute limits uses a CPU index sort
+automatically. The view option `splatSort: 'cpu'` selects that path explicitly.
+Each attribute buffer must fit the device's `maxStorageBufferBindingSize`.
+`requestDevice()` requests the adapter's buffer limits.
+
+At 1× and 4× MSAA, opaque triangles in a layer with splats interpolate divided
+depth at each sample in the same [0, 1] range as the splat's centre.
+
+Set `splatLod: { pixels: 1, budget: 400000 }` for a
+[1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and at
+most 400000 splats per layer. Use a finite positive threshold and an integer
+budget from 1 to 4294967295. Omit the option for full detail. With LOD enabled,
+`view.splatBuildMs` accumulates hierarchy construction time in milliseconds
+during sync (undefined before the first build; cache hits leave it unchanged),
+and `view.splatSelected` reports the last layer's cut size.
+
+### Volumes
+
+Volumes march from the near plane to sample 0's depth. An infinite endpoint
+gives the ray direction and the volume box bounds the march. For trilinear filtering,
+the shader clamps each of the eight texel coordinates to the source texture
+before looking it up in a packed 2D texture array. Segment identifiers use
+the nearest texel. The array uses 32-bit texel indices and must fit the
+device's texture dimensions and layer count. Storage buffers
+hold the texture descriptors, styles, flattened style operations, isosurfaces
+and lights in scope, including the headlight when enabled. Each buffer must
+fit `maxStorageBufferBindingSize`.
+
+For an opacity or blend weight table without decoded pixels, the browser
+tries the image URLs in order relative to the texture's base URL.
+`texturesReady()` waits for these images. If none decodes, the opacity map
+uses the voxel's first component and a `TABLE` weight uses the first opacity.
+
+### Draw visibility
+
+WebGPU reads [placement masks](../c-api/views.md#placement-visibility) for each
+layer viewport, RenderedTexture, generated cube face and shadow face.
+A generated cube uses one six-view query. With no shadow maps, the renderer
+skips invisible items before particle expansion and uniform uploads.
+Light fitting, projector tests and transparency sorting see the full input.
+Attached tile sessions use host transforms and bypass the parent mask.
+Splat LOD selection retains its shared budget across placements.
+
+## Headless rendering
+
+Playwright's Chromium exposes WebGPU in headless mode with
+`--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan`,
+on a page served over http (`navigator.gpu` is absent on `about:blank`). The
+adapter is SwiftShader, a CPU implementation that compiles a pipeline at its
+first draw (about 10 s for the lit pipeline and for the volume pipeline); the
+server keeps them for later scenes. `server.mjs` serves
+`build-web/site/` (or `X3D_WEB_SITE`) on `127.0.0.1:8790` (or
+`X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
+scene's relative urls resolve. It needs Node and the `playwright` package.
+
+After `mise run web`, `mise run web-wgsl` captures the WGSL modules submitted to `createShaderModule` in headless Chromium at 1 and 4 samples and validates each distinct source with `naga-cli` 31.0.1.
+
+On a 2026-12-12 run in headless Chromium on SwiftShader (256 × 256, 1 sample,
+200 frames per scene), `render()` spent 5.72 ms median and 6.81 ms p95 of CPU
+time before submission on `city100`, and 0.145 ms and 0.190 ms on the animated
+`orrery`.
+
+## Pixel models
+
+`mise run web-webgpu` runs the [pixel models](../spec-models/pixels.md) the
+renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). IsoContour
+compiles a pipeline per case (about 10 s each on SwiftShader), so it runs on a
+second browser on port 8791 beside the others. On 2026-12-11, at 8 seeds × 25
+cases each, every model below had 0 differing cases.
+
+| Area | Models |
+|---|---|
+| Lighting, fog, clipping | LitFace, ShadowedFace, ClipPlanes, ScopedFog, AuthoredFogDepth, CreasePixels, PhysicallyLitFace |
+| Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
+| Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
+| Layout | LayoutRectangles |
+| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
+| Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
+
+ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
+rasterizer interprets and this renderer does not run. These results hold for
+SwiftShader; no hardware adapter has been checked.
+
+## Suite gate
+
+`mise run web-webgpu-suite` renders the [scene suite](../scene-suite.md) with
+`x3d_cpu_raster` (`X3D_CPU_RASTER`, default
+`build-cpuraster/examples/cpu_raster/x3d_cpu_raster`) and with this renderer at
+96 × 96, at 1 sample and at 4, and checks each scene against
+`webgpu/suite_baseline.json`. For particle scenes it uses frame zero of
+`x3d_cpu_raster --animate`, which runs the particle simulator.
+
+| Per scene | Rule |
+|---|---|
+| `bad`, `bad0`, `maxd` (pixels more than 2 steps apart, pixels that differ at all, largest channel difference) | Equal to the baseline entry; a scene with no entry is byte-identical. A rise fails, and so does a fall (the baseline is stale) |
+| Flat colour (one colour in the CPU image) | Matches the baseline's `blank` list, so a scene that stops or starts drawing fails |
+| Render failure (`cpu-fail`, `gpu-fail`, `timeout`, `error`) | Fails unless the baseline's `fail` list names the scene with that status |
+| Adapter | SwiftShader (the baseline records the adapter and Chromium version it was taken on) |
+| Scene list | A baseline entry for a scene that no longer exists fails |
+
+A failing scene is rendered again; a different image is reported as
+`NONDETERMINISTIC`. A change that moves pixels on purpose reruns
+`python3 examples/web/webgpu/suite_diff.py tests/scenes OUT CPU [--samples 4] --baseline examples/web/webgpu/suite_baseline.json --update`
+at both sample counts and commits the baseline; `--update` keeps the optional
+`reason` of each entry. `--shard I/N` renders a stable subset.
+
+On 2026-12-13 (Chromium 158.0.8127.88, after reverse Z), 492 of 523 scenes
+were byte-identical at 1 sample and 491 at 4; 503 and 501 were within two
+colour steps. The two scenes past two steps on at least 1 % of pixels draw
+coplanar surfaces (`NURBS/contour-2d.x3d`, `NURBS/nurbs-trimmed-surface.x3d`).
+260 scenes draw one flat colour at 1 sample, most of them behaviour scenes with
+nothing to draw. Two runs, one in a fresh browser, gave identical images for
+every scene. The whole suite takes under a minute once the pipelines are
+compiled.
+
+The gate compares the two renderers, which draw from the same extraction, so
+it does not check the spec; the pixel models do. It renders time zero only:
+animation, interaction and particles after their first tick are not compared.
+
+## Related
+
+- [Browser viewer](web.md) and [native wgpu host](wgpu-host.md)
+- [CPU rasterizer](cpu-raster.md) and [Pixel models](../spec-models/pixels.md)
+- [ADR-0113: Reference shadow maps](../../explanation/decisions/0113-reference-shadow-maps.md),
+  [ADR-0116: Mip-Splatting](../../explanation/decisions/0116-mip-splatting.md),
+  [ADR-0119: Reverse Z](../../explanation/decisions/0119-reverse-z.md),
+  [ADR-0120: Linear splat blending](../../explanation/decisions/0120-linear-splat-blending.md) and
+  [ADR-0121: Splat LOD](../../explanation/decisions/0121-splat-lod.md)

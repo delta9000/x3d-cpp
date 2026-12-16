@@ -7,7 +7,7 @@ related:
   - 0027-reference-lighting-evaluator.md
   - 0028-shadow-visibility-seam.md
   - ../../reference/examples/cpu-raster.md
-  - ../../reference/spec-models.md
+  - ../../reference/spec-models/index.md
 ---
 
 # ADR-0113: Reference shadow maps
@@ -144,5 +144,5 @@ cannot cast into that face.
 ## Related
 
 - [CPU rasterizer](../../reference/examples/cpu-raster.md)
-- [Pixel models](../../reference/spec-models.md#pixel-models)
+- [Pixel models](../../reference/spec-models/pixels.md)
 - [ADR-0028, shadow visibility](0028-shadow-visibility-seam.md)

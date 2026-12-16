@@ -5,17 +5,17 @@ tags: [reference, examples, rendering, webgpu, c-api]
 updated: 2026-12-14
 related:
   - index.md
-  - web.md
+  - webgpu.md
   - cpu-raster.md
-  - ../c-api.md
+  - ../c-api/index.md
   - ../../explanation/decisions/0117-native-wgpu-host.md
 ---
 
 # Native wgpu host
 
 `examples/wgpu_host/` renders a local X3D scene into a binary RGB PPM with
-wgpu on Vulkan. It links the [C ABI](../c-api.md) and uses the WGSL of the
-[browser renderer](web.md#webgpu-renderer). The SDK has no wgpu dependency.
+wgpu on Vulkan. It links the [C ABI](../c-api/index.md) and uses the WGSL of the
+[browser renderer](webgpu.md). The SDK has no wgpu dependency.
 
 ## Build and render
 
@@ -106,7 +106,7 @@ commands. The frame pipelines supply the two volume depth variants.
 The extractor also reads the renderer’s layout constants and
 MultiTexture mode order. See [ADR-0117](../../explanation/decisions/0117-native-wgpu-host.md).
 
-The host queries [placement masks](../c-api.md#placement-visibility) per
+The host queries [placement masks](../c-api/views.md#placement-visibility) per
 layer viewport, RenderedTexture and generated cube face. It batches each
 light's shadow faces after fitting them. Projector rays and transparent
 sorting use the full list before the host skips draws.
@@ -248,7 +248,7 @@ The gate also compares off-axis renders with the CPU using
 `examples/web/webgpu/off_axis.py`. The comparison writes JSON and scene images under `build-wgpu/pixels/`.
 `X3D_WGPU_OUT` overrides that directory.
 
-The 23 [browser gate models](web.md#headless-rendering) render at 64 × 64.
+The 23 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
 The report counts mismatches against each model’s predicted colours with
 the spec oracle’s 1.02-step tolerance. It separately counts exact RGB
 differences against `x3d_cpu_raster` at the checked pixels and across the
@@ -342,7 +342,7 @@ its `reverse-z/` subdirectory matched at both settings.
 
 ### Scene results
 
-| Samples | Native identical | [Browser identical](web.md#headless-rendering) | Native within two steps | Browser within two steps |
+| Samples | Native identical | [Browser identical](webgpu.md#suite-gate) | Native within two steps | Browser within two steps |
 |---|---:|---:|---:|---:|
 | 1× | 520/523 | 492/523 | 521/523 | 503/523 |
 | 4× | 516/523 | 491/523 | 518/523 | 501/523 |

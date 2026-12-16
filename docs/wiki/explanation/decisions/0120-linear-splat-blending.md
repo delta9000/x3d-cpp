@@ -7,7 +7,7 @@ related:
   - 0116-mip-splatting.md
   - 0119-reverse-z.md
   - ../../reference/examples/cpu-raster.md
-  - ../../reference/examples/web.md
+  - ../../reference/examples/webgpu.md
 ---
 
 # ADR-0120: Linear-light blending for GaussianSplats

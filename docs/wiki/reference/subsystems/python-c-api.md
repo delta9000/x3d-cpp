@@ -4,12 +4,12 @@ summary: Load a scene in Python, drive its clock, read render changes and supply
 tags: [reference, subsystem, python, c-api]
 updated: 2026-12-13
 related:
-  - ../c-api.md
+  - ../c-api/index.md
 ---
 
 # Python C API binding
 
-The `x3d_c` package embeds the [C API](../c-api.md) in a Python process using
+The `x3d_c` package embeds the [C API](../c-api/index.md) in a Python process using
 the standard library's `ctypes`. It requires Python 3.10 or later and a shared
 library matching the recorded 64-bit ABI. From the repository root, install
 the package into an active virtual environment with
@@ -33,7 +33,7 @@ session. A context manager releases the native session on exit. Call
 | `load_file(path, resolver=None)` | Loads the document and initial Inline and EXTERNPROTO files from disk, relative to the document. The resolver handles subsequent session requests. |
 | `load_string(source, base_dir=None, resolver=None)` | Accepts UTF-8 text or exact bytes and detects XML, Classic or JSON. Relative URLs resolve from `base_dir`, which defaults to the current directory. The resolver handles load-time and session requests. |
 | `scene.tick(now_seconds)` | Advances the session to the supplied absolute time and delivers queued writes. |
-| `scene.set_view_volumes(matrices, eyes=None, *, zero_to_one=False, pixels=None)` | Register [host views](../c-api.md#multiple-views) before ticking. An empty list clears them. |
+| `scene.set_view_volumes(matrices, eyes=None, *, zero_to_one=False, pixels=None)` | Register [host views](../c-api/views.md#multiple-views) before ticking. An empty list clears them. |
 | `scene.pick_pixel(view, x, y)` | Return the nearest hit through a registered view in lower-left pixels, or `None`. |
 | `scene.pick(origin, direction, view=None)` | Return the nearest hit along a world ray, or `None`. |
 | `scene.snapshot(view=None)` | Starts a new placement ID baseline. Its `added` tuple lists the current placements. |

@@ -4,7 +4,7 @@ summary: A node's clause is written as an executable model that predicts every e
 tags: [adr, testing, conformance, spec-models]
 updated: 2026-12-08
 related:
-  - ../../reference/spec-models.md
+  - ../../reference/spec-models/index.md
   - ../../how-to/add-a-spec-model.md
   - ../../reference/scene-suite.md
   - 0096-scene-suite-spec-assertions.md
@@ -75,6 +75,6 @@ clause leaves open, or from one that rests on a choice between two readings.
 
 ## Related
 
-- [Spec models](../../reference/spec-models.md)
+- [Spec models](../../reference/spec-models/index.md)
 - [Add a spec model](../../how-to/add-a-spec-model.md)
 - [Scene suite](../../reference/scene-suite.md)

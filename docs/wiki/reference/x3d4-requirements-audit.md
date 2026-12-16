@@ -45,7 +45,7 @@ SAI (19775-2), language bindings (19777), and encodings (19776) need separate,
 versioned requirements lists. The runtime implements the SAI services a Script calls
 ([Script execution](subsystems/system-script.md), register
 `docs/conformance/sai-services.yaml`); hosts use the [C++ SDK](subsystems/sdk-facade.md) or
-the [C API](c-api.md), and other processes use [X3DRC](x3drc.md)
+the [C API](c-api/index.md), and other processes use [X3DRC](x3drc.md)
 ([ADR-0098](../explanation/decisions/0098-retire-sai-sdk.md)).
 
 ## Baseline coverage and source reconciliation

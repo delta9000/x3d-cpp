@@ -7,7 +7,7 @@ related:
   - 0074-sai-adopt-session.md
   - 0098-retire-sai-sdk.md
   - 0122-api-roles.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0126: A running session is walked and edited through the C ABI
@@ -92,4 +92,4 @@ Further rules:
 
 - [ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary](0122-api-roles.md)
 - [ADR-0098: Retire the sai/ SDK](0098-retire-sai-sdk.md)
-- [C API](../../reference/c-api.md#c-sdk-features-without-a-c-entry-point)
+- [C API](../../reference/c-api/index.md#c-sdk-features-without-a-c-entry-point)

@@ -262,7 +262,8 @@ class SequencerModel(Model):
         "past-last-repeated": Rule(
             "30.2.4", "A fraction past a last key given more than once selects the last key "
             "value, as f(t) = v(n-1) for t >= t(n-1) states; the note that only the first value "
-            "of a repeated key is used is read as covering a fraction equal to that key.",
+            "of a repeated key is used is read as covering a fraction equal to that key"
+            " (finding SEQ-PAST-REPEATED-LAST-KEY).",
             "reading"),
         "undefined": Rule(
             "30.2.4", "No keys, or key and key value counts that differ, leave the result "

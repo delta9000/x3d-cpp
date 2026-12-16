@@ -106,7 +106,7 @@ tests that hierarchy against the union of frusta. A forced LOD maintains
 separate histories for the tracked viewer and each indexed path. Keep the
 same slot order across ticks. Clearing a slot discards its history.
 
-The [C API](../c-api.md#multiple-views) uses the same indices. In Python,
+The [C API](../c-api/views.md#multiple-views) uses the same indices. In Python,
 call `session.set_view_volumes(matrices, eyes)` with an optional sequence
 of `ViewEye` values. Use keyword arguments `zero_to_one=True` and
 `pixels=[(width, height), ...]` for zero-to-one depth and per-view sizing. Pass `view=i` to `snapshot`, `delta` or

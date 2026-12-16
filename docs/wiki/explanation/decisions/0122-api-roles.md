@@ -5,7 +5,7 @@ tags: [adr, c-api, sdk]
 updated: 2026-12-13
 related:
   - 0089-c-api-abi.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
   - ../../reference/subsystems/sdk-facade.md
 ---
 
@@ -43,7 +43,7 @@ The C++ runtime is the one implementation of scene semantics. The C ABI is
 the boundary for hosts outside the source tree. Two rules bind them.
 
 1. A host-facing feature is complete when the C ABI reaches it, or when
-   [C++ SDK features without a C entry point](../../reference/c-api.md#c-sdk-features-without-a-c-entry-point)
+   [C++ SDK features without a C entry point](../../reference/c-api/index.md#c-sdk-features-without-a-c-entry-point)
    lists it.
 2. The adapter marshals. A rule about the scene (an ordering, a default, a
    clamp, a mapping the specification defines) is implemented in `runtime/`
@@ -71,5 +71,5 @@ the boundary for hosts outside the source tree. Two rules bind them.
 - [ADR-0125: Sessions are caller-synchronized, not thread-bound](0125-caller-synchronized-sessions.md)
 - [ADR-0126: A running session is walked and edited through the C ABI](0126-live-scene-edits-in-c.md)
 - [ADR-0127: The install ships the C ABI and the tools](0127-install-ships-the-c-abi.md)
-- [C API](../../reference/c-api.md)
+- [C API](../../reference/c-api/index.md)
 - [SDK facade](../../reference/subsystems/sdk-facade.md)
