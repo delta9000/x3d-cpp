@@ -5,6 +5,7 @@ set(_sources ${_x3d_c_sources} ${_x3d_builtin_dsp_sources})
 # compiler uses the same export annotation for archives and shared libraries.
 if(NOT WIN32)
     add_library(x3d_c_objects OBJECT ${_sources})
+    target_compile_definitions(x3d_c_objects PRIVATE X3D_C_SDK_VERSION="${PROJECT_VERSION}")
     set_target_properties(x3d_c_objects PROPERTIES
         POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON)
@@ -25,6 +26,9 @@ string(REGEX REPLACE "^#define X3D_C_API_VERSION ([0-9]+)u$" "\\1" _abi "${_abi}
 set_target_properties(x3d_c PROPERTIES EXPORT_NAME c_api VERSION ${_abi}.0.0 SOVERSION ${_abi})
 set_target_properties(x3d_c_static PROPERTIES EXPORT_NAME c_api_static)
 target_compile_definitions(x3d_c PRIVATE X3D_C_BUILDING_LIBRARY)
+foreach(_target IN ITEMS x3d_c x3d_c_static)
+    target_compile_definitions(${_target} PRIVATE X3D_C_SDK_VERSION="${PROJECT_VERSION}")
+endforeach()
 target_compile_definitions(x3d_c_static PUBLIC X3D_C_STATIC)
 foreach(_target IN ITEMS x3d_c x3d_c_static)
     target_include_directories(${_target} PUBLIC
@@ -63,6 +67,18 @@ function(_x3d_c_link_ext)
     endif()
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_ext)
+
+# x3d_get_build_info reports Draco when the glTF importer links the decoder.
+function(_x3d_c_report_draco)
+    if(TARGET x3d_draco_decoder)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_compile_definitions(${_target} PRIVATE X3D_C_HAVE_DRACO=1)
+            endif()
+        endforeach()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_report_draco)
 
 if(NOT X3D_CPP_SHARED_NODES)
     # A shared C library can also embed the static implementation archives.

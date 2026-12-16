@@ -114,6 +114,38 @@ extern "C" {
 
 uint32_t x3d_abi_version(void) { return X3D_C_API_VERSION; }
 
+uint32_t x3d_abi_minor(void) { return X3D_C_API_MINOR; }
+
+x3d_status x3d_get_build_info(x3d_build_info *out) {
+  return boundary([&] {
+    auto &info = required(out);
+    const uint32_t size = info.struct_size;
+    require(size >= offsetof(x3d_build_info, abi_minor) + sizeof(info.abi_minor), X3D_ERR_ARGUMENT,
+            "x3d_build_info.struct_size does not cover abi_minor");
+    x3d_feature features = 0;
+    if (x3d_script_engine()) features |= X3D_FEATURE_SCRIPT_ENGINE;
+#if defined(X3D_C_SCRIPT_HOST)
+    features |= X3D_FEATURE_SCRIPT_HOST;
+#endif
+    if (x3d_physics_backend()) features |= X3D_FEATURE_PHYSICS;
+#if defined(X3D_HAVE_EXT)
+    features |= X3D_FEATURE_EXTENSIONS;
+#endif
+#if defined(X3D_C_HAVE_DRACO)
+    features |= X3D_FEATURE_DRACO;
+#endif
+    x3d_build_info full{};
+    full.struct_size = static_cast<uint32_t>(std::min<std::size_t>(size, sizeof(x3d_build_info)));
+    full.abi_major = X3D_C_API_VERSION;
+    full.abi_minor = X3D_C_API_MINOR;
+    full.sdk_version = X3D_C_SDK_VERSION;
+    full.script_engine = x3d_script_engine();
+    full.physics_backend = x3d_physics_backend();
+    full.features = features;
+    std::memcpy(out, &full, full.struct_size);
+  });
+}
+
 const char *x3d_last_error(void) { return lastError; }
 
 x3d_status x3d_cancel_create(x3d_cancel **out) {

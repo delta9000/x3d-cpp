@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#include <cstddef>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,30 @@ TEST_CASE("C API reentrant listeners, routed input and render deltas") {
 TEST_CASE("C API rejects foreign and detached node bindings") {
   CHECK(x3d_c_test_retirement() == 0);
 }
+TEST_CASE("C API reports its version and build features") {
+  x3d_build_info info{};
+  CHECK(x3d_get_build_info(nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_get_build_info(&info) == X3D_ERR_ARGUMENT); // struct_size 0
+  info.struct_size = sizeof info;
+  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  CHECK(info.struct_size == sizeof info);
+  CHECK(info.abi_major == X3D_C_API_VERSION);
+  CHECK(info.abi_minor == x3d_abi_minor());
+  REQUIRE(info.sdk_version != nullptr);
+  CHECK(std::strlen(info.sdk_version) > 0);
+  CHECK(info.script_engine == x3d_script_engine());
+  CHECK(info.physics_backend == x3d_physics_backend());
+  CHECK(((info.features & X3D_FEATURE_SCRIPT_ENGINE) != 0) == (x3d_script_engine() != nullptr));
+  CHECK(((info.features & X3D_FEATURE_PHYSICS) != 0) == (x3d_physics_backend() != nullptr));
+  // A caller built against an older, shorter struct gets only what fits.
+  x3d_build_info shortInfo{};
+  shortInfo.struct_size = offsetof(x3d_build_info, sdk_version);
+  shortInfo.sdk_version = "untouched";
+  REQUIRE(x3d_get_build_info(&shortInfo) == X3D_OK);
+  CHECK(shortInfo.abi_minor == X3D_C_API_MINOR);
+  CHECK(std::string(shortInfo.sdk_version) == "untouched");
+}
+
 TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
   const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"
                      "<StaticGroup DEF='Fixed'><Transform DEF='Hidden'/></StaticGroup>"

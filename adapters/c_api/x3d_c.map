@@ -2,6 +2,7 @@
    include/x3d/x3d_c.h and nothing else (tests/test_c_api_exports.py checks this). */
 X3D_C_6 {
   global:
+    x3d_abi_minor;
     x3d_abi_version;
     x3d_buffer_free;
     x3d_cancel_create;
@@ -60,6 +61,7 @@ X3D_C_6 {
     x3d_generated_cube_maps_free;
     x3d_generated_cube_maps_get;
     x3d_generated_cube_maps_users;
+    x3d_get_build_info;
     x3d_hanim_name_count;
     x3d_hanim_name_get;
     x3d_last_error;

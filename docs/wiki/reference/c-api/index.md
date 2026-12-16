@@ -162,12 +162,33 @@ the adapter.
 the linked library's ABI major, and the shared library's `SOVERSION`
 (`libx3d_c.so.6`) and ELF symbol version (`X3D_C_6`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
-`adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
-the size, alignment and member offsets of every public struct on LP64 targets.
-`scripts/c_abi_layout.py` (run by `tests/test_c_api_layout.py`) compares the
-header with that record. The one allowed change is appending members to a
-struct that starts with `struct_size`. A new major rewrites the record with
-`--update`. Functions that only read a session take `const x3d_session *`.
+`adapters/c_api/x3d_c.map`. Functions that only read a session take
+`const x3d_session *`.
+
+`X3D_C_API_MINOR` counts the additive changes within a major and restarts at 0
+with each major. `x3d_abi_minor()` reports the linked library's minor. A host
+that calls a function added in minor N checks `x3d_abi_minor() >= N` first; a
+library without `x3d_abi_minor` is minor 0. The header comment of each added
+function names its minor.
+
+| Minor | Added |
+|---|---|
+| 1 | `x3d_abi_minor`, `x3d_get_build_info` |
+
+`x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
+caller sets: ABI major and minor, the SDK release, the Script engine and
+physics backend names, and `X3D_FEATURE_*` bits for a linked Script engine,
+external Script hosts, physics, SDK extensions and Draco glTF decoding.
+
+`adapters/c_api/abi/x3d_c_layout.json` records, for LP64 targets, the minor,
+the declared functions, and the size, alignment and member offsets of every
+public struct. `scripts/c_abi_layout.py` (run by `tests/test_c_api_layout.py`)
+compares the header with that record.
+
+| Change | Needs |
+|---|---|
+| New function, new struct, or members appended to a struct that starts with `struct_size` | A higher `X3D_C_API_MINOR`, then `--update` |
+| Any other change to a recorded struct, or a removed struct or function | A new major, then `--update` |
 
 | Major | Change |
 |---|---|
