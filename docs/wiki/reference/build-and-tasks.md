@@ -180,6 +180,14 @@ ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.
 Instrumenting only the harness would leave compiled code without coverage feedback.
 A bounded run is a smoke check, not exhaustive input coverage.
 
+## Floating-point determinism
+
+GCC and Clang build every C and C++ target with `-ffp-contract=off`, so no
+multiply and add fuse into an FMA and x86-64 and arm64 builds give the same
+numbers ([ADR-0125](../explanation/decisions/0125-no-fp-contraction.md)). MSVC
+does not contract under its default `/fp:precise`. MSVC also builds with
+`/utf-8`, since sources hold UTF-8 literals.
+
 ## Hardening
 
 `X3D_CPP_HARDEN` (default ON, not MSVC) defines `_GLIBCXX_ASSERTIONS` and

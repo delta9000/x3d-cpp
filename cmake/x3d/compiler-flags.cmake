@@ -9,6 +9,11 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
 else()
     add_compile_options(-Wall -Wextra)
+    # No fused multiply-add contraction (ADR-0125): Clang contracts by default
+    # and GCC does on targets with FMA (arm64), which moved results that sit on
+    # an exact boundary (parallel vectors, a sensor's region edge) and every
+    # golden trace. cl.exe does not contract under its default /fp:precise.
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-ffp-contract=off>)
 endif()
 option(X3D_CPP_WERROR "Treat compiler warnings as errors (the merge gate enables this via the ci preset)" OFF)
 if(X3D_CPP_WERROR)

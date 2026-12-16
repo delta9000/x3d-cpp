@@ -6,8 +6,14 @@ set(_sources ${_x3d_c_sources} ${_x3d_builtin_dsp_sources})
 if(NOT WIN32)
     add_library(x3d_c_objects OBJECT ${_sources})
     set_target_properties(x3d_c_objects PROPERTIES
-        POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN ON)
+        POSITION_INDEPENDENT_CODE ON VISIBILITY_INLINES_HIDDEN ON)
+    # Apple's libc++ compares the type_info of a hidden type by address,
+    # so a std::any or field view boxed in the node libraries would not match
+    # the adapter's own typeid of the same type. There the exported-symbols
+    # list below limits the exports instead.
+    if(NOT APPLE)
+        set_target_properties(x3d_c_objects PROPERTIES CXX_VISIBILITY_PRESET hidden)
+    endif()
     target_include_directories(x3d_c_objects PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/include")
     target_link_libraries(x3d_c_objects PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import)

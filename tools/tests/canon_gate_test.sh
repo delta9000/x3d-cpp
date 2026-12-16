@@ -79,7 +79,8 @@ printf 's.x3d\n' > "$TD/cd/goldens/subset.txt"
 "$CLI" canonicalize "$TD/cd/corpus/s.x3d" > "$TD/cd/goldens/canonical-goldens/sCanonical.xml"
 "$GATE" "$CLI" "$TD/cd/corpus" "$TD/cd/goldens" --write-baseline > "$TD/cd-write.log" 2>&1
 grep -q 'canon-t2:s.x3d	PASS' "$TD/cd/goldens/canon-gate-baseline.tsv"
-sed -i 's/1 2 3/9 9 9/' "$TD/cd/goldens/canonical-goldens/sCanonical.xml"
+sed 's/1 2 3/9 9 9/' "$TD/cd/goldens/canonical-goldens/sCanonical.xml" > "$TD/edited.xml"
+mv "$TD/edited.xml" "$TD/cd/goldens/canonical-goldens/sCanonical.xml"
 if "$GATE" "$CLI" "$TD/cd/corpus" "$TD/cd/goldens" --gate > "$TD/cd-gate.log" 2>&1; then
     echo "FAIL: a difference after CDATA was ignored" >&2
     exit 1

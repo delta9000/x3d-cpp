@@ -646,7 +646,8 @@ jobs:
             '
 
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
-  # run it in full, on the schedules and on dispatch.
+  # run all of it, on the schedules and on dispatch. Each OS keeps its own
+  # ccache; these runs are never pull requests, so they always save it.
   cross-platform:
     name: Cross-platform behavior suite (${{ matrix.os }})
     needs: changes
@@ -659,30 +660,54 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: (macOS) Install Ninja
+      - name: (macOS) Install Ninja + ccache
         if: runner.os == 'macOS'
-        run: brew install ninja
+        run: brew install ninja ccache
+      - name: (Windows) Install ccache
+        if: runner.os == 'Windows'
+        run: choco install ccache --no-progress -y
+      # The scene-suite and spec-model runners read YAML.
+      - name: Install PyYAML
+        shell: bash
+        run: |
+          python3 -m pip install --user --break-system-packages pyyaml 2>/dev/null \
+            || python -m pip install --user pyyaml
+          echo "CCACHE_DIR=${{ runner.temp }}/ccache" >> "$GITHUB_ENV"
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-xplat-${{ runner.os }}-
+      - name: Bound ccache storage
+        run: ccache --max-size=2G --zero-stats
+
       - name: (macOS) Configure + build
         if: runner.os == 'macOS'
         run: |
           cmake --preset dev
           cmake --build --preset dev --target x3d_behavior_tests -- -k 0
-      - name: (macOS) Behavior suite
-        if: runner.os == 'macOS'
-        run: ctest --preset dev -L behavior --output-on-failure -j 3 --timeout 600
-
       # Windows: native MSVC (cl) via the VS Developer environment (vswhere +
       # VsDevCmd, no third-party action). Ninja ships with Visual Studio.
-      - name: (Windows) Configure + build + behavior suite (MSVC)
+      - name: (Windows) Configure + build (MSVC)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           cmake --preset dev || exit /b 1
-          cmake --build --preset dev --target x3d_behavior_tests -- -k 0 || exit /b 1
-          ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
+          cmake --build --preset dev --target x3d_behavior_tests -- -k 0
+      - name: ccache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
+      - name: Behavior suite
+        run: ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
 
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
   # compilers. The nightly run and dispatch only (the 4× build is too heavy for

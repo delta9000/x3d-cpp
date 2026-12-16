@@ -12,7 +12,7 @@
 #include <cerrno>
 #include <chrono>
 #include <fcntl.h>
-#include <filesystem>
+#include <algorithm>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -928,8 +928,9 @@ int acceptedSocket(int client, std::uint16_t port) {
   sockaddr_in local{};
   socklen_t len = sizeof local;
   REQUIRE(::getsockname(client, reinterpret_cast<sockaddr *>(&local), &len) == 0);
-  for (const auto &entry : std::filesystem::directory_iterator("/proc/self/fd")) {
-    const int fd = std::stoi(entry.path().filename().string());
+  // Probe descriptors directly: /proc/self/fd is Linux-only.
+  const long maxFd = std::clamp(::sysconf(_SC_OPEN_MAX), 1024L, 65536L);
+  for (int fd = 0; fd < maxFd; ++fd) {
     sockaddr_in peer{}, server{};
     len = sizeof peer;
     if (::getpeername(fd, reinterpret_cast<sockaddr *>(&peer), &len) != 0 ||

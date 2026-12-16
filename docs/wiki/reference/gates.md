@@ -45,7 +45,7 @@ C ABI. Pushes, schedules and dispatch select every class.
 | `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
-| `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | no | yes |
+| `cross-platform` (the whole behavior suite on macOS with Apple Clang and on Windows with MSVC, `dev` preset, ccache per OS) | no | no | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
 
 A scheduled run skips every job when its commit already went through a
