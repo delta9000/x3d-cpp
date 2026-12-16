@@ -5,7 +5,6 @@ import ctypes as C
 from dataclasses import dataclass, field, fields
 from operator import index
 import os
-import threading
 import warnings
 from typing import Callable, Sequence
 
@@ -196,7 +195,6 @@ class _Handle:
     def __init__(self, lib, release, *resolvers):
         self._lib = lib
         self._release = release
-        self._owner = threading.current_thread()
         self._ptr = C.c_void_p()
         self._resolvers = tuple(_Resolver(fn) for fn in resolvers)
         self._callbacks = tuple(abi.ResourceHandler(r.fetch) if r.resolve is not None
@@ -217,8 +215,6 @@ class _Handle:
     @property
     def _handle(self):
         kind = type(self).__name__
-        if threading.current_thread() is not self._owner:
-            raise RuntimeError(f"{kind} belongs to another thread")
         if any(r.active for r in self._resolvers):
             raise RuntimeError(f"{kind} call from its resolver")
         if not self._ptr:
@@ -239,11 +235,13 @@ class _Handle:
         return self.__copy__()
 
     def __del__(self):
+        # Any thread may release a native handle (ADR-0125), so a finalizer
+        # on the collecting thread can.
         if getattr(self, "_ptr", None):
-            if threading.current_thread() is self._owner:
+            try:
                 self.close()
-            else:
-                warnings.warn(f"unclosed {type(self).__name__} discarded outside its owner thread",
+            except X3DError as error:
+                warnings.warn(f"unclosed {type(self).__name__} could not be released: {error}",
                               ResourceWarning)
 
     def close(self):
@@ -257,7 +255,7 @@ class _Handle:
 
 
 class Session(_Handle):
-    """Use a session returned by Library in a with block on its creating thread."""
+    """Use a session returned by Library in a with block. Any thread may use it, one at a time."""
 
     def __init__(self, lib, resolver):
         super().__init__(lib, lib.x3d_session_destroy, resolver)

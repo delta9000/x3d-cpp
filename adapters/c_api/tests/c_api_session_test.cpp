@@ -104,31 +104,110 @@ TEST_CASE("C API names nodes by path and finds them again") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
-TEST_CASE("C API enforces session thread affinity and isolates last-error strings") {
+TEST_CASE("C API sessions move between threads and isolate last-error strings") {
+  // ADR-0125: create on one thread, run Scripts and extract on a second, and
+  // destroy on a third. Each thread keeps its own x3d_last_error text.
+  const char xml[] = R"(<X3D><Scene>
+    <Transform DEF='Root'/>
+    <Script DEF='S'>
+      <field name='go' type='SFInt32' accessType='inputOnly'/>
+      <field name='depth' type='SFInt32' accessType='outputOnly'/>
+      <![CDATA[ecmascript:
+        function down(n) { return n === 0 ? 0 : 1 + down(n - 1); }
+        function go(v) { depth = down(v); }
+      ]]>
+    </Script></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.scripts = x3d_script_engine() != nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Missing", &node) == X3D_ERR_NOT_FOUND);
+  const std::string mainError = x3d_last_error();
+  x3d_status tickStatus = X3D_ERR_INTERNAL, extractStatus = X3D_ERR_INTERNAL;
+  int32_t depth = -1;
+  std::string initialError, workerError;
+  std::thread worker([&] {
+    initialError = x3d_last_error();
+    const x3d_node *script = nullptr;
+    if (options.scripts) {
+      CHECK(x3d_session_find_def(session, "S", &script) == X3D_OK);
+      const int32_t levels = 200;
+      const x3d_value go{X3D_SFINT32, 1, &levels};
+      CHECK(x3d_session_post_event(session, script, "go", &go) == X3D_OK);
+    }
+    tickStatus = x3d_session_tick(session, 0);
+    x3d_delta *delta = nullptr;
+    extractStatus = x3d_session_snapshot(session, &delta);
+    x3d_delta_free(delta);
+    if (script) {
+      x3d_field_value *value = nullptr;
+      if (x3d_session_get_field(session, script, "depth", &value) == X3D_OK) {
+        x3d_value view{};
+        if (x3d_field_value_view(value, &view) == X3D_OK && view.count == 1)
+          depth = *static_cast<const int32_t *>(view.data);
+        x3d_field_value_free(value);
+      }
+    }
+    CHECK(x3d_session_find_path(session, "A$B", &node) == X3D_ERR_ARGUMENT);
+    workerError = x3d_last_error();
+  });
+  worker.join();
+  CHECK(initialError.empty());
+  CHECK(tickStatus == X3D_OK);
+  CHECK(extractStatus == X3D_OK);
+  if (options.scripts) CHECK(depth == 200); // the stack limit moved with the thread
+  CHECK_FALSE(workerError.empty());
+  CHECK(workerError != mainError);
+  CHECK(mainError == x3d_last_error());
+  x3d_status destroyed = X3D_ERR_INTERNAL;
+  std::thread([&] { destroyed = x3d_session_destroy(session); }).join();
+  CHECK(destroyed == X3D_OK);
+}
+
+TEST_CASE("C API reports a call that meets another thread's call as busy") {
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
   REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
   REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
-  const x3d_node *node = nullptr;
-  REQUIRE(x3d_session_find_def(session, "Missing", &node) == X3D_ERR_NOT_FOUND);
-  const std::string mainError = x3d_last_error();
-  x3d_status wrongThreadTick = X3D_OK;
-  x3d_status wrongThreadDestroy = X3D_OK;
-  std::string initialError, workerError;
-  std::thread worker([&] {
-    initialError = x3d_last_error();
-    wrongThreadTick = x3d_session_tick(session, 0);
-    wrongThreadDestroy = x3d_session_destroy(session);
-    workerError = x3d_last_error();
-  });
-  worker.join();
-  CHECK(initialError.empty());
-  CHECK(wrongThreadTick == X3D_ERR_THREAD);
-  CHECK(wrongThreadDestroy == X3D_ERR_THREAD);
-  CHECK_FALSE(workerError.empty());
-  CHECK(workerError != mainError);
-  CHECK(mainError == x3d_last_error());
+  const x3d_node *root = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
+  struct Probe {
+    x3d_session *session;
+    const x3d_node *root;
+    x3d_status other = X3D_OK, otherDestroy = X3D_OK, reentry = X3D_ERR_INTERNAL;
+  } probe{session, root};
+  // The listener runs inside the tick: a call from it on the same thread
+  // re-enters, and calls from another thread meanwhile are refused.
+  x3d_field_listener listener = [](void *user, const x3d_node *, const char *, const x3d_value *) {
+    auto &p = *static_cast<Probe *>(user);
+    const x3d_node *found = nullptr;
+    p.reentry = x3d_session_find_def(p.session, "Root", &found);
+    std::thread([&p] {
+      const x3d_node *again = nullptr;
+      p.other = x3d_session_find_def(p.session, "Root", &again);
+      p.otherDestroy = x3d_session_destroy(p.session);
+    }).join();
+  };
+  x3d_listener_id id = 0;
+  REQUIRE(x3d_session_add_field_listener(session, root, "translation", listener, &probe, &id) ==
+          X3D_OK);
+  const float translation[] = {1, 2, 3};
+  const x3d_value value{X3D_SFVEC3F, 1, translation};
+  REQUIRE(x3d_session_set_field(session, root, "translation", &value) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(probe.reentry == X3D_OK);
+  CHECK(probe.other == X3D_ERR_BUSY);
+  CHECK(probe.otherDestroy == X3D_ERR_BUSY);
+  // Once the tick returns, the other thread may call again.
+  std::thread([&] {
+    const x3d_node *again = nullptr;
+    CHECK(x3d_session_find_def(session, "Root", &again) == X3D_OK);
+  }).join();
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
@@ -149,9 +228,26 @@ TEST_CASE("C API contains native exceptions and retires a partially advanced ses
   const float translation[] = {1, 2, 3};
   const x3d_value value{X3D_SFVEC3F, 1, translation};
   REQUIRE(x3d_session_set_field(session, node, "translation", &value) == X3D_OK);
+  x3d_status cause = X3D_ERR_ARGUMENT;
+  x3d_buffer message{};
+  REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
+  CHECK(cause == X3D_OK);
+  CHECK(message.size == 0);
+  x3d_buffer_free(&message);
   CHECK(x3d_session_tick(session, 0) == X3D_ERR_INTERNAL);
   CHECK(std::strcmp(x3d_last_error(), "test callback failure") == 0);
   CHECK(x3d_session_tick(session, 1) == X3D_ERR_SESSION_FAILED);
+  CHECK(std::string(x3d_last_error()) ==
+        "session failed and must be destroyed: test callback failure");
+  x3d_delta *delta = nullptr;
+  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_SESSION_FAILED);
+  // The first failure is kept; later refusals do not replace it.
+  REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
+  CHECK(cause == X3D_ERR_INTERNAL);
+  CHECK(std::string(message.data, message.size) == "test callback failure");
+  x3d_buffer_free(&message);
+  CHECK(x3d_session_failure(nullptr, &cause, &message) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_failure(session, nullptr, &message) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

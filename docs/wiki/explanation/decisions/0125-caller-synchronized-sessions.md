@@ -14,7 +14,9 @@ related:
 
 ## Status
 
-Accepted. The adapter still enforces thread identity until the change lands.
+Accepted; implemented. The adapter keeps an in-call gate per session and
+tileset instead of a thread identity, and the QuickJS backend moves each
+Script runtime's stack limit when the calling thread changes.
 
 ## Context
 

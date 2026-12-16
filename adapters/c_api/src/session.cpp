@@ -31,6 +31,32 @@ x3d_status fail(x3d_status status, const char *message) noexcept {
   return status;
 }
 
+std::vector<CallGate *> &enteredGates() noexcept {
+  thread_local std::vector<CallGate *> gates;
+  return gates;
+}
+
+bool enterGate(CallGate &gate, const char *what) {
+  const auto self = std::this_thread::get_id();
+  if (gate.owner.load(std::memory_order_acquire) == self) return false;
+  auto &gates = enteredGates();
+  gates.push_back(&gate); // may throw before the gate is taken
+  std::thread::id none{};
+  if (!gate.owner.compare_exchange_strong(none, self, std::memory_order_acq_rel)) {
+    gates.pop_back();
+    throw Error{X3D_ERR_BUSY, what};
+  }
+  return true;
+}
+
+void leaveGate(CallGate &gate) noexcept {
+  auto &gates = enteredGates();
+  const auto it = std::find(gates.rbegin(), gates.rend(), &gate);
+  if (it == gates.rend()) return;
+  gates.erase(std::next(it).base());
+  gate.owner.store(std::thread::id{}, std::memory_order_release);
+}
+
 } // namespace x3d::c_api
 
 namespace {
@@ -364,7 +390,7 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
 
 x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_tick_timings *out) {
   if (out) *out = {};
-  return boundary([&] {
+  return sessionBoundary(pointer, [&] {
     auto &session = checkedSession(pointer);
     requireIdle(session);
     require(std::isfinite(now_seconds) && (!session.lastTick || now_seconds >= *session.lastTick),
@@ -405,11 +431,27 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
   });
 }
 
+x3d_status x3d_session_failure(const x3d_session *session, x3d_status *status,
+                               x3d_buffer *message) {
+  if (status) *status = X3D_OK;
+  if (message) *message = {};
+  return boundary([&] {
+    auto &failedStatus = output(status);
+    auto &text = output(message);
+    const auto &s = required(session);
+    enterSession(s);
+    text = ownedBuffer(s.failureMessage);
+    failedStatus = s.failureStatus;
+  });
+}
+
 x3d_status x3d_session_destroy(x3d_session *session) {
   return boundary([&] {
     if (!session) return;
-    checkThread(*session);
+    require(enterSession(*session), X3D_ERR_BUSY, "a session cannot be destroyed inside its own call");
     requireIdle(*session);
+    require(!session->inHook, X3D_ERR_BUSY, "a session cannot be destroyed inside its own call");
+    leaveGate(session->gate);
     delete session;
   });
 }

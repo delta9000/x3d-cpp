@@ -118,14 +118,14 @@ SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
 | Object or view | Lifetime and threading |
 |---|---|
 | Document | Free with `x3d_doc_free` or transfer via `x3d_session_create`. After argument checks, creation clears `*doc` even if construction fails. Serialize access to each document. |
-| Tileset | Tick and destroy on the creating thread. The controller copies the inputs. Keep both handlers and their user data alive until destruction. A handler that ticks or destroys its own tileset gets `X3D_ERR_BUSY`. |
+| Tileset | Tick and destroy from any thread, one call at a time; a call that meets another thread's call gets `X3D_ERR_BUSY`. The controller copies the inputs. Keep both handlers and their user data alive until destruction. A handler that ticks or destroys its own tileset gets `X3D_ERR_BUSY`. |
 | Tile selection | Owned by the caller across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
-| Session | Call every session function on the creating thread. Finish callbacks before destroying the session. |
+| Session | Any thread may call, one at a time: the host synchronizes hand-overs ([ADR-0125](../../explanation/decisions/0125-caller-synchronized-sessions.md)). A call that meets another thread's call in progress gets `X3D_ERR_BUSY`; a callback re-enters on its own thread. `x3d_session_destroy` works from any thread while no call is in progress, and returns `X3D_ERR_BUSY` from inside one. Audio rendering follows the same rule, so a host that pulls audio on a device thread serializes it with its ticks. |
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
-| Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
+| Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks run and return normally on the ticking thread. |
 | Diagnostics, buffers, field values, meshes, deltas, materials, shader programs, lights, environments, projector, EnvironmentLight and generated cube map lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
 | Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
-| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
+| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the thread inside the call that needs the bytes. |
 | Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
 | RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function or `x3d_session_rendered_texture_environment`. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
@@ -157,9 +157,9 @@ the adapter.
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
 | `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
 | `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
-| `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or a different thread attempted a session call. |
+| `X3D_ERR_BUSY` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or another thread called while a call was in progress. Value 11, formerly `X3D_ERR_THREAD`, is retired. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
-| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only destruction is available. |
+| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only `x3d_session_failure` and destruction are available. The message ends with the first failure's text, and `x3d_session_failure` returns its status and text. |
 | `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
 | `X3D_ERR_CANCELLED` | An `x3d_cancel` was requested or `timeout_seconds` passed. The session stays usable. |
 
@@ -179,6 +179,8 @@ function names its minor.
 | Minor | Added |
 |---|---|
 | 1 | `x3d_abi_minor`, `x3d_get_build_info` |
+| 2 | `x3d_session_failure` |
+| 3 | Any thread may call a session or tileset, one at a time; `X3D_ERR_THREAD` retired |
 
 `x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
 caller sets: ABI major and minor, the SDK release, the Script engine and

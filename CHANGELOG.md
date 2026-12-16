@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- C ABI sessions and tilesets are caller-synchronized (ADR-0125): any thread
+  may call them, one at a time, and destroy works from any thread while no
+  call is in progress. A call that meets another thread's call returns
+  `X3D_ERR_BUSY`; `X3D_ERR_THREAD` is retired. QuickJS moves its stack limit
+  when the calling thread changes. The Python binding drops its owner-thread
+  checks, and its finalizer releases a session on any thread.
+- C ABI: `x3d_session_failure` returns the status and text of the tick,
+  extraction or audio render that failed a session first, and the
+  `X3D_ERR_SESSION_FAILED` message now ends with that text.
 - C ABI minor version: `X3D_C_API_MINOR` and `x3d_abi_minor()` count additive
   changes within a major, and `x3d_get_build_info` reports the SDK release,
   Script engine, physics backend and optional features in one call. The ABI

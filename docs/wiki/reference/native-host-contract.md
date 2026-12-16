@@ -35,7 +35,8 @@ For the reasoning, see [The tick model](../explanation/tick-model.md).
 
 ## Tick order
 
-One host thread drives the session:
+One host thread at a time drives the session. A loader thread may create it
+and hand it to the frame thread between frames:
 
 1. Supply mapped input and tracking pose.
 2. Call `tick(now)` with simulation time in seconds.

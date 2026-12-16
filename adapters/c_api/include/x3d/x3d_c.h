@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 1u
+#define X3D_C_API_MINOR 3u
 
 typedef int32_t x3d_status;
 enum {
@@ -42,8 +42,8 @@ enum {
   X3D_ERR_NOT_READABLE = 7,
   X3D_ERR_UNSUPPORTED = 8,
   X3D_ERR_DETACHED = 9,
-  X3D_ERR_BUSY = 10,
-  X3D_ERR_THREAD = 11,
+  X3D_ERR_BUSY = 10,          /* another call is in progress on the session or tileset */
+  /* 11 was X3D_ERR_THREAD, retired in minor 3: any thread may call. */
   X3D_ERR_MEMORY = 12,
   X3D_ERR_INTERNAL = 13,
   X3D_ERR_SESSION_FAILED = 14,
@@ -114,7 +114,8 @@ typedef struct x3d_buffer {
  * runtime asks again on a later tick, a pending Script entry is asked again on
  * a later tick, and a pending EXTERNPROTO in the loaded
  * document makes the load return X3D_PENDING. Answer the same url quickly
- * from a cache once its bytes arrive. Called on the session's thread. */
+ * from a cache once its bytes arrive. Called on the thread inside the call
+ * that needs the bytes. */
 typedef uint32_t x3d_resource_kind;
 enum {
   X3D_RESOURCE_INLINE = 1, X3D_RESOURCE_EXTERNPROTO = 2, X3D_RESOURCE_TEXTURE = 3,
@@ -301,7 +302,13 @@ X3D_C_API x3d_status x3d_doc_import_gltf(const uint8_t *data, size_t size, const
                                         x3d_doc **out, x3d_diagnostics **warnings);
 
 /* After argument checks, consumes *doc and clears it even if construction fails.
- * All session calls belong to the creating thread. */
+ *
+ * Threads (ADR-0125): a session, tileset or document is used by one thread at
+ * a time, and any thread may be that one; the host synchronizes hand-overs.
+ * A call that meets another call in progress on the same session or tileset
+ * returns X3D_ERR_BUSY. Callbacks run on the thread inside the call that
+ * triggers them. x3d_session_destroy works from any thread while no call is
+ * in progress. */
 X3D_C_API x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out);
 /* Set view volumes from count consecutive column-major world-to-clip
  * matrices (16 floats each, clip depth -w to +w). Non-finite matrices are ignored.
@@ -348,6 +355,13 @@ X3D_C_API x3d_status x3d_session_render_audio(x3d_session *session, float *out,
                                             float sample_rate);
 /* A NULL session is a no-op. A caller in a session callback gets ERR_BUSY. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
+/* Why the session failed: the status and x3d_last_error text of the tick,
+ * extraction or audio render that failed first, which later calls answer with
+ * X3D_ERR_SESSION_FAILED. *status is X3D_OK and *message empty while the
+ * session has not failed. Callable on a failed session; free *message with
+ * x3d_buffer_free. Added in minor 2. */
+X3D_C_API x3d_status x3d_session_failure(const x3d_session *session, x3d_status *status,
+                                        x3d_buffer *message);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
  * StaticGroup descendants are hidden from session lookup (ERR_NOT_FOUND).
  * A detached binding is reported as ERR_DETACHED when its handle is used. */
@@ -1590,7 +1604,7 @@ X3D_C_API x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out);
  * code point of a resolved family ("SERIF", "SANS", "TYPEWRITER" or a named
  * family; a family probe asks for 'A'), a style ("PLAIN", "BOLD", "ITALIC",
  * "BOLDITALIC") and the FontStyle.language tag (may be ""). Strings are valid
- * for the call. Called on the session's thread during ticks and extraction;
+ * for the call. Called inside ticks and extraction, on the calling thread;
  * session calls made from it return X3D_ERR_BUSY. A Text whose textured
  * glyphs come from more than one atlas gets no quads. */
 typedef struct x3d_glyph_request {
@@ -2065,8 +2079,8 @@ typedef struct x3d_tile_content {
   size_t placement_count;
 } x3d_tile_content;
 
-/* Creation copies the inputs. Tick and destroy on the creating thread,
- * outside its callbacks. Pass up to 16 views of the same size. Zero views
+/* Creation copies the inputs. Tick and destroy from any thread, one at a
+ * time, outside its callbacks. Pass up to 16 views of the same size. Zero views
  * releases resident content. The largest visible error governs refinement. */
 X3D_C_API x3d_status x3d_tileset_create(const char *json, size_t size, const char *document_uri,
                                         const x3d_tileset_options *options, x3d_tileset **out);
