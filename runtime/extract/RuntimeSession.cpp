@@ -4,6 +4,7 @@
 #include "RuntimeSession.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "LoadSensorSystem.hpp"
 #include "ProfileFit.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationMode.hpp"
@@ -406,6 +407,13 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                           std::move(options.assetResolverWithBase));
     // Inline updates may remove or mount a source before it is polled.
     ctx_.addSystem(std::make_shared<PendingExternSystem>(doc_, std::move(resolver), options.baseUrl));
+    // §9.4.3: with a texture resolver, a LoadSensor's texture loads when it
+    // decodes, through the extractor's memo, not when its bytes arrive.
+    if (auto loads = ctx_.findSystem<LoadSensorSystem>())
+      loads->setTextureDecodeProbe(
+          [this](const std::shared_ptr<X3DNode> &texture, const std::string &url) {
+            return extractor_.probeTextureDecode(texture, url);
+          });
   }
   if (options.standardRuntime)
     if (auto text = ctx_.findSystem<TextSystem>())

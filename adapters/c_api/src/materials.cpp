@@ -1,7 +1,14 @@
 #include "c_api_internal.hpp"
 
+#include "MediaTimeSystem.hpp"
 #include "Texture3D.hpp"
+#include "TextureOutputs.hpp"
+#include "x3d/nodes/MovieTexture.hpp"
 
+#include <climits>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 
 using namespace x3d::c_api;
@@ -44,6 +51,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.sampler = ref.extSampler;
   t.hasTexCoordGen = ref.hasTexCoordGen;
   t.refreshGeneration = ref.refreshGeneration;
+  t.sourceNode = ref.sourceNode;
   if (ref.hasTexCoordGen) {
     t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
     t.texCoordGenParameter = ref.texCoordGen.parameter;
@@ -290,6 +298,50 @@ x3d_status x3d_material_texture_stage(const x3d_material *pointer, size_t index,
     const auto &stages = material.textures[index].stages;
     require(stage < stages.size(), X3D_ERR_NOT_FOUND, "no such texture stage");
     result = textureView(stages[stage]);
+  });
+}
+
+x3d_status x3d_material_texture_node(const x3d_material *pointer, const x3d_session *session,
+                                     size_t index, size_t stage, const x3d_node **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &material = required(pointer);
+    const auto &s = checkedSession(session);
+    require(index < material.textures.size(), X3D_ERR_NOT_FOUND, "no such texture");
+    const auto &texture = material.textures[index];
+    require(stage == SIZE_MAX || stage < texture.stages.size(), X3D_ERR_NOT_FOUND,
+            "no such texture stage");
+    const auto &chosen = stage == SIZE_MAX ? texture : texture.stages[stage];
+    const auto node = chosen.sourceNode.lock();
+    require(node && s.runtime->context().sceneNodeRef(node.get()) == node, X3D_ERR_NOT_FOUND,
+            "the texture has no node in this session's scene");
+    result = handleFor(s, node);
+  });
+}
+
+x3d_status x3d_session_report_movie(x3d_session *pointer, const x3d_node *handle,
+                                    const x3d_movie_report *report) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    const auto node = checkedNode(session, handle);
+    const auto &r = required(report);
+    require(r.struct_size >= offsetof(x3d_movie_report, has_sound) + sizeof r.has_sound,
+            X3D_ERR_ARGUMENT, "x3d_movie_report.struct_size is too small");
+    auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node.get());
+    require(movie, X3D_ERR_TYPE, "the node is not a MovieTexture");
+    require(r.components <= 4, X3D_ERR_ARGUMENT, "components must be 0 to 4");
+    require(r.width <= INT32_MAX && r.height <= INT32_MAX, X3D_ERR_ARGUMENT,
+            "frame size exceeds SFInt32");
+    require(std::isfinite(r.duration) && (r.duration > 0 || r.duration == 0 || r.duration == -1),
+            X3D_ERR_ARGUMENT, "duration must be positive, 0 or -1");
+    auto &ctx = session.runtime->context();
+    if (r.width && r.height)
+      runtime::extract::reportTextureLoaded(
+          ctx, *movie,
+          {static_cast<int>(r.width), static_cast<int>(r.height),
+           static_cast<int>(r.components ? r.components : 3), 0});
+    if (r.duration > 0) runtime::reportMovieDuration(ctx, *movie, r.duration);
+    runtime::extract::reportMovieHasSound(ctx, *movie, r.has_sound != 0);
   });
 }
 

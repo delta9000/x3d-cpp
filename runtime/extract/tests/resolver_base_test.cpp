@@ -170,7 +170,9 @@ TEST_CASE("resolver base: external PROTO sources keep their base across encoding
       const auto &image = textures.front();
       CHECK(image.baseUrl == libraryBase);
       CHECK(image.resolvedPixels.ready());
-      CHECK(textureCalls == decltype(textureCalls){{"missing", libraryBase}, {"tex.png", libraryBase}});
+      // The LoadSensor decodes its probe with the texture resolver too.
+      const std::multiset<std::pair<std::string, std::string>> decoded(textureCalls.begin(), textureCalls.end());
+      CHECK(decoded == decltype(decoded){{"missing", libraryBase}, {"probe.png", libraryBase}, {"tex.png", libraryBase}});
       CHECK(assetCalls == decltype(assetCalls){{"probe.png", libraryBase}});
     }
   }

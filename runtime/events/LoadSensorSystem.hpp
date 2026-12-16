@@ -13,6 +13,7 @@
 #define X3D_RUNTIME_LOAD_SENSOR_SYSTEM_HPP
 
 #include "AssetResolver.hpp"
+#include "TextureResolver.hpp"
 #include "CoreTypes.hpp"
 #include "OrderedNodeMap.hpp"
 #include "X3DExecutionContext.hpp"
@@ -48,6 +49,13 @@ struct ChildLoadPlan {
 };
 using ChildLoadPolicy = std::function<ChildLoadPlan(X3DNode *child, const Scene &)>;
 
+// Whether a texture child's image decodes, for a session that decodes
+// textures: Ready, Pending (ask again on a later tick) or Failed (the bytes are
+// not an image; try the next url). nullopt: the session does not decode, so
+// arriving bytes count as loaded.
+using TextureDecodeProbe = std::function<std::optional<extract::TextureResolveStatus>(
+    const std::shared_ptr<X3DNode> &texture, const std::string &url)>;
+
 // Annex I.3.3 separates source loading from readiness for shader activity.
 struct ShaderLoadReport {
   ChildStatus source;
@@ -64,6 +72,9 @@ public:
   void setScene(const Scene *s);
   void setChildLoadPolicy(ChildLoadPolicy p);
   void setShaderLoadProbe(std::function<std::optional<ShaderLoadReport>(const X3DNode *)> probe);
+  /// §9.4.3 isLoaded means the content is usable: with a probe, a texture
+  /// child loads when its image decodes, not when its bytes arrive.
+  void setTextureDecodeProbe(TextureDecodeProbe probe);
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h);
   void setChildStateHook(std::function<void(X3DNode *, X3DNode *, ChildStatus)> h);
 
@@ -110,6 +121,7 @@ private:
   const Scene *scene_ = nullptr;
   ChildLoadPolicy policy_;
   std::function<std::optional<ShaderLoadReport>(const X3DNode *)> shaderLoadProbe_;
+  TextureDecodeProbe textureDecodeProbe_;
   std::function<void(X3DNode *, bool, double)> sensorHook_;
   std::function<void(X3DNode *, X3DNode *, ChildStatus)> childHook_;
   OrderedNodeMap<x3d::nodes::LoadSensor, SensorState> state_;

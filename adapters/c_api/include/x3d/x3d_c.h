@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 3u
+#define X3D_C_API_MINOR 5u
 
 typedef int32_t x3d_status;
 enum {
@@ -820,6 +820,27 @@ X3D_C_API x3d_status x3d_material_texture_stage(const x3d_material *material, si
 /* Appearance.backMaterial. ERR_NOT_FOUND without one. The result borrows
  * from `material` and needs no free. */
 X3D_C_API x3d_status x3d_material_back(const x3d_material *material, const x3d_material **out);
+/* The node of texture `index`, or of its stage `stage` (SIZE_MAX: the texture
+ * itself), as a handle in `session`, the session the material came from.
+ * ERR_NOT_FOUND for a texture without a node (a default face) or one no longer
+ * in the session's scene. Added in minor 5. */
+X3D_C_API x3d_status x3d_material_texture_node(const x3d_material *material,
+                                              const x3d_session *session, size_t index,
+                                              size_t stage, const x3d_node **out);
+/* What a host's decoder found in a MovieTexture (§18.4.5 and the X3D 4.1
+ * outputs). Zero struct_size fields keep their zero meaning below. */
+typedef struct x3d_movie_report {
+  uint32_t struct_size;        /* sizeof(x3d_movie_report) the caller was built with. */
+  uint32_t width, height;      /* Frame size; 0 leaves width, height and colorDepth unsent. */
+  uint32_t components;         /* colorDepth, 1 to 4 (0 with a frame size: 3). */
+  double duration;             /* Seconds, sent as duration_changed when positive and
+                                * finite; 0 or -1: unknown, nothing sent. */
+  uint8_t has_sound;           /* hasSound: 1 when the movie has an audio track. */
+} x3d_movie_report;
+/* Sends the report's outputs from `movie`, delivered on the next tick.
+ * ERR_TYPE for a node that is not a MovieTexture. Added in minor 5. */
+X3D_C_API x3d_status x3d_session_report_movie(x3d_session *session, const x3d_node *movie,
+                                             const x3d_movie_report *report);
 
 /* §12.4.1 AcousticProperties: the surface's sound-propagation coefficients,
  * each in [0, 1], for a host's acoustic engine. */
@@ -1730,6 +1751,30 @@ typedef struct x3d_external_geometry_request {
 typedef x3d_resource_status (*x3d_external_geometry_handler)(
     void *user, const x3d_external_geometry_request *request, x3d_packed_mesh *out);
 
+/* One decoded image for x3d_texture_decoder (§18.2.1). */
+typedef struct x3d_texture_pixels {
+  uint32_t struct_size;        /* Set by the library before the call: fill only fields
+                                * that fit. */
+  /* RGBA8 rows from the bottom, layer after layer and slice after slice:
+   * width * height * 4 * layers * depth bytes. Copied before the call that
+   * asked returns. */
+  const uint8_t *rgba;
+  uint32_t width, height;
+  uint32_t layers;             /* 6 for an ImageCubeMapTexture image (faces in X3D order
+                                * front, back, left, right, top, bottom), else 1. 0 means 1. */
+  uint32_t depth;              /* Slices of an ImageTexture3D volume, else 1. 0 means 1. */
+  uint32_t components;         /* Channels in the source, 1 to 4; 0 when unknown. */
+} x3d_texture_pixels;
+/* Decodes the image at `url` (authored, possibly a data: URL) relative to
+ * `base_url` (the authoring document's directory). READY with `out` filled:
+ * the pixels reach x3d_texture_data.rgba, the X3D 4.1 width, height, depth and
+ * colorDepth outputs, and LoadSensor (isLoaded waits for the decode). PENDING
+ * asks again on a later tick or extraction. FAILED means not an image here,
+ * and the next url is tried. Runs inside ticks and extraction on the calling
+ * thread; session calls from it return X3D_ERR_BUSY. */
+typedef x3d_resource_status (*x3d_texture_decoder)(void *user, const char *url,
+                                                   const char *base_url, x3d_texture_pixels *out);
+
 typedef struct x3d_session_options {
   uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
                                 * fields past it take their zero value. */
@@ -1800,6 +1845,12 @@ typedef struct x3d_session_options {
    * else from the document's directory. */
   x3d_external_geometry_handler external_geometry;
   void *external_geometry_user;
+  /* Decodes url textures (ImageTexture, ImageCubeMapTexture, ImageTexture3D
+   * and their MultiTexture, cube and slice uses). NULL: the SDK decodes none;
+   * texture data carries urls only, and a LoadSensor counts arrived bytes as
+   * loaded. Added in minor 4. */
+  x3d_texture_decoder texture_decoder;
+  void *texture_decoder_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "duktape"), or
  * NULL when none is (Scripts then run only on an x3d_script_host). Static

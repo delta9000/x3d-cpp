@@ -73,6 +73,14 @@ Each watched, non-pre-seeded child runs
   resolver call.
 - `Ready` is memoized system-wide per URL (ADR-0045 precedent); `Failed`
   advances the candidate index; `Pending` is re-polled next tick.
+- A texture child (ImageTexture, ImageCubeMapTexture, ImageTexture3D) in a
+  session that decodes textures (a `TextureResolver`, `TextureResolverWithBase`
+  or the C `texture_decoder`) is `Ready` only when its image decodes: once its
+  bytes arrive (or for a `data:` url) the texture decode probe asks the
+  session's resolver, through the extractor's decode memo. A pending decode
+  keeps the child `Loading`; bytes that do not decode advance to the next
+  candidate. Without a texture resolver the SDK cannot tell an image from
+  other bytes, and arrived bytes count as loaded.
 
 ### Rulings (spec-silent edges)
 
@@ -135,6 +143,7 @@ public:
   explicit LoadSensorSystem(extract::AssetResolver resolver = nullptr);
   void setScene(const Scene *);              // reads Scene::expandedInlines for pre-seed
   void setChildLoadPolicy(ChildLoadPolicy);  // headed-embedder hook
+  void setTextureDecodeProbe(TextureDecodeProbe); // texture children load when they decode
   void setSensorHook(std::function<void(X3DNode*, bool active, double now)>);
   void setChildStateHook(std::function<void(X3DNode* sensor, X3DNode* child, ChildStatus)>);
 };
@@ -159,6 +168,9 @@ attachLoadSensors(Scene&, X3DExecutionContext&,
   `makeNullAssetResolver()` stub (Failed), since the SDK ships no concrete backend.
   LoadSensor is its first SDK-side caller; `Pending` is honored, so an
   asynchronous host backend drops in unchanged.
+- `setTextureDecodeProbe` — `(texture node, url) → Ready/Pending/Failed`, or
+  nullopt when the session does not decode. `RuntimeSession` installs
+  `SceneExtractor::probeTextureDecode`, which shares the extraction decode memo.
 - `setChildLoadPolicy` — headed embedders override per-child watch/vacuous/kind
   rulings; combined with a `Pending`-returning resolver, this expresses
   spec-literal Anchor cases (b)/(c) (see the findings register for the default deviation).

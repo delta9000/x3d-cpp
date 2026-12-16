@@ -159,6 +159,13 @@ public:
   // the same.
   std::vector<TextureLoad> takeTextureLoads();
 
+  // Whether `url` of the ImageTexture, ImageCubeMapTexture or ImageTexture3D
+  // `texture` decodes through this extractor's texture resolver, sharing its
+  // decode memo. nullopt without a resolver (the null stub included): the
+  // host then decodes outside the SDK. Used by LoadSensor (§9.4.3).
+  std::optional<TextureResolveStatus> probeTextureDecode(
+      const std::shared_ptr<X3DNode> &texture, const std::string &url);
+
   // §40: the live particles of a particle item (null for any other item, or
   // when no ParticleSystemSim is installed on the context).
   const ParticleFrame *particleFrame(RenderItemId id) const;

@@ -98,9 +98,11 @@ class x3d_session_options(C.Structure):
         ("enable_audio", C.c_uint64),
         ("external_geometry", C.c_void_p),
         ("external_geometry_user", C.c_void_p),
+        ("texture_decoder", C.c_void_p),
+        ("texture_decoder_user", C.c_void_p),
     ]
 
-_verify(x3d_session_options, 192, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184))
+_verify(x3d_session_options, 208, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200))
 
 
 class x3d_tileset_options(C.Structure):
