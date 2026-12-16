@@ -5,7 +5,7 @@ tags: [adr, rendering, gaussian-splats]
 updated: 2026-12-12
 related:
   - ../../reference/examples/cpu-raster.md
-  - ../../reference/examples/web.md
+  - ../../reference/examples/webgpu.md
   - ../../reference/subsystems/extract-splats.md
 ---
 
@@ -21,7 +21,7 @@ Adding variance to a projected Gaussian while retaining its peak opacity
 increases its integral. As the camera recedes, even a tiny splat can colour
 a whole pixel. A fixed screen-space footprint also does little to cover gaps
 between samples when magnified. The [CPU reference](../../reference/examples/cpu-raster.md)
-and [WebGPU renderer](../../reference/examples/web.md) use the two Gaussian
+and [WebGPU renderer](../../reference/examples/webgpu.md) use the two Gaussian
 convolutions of Yu et al., *Mip-Splatting* (CVPR 2024), with a common
 estimate of the capture rate.
 

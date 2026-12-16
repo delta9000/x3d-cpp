@@ -126,7 +126,7 @@ struct ShaderFieldBinding {
 };
 ```
 
-A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind the author program instead of the fixed-function material path. Only a selected, valid program reaches the item. C hosts read the same descriptor and the vertex attribute streams, and set the part resolver and validator, through the [C API](../c-api.md#shader-programs).
+A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind the author program instead of the fixed-function material path. Only a selected, valid program reaches the item. C hosts read the same descriptor and the vertex attribute streams, and set the part resolver and validator, through the [C API](../c-api/render-feed.md#shader-programs).
 
 - Field values: SF scalar, vector, colour and matrix types map directly;
   SFDouble/SFTime narrow to float, SFRotation becomes `(x, y, z, angle)` and

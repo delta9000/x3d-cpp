@@ -348,7 +348,8 @@ class LitFace(PixelModel):
         "specular-ungated": Rule(
             "17.2.2.5", "The specular term has no N . L factor, so a light behind the surface "
             "(N . L not above 0) still adds it where N . H is above 0; the OpenGL equations "
-            "the clause cites as its basis drop it there.", "reading"),
+            "the clause cites as its basis drop it there"
+            " (finding LIGHT-SPECULAR-AS-WRITTEN).", "reading"),
     }
 
     # ---- configuration

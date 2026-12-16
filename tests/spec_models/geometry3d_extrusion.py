@@ -1,3 +1,10 @@
+"""Extrusion meshes (ISO/IEC 19775-1 §13.3.5), read from the clause.
+
+Open, closed and concave crossSections in both directions; straight, bent,
+closed and doubled spines; one, per-point or surplus scale and orientation
+values; caps, ccw, convex and creaseAngle (§11.2.3).
+"""
+
 from __future__ import annotations
 
 import math

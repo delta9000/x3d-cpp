@@ -1,0 +1,247 @@
+---
+title: Pixel models
+summary: How pixel models predict rendered colours from the clause equations, how a renderer's image is compared, which renderers are checked, and what each model draws and leaves open.
+tags: [reference, testing, conformance, spec-models, rendering]
+updated: 2026-12-16
+related:
+  - index.md
+  - rules.md
+  - ../examples/cpu-raster.md
+  - ../examples/poc-renderer.md
+  - ../examples/webgpu.md
+  - ../../explanation/decisions/0027-reference-lighting-evaluator.md
+---
+
+# Pixel models
+
+A pixel model draws a random scene whose geometry is known in closed form, and
+predicts the colour of sampled pixels from the clause's equations: the fragment
+on the ray through a pixel's centre has one colour by §17.2.2. The renderer is
+any program that takes `scene.x3d -o out.ppm -w 64 -H 64` and writes a binary
+PPM. The harness and commands are on [Spec models](index.md); each model's
+rules are on [Spec model rules](rules.md#pixel-models).
+
+## Comparison
+
+| Step | Rule |
+|---|---|
+| Case | One scene per case, drawn from `Random("<Model>:<seed>:<i>")`; a model-selected set of pixels in a 64 x 64 image |
+| Prediction | A colour per sampled pixel, or none where the clause gives no single colour |
+| Comparison | In 8-bit steps per channel after saturating at 1. A pixel differs when a channel is more than 1.02 steps from the prediction (quantisation and single-precision rounding) |
+| Rule credit | A pixel checks a rule when the model with that rule falsified predicts a colour more than 2.5 steps away |
+| Pixels checked | Predicted pixels, each counted once whatever number of rules it checks |
+| Under a stated reading | Pixels that check at least one `reading` rule |
+| Left open | Sampled pixels with no prediction |
+| Difference | The case is shrunk by dropping lights, fog, colours, transforms and samples while a pixel still differs. The run prints the pixels, the rules they check, and any rule whose falsified colour the image shows |
+| Self-check | Every rule must be checked by a pixel at which the image rejects the falsified colour |
+
+Pixel rules are `determined` or `reading`. Where a clause leaves a colour
+open the model predicts none.
+
+`--tolerance STEPS` widens the 1.02 steps for a renderer with a fixed-point
+stage, such as a GL driver that filters 8-bit textures or blends in an 8-bit
+framebuffer, which rounds once more. It accepts values from 1.02 up to, not
+including, the 2.5 steps a falsified rule must move a pixel to be credited. A
+run at another tolerance says so in its summary line.
+
+```text
+ok   LitFace: 11250 pixels checked (1369 under a stated reading), 707 left open by the clause, 0 of 500 cases differ
+ok   TexturedFace: 9041 pixels checked (1986 under a stated reading), 4920 left open by the clause, 0 of 500 cases differ
+ok   LayoutRectangles: 39684 pixels checked (2104 under a stated reading), 791 left open by the clause, 0 of 500 cases differ
+```
+
+## Renderers
+
+The [CPU rasterizer](../examples/cpu-raster.md) is the reference renderer
+([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)):
+`x3d_cpuraster_spec_pixels` and `x3d_cpuraster_spec_pixels_selfcheck` run every
+pixel model against it at the default tolerance. The
+[GL renderer](../examples/poc-renderer.md) runs the same cases under software GL
+in these CTests (label `gl_pixel_models`):
+
+| CTest | Models | Tolerance |
+|---|---|---|
+| `x3d_poc_spec_pixels_gl` | LitFace | 1.02 |
+| `x3d_poc_spec_texture_pixels_gl` | TexturedFace | 1.52 |
+| `x3d_poc_spec_layout_pixels_gl` | LayoutRectangles | 1.02 |
+| `x3d_poc_spec_transparency_pixels_gl` | LayeredTransparency | 2.02, for rounding across two successive blends in an 8-bit framebuffer |
+| `x3d_poc_spec_clip_fog_pixels_gl` | ClipPlanes, ScopedFog, AuthoredFogDepth | 1.02 |
+| `x3d_poc_spec_pbr_pixels_gl` | PhysicallyLitFace | 1.52 |
+| `x3d_poc_spec_curved_pixels_gl` | SpherePixels, CylinderPixels, ConePixels, CreasePixels | 1.02 |
+| `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals | 1.02 |
+| `x3d_poc_spec_image_and_shader_pixels_gl` | PngTextureFormats, ShaderProgramSources | 1.52 |
+
+The [WebGPU renderer](../examples/webgpu.md#pixel-models) runs through
+`mise run web-webgpu`. Where each set runs in CI is on [Gate system](../gates.md).
+
+## LitFace
+
+One flat IndexedFaceSet face under up to three lights, seen through a
+Viewpoint, with a Background sky colour, an optional Fog and the
+NavigationInfo headlight. Lights sit at the scene root, in a group of their
+own, in a group that holds the shape's Transform, beside the Shape, or in a
+group inside the shape's Transform, with and without a scaled, rotated
+Transform of their own.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A pixel within a pixel and a half of the face's edge; a fragment at a light's radius, at `cutOffAngle` or at the fog range; the sky and a culled face while fog is on (§24.2.2.2 fogs objects); a specular term of 0 to the power 0 |
+| Not generated | Textures, PhysicalMaterial, transparency, shadows, curved or many-faced geometry, colours and normals that vary across a face, non-uniform scale, OrthoViewpoint and non-square views, LocalFog, FogCoordinate, TextureProjector, EnvironmentLight |
+
+## TexturedFace
+
+One textured rectangle in a Transform, lit by at most one DirectionalLight.
+The image is a PixelTexture of one to four components, up to 8 pixels a side,
+in `Appearance.texture`, in `Material.diffuseTexture` or
+`UnlitMaterial.emissiveTexture`, or in both. A Material may also carry
+emissive, specular, ambient, shininess and occlusion textures. The scene
+varies TextureProperties (boundary modes, filters, border colour), `repeatS`
+and `repeatT`, a TextureCoordinate node with and without `texCoordIndex` or
+the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
+`transparency`, `alphaMode` and `alphaCutoff`.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
+| Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
+
+## LayeredTransparency
+
+Five partially overlapping planar quads sit at distinct view depths. The
+scene shuffles their declaration order and varies opacity, diffuse texture
+alpha, constant vertex RGBA and MASK cutoff. The quads have constant lit
+colour under a facing DirectionalLight.
+
+The generated cases use explicit alpha modes and distinct depths.
+
+## ClipPlanes, ScopedFog and AuthoredFogDepth
+
+`ClipPlanes` predicts unlit rectangles clipped by two translated and nested
+planes using §11.2.4.2–§11.2.4.4 and §11.4.1. It samples the intersection,
+a disabled plane and a sibling rectangle outside the clip scope. It reads
+the normal as pointing into the retained half-space. Samples stay clear of
+plane boundaries. Clipping the background lies outside the model's coverage.
+
+`ScopedFog` uses §24.2.2.3–§24.2.2.5, §24.4.4 and §17.2.2.3 Table 17.5 for
+the choice of local or global fog and a distance-based colour blend. It
+checks a nested `LocalFog` in a uniformly scaled hierarchy, linear and
+exponential fog, and the untinted background with global fog inactive.
+Background pixels under active global fog are left open because the
+distance formula gives no depth for the background. Under the stated reading,
+an enabled local node with zero range produces a clear volume and a local
+node with `enabled FALSE` permits outer fog to contribute.
+
+`AuthoredFogDepth` samples the barycentric interpolation of authored depths
+on an orthographic triangle. It checks the padding and truncation of
+`FogCoordinate.depth` under §24.4.3 and uses the stated reading that the
+normalized depth gives the amount of fog colour directly.
+
+## PhysicallyLitFace
+
+One IndexedFaceSet quad with PhysicalMaterial and explicit texture tangents,
+viewed through a perspective camera. The quad is illuminated by one white
+DirectionalLight or by its emission alone. Each texture is a one-texel
+PixelTexture, which gives the same sample throughout the quad. The model
+uses the reference consumers' sRGB workflow for base and emissive texture
+RGB and for the output colour.
+
+Pixels with fractional alpha under AUTO are left open. The test varies
+effective roughness from about 0.56 to 1 to keep the brightest highlights
+below saturation while checking BLEND. [glTF 2.0 Appendix B](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#appendix-b-brdf-implementation) describes the BRDF.
+
+## Texture descriptors
+
+Four models use a quad and texture samples with known byte colours.
+
+| Model | Clauses | Predictions |
+|---|---|---|
+| MultiTextureStages | §18.4.3, §18.4.5 | ADD followed by default MODULATE; both stages share one TextureCoordinate and apply different transforms |
+| GeneratedTextureCoordinates | §18.4.8 | SPHERE, SPHERE-LOCAL, CAMERASPACENORMAL, CAMERASPACEPOSITION, COORD and COORD-EYE on a translated quad with a rolled camera |
+| ProjectedTexture | §42.3.1, §42.4.1, §42.4.2 | Perspective and parallel bounds, near and far distance, scoping, enabled state and perspective up vector |
+| CubeMapOrientation | §34.2.4, §34.2.5 | An authored three-dimensional direction selects one of six solid cube faces |
+
+The parallel projector reads `fieldOfView` as minimum X, minimum Y,
+maximum X and maximum Y in its frame. The cube model verifies horizontal
+faces under the Background panorama convention. The horizontal axis
+lines in Figure 34.1 suggest a different assignment. See
+`TEX-PARALLEL-PROJECTOR-BOUNDS` and `TEX-CUBE-HORIZONTAL-FACE-READING`.
+
+Nearest samples very close to a texel boundary are left open. The
+projector samples use square images and a direction along negative Z.
+Cube images are solid to isolate face selection. The generated-coordinate
+cases cover flat normals and the six modes listed above.
+
+## LayoutRectangles
+
+One to three `LayoutLayer` nodes in a `LayerSet`, each with up to two nested
+`LayoutGroup` nodes and an emissive `Rectangle2D`, optionally inside a
+`Transform` or `ScreenGroup`. The first layer is a grey backdrop covering the
+image so every pixel has a predicted colour.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
+| Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
+
+## Curved geometry and crease shading
+
+`SpherePixels`, `CylinderPixels`, and `ConePixels` intersect orthographic rays
+with the mathematical surfaces in §13.3.2, §13.3.3, and §13.3.7. Each scene
+turns the primitive to expose different surfaces. The model compares cap and
+side visibility, the negative-Z texture seam, the wrap direction, and upright
+cap textures. A steady ambient contribution makes texture changes visible.
+A weaker directional contribution checks the diffuse dot product (§17.2.2.5)
+and keeps the error from tessellating the curved surface small.
+
+The model leaves pixels near a silhouette, part boundary, texture transition,
+pole, or apex open where a tessellation can change the sampled surface or
+texel. It compares the visible sides of the seam away from those transition
+pixels. `CreasePixels` exercises `IndexedFaceSet.creaseAngle` on either side of
+the angle between its two faces (§11.2.3).
+
+## PngTextureFormats
+
+One generated PNG is sampled as an ImageTexture and as a face of a
+ComposedCubeMapTexture. The model checks grayscale and RGB, with and without
+alpha channels or transparency keys, and grayscale and chromatic palettes
+with and without transparency tables. It compares the resulting colour
+over a known background. The generated images have one texel, so the
+comparisons isolate channel and opacity semantics in §18.2.2 and §34.2.3.
+JPEG, video and other image formats need separate fixtures.
+
+## ShaderProgramSources
+
+Two ProgramShader shapes combine separate vertex and fragment stages. Each
+uses a relative text file for one stage and an inline URL for the other.
+The third shape has invalid fragment source and displays its fallback
+material. The model checks pixels for stage assembly, source forms,
+custom field uniform binding, texture sampling by the shader and fallback
+(§31.4.6, §31.4.8, §31.2.2.5, §18.2.5, §31.2.3.2, §31.2.2.6).
+The GL run also submits the supplied vertex program to a shader compiler.
+
+## Volumes
+
+`VolumeOpacity` compares the endpoints of a two-texel transfer function,
+a transparent transfer function, and disabled top-level styles
+(§41.3.3, §41.4.7). `VolumeSegments` exercises the render style selected
+by the voxel's segment and checks default and explicit segment masks
+(§41.4.9). `IsoContour` checks a single isovalue crossing a ramp and the
+absence of a surface outside the data range or below the configured
+gradient tolerance (§41.4.6). `VolumeNormals` uses a directional light
+with the tone mapping equation to check the RGB to XYZ mapping, ignored
+alpha and fallback on insufficient components. The signed encoding is
+a stated reading (§41.2.2.2.2, §41.4.12).
+
+## ShadowedFace and GaussianSplats
+
+`ShadowedFace` checks hard shadows (§17.2.2.8) at two receiver points whose
+paths to the light are known, and `GaussianSplats` the filtered footprint and
+opacity of one splat on the optical axis ([ADR-0116](../../explanation/decisions/0116-mip-splatting.md)).
+Their scenes are described with their rules on [Spec model rules](rules.md#pixel-models).
+
+## Related
+
+- [Spec models](index.md) and [Spec model rules](rules.md)
+- [CPU rasterizer](../examples/cpu-raster.md), [GL renderer](../examples/poc-renderer.md)
+  and [WebGPU renderer](../examples/webgpu.md)
+- [ADR-0027: Reference lighting evaluator](../../explanation/decisions/0027-reference-lighting-evaluator.md)

@@ -317,7 +317,8 @@ CURVE_RULES = {
         "of the NURBS curve at that parameter."),
     "clamp": Rule(
         "27.4.7", "A fraction outside the knot domain gives the point at the nearer end of the "
-        "domain, as 19.2.2 gives the end key value.", "reading"),
+        "domain, as 19.2.2 gives the end key value"
+        " (finding NURBS-FRACTION-OUTSIDE-DOMAIN).", "reading"),
     "weights": Rule(
         "27.2.3", "controlPoint holds homogeneous coordinates, the weight times the point, so the "
         "curve is sum(N P) / sum(N w) (finding NRB-4).", "reading"),
@@ -326,7 +327,8 @@ CURVE_RULES = {
         "weight 1."),
     "default-knots": Rule(
         "27.2.3", "A knot vector of the wrong length, or none, is replaced by a uniform vector: "
-        "the clamped one on [0,1] or the unclamped one i/(n+order-1).", "reading"),
+        "the clamped one on [0,1] or the unclamped one i/(n+order-1)"
+        " (finding NURBS-DEFAULT-KNOTS).", "reading"),
     "order-limit": Rule(
         "27.2.3", "An order above 4 may be refused (no event); otherwise it gives the curve "
         "point.", "open"),
@@ -485,7 +487,8 @@ class NurbsOrientationInterpolator(CurveInterpolatorModel):
             "tangent there, pointing towards the last knot."),
         "tangent": Rule(
             "27.4.5", "The orientation of a tangent is a rotation that turns +Z onto it; the clause "
-            "names neither the axis nor the roll about the tangent, which is not compared.",
+            "names neither the axis nor the roll about the tangent, which is not compared"
+            " (finding NURBS-ORIENT-AXIS).",
             "reading"),
         "corner": Rule(
             "27.4.5", "Where the curve has no single tangent (a knot repeated order-1 times, or a "
@@ -549,7 +552,8 @@ class NurbsSurfaceInterpolator(Model):
             "quad (u,v), (u-1,v), (u-1,v-1), (u,v-1) of 27.3.2 appears counter-clockwise."),
         "clamp": Rule(
             "27.4.9", "A fraction outside a knot domain is moved to the nearer end of that "
-            "domain, as 19.2.2 gives the end key value.", "reading"),
+            "domain, as 19.2.2 gives the end key value"
+            " (finding NURBS-FRACTION-OUTSIDE-DOMAIN).", "reading"),
         "weights": CURVE_RULES["weights"],
         "unit-weights": CURVE_RULES["unit-weights"],
         "default-knots": CURVE_RULES["default-knots"],

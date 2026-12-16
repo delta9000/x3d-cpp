@@ -1,3 +1,9 @@
+"""Automatic sleeping (ISO/IEC 19775-1 §37.4.10 and §37.4.11), read from the clause.
+
+AutoDisableMotion checks speed before and after the quiet interval, and cases
+above the linear speed threshold.
+"""
+
 from __future__ import annotations
 
 from ._physics_detail import (

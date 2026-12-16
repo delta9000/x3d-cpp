@@ -7,7 +7,7 @@ related:
   - cli-suite.md
   - parse-readers.md
   - routes.md
-  - ../c-api.md
+  - ../c-api/index.md
 ---
 
 # Validation

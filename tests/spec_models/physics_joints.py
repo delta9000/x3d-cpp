@@ -1,3 +1,13 @@
+"""Joint constraints (ISO/IEC 19775-1 clause 37), read from the clause.
+
+BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint,
+UniversalJoint and MotorJoint between a fixed body 1 and a free body 2 with no
+gravity: hinge and slider stops, motors and forceOutput. DoubleAxisHingeStops
+turns the first axis toward symmetric stops: resting at bounce 0, full
+reflection at bounce 1 (§37.4.8), and positive constantForceMix (§37.4.11),
+where the motion at and after a soft stop is open.
+"""
+
 from __future__ import annotations
 
 import math
@@ -80,7 +90,8 @@ class JointModel(Model):
                      "the outputs they name exactly, and values beside \"NONE\" are ignored."),
         "on-change": Rule("37.3.3", "A selected output is sent after each evaluation that changes "
                           "it, at the start of the next frame or in the frame of the evaluation "
-                          "itself; whether an unchanged value is sent again is not stated.",
+                          "itself; whether an unchanged value is sent again is not stated"
+                          " (finding CONF-RBP-JOINT-ON-CHANGE).",
                           "reading"),
         "switch": Rule("37.3.3", "Which outputs come in the frame forceOutput changes and the "
                        "next one.", "open"),

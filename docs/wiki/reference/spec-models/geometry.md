@@ -1,0 +1,80 @@
+---
+title: Geometry models
+summary: What the geometry spec models compare in the meshes a host receives, how they cover curves and curved surfaces, and the inputs they leave open.
+tags: [reference, testing, conformance, spec-models, geometry]
+updated: 2026-12-16
+related:
+  - index.md
+  - rules.md
+  - ../scene-suite.md
+  - ../subsystems/extract-geometry.md
+---
+
+# Geometry models
+
+A geometry model predicts the mesh a host receives for one geometry node
+instead of events. A seed's scene holds `--batch` Shapes, each with a
+Material and an ImageTexture, so texture coordinates matter. The scenario is
+one tick with `at 0 mesh`, and the runner dumps every item's streams
+([runner output](../scene-suite.md#runner-output)). The harness, commands and
+report format are on [Spec models](index.md); each model's rules are on
+[Spec model rules](rules.md#geometry-models).
+
+## Comparison
+
+| Compared | How |
+|---|---|
+| Triangles | Matched by their sorted corner positions and their facing: the parity of the corner order, flipped when the mesh reports `ccw` FALSE. Triangle order and vertex sharing are the host interface's choice, so neither is compared |
+| A missing or extra triangle | A difference under the node's `triangles` rule. A triangle with coincident or collinear corners is a `may`: it can be dropped |
+| Polygons | The observed triangles whose corners are all corners of one predicted polygon must face its front, and their directed edges, after interior edges cancel in pairs, must be the polygon's boundary once each: then every point of the polygon is covered once, whatever triangulation the runtime chose. A sliver on collinear corners covers nothing and its values are not compared |
+| Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
+| Surfaces | For curved primitives and parametric surfaces whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
+| Curves | For Arc2D, Circle2D, NurbsCurve and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
+| Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
+| Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
+
+Each matched triangle counts once, and each compared corner value once. A
+geometry difference is reported with the one-Shape scene of its case
+(`--repro`); the configuration is not shrunk.
+
+## NURBS curves and surfaces
+
+`NurbsCurve` and `NurbsPatchSurface` compare rational splines with authored
+knots and premultiplied weights (the `NRB-4` reading). They choose control
+points so that the X coordinate recovers the normalized curve parameter. Patches also recover
+the V parameter from Y, which lets the model compare generated positions,
+normals and UVs at whatever parameters the tessellator chose. The cases
+vary the signs of the tessellation hints and check coverage of the curve or
+surface domain.
+
+`NurbsTrimmedSurface` adds a counterclockwise rectangular boundary and a
+nested clockwise hole. It checks that the emitted triangles stay within
+the outer boundary and that none cross the hole's interior. It also checks
+the untrimmed case with the same rules as a patch.
+
+`NurbsSweptSurface` traces a linear section along a straight trajectory.
+The clause calls the node the NURBS equivalent of Extrusion, so the model
+places the section in the Extrusion SCP: along a +X trajectory the section's
+x runs along -Y and its y along +Z. `NurbsSwungSurface` scales an XZ
+trajectory by the profile's radius at each Y height. The model reads the profile components as radius
+and height. Both models predict front-facing normals and check `solid`.
+The clauses and findings record the readings for normals and local frames.
+
+## Not modelled
+
+| Model | Left open |
+|---|---|
+| IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
+| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
+| Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
+| Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face; `set_*` events |
+| Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |
+| QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners; `set_index`; attrib and fogCoord |
+| Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
+| Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
+
+## Related
+
+- [Spec models](index.md) and [Spec model rules](rules.md)
+- [Scene suite runner output](../scene-suite.md#runner-output)
+- [Geometry extraction](../subsystems/extract-geometry.md)

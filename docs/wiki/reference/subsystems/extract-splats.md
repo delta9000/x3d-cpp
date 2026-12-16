@@ -111,7 +111,7 @@ with depth testing enabled and depth writes disabled.
 | Renderer | Drawing |
 |---|---|
 | [CPU reference](../examples/cpu-raster.md) | `drawSplats` projects and filters the selected splats in `SplatRender.hpp`. |
-| [Browser WebGPU](../examples/web.md) and [native wgpu](../examples/wgpu-host.md) | Shared WGSL projects splats and composites them by tile. |
+| [Browser WebGPU](../examples/webgpu.md) and [native wgpu](../examples/wgpu-host.md) | Shared WGSL projects splats and composites them by tile. |
 | [OpenGL PoC](../examples/poc-renderer.md) | Instanced quads from `projectSplats`. The fragment shader encodes `LIN_REC709_DISPLAY` to sRGB before blending. |
 
 The CPU and both WebGPU hosts [blend in linear light](../../explanation/decisions/0120-linear-splat-blending.md)

@@ -395,7 +395,8 @@ class TexturedFace(PixelModel):
         "transform-centre": Rule(
             "18.4.10", "The matrix equation is taken as written: after the translation the "
             "coordinates move by +center, turn and scale about the origin and move back by "
-            "-center, so -center stays fixed; the prose says about the centre point.",
+            "-center, so -center stays fixed; the prose says about the centre point"
+            " (finding TEX-TRANSFORM-CENTRE).",
             "reading"),
         "transform-scale-last": Rule(
             "18.4.10", "The matrix equation and the numbered list scale after rotating; one "

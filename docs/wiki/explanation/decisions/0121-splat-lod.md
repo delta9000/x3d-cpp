@@ -7,7 +7,7 @@ related:
   - 0116-mip-splatting.md
   - 0120-linear-splat-blending.md
   - ../../reference/examples/cpu-raster.md
-  - ../../reference/examples/web.md
+  - ../../reference/examples/webgpu.md
 ---
 
 # ADR-0121: Screen-space level of detail for GaussianSplats

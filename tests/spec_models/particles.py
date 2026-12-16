@@ -121,7 +121,8 @@ class Particles(Model):
         "wind": Rule("40.4.10", "Wind without turbulence acts along its direction and "
                      "does not accelerate a particle past the wind speed."),
         "wind-pressure": Rule("40.4.10", "The constant pressure times area divided by mass "
-                              "gives the acceleration until the wind speed is reached.", "reading"),
+                              "gives the acceleration until the wind speed is reached"
+                              " (finding PARTICLE-MODEL-READINGS).", "reading"),
         "bounded": Rule("40.4.1", "A particle starting inside the authored closed bounds "
                         "reflects when it touches the surface and remains inside."),
         "ramp": Rule("40.4.5", "Particle age is in seconds and colours interpolate "
@@ -129,7 +130,8 @@ class Particles(Model):
         "ramp-tail": Rule("40.2.3", "After the last paired key the particle keeps "
                           "that colour until it dies."),
         "burst-clock": Rule("40.2.5", "The first observed frame at an enable input "
-                            "contains the new explosion cohort.", "reading"),
+                            "contains the new explosion cohort"
+                            " (finding PARTICLE-MODEL-READINGS).", "reading"),
         "steady-timing": Rule("40.4.5", "The exact frame of a steady emission and "
                               "its particle count are left open.", "open"),
         "off-activity": Rule("40.3.1", "The emitter's on field does not specify "

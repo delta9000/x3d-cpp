@@ -162,7 +162,7 @@ normals, tangents, texture coordinate sets, colours and explicit indices.
 A three-component colour view reads with alpha 1 and leaves `colorsHaveAlpha`
 false. Joints and weights are not carried, and a layout the view rejects gives
 an empty mesh. A packed placement's `RenderItem::mesh` stays the empty
-placeholder; the C adapter unpacks on mesh read ([C API](../c-api.md#external-geometry)).
+placeholder; the C adapter unpacks on mesh read ([C API](../c-api/render-feed.md#external-geometry)).
 
 See [ADR-0085](../../explanation/decisions/0085-checked-external-geometry.md).
 

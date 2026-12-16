@@ -341,11 +341,12 @@ def test_real_repo_lists_the_fields_under_a_spec_model():
         assert len(n["field_models"]) <= n["field_count"], n["name"]
     files = cv.render_outputs(REPO, model)
     sensor = files[cv.NODES_DIR / "Time" / "TimeSensor.md"]
-    assert "| [Spec models](../../spec-models.md) | TimeSensor, TimeSensorPause, deciding " in sensor
+    assert ("| [Spec models](../../spec-models/index.md) | [TimeSensor](../../spec-models/rules.md#timesensor), "
+            "[TimeSensorPause](../../spec-models/rules.md#timesensorpause), deciding ") in sensor
     assert "| `fraction_changed` | SFFloat | outputOnly |  |  | 3.0 |" in sensor
     row = next(line for line in sensor.splitlines() if line.startswith("| `fraction_changed`"))
     assert row.split("|")[8].strip() == "TimeSensor, TimeSensorPause"
-    assert "| [Spec models](../../spec-models.md) | None |" in files[cv.NODES_DIR / "Core" / "WorldInfo.md"]
+    assert "| [Spec models](../../spec-models/index.md) | None |" in files[cv.NODES_DIR / "Core" / "WorldInfo.md"]
     index = files[cv.NODES_DIR / "index.md"]
     modelled = sum(len(n["field_models"]) for n in nodes.values())
     with_model = sum(1 for n in nodes.values() if n["field_models"])

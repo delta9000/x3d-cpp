@@ -694,7 +694,8 @@ class EaseInEaseOut(Model):
         "domain": Rule(
             "19.4.4", "The steps give the eased fraction within one key interval. The runtime "
             "maps it back onto that interval, key[i] + eased * (key[i+1] - key[i]), so the "
-            "result is continuous at an interior key; the literal text sends the local value.",
+            "result is continuous at an interior key; the literal text sends the local value"
+            " (finding INTERP-EASE-DOMAIN).",
             "reading"),
         "outside": Rule(
             "19.4.4", "The clause defines no result outside the key range or with fewer than "

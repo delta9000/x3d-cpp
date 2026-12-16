@@ -6,7 +6,7 @@ updated: 2026-12-13
 related:
   - index.md
   - ../subsystems/layering.md
-  - ../spec-models.md
+  - ../spec-models/index.md
   - ../../explanation/decisions/0027-reference-lighting-evaluator.md
   - ../../explanation/decisions/0113-reference-shadow-maps.md
   - ../../explanation/decisions/0116-mip-splatting.md
@@ -37,7 +37,7 @@ builds the stb backend (`X3D_CPP_BUILD_STB`).
 `x3d_cpu_raster` is the reference renderer
 ([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)):
 where ISO/IEC 19775-1 gives an equation for a pixel, it evaluates that
-equation as written. The [pixel models](../spec-models.md#pixel-models) check
+equation as written. The [pixel models](../spec-models/pixels.md) check
 it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 
 | Checked per pixel | Not checked against an equation |

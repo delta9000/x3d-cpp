@@ -1,0 +1,145 @@
+---
+title: Behaviour models
+summary: The scenes the behaviour spec models drive for sensors, interpolators, binding, Scripts, physics, sound, DIS and volumes, and the inputs they leave open.
+tags: [reference, testing, conformance, spec-models]
+updated: 2026-12-16
+related:
+  - index.md
+  - rules.md
+  - ../scene-suite.md
+---
+
+# Behaviour models
+
+A behaviour model predicts the events a node sends and the values it stores,
+tick by tick, and `scripts/spec_oracle.py` compares them with what
+`x3d_scene_run` reports. The harness, commands and report format are on
+[Spec models](index.md). [Spec model rules](rules.md#behaviour-models) lists
+every behaviour module with the scene it builds, its models and their rules;
+this page adds the scenes that need more than a module summary and the inputs
+no model generates.
+
+## HAnim
+
+`HAnimRig` follows a humanoid with two nested joints, a skeletal segment,
+and a landmark outside the joint hierarchy. It compares the local
+deformed bounds of a triangle, the world bounds after the pose, and the
+positions of the segment and the landmark. A coordinate edit and two
+overlapping displacers with signed weights exercise base-coordinate
+changes during animation.
+
+`HAnimMotion` checks frame count and indexed translation channels in two
+named joints. It varies the node and humanoid enable flags, channel
+masking, frame direction, looping, and stepping a paused motion with
+`next` or `previous`. It checks the published elapsed time when a new
+automatic frame is displayed. The standard defines the elapsed value
+and leaves event frequency unspecified.
+
+## Sound
+
+`AudioClipTimeline` generates a single-channel uncompressed PCM wave at
+8 kHz. It checks the unpitched duration event, pitch acceptance while
+inactive and rejection during playback, finite and looping cycles, explicit
+stop, and pause and resume transitions. `AudioGraphActivation` checks timed
+oscillator activation and routing to a processor and terminal destination.
+Both enable the offline audio backend in the runner.
+
+Four Sound scenes sample the audio graph with the same backend.
+They check the focus-based Sound ellipsoid, the three SpatialSound distance
+equations, the recommended one-voice priority algorithm, and a ChannelSelector
+feeding an enabled or disabled AudioDestination. The scenes use mono PCM
+inputs and a ChannelMerger to construct separate channels. They exercise
+basic gain and routing with stationary 8 kHz blocks. See [Scene suite](../scene-suite.md).
+
+## Statements and name scope
+
+`ExternalPrototype` checks the observable field value of a loaded
+`ExternProtoDeclare` by routing through its interface. A URL without a
+fragment selects the library's first definition. A named fragment selects
+that PROTO, and a missing first file falls through to the next URL
+(§4.4.5.2–§4.4.5.3). The observation begins after three runner ticks under
+the local loading reading. A value authored on the instance overrides the
+implementation default.
+
+`InlineLengthUnit` detects where a viewer-space pointer ray meets a box
+inside an Inline. It checks translation in metres when no unit is
+overridden and scales the translation by the Inline's own length conversion
+factor when a UNIT is present (§4.3.6, §7.2.5.5).
+
+`AnchorFragment` clicks a box inside an Anchor and checks the binding state
+after the press and release. It checks an empty URL, a same-scene Viewpoint
+fragment and a Viewpoint with the same DEF hidden inside a prototype
+(§9.4.1, §4.4.7). The activation uses the runner's pointer and button input.
+The validation suite checks the PROFILE and COMPONENT declarations at the
+document boundary (§7.2.5.2–§7.2.5.4).
+
+## DIS modes and local transforms
+
+The four PDU mode models drive each of the three network modes with both
+intervals set to zero. They observe the stored flags and the events sent
+on transitions (§28.2.3). Initialization is checked at the end of the
+first tick. An unchanged flag may be published again. The models use no
+network messages, so the sensor stays inactive.
+
+`EspduPose` uses a pointer ray to verify the position of a box before and
+after a local write to a standalone `EspduTransform.translation`
+(§28.3.3). Incoming PDU state, timestamps and dead-reckoning trajectories
+are exercised by the DIS C++ suite using a simulated transport.
+
+## Volume placement
+
+`VolumePlacement`, `IsoSurfacePlacement` and `SegmentedPlacement`
+compare the local box centred on the origin with the world bounds under a
+scaled and translated parent. They repeat the observation after resizing,
+hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
+
+## Not modelled
+
+| Model | Left open |
+|---|---|
+| Linear and spline interpolators | Key and key value counts that do not correspond; a fraction in the same tick as a new key list |
+| OrientationInterpolator | Key orientations within 0.2 rad of a half turn apart, which have no shortest path |
+| Text | Natural glyph metrics, the vertical origin offset for horizontal minor FIRST, script- or language-specific shaping, and whether non-default lengths or maxExtent produce bounds events |
+| Particles | The specific random samples, steady emission counts and timing, the exact expiry frame, and activity transition timing when a steady emitter is switched off. Sample predicates open when no particle is observable. |
+| ColorInterpolator | Key colours with hues more than 0.4 of the circle apart |
+| NormalInterpolator | Key normals more than about 143 degrees apart |
+| EaseInEaseOut | Fractions outside the key range; fewer than two keys |
+| Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
+| TimeSensor | `pauseTime` and `resumeTime` (in TimeSensorPause); `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
+| Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
+| TouchSensor | What disabling an active TouchSensor sends |
+| Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
+| CylinderSensor | A press bearing within 0.02 rad of `diskAngle`; a press point or disk intersection within 0.05 of the axis; a press on the far side of its cylinder; a drag carried within 0.3 rad of a half turn |
+| SphereSensor | A press point within 0.05 of the centre or on the far side of its sphere; a turn of more than about 162 degrees from the press point |
+| Key device sensors | Enabling an enabled sensor; two inputs in one tick; several sensors enabled in the file; key auto-repeat |
+| KeySensor | The release of a key pressed while the sensor was disabled; what the string terminator and deletion keys send |
+| ProximitySensor | Whether disabling sends the pose; a line between two outside positions that crosses the box (it would enter and leave in one timestamp); a viewer within 0.02 of a face; viewer motion and an event to the sensor in one tick; DEF/USE instances, insertion and removal, LOOKAT and Viewpoint binds (in the scene suite) |
+| TransformSensor | A Box target partly in the box, or nearer to it than its rotated bounds reach (which bounds count is not stated); whether disabling sends the pose; targets other than a Transform holding a Box; DEF/USE sensors, insertion and removal |
+| VisibilitySensor | A box neither well inside the view volume (its centre within 80% of half the field of view) nor wholly behind the viewer, since the view volume's width depends on the host's aspect ratio; near and far planes; DEF/USE sensors, insertion and removal |
+| StringSensor | `isActive` for a terminator with no string begun, or for a character while `isActive` is already TRUE or after deletion emptied the string; deleting from an empty string; a string after its sensor was disabled, until a terminator |
+| NURBS interpolators | Whether an order above 4 is refused; an order below 2, fewer control points than the order, a full-length knot vector that decreases or repeats a knot too often, more weights than control points; a `controlPoint` change at run time; a fraction in the same tick as a field change |
+| NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
+| NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
+| RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
+| Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |
+| Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; content outside the LayerSet (layer 0) beside layers; Inline and PROTO candidates for the first bind |
+| EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
+| ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |
+| LodLevels | An empty `range`; distances within 10% of a range; nested LODs; viewer poses from a Viewpoint other than one at the origin |
+| FlyNavigation | What a move does under EXAMINE, LOOKAT, EXPLORE, WALK or ANY (open); two axes at once; drags (yaw and pitch); terrain following; transitions between viewpoints |
+| CollisionEvents | Whether an avatar resting against geometry still collides, and so when `isActive` FALSE comes (open); where the blocked avatar stops; contact within 0.15 of a step of the threshold; glancing contact at a box's edge; WALK; line and point geometry |
+| ViewpointTransition | ANIMATE (open: browser-specific); `transitionComplete` at load (open); when a small sensor is entered during a LINEAR transition (open); unbinding back (the un-jump); `retainUserOffsets`; transitions in a scaled frame; a bind during a transition |
+| Metadata | MetadataString and MetadataSet values; `name` and `reference` |
+| GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
+| Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; length changes in CoordinateDamper and TexCoordDamper2D |
+| Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; more than 1024 overlapping events; length changes in CoordinateChaser and TexCoordChaser2D |
+| TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
+| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
+| PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; `pickedGeometry`; BOUNDS; non-Box targets; non-uniform scale |
+| PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); `pickedGeometry` and `sortOrder`; BOUNDS; non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
+| SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
+
+## Related
+
+- [Spec models](index.md) and [Spec model rules](rules.md)
+- [Scene suite](../scene-suite.md)

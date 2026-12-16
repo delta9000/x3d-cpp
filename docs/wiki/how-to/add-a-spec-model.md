@@ -4,7 +4,7 @@ summary: Write an executable reading of a node's or a rendering clause, run it a
 tags: [how-to, testing, conformance, spec-models]
 updated: 2026-12-12
 related:
-  - ../reference/spec-models.md
+  - ../reference/spec-models/index.md
   - add-a-scene-to-the-suite.md
   - ../reference/gates.md
   - ../explanation/decisions/0110-spec-models.md
@@ -14,7 +14,7 @@ related:
 # Add a spec model
 
 A model states what one node does for any input. Rule kinds, counts and
-commands: [Spec models](../reference/spec-models.md).
+commands: [Spec models](../reference/spec-models/index.md).
 
 ## Write the model
 
@@ -68,7 +68,7 @@ uv run pytest tests/test_spec_models.py
 ### A geometry model
 
 A model of a geometry node predicts a mesh, not events
-([Geometry models](../reference/spec-models.md#geometry-models)).
+([Geometry models](../reference/spec-models/geometry.md)).
 
 1. Derive from `MeshModel` in `tests/spec_models/geometry.py`, in the module of
    the node's component, and list it in that module's `MODELS`. A module
@@ -124,8 +124,12 @@ join automatically. To repeat the failing tests with full output, run
 uv run python scripts/spec_oracle.py selfcheck --runner build/x3d_scene_run --models <Model>
 ```
 
-2. Add the node to the Models, Readings and Not modelled tables of
-   [Spec models](../reference/spec-models.md).
+2. Describe the scene the module's models build in the module docstring, and
+   name a finding a `reading` rule records in its sentence (`(finding ID)`):
+   both appear on the generated [Spec model rules](../reference/spec-models/rules.md).
+   Add the inputs no case generates to the Not modelled table of
+   [Behaviour models](../reference/spec-models/behaviour.md) or
+   [Geometry models](../reference/spec-models/geometry.md).
 3. Run `mise run models`.
 4. Run `mise run docs` to see the model named beside every field in its
    `covers` in the [node reference](../reference/nodes/index.md).
