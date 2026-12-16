@@ -28,6 +28,33 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
+// pipe2, accept4 and SOCK_CLOEXEC are Linux/BSD; macOS sets the flags after
+// the call. The IO thread is the only one that opens descriptors here.
+[[maybe_unused]] void setFdFlags(int fd, bool nonBlocking) {
+  ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+  if (nonBlocking) ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+}
+
+int cloexecSocket(int family, int type, int protocol) {
+#ifdef SOCK_CLOEXEC
+  return ::socket(family, type | SOCK_CLOEXEC, protocol);
+#else
+  const int fd = ::socket(family, type, protocol);
+  if (fd >= 0) setFdFlags(fd, false);
+  return fd;
+#endif
+}
+
+int acceptNonBlocking(int listenFd, sockaddr *addr, socklen_t *len) {
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+  return ::accept4(listenFd, addr, len, SOCK_CLOEXEC | SOCK_NONBLOCK);
+#else
+  const int fd = ::accept(listenFd, addr, len);
+  if (fd >= 0) setFdFlags(fd, true);
+  return fd;
+#endif
+}
+
 // --- SHA-1 and base64 for Sec-WebSocket-Accept ----------------------------------
 
 std::array<std::uint8_t, 20> sha1(const std::string &message) {
@@ -188,7 +215,13 @@ struct WakePipe {
   int read = -1, write = -1;
   WakePipe() {
     int fds[2];
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
     if (::pipe2(fds, O_CLOEXEC | O_NONBLOCK) != 0) throw std::runtime_error("x3drc: pipe failed");
+#else
+    if (::pipe(fds) != 0) throw std::runtime_error("x3drc: pipe failed");
+    setFdFlags(fds[0], true);
+    setFdFlags(fds[1], true);
+#endif
     read = fds[0];
     write = fds[1];
   }
@@ -231,7 +264,7 @@ struct WebSocketListener::Impl {
       throw std::runtime_error("x3drc: cannot resolve " + options.host);
     std::string error = "no address";
     for (addrinfo *a = res; a; a = a->ai_next) {
-      int fd = ::socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
+      int fd = cloexecSocket(a->ai_family, a->ai_socktype, a->ai_protocol);
       if (fd < 0) continue;
       int one = 1;
       ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
@@ -319,7 +352,7 @@ struct WebSocketListener::Impl {
     while (true) {
       sockaddr_storage addr{};
       socklen_t len = sizeof addr;
-      int fd = ::accept4(listenFd, reinterpret_cast<sockaddr *>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
+      int fd = acceptNonBlocking(listenFd, reinterpret_cast<sockaddr *>(&addr), &len);
       if (fd < 0) return;
       // Accept and drop past the pending-upgrade cap: left in the backlog, the
       // connection would keep the listening socket readable.
