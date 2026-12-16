@@ -18,6 +18,9 @@
 namespace x3d::runtime {
 namespace {
 
+// Bound the number of placement prefixes a scoped walk has to compare.
+constexpr std::size_t kMaxScopedInlineSites = 128;
+
 // InlineGeometry.smooth is inputOutput (§9.4.3): a changed value reloads the
 // geometry so applyInlineGeometryFields sets its normals again.
 bool smoothOf(const X3DNode &n) {
@@ -194,16 +197,22 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
   wireInlineImports(scene_);
   scene_.resolveRoutes();
   const auto order = ctx.refreshInlineMounts(scene_, expansions);
-  if (expansions.size() == 1 && !expansions.front().geometryParent) {
-    const auto *site = expansions.front().node.get();
+  if (expansions.size() <= kMaxScopedInlineSites &&
+      std::none_of(expansions.begin(), expansions.end(),
+                   [](const auto &mount) { return mount.geometryParent; })) {
     const auto revision = ctx.sceneTopologyRevision();
     auto &edit = ctx.placementEdit_;
-    // A URL replacement unloads and mounts the same site in one tick.
-    if (edit.after == revision - 1 && edit.generation == ctx.tickGeneration() &&
-        edit.parent == site && !edit.retired.empty())
+    // Only a single URL replacement can join an unload and a mount.
+    // Otherwise one revision covers all mounts, so mixed edits fail the
+    // extractor's exact revision interval check.
+    if (expansions.size() == 1 && edit.after == revision - 1 &&
+        edit.generation == ctx.tickGeneration() && !edit.retired.empty() &&
+        edit.parents.size() == 1 && edit.parents.front() == expansions.front().node.get()) {
       edit.after = revision;
-    else
-      edit = {revision - 1, revision, site, {}, {}, ctx.tickGeneration()};
+    } else {
+      edit = {revision - 1, revision, {}, {}, {}, ctx.tickGeneration()};
+      for (const auto &mount : expansions) edit.parents.push_back(mount.node.get());
+    }
   }
   X3DExecutionContext::AttachmentLists lists;
   std::size_t next = 0;
@@ -575,8 +584,21 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
       std::none_of(nodes.begin(), nodes.end(),
                    [&](auto *node) { return ctx.sceneNodes().contains(node); })) {
     const auto revision = ctx.sceneTopologyRevision();
-    ctx.placementEdit_ = {revision - 1, revision, inlineNode, {},
-                          {nodes.begin(), nodes.end()}, ctx.tickGeneration()};
+    auto &edit = ctx.placementEdit_;
+    // Only consecutive verified unloads from this tick contribute one
+    // revision per site. Keep retired identities opaque until every affected
+    // path has been discarded, including dormant selections.
+    if (edit.after == revision - 1 && edit.generation == ctx.tickGeneration() &&
+        edit.after - edit.before == edit.parents.size() && !edit.retired.empty() &&
+        !nodes.empty() && edit.parents.size() < kMaxScopedInlineSites &&
+        nodes.size() <= kMaxGraphWalkVisits - edit.retired.size()) {
+      edit.parents.push_back(inlineNode);
+      edit.retired.insert(edit.retired.end(), nodes.begin(), nodes.end());
+      edit.after = revision;
+    } else {
+      edit = {revision - 1, revision, {inlineNode}, {},
+              {nodes.begin(), nodes.end()}, ctx.tickGeneration()};
+    }
   }
 }
 

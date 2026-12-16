@@ -585,13 +585,15 @@ private:
   // Valid only across the exact revision interval. Never dereference retired identities.
   struct PlacementEdit {
     std::uint64_t before = 0, after = 0;
-    const X3DNode *parent = nullptr;
+    // One append parent, one URL replacement, or a complete batch of
+    // plain Inline mounts or removals in discovery order.
+    std::vector<const X3DNode *> parents;
     std::optional<std::size_t> firstChild; // addChildren, otherwise Inline
     std::vector<const X3DNode *> retired;
     std::uint64_t generation = 0;
   };
   PlacementEdit placementEdit_;
-  std::vector<const X3DNode *> placementEditPath() const;
+  std::vector<const X3DNode *> placementEditPath(const X3DNode *parent) const;
   struct InlineMount {
     X3DNode *geometryParent;
     SFNode node;

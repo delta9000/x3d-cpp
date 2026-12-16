@@ -2,7 +2,7 @@
 title: "ADR-0051: Deferred Inline expansion uses the parse resolver and live runtime enrollment"
 summary: Runtime Inline loading uses the parse resolver; unload and URL replacement purge routes, queued events, and system state before releasing the old subtree, then report render item changes through a topology revision.
 tags: [adr, inline, networking, immersive]
-updated: 2026-12-11
+updated: 2026-12-16
 related:
   - ../../reference/subsystems/inline-expand.md
   - 0017-inline-expansion-parse-time.md
@@ -46,10 +46,11 @@ child nodes are still owned:
    mount new content on the same Inline through the resolver used on first load.
 
 The extractor diffs the scene's old and new render items on a topology
-revision. A full scene rewalk on an Inline transition is deliberate: it avoids
-dereferencing an old root or reusing a stale path identity when an allocator
-recycles a removed node address. Ordinary field changes retain the incremental
-subtree path. Retired content is released after context and system references
+revision. [ADR-0115](0115-session-load.md#scoped-structural-deltas) scopes
+that walk to verified Inline paths. Both the scoped walk and the full
+fallback discard retired paths before assigning new placements, since an
+allocator can reuse a removed node's address. Ordinary field changes retain
+the incremental subtree path. Retired content is released after context and system references
 are purged. Sound and physics systems remove detached nodes from their active
 registries, so the old backend graphs are no longer rendered or stepped;
 backend-owned handles remain allocated until the backend is destroyed.

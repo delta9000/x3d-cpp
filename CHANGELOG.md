@@ -1057,6 +1057,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- A tick that loads or unloads several independent Inlines can keep the
+  render IDs and meshes outside those paths, including under unchanged root
+  lights. Mixed loads and unloads, shared sites and changes to light scope
+  still replace the baseline. A single Inline URL swap can stay scoped.
 - The three largest wiki pages are split by area. Spec models has harness,
   behaviour, geometry and pixel pages, and every wiki build renders
   `reference/spec-models/rules.md` from `tests/spec_models/` (each module's

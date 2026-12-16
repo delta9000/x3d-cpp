@@ -125,64 +125,74 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
   for (auto *ids : {&delta.added, &delta.removed}) std::sort(ids->begin(), ids->end());
 }
 
+// Only ordinary, uniquely placed grouping edges can resume without
+// replaying the enclosing selection, private scene or descriptor scope.
+std::optional<SceneExtractor::Impl::ChildRange>
+SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
+  if (path.empty() || !entryMatrix_.contains(path.back())) return std::nullopt;
+  const auto &edit = ctx_.placementEdit_;
+  bool rooted = false;
+  for (const auto &root : scene_.rootNodes) {
+    if (root.get() == path.front()) {
+      if (rooted && edit.parents.size() > 1) return std::nullopt;
+      rooted = true;
+    } else if (std::find(path.begin() + 1, path.end(), root.get()) != path.end()) {
+      return std::nullopt;
+    }
+  }
+  if (!rooted) return std::nullopt;
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    const auto *node = path[i];
+    if (node == path.back() && !edit.firstChild) {
+      if (typeid(*node) != typeid(nodes::Inline) ||
+          !geombounds::getField<bool>(*node, "visible", true)) return std::nullopt;
+      const auto it = scene_.expandedInlineScenes.find(node);
+      if (it == scene_.expandedInlineScenes.end()) return ChildRange{};
+      return ChildRange(it->second->rootNodes);
+    }
+    if (typeid(*node) != typeid(nodes::Group) && typeid(*node) != typeid(nodes::Transform))
+      return std::nullopt;
+    const auto &group = x3d::core::nodeCast<const nodes::X3DGroupingNode>(*node);
+    if (!group.getVisible() || zeroScale(node)) return std::nullopt;
+    const auto &members = group.getChildren();
+    if (node == path.back()) {
+      if (*edit.firstChild > members.size()) return std::nullopt;
+      return ChildRange(members).subspan(*edit.firstChild);
+    }
+    if (std::none_of(members.begin(), members.end(),
+                     [&](const auto &child) { return child.get() == path[i + 1]; }))
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
 bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   const auto &edit = ctx_.placementEdit_;
   if (edit.before != topologyRevision_ || edit.after != ctx_.sceneTopologyRevision() ||
-      ctx_.scene_ != &scene_ || !ctx_.sceneNodes().contains(edit.parent) ||
-      !meshOptions_.scopedSelectionRefresh || !census_.canEditStructure() ||
+      ctx_.scene_ != &scene_ || edit.parents.empty() || !meshOptions_.scopedSelectionRefresh ||
+      !census_.canEditStructure(edit.firstChild ? ChildRange{} : ChildRange(scene_.rootNodes)) ||
       !scene_.protoPeerNodes.empty() || !scene_.expandedInlines.empty() ||
       !scene_.expandedSources.empty() || (scene_.authorFields && scene_.authorFields->entryCount()) ||
       budgetExceeded() || !sizeDropped_.empty() || !geometryDiagnostics_.empty() ||
       visibility_.anyLimit() || currentVisibilityInputs().anyLimit())
     return false;
 
-  // Only ordinary, uniquely placed grouping edges can resume without
-  // replaying the enclosing selection, private scene or descriptor scope.
-  auto path = ctx_.placementEditPath();
-  if (path.empty() || !entryMatrix_.contains(edit.parent)) return false;
-  bool rooted = false;
-  for (const auto &root : scene_.rootNodes) {
-    if (root.get() == path.front()) rooted = true;
-    else if (std::find(path.begin() + 1, path.end(), root.get()) != path.end()) return false;
-  }
-  if (!rooted) return false;
-  std::span<const SFNode> children;
-  for (std::size_t i = 0; i < path.size(); ++i) {
-    const auto *node = path[i];
-    if (node == edit.parent && !edit.firstChild) {
-      if (typeid(*node) != typeid(nodes::Inline) ||
-          !geombounds::getField<bool>(*node, "visible", true)) return false;
-      auto it = scene_.expandedInlineScenes.find(node);
-      if (it != scene_.expandedInlineScenes.end()) children = it->second->rootNodes;
-      break;
-    }
-    if (typeid(*node) != typeid(nodes::Group) && typeid(*node) != typeid(nodes::Transform))
-      return false;
-    const auto &group = x3d::core::nodeCast<const nodes::X3DGroupingNode>(*node);
-    if (!group.getVisible() || zeroScale(node)) return false;
-    const auto &members = group.getChildren();
-    if (node == edit.parent) {
-      if (*edit.firstChild > members.size()) return false;
-      children = std::span(members).subspan(*edit.firstChild);
-    } else if (std::none_of(members.begin(), members.end(),
-                            [&](const auto &child) { return child.get() == path[i + 1]; })) {
-      return false;
-    }
-  }
-
-  // Census the entire arriving graph, including inactive choices. When no
-  // scope-bearing node enters or leaves, every existing census flag holds.
+  // Census the entire arriving graph, including inactive choices, under
+  // one budget. Each node may have several USEs within one document.
+  const bool batch = edit.parents.size() > 1;
   Census incoming;
   WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
-  std::unordered_set<const X3DNode *> seen;
-  const auto check = [&](auto &self, const SFNode &node, std::size_t depth) -> bool {
+  std::unordered_map<const X3DNode *, const X3DNode *> owners;
+  const auto check = [&](auto &self, const X3DNode *parent, const SFNode &node,
+                         std::size_t depth) -> bool {
     if (!node) return true;
     if (!budget.spend() || depth >= kMaxNestingDepth || !ctx_.sceneNodes().contains(node.get()))
       return false;
-    if (!seen.insert(node.get()).second) return true;
+    const auto [it, inserted] = owners.emplace(node.get(), parent);
+    if (!inserted) return it->second == parent;
     // Reattaching an existing placement can change which USE is first
     // in scene order. Appending a new ID would preserve the old order.
-    if (edit.firstChild && entryMatrix_.contains(node.get())) return false;
+    if ((edit.firstChild || batch) && entryMatrix_.contains(node.get())) return false;
     incoming.include(node.get());
     if (!incoming.canEditStructure() || hasNodeKind(node.get(), kKindInline)) return false;
     // Rebuilding geometry in the scalar pass can independently add or
@@ -190,26 +200,43 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     if (ctx_.dirtyTracker().flags(node.get()) & DirtyField) return false;
     bool ok = true;
     forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
-      if (ok) ok = self(self, child, depth + 1);
+      if (ok) ok = self(self, parent, child, depth + 1);
     });
     return ok;
   };
-  for (const auto &child : children)
-    if (!check(check, child, path.size())) return false;
+
+  // Verify every site before touching the baseline. Distinct Inline leaves
+  // with only Group/Transform ancestors cannot overlap.
+  std::vector<PathKey> paths;
+  std::vector<ChildRange> children;
+  std::unordered_set<const X3DNode *> sites;
+  for (const auto *parent : edit.parents) {
+    if (!ctx_.sceneNodes().contains(parent)) return false;
+    if (batch && (!sites.insert(parent).second ||
+                  scene_.expandedInlineScenes.contains(parent) != edit.retired.empty()))
+      return false;
+    auto path = ctx_.placementEditPath(parent);
+    const auto members = structuralChildren(path);
+    if (!members) return false;
+    for (const auto &child : *members)
+      if (!check(check, parent, child, path.size())) return false;
+    paths.push_back(std::move(path));
+    children.push_back(*members);
+  }
 
   census_.revision = edit.after;
   worldSources_.clear();
   worldSourcesRevision_.reset();
   deltaLocalXf_.clear();
   lodFrames_.clear();
-  return refreshSelectionScoped(delta, {std::move(path)}, children);
+  return refreshSelectionScoped(delta, std::move(paths), children);
 }
 
 // The context verified that none of the departing nodes remain reachable.
 // Drop their keys before an arriving node can reuse an address, including
 // geometry from inactive choices which has no live placement to retire.
 void SceneExtractor::Impl::forgetInlineNodes() {
-  scopedPaths_.erase(ctx_.placementEdit_.parent);
+  for (const auto *parent : ctx_.placementEdit_.parents) scopedPaths_.erase(parent);
   for (const auto *node : ctx_.placementEdit_.retired) {
     scopedPaths_.erase(node);
     entryMatrix_.erase(node);
@@ -235,7 +262,8 @@ void SceneExtractor::Impl::forgetInlineNodes() {
 }
 
 bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
-                                            std::optional<std::span<const SFNode>> children) {
+                                                 std::span<const ChildRange> children) {
+  const bool structural = !children.empty();
   deltaSources_.clear();
   // A subtree walk leaves records outside the switched placements alone.
   // Their scopes and the published light and fog lists must still be current.
@@ -245,24 +273,27 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
       budgetExceeded() || !sizeDropped_.empty())
     return false;
 
-  // A switched placement below another switched one is re-walked with it.
-  // Equal-depth roots allocate new dense IDs in discovery order, independent
-  // of the pointer hash buckets that reported the changes. A structural edit
-  // supplies just one root, which need not be a selector.
-  if (!children)
-    std::sort(changed.begin(), changed.end(), [&](const PathKey &a, const PathKey &b) {
-      if (a.size() != b.size()) return a.size() < b.size();
-      return selectionPlacements_.at(a).order < selectionPlacements_.at(b).order;
-    });
   const auto under = [](const PathKey &path, const PathKey &prefix) {
     return path.size() > prefix.size() &&
            std::equal(prefix.begin(), prefix.end(), path.begin());
   };
   std::vector<PathKey> roots;
-  for (auto &path : changed)
-    if (std::none_of(roots.begin(), roots.end(),
-                     [&](const PathKey &root) { return under(path, root); }))
-      roots.push_back(std::move(path));
+  if (structural) {
+    // Verified paths are disjoint. Keep each paired with its child range.
+    roots = std::move(changed);
+  } else {
+    // A switched placement below another switched one is re-walked with it.
+    // Equal-depth roots allocate new dense IDs in discovery order, independent
+    // of the pointer hash buckets that reported the changes.
+    std::sort(changed.begin(), changed.end(), [&](const PathKey &a, const PathKey &b) {
+      if (a.size() != b.size()) return a.size() < b.size();
+      return selectionPlacements_.at(a).order < selectionPlacements_.at(b).order;
+    });
+    for (auto &path : changed)
+      if (std::none_of(roots.begin(), roots.end(),
+                       [&](const PathKey &root) { return under(path, root); }))
+        roots.push_back(std::move(path));
+  }
 
   struct Choice {
     Mat4 world;
@@ -274,7 +305,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   const auto &stateSubtrees = census_.lightOrFogSubtrees;
   for (const PathKey &root : roots) {
     const Mat4 here = worldAlongPath(root, localXf);
-    if (children) {
+    if (structural) {
       choices.push_back({here, {}});
       continue;
     }
@@ -325,34 +356,40 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
 
   // 1. Retire outgoing placements. An append has no outgoing paths.
   //    An unload also discards paths made dormant by earlier selections.
-  std::unordered_set<RenderItemId> retired;
-  const bool retirePaths = !children || !ctx_.placementEdit_.retired.empty();
+  // Keep the verified prefix with each ID so teardown never searches
+  // the other sites or follows a path beyond a surviving Inline.
+  std::unordered_map<RenderItemId, const PathKey *> retired;
+  const bool retirePaths = !structural || !ctx_.placementEdit_.retired.empty();
   if (retirePaths) {
     for (const auto &root : roots)
       for (RenderItemId id : depsOf(scopedPaths_, root.back()))
-        if ((children || liveIds_.contains(id)) && under(items_[id].path, root))
-          retired.insert(id);
+        if ((structural || liveIds_.contains(id)) && under(items_[id].path, root))
+          retired.emplace(id, &root);
   }
-  for (RenderItemId id : delta.added)
-    if (belowAny(items_[id].path)) retired.insert(id);
-  for (RenderItemId id : delta.removed)
-    if (belowAny(items_[id].path)) retired.insert(id);
+  // Only selection changes run after the scalar pass. A structural edit
+  // starts with an empty delta, before any retired path can be read.
+  if (!structural) {
+    for (RenderItemId id : delta.added)
+      if (belowAny(items_[id].path)) retired.emplace(id, nullptr);
+    for (RenderItemId id : delta.removed)
+      if (belowAny(items_[id].path)) retired.emplace(id, nullptr);
+  }
   const std::unordered_set<RenderItemId> alreadyRemoved(delta.removed.begin(),
                                                         delta.removed.end());
   std::erase_if(delta.added, [&](RenderItemId id) { return retired.count(id) != 0; });
   std::unordered_set<const X3DNode *> retiredGeometry;
   depRetire_.emplace();
   const auto freeStart = freeIds_.size();
-  for (RenderItemId id : retired) {
+  for (const auto &[id, owner] : retired) {
     if (liveIds_.count(id) && !alreadyRemoved.count(id)) delta.removed.push_back(id);
     pendingMaterials_.erase(id);
-    if (children) {
+    if (structural) {
       // Only the surviving prefix can be read. Internal dependencies are
       // erased by node identity below, without following a released path.
-      for (const auto *node : roots.front())
+      const auto &path = items_[id].path;
+      for (const auto *node : *owner)
         if (plainTransform(node)) recordDep(transformDeps_, node, id);
       viewDependentItems_.erase(id);
-      const auto &path = items_[id].path;
       index_.erase(findPath(path, PathKeyHash{}(path)));
       items_[id] = {};
       freeIds_.push_back(id);
@@ -377,13 +414,13 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     for (auto it = unplacedGeometry_.begin(); it != unplacedGeometry_.end();) {
       std::erase_if(it->second, [&](const auto &placement) { return belowAny(placement.path); });
       if (it->second.empty()) {
-        if (!children) retiredGeometry.insert(it->first);
+        if (!structural) retiredGeometry.insert(it->first);
         it = unplacedGeometry_.erase(it);
       } else {
         ++it;
       }
     }
-    if (children) forgetInlineNodes();
+    if (structural) forgetInlineNodes();
   }
 
   // 2. A geometry no remaining placement uses loses its source owners. Its
@@ -404,7 +441,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
 
   // 3. Resume at the current placement frame, using the snapshot's mesh
   //    publication rules for new structural paths.
-  const auto limit = children ? remainingVisits_ : meshOptions_.maxWalkVisits;
+  const auto limit = structural ? remainingVisits_ : meshOptions_.maxWalkVisits;
   walkBudget_ = WalkBudget(limit, &meshOptions_.budget);
   RenderDelta walked;
   ExternalGeometryAnswers externalAnswers;
@@ -417,11 +454,11 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   for (std::size_t i = 0; i < roots.size(); ++i) {
     const auto &root = roots[i];
     const auto &[here, child] = choices[i];
-    if (children) {
+    if (structural) {
       activeClips_.clear();
       PathKey path = root;
       std::unordered_set<const X3DNode *> visited;
-      for (const auto &node : *children)
+      for (const auto &node : children[i])
         if (node && visited.insert(node.get()).second)
           walk(node.get(), here, path, walked, externalAnswers, &memo);
       if (budgetExceeded() || !sizeDropped_.empty()) return false;
@@ -483,9 +520,21 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
       type == "Fog";
 }
 
-bool SceneExtractor::Impl::Census::canEditStructure() const {
-  return !structuralScope && !scopedSelectionBlocked && !lights && !localFogs &&
-         !renderedTextures && !fontLibraries && nurbsSets.empty();
+bool SceneExtractor::Impl::Census::canEditStructure(ChildRange lightRoots) const {
+  if (structuralScope || scopedSelectionBlocked || localFogs || renderedTextures ||
+      fontLibraries || !nurbsSets.empty()) return false;
+  if (!lights) return true;
+
+  // Only plain Inline edits supply roots. Every old light and ancestor
+  // must itself be a live root light. Never dereference a retired key.
+  // Incoming lights fail their own census. The scoped walk checks for
+  // concurrent light changes and tags new items through lightsAlong().
+  if (lightRoots.empty() || lightOrFogSubtrees.empty()) return false;
+  std::unordered_set<const X3DNode *> matched;
+  for (const auto &root : lightRoots)
+    if (lightOrFogSubtrees.contains(root.get()) && hasNodeKind(root.get(), kKindLight))
+      matched.insert(root.get());
+  return matched.size() == lightOrFogSubtrees.size();
 }
 
 void SceneExtractor::Impl::refreshCensus(bool force) {

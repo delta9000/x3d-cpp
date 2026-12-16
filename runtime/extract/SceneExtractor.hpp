@@ -132,7 +132,8 @@ public:
   // A changed frame updates the transforms of its placements. Geometry and
   // material inputs update the corresponding buckets independently. Texture
   // coordinates can affect both. Switch and LOD changes retain placement IDs
-  // and meshes. A verified Inline edit or addChildren can refresh one subtree.
+  // and meshes. Verified Inline batches and addChildren can refresh just
+  // the affected subtrees.
   // A replacement removes all old live IDs and adds the new live set.
   // One baseline per extractor. Changing the view replaces that baseline.
   RenderDelta delta(std::optional<std::size_t> view = std::nullopt);

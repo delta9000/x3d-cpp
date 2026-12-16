@@ -181,8 +181,8 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   dirtyFlags_.clear();
   for (const auto [n, f] : dirty.changes()) {
     if ((f & DirtyChildren) &&
-        (!structural || n != ctx_.placementEdit_.parent ||
-         !ctx_.placementEdit_.firstChild || (f & DirtyField)))
+        (!structural || !ctx_.placementEdit_.firstChild ||
+         n != ctx_.placementEdit_.parents.front() || (f & DirtyField)))
       return replacementSnapshot();
     dirtyFlags_.push_back(f);
   }

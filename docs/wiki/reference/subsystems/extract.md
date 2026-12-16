@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -37,7 +37,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
   proportional to the affected items.
 - Within one view, Switch and LOD selection changes preserve unaffected
   [placement IDs](extract-deltas.md#placement-identity) and mesh caches.
-- A single Inline edit or appended child can use the same scoped walk
+- Inline batches and appended children can use the same scoped walk
   ([structural deltas](extract-deltas.md#structural-deltas)). Other
   structural edits and changes to cached item descriptors replace the
   baseline.
@@ -70,10 +70,10 @@ The SDK exposes `Frustum`, `reverseProjection`, `offAxisView`,
 
 ## Structural deltas
 
-Node-reference edits, `visible` changes and topology revisions take a scoped
-walk for a single eligible Inline edit or appended child, and otherwise
-replace the baseline. The rules, the fallback conditions and what a
-replacement delta resets are in
+The extractor can scope a batch of Inline mounts or unloads, one Inline
+URL replacement or an append to a Group or Transform. Other node-reference
+edits, `visible` changes and topology revisions replace the baseline.
+For eligibility and what a replacement delta resets, see
 [Extraction delta contracts](extract-deltas.md#structural-deltas).
 
 ## Key files
@@ -435,7 +435,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 
 - `X3DExecutionContext` (runtime dependency) — provides `dirtyTracker()` (the `DirtyTracker` read by `delta()`), `tickGeneration()` (the monotonic advance count the one-delta-per-tick guard keys on — deliberately not `now()`, which an embedder may pause or replay), `boundViewpoint()`, `boundBackground()`, `boundNavigationInfo()`, `viewMatrix()`, and `cameraWorldPosition()`. See [Execution context](execution-context.md).
 
-- `DirtyTracker` supplies the current tick's nodes and flags in first-write order. Local and world transform flags update placement matrices. `DirtyField` refreshes geometry or material dependencies. `DirtyChildren` takes a scoped walk for an eligible Inline edit or append and otherwise replaces the baseline ([structural deltas](extract-deltas.md#structural-deltas)). See [Dirty/bounds/transform](dirty-bounds-transform.md).
+- `DirtyTracker` supplies the current tick's nodes and flags in first-write order. Local and world transform flags update placement matrices. `DirtyField` refreshes geometry or material dependencies. Structural dirtiness takes a scoped walk for eligible Inline edits or an append and otherwise replaces the baseline ([structural deltas](extract-deltas.md#structural-deltas)). See [Dirty/bounds/transform](dirty-bounds-transform.md).
 
 - A transform source with one dependent placement records its ID directly.
   Other sources use the reverse index. Each affected item gets one transform

@@ -1,0 +1,255 @@
+// Apply deltas as a retaining host would. A second session takes a fresh
+// snapshot at every tick, so it shares neither the baseline nor the IDs.
+#include "doctest/doctest.h"
+#include "x3d/x3d_c.h"
+
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+namespace inline_batch {
+
+const std::string box = "<Shape><Appearance><Material diffuseColor='1 0 0'/></Appearance><Box/></Shape>";
+
+std::string world(const std::string &body) {
+  return "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
+}
+
+x3d_resource_status load(void *, const char *url, x3d_resource_kind, const uint8_t **data,
+                         size_t *size) {
+  static const std::map<std::string, std::string> files{
+      {"one.x3d", world(box)},
+      {"two.x3d", world(box + "<Transform translation='0 2 0'><Shape><Appearance>"
+                             "<Material diffuseColor='0 1 0'/></Appearance>"
+                             "<Box size='1 0.5 1'/></Shape></Transform>")},
+      {"lamp.x3d", world("<PointLight/>" + box)},
+      {"hidden.x3d", world(box + "<Group visible='false'><LOD range='4'>" + box +
+                           "<Group/></LOD></Group>")}};
+  for (const auto &[name, file] : files) {
+    if (!std::string_view(url).ends_with(name)) continue;
+    *data = reinterpret_cast<const uint8_t *>(file.data());
+    *size = file.size();
+    return X3D_RESOURCE_READY;
+  }
+  return X3D_RESOURCE_FAILED;
+}
+
+struct Item {
+  std::array<float, 16> transform;
+  std::vector<uint32_t> lights;
+  std::vector<float> positions;
+  std::vector<uint32_t> indices;
+  std::array<float, 3> diffuse;
+  auto operator<=>(const Item &) const = default;
+};
+
+struct Light {
+  x3d_light_type type;
+  float intensity, ambient;
+  bool operator==(const Light &) const = default;
+};
+
+struct Counts {
+  size_t added, removed, moved;
+  bool lights;
+};
+
+struct Session {
+  x3d_session *session = nullptr;
+  int tick = 0;
+  std::map<uint32_t, Item> retained;
+  std::vector<Light> illumination;
+
+  Session() {
+    std::string body = "<Viewpoint position='0 1 6'/><DirectionalLight DEF='Sun' "
+                       "ambientIntensity='0.2'/><Group>" + box;
+    for (int i = 0; i < 5; ++i) {
+      const auto n = std::to_string(i);
+      body += "<Transform DEF='Part" + n + "'><Transform DEF='Origin" + n +
+              "'><Inline DEF='Model" + n + "' load='false'/></Transform></Transform>";
+    }
+    // The last site has two placements and always needs a replacement.
+    const auto xml = world(body + "<Transform translation='15 0 0'><Inline USE='Model4'/>"
+                                  "</Transform></Group>");
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+                                               ".", load, nullptr, &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.interactive = 1;
+    options.resource_handler = load;
+    options.world_url = "world.x3d";
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_set_surface(session, 640, 400, 1) == X3D_OK);
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
+  }
+  ~Session() { x3d_session_destroy(session); }
+
+  void set(const std::string &def, const char *field, x3d_value value) {
+    const x3d_node *node = nullptr;
+    REQUIRE(x3d_session_find_def(session, def.c_str(), &node) == X3D_OK);
+    REQUIRE(x3d_session_set_field(session, node, field, &value) == X3D_OK);
+  }
+
+  void move(int i, float x) {
+    float xyz[3]{x, 0, 0};
+    set("Part" + std::to_string(i), "translation", {X3D_SFVEC3F, 1, xyz});
+  }
+
+  void ambient(float value) {
+    set("Sun", "ambientIntensity", {X3D_SFFLOAT, 1, &value});
+  }
+
+  void mount(int i, const char *url = nullptr) {
+    const auto n = std::to_string(i);
+    uint8_t active = url != nullptr;
+    if (active) {
+      move(i, float(i + 1));
+      float pivot[3]{0, -0.25f, 0};
+      set("Origin" + n, "translation", {X3D_SFVEC3F, 1, pivot});
+    }
+    x3d_string text{url, active ? std::strlen(url) : 0};
+    set("Model" + n, "url", {X3D_MFSTRING, active, active ? &text : nullptr});
+    set("Model" + n, "load", {X3D_SFBOOL, 1, &active});
+  }
+
+  Item read(uint32_t id) const {
+    Item item;
+    REQUIRE(x3d_session_item_transform(session, id, item.transform.data()) == X3D_OK);
+    uint32_t ids[2]{};
+    size_t count = 0;
+    REQUIRE(x3d_session_item_lights(session, id, ids, 2, &count) == X3D_OK);
+    REQUIRE(count <= 2);
+    item.lights.assign(ids, ids + count);
+
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_mesh(session, id, &mesh) == X3D_OK);
+    x3d_mesh_data m{};
+    REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+    item.positions.assign(m.positions, m.positions + 3 * m.vertex_count);
+    item.indices.assign(m.indices, m.indices + m.index_count);
+    x3d_mesh_free(mesh);
+
+    x3d_material *mat = nullptr;
+    REQUIRE(x3d_session_item_material(session, id, &mat) == X3D_OK);
+    x3d_material_data material{};
+    REQUIRE(x3d_material_view(mat, &material) == X3D_OK);
+    item.diffuse = std::to_array(material.diffuse);
+    x3d_material_free(mat);
+    return item;
+  }
+
+  std::multiset<Item> values() const {
+    std::multiset<Item> result;
+    for (const auto &[id, item] : retained) result.insert(item);
+    return result;
+  }
+
+  Counts advance(bool fresh) {
+    REQUIRE(x3d_session_tick(session, tick++ / 60.) == X3D_OK);
+    x3d_delta *delta = nullptr;
+    if (fresh || tick == 1) {
+      REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+      retained.clear();
+    } else {
+      REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+    }
+    std::unique_ptr<x3d_delta, decltype(&x3d_delta_free)> owner(delta, x3d_delta_free);
+    x3d_render_changes d{};
+    REQUIRE(x3d_delta_view(delta, &d) == X3D_OK);
+    uint8_t truncated = 0;
+    REQUIRE(x3d_delta_truncated(delta, &truncated) == X3D_OK);
+    REQUIRE_FALSE(truncated);
+
+    // An unload can release an ID for an addition in this very delta.
+    for (size_t i = 0; i < d.removed.count; ++i)
+      REQUIRE(retained.erase(d.removed.data[i]) == 1);
+    for (size_t i = 0; i < d.added.count; ++i) {
+      const auto id = d.added.data[i];
+      REQUIRE_FALSE(retained.contains(id));
+      retained.emplace(id, read(id));
+    }
+    for (auto ids : {d.updated_transform, d.updated_material, d.updated_geometry, d.updated_skin_pose})
+      for (size_t i = 0; i < ids.count; ++i) {
+        const auto id = ids.data[i];
+        REQUIRE(retained.contains(id));
+        retained.at(id) = read(id);
+      }
+    if (fresh || tick == 1 || d.lights_changed) {
+      x3d_lights *lights = nullptr;
+      REQUIRE(x3d_session_lights(session, &lights) == X3D_OK);
+      size_t count = 0;
+      REQUIRE(x3d_lights_count(lights, &count) == X3D_OK);
+      illumination.clear();
+      for (size_t i = 0; i < count; ++i) {
+        x3d_light_data light{};
+        REQUIRE(x3d_lights_get(lights, i, &light) == X3D_OK);
+        illumination.push_back({light.type, light.intensity, light.ambient_intensity});
+      }
+      x3d_lights_free(lights);
+      for (auto &[id, item] : retained) item = read(id);
+    }
+    return {d.added.count, d.removed.count, d.updated_transform.count, d.lights_changed != 0};
+  }
+};
+
+} // namespace inline_batch
+} // namespace
+
+TEST_SUITE_BEGIN("c_api_inline_batch");
+
+TEST_CASE("C feed: scoped Inline batches match fresh snapshots") {
+  using inline_batch::Session;
+  Session retained, oracle;
+  auto run = [&](const std::string &label, auto op, size_t added, size_t removed, size_t moved = 0,
+                 bool lights = false) {
+    CAPTURE(label);
+    CAPTURE(retained.tick);
+    op(retained);
+    op(oracle);
+    const auto delta = retained.advance(false);
+    oracle.advance(true);
+    REQUIRE(retained.values() == oracle.values());
+    REQUIRE(retained.illumination == oracle.illumination);
+    REQUIRE(delta.lights == lights);
+    CHECK(delta.added == added);
+    CHECK(delta.removed == removed);
+    REQUIRE(delta.moved == moved);
+  };
+  const auto fill = [](Session &s) { s.mount(0, "one.x3d"); s.mount(1, "two.x3d"); };
+  const auto undo = [](Session &s) { s.mount(0); s.mount(1); };
+  const auto idle = [](Session &) {};
+  run("initial", idle, 1, 0, 0, true);
+  for (int cycle = 0; cycle < 8; ++cycle) {
+    run("fill two", fill, 3, 0);
+    run("move one", [](Session &s) { s.move(1, 8); }, 0, 0, 2);
+    run("undo two", undo, 0, 3);
+    run("reuse IDs", [](Session &s) { s.mount(2, "two.x3d"); s.mount(3, "one.x3d"); }, 3, 0);
+    run("move retired parents", [](Session &s) { s.move(0, 11); s.move(1, 12); }, 0, 0);
+    run("move reused IDs", [](Session &s) { s.move(3, 15); }, 0, 0, 1);
+    run("undo reused", [](Session &s) { s.mount(2); s.mount(3); }, 0, 3);
+  }
+  run("ambient and mount", [&](Session &s) { s.ambient(0.55f); fill(s); }, 4, 1, 0, true);
+  run("ambient and undo", [&](Session &s) { s.ambient(0.2f); undo(s); }, 1, 4, 0, true);
+  run("fill after ambient", fill, 3, 0);
+  run("replace one", [](Session &s) { s.mount(0, "two.x3d"); }, 2, 1);
+  run("mixed edits", [](Session &s) { s.mount(1); s.mount(2, "one.x3d"); }, 4, 5);
+  run("undo mixed", [](Session &s) { s.mount(0); s.mount(2); }, 0, 3);
+  run("arriving light", [](Session &s) { s.mount(0, "lamp.x3d"); s.mount(1, "one.x3d"); }, 3, 1, 0, true);
+  run("retire light", undo, 1, 3, 0, true);
+  run("shared site", [](Session &s) { s.mount(0, "one.x3d"); s.mount(4, "one.x3d"); }, 4, 1);
+  run("retire shared", [](Session &s) { s.mount(0); s.mount(4); }, 1, 4);
+  run("hidden LOD", [](Session &s) { s.mount(0, "hidden.x3d"); s.mount(1, "one.x3d"); }, 2, 0);
+  run("retire hidden LOD", undo, 0, 2);
+  run("idle", idle, 0, 0);
+  CHECK(retained.tick == 70);
+}
+
+TEST_SUITE_END();

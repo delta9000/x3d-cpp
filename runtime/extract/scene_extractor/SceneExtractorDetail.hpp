@@ -158,10 +158,12 @@ struct SceneExtractor::Impl {
   void assignLayerScope(RenderItem &rec, const PathKey &path);
 
   void refreshSelection(RenderDelta &delta);
-  // A structural edit supplies the children to visit under its one verified
-  // root. A selection change takes the current choice at each changed path.
+  // Structural edits supply one child range per verified path (empty on
+  // unload). A selection change takes the current choice at each path.
+  using ChildRange = std::span<const SFNode>;
   bool refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
-                              std::optional<std::span<const SFNode>> children = {});
+                              std::span<const ChildRange> children = {});
+  std::optional<ChildRange> structuralChildren(const PathKey &path) const;
   bool refreshStructureScoped(RenderDelta &delta);
   void forgetInlineNodes();
 
@@ -522,7 +524,7 @@ struct SceneExtractor::Impl {
   // or FontLibraries skips those walks on every snapshot and selection refresh.
   struct Census {
     void include(const X3DNode *node);
-    bool canEditStructure() const;
+    bool canEditStructure(ChildRange lightRoots = {}) const;
     bool valid = false;
     std::uint64_t revision = 0;
     std::size_t geometries = 0;

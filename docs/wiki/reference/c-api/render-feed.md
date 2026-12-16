@@ -73,7 +73,9 @@ use an infinite perspective projection in this case.
 
 Read a delta after each tick. Apply removals first because an ID can occur in
 both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
-Use the live IDs from the snapshot and deltas for item lookup.
+Use the live IDs from the snapshot and deltas for item lookup. After a
+[scoped Inline batch](../subsystems/extract-deltas.md#scoped-structural-deltas),
+keep the IDs and mesh keys of unaffected placements.
 
 A delta's change flags:
 

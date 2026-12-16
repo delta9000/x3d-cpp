@@ -2,7 +2,7 @@
 title: "ADR-0115: Reuse the initial scene walk and defer duplicate mesh copies"
 summary: "Session construction shares a verified preorder. Mesh publication completes duplicate primitive copies and generates triangle-list normals and texture coordinates from frozen inputs."
 tags: [adr, execution-context, extract, performance]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../reference/subsystems/execution-context.md
   - ../../reference/subsystems/dirty-bounds-transform.md
@@ -143,17 +143,19 @@ requests items cannot change geometry versions, mesh bytes or the next delta.
 
 ## Scoped structural deltas
 
-A completed tick can identify a single Inline site or the first child
-appended to a grouping node. Keep the topology revision interval with
-that edit so each extractor can check its own baseline. A URL swap joins
-the adjacent unload and mount at the same site. The cascade's publication
-of an appended list belongs to the append only when the list is unchanged.
+A completed tick can identify a batch of Inline mounts, consecutive Inline
+unloads or the first child appended to a grouping node. Keep the topology
+revision interval with the complete edit so each extractor can check its
+own baseline. Only a single-site URL swap joins an unload and a mount.
+The cascade's publication of an appended list belongs to the append only
+when the list is unchanged.
 
-Use the bounds index to find a unique path and check its grouping edges.
-Inspect the arriving graph, including inactive choices, for state that
-could affect other placements. If the old and new scopes permit the edit,
-resume the selection walk at the parent's current world matrix. Charge
-the new visits against the remaining snapshot budget. A failed check
+Use the bounds index to verify a unique path of grouping edges to each
+site. Check that the paths are disjoint and inspect all arriving graphs,
+including inactive choices, for state that could affect other placements.
+If the old and new scopes permit the whole edit, resume the selection
+walk at each parent's current world matrix. Charge the new visits against
+the remaining snapshot budget. A failed check
 takes the bounded replacement walk. The [extraction reference](../../reference/subsystems/extract-deltas.md#scoped-structural-deltas)
 lists the conditions.
 

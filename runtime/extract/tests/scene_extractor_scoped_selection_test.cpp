@@ -343,6 +343,39 @@ TEST_CASE("Scoped Inline and child edits interleave with selection and animation
   }
 }
 
+TEST_CASE("Inline batches keep the sibling mesh through 128 sites and replace it above the limit") {
+  for (std::size_t count : {128u, 129u}) {
+    CAPTURE(count);
+    SessionOptions options;
+    options.inlineResolver = [](const auto &, const auto &) {
+      auto child = x3d::codec::parseDocument(
+          "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>");
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    std::string xml = "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape>";
+    for (std::size_t i = 0; i < count; ++i)
+      xml += R"(<Inline load="false" url='"child"'/>)";
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(xml + "</Scene></X3D>"), options);
+    auto initial = session->fullSnapshot();
+    REQUIRE(initial.added.size() == 1);
+    const auto sibling = initial.added.front();
+    const auto &roots = session->scene().rootNodes;
+    REQUIRE(roots.size() == count + 1);
+    for (bool load : {true, false}) {
+      CAPTURE(load);
+      const auto geometry = session->extractor().item(sibling).geometry;
+      for (std::size_t i = 1; i < roots.size(); ++i)
+        session->context().postEvent(roots[i].get(), "load", SFBool(load));
+      session->tick(load ? 1 : 2);
+      const auto delta = session->delta();
+      const bool replace = count > 128;
+      CHECK(delta.added.size() == (load ? count : 0) + replace);
+      CHECK(delta.removed.size() == (load ? 0 : count) + replace);
+      CHECK((session->extractor().item(sibling).geometry != geometry) == replace);
+    }
+  }
+}
+
 TEST_CASE("Inline scope changes and ambiguous edits replace the baseline") {
   for (const std::string extra : {"<DirectionalLight/>", "<LocalFog/>", "<ClipPlane/>",
                                   "<LayerSet/>", "<LayoutGroup/>", ""}) {
