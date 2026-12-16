@@ -120,6 +120,8 @@ requesting document's base, which may be a URL. `kind` is
 `X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
 `_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
 A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
+A URL with an embedded NUL fails before the callback. The host never
+receives a truncated URL and the next candidate can still be tried.
 
 | Return | Effect |
 |---|---|

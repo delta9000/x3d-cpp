@@ -108,7 +108,8 @@ typedef struct x3d_buffer {
 
 /* Bytes for a URL the runtime needs: an Inline or EXTERNPROTO document, or
  * another resource. `url` is fragment-free and resolved against the
- * requesting document's base. Return READY with *data and *size (copied
+ * requesting document's base. A URL with an embedded NUL fails without
+ * calling the handler. Return READY with *data and *size (copied
  * before the call returns), FAILED to try the next candidate, or PENDING
  * while the host is still fetching: a pending Inline stays unloaded and the
  * runtime asks again on a later tick, a pending Script entry is asked again on
