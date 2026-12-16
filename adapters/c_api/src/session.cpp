@@ -256,7 +256,7 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
                                        x3d::codec::InlineExternProtos::Wait).inlineScene
                      : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     if (opts) {
-      options.interactive = opts->interactive != 0;
+      if (opts->interactive) options.interaction = {true, true, true};
       session->anchorHandler = opts->anchor_handler;
       session->anchorUser = opts->anchor_user;
       if (opts->anchor_handler)

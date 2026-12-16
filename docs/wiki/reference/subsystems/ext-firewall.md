@@ -43,7 +43,7 @@ The extension firewall isolates opt-in foreign geometry under `runtime/ext/`. Co
 | `runtime/ext/CaveProtos.hpp` | Sensor declarations and the composed `RoomGroup` declaration: Transform, auxiliary RoomFrameSensor, and three ROUTEs |
 | `runtime/ext/CaveInputSystem.hpp` | Owner-thread frame submission, sensor behavior, and RoomGroup placement and input warnings |
 | `runtime/ext/protos/cave-fallbacks.x3d` | Portable inactive sensor PROTOs and identity RoomGroup fallback; distribute this file with your scene |
-| `runtime/ext/ExternalGeometryResolver.hpp` | `makeExternalGeometryResolver()` supplies the binary STL callback for `MeshBuildOptions::externalGeometryResolverWithContext` |
+| `runtime/ext/ExternalGeometryResolver.hpp` | `makeExternalGeometryResolver()` supplies the binary STL callback for `MeshBuildOptions::externalGeometryResolver` |
 | `runtime/ext/codecs/StlReader.hpp` | Binary STL codec: `parseStlBinary(data, len)` and `parseStlBinary(vector)` — reads the 84 + N×50 byte layout, produces a non-indexed `PackedMesh` (Position + Normal, `Topology::Triangles`, `ccw=true`, `solid=true`); truncated input or a failed allocation gives an empty mesh (`noexcept`) |
 | `include/x3d/ext.hpp` | Opt-in embedder façade for native extension registration, ExternalGeometry, and CAVE input |
 | `runtime/ext/tests/` | Ext-gated registration, geometry, and CAVE tests (see "How it is tested") |
@@ -68,7 +68,7 @@ inline constexpr const char* x3d::ext::kExternalGeometryUrn =
 // 3. Extract-time: supply the host's byte callback and install the STL resolver.
 x3d::sdk::SessionOptions options;
 options.assetResolverWithBase = hostByteResolver;
-options.meshOptions.externalGeometryResolverWithContext =
+options.meshOptions.externalGeometryResolver =
     x3d::ext::makeExternalGeometryResolver();
 
 // 4. The node type itself (advanced use: build scenes programmatically).
@@ -144,10 +144,10 @@ applies that empty value on expansion unless the instance supplies a
   `Unsupported`. The host byte resolver controls caching for contextual calls.
   [External geometry contract](extract-geometry.md#external-geometry)
 
-- `makeExternalGeometryResolver(bytesResolver)` keeps the legacy signature for
-  `MeshBuildOptions::externalGeometryResolver`. With a captured byte callback,
-  it caches successful meshes by base URL plus authored URL across copies. With an empty
-  captured callback, it uses the call-site resolver.
+- `makeExternalGeometryResolver(bytesResolver)` reads through the captured byte
+  callback instead of the request's resolver and caches successful meshes by
+  base URL plus authored URL across copies. With an empty captured callback,
+  it uses the request's resolver.
 
 - Declaration-local clone factory — each native declaration supplies `ProtoDeclaration::createNode`, and expansion passes it through `CloneContext` so `deepClone` can instantiate the native node by type name. Opting one resolver into extensions never changes another world's cloning.
 

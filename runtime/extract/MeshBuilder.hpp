@@ -40,12 +40,6 @@ struct MeshBuildOptions {
   // are exact without any real font wired. Copyable value type (std::function).
   FontMetrics fontMetrics{makeMonospaceStub()};
 
-  // Legacy external-geometry callback. Used when no contextual callback is
-  // set. The AssetResolver adapts the configured byte callback with the node's
-  // source base when available.
-  std::function<ExternalGeometryResult(const X3DNode *, AssetResolver)>
-      externalGeometryResolver{};
-
   // ceiling on node-visits per fullSnapshot() walk (extractor + light
   // collection). Bounds an acyclic "doubling DAG" fan-out (2^depth paths) that
   // would otherwise emit billions of RenderItems/LightDescs. Default is far
@@ -96,11 +90,11 @@ struct MeshBuildOptions {
   // options to ShaderSystem so its isSelected/isValid events agree.
   ShaderOptions shaders{};
 
-  // Preferred callback for unrecognized geometry nodes. Receives source
-  // provenance and the host's byte callback, which can be used with
-  // resolveCandidates. See ExternalGeometryResult for the lifecycle.
+  // Callback for unrecognized geometry nodes. Receives source provenance and
+  // the host's byte callback, which can be used with resolveCandidates. See
+  // ExternalGeometryResult for the lifecycle.
   std::function<ExternalGeometryResult(const ExternalGeometryRequest &)>
-      externalGeometryResolverWithContext{};
+      externalGeometryResolver{};
 
   // An optional whole-line shaper for Text and ScreenFontStyle.
   FontShaper fontShaper{};

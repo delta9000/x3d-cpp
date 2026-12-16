@@ -12,7 +12,7 @@ int glfwToX3DNavKey(int glfwKey);
 
 // Installs glfw callbacks that translate device input into the SDK input seam,
 // and feeds the per-frame pointer ray. Holds no scene logic — pure device→seam
-// translation. The consumer constructs one after the window + attachInteractive.
+// translation. The consumer constructs one after the window + attachInteraction.
 class InputBridge {
 public:
   InputBridge(x3d::runtime::X3DExecutionContext &ctx, GLFWwindow *win,

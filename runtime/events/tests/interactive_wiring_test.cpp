@@ -1,7 +1,7 @@
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 // interactive_wiring_test.cpp — headless interaction acceptance gate (no GL).
-// Proves attachInteractive wires both systems so that (a) a click fires a
+// Proves attachInteraction wires both systems so that (a) a click fires a
 // TouchSensor through the cascade, (b) WASD drives `FLY` navigation, and (c) a
 // grab suppresses nav drag (arbitration ordering: pointing before nav).
 #include "X3DSceneBridge.hpp"
@@ -46,8 +46,8 @@ TEST_CASE("interactive wiring: click, fly navigation and sensor grab arbitration
 
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
-  auto nav = attachInteractive(scene, ctx);
-  CHECK_MESSAGE((nav != nullptr), ("attachInteractive returns the NavigationSystem"));
+  auto nav = attachInteraction(scene, ctx, {true, true, true});
+  CHECK_MESSAGE((nav != nullptr), ("attachInteraction returns the NavigationSystem"));
 
   // (a) Click on the box fires the TouchSensor through the cascade.
   ctx.setPointerPresent(true);
@@ -74,7 +74,7 @@ TEST_CASE("interactive wiring: click, fly navigation and sensor grab arbitration
   // not discriminate addSystem order — tick() re-runs all systems until cascade
   // quiescence and only resets the flag at tick start, so PointingSensorSystem's
   // claim in one iteration is visible to nav in a later one regardless of order
-  // (verified by reversing the order: still suppressed). attachInteractive still
+  // (verified by reversing the order: still suppressed). attachInteraction still
   // adds pointing first as defense for any single-iteration tick. What this gate
   // protects is the invariant itself, not the registration order.
   nav->setForcedMode(NavigationSystem::Mode::Examine);

@@ -985,6 +985,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- **C++ compatibility shims.** `SessionOptions::interactive`,
+  `SessionOptions::pointingSensors` and `SessionOptions::anchorHandler` are
+  gone: select systems with `SessionOptions::interaction` and handle Anchors
+  with `anchorActivationHandler` (or `anchorCandidateHandler`).
+  `AnchorSystem::AnchorHandler`, `adaptAnchorHandler`, `setAnchorHandler`,
+  `attachPointingSensors` and `attachInteractive` are gone too; use
+  `attachInteraction`. `MeshBuildOptions` has one external-geometry callback,
+  `externalGeometryResolver(const ExternalGeometryRequest &)` (formerly
+  `externalGeometryResolverWithContext`); the `(node, AssetResolver)` form and
+  the matching `ext::makeExternalGeometryResolver(bytesResolver)` signature are
+  replaced. The C ABI is unchanged. `x3d/sdk.hpp` now shows the
+  `RuntimeSession` path.
+
 - **The installed C++ package (ADR-0127).** `cmake --install` provides the C
   library with the runtime linked in (`libx3d_c`, exporting only the C entry
   points), `x3d/x3d_c.h`, the `x3d_cpp::c_api` package, the `x3d` tool, the

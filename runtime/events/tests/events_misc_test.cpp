@@ -208,7 +208,7 @@ TEST_CASE("events misc: anchor activation") {
   scene.addRootNode(vpFar);
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
-  auto nav = attachInteractive(scene, ctx);
+  auto nav = attachInteraction(scene, ctx, {true, true, true});
   (void)nav;
   CHECK_MESSAGE((ctx.boundViewpoint() == vpNear.get()), ("Anchor: the first viewpoint starts bound"));
   const Ray atBox{{0, 0, 10}, {0, 0, -1}};
@@ -237,8 +237,8 @@ TEST_CASE("events misc: anchor activation") {
   anchors->attach(link.get(), c2);
   c2.addSystem(anchors);
   MFString gotUrl, gotParam;
-  anchors->setAnchorHandler([&](X3DNode *, const MFString &u, const MFString &p) {
-    gotUrl = u; gotParam = p;
+  anchors->setAnchorActivationHandler([&](const AnchorActivation &a) {
+    gotUrl = a.url; gotParam = a.parameter;
   });
   c2.setPointerPresent(true);
   c2.setPointer(atBox);

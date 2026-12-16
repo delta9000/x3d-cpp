@@ -138,24 +138,21 @@ makeExternalGeometryResolver() {
     };
 }
 
-// Legacy factory for hosts that inject bytes here. The captured resolver has
-// priority over the legacy call-site resolver and has its own success cache.
+// For hosts that inject bytes here: the captured resolver replaces the
+// session's resource policy, and successful meshes are cached.
 inline std::function<x3d::runtime::extract::ExternalGeometryResult(
-    const X3DNode*, x3d::runtime::extract::AssetResolver)>
+    const x3d::runtime::extract::ExternalGeometryRequest&)>
 makeExternalGeometryResolver(x3d::runtime::extract::AssetResolver bytesResolver) {
-    using extract::AssetResolver;
+    using extract::ExternalGeometryRequest;
     using extract::ResourceRequest;
     using extract::resourceResolverFrom;
     return [bytes = resourceResolverFrom(std::move(bytesResolver)),
             cache = std::make_shared<external_geometry_detail::Cache>()](
-               const X3DNode* node, AssetResolver siteResolver) {
-        if (!bytes) {
-            return external_geometry_detail::resolveStl(
-                {node, {}, resourceResolverFrom(std::move(siteResolver))});
-        }
-        return external_geometry_detail::resolveStl(
-            {node, {}, [&bytes](const ResourceRequest& request) { return bytes(request); }},
-            cache.get());
+               const ExternalGeometryRequest& request) {
+        if (!bytes) return external_geometry_detail::resolveStl(request);
+        ExternalGeometryRequest own{request.node, request.baseUrl,
+                                    [&bytes](const ResourceRequest& r) { return bytes(r); }};
+        return external_geometry_detail::resolveStl(own, cache.get());
     };
 }
 

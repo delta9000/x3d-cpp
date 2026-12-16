@@ -146,7 +146,7 @@ void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &option
   auto &mesh = options.meshOptions;
   if (hasOption(opts, offsetof(x3d_session_options, external_geometry_user), sizeof(void *)) &&
       opts->external_geometry) {
-    mesh.externalGeometryResolverWithContext =
+    mesh.externalGeometryResolver =
         [state = &session, handler = opts->external_geometry, user = opts->external_geometry_user,
          limit = mesh.maxMeshVertices](const ExternalGeometryRequest &request) {
           return askHost(*state, handler, user, limit, request);
@@ -156,7 +156,7 @@ void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &option
 #if defined(X3D_HAVE_EXT)
   // Without a resource handler, the request's own directory confines reads,
   // so a nested Inline's relative url names a file beside that Inline.
-  mesh.externalGeometryResolverWithContext = [](ExternalGeometryRequest request) {
+  mesh.externalGeometryResolver = [](ExternalGeometryRequest request) {
     if (!request.resourceResolver)
       request.resourceResolver = [](const runtime::extract::ResourceRequest &r) {
         return runtime::io::file::detail::readLocalAsset(
