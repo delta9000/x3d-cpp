@@ -88,6 +88,10 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
+  // The first failure of a tick, extraction or audio render, kept for
+  // x3d_session_failure and the X3D_ERR_SESSION_FAILED message.
+  x3d_status failureStatus = X3D_OK;
+  std::string failureMessage;
   bool inHook = false; // inside a shader, glyph or script-host callback
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
@@ -231,7 +235,9 @@ template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
   require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
-  require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
+  if (session.failed)
+    throw OwnedError{X3D_ERR_SESSION_FAILED,
+                     "session failed and must be destroyed: " + session.failureMessage};
   return session;
 }
 
@@ -258,6 +264,21 @@ private:
   x3d_session &session_;
   bool completed_ = false;
 };
+
+// boundary() for a call that may fail its session: the first failure's status
+// and message are kept on the session. Only the session's own thread records.
+template <class F> x3d_status sessionBoundary(x3d_session *session, F &&fn) noexcept {
+  const x3d_status status = boundary(std::forward<F>(fn));
+  if (status != X3D_OK && session && session->thread == std::this_thread::get_id() &&
+      session->failed && session->failureStatus == X3D_OK) {
+    session->failureStatus = status;
+    try {
+      session->failureMessage = lastError;
+    } catch (...) { // keep the status when the text cannot be stored
+    }
+  }
+  return status;
+}
 
 // A field of a caller's options struct, or nullopt past its struct_size.
 template <class Options, class T>

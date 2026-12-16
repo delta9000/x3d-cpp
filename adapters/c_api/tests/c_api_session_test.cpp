@@ -149,9 +149,26 @@ TEST_CASE("C API contains native exceptions and retires a partially advanced ses
   const float translation[] = {1, 2, 3};
   const x3d_value value{X3D_SFVEC3F, 1, translation};
   REQUIRE(x3d_session_set_field(session, node, "translation", &value) == X3D_OK);
+  x3d_status cause = X3D_ERR_ARGUMENT;
+  x3d_buffer message{};
+  REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
+  CHECK(cause == X3D_OK);
+  CHECK(message.size == 0);
+  x3d_buffer_free(&message);
   CHECK(x3d_session_tick(session, 0) == X3D_ERR_INTERNAL);
   CHECK(std::strcmp(x3d_last_error(), "test callback failure") == 0);
   CHECK(x3d_session_tick(session, 1) == X3D_ERR_SESSION_FAILED);
+  CHECK(std::string(x3d_last_error()) ==
+        "session failed and must be destroyed: test callback failure");
+  x3d_delta *delta = nullptr;
+  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_SESSION_FAILED);
+  // The first failure is kept; later refusals do not replace it.
+  REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
+  CHECK(cause == X3D_ERR_INTERNAL);
+  CHECK(std::string(message.data, message.size) == "test callback failure");
+  x3d_buffer_free(&message);
+  CHECK(x3d_session_failure(nullptr, &cause, &message) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_failure(session, nullptr, &message) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

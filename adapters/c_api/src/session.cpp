@@ -364,7 +364,7 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
 
 x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_tick_timings *out) {
   if (out) *out = {};
-  return boundary([&] {
+  return sessionBoundary(pointer, [&] {
     auto &session = checkedSession(pointer);
     requireIdle(session);
     require(std::isfinite(now_seconds) && (!session.lastTick || now_seconds >= *session.lastTick),
@@ -402,6 +402,20 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
       *out = {timings.systemsAndCascadeMs, timings.postCascadeMs, timings.transformsMs,
               timings.boundsMs};
     operation.complete();
+  });
+}
+
+x3d_status x3d_session_failure(const x3d_session *session, x3d_status *status,
+                               x3d_buffer *message) {
+  if (status) *status = X3D_OK;
+  if (message) *message = {};
+  return boundary([&] {
+    auto &failedStatus = output(status);
+    auto &text = output(message);
+    const auto &s = required(session);
+    checkThread(s);
+    text = ownedBuffer(s.failureMessage);
+    failedStatus = s.failureStatus;
   });
 }
 

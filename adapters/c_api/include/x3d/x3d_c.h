@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 1u
+#define X3D_C_API_MINOR 2u
 
 typedef int32_t x3d_status;
 enum {
@@ -348,6 +348,13 @@ X3D_C_API x3d_status x3d_session_render_audio(x3d_session *session, float *out,
                                             float sample_rate);
 /* A NULL session is a no-op. A caller in a session callback gets ERR_BUSY. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
+/* Why the session failed: the status and x3d_last_error text of the tick,
+ * extraction or audio render that failed first, which later calls answer with
+ * X3D_ERR_SESSION_FAILED. *status is X3D_OK and *message empty while the
+ * session has not failed. Callable on a failed session; free *message with
+ * x3d_buffer_free. Added in minor 2. */
+X3D_C_API x3d_status x3d_session_failure(const x3d_session *session, x3d_status *status,
+                                        x3d_buffer *message);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
  * StaticGroup descendants are hidden from session lookup (ERR_NOT_FOUND).
  * A detached binding is reported as ERR_DETACHED when its handle is used. */
