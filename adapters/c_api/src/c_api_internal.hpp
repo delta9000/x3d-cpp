@@ -164,6 +164,7 @@ struct TextureCopy {
   std::array<float, 9> generatedTransform{1, 0, 0, 0, 1, 0, 0, 0, 1};
   std::array<float, 16> texture3DMatrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   uint64_t refreshGeneration = 0;
+  std::weak_ptr<sdk::X3DNode> sourceNode; // x3d_material_texture_node
 };
 } // namespace x3d::c_api
 

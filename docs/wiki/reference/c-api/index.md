@@ -182,6 +182,7 @@ function names its minor.
 | 2 | `x3d_session_failure` |
 | 3 | Any thread may call a session or tileset, one at a time; `X3D_ERR_THREAD` retired |
 | 4 | `x3d_session_options.texture_decoder`, `x3d_texture_pixels` |
+| 5 | `x3d_material_texture_node`, `x3d_session_report_movie`, `x3d_movie_report` |
 
 `x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
 caller sets: ABI major and minor, the SDK release, the Script engine and

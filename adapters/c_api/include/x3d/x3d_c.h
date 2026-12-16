@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 4u
+#define X3D_C_API_MINOR 5u
 
 typedef int32_t x3d_status;
 enum {
@@ -820,6 +820,27 @@ X3D_C_API x3d_status x3d_material_texture_stage(const x3d_material *material, si
 /* Appearance.backMaterial. ERR_NOT_FOUND without one. The result borrows
  * from `material` and needs no free. */
 X3D_C_API x3d_status x3d_material_back(const x3d_material *material, const x3d_material **out);
+/* The node of texture `index`, or of its stage `stage` (SIZE_MAX: the texture
+ * itself), as a handle in `session`, the session the material came from.
+ * ERR_NOT_FOUND for a texture without a node (a default face) or one no longer
+ * in the session's scene. Added in minor 5. */
+X3D_C_API x3d_status x3d_material_texture_node(const x3d_material *material,
+                                              const x3d_session *session, size_t index,
+                                              size_t stage, const x3d_node **out);
+/* What a host's decoder found in a MovieTexture (§18.4.5 and the X3D 4.1
+ * outputs). Zero struct_size fields keep their zero meaning below. */
+typedef struct x3d_movie_report {
+  uint32_t struct_size;        /* sizeof(x3d_movie_report) the caller was built with. */
+  uint32_t width, height;      /* Frame size; 0 leaves width, height and colorDepth unsent. */
+  uint32_t components;         /* colorDepth, 1 to 4 (0 with a frame size: 3). */
+  double duration;             /* Seconds, sent as duration_changed when positive and
+                                * finite; 0 or -1: unknown, nothing sent. */
+  uint8_t has_sound;           /* hasSound: 1 when the movie has an audio track. */
+} x3d_movie_report;
+/* Sends the report's outputs from `movie`, delivered on the next tick.
+ * ERR_TYPE for a node that is not a MovieTexture. Added in minor 5. */
+X3D_C_API x3d_status x3d_session_report_movie(x3d_session *session, const x3d_node *movie,
+                                             const x3d_movie_report *report);
 
 /* §12.4.1 AcousticProperties: the surface's sound-propagation coefficients,
  * each in [0, 1], for a host's acoustic engine. */

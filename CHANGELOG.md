@@ -8,6 +8,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- C ABI MovieTexture reports: `x3d_material_texture_node` names a texture's
+  node and `x3d_session_report_movie` sends a host-decoded movie's frame size,
+  colour depth, duration and `hasSound`.
 - C ABI texture decoding: `x3d_session_options.texture_decoder` hands the
   session a host's decoded images, which fill `x3d_texture_data` pixels, the
   X3D 4.1 texture size outputs, and ComposedTexture3D volumes.

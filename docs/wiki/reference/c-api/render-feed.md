@@ -212,6 +212,17 @@ base until the next full snapshot. The decoder runs inside ticks and
 extraction on the calling thread; session calls from it return
 `X3D_ERR_BUSY`.
 
+The host decodes MovieTexture itself. `x3d_material_texture_node(material,
+session, index, stage)` names the node behind a texture (stage `SIZE_MAX` for
+the texture itself), and `x3d_session_report_movie(session, movie, &report)`
+sends what the host found, delivered on the next tick:
+
+| `x3d_movie_report` field | Output |
+|---|---|
+| `width`, `height`, `components` | `width`, `height`, `colorDepth` (§18.4.5; 0 width sends none, 0 components with a size sends 3) |
+| `duration` | `duration_changed` when positive; 0 or -1 sends nothing |
+| `has_sound` | `hasSound` |
+
 ## Text glyphs
 
 `x3d_session_options.glyph_handler(user, request, &metrics)` gives Text the

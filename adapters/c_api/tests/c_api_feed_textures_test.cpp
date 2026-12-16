@@ -587,3 +587,58 @@ TEST_CASE("C feed: malformed decoder answers count as failed decodes") {
     CHECK(x3d_session_destroy(session) == X3D_OK);
   }
 }
+
+TEST_CASE("C feed: a host reports what it decoded from a MovieTexture") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><MovieTexture DEF='Movie' url='"clip.mpg"'/></Appearance><Box/></Shape>
+    <Transform DEF='Other'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_render_changes changes{};
+  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(changes.added.count == 1);
+  const uint32_t id = changes.added.data[0];
+  x3d_delta_free(delta);
+  x3d_material *material = nullptr;
+  REQUIRE(x3d_session_item_material(session, id, &material) == X3D_OK);
+  const x3d_node *movie = nullptr;
+  CHECK(x3d_material_texture_node(material, session, 0, 0, &movie) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_material_texture_node(material, session, 1, SIZE_MAX, &movie) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_material_texture_node(material, session, 0, SIZE_MAX, &movie) == X3D_OK);
+  const x3d_node *byDef = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Movie", &byDef) == X3D_OK);
+  CHECK(movie == byDef);
+  x3d_material_free(material);
+
+  x3d_movie_report report{};
+  report.struct_size = sizeof report;
+  report.width = 320;
+  report.height = 240;
+  report.duration = 12.5;
+  report.has_sound = 1;
+  const x3d_node *other = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Other", &other) == X3D_OK);
+  CHECK(x3d_session_report_movie(session, other, &report) == X3D_ERR_TYPE);
+  report.duration = -2;
+  CHECK(x3d_session_report_movie(session, movie, &report) == X3D_ERR_ARGUMENT);
+  report.duration = 12.5;
+  REQUIRE(x3d_session_report_movie(session, movie, &report) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
+  CHECK(intField(session, "Movie", "width") == 320);
+  CHECK(intField(session, "Movie", "height") == 240);
+  CHECK(intField(session, "Movie", "colorDepth") == 3);
+  CHECK(boolField(session, "Movie", "hasSound"));
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, movie, "duration_changed", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  CHECK(*static_cast<const double *>(view.data) == doctest::Approx(12.5));
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}

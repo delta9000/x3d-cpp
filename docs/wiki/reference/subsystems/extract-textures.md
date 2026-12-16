@@ -428,8 +428,8 @@ They do not dirty the texture, so they republish no material.
 | Node | Outputs | Who reports them |
 |---|---|---|
 | `ImageTexture` | `width`, `height`, `colorDepth` | `RuntimeSession`, after each `fullSnapshot()`/`delta()`, from the surfaces the extractor resolved (`SceneExtractor::takeTextureLoads()` + `reportTextureLoads()`); delivered on the next tick. A host that drives `SceneExtractor` directly makes the same two calls. |
-| `MovieTexture` | `width`, `height`, `colorDepth` | The host, from its decoded frames: `reportTextureLoaded(ctx, movie, {w, h, depth})` |
-| `MovieTexture` | `hasSound` | `SoundSystem` sends TRUE when it decodes the movie's audio track; otherwise the host calls `reportMovieHasSound` |
+| `MovieTexture` | `width`, `height`, `colorDepth` | The host, from its decoded frames: `reportTextureLoaded(ctx, movie, {w, h, depth})`, or from C `x3d_session_report_movie` |
+| `MovieTexture` | `hasSound` | `SoundSystem` sends TRUE when it decodes the movie's audio track; otherwise the host calls `reportMovieHasSound` (from C, `x3d_session_report_movie`) |
 | `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | `RuntimeSession`, as for `ImageTexture`; `depth` is `TexturePixels::depth`. |
 
 `SceneExtractor::probeTextureDecode(texture, url)` decodes one url of an
