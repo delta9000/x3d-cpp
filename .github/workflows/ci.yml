@@ -703,7 +703,7 @@ jobs:
           cmake --build --preset dev --target x3d_behavior_tests -- -k 0
       - name: ccache statistics
         if: ${{ !cancelled() }}
-        run: ccache --show-stats
+        run: ccache --show-stats --verbose
       - name: Save ccache
         if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0

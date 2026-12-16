@@ -15,17 +15,17 @@ struct Edge {
   Point left, right;
   int boundaryStep, contourStep;
 
-  long double yAt(long double x) const {
+  double yAt(double x) const {
     if (x <= left.x)
       return left.y;
     if (x >= right.x)
       return right.y;
-    const long double width = static_cast<long double>(right.x) - left.x;
+    const double width = static_cast<double>(right.x) - left.x;
     const auto fraction = std::isfinite(width) ? (x - left.x) / width
                                                : (x / 2 - left.x / 2) /
                                                      (right.x / 2 - left.x / 2);
-    return std::lerp(static_cast<long double>(left.y),
-                     static_cast<long double>(right.y), fraction);
+    return std::lerp(static_cast<double>(left.y),
+                     static_cast<double>(right.y), fraction);
   }
 };
 
@@ -35,7 +35,7 @@ struct Crossing {
 };
 
 struct Event {
-  long double x;
+  double x;
   std::optional<Crossing> crossing = std::nullopt;
 };
 
@@ -87,7 +87,7 @@ void addLoop(std::vector<Edge> &edges, const Loop &loop, bool boundary) {
 }
 
 Cut makeCut(std::span<const Event> events, const std::vector<Edge> &edges) {
-  const long double x = events.front().x;
+  const double x = events.front().x;
   Cut cut{static_cast<double>(x), {}, std::vector<double>(edges.size())};
   std::vector<double> ys;
   for (std::size_t i = 0; i < edges.size(); ++i) {
@@ -192,8 +192,8 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
     for (std::size_t j = i + 1; j < edges.size() && edges[j].left.x < right;
          ++j) {
       const Edge &b = edges[j];
-      const long double lo = std::max(min.x, b.left.x);
-      const long double hi = std::min(right, b.right.x);
+      const double lo = std::max(min.x, b.left.x);
+      const double hi = std::min(right, b.right.x);
       if (lo >= hi)
         continue;
       const auto dl = a.yAt(lo) - b.yAt(lo);
@@ -215,7 +215,7 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
             [](const Event &a, const Event &b) { return a.x < b.x; });
 
   Triangulation out;
-  std::vector<std::pair<long double, std::size_t>> active;
+  std::vector<std::pair<double, std::size_t>> active;
   const auto sweeps = std::span<const Event>(events);
   auto cutEnd = [&](std::size_t begin) {
     auto end = begin + 1;

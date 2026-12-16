@@ -44,7 +44,9 @@ inline std::size_t schemeEnd(const std::string &url) {
     return std::string::npos;
   for (std::size_t i = 1; i < url.size(); ++i) {
     const unsigned char c = static_cast<unsigned char>(url[i]);
-    if (c == ':') return i;
+    // One letter before the colon is a Windows drive (C:\dir, C:/dir), not a
+    // scheme: no registered URI scheme has a single letter.
+    if (c == ':') return i == 1 ? std::string::npos : i;
     if (!std::isalnum(c) && c != '+' && c != '-' && c != '.') break;
   }
   return std::string::npos;

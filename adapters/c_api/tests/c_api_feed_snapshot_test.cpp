@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#include <filesystem>
 #include <string>
 
 TEST_SUITE_BEGIN("c_api_feed_snapshot");
@@ -217,7 +218,8 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   CHECK(glb.data[4] == 2);
   CHECK(std::string(glb.data, glb.size).find("\"generator\":\"c-test\"") != std::string::npos);
   CHECK(std::string(glb.data, glb.size).find("tex.png") != std::string::npos);
-  CHECK(images.asked == "/models/tex.png");
+  // x3d_doc_load_memory makes the base directory absolute: D:\models on Windows.
+  CHECK(images.asked == std::filesystem::absolute("/models").string() + "/tex.png");
   x3d_buffer_free(&glb);
   options.max_bytes = 64;
   CHECK(x3d_session_write_glb(session, &options, &glb) == X3D_ERR_LIMIT);
