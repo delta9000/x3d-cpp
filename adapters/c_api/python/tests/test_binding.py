@@ -68,7 +68,11 @@ class BindingTests(unittest.TestCase):
                 os.dup2(saved, 2)
                 os.close(saved)
             with os.fdopen(read) as output:
-                self.assertEqual(output.read().count("VisibilitySensor"), 1)
+                warnings = output.read().count("VisibilitySensor")
+            # On Windows the library's C runtime keeps its own stderr, which
+            # os.dup2 in the interpreter's runtime does not redirect.
+            if os.name != "nt":
+                self.assertEqual(warnings, 1)
             scene.set_view_volumes([wall, wall])
             scene.tick(1)
             scene.snapshot(view=1)
