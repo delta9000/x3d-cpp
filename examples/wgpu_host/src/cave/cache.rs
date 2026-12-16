@@ -1004,8 +1004,12 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     let reference = Session::load(path, SIDE, SIDE)?;
     reference.fit.set(false);
     super::set_views(&reference, &eyes)?;
-    reference.tick(g, 0., false)?;
-    let mut images = Captures::new();
+    // wgpu scans the device's buffer set when a buffer is dropped. Keep
+    // the thousands of short-lived reference buffers off the retained device.
+    let reference_gpu = Gpu::new()?;
+    unsafe { check(x3d_session_tick(reference.raw, 0.))? };
+    let mut reference_images = Captures::new();
+    let images = Captures::new();
     let mut targets = [super::Target {
         size: [SIDE; 2],
         eyes: 0..12,
@@ -1054,9 +1058,17 @@ fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
             g.device.create_command_encoder(&Default::default()),
             c.outputs.as_ref().unwrap().0.texture(),
         )?;
-        let mut snapshot = reference.tick(g, t, false)?;
+        let mut snapshot = reference.tick(&reference_gpu, t, false)?;
         snapshot.lights.head = scene.lights.head;
-        let expected = snapshot.pixels(g, SIDE, SIDE, 1, Some(camera), &mut images, None)?;
+        let expected = snapshot.pixels(
+            &reference_gpu,
+            SIDE,
+            SIDE,
+            1,
+            Some(camera),
+            &mut reference_images,
+            None,
+        )?;
         assert_eq!(
             actual.iter().zip(&expected).filter(|(a, b)| a != b).count(),
             0
